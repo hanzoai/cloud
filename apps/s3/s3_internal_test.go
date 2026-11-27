@@ -266,3 +266,34 @@ func TestOrgStorageQuotaAndPerFileCeiling(t *testing.T) {
 		t.Fatalf("effectiveQuota(unlimited-corp) = %d, want math.MaxInt64", got)
 	}
 }
+
+// TestShareLinksRefuseBeforeSigning: a share-links call with no org, too many
+// keys, or a key that leaves the bucket is refused before anything is signed,
+// so a sibling can never be handed a link outside its caller's own bucket.
+func TestShareLinksRefuseBeforeSigning(t *testing.T) {
+	o := ops{s: &cloud.Service[state]{}}
+	status := func(err error) int {
+		if he, ok := err.(*zip.HTTPError); ok {
+			return he.Status
+		}
+		return 0
+	}
+	if _, err := o.shareLinks(context.Background(), &client.ShareLinksIn{Bucket: "photos", Keys: []string{"a.jpg"}}); status(err) != 403 {
+		t.Fatalf("no org: want 403, got %v", err)
+	}
+	ctx := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "acme/review"})
+	many := make([]string, maxShare+1)
+	for i := range many {
+		many[i] = "a.jpg"
+	}
+	for name, in := range map[string]*client.ShareLinksIn{
+		"no keys":    {Bucket: "photos"},
+		"too many":   {Bucket: "photos", Keys: many},
+		"traversal":  {Bucket: "photos", Keys: []string{"a.jpg", "../other/b.jpg"}},
+		"bad bucket": {Bucket: "../x", Keys: []string{"a.jpg"}},
+	} {
+		if _, err := o.shareLinks(ctx, in); status(err) != 400 {
+			t.Errorf("%s: want 400, got %v", name, err)
+		}
+	}
+}

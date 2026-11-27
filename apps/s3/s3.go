@@ -148,6 +148,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	cloud.Plane().Post("/s3/upload-form", o.uploadForm,
 		zip.WithOperationID(client.S3UploadForm),
 		zip.WithSummary("Sign a POST form for one object in a bucket of the caller's org"))
+	cloud.Plane().Post("/s3/share-links", o.shareLinks,
+		zip.WithOperationID(client.S3ShareLinks),
+		zip.WithSummary("Sign inline read links for objects in a bucket of the caller's org"))
 
 	if !s.State.admin.Configured() {
 		s.Log.Warn("s3 subsystem mounted fail-closed: S3_ADMIN_ACCESS_KEY/SECRET_KEY not set (all ops 503 until provisioned)")

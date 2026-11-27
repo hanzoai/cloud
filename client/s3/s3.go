@@ -20,7 +20,15 @@ const App = "s3"
 // from source without the document drifting away from the program. See
 // plane_registry_test.go.
 var Ops = []string{
+	client.S3ShareLinks,
 	client.S3UploadForm,
+}
+
+// S3ShareLinks sign inline read links for objects in a bucket of the caller's org.
+//
+// Calls client.S3ShareLinks on s3 over the peer plane.
+func S3ShareLinks(ctx context.Context, in *client.ShareLinksIn) (*client.ShareLinks, error) {
+	return plane.Call[client.ShareLinksIn, client.ShareLinks](ctx, App, client.S3ShareLinks, in)
 }
 
 // S3UploadForm sign a POST form for one object in a bucket of the caller's org.

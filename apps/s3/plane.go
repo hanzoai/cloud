@@ -1,13 +1,16 @@
 package s3
 
-// plane.go — the one door a sibling app has into an org's storage: a form a
-// stranger posts one object through, never more than the app allows.
+// plane.go — the doors a sibling app has into an org's storage: a form a
+// stranger posts one object through, never more than the app allows, and read
+// links for objects the app chooses to show.
 
 import (
 	"context"
 	"github.com/hanzoai/cloud/sdk/object"
 	"maps"
 	"net/http"
+	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -69,6 +72,54 @@ func (o ops) uploadForm(ctx context.Context, in *client.UploadFormIn) (*client.U
 	out := &client.UploadForm{URL: u.String(), Key: key, Expiry: int64(presignTTL.Seconds())}
 	for _, k := range slices.Sorted(maps.Keys(fields)) {
 		out.Fields = append(out.Fields, client.FormField{Name: k, Value: fields[k]})
+	}
+	return out, nil
+}
+
+// shareTTL is how long a read link is good for: long enough for a page that
+// lists photos to still show them when the reader scrolls to them.
+const shareTTL = time.Hour
+
+// maxShare bounds the links one call signs.
+const maxShare = 50
+
+// shareLinks signs read links for objects in a bucket of the caller's org, each
+// shown inline under its own name. The org is the plane caller's; no input names
+// one, so a link can only reach the caller's own bucket. Nothing is checked to
+// exist: a link to a missing object answers the store's 404 to whoever follows it.
+func (o ops) shareLinks(ctx context.Context, in *client.ShareLinksIn) (*client.ShareLinks, error) {
+	org := strings.TrimSpace(cloud.Who(ctx).Org)
+	if org == "" {
+		return nil, zip.ErrForbidden("s3: no org on the call")
+	}
+	if !object.Friendly(in.Bucket) || len(in.Keys) == 0 || len(in.Keys) > maxShare {
+		return nil, zip.ErrBadRequest("s3 share links: a bucket and 1 to 50 keys are required")
+	}
+	keys := make([]string, len(in.Keys))
+	for i, k := range in.Keys {
+		key, ok := cleanKey(k)
+		if !ok {
+			return nil, zip.ErrBadRequest("s3 share links: every key must be a clean path")
+		}
+		keys[i] = key
+	}
+	if !o.s.State.admin.PresignConfigured() {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "s3: no public endpoint to sign a link against")
+	}
+	pub, err := o.s.State.admin.PublicClient()
+	if err != nil {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "object storage unavailable")
+	}
+	physical := physicalBucket(org, in.Bucket)
+	out := &client.ShareLinks{URLs: make([]string, 0, len(keys)), Expiry: int64(shareTTL.Seconds())}
+	for _, key := range keys {
+		params := url.Values{}
+		params.Set("response-content-disposition", "inline; filename=\""+path.Base(key)+"\"")
+		u, err := pub.PresignedGetObject(ctx, physical, key, shareTTL, params)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusBadGateway, "presign link: %v", err)
+		}
+		out.URLs = append(out.URLs, u.String())
 	}
 	return out, nil
 }
