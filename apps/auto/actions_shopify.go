@@ -89,6 +89,15 @@ func init() {
 			},
 			Run: runShopifyGetOrder,
 		},
+		"find_order": {
+			Name:        "find_order",
+			DisplayName: "Find Order",
+			Description: "Find one order by its order number (#1001 or 1001): its id, email, fulfilment status and each line's product, quantity and unfulfilled quantity. Answers null when the store has no order of that number.",
+			Props: []provider.PropSpec{
+				{Name: "number", Type: "string", Required: true, Description: "The order number as the customer sees it, e.g. #1001 or 1001."},
+			},
+			Run: runShopifyFindOrder,
+		},
 		"list_products": {
 			Name:        "list_products",
 			DisplayName: "List Products",
@@ -151,6 +160,12 @@ const (
     totalPriceSet { shopMoney { amount currencyCode } }
     lineItems(first: 50) { nodes { title quantity sku } } }
 }`
+	shopifyFindOrderQuery = `query ShopifyFindOrder($query: String!) {
+  orders(first: 1, query: $query) {
+    nodes { id name email displayFulfillmentStatus
+      lineItems(first: 100) { nodes { product { id } currentQuantity unfulfilledQuantity } } }
+  }
+}`
 	shopifyProductsQuery = `query ShopifyProducts($first: Int!, $after: String, $query: String) {
   products(first: $first, after: $after, query: $query, sortKey: CREATED_AT, reverse: true) {
     edges { cursor node { id title handle status vendor productType totalInventory createdAt } }
@@ -183,6 +198,45 @@ func runShopifyGetOrder(ctx context.Context, rc provider.RunContext) (any, error
 		return nil, fmt.Errorf("shopify get_order: id is required")
 	}
 	return shopifyGraphQL(ctx, rc, shopifyOrderQuery, map[string]any{"id": id})
+}
+
+// runShopifyFindOrder looks an order up by the number its customer was given.
+// Only the digits reach Shopify's search syntax, so an input cannot add a term,
+// and the answer is held to that exact name: a search that matched anything
+// else is no order.
+func runShopifyFindOrder(ctx context.Context, rc provider.RunContext) (any, error) {
+	number := orderNumber(strInput(rc.Input, "number"))
+	if number == "" {
+		return nil, fmt.Errorf("shopify find_order: number must be an order number such as #1001")
+	}
+	out, err := shopifyGraphQL(ctx, rc, shopifyFindOrderQuery, map[string]any{"query": "name:#" + number})
+	if err != nil {
+		return nil, err
+	}
+	data, _ := out.(map[string]any)
+	orders, _ := data["orders"].(map[string]any)
+	nodes, _ := orders["nodes"].([]any)
+	for _, n := range nodes {
+		if o, ok := n.(map[string]any); ok && o["name"] == "#"+number {
+			return o, nil
+		}
+	}
+	return nil, nil
+}
+
+// orderNumber is an order number's digits, from "#1001", "1001" or " #1001 ",
+// and empty for anything else.
+func orderNumber(s string) string {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	if s == "" || len(s) > 20 {
+		return ""
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return ""
+		}
+	}
+	return s
 }
 
 func runShopifyListProducts(ctx context.Context, rc provider.RunContext) (any, error) {

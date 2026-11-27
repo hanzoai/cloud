@@ -88,7 +88,7 @@ func TestShopifyIsRunnableInAutoCatalog(t *testing.T) {
 		t.Fatalf("shopify is reported runnable:false with %d actions", len(shopify.Actions))
 	}
 	want := map[string]bool{
-		"list_orders": false, "get_order": false, "list_products": false,
+		"list_orders": false, "get_order": false, "find_order": false, "list_products": false,
 		"get_product": false, "list_customers": false, "create_product_draft": false,
 	}
 	for _, a := range shopify.Actions {
@@ -313,5 +313,39 @@ func TestShopifyHostNeverComesFromInput(t *testing.T) {
 	}
 	if calls != 1 || cap.path != shopifyGraphQLPath {
 		t.Fatalf("call = %d path = %s", calls, cap.path)
+	}
+}
+
+// TestShopifyFindOrder holds find_order to the order it was asked for: only the
+// digits reach the search, a match on another name is no order, and a number
+// that is not one never leaves.
+func TestShopifyFindOrder(t *testing.T) {
+	var cap shopifyCapture
+	calls := 0
+	shopifyStub(t, "acme", `{"data":{"orders":{"nodes":[{"id":"gid://shopify/Order/9","name":"#1001","email":"a@b.ie","displayFulfillmentStatus":"FULFILLED","lineItems":{"nodes":[{"product":{"id":"gid://shopify/Product/5"},"currentQuantity":1,"unfulfilledQuantity":0}]}}]}}}`, http.StatusOK, &cap, &calls)
+	out, err := shopifyRun(t, "find_order", map[string]any{"number": " #1001 "})
+	if err != nil {
+		t.Fatalf("find_order: %v", err)
+	}
+	if cap.variables["query"] != "name:#1001" || !strings.Contains(cap.query, "lineItems") {
+		t.Fatalf("search = %v, query %q", cap.variables["query"], cap.query)
+	}
+	if o, _ := out.(map[string]any); o["id"] != "gid://shopify/Order/9" {
+		t.Fatalf("order = %v", out)
+	}
+
+	out, err = shopifyRun(t, "find_order", map[string]any{"number": "100"})
+	if err != nil || out != nil {
+		t.Fatalf("a search that matched #1001 answered %v, %v for #100", out, err)
+	}
+
+	before := calls
+	for _, bad := range []string{"", "1001 OR name:*", "abc", "#", "#-1"} {
+		if _, err := shopifyRun(t, "find_order", map[string]any{"number": bad}); err == nil {
+			t.Errorf("number %q was accepted", bad)
+		}
+	}
+	if calls != before {
+		t.Fatalf("a refused number still reached Shopify (%d calls)", calls-before)
 	}
 }
