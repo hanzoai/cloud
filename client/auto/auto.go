@@ -23,6 +23,7 @@ var Ops = []string{
 	client.AutoEventDeliver,
 	client.AutoJobTrack,
 	client.AutoProviderRun,
+	client.AutoToolRun,
 }
 
 // AutoEventDeliver deliver a committed product outcome to durable automation triggers.
@@ -44,4 +45,11 @@ func AutoJobTrack(ctx context.Context, in *client.JobTrackIn) (*client.Job, erro
 // Calls client.AutoProviderRun on auto over the peer plane.
 func AutoProviderRun(ctx context.Context, in *client.ProviderRunIn) (*client.ProviderRunOut, error) {
 	return plane.Call[client.ProviderRunIn, client.ProviderRunOut](ctx, App, client.AutoProviderRun, in)
+}
+
+// AutoToolRun run one native connector action as the caller's org.
+//
+// Calls client.AutoToolRun on auto over the peer plane.
+func AutoToolRun(ctx context.Context, in *client.ToolRunIn) (*client.ToolRunOut, error) {
+	return plane.Call[client.ToolRunIn, client.ToolRunOut](ctx, App, client.AutoToolRun, in)
 }

@@ -1133,10 +1133,21 @@ const (
 	// resume (apps/marketing resume.go) goes up this way.
 	S3UploadForm = "s3_upload_form"
 
+	// S3ShareLinks signs read links for objects in a bucket of the caller's org,
+	// each good for one hour and shown inline, so a page can show files a
+	// stranger uploaded without the bucket ever being public. The review app's
+	// customer photos are shown this way.
+	S3ShareLinks = "s3_share_links"
+
 	// AutoProviderRun runs one connector action in auto's in-process runtime with
 	// a credential the caller resolved itself, for the caller's org. It is the
 	// in-process form of POST /v1/auto/provider/{id}/run.
 	AutoProviderRun = "auto_provider_run"
+
+	// AutoToolRun runs one native connector action (shopify_find_order, …) as
+	// the caller's org, with the credential the org connected. It is the plane
+	// form of POST /v1/tool/call: the org is the caller's, never an argument.
+	AutoToolRun = "auto_tool_run"
 
 	// IAMRoles answers the caller's effective role names in their own org — what a
 	// capability enforcing per-role permissions needs, and the reason no subsystem
@@ -2280,6 +2291,23 @@ type UploadFormIn struct {
 	MaxBytes int64 `json:"maxBytes"`
 }
 
+// ShareLinksIn names objects in one bucket of the caller's org to sign read
+// links for.
+type ShareLinksIn struct {
+	// Bucket is the bucket's friendly name in the caller's org.
+	Bucket string `json:"bucket"`
+	// Keys are the objects, at most 50.
+	Keys []string `json:"keys"`
+}
+
+// ShareLinks are signed read links, one per key asked for, in the same order.
+type ShareLinks struct {
+	// URLs are the links, each shown inline.
+	URLs []string `json:"urls"`
+	// Expiry is how long every link is good for, in seconds.
+	Expiry int64 `json:"expiry"`
+}
+
 // UploadForm is a signed POST form: post Fields and the file to URL.
 type UploadForm struct {
 	// URL is where the form posts.
@@ -2339,6 +2367,20 @@ type ProviderRunIn struct {
 	Auth []byte `json:"auth,omitempty"`
 	// Props is the action's input properties, as a JSON object.
 	Props []byte `json:"props,omitempty"`
+}
+
+// ToolRunIn is one native connector action to run as the caller's org.
+type ToolRunIn struct {
+	// Name is the tool's name, connector and action joined by "_", e.g.
+	// shopify_find_order.
+	Name string `json:"name" validate:"required"`
+	// Args is the action's input, as a JSON object.
+	Args []byte `json:"args,omitempty"`
+}
+
+// ToolRunOut is the action's answer, as JSON (null when it found nothing).
+type ToolRunOut struct {
+	Output []byte `json:"output,omitempty"`
 }
 
 // ProviderRunOut is how the action went: ok with its output as JSON, or the

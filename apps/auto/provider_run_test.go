@@ -63,3 +63,29 @@ func TestPlaneProviderRun_RunnableConnectorStillRuns(t *testing.T) {
 		t.Fatalf("runnable connector: want ok:false naming the action, got %+v", out)
 	}
 }
+
+// The plane tool run takes its org from the caller and nowhere else: a call with
+// no org is refused before anything runs, args that are not an object are a
+// 400, and a process where auto has not mounted says so rather than running.
+func TestPlaneToolRun_RefusesBeforeRunning(t *testing.T) {
+	status := func(err error) int {
+		var he *zip.HTTPError
+		if errors.As(err, &he) {
+			return he.Status
+		}
+		return 0
+	}
+	if _, err := planeToolRun(context.Background(), &client.ToolRunIn{Name: "shopify_find_order"}); status(err) != http.StatusForbidden {
+		t.Fatalf("no org on the call: want 403, got %v", err)
+	}
+	ctx := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "acme/worker"})
+	if _, err := planeToolRun(ctx, &client.ToolRunIn{Name: "shopify_find_order", Args: []byte(`[1]`)}); status(err) != http.StatusBadRequest {
+		t.Fatalf("args not an object: want 400, got %v", err)
+	}
+	if mounted != nil {
+		t.Skip("auto is mounted in this process")
+	}
+	if _, err := planeToolRun(ctx, &client.ToolRunIn{Name: "shopify_find_order", Args: []byte(`{"number":"1001"}`)}); status(err) != http.StatusServiceUnavailable {
+		t.Fatalf("auto not mounted: want 503, got %v", err)
+	}
+}
