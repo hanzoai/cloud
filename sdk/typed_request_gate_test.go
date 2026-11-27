@@ -390,6 +390,10 @@ var allowedRequestUses = map[string]string{
 		"and the key is a credential rather than an addressing value, so it must not become an In field a " +
 		"caller can also put in the body. Fails closed off the HTTP path: no request, no key, and " +
 		"verifyClaimKey refuses an empty one.",
+	"apps/review/host.go": "visitor — a buyer's review and photo upload are rate-limited by the address " +
+		"they come from, which geo.IP reads off the HTTP request and no In field may carry (a caller could " +
+		"name any address). Off the HTTP path there is no request, and the address is the one shared " +
+		"budget an empty address spends.",
 	"apps/form/form.go": "claim / caller — form submissions resolve an optional presented bearer or vouched " +
 		"event signature from the HTTP request to attribute a form claim, and read the request host/headers " +
 		"that only the HTTP boundary carries. Fails closed off the HTTP path.",

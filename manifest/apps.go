@@ -492,6 +492,10 @@ var Apps = []App{
 	// every response routed to the event plane, the CRM, mail and webhooks. The
 	// platform's settings of forms answer at the operator's depth beside it.
 	{Name: "form", Prefixes: []string{"/v1/form", "/v1/admin/form"}},
+	// Product reviews from verified buyers: a storefront shows a product's
+	// published reviews, and a buyer sends one, proving the purchase against the
+	// store the org connected. Every review waits for an org admin to publish it.
+	{Name: "review", Prefixes: []string{"/v1/review"}},
 	// Two subtrees. The trust centre a data room backs is a PRODUCT any org runs,
 	// so its platform roster — the one cross-tenant read, refused to anyone who is
 	// not a SuperAdmin — answers at the operator's depth beside the tenant surface.

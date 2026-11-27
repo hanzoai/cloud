@@ -176,6 +176,7 @@ Moved here so far: `blueprint`, `template`, `x402`. The private build deletes it
 | referral | PRIVATE | M: attribution that feeds affiliate payables |
 | registry | OSS | container and package registry management |
 | research | OSS | every experiment kept and comparable |
+| review | OSS | product reviews from verified buyers; the purchase check is the org's own store connection |
 | reward | PRIVATE | M: points that convert to money |
 | risk | OSS | per-org scoring models |
 | s3 | OSS | object storage buckets (a local twin already ships) |
