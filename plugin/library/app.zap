@@ -110,7 +110,8 @@ interface library {
     # prefix of the Library's store, and it is listed to you alone until you share
     # it. Send `data` up to 10 MiB inline, or send `bytes` up to 2 GiB to reserve
     # a signed `upload` PUT and finish it with `PATCH /v1/library/:id` `{"commit": true}`.
-    # A save with the `key` of one already kept answers that item.
+    # A save with the `key` of one already kept answers that item. Source `studio`
+    # is Studio's own, written over the plane, and is refused here with 403.
     post_library(req: keepIn) returns (rep: LibraryItem)
 }
 

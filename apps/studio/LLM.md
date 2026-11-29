@@ -72,9 +72,15 @@ size from the item, type from a 512-byte ranged read) and answers 422 naming the
 item, so a refused edit makes no run, holds no estimate, is debited nothing and asks
 no model. An input that is another step's output is only known at run time, so
 `dataURLs` makes the same check on the bytes before the model call (a part is
-debited only after one), and the data URL names the sniffed type.
-`video.generate`/`model.generate`'s `image` goes through `dataURLs` and takes the
-same rule. A render the model refuses fails the run, charges 0 and files nothing.
+debited only after one), and the data URL names the sniffed type. A refused part
+fails the run, which gives back its hold (`held` counts open runs only).
+`video.generate`/`model.generate`'s `image` takes the same rule (a behaviour change:
+it was any readable image item), and every refusal names its step kind.
+`checkInputs` checks, one by one, everything resolvable at create: ids in a list, the
+items of a fan-out whose array the input names. Only what a running step knows (another
+step's answer, a fan-out over one) is left to run time. `retry` runs `mayRead` and
+`checkInputs` over the steps still to run before it reserves. An empty item or one the
+store cannot serve is 422, not an image. A render the model refuses fails the run, charges 0 and files nothing.
 
 **Every file a run makes says what made it (`provenance.go`).** Each Library item a
 run keeps (`keep`, and the render door's `library_reserve`) is written with a

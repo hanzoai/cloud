@@ -202,7 +202,7 @@ func init() {
 		},
 	})
 	zip.Describe("github.com/hanzoai/cloud/apps/library POST /v1/library", zip.Doc{
-		Description: "Keeps one thing you made in your Library: its bytes go to your own\nprefix of the Library's store, and it is listed to you alone until you share\nit. Send `data` up to 10 MiB inline, or send `bytes` up to 2 GiB to reserve\na signed `upload` PUT and finish it with `PATCH /v1/library/:id` `{\"commit\": true}`.\nA save with the `key` of one already kept answers that item.",
+		Description: "Keeps one thing you made in your Library: its bytes go to your own\nprefix of the Library's store, and it is listed to you alone until you share\nit. Send `data` up to 10 MiB inline, or send `bytes` up to 2 GiB to reserve\na signed `upload` PUT and finish it with `PATCH /v1/library/:id` `{\"commit\": true}`.\nA save with the `key` of one already kept answers that item. Source `studio`\nis Studio's own, written over the plane, and is refused here with 403.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",
 			"Field.value":                 "Value is the field's value, verbatim.",

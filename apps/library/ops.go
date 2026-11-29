@@ -612,7 +612,8 @@ type keepIn struct {
 // prefix of the Library's store, and it is listed to you alone until you share
 // it. Send `data` up to 10 MiB inline, or send `bytes` up to 2 GiB to reserve
 // a signed `upload` PUT and finish it with `PATCH /v1/library/:id` `{"commit": true}`.
-// A save with the `key` of one already kept answers that item.
+// A save with the `key` of one already kept answers that item. Source `studio`
+// is Studio's own, written over the plane, and is refused here with 403.
 //
 // Example: {"name": "poster.png", "mime": "image/png", "data": "iVBORw0…", "source": "chat", "ref": "conv_1", "origin": "/chat?thread=conv_1"}
 func (o ops) keepItem(ctx context.Context, in *keepIn) (*client.LibraryItem, error) {
