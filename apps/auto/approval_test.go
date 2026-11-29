@@ -400,7 +400,7 @@ func TestApprovalRefusesAppsAndDelegatedRuns(t *testing.T) {
 			{"delegated run token of another admin", caller{org: "acme", user: "admin-bob", admin: true, agent: "sandbox-7"}},
 			{"application acting as another admin", caller{org: "acme", user: "admin-bob", admin: true, app: true}},
 		} {
-			if got := r.approve(tc.c); got.Code != http.StatusForbidden {
+			if got := r.approve(tc.c); got.Code != http.StatusForbidden && got.Code != http.StatusNotFound {
 				t.Fatalf("%s approved a human's wait: %d %s", tc.name, got.Code, got.Body)
 			}
 		}
@@ -685,7 +685,7 @@ func TestApprovalRefusesWhatSignedRefuses(t *testing.T) {
 			{"an id_token", caller{org: "acme", user: "admin-bob", admin: true, idToken: true}},
 			{"a SuperAdmin switched into the org", caller{org: "acme", user: "admin-bob", admin: true, super: true, owner: "admin"}},
 		} {
-			if got := r.approve(tc.c); got.Code != http.StatusForbidden {
+			if got := r.approve(tc.c); got.Code != http.StatusNotFound {
 				t.Fatalf("%s approved: %d %s", tc.name, got.Code, got.Body)
 			}
 		}
@@ -761,4 +761,69 @@ func TestApprovalTTLOfAnAutomationStaysInsideStaleRun(t *testing.T) {
 	if d := approvalTTL(nil, false); d != defaultApprovalTTL {
 		t.Fatalf("default ttl = %s", d)
 	}
+}
+
+// A requester recorded as an application (app:<owner>/<name>) has no person the
+// approval can be told apart from: an org admin could create the app, run the gated
+// flow under client_credentials and approve it with their own token, one human
+// releasing it. The approval is not opened at all: the run fails and the effect
+// behind it never runs.
+func TestApprovalIsNotOpenedForAnApplicationRequester(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		bot := caller{org: "acme", user: "app:acme/bot", app: true}
+		r := parkedRunWith(t, parked{who: bot, params: gate, seen: "effect-ran"})
+		if got := r.approve(approver); got.Code == http.StatusOK {
+			t.Fatalf("an org admin released an application's run: %d %s", got.Code, got.Body)
+		}
+		if s := r.settled(); s == RunSucceeded {
+			t.Fatalf("an application's gated run succeeded")
+		}
+		if seen := probeSnapshot(); len(seen) != 0 {
+			t.Fatalf("the effect behind the approval ran: %v", seen)
+		}
+	})
+}
+
+// An outage of the store is not a refusal: the await keeps asking until the
+// approval's own expiry, instead of failing the run when the engine's retries run out.
+func TestApprovalAwaitOutlivesAStoreOutage(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		newApp(t)
+		st := mounted.State.store
+		ap, err := st.RequestApproval(context.Background(), Approval{
+			Org: "acme", RunID: "run_x", Step: "approve", Operation: approvalOperation, Target: "t",
+			ParamsDigest: "d", PolicyVersion: approvalPolicyVersion, Created: 1, ExpiresAt: time.Now().Add(time.Hour).UnixMilli(),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = st.db.Close()
+		got, err := AwaitApprovalActivity(context.Background(), ApprovalVerify{
+			Owner: "acme", RunID: "run_x", FlowID: "f", ApprovalID: ap.ID, Step: FlowStep{Name: "approve"}, WaitMillis: 400,
+		})
+		if err != nil || got.Decision != approvalPending {
+			t.Fatalf("a store outage ended the await: %+v, %v", got, err)
+		}
+	})
+}
+
+// A caller who may not see a run is told it does not exist, as another org's caller is:
+// a key or an application that is not the run's requester learns nothing of it.
+func TestApprovalDoesNotRevealARunToWhoCannotSeeIt(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		r := parkedRun(t, gate)
+		for name, c := range map[string]caller{
+			"another member's API key": {org: "acme", user: "acme/mallory", key: true},
+			"an application":           {org: "acme", user: "app:acme/other", app: true, admin: true},
+			"an id_token":              {org: "acme", user: "admin-bob", admin: true, idToken: true},
+		} {
+			if got := r.approve(c); got.Code != http.StatusNotFound {
+				t.Fatalf("%s was told %d %s of an existing run, want 404", name, got.Code, got.Body)
+			}
+		}
+		// The requester sees their own run, and is told why not.
+		if got := r.approve(requester); got.Code != http.StatusForbidden {
+			t.Fatalf("the requester = %d %s", got.Code, got.Body)
+		}
+	})
 }

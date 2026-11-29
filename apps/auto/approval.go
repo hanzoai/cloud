@@ -32,9 +32,10 @@ package auto
 //     the IAM sub on their token and by the holder row <owner>/<name> an API key of
 //     theirs carries as its user, so the approver is compared by all of what names
 //     them (User, Subject, Holder): a requester who ran the flow with a key does not
-//     become someone else by approving with a token. A requester recorded under a
-//     name that is neither (an application, `app:<owner>/<name>`) is a machine, and a
-//     person is distinct from it.
+//     become someone else by approving with a token. A run whose
+//     requester is an application (`app:<owner>/<name>`) opens no approval and fails:
+//     IAM does not name the person who made an application, so no approver could be
+//     proven distinct from whoever controls it.
 //
 // An unattested request (no boundary ran) decides nothing: the rule fails closed.
 //

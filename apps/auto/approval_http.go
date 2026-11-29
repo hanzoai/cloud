@@ -20,13 +20,15 @@ import (
 // support session, an API key or a SuperAdmin switched into the org — who is an admin of the
 // run's org (or the one person the step names), and never the requester: not the
 // run's person, not who pressed Run, not its flow's person. A caller who is none of
-// these gets 403 (the requester, an application, a delegate, a person the step did not
-// name) or 404 (an ordinary member, who learns nothing of the run).
+// these gets 403 only when they are the requester (or an admin the step did not name);
+// anyone else who may not see the run (an ordinary member, a key, an application, an
+// id_token, a delegate, another org's caller) is told it does not exist, 404. A run an
+// application requested opens no approval at all (approval_flow.go): the run fails.
 //
 // WHAT IT DECIDES is the run's open approval record, presented as
 // `?approval=<id>&digest=<sha256>`: the id and digest the approver was shown. With
 // neither, an authorized approver is answered 428 with the record (operation, target,
-// requester, the canonical parameters and their digest, expiry, policy version) and
+// the canonical parameters and their digest, expiry, policy version) and
 // nothing is decided. The parameters are the run's own snapshot of what will run,
 // rendered with its trigger payload and earlier outputs.
 // `&decision=deny` refuses it. A digest that is not the record's is 409, a request past
@@ -165,21 +167,15 @@ func statusOf(err error) int {
 // approverFor answers who the caller is, as the person who may decide run's approval,
 // or the refusal. It is the whole rule, in one place (see approval.go).
 func approverFor(s *cloud.Service[state], c *zip.Ctx, org string, run FlowRun) (string, error) {
-	// Signed is the person who holds their own IAM token and signed this request
-	// themselves: not an id_token, an API key, an application, a token acting for
-	// someone else, a support session or a SuperAdmin switched into another org.
-	p, signed := principal.Signed(c)
-	switch {
-	case !signed, principal.IsApp(c), p.Agent != "", p.Act.Sub != "":
-		return "", zip.ErrForbidden("an approval is decided by a person on their own sign-in, not by an application, a key, an id_token, a delegated run, a support session or an operator in another org")
+	p, attested := principal.Minted(c)
+	if !attested {
+		// No boundary ran: nobody vouches for who this is, and nobody decides.
+		return "", zip.ErrForbidden("an approval is decided by a person the identity boundary has vouched for")
 	}
 	// A person is named by the sub on their token and by the holder row an API key of
 	// theirs carries as its user; the requester is compared against all of them.
 	me := []string{strings.TrimSpace(p.User), strings.TrimSpace(p.Subject), strings.TrimSpace(p.Holder)}
 	sub := me[0]
-	if sub == "" {
-		return "", zip.ErrForbidden("an approval is decided by a person the identity boundary has vouched for")
-	}
 	owner, _ := s.State.store.FlowOwner(c.Context(), org, run.FlowID)
 	requested := ""
 	if a, err := s.State.store.ApprovalOf(c.Context(), org, run.ID); err == nil {
@@ -188,9 +184,18 @@ func approverFor(s *cloud.Service[state], c *zip.Ctx, org string, run FlowRun) (
 	for _, requester := range []string{run.Person, run.Actor, owner.Sub, requested} {
 		for _, id := range me {
 			if requester != "" && id != "" && strings.EqualFold(requester, id) {
+				// The requester sees their own run, whatever credential they present, and is told why not.
 				return "", zip.ErrForbidden("the requester cannot approve its own request")
 			}
 		}
+	}
+	// Signed is the person who holds their own IAM token and signed this request
+	// themselves: not an id_token, an API key, an application, a token acting for
+	// someone else, a support session or a SuperAdmin switched into another org. Whoever
+	// is none of that is not someone who may see the run, and is told it is not there,
+	// as another org's caller is.
+	if _, signed := principal.Signed(c); !signed || principal.IsApp(c) || p.Agent != "" || p.Act.Sub != "" || sub == "" {
+		return "", zip.ErrNotFound("run not found")
 	}
 	if !principal.IsOrgAdmin(c) {
 		return "", zip.ErrNotFound("run not found")

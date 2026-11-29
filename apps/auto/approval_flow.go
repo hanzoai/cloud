@@ -24,7 +24,9 @@ package auto
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/hanzoai/tasks/pkg/sdk/activity"
@@ -58,6 +60,8 @@ type (
 		// WaitMillis bounds how long this call watches the row before answering
 		// pending: the workflow asks again.
 		WaitMillis int64 `json:"waitMillis"`
+		// ExpiresAt is when the request lapses (unix ms), as the workflow was told.
+		ExpiresAt int64 `json:"expiresAt,omitempty"`
 	}
 	// ApprovalVerdict is the store's answer: approved, denied, expired, or pending
 	// (nobody has decided yet — ask again). Note is the approver's note.
@@ -88,14 +92,19 @@ func RequestApprovalActivity(ctx context.Context, in ApprovalRequest) (Approval,
 		return Approval{}, temporal.NewError("approvals need the automations store", errApprovalRefused, true)
 	}
 	st := mounted.State.store
-	actor := ""
+	actor, presser := "", ""
 	if run, err := st.GetRun(ctx, in.Owner, in.RunID); err == nil {
-		actor = run.Person
+		actor, presser = run.Person, run.Actor
 	}
-	if actor == "" {
-		if who, err := st.FlowOwner(ctx, in.Owner, in.FlowID); err == nil {
-			actor = who.Sub
-		}
+	if who, err := st.FlowOwner(ctx, in.Owner, in.FlowID); err == nil && actor == "" {
+		actor = who.Sub
+	}
+	// An application's run has no person accountable for it that this code can name:
+	// the IAM record of an application does not say who made it, so an admin who made
+	// one and ran the gated flow as it would be, to the rule, a stranger approving it.
+	// The request is not opened, and the run ends with that reason.
+	if isMachine(actor) || isMachine(presser) {
+		return Approval{}, temporal.NewError("no approval can be opened for a run an application requested: no person is accountable for it", errApprovalRefused, true)
 	}
 	target := approvalTarget(in.FlowID, in.RunID, in.Step.Name)
 	params := approvalParams(in.Step, in.Then)
@@ -122,8 +131,22 @@ func AwaitApprovalActivity(ctx context.Context, in ApprovalVerify) (ApprovalVerd
 	end, wait := time.Now().Add(time.Duration(in.WaitMillis)*time.Millisecond), approvalPoll
 	for {
 		v, err := verifyApproval(ctx, in)
-		if err != nil || v.Decision != approvalPending || !time.Now().Before(end) {
+		var refused *temporal.Error
+		if errors.As(err, &refused) || ctx.Err() != nil {
 			return v, err
+		}
+		// A store that cannot answer is an outage, not a refusal: keep asking. The engine's
+		// retries (a few attempts over seconds) are not the budget; the approval's own
+		// expiry is, and it is read again the moment the store answers. Only an outage
+		// that outlasts the expiry (when the workflow says what it is) ends the run.
+		if err != nil {
+			if in.ExpiresAt > 0 && time.Now().UnixMilli() > in.ExpiresAt {
+				return ApprovalVerdict{}, err
+			}
+			v = ApprovalVerdict{Decision: approvalPending}
+		}
+		if v.Decision != approvalPending || !time.Now().Before(end) {
+			return v, nil
 		}
 		// A sign of life, so the engine can tell a worker that died with the process
 		// from one that is waiting, and runs the await again within approvalBeat.
@@ -183,6 +206,10 @@ func verifyApproval(ctx context.Context, in ApprovalVerify) (ApprovalVerdict, er
 	return refuse("the approval is " + a.Status)
 }
 
+// isMachine reports a subject that names an application, as the boundary mints one
+// (`app:<owner>/<name>`).
+func isMachine(sub string) bool { return strings.HasPrefix(sub, "app:") }
+
 // awaitApproval is the waitpoint. It answers the step's output and, when the run
 // must end here, the status it ends with and why (the error is the run's reason).
 func awaitApproval(ctx, bk workflow.Context, in FlowRunInput, runID string, step FlowStep, then []FlowStep, outputs map[string]any) (any, FlowRunStatus, error) {
@@ -207,7 +234,7 @@ func awaitApproval(ctx, bk workflow.Context, in FlowRunInput, runID string, step
 		var verdict ApprovalVerdict
 		if err := workflow.ExecuteActivity(wait, AwaitApprovalActivity, ApprovalVerify{
 			Owner: in.Owner, RunID: runID, FlowID: in.FlowID, ApprovalID: ap.ID, Step: step, Then: then,
-			WaitMillis: approvalWindow.Milliseconds(),
+			WaitMillis: approvalWindow.Milliseconds(), ExpiresAt: ap.ExpiresAt,
 		}).Get(wait, &verdict); err != nil {
 			return nil, RunFailed, err
 		}

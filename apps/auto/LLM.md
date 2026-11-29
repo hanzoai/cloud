@@ -39,8 +39,12 @@ own person, so the automation's identity approved its own wait. It is now an app
   or the request's actor, whatever their admin bit. A requester is compared by everything that names
   the approver (IAM sub, subject, and the holder row `<owner>/<name>` that an API key of theirs carries
   as its user), so running a flow with a key and approving with a token is still self-approval. A
-  requester recorded as an application (`app:<owner>/<name>`) is a machine; any person is distinct
-  from it. No attested principal, no decision.
+  run whose requester is an application (`app:<owner>/<name>`) opens NO approval and fails with that
+  reason: the IAM record of an application does not name the person who made it, so an admin who made
+  one and ran the gated flow as it could approve it with their own token, one human releasing it, and
+  nobody can be proven distinct from the machine. (If IAM ever names an app's creator, bind that
+  person as a requester instead.) A caller who may not see the run (a key, an application, an
+  id_token, a delegate, another org) is answered 404; the requester, who may, is answered 403. No attested principal, no decision.
 - **One guarded update** decides (`DecideApproval`): `status='pending' AND expires_at>now AND
   policy_version=<current> AND params_digest=<presented>`. First decision wins; every later one is 409.
   Raising `approvalPolicyVersion` voids every open request.

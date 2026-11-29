@@ -723,10 +723,11 @@ func init() {
 			"the run's own identity: the person it was made as (also when made with an API key "+
 			"of theirs), whoever pressed Run, or the person of its flow. An application, an API "+
 			"key, an id_token, a delegated run token, a support session and a SuperAdmin switched "+
-			"into the org are refused (403), as is the requester; an ordinary member is told the run does not "+
-			"exist (404).\n\n"+
+			"into the org are refused, as is the requester (403); a caller who may not see the run, "+
+			"a key or an ordinary member among them, is told it does not exist (404). A run "+
+			"an application requested opens no approval: it fails.\n\n"+
 			"Without `approval` and `digest` an authorized caller is answered 428 with the "+
-			"request: its operation, target, requester, its canonical parameters (the step's "+
+			"request: its operation, target, its canonical parameters (the step's "+
 			"input and the steps that run after it, from the run's own snapshot, rendered with "+
 			"its trigger payload and earlier outputs), their sha256 digest, expiry and policy "+
 			"version, and nothing is decided. Decide it by presenting what was shown: "+
