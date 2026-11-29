@@ -263,3 +263,53 @@ func reaches(ctx context.Context, t Target) bool {
 	me, err := self(ctx, t.Org)
 	return err == nil && owner(t, me)
 }
+func (r *router) selectGPU(ctx context.Context, req *Request) (*GPU, error) {
+	// Cache-aware GPU placement with least-loaded fallback
+	gpus := r.getAvailableGPUs()
+	if len(gpus) == 0 {
+		return nil, errors.New("no GPUs available")
+	}
+
+	// Priority 1: Cache locality (if available in request context)
+	if cacheKey, ok := req.Context["cache_key"]; ok {
+		for _, gpu := range gpus {
+			if gpu.HasCache(cacheKey) {
+				return &gpu, nil
+			}
+		}
+	}
+
+	// Priority 2: Least-loaded with skew-aware balancing
+	sort.Slice(gpus, func(i, j int) bool {
+		// Favor GPUs with lower load and higher cache utilization
+		return (gpus[i].Load * (1 - gpus[i].CacheUtilization)) < 
+		       (gpus[j].Load * (1 - gpus[j].CacheUtilization))
+	})
+
+	return &gpus[0], nil
+}
+func (r *router) selectGPU(ctx context.Context, req *Request) (*GPU, error) {
+	// Cache-aware GPU placement with least-loaded fallback
+	gpus := r.getAvailableGPUs()
+	if len(gpus) == 0 {
+		return nil, errors.New("no GPUs available")
+	}
+
+	// Priority 1: Cache locality (if available in request context)
+	if cacheKey, ok := req.Context["cache_key"]; ok {
+		for _, gpu := range gpus {
+			if gpu.HasCache(cacheKey) {
+				return &gpu, nil
+			}
+		}
+	}
+
+	// Priority 2: Least-loaded with skew-aware balancing
+	sort.Slice(gpus, func(i, j int) bool {
+		// Favor GPUs with lower load and higher cache utilization
+		return (gpus[i].Load * (1 - gpus[i].CacheUtilization)) < 
+		       (gpus[j].Load * (1 - gpus[j].CacheUtilization))
+	})
+
+	return &gpus[0], nil
+}
