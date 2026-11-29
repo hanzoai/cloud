@@ -95,8 +95,10 @@ the per-item lease can be stolen from a live holder after `publishLeaseTTL` (pin
 skip-set and post the whole set again. That no longer double-posts: every post is keyed
 by (item, channel) in social, and a repeat of the same key returns the post that exists
 and sends nothing (`TestPublishRepeatWithEmptySkipSetDoesNotDoublePost`, and in social
-`TestLifecycle_DuplicateScheduleDoesNotDoublePost`). A channel that failed is retried by
-publishing the same social post again (`TestPublishRetryReusesTheFailedPost`).
+`TestLifecycle_DuplicateScheduleDoesNotDoublePost`). Content never re-sends a failed
+post on its own — social cannot always know whether a failed send reached the network —
+so a failed channel names social's post, and the retry is a deliberate publish in social
+(`TestPublishNeverResendsAFailedPost`).
 
 ## karma migration
 

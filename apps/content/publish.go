@@ -105,7 +105,7 @@ type DistributeResult struct {
 type ChannelResult struct {
 	Channel    string `json:"channel"`              // the social integration id targeted
 	Provider   string `json:"provider,omitempty"`   // "x" | "instagram" | ... when known
-	Status     string `json:"status"`               // "distributed" (published) | "submitted" | "scheduled" | "publishing" | "failed" | "rejected"
+	Status     string `json:"status"`               // "distributed" (published) | "submitted" | "scheduled" | "publishing" (not yet settled, not on record) | "failed" | "rejected"
 	ExternalID string `json:"externalId,omitempty"` // social's post id, while social holds the post
 	Error      string `json:"error,omitempty"`      // short reason, when it failed
 }
@@ -300,7 +300,7 @@ func overallStatus(res DistributeResult, merged map[string]string) string {
 		switch c.Status {
 		case "distributed":
 			published = true
-		case "submitted", "publishing":
+		case "submitted":
 			submitted = true
 		}
 	}

@@ -1046,7 +1046,8 @@ func (s *Store) UpsertMirrored(ctx context.Context, p socialPost) (socialPost, b
 	if err := postText(p); err != nil {
 		return socialPost{}, false, err
 	}
-	// A report about a post WE sent through the relay finishes that post: the relay's
+	// A report about a post WE sent through the relay finishes that post (the UPDATE is
+	// guarded by the status read, so a retry that claimed it meanwhile is not overwritten): the relay's
 	// post id is the external id our row recorded. The post exists once.
 	if own, ok, err := s.finishSent(ctx, p); err != nil || ok {
 		return own, false, err
@@ -1104,7 +1105,10 @@ func (s *Store) finishSent(ctx context.Context, rep socialPost) (socialPost, boo
 	case "PUBLISHED":
 		status, reason = statusPublished, ""
 	case "ERROR":
-		status, reason = statusFailed, "post relay reported an error delivering this post"
+		// Published is final: a late or stale ERROR never makes a live post retryable.
+		if own.Status != statusPublished {
+			status, reason = statusFailed, "post relay reported an error delivering this post"
+		}
 	}
 	release := own.ReleaseURL
 	if rep.ReleaseURL != "" {
@@ -1114,8 +1118,8 @@ func (s *Store) finishSent(ctx context.Context, rep socialPost) (socialPost, boo
 		return socialPost{}, false, err
 	}
 	if _, err := s.db.ExecContext(ctx,
-		`UPDATE social_posts SET status=$1,error=$2,release_url=$3,updated_at=$4 WHERE org=$5 AND id=$6`,
-		status, reason, release, rep.UpdatedAt, own.Org, own.ID); err != nil {
+		`UPDATE social_posts SET status=$1,error=$2,release_url=$3,updated_at=$4 WHERE org=$5 AND id=$6 AND status=$7`,
+		status, reason, release, rep.UpdatedAt, own.Org, own.ID, own.Status); err != nil {
 		return socialPost{}, false, fmt.Errorf("finish sent post: %w", err)
 	}
 	own, err = s.GetPost(ctx, own.Org, own.ID)

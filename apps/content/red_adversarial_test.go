@@ -668,6 +668,3 @@ func (b brokenSocial) Create(context.Context, string, *client.PlanePostCreateIn)
 	return nil, socialErr(b.err)
 }
 
-func (b brokenSocial) Publish(context.Context, string, string) (*client.PlanePost, error) {
-	return nil, socialErr(b.err)
-}

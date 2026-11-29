@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -22,7 +21,6 @@ import (
 //
 //	social_channels_list  → the org's connected channels
 //	social_post_create    → one post per target channel, with an idempotency key
-//	social_post_publish   → retry a post social recorded as failed
 //
 // A post therefore exists ONCE, in social, whichever surface made it, and its state
 // (scheduled, submitted, published, failed, rejected) is the provider's answer as
@@ -46,12 +44,11 @@ const distributeTimeout = 20 * time.Second
 // records distribution "failed" (retryable) — never a 5xx from a bug, never a wedge.
 var errUpstream = errors.New("content: distribution edge unavailable")
 
-// socialPlane is the three social operations content uses. The default asks the
+// socialPlane is the two social operations content uses. The default asks the
 // social app over the plane; a test hands in its own.
 type socialPlane interface {
 	Channels(ctx context.Context, org string) ([]client.PlaneChannel, error)
 	Create(ctx context.Context, org string, in *client.PlanePostCreateIn) (*client.PlanePostCreateOut, error)
-	Publish(ctx context.Context, org, id string) (*client.PlanePost, error)
 }
 
 // askSocial reaches the social app over the plane, acting for org.
@@ -76,20 +73,6 @@ func (askSocial) Create(ctx context.Context, org string, in *client.PlanePostCre
 	defer cancel()
 	out, err := cloud.Ask[client.PlanePostCreateIn, client.PlanePostCreateOut](
 		cloud.For(ctx, org), "social", client.SocialPostCreate, in)
-	if err != nil {
-		return nil, socialErr(err)
-	}
-	if out == nil {
-		return nil, fmt.Errorf("%w: social answered no post", errUpstream)
-	}
-	return out, nil
-}
-
-func (askSocial) Publish(ctx context.Context, org, id string) (*client.PlanePost, error) {
-	ctx, cancel := context.WithTimeout(ctx, distributeTimeout)
-	defer cancel()
-	out, err := cloud.Ask[client.PlanePostRef, client.PlanePost](
-		cloud.For(ctx, org), "social", client.SocialPostPublish, &client.PlanePostRef{ID: id})
 	if err != nil {
 		return nil, socialErr(err)
 	}
@@ -222,9 +205,11 @@ func (d socialDistributor) Publish(ctx context.Context, org string, req Distribu
 	return DistributeResult{Scheduled: scheduled, ExternalIDs: external, Channels: results}, nil
 }
 
-// send asks social for the item's one post on channel t. When social answers that
-// the keyed post already exists and is failed, this publish is the retry: it asks
-// social to publish that same post again rather than making a second one.
+// send asks social for the item's one post on channel t. A repeat of the same key
+// returns the post social already holds, as it stands. Content never sends a failed
+// post again on its own: social cannot always know whether a failed send reached the
+// network (a timeout, a relay 5xx after it queued the post), so the retry is social's
+// publish, made on purpose by whoever checked.
 func (d socialDistributor) send(ctx context.Context, org string, t socialIntegration, req DistributeRequest, when int64, scheduled bool) (client.PlanePost, error) {
 	in := &client.PlanePostCreateIn{
 		Content:   req.Content,
@@ -242,35 +227,34 @@ func (d socialDistributor) send(ctx context.Context, org string, t socialIntegra
 	if err != nil {
 		return client.PlanePost{}, err
 	}
-	post := out.PlanePost
-	if slices.Contains(out.Existing, post.ID) && post.Status == "failed" {
-		again, perr := d.social.Publish(ctx, org, post.ID)
-		if perr != nil {
-			return client.PlanePost{}, perr
-		}
-		post = *again
-	}
-	return post, nil
+	return out.PlanePost, nil
 }
 
-// channelResult reads social's post into the channel's outcome. A post social holds
-// for this channel — scheduled, being sent, submitted to the relay, or published — is
-// on record (ExternalID is social's post id, the one place its state lives); a failed
-// or rejected post is not, so the next publish retries it.
+// channelResult reads social's post into the channel's outcome. A post social has
+// settled for this channel — scheduled, submitted to the relay, or published — is on
+// record (ExternalID is social's post id, the one place its state lives). A post still
+// being sent is not, so the next publish reads its real state from social. A failed or
+// rejected post is not either, and the reason names social's post so it can be
+// checked and published (or edited) there.
 func channelResult(t socialIntegration, p client.PlanePost) ChannelResult {
 	r := ChannelResult{Channel: t.ID, Provider: t.Identifier, Error: p.Error}
 	switch p.Status {
 	case "published":
 		r.Status, r.ExternalID = "distributed", p.ID
-	case "submitted", "scheduled", "publishing":
+	case "submitted", "scheduled":
 		r.Status, r.ExternalID = p.Status, p.ID
-	case "rejected":
-		r.Status = "rejected"
+	case "publishing":
+		r.Status = "publishing"
 	default:
 		r.Status = "failed"
-		if r.Error == "" {
-			r.Error = "social recorded the post as " + p.Status
+		if p.Status == "rejected" {
+			r.Status = "rejected"
 		}
+		reason := r.Error
+		if reason == "" {
+			reason = "recorded as " + p.Status
+		}
+		r.Error = "social post " + p.ID + ": " + reason + " (check it, then publish or edit it in social)"
 	}
 	return r
 }

@@ -35,7 +35,14 @@
 // that org, so one org can never send through another's workspace. Any other account is
 // sent through the provider app with the token sealed for it. Nothing is configured by
 // org name; an org with no key or no deployment app gets an itemized 503, never a fake
-// success.
+// success. A claimed attempt runs to its answer even if the caller gives up, so an
+// answer is never lost and a taken post never reset to retryable.
+//
+// Relay reports (poller, webhook) come from the admin workspace only, so today only
+// posts sent through that workspace move from submitted to published by report. An org
+// sending through its own workspace needs its own poller or webhook for that; until
+// then its relay posts stay honestly submitted. An account connected through the
+// provider app is answered published or failed at the send.
 //
 // Tenant isolation is enforced SERVER-SIDE on every request: the org is
 // principal.Org(c) — the value SanitizeIdentity minted from the VALIDATED bearer

@@ -307,3 +307,79 @@ func TestLifecycle_RelayAnswerWithoutAPostIsNotPublished(t *testing.T) {
 		}
 	})
 }
+
+// A caller whose deadline passes mid-send must not strand the claim: the send runs to
+// its answer and the answer is recorded, so the post is never reset to a retryable
+// failure after the relay took it (red review B2).
+func TestLifecycle_CallerDeadlineDoesNotStrandTheSend(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		relay := &fakeRelay{status: http.StatusCreated, body: `[{"postId":"pz_slow"}]`}
+		startRelay(t, relay)
+		k := kmstest.New()
+		sealRelayKey(t, k, "carbon", "carbon-relay-key")
+		s := relayService(t, k)
+		relayAccount(t, s, "carbon", "int_carbon_fb", false)
+		draft(t, s, "carbon", "post_c1", "int_carbon_fb")
+
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel() // the caller has already given up
+		_, _ = publishPost(ctx, s, "carbon", "post_c1")
+		got, _ := s.State.store.GetPost(context.Background(), "carbon", "post_c1")
+		if got.Status != statusSubmitted || got.ExternalID != "pz_slow" {
+			t.Fatalf("post = %s/%q, want submitted/pz_slow", got.Status, got.ExternalID)
+		}
+	})
+}
+
+// A relay that is only busy (429, 408, 409) has not refused the post: it is failed
+// and retryable, never rejected (red review should-fix 4).
+func TestLifecycle_BusyRelayIsNotARejection(t *testing.T) {
+	for _, code := range []int{http.StatusTooManyRequests, http.StatusRequestTimeout, http.StatusConflict} {
+		sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+			startRelay(t, &fakeRelay{status: code, body: `{"msg":"slow down"}`})
+			k := kmstest.New()
+			sealRelayKey(t, k, "carbon", "carbon-relay-key")
+			s := relayService(t, k)
+			relayAccount(t, s, "carbon", "int_carbon_fb", false)
+			draft(t, s, "carbon", "post_c1", "int_carbon_fb")
+			got, _ := publishPost(context.Background(), s, "carbon", "post_c1")
+			if got.Status != statusFailed {
+				t.Fatalf("%d: status = %q, want failed", code, got.Status)
+			}
+		})
+	}
+}
+
+// A late ERROR report never takes a published post back to a retryable state
+// (red review should-fix 3).
+func TestLifecycle_ReportNeverDowngradesPublished(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		ctx := context.Background()
+		s := testService(t, &fakePublisher{})
+		if _, err := s.State.store.CreatePost(ctx, socialPost{ID: "post_h1", Org: "hanzo", Content: "hi", Channel: "x", Status: statusDraft, CreatedAt: 1, UpdatedAt: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.State.store.MarkSent(ctx, "hanzo", "post_h1", statusPublished, "int_x", "pz_h1", "", 2); err != nil {
+			t.Fatal(err)
+		}
+		got, _, err := s.State.store.UpsertMirrored(ctx, socialPost{
+			ID: "mirror_x", Org: "hanzo", Content: "hi", Channel: "x", Status: statusMirrored, Origin: "postiz",
+			ExternalIDPostiz: "pz_h1", ExternalIntegrationId: "int_x", ProviderState: "ERROR", CreatedAt: 3, UpdatedAt: 3,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Status != statusPublished {
+			t.Fatalf("a late ERROR report turned a published post into %q", got.Status)
+		}
+	})
+}
+
+// An org with no name has no relay key: local mode never reads an unscoped ref.
+func TestLifecycle_EmptyOrgHasNoRelayKey(t *testing.T) {
+	k := kmstest.New()
+	_ = k.PutSecret(context.Background(), "/"+postizAPIKeySecretName+"@default", []byte("stray"))
+	if _, err := relayKey(context.Background(), k, ""); !errors.Is(err, errProviderNotConfigured) {
+		t.Fatalf("empty org read a key: %v", err)
+	}
+}

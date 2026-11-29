@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hanzoai/cloud/apps/kms"
 	"github.com/hanzoai/cloud/client"
 	"github.com/hanzoai/cloud/internal/appcred"
 	"github.com/hanzoai/cloud/sdk/secret"
@@ -154,6 +155,9 @@ func relayKey(ctx context.Context, k secret.Store, org string) (string, error) {
 	if k == nil {
 		return "", fmt.Errorf("%w: the credential store is unavailable", errProviderNotConfigured)
 	}
+	if strings.Trim(kms.OrgPath(org), "/") == "" {
+		return "", fmt.Errorf("%w: an org with no name has no relay key", errProviderNotConfigured)
+	}
 	ref := postizRelayRef(org, postizAPIKeySecretName)
 	key, err := k.GetSecret(cloud.For(ctx, org), ref)
 	if err != nil || len(strings.TrimSpace(string(key))) == 0 {
@@ -220,7 +224,9 @@ func (p nativePublisher) publishViaRelay(ctx context.Context, org string, acct s
 			continue
 		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 			return receipt{}, fmt.Errorf("%w (post relay %d: %s)", errCredential, resp.StatusCode, text.Trim(string(raw), 240))
-		case resp.StatusCode >= 400 && resp.StatusCode < 500:
+		case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity:
+			// The relay refused this post's content or settings. Any other 4xx (rate
+			// limit, timeout, conflict) is the relay being busy, not a verdict on the post.
 			return receipt{}, fmt.Errorf("%w (post relay %d: %s)", errRejected, resp.StatusCode, text.Trim(string(raw), 240))
 		case resp.StatusCode < 200 || resp.StatusCode >= 300:
 			return receipt{}, fmt.Errorf("post relay (%d): %s", resp.StatusCode, text.Trim(string(raw), 240))
@@ -348,6 +354,12 @@ func providerCapabilitiesFor(k secret.Store, org string) []socialProvider {
 // on the post (status=failed, retryable) and returned as (post, nil), so a genuine push
 // failure surfaces on the record rather than as a server fault.
 func publishPost(ctx context.Context, s *cloud.Service[state], org, id string) (socialPost, error) {
+	// The attempt outlives its caller. Once a post is claimed, a caller's deadline
+	// passing mid-send must not abort the send or the write of its answer: an aborted
+	// write strands the claim, recovery resets it to failed, and a retry would send a
+	// post the provider already took. publishTimeout still bounds the attempt.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
+	defer cancel()
 	post, claimed, err := s.State.store.ClaimForPublish(ctx, org, id, time.Now().Unix())
 	if err != nil {
 		return socialPost{}, err // errNotFound or an infra error

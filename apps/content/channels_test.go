@@ -80,24 +80,6 @@ func (s *socialStub) Create(_ context.Context, org string, in *client.PlanePostC
 	return &client.PlanePostCreateOut{PlanePost: *p}, nil
 }
 
-func (s *socialStub) Publish(_ context.Context, org, id string) (*client.PlanePost, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.authSeen = append(s.authSeen, "key-for-"+org)
-	p, ok := s.byID[id]
-	if !ok {
-		return nil, zip.ErrNotFound("post not found")
-	}
-	s.n++
-	if s.failFor[p.AccountID] {
-		p.Status, p.Error = "failed", "provider rejected the post"
-	} else {
-		p.Status, p.Error = "published", ""
-		s.posts = append(s.posts, client.PlanePostCreateIn{Content: p.Content, AccountID: p.AccountID, Media: p.Media, Status: "now"})
-	}
-	out := *p
-	return &out, nil
-}
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -555,8 +537,12 @@ func TestPublishSubmittedIsNotDistributed(t *testing.T) {
 	}
 }
 
-// A channel that failed is retried by publishing the SAME post again, not a new one.
-func TestPublishRetryReusesTheFailedPost(t *testing.T) {
+// Content never sends a failed post again on its own: social may not know whether a
+// failed send reached the network (a timeout, a 5xx after queueing). The channel is
+// reported failed, naming social's post, and the retry is social's publish, made on
+// purpose (red review B2). A post still being sent is not put on record either, so
+// the next publish reads its real state (red review should-fix 6).
+func TestPublishNeverResendsAFailedPost(t *testing.T) {
 	app := mountContent(t)
 	const org = "acme"
 	installMarketing(t, app, org)
@@ -564,21 +550,20 @@ func TestPublishRetryReusesTheFailedPost(t *testing.T) {
 	stub.failFor["int_x"] = true
 	useStub(t, stub)
 
-	name := createSocialPost(t, app, org, map[string]any{"caption": "retry", "channels": "x"})
+	name := createSocialPost(t, app, org, map[string]any{"caption": "once", "channels": "x"})
 	body := map[string]any{"doctype": DocTypeSocialPost.String(), "name": name}
-	if code, b := req(t, app, http.MethodPost, "/v1/content/publish", org, body); code != http.StatusOK {
-		t.Fatalf("first: %d %s", code, b)
+	for i := 0; i < 2; i++ {
+		if code, b := req(t, app, http.MethodPost, "/v1/content/publish", org, body); code != http.StatusOK {
+			t.Fatalf("publish %d: %d %s", i, code, b)
+		}
 	}
-	stub.mu.Lock()
-	stub.failFor["int_x"] = false
-	stub.mu.Unlock()
-	code, b := req(t, app, http.MethodPost, "/v1/content/publish", org, body)
-	if code != http.StatusOK {
-		t.Fatalf("retry: %d %s", code, b)
+	if stub.n != 1 {
+		t.Fatalf("social was asked to send %d times, want 1", stub.n)
 	}
-	var pr PublishResult
-	_ = json.Unmarshal(b, &pr)
-	if pr.Status != "distributed" || len(stub.byID) != 1 {
-		t.Fatalf("retry made %d posts (want 1), status %q: %s", len(stub.byID), pr.Status, b)
+	if r := channelResult(socialIntegration{ID: "int_x"}, client.PlanePost{ID: "post_1", Status: "publishing"}); r.ExternalID != "" {
+		t.Fatalf("a post mid-send was put on record: %+v", r)
+	}
+	if r := channelResult(socialIntegration{ID: "int_x"}, client.PlanePost{ID: "post_9", Status: "failed", Error: "boom"}); !strings.Contains(r.Error, "post_9") {
+		t.Fatalf("a failed channel must name social's post: %+v", r)
 	}
 }
