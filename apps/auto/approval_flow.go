@@ -9,9 +9,15 @@ package auto
 // approved row whose digest, expiry and policy version still hold. A row altered
 // since it was requested fails the run closed; a request nobody decided before its
 // expiry is closed by the same activity and ends the run. The await is a bounded
-// poll of the store (approvalWindow, then asked again), so a parked run holds no
-// worker goroutine and survives a restart: the request, its expiry and its
-// decision are rows, not memory. (The engine this ships on replays a workflow per
+// poll of the store (approvalWindow, then asked again), backing off from
+// approvalPoll to approvalPollMax and heartbeating each read.
+//
+// WHAT A PARKED RUN HOLDS: one activity goroutine on the worker and one store read per
+// poll, per run, for as long as the request is open — a run parked a day is about 100
+// await activities of 15 minutes (a few hundred history events) and a read every few
+// seconds. It holds no workflow task. It survives a restart because the request, its
+// expiry and its decision are rows, not memory; the engine runs the await again once
+// the heartbeat stops (approvalBeat), so a restart resumes within about that long. (The engine this ships on replays a workflow per
 // task and does not deliver signals into the replay, so a signal could not carry
 // the decision here whatever the rule said.)
 
@@ -21,6 +27,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/hanzoai/tasks/pkg/sdk/activity"
 	"github.com/hanzoai/tasks/pkg/sdk/temporal"
 	"github.com/hanzoai/tasks/pkg/sdk/workflow"
 )
@@ -37,6 +44,8 @@ type (
 		Step   FlowStep   `json:"step"`
 		Then   []FlowStep `json:"then"`
 		At     int64      `json:"at"`
+		// Exclusive is a run of an automation: its request is held inside staleRun.
+		Exclusive bool `json:"exclusive,omitempty"`
 	}
 	// ApprovalVerify asks whether the request the workflow made may release its step.
 	ApprovalVerify struct {
@@ -63,8 +72,13 @@ var (
 	// approvalWindow is how long one await watches the store before the workflow asks
 	// again, and approvalPoll how often it reads. Package vars ONLY so a test can state
 	// shorter ones; production never reassigns them.
-	approvalWindow = 5 * time.Minute
+	approvalWindow = 15 * time.Minute
 	approvalPoll   = 250 * time.Millisecond
+	// approvalPollMax is where the poll's backoff stops: it doubles from approvalPoll.
+	approvalPollMax = 4 * time.Second
+	// approvalBeat is how long the engine waits for a sign of life from an await
+	// before it takes the worker for dead and runs the activity again.
+	approvalBeat = 30 * time.Second
 )
 
 // RequestApprovalActivity writes the request for the step the workflow reached, once:
@@ -84,15 +98,17 @@ func RequestApprovalActivity(ctx context.Context, in ApprovalRequest) (Approval,
 		}
 	}
 	target := approvalTarget(in.FlowID, in.RunID, in.Step.Name)
+	params := approvalParams(in.Step, in.Then)
 	return st.RequestApproval(ctx, Approval{
 		Org: in.Owner, RunID: in.RunID, Step: in.Step.Name, Operation: approvalOperation,
 		Actor: actor, Target: target,
-		ParamsDigest:  approvalDigest(in.Owner, approvalOperation, actor, target, in.Step, in.Then),
+		Params:        params,
+		ParamsDigest:  approvalDigest(in.Owner, approvalOperation, actor, target, params),
 		PolicyVersion: approvalPolicyVersion,
 		Approver:      strInput(in.Step.Input, "approver"),
 		Reason:        clip(strInput(in.Step.Input, "reason")),
 		Created:       in.At,
-		ExpiresAt:     in.At + approvalTTL(in.Step.Input).Milliseconds(),
+		ExpiresAt:     in.At + approvalTTL(in.Step.Input, in.Exclusive).Milliseconds(),
 	})
 }
 
@@ -103,17 +119,21 @@ func AwaitApprovalActivity(ctx context.Context, in ApprovalVerify) (ApprovalVerd
 	if mounted == nil {
 		return ApprovalVerdict{}, temporal.NewError("approvals need the automations store", errApprovalRefused, true)
 	}
-	end := time.Now().Add(time.Duration(in.WaitMillis) * time.Millisecond)
+	end, wait := time.Now().Add(time.Duration(in.WaitMillis)*time.Millisecond), approvalPoll
 	for {
 		v, err := verifyApproval(ctx, in)
 		if err != nil || v.Decision != approvalPending || !time.Now().Before(end) {
 			return v, err
 		}
+		// A sign of life, so the engine can tell a worker that died with the process
+		// from one that is waiting, and runs the await again within approvalBeat.
+		activity.RecordHeartbeat(ctx)
 		select {
 		case <-ctx.Done():
 			return ApprovalVerdict{}, ctx.Err()
-		case <-time.After(approvalPoll):
+		case <-time.After(wait):
 		}
+		wait = min(wait*2, approvalPollMax)
 	}
 }
 
@@ -131,7 +151,8 @@ func verifyApproval(ctx context.Context, in ApprovalVerify) (ApprovalVerdict, er
 	switch {
 	case a.RunID != in.RunID || a.Step != in.Step.Name || a.Target != target || a.Operation != approvalOperation:
 		return refuse("the request is not for this step")
-	case a.ParamsDigest != approvalDigest(in.Owner, a.Operation, a.Actor, a.Target, in.Step, in.Then):
+	case a.Params != approvalParams(in.Step, in.Then) ||
+		a.ParamsDigest != approvalDigest(in.Owner, a.Operation, a.Actor, a.Target, a.Params):
 		return refuse("the step changed since it was requested")
 	case a.PolicyVersion != approvalPolicyVersion:
 		return refuse("the approval policy changed since it was requested")
@@ -164,15 +185,20 @@ func verifyApproval(ctx context.Context, in ApprovalVerify) (ApprovalVerdict, er
 
 // awaitApproval is the waitpoint. It answers the step's output and, when the run
 // must end here, the status it ends with and why (the error is the run's reason).
-func awaitApproval(ctx, bk workflow.Context, in FlowRunInput, runID string, step FlowStep, then []FlowStep) (any, FlowRunStatus, error) {
+func awaitApproval(ctx, bk workflow.Context, in FlowRunInput, runID string, step FlowStep, then []FlowStep, outputs map[string]any) (any, FlowRunStatus, error) {
+	// What is approved is the run's own snapshot of its steps (in.Steps), rendered with
+	// the trigger payload and the outputs so far: what will run, not what the flow says
+	// today.
+	step, then = renderApproval(step, then, outputs)
 	var ap Approval
 	if err := workflow.ExecuteActivity(bk, RequestApprovalActivity, ApprovalRequest{
-		Owner: in.Owner, RunID: runID, FlowID: in.FlowID, Step: step, Then: then, At: workflow.Now(ctx).UnixMilli(),
+		Owner: in.Owner, RunID: runID, FlowID: in.FlowID, Step: step, Then: then, At: workflow.Now(ctx).UnixMilli(), Exclusive: in.Exclusive,
 	}).Get(bk, &ap); err != nil {
 		return nil, RunFailed, err
 	}
 	wait := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: approvalWindow + time.Minute,
+		HeartbeatTimeout:    approvalBeat,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval: time.Second, BackoffCoefficient: 2.0, MaximumInterval: 10 * time.Second, MaximumAttempts: 5,
 		},

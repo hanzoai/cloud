@@ -15,8 +15,9 @@ import (
 // resumeRun is the decision on a run's approval step: it releases the run parked on
 // a `core.wait_for_approval` waitpoint, or denies it.
 //
-// WHO MAY DECIDE is approverFor (approval.go): a person — never an application, a
-// delegated run token, a support session or an API key — who is an admin of the
+// WHO MAY DECIDE is approverFor (approval.go): a person on their own sign-in
+// (principal.Signed) — never an application, an id_token, a delegated run token, a
+// support session, an API key or a SuperAdmin switched into the org — who is an admin of the
 // run's org (or the one person the step names), and never the requester: not the
 // run's person, not who pressed Run, not its flow's person. A caller who is none of
 // these gets 403 (the requester, an application, a delegate, a person the step did not
@@ -25,7 +26,9 @@ import (
 // WHAT IT DECIDES is the run's open approval record, presented as
 // `?approval=<id>&digest=<sha256>`: the id and digest the approver was shown. With
 // neither, an authorized approver is answered 428 with the record (operation, target,
-// requester, parameters digest, expiry, policy version) and nothing is decided.
+// requester, the canonical parameters and their digest, expiry, policy version) and
+// nothing is decided. The parameters are the run's own snapshot of what will run,
+// rendered with its trigger payload and earlier outputs.
 // `&decision=deny` refuses it. A digest that is not the record's is 409, a request past
 // its expiry is 410, a request already decided or made under another policy version is
 // 409: the first decision wins and nothing later changes it.
@@ -131,21 +134,23 @@ func resumeRun(s *cloud.Service[state], c *zip.Ctx) error {
 	case a.PolicyVersion != approvalPolicyVersion:
 		return zip.Errorf(http.StatusConflict, "this approval was requested under another policy version")
 	}
-	// Audited BEFORE it acts, as every act of authority is.
-	auditEvent(s, c, org, "automations.run.approval."+status, run.ID, "ok", http.StatusOK)
 	note := ""
 	if len(c.Body()) > 0 {
 		note = strings.TrimSpace(string(c.Body()))
 	}
 	won, err := st.DecideApproval(c.Context(), a, status, who, note, now, approvalPolicyVersion, digest)
 	if err != nil {
+		auditEvent(s, c, org, "automations.run.approval."+status, run.ID, "error", http.StatusInternalServerError)
 		return zip.Errorf(http.StatusInternalServerError, "%v", err)
 	}
 	if !won {
 		// Another decision, an expiry or a policy change landed between the read and the write.
+		auditEvent(s, c, org, "automations.run.approval."+status, run.ID, "denied", http.StatusConflict)
 		return zip.Errorf(http.StatusConflict, "this approval was decided or lapsed first")
 	}
-	// The workflow awaits the row in the store (approval_flow.go): the decision is made.
+	// The workflow awaits the row in the store (approval_flow.go): the decision is made,
+	// and the trail records the outcome, not the attempt.
+	auditEvent(s, c, org, "automations.run.approval."+status, run.ID, "ok", http.StatusOK)
 	return c.JSON(http.StatusOK, map[string]any{"resumed": status == approvalApproved, "decision": status, "approval": a.ID})
 }
 
@@ -160,17 +165,18 @@ func statusOf(err error) int {
 // approverFor answers who the caller is, as the person who may decide run's approval,
 // or the refusal. It is the whole rule, in one place (see approval.go).
 func approverFor(s *cloud.Service[state], c *zip.Ctx, org string, run FlowRun) (string, error) {
-	p, attested := principal.Minted(c)
+	// Signed is the person who holds their own IAM token and signed this request
+	// themselves: not an id_token, an API key, an application, a token acting for
+	// someone else, a support session or a SuperAdmin switched into another org.
+	p, signed := principal.Signed(c)
 	switch {
-	case !attested:
-		// No boundary ran: nobody vouches for who this is, and nobody decides.
-		return "", zip.ErrForbidden("an approval is decided by a person the identity boundary has vouched for")
-	case principal.IsApp(c), p.Kind != principal.Person, p.Agent != "", p.Act.Sub != "", !p.Stable:
-		// An application, a key, a delegated run token (act.sub), a support session
-		// (imp), a credential that names no stable subject: none is a person deciding.
-		return "", zip.ErrForbidden("an approval is decided by a person, not by an application, a key, a delegated run or a support session")
+	case !signed, principal.IsApp(c), p.Agent != "", p.Act.Sub != "":
+		return "", zip.ErrForbidden("an approval is decided by a person on their own sign-in, not by an application, a key, an id_token, a delegated run, a support session or an operator in another org")
 	}
-	sub := strings.TrimSpace(p.User)
+	// A person is named by the sub on their token and by the holder row an API key of
+	// theirs carries as its user; the requester is compared against all of them.
+	me := []string{strings.TrimSpace(p.User), strings.TrimSpace(p.Subject), strings.TrimSpace(p.Holder)}
+	sub := me[0]
 	if sub == "" {
 		return "", zip.ErrForbidden("an approval is decided by a person the identity boundary has vouched for")
 	}
@@ -180,8 +186,10 @@ func approverFor(s *cloud.Service[state], c *zip.Ctx, org string, run FlowRun) (
 		requested = a.Actor
 	}
 	for _, requester := range []string{run.Person, run.Actor, owner.Sub, requested} {
-		if requester != "" && requester == sub {
-			return "", zip.ErrForbidden("the requester cannot approve its own request")
+		for _, id := range me {
+			if requester != "" && id != "" && strings.EqualFold(requester, id) {
+				return "", zip.ErrForbidden("the requester cannot approve its own request")
+			}
 		}
 	}
 	if !principal.IsOrgAdmin(c) {

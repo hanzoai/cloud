@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS automations_approvals (
   created        BIGINT NOT NULL,
   expires_at     BIGINT NOT NULL,
   decided_at     BIGINT NOT NULL DEFAULT 0,
-  note           TEXT NOT NULL DEFAULT ''
+  note           TEXT NOT NULL DEFAULT '',
+  params         TEXT NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_auto_approvals_step ON automations_approvals(org, run_id, step);
 CREATE INDEX IF NOT EXISTS ix_auto_approvals_run ON automations_approvals(org, run_id, created);
@@ -43,12 +44,12 @@ CREATE INDEX IF NOT EXISTS ix_auto_approvals_run ON automations_approvals(org, r
 	return nil
 }
 
-const approvalCols = `id,org,run_id,step,operation,actor,target,params_digest,policy_version,approver,reason,status,decided_by,created,expires_at,decided_at,note`
+const approvalCols = `id,org,run_id,step,operation,actor,target,params_digest,policy_version,approver,reason,status,decided_by,created,expires_at,decided_at,note,params`
 
 func scanApproval(row interface{ Scan(...any) error }) (Approval, error) {
 	var a Approval
 	err := row.Scan(&a.ID, &a.Org, &a.RunID, &a.Step, &a.Operation, &a.Actor, &a.Target, &a.ParamsDigest,
-		&a.PolicyVersion, &a.Approver, &a.Reason, &a.Status, &a.DecidedBy, &a.Created, &a.ExpiresAt, &a.DecidedAt, &a.Note)
+		&a.PolicyVersion, &a.Approver, &a.Reason, &a.Status, &a.DecidedBy, &a.Created, &a.ExpiresAt, &a.DecidedAt, &a.Note, &a.Params)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Approval{}, errNotFound
 	}
@@ -62,7 +63,7 @@ func scanApproval(row interface{ Scan(...any) error }) (Approval, error) {
 // request that stands. A retried activity finds the one it wrote and gets it back
 // unchanged, so a request is made once however often the step is asked.
 func (s *Store) RequestApproval(ctx context.Context, a Approval) (Approval, error) {
-	if err := dialect.Text(a.Actor, a.Approver, a.Reason, a.Target, a.Step); err != nil {
+	if err := dialect.Text(a.Actor, a.Approver, a.Reason, a.Target, a.Step, a.Params); err != nil {
 		return Approval{}, fmt.Errorf("request approval: %w", err)
 	}
 	if a.ID == "" {
@@ -70,10 +71,10 @@ func (s *Store) RequestApproval(ctx context.Context, a Approval) (Approval, erro
 	}
 	a.Status = approvalPending
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO automations_approvals (`+approvalCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+		`INSERT INTO automations_approvals (`+approvalCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
 ON CONFLICT DO NOTHING`,
 		a.ID, a.Org, a.RunID, a.Step, a.Operation, a.Actor, a.Target, a.ParamsDigest, a.PolicyVersion,
-		a.Approver, a.Reason, a.Status, "", a.Created, a.ExpiresAt, int64(0), ""); err != nil {
+		a.Approver, a.Reason, a.Status, "", a.Created, a.ExpiresAt, int64(0), "", a.Params); err != nil {
 		return Approval{}, fmt.Errorf("request approval: %w", err)
 	}
 	return scanApproval(s.db.QueryRowContext(ctx,

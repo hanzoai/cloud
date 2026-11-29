@@ -142,10 +142,10 @@ func FlowRunWorkflow(ctx workflow.Context, in FlowRunInput) (FlowRunResult, erro
 	for i, step := range in.Steps {
 		// wait_for_approval is the manual waitpoint: the run parks on an approval
 		// REQUEST that one authorized person decides (approval.go), and goes on only
-		// when the store holds that decision for exactly this step. The signal that
-		// wakes it is not the decision. A request is a row, so it survives a restart.
+		// when the store holds that decision for exactly this step, as the run's own
+		// snapshot of its steps renders it. A request is a row, so it survives a restart.
 		if step.ProviderName == coreProvider && step.ActionName == "wait_for_approval" {
-			out, status, err := awaitApproval(ctx, bkCtx, in, runID, step, in.Steps[i+1:])
+			out, status, err := awaitApproval(ctx, bkCtx, in, runID, step, in.Steps[i+1:], outputs)
 			outputs[step.Name] = out
 			if status != "" {
 				_ = workflow.ExecuteActivity(bkCtx, RecordRunEndActivity, RunEndInput{RunID: runID, Owner: in.Owner, Status: string(status)}).Get(bkCtx, nil)

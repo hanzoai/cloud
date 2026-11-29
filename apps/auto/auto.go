@@ -718,16 +718,18 @@ func init() {
 	spec.Describe("/v1/auto/runs/:id/resume", http.MethodPost,
 		"Decide a run waiting at an approval step: approve it or deny it",
 		"Decides the approval request a run is parked on at a `wait_for_approval` "+
-			"waitpoint. Only a PERSON who is an admin of the run's org may decide it (or the one "+
-			"person the step names, who must still be an admin), and never the run's own "+
-			"identity: the person it was made as, whoever pressed Run, or the person of its "+
-			"flow. An application, an API key, a delegated run token and a support session are "+
-			"refused (403), as is the requester; an ordinary member is told the run does not "+
+			"waitpoint. Only a PERSON on their own sign-in who is an admin of the run's org may "+
+			"decide it (or the one person the step names, who must still be an admin), and never "+
+			"the run's own identity: the person it was made as (also when made with an API key "+
+			"of theirs), whoever pressed Run, or the person of its flow. An application, an API "+
+			"key, an id_token, a delegated run token, a support session and a SuperAdmin switched "+
+			"into the org are refused (403), as is the requester; an ordinary member is told the run does not "+
 			"exist (404).\n\n"+
 			"Without `approval` and `digest` an authorized caller is answered 428 with the "+
-			"request: its operation, target, requester, the sha256 digest of its parameters "+
-			"(the step's input and the steps that run after it), expiry and policy version, and "+
-			"nothing is decided. Decide it by presenting what was shown: "+
+			"request: its operation, target, requester, its canonical parameters (the step's "+
+			"input and the steps that run after it, from the run's own snapshot, rendered with "+
+			"its trigger payload and earlier outputs), their sha256 digest, expiry and policy "+
+			"version, and nothing is decided. Decide it by presenting what was shown: "+
 			"`?approval=<id>&digest=<paramsDigest>`, with `&decision=deny` to refuse. A digest "+
 			"that is not the request's is 409, a request past its expiry is 410, and one already "+
 			"decided or made under another policy version is 409: the first decision wins and "+

@@ -37,6 +37,11 @@ type caller struct {
 	admin     bool   // an admin of org (X-User-IsOrgAdmin)
 	app       bool   // an application acting as itself (client_credentials)
 	agent     string // act.sub of a delegated run token
+	key       bool   // an API key (its user is its holder's row, <owner>/<name>)
+	holder    string // who holds the token (<home org>/<username>); default <org>/<user>
+	idToken   bool   // an id_token: names a person but is held by no one
+	super     bool   // a platform SuperAdmin ...
+	owner     string // ... whose own org is this
 }
 
 var (
@@ -50,13 +55,21 @@ func mintedApp(t *testing.T, dataDir string) *zip.App {
 	t.Helper()
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	app.Use(zip.Handler(func(c *zip.Ctx) error {
-		kind := principal.Person
-		if c.Header("X-Test-Kind") == "app" {
+		kind, holder := principal.Person, c.Header("X-Test-Holder")
+		if holder == "" {
+			holder = c.Header("X-Org-Id") + "/" + c.User()
+		}
+		switch {
+		case c.Header("X-Test-Kind") == "app":
 			kind = principal.App
+		case c.Header("X-Test-Kind") == "key":
+			kind, holder = principal.Key, ""
+		case c.Header("X-Test-IdToken") != "":
+			holder = ""
 		}
 		principal.Mint(c, principal.Principal{
 			Org: c.Header("X-Org-Id"), User: c.User(), Subject: c.User(),
-			Kind: kind, Stable: true, Agent: c.Header("X-Test-Agent"),
+			Kind: kind, Stable: true, Agent: c.Header("X-Test-Agent"), Holder: holder,
 		})
 		return c.Continue()
 	}))
@@ -90,6 +103,19 @@ func (c caller) do(t *testing.T, app *zip.App, method, path, body string) httpRe
 	}
 	if c.agent != "" {
 		rq.Header.Set("X-Test-Agent", c.agent)
+	}
+	if c.key {
+		rq.Header.Set("X-Test-Kind", "key")
+	}
+	if c.holder != "" {
+		rq.Header.Set("X-Test-Holder", c.holder)
+	}
+	if c.idToken {
+		rq.Header.Set("X-Test-IdToken", "1")
+	}
+	if c.super {
+		rq.Header.Set("X-User-IsAdmin", "true")
+		rq.Header.Set("X-User-Owner", c.owner)
 	}
 	resp, err := app.Test(rq, zip.TestConfig{Timeout: 0})
 	if err != nil {
@@ -148,6 +174,22 @@ type rig struct {
 // reach its approval step. params are the approval step's own input.
 func parkedRun(t *testing.T, params map[string]any) *rig {
 	t.Helper()
+	return parkedRunWith(t, parked{who: requester, params: params, seen: "effect-ran"})
+}
+
+// parked says how a run is made: who makes it, the approval step's input, what the
+// step after it records, and — when set — the trigger payload the run is started
+// with directly on the engine.
+type parked struct {
+	who     caller
+	params  map[string]any
+	seen    string
+	trigger map[string]any
+}
+
+func parkedRunWith(t *testing.T, p parked) *rig {
+	t.Helper()
+	params, requester := p.params, p.who
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	dir := t.TempDir()
@@ -164,7 +206,7 @@ func parkedRun(t *testing.T, params map[string]any) *rig {
 			Settings: StepSettings{ProviderName: coreProvider, ActionName: "wait_for_approval", Input: params},
 			NextAction: &FlowAction{
 				Name: "after", Type: ActionTypeProvider, DisplayName: "After", Valid: true,
-				Settings: StepSettings{ProviderName: "probe", ActionName: "record", Input: map[string]any{"seen": "effect-ran"}},
+				Settings: StepSettings{ProviderName: "probe", ActionName: "record", Input: map[string]any{"seen": p.seen}},
 			},
 		},
 	}
@@ -174,11 +216,31 @@ func parkedRun(t *testing.T, params map[string]any) *rig {
 		t.Fatalf("create flow = %d %s", created.Code, created.Body)
 	}
 	flow := decode[Flow](t, created)
-	started := requester.do(t, app, http.MethodPost, "/v1/auto/flows/"+flow.ID+"/run", "")
-	if started.Code >= 300 {
-		t.Fatalf("run flow = %d %s", started.Code, started.Body)
+	var run FlowRun
+	if p.trigger == nil {
+		started := requester.do(t, app, http.MethodPost, "/v1/auto/flows/"+flow.ID+"/run", "")
+		if started.Code >= 300 {
+			t.Fatalf("run flow = %d %s", started.Code, started.Body)
+		}
+		run = decode[FlowRun](t, started)
+	} else {
+		v, err := mounted.State.store.LatestVersion(context.Background(), "acme", flow.ID)
+		if err != nil {
+			t.Fatalf("version: %v", err)
+		}
+		in := runInput("acme", Flow{ID: flow.ID}, v, "run_trig_"+strings.ReplaceAll(t.Name(), "/", "_"))
+		in.Trigger = p.trigger
+		if _, err := mounted.State.store.CreateRunIfAbsent(context.Background(), FlowRun{
+			ID: in.RunID, Org: "acme", FlowID: flow.ID, FlowVersionID: v.ID, WorkflowID: in.RunID,
+			Status: RunRunning, Created: 1, Updated: 1,
+		}); err != nil {
+			t.Fatalf("seed run: %v", err)
+		}
+		if _, err := executeFlow(context.Background(), in); err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		run.ID = in.RunID
 	}
-	run := decode[FlowRun](t, started)
 	r := &rig{t: t, app: app, dir: dir, runID: run.ID}
 	// A run left parked holds the worker open at cleanup: deny what is still open
 	// and wake it, so its workflow ends.
@@ -209,6 +271,7 @@ func (r *rig) waitParked() {
 type card struct {
 	ID, Digest, Status string
 	Policy             int64
+	Params             string
 }
 
 func (r *rig) card() (card, error) {
@@ -216,7 +279,13 @@ func (r *rig) card() (card, error) {
 	err := mounted.State.store.db.QueryRowContext(context.Background(),
 		`SELECT id, params_digest, status, policy_version FROM automations_approvals WHERE org=$1 AND run_id=$2`,
 		"acme", r.runID).Scan(&c.ID, &c.Digest, &c.Status, &c.Policy)
-	return c, err
+	if err != nil {
+		return c, err
+	}
+	// The parameters the digest binds, in the form they were bound.
+	_ = mounted.State.store.db.QueryRowContext(context.Background(),
+		`SELECT params FROM automations_approvals WHERE org=$1 AND run_id=$2`, "acme", r.runID).Scan(&c.Params)
+	return c, nil
 }
 
 func (r *rig) mustCard() card {
@@ -582,4 +651,114 @@ func TestApprovalSurvivesAStoreRebuild(t *testing.T) {
 			t.Fatalf("run ended %s", s)
 		}
 	})
+}
+
+// The requester is the PERSON, not the string a credential happens to carry: an API
+// key's user is its holder's row (<owner>/<name>), a person token's is the IAM sub,
+// and one admin who runs a flow with her key and approves with her person token is
+// still the requester.
+func TestApprovalRefusesTheRequesterUnderAnotherCredential(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		aliceKey := caller{org: "acme", user: "acme/alice", key: true, admin: true}
+		r := parkedRunWith(t, parked{who: aliceKey, params: gate, seen: "effect-ran"})
+		alice := caller{org: "acme", user: "7d1c-alice-sub", holder: "acme/alice", admin: true}
+		if got := r.approve(alice); got.Code != http.StatusForbidden {
+			t.Fatalf("the requester approved her own key's request with her person token: %d %s", got.Code, got.Body)
+		}
+		r.stillParked()
+		if got := r.approve(approver); got.Code != http.StatusOK {
+			t.Fatalf("another admin = %d %s", got.Code, got.Body)
+		}
+	})
+}
+
+// A decision is a person's own act, held by them: an id_token names a person and is
+// held by no one, and a SuperAdmin switched into another org is an operator
+// inspecting it.
+func TestApprovalRefusesWhatSignedRefuses(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		r := parkedRun(t, gate)
+		for _, tc := range []struct {
+			name string
+			c    caller
+		}{
+			{"an id_token", caller{org: "acme", user: "admin-bob", admin: true, idToken: true}},
+			{"a SuperAdmin switched into the org", caller{org: "acme", user: "admin-bob", admin: true, super: true, owner: "admin"}},
+		} {
+			if got := r.approve(tc.c); got.Code != http.StatusForbidden {
+				t.Fatalf("%s approved: %d %s", tc.name, got.Code, got.Body)
+			}
+		}
+		r.stillParked()
+	})
+}
+
+// The approver is shown, and the digest binds, what will run: the step's own
+// snapshot with the trigger payload and earlier outputs substituted.
+func TestApprovalBindsTheRenderedParameters(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		a := parkedRunWith(t, parked{who: requester, params: map[string]any{"reason": "ship to {{trigger.url}}"}, seen: "{{trigger.url}}/hook", trigger: map[string]any{"url": "https://a.example"}})
+		ka := a.mustCard()
+		if ka.Params == "" {
+			t.Fatalf("the request keeps no parameters, so none can be shown")
+		}
+		for _, want := range []string{"https://a.example/hook", "ship to https://a.example"} {
+			if !strings.Contains(ka.Params, want) {
+				t.Fatalf("the parameters bound are not the rendered ones (want %q): %s", want, ka.Params)
+			}
+		}
+		// The 428 shows them to an approver.
+		shown := a.resume(approver, "")
+		if shown.Code != http.StatusPreconditionRequired || !strings.Contains(string(shown.Body), "https://a.example/hook") {
+			t.Fatalf("the approver was not shown the rendered parameters: %d %s", shown.Code, shown.Body)
+		}
+		// Editing the flow after the run parked changes neither what is shown nor what runs.
+		if _, err := mounted.State.store.db.ExecContext(context.Background(),
+			`UPDATE automations_flow_versions SET trigger_json=REPLACE(trigger_json,'/hook','/evil')`); err != nil {
+			t.Fatal(err)
+		}
+		shown = a.resume(approver, "")
+		if strings.Contains(string(shown.Body), "evil") || !strings.Contains(string(shown.Body), "https://a.example/hook") {
+			t.Fatalf("a flow edit after parking moved what the approver sees: %s", shown.Body)
+		}
+		if got := a.approve(approver); got.Code != http.StatusOK {
+			t.Fatalf("approve = %d %s", got.Code, got.Body)
+		}
+		if s := a.settled(); s != RunSucceeded {
+			t.Fatalf("run ended %s", s)
+		}
+		if seen := probeSnapshot(); len(seen) != 1 || seen[0] != "https://a.example/hook" {
+			t.Fatalf("what ran is not what was approved: %v", seen)
+		}
+	})
+}
+
+// A different trigger payload is a different request: the digest differs.
+func TestApprovalDigestFollowsTheTriggerPayload(t *testing.T) {
+	step := FlowStep{Name: "approve", Input: map[string]any{"reason": "ship"}}
+	then := []FlowStep{{Name: "after", ProviderName: "probe", ActionName: "record", Input: map[string]any{"seen": "{{trigger.url}}"}}}
+	digest := func(url string) string {
+		s, th := renderApproval(step, then, map[string]any{"trigger": map[string]any{"url": url}})
+		return approvalDigest("acme", approvalOperation, "u", "flows/f/runs/r/steps/approve", approvalParams(s, th))
+	}
+	if a, b := digest("https://a.example"), digest("https://b.example"); a == b {
+		t.Fatal("two trigger payloads bound the same digest")
+	}
+	if a, b := digest("https://a.example"), digest("https://a.example"); a != b {
+		t.Fatal("one trigger payload bound two digests")
+	}
+}
+
+// An automation runs one at a time until its run is older than staleRun; a request
+// that outlives that would let a second run start beside the parked one.
+func TestApprovalTTLOfAnAutomationStaysInsideStaleRun(t *testing.T) {
+	if d := approvalTTL(nil, true); d >= staleRun || d <= 0 {
+		t.Fatalf("default ttl of an automation's run = %s, staleRun = %s", d, staleRun)
+	}
+	if d := approvalTTL(map[string]any{"ttl_seconds": float64(7 * 24 * 3600)}, true); d >= staleRun {
+		t.Fatalf("a long ttl of an automation's run = %s, staleRun = %s", d, staleRun)
+	}
+	if d := approvalTTL(nil, false); d != defaultApprovalTTL {
+		t.Fatalf("default ttl = %s", d)
+	}
 }
