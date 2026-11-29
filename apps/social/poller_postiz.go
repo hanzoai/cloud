@@ -24,15 +24,16 @@ const (
 	postizPollerIntervalEnv = "CLOUD_SOCIAL_POSTIZ_POLL_INTERVAL"
 	defaultPostizInterval   = 2 * time.Minute
 
-	// postizBase is the upstream Postiz API origin.
-	postizBase = "https://post.hanzo.ai"
-
 	// postizPage bounds one poller page so a large account never blocks a tick.
 	postizPage = 100
 
 	// pollerBatch bounds how many mirrored posts one tick writes.
 	pollerBatch = 200
 )
+
+// postizBase is the post relay's origin (post.hanzo.ai). A var only so a test can
+// point the one publish edge at a stand-in; nothing at run time changes it.
+var postizBase = "https://post.hanzo.ai"
 
 // postizPollerInterval resolves the poller cadence from env. "0"/"off"/"false"
 // disables; an unparseable value disables (fail-safe).

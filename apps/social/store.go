@@ -792,6 +792,9 @@ type socialPost struct {
 	ExternalGroup string `json:"externalGroup,omitempty"`
 	// ReleaseURL is the live URL Postiz returned for the published post.
 	ReleaseURL string `json:"releaseUrl,omitempty"`
+	// ProviderState is the relay's own word for a reported post (QUEUE, PUBLISHED,
+	// ERROR), carried from a report to the row it finishes. Never stored or sent.
+	ProviderState string `json:"-"`
 	// CreatedAt is when the post was created, as a unix timestamp in seconds.
 	CreatedAt int64 `json:"createdAt"`
 	// UpdatedAt is when the post row last changed, as a unix timestamp in seconds.
@@ -1076,6 +1079,11 @@ func (s *Store) MarkPublished(ctx context.Context, org, id, accountID, externalI
 		return fmt.Errorf("mark published: %w", err)
 	}
 	return nil
+}
+
+// MarkSent records a send; see MarkPublished.
+func (s *Store) MarkSent(ctx context.Context, org, id, state, accountID, externalID, note string, now int64) error {
+	return s.MarkPublished(ctx, org, id, accountID, externalID, note, now)
 }
 
 // MarkFailed records a failed publish: status→failed with an honest reason (retryable

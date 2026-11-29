@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hanzoai/cloud/apps/kms"
 	"github.com/hanzoai/cloud/sdk"
 	"github.com/hanzoai/cloud/sdk/mint"
 	"github.com/hanzoai/cloud/sdk/secret"
@@ -194,6 +195,11 @@ func normChannel(ch string) string {
 // postizSecretRef builds the KMS ref for a Postiz secret at path social/postiz.
 func postizSecretRef(name string) string {
 	return postizSecretPath + "/" + name + "@default"
+}
+
+// postizRelayRef names org's own post relay secret.
+func postizRelayRef(org, name string) string {
+	return strings.TrimPrefix(kms.OrgPath(org, "social", "postiz"), "/") + "/" + name + "@default"
 }
 
 // emitPublished emits social.post.published on the event plane. The emitter is

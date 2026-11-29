@@ -46,6 +46,8 @@ const (
 	statusPublished = "published"
 	statusFailed    = "failed"
 	statusMirrored  = "mirrored"
+	statusSubmitted = "submitted"
+	statusRejected  = "rejected"
 )
 
 // postizSecretPath is the org-relative KMS path under which the Postiz secrets
