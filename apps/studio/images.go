@@ -35,6 +35,9 @@ var editTypes = []string{"image/png", "image/jpeg", "image/webp"}
 // twelve bytes.
 const sniffLen = 512
 
+// mediaInput is the parameter of each op that hands Library pictures to a model.
+var mediaInput = map[string]string{"image.edit": "images", "video.generate": "image", "model.generate": "image"}
+
 // editIDs is the Library items a step's `images` names: one id or a list of 1 to 8.
 func editIDs(v any) ([]string, bool) {
 	var ids []string
@@ -54,16 +57,18 @@ func editIDs(v any) ([]string, bool) {
 	return ids, true
 }
 
-// editInput judges one item as an edit input: what is wrong with it, or "". size
-// is its bytes and sniffed the type those bytes name ("" when unknown).
-func editInput(it Item, size int64, sniffed string) string {
+// editInput judges one item as an input of step op: what is wrong with it, or "".
+// size is its bytes and sniffed the type those bytes name ("" when unknown).
+func editInput(op string, it Item, size int64, sniffed string) string {
 	switch {
 	case it.Kind != "image":
-		return fmt.Sprintf("item %s is not an image", it.ID)
+		return fmt.Sprintf("item %s is not an image: %s takes an image item", it.ID, op)
+	case size <= 0:
+		return fmt.Sprintf("item %s is empty: not an image", it.ID)
 	case size > editMaxBytes:
-		return fmt.Sprintf("item %s is %d bytes: an image to edit is at most %d MiB", it.ID, size, editMaxBytes>>20)
+		return fmt.Sprintf("item %s is %d bytes: %s takes an image of at most %d MiB", it.ID, size, op, editMaxBytes>>20)
 	case !slices.Contains(editTypes, sniffed):
-		return fmt.Sprintf("item %s is %s: an image to edit is a PNG, JPEG or WebP", it.ID, or(sniffed, "not a picture"))
+		return fmt.Sprintf("item %s is %s: %s takes a PNG, JPEG or WebP", it.ID, or(sniffed, "not a picture"), op)
 	}
 	return ""
 }
@@ -86,42 +91,92 @@ func (s *state) head(ctx context.Context, it Item) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, sniffLen))
 }
 
-// checkEdits refuses a run whose image.edit steps name an input a model cannot
-// edit. It reads only what the graph and input state: an id that comes from
-// another step's output is left to dataURLs.
-func (s *state) checkEdits(ctx context.Context, g Graph, input map[string]any) error {
+// checkInputs refuses a graph one of whose steps hands a model a picture it cannot
+// read. It checks every input that can be resolved from the graph and its input
+// alone, each on its own: an id in a list, an item of a fan-out whose array the
+// input names. What only a running step knows (another step's answer, a fan-out over
+// one) is left to dataURLs, which makes the same check before the model is asked and
+// before any debit.
+func (s *state) checkInputs(ctx context.Context, g Graph, input map[string]any) error {
+	seen := map[string]bool{}
 	for _, st := range g.Steps {
-		if st.Op != "image.edit" {
-			continue
-		}
-		v, err := (scope{input: input}).resolve(st.With["images"])
-		if err != nil {
-			continue
-		}
-		ids, ok := editIDs(v)
+		key, ok := mediaInput[st.Op]
 		if !ok {
 			continue
 		}
-		for _, id := range ids {
-			if !assetID.MatchString(id) {
-				continue
-			}
-			it, err := s.readable(ctx, id)
+		raw, ok := st.With[key]
+		if !ok {
+			continue
+		}
+		scopes := []scope{{input: input}}
+		if st.Each != "" {
+			items, err := (scope{input: input}).items(st.Each)
 			if err != nil {
-				return unprocessable("item %s is not one you may use", id)
+				items = nil
 			}
-			var sniffed string
-			if it.Kind == "image" && it.Bytes <= editMaxBytes {
-				b, err := s.head(ctx, it)
-				if err != nil {
-					return err
-				}
-				sniffed = detect(b)
-			}
-			if bad := editInput(it, it.Bytes, sniffed); bad != "" {
-				return unprocessable("%s", bad)
+			scopes = scopes[:0]
+			for i, it := range items {
+				scopes = append(scopes, scope{input: input, item: it, index: i, fan: true})
 			}
 		}
+		for _, sc := range scopes {
+			for _, id := range resolvable(raw, sc) {
+				if seen[st.Op+id] {
+					continue
+				}
+				seen[st.Op+id] = true
+				if err := s.checkItem(ctx, st.Op, id); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// resolvable is the Library ids v names that sc can resolve; a reference it cannot
+// resolve names none.
+func resolvable(v any, sc scope) []string {
+	switch t := v.(type) {
+	case string:
+		x, err := sc.resolve(t)
+		if err != nil {
+			return nil
+		}
+		if s, ok := x.(string); ok {
+			if assetID.MatchString(s) {
+				return []string{s}
+			}
+			return nil
+		}
+		return resolvable(x, sc)
+	case []any:
+		var out []string
+		for _, e := range t {
+			out = append(out, resolvable(e, sc)...)
+		}
+		return out
+	}
+	return nil
+}
+
+// checkItem judges one id for step op at create: readable, a sized image, and a
+// PNG, JPEG or WebP by its first bytes. An item the store cannot serve is not one.
+func (s *state) checkItem(ctx context.Context, op, id string) error {
+	it, err := s.readable(ctx, id)
+	if err != nil {
+		return unprocessable("item %s is not one you may use", id)
+	}
+	var sniffed string
+	if it.Kind == "image" && it.Bytes > 0 && it.Bytes <= editMaxBytes {
+		b, err := s.head(ctx, it)
+		if err != nil {
+			return unprocessable("item %s cannot be read: not an image", id)
+		}
+		sniffed = detect(b)
+	}
+	if bad := editInput(op, it, it.Bytes, sniffed); bad != "" {
+		return unprocessable("%s", bad)
 	}
 	return nil
 }

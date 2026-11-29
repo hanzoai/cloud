@@ -120,7 +120,7 @@ func (o ops) resolve(ctx context.Context, me string, in *RunCreate) (plan, error
 	if err := o.s.State.mayRead(ctx, me, p.input); err != nil {
 		return p, err
 	}
-	if err := o.s.State.checkEdits(ctx, p.graph, p.input); err != nil {
+	if err := o.s.State.checkInputs(ctx, p.graph, p.input); err != nil {
 		return p, err
 	}
 	if in.Brand != "" {
@@ -514,6 +514,14 @@ func (o ops) retry(ctx context.Context, in *ref) (*Run, error) {
 		if !done[s.ID] {
 			rest.Steps = append(rest.Steps, s)
 		}
+	}
+	// A retry reserves again, so it asks again: an input may have been deleted or
+	// replaced since the run was made.
+	if err := st.mayRead(ctx, me, input); err != nil {
+		return nil, err
+	}
+	if err := st.checkInputs(ctx, rest, input); err != nil {
+		return nil, err
 	}
 	left := st.estimate(ctx, rest, input).Cents
 	attempt := r.Attempt + 1

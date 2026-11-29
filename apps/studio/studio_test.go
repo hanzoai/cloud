@@ -71,6 +71,11 @@ func newLibrary(t *testing.T) *fakeLibrary {
 		}
 		switch r.Method {
 		case http.MethodGet:
+			if r.Header.Get("Range") != "" && len(it.data) == 0 {
+				// A range of nothing is not satisfiable, as the store answers it.
+				http.Error(w, "range", http.StatusRequestedRangeNotSatisfiable)
+				return
+			}
 			_, _ = w.Write(it.data)
 		case http.MethodPut:
 			it.data, _ = io.ReadAll(r.Body)

@@ -90,7 +90,7 @@ func TestAnEditRefusesAnOversizeInput(t *testing.T) {
 func TestAnEditThatReachesAPoorInputAtRunTimeIsRefusedBeforeTheModel(t *testing.T) {
 	r := mount(t)
 	gif := r.seed("c.gif", "image/png", []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"))
-	_, err := r.st.dataURLs(scoped(context.Background(), "acme"), runRow{Creator: "ann"}, []any{gif})
+	_, err := r.st.dataURLs(scoped(context.Background(), "acme"), runRow{Creator: "ann"}, "image.edit", []any{gif})
 	if err == nil || !strings.Contains(err.Error(), gif) {
 		t.Fatalf("dataURLs of a gif = %v, want a refusal naming the item", err)
 	}
