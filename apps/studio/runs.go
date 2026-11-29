@@ -120,6 +120,9 @@ func (o ops) resolve(ctx context.Context, me string, in *RunCreate) (plan, error
 	if err := o.s.State.mayRead(ctx, me, p.input); err != nil {
 		return p, err
 	}
+	if err := o.s.State.checkEdits(ctx, p.graph, p.input); err != nil {
+		return p, err
+	}
 	if in.Brand != "" {
 		p.brand = in.Brand
 	}
