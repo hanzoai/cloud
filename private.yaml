@@ -44269,6 +44269,11 @@ components:
           type: string
         project:
           type: string
+        provenance:
+          $ref: '#/components/schemas/library.LibraryProvenance'
+          description: |-
+            Provenance is what made it and that it is synthetic; absent for a file
+            nothing stated it for.
         ref:
           type: string
         seconds:
@@ -44290,6 +44295,29 @@ components:
         width:
           format: int64
           type: integer
+      type: object
+    library.LibraryProvenance:
+      properties:
+        inputs:
+          description: Inputs are the Library items it was made from, at most 16.
+          items:
+            type: string
+          type: array
+        label:
+          description: Label is the words that say so, for a reader to show.
+          type: string
+        model:
+          description: Model is the model that made it, when one did.
+          type: string
+        op:
+          description: 'Op is what was done: the step kind, as image.edit.'
+          type: string
+        run:
+          description: Run is the run that made it.
+          type: string
+        synthetic:
+          description: Synthetic is true for a file a model made or altered.
+          type: boolean
       type: object
     library.LibraryUpload:
       properties:
@@ -76370,6 +76398,10 @@ components:
           type: integer
         preview:
           type: string
+        provenance:
+          $ref: '#/components/schemas/studio.LibraryProvenance'
+          description: Provenance is what made it and that it is synthetic, for a
+            file a run made.
         ref:
           type: string
         seconds:
@@ -76386,6 +76418,23 @@ components:
         width:
           format: int64
           type: integer
+      type: object
+    studio.LibraryProvenance:
+      properties:
+        inputs:
+          items:
+            type: string
+          type: array
+        label:
+          type: string
+        model:
+          type: string
+        op:
+          type: string
+        run:
+          type: string
+        synthetic:
+          type: boolean
       type: object
     studio.Message:
       properties:

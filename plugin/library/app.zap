@@ -5,30 +5,31 @@
 package library
 
 struct LibraryItem {
-    ID       text  @0
-    Kind     text  @8
-    Source   text  @16
-    Name     text  @24
-    Mime     text  @32
-    Bytes    i64   @40
-    Width    i64   @48
-    Height   i64   @56
-    Seconds  f64   @64
-    Pages    i64   @72
-    Owner    text  @80
-    Mine     bool  @88
-    Shared   bool  @89
-    Project  text  @96
-    Ref      text  @104
-    Origin   text  @112
-    URL      text  @120
-    Download text  @128
-    Preview  text  @136
-    Expires  text  @144
-    Created  text  @152
-    Updated  text  @160
-    By       text  @168
-    Upload   bytes @176
+    ID         text  @0
+    Kind       text  @8
+    Source     text  @16
+    Name       text  @24
+    Mime       text  @32
+    Bytes      i64   @40
+    Width      i64   @48
+    Height     i64   @56
+    Seconds    f64   @64
+    Pages      i64   @72
+    Owner      text  @80
+    Mine       bool  @88
+    Shared     bool  @89
+    Project    text  @96
+    Ref        text  @104
+    Origin     text  @112
+    URL        text  @120
+    Download   text  @128
+    Preview    text  @136
+    Expires    text  @144
+    Created    text  @152
+    Updated    text  @160
+    By         text  @168
+    Upload     bytes @176
+    Provenance bytes @184
 }
 
 struct itemPage {
@@ -116,6 +117,7 @@ interface library {
 # ---------------------------------------------------------------------
 # 6 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (2) — crosses, arrives without its name:
+# opaque (3) — crosses, arrives without its name:
+#   LibraryItem.Provenance  client.LibraryProvenance
 #   LibraryItem.Upload  client.LibraryUpload
 #   itemPage.Data  client.LibraryItem (list element)
