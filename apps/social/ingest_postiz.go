@@ -81,6 +81,7 @@ func ingestPostiz(ctx context.Context, s *cloud.Service[state], token string, bo
 			ExternalGroup:         in.ExternalGroup,
 			ReleaseURL:            in.ReleaseURL,
 			AccountID:             in.AccountID,
+			ProviderState:         in.State,
 			CreatedAt:             now,
 			UpdatedAt:             now,
 		}
@@ -102,6 +103,7 @@ type postizIngest struct {
 	ExternalGroup         string
 	ReleaseURL            string
 	AccountID             string
+	State                 string
 }
 
 // postizWire is the public Postiz webhook element (array member).
@@ -131,6 +133,7 @@ func decodePostizIngest(body []byte) ([]postizIngest, error) {
 				Channel:               w.Integration.ProviderIdentifier,
 				ExternalIntegrationID: w.Integration.ID,
 				ReleaseURL:            w.ReleaseURL,
+				State:                 w.State,
 			})
 		}
 		return out, nil
@@ -143,6 +146,7 @@ func decodePostizIngest(body []byte) ([]postizIngest, error) {
 			Channel:               one.Integration.ProviderIdentifier,
 			ExternalIntegrationID: one.Integration.ID,
 			ReleaseURL:            one.ReleaseURL,
+			State:                 one.State,
 		}}, nil
 	}
 	var flat struct {

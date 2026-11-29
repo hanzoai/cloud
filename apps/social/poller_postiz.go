@@ -360,6 +360,7 @@ type postizPost struct {
 	ExternalGroup string `json:"externalGroup"`
 	ReleaseURL    string `json:"releaseUrl"`
 	AccountID     string `json:"accountId"`
+	State         string `json:"state"`
 }
 
 // postizIntegration is one channel/integration as post.hanzo.ai returns it.
@@ -407,6 +408,7 @@ func decodePolledPosts(body []byte) ([]postizPost, error) {
 			Content     string `json:"content"`
 			Group       string `json:"group"`
 			ReleaseURL  string `json:"releaseURL"`
+			State       string `json:"state"`
 			Integration struct {
 				ID                 string `json:"id"`
 				ProviderIdentifier string `json:"providerIdentifier"`
@@ -426,6 +428,7 @@ func decodePolledPosts(body []byte) ([]postizPost, error) {
 			ExternalGroup: p.Group,
 			ReleaseURL:    p.ReleaseURL,
 			AccountID:     p.Integration.ID,
+			State:         p.State,
 		})
 	}
 	return out, nil
@@ -481,6 +484,7 @@ func postizToPost(po *postizPost) socialPost {
 		ExternalGroup:         po.ExternalGroup,
 		ReleaseURL:            po.ReleaseURL,
 		AccountID:             po.AccountID,
+		ProviderState:         po.State,
 		CreatedAt:             time.Now().Unix(),
 		UpdatedAt:             time.Now().Unix(),
 	}
