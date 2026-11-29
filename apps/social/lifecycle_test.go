@@ -335,17 +335,19 @@ func TestLifecycle_CallerDeadlineDoesNotStrandTheSend(t *testing.T) {
 // and retryable, never rejected (red review should-fix 4).
 func TestLifecycle_BusyRelayIsNotARejection(t *testing.T) {
 	for _, code := range []int{http.StatusTooManyRequests, http.StatusRequestTimeout, http.StatusConflict} {
-		sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-			startRelay(t, &fakeRelay{status: code, body: `{"msg":"slow down"}`})
-			k := kmstest.New()
-			sealRelayKey(t, k, "carbon", "carbon-relay-key")
-			s := relayService(t, k)
-			relayAccount(t, s, "carbon", "int_carbon_fb", false)
-			draft(t, s, "carbon", "post_c1", "int_carbon_fb")
-			got, _ := publishPost(context.Background(), s, "carbon", "post_c1")
-			if got.Status != statusFailed {
-				t.Fatalf("%d: status = %q, want failed", code, got.Status)
-			}
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+				startRelay(t, &fakeRelay{status: code, body: `{"msg":"slow down"}`})
+				k := kmstest.New()
+				sealRelayKey(t, k, "carbon", "carbon-relay-key")
+				s := relayService(t, k)
+				relayAccount(t, s, "carbon", "int_carbon_fb", false)
+				draft(t, s, "carbon", "post_c1", "int_carbon_fb")
+				got, _ := publishPost(context.Background(), s, "carbon", "post_c1")
+				if got.Status != statusFailed {
+					t.Fatalf("%d: status = %q, want failed", code, got.Status)
+				}
+			})
 		})
 	}
 }

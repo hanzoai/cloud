@@ -99,7 +99,7 @@ func socialErr(err error) error {
 			return err
 		}
 	}
-	return fmt.Errorf("%w: %v", errUpstream, err)
+	return fmt.Errorf("%w: %w", errUpstream, err)
 }
 
 // socialDistributor is the real Distributor over social. It opens no store; the CMS
@@ -186,6 +186,14 @@ func (d socialDistributor) Publish(ctx context.Context, org string, req Distribu
 			continue
 		}
 		post, perr := d.send(ctx, org, t, req, when, scheduled)
+		if errors.Is(perr, context.DeadlineExceeded) {
+			// Content stopped waiting; social did not. A claimed send runs to its
+			// answer there, so this is not a failure: nothing goes on record and the
+			// next publish reads the settled post back under the same key.
+			results = append(results, ChannelResult{Channel: t.ID, Provider: t.Identifier, Status: "publishing",
+				Error: "social is still sending this post; publish again to read its outcome"})
+			continue
+		}
 		if perr != nil {
 			results = append(results, ChannelResult{Channel: t.ID, Provider: t.Identifier, Status: "failed", Error: shortErr(perr)})
 			continue

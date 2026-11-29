@@ -288,8 +288,16 @@ func publishLeaseKey(doctype, name string) string {
 //
 // "distributed" claims a channel PUBLISHED. When this call's posts were only accepted for
 // delivery (the relay reports the outcome later), the headline is "submitted".
+//
+// Nothing on record while a channel is still being sent is in_progress, not failed:
+// social is finishing that send, and "failed" would invite posting it again by hand.
 func overallStatus(res DistributeResult, merged map[string]string) string {
 	if len(merged) == 0 {
+		for _, c := range res.Channels {
+			if c.Status == "publishing" {
+				return statusInProgress
+			}
+		}
 		return "failed"
 	}
 	if res.Scheduled {

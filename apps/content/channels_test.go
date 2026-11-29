@@ -567,3 +567,31 @@ func TestPublishNeverResendsAFailedPost(t *testing.T) {
 		t.Fatalf("a failed channel must name social's post: %+v", r)
 	}
 }
+
+// Content stopping waiting is not a failure: social finishes the send. The channel
+// reads "publishing", nothing is put on record, and the headline is in_progress — so
+// nobody reads "failed" and posts it again by hand (red re-review should-fix 2).
+func TestPublishSlowSocialIsInProgressNotFailed(t *testing.T) {
+	d := socialDistributor{social: slowSocial{}}
+	res, err := d.Publish(context.Background(), "acme", DistributeRequest{Key: "content/SocialPost/a", Content: "hi", Channels: []string{"x"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Channels) != 1 || res.Channels[0].Status != "publishing" || res.Channels[0].ExternalID != "" {
+		t.Fatalf("channels = %+v", res.Channels)
+	}
+	if got := overallStatus(res, map[string]string{}); got != statusInProgress {
+		t.Fatalf("headline = %q, want %q", got, statusInProgress)
+	}
+}
+
+// slowSocial lists one channel and never answers a create inside the deadline.
+type slowSocial struct{}
+
+func (slowSocial) Channels(context.Context, string) ([]client.PlaneChannel, error) {
+	return []client.PlaneChannel{{ID: "int_x", Provider: "x", Status: "connected"}}, nil
+}
+
+func (slowSocial) Create(context.Context, string, *client.PlanePostCreateIn) (*client.PlanePostCreateOut, error) {
+	return nil, socialErr(context.DeadlineExceeded)
+}
