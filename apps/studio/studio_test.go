@@ -89,7 +89,7 @@ func (l *fakeLibrary) add(org, owner string, in libraryIn, data []byte, ready bo
 	l.n++
 	id := fmt.Sprintf("lib_test%06d", l.n)
 	it := Item{ID: id, Kind: in.Kind, Source: "studio", Name: in.Name, Mime: in.Mime, Bytes: int64(len(data)),
-		Width: in.Width, Height: in.Height, Owner: owner, Ref: in.Ref, Origin: in.Origin, URL: l.srv.URL + "/" + id}
+		Width: in.Width, Height: in.Height, Owner: owner, Ref: in.Ref, Origin: in.Origin, Provenance: in.Provenance, URL: l.srv.URL + "/" + id}
 	l.items[id] = &stored{org: org, owner: owner, item: it, data: data, ready: ready, key: in.Key}
 	return it
 }
