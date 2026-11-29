@@ -120,6 +120,7 @@ func kindOf(m string) string {
 // spec is a validated LibraryPutIn.
 type spec struct {
 	kind, source, name, mime, ref, origin, project, key string
+	provenance                                          string
 	width, height, pages                                int64
 	seconds                                             float64
 }
@@ -168,6 +169,10 @@ func check(ctx context.Context, org string, in *client.LibraryPutIn) (spec, erro
 		return sp, invalid("width, height, pages and seconds are small non-negative numbers")
 	}
 	sp.width, sp.height, sp.pages, sp.seconds = in.Width, in.Height, in.Pages, in.Seconds
+	var err error
+	if sp.provenance, err = provenanceOf(in.Provenance); err != nil {
+		return sp, err
+	}
 	if len(in.Preview) > maxStill {
 		return sp, invalid("preview is larger than 2 MiB")
 	}
@@ -377,7 +382,7 @@ func (s *service) row(org, me string, sp spec) row {
 		ID: id, Owner: me, State: stateReady, Kind: sp.kind, Source: sp.source, Name: sp.name, Mime: sp.mime,
 		Width: sp.width, Height: sp.height, Seconds: sp.seconds, Pages: sp.pages,
 		Project: sp.project, Ref: sp.ref, Origin: sp.origin, Key: key,
-		Object: objectKey(org, me, id, sp.name), Created: at, Updated: at,
+		Object: objectKey(org, me, id, sp.name), Created: at, Updated: at, Provenance: sp.provenance,
 	}
 }
 
@@ -404,6 +409,7 @@ func (s *service) present(ctx context.Context, me string, r row) (*client.Librar
 		Width: r.Width, Height: r.Height, Seconds: r.Seconds, Pages: r.Pages,
 		Owner: r.Owner, Mine: r.Owner == me, Shared: r.Shared, Project: r.Project,
 		Ref: r.Ref, Origin: r.Origin, Created: stamp(r.Created), Updated: stamp(r.Updated), By: r.By,
+		Provenance: provenanceFrom(r.Provenance),
 	}
 	if r.State != stateReady {
 		return it, nil
