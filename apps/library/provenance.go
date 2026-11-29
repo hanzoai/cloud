@@ -16,6 +16,8 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
+	"github.com/zap-proto/zip"
+
 	"github.com/hanzoai/cloud/client"
 )
 
@@ -60,4 +62,14 @@ func provenanceFrom(raw string) *client.LibraryProvenance {
 		return nil
 	}
 	return &p
+}
+
+// agrees refuses a keyed write that found an item already made under its key
+// but stating something else of itself: the key is one write's, and answering
+// the other would hand back an item that says what the caller did not.
+func (sp spec) agrees(r row) error {
+	if sp.provenance != r.Provenance {
+		return zip.ErrConflict("library: this key is already kept with another provenance")
+	}
+	return nil
 }

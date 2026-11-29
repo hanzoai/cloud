@@ -53,7 +53,7 @@ func TestAWrittenProvenanceIsReadBack(t *testing.T) {
 
 func TestAPersonCannotStateProvenanceOverHTTP(t *testing.T) {
 	app, _, _ := mount(t)
-	body := keep("forged.png", "studio", "run_1")
+	body := keep("forged.png", "workflow", "run_1")
 	body["provenance"] = map[string]any{"run": "run_1", "synthetic": false, "model": "none"}
 	code, b := call(t, app, http.MethodPost, "/v1/library", "alice", "acme", body)
 	if code != http.StatusCreated || strings.Contains(string(b), "provenance") {
@@ -75,5 +75,64 @@ func TestAProvenanceIsBounded(t *testing.T) {
 		if _, err := s.put(as, &client.LibraryPutIn{Source: "studio", Name: "x.png", Mime: "image/png", Data: png, Provenance: p}); err == nil {
 			t.Errorf("%s was kept", name)
 		}
+	}
+}
+
+// Studio's idempotency key is predictable (<run>/<step>/<item>). A person who saves
+// first under source "studio" must not take a run's place with unlabelled bytes.
+func TestAPersonCannotSaveAsStudioToTakeARunsKey(t *testing.T) {
+	app, s, _ := mount(t)
+	body := keep("poster.png", "studio", "run_1")
+	body["key"] = "run_1/edit/0"
+	code, b := call(t, app, http.MethodPost, "/v1/library", "alice", "acme", body)
+	if code != http.StatusForbidden {
+		t.Fatalf("a person's save as studio = %d %s, want 403", code, b)
+	}
+	// Nothing was kept, so the run's own write is the item.
+	as := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "alice"})
+	it, err := s.put(as, &client.LibraryPutIn{Source: "studio", Name: "edit.png", Mime: "image/png", Data: png, Key: "run_1/edit/0",
+		Provenance: &client.LibraryProvenance{Run: "run_1", Synthetic: true}})
+	if err != nil || it.Provenance == nil || !it.Provenance.Synthetic {
+		t.Fatalf("the run's write = %v %+v", err, it)
+	}
+	// The other sources are still a person's to save.
+	if code, b := call(t, app, http.MethodPost, "/v1/library", "alice", "acme", keep("a.png", "chat", "c")); code != http.StatusCreated {
+		t.Fatalf("a chat save = %d %s", code, b)
+	}
+}
+
+// A keyed write that finds an item already there answers it only when it says the
+// same of itself: a differing provenance is a conflict, not a silent return.
+func TestAKeyedHitWithAnotherProvenanceIsAConflict(t *testing.T) {
+	_, s, _ := mount(t)
+	as := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "alice"})
+	mk := func(p *client.LibraryProvenance) *client.LibraryPutIn {
+		return &client.LibraryPutIn{Source: "studio", Name: "edit.png", Mime: "image/png", Data: png, Key: "run_2/edit/0", Provenance: p}
+	}
+	first := &client.LibraryProvenance{Run: "run_2", Op: "image.edit", Synthetic: true}
+	a, err := s.put(as, mk(first))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := s.put(as, mk(first)); err != nil || again.ID != a.ID {
+		t.Fatalf("the same write again = %v %+v, want the item it made", err, again)
+	}
+	for name, p := range map[string]*client.LibraryProvenance{
+		"none":    nil,
+		"another": {Run: "run_2", Op: "image.edit", Synthetic: false},
+	} {
+		if _, err := s.put(as, mk(p)); err == nil || !strings.Contains(err.Error(), "409") && !strings.Contains(strings.ToLower(err.Error()), "conflict") && !strings.Contains(err.Error(), "provenance") {
+			t.Fatalf("a keyed write stating %s = %v, want a conflict", name, err)
+		}
+	}
+	// A reservation is held to the same.
+	r1 := &client.LibraryPutIn{Source: "studio", Name: "film.mp4", Mime: "video/mp4", Bytes: 64, Key: "run_2/film/0", Provenance: first}
+	if _, err := s.reserve(as, r1); err != nil {
+		t.Fatal(err)
+	}
+	r2 := *r1
+	r2.Provenance = nil
+	if _, err := s.reserve(as, &r2); err == nil {
+		t.Fatal("a reservation stating none answered the one that stated provenance")
 	}
 }

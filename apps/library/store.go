@@ -73,8 +73,8 @@ var tables = []tenant.Table{{
 		{Name: "object", Type: tenant.Text},
 		{Name: "still", Type: tenant.Text, Default: ""},
 		// provenance is a sibling's statement of what made the item, as JSON; ""
-		// when none was made. Appended last, so a table made before it gains the
-		// column with its default.
+		// when none was made. A column added after the table's first release: a
+		// table made before it gains it by ADD COLUMN with its default.
 		{Name: "provenance", Type: tenant.Text, Default: ""},
 		{Name: "created", Type: tenant.Int},
 		{Name: "updated", Type: tenant.Int},
