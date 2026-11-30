@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/hanzoai/cloud/sdk"
 	"github.com/hanzoai/cloud/sdk/principal"
@@ -216,16 +217,38 @@ type callInput struct {
 	// Webhook is a URL the carrier posts this call's events to as it progresses.
 	// Empty means the call's outcome is only visible by reading it back.
 	Webhook string `json:"webhook,omitempty"`
+	// ClientRef is your own reference for this call, kept as given: a short opaque
+	// string of at most 128 characters, returned on the call and found again with
+	// GET /v1/tel/calls?clientRef=. Optional.
+	ClientRef string `json:"clientRef,omitempty"`
+	// Key is the Idempotency-Key header: the same key with the same request answers
+	// the call the first made and dials nothing; the same key with another request
+	// is 409. At most 128 characters. Optional.
+	Key string `json:"-" header:"Idempotency-Key"`
+}
+
+// listIn narrows a list of the org's own records to one reference.
+type listIn struct {
+	// ClientRef lists only the records made under this clientRef. Absent lists all.
+	ClientRef string `query:"clientRef"`
 }
 
 // Lists the calls this org has placed or received, newest first. Like the
 // message list beside it, these are our own records rather than the carrier's.
-func (o ops) listCalls(ctx context.Context, _ *cloud.Unit) (*callList, error) {
+//
+// `clientRef` lists only the calls placed under that reference, inside this org:
+// one that was never placed answers an empty list, which is how a caller whose
+// answer was lost learns the call was not made.
+func (o ops) listCalls(ctx context.Context, in *listIn) (*callList, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := o.s.State.store.Calls(ctx, org)
+	ref, err := cleanRef("clientRef", in.ClientRef)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := o.s.State.store.Calls(ctx, org, ref)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "list: %v", err)
 	}
@@ -235,6 +258,10 @@ func (o ops) listCalls(ctx context.Context, _ *cloud.Unit) (*callList, error) {
 // placeCall dials. An `agent` names a Hanzo assistant to answer it; the call is
 // refused up front when no assistant plane is configured, because a call that
 // connects to silence has already cost the person who answered it.
+//
+// Send an Idempotency-Key to make a retry the same call: dialled once, and a
+// repeat answers the first call. The same key with another request is 409. Send a
+// `clientRef` to find the call again by your own reference.
 func (o ops) placeCall(ctx context.Context, in *callInput) (*Call, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
@@ -242,6 +269,14 @@ func (o ops) placeCall(ctx context.Context, in *callInput) (*Call, error) {
 	}
 	if in.From == "" || in.To == "" {
 		return nil, zip.Errorf(http.StatusBadRequest, "from and to are required")
+	}
+	ref, err := cleanRef("clientRef", in.ClientRef)
+	if err != nil {
+		return nil, err
+	}
+	key, err := cleanRef("Idempotency-Key", in.Key)
+	if err != nil {
+		return nil, err
 	}
 	if in.Agent != "" && o.s.State.assistants == nil {
 		return nil, zip.Errorf(http.StatusFailedDependency, "no assistant plane is configured")
@@ -253,23 +288,32 @@ func (o ops) placeCall(ctx context.Context, in *callInput) (*Call, error) {
 		return nil, zip.Errorf(http.StatusForbidden, "from is not a number this org holds")
 	}
 
-	ch, err := o.afford(ctx, call)
-	if err != nil {
-		return nil, cloud.Denied(err)
-	}
-	defer ch.Release()
-	placed, err := o.s.State.carrier.Call(ctx, CallRequest{
-		From: in.From, To: in.To, Agent: in.Agent, Record: in.Record, Webhook: in.Webhook,
-	})
-	if err != nil {
-		return nil, zip.Errorf(http.StatusBadGateway, "call: %v", err)
-	}
-	o.charge(ch, call)
-	placed.Org = org
-	if err := o.s.State.store.PutCall(ctx, placed); err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "record: %v", err)
-	}
-	return &placed, nil
+	facts := factsOf(in.From, in.To, in.Agent, fmt.Sprint(in.Record), in.Webhook, ref)
+	return once(ctx, o, org, call, key, facts,
+		func(id string) (Call, bool, error) {
+			c, err := o.s.State.store.Call(ctx, org, id)
+			return c, c.ID != "", err
+		},
+		func() (*Call, string, error) {
+			ch, err := o.afford(ctx, call)
+			if err != nil {
+				return nil, "", cloud.Denied(err)
+			}
+			defer ch.Release()
+			placed, err := o.s.State.carrier.Call(ctx, CallRequest{
+				From: in.From, To: in.To, Agent: in.Agent, Record: in.Record, Webhook: in.Webhook,
+			})
+			if err != nil {
+				return nil, "", zip.Errorf(http.StatusBadGateway, "call: %v", err)
+			}
+			o.charge(ch, call)
+			placed.Org = org
+			placed.ClientRef = ref
+			if err := o.s.State.store.PutCall(ctx, placed); err != nil {
+				return nil, placed.ID, zip.Errorf(http.StatusInternalServerError, "record: %v", err)
+			}
+			return &placed, placed.ID, nil
+		})
 }
 
 // Ends a call this org placed. The holding is read for THIS org before the
@@ -307,17 +351,31 @@ type messageInput struct {
 	// Media are URLs to attach. A message with any is an MMS to the carrier — the
 	// distinction is the carrier's to make, not something the caller declares.
 	Media []string `json:"media,omitempty"`
+	// ClientRef is your own reference for this message, kept as given: a short
+	// opaque string of at most 128 characters, returned on the message and found
+	// again with GET /v1/tel/messages?clientRef=. Optional.
+	ClientRef string `json:"clientRef,omitempty"`
+	// Key is the Idempotency-Key header: the same key with the same message answers
+	// the message the first sent and sends nothing; the same key with another
+	// message is 409. At most 128 characters. Optional.
+	Key string `json:"-" header:"Idempotency-Key"`
 }
 
 // Lists the messages this org has sent or received, newest first. Records from
 // our own store, not the carrier's — so it is what this platform did on the
 // org's behalf, which is the set an audit or a bill has to agree with.
-func (o ops) listMessages(ctx context.Context, _ *cloud.Unit) (*messageList, error) {
+//
+// `clientRef` lists only the messages sent under that reference, inside this org.
+func (o ops) listMessages(ctx context.Context, in *listIn) (*messageList, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := o.s.State.store.Messages(ctx, org)
+	ref, err := cleanRef("clientRef", in.ClientRef)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := o.s.State.store.Messages(ctx, org, ref)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "list: %v", err)
 	}
@@ -331,6 +389,10 @@ func (o ops) listMessages(ctx context.Context, _ *cloud.Unit) (*messageList, err
 // one, and the carrier would deliver it. `to` is required, and the body needs
 // text or media, because a message with neither is delivered as nothing and
 // billed as something.
+//
+// Send an Idempotency-Key to make a retry the same message: sent once, and a
+// repeat answers the first. The same key with another message is 409. Send a
+// `clientRef` to find the message again by your own reference.
 func (o ops) sendMessage(ctx context.Context, in *messageInput) (*SMS, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
@@ -342,27 +404,44 @@ func (o ops) sendMessage(ctx context.Context, in *messageInput) (*SMS, error) {
 	if in.Text == "" && len(in.Media) == 0 {
 		return nil, zip.Errorf(http.StatusBadRequest, "a message needs text or media")
 	}
+	ref, err := cleanRef("clientRef", in.ClientRef)
+	if err != nil {
+		return nil, err
+	}
+	key, err := cleanRef("Idempotency-Key", in.Key)
+	if err != nil {
+		return nil, err
+	}
 	if held, err := o.s.State.store.NumberByE164(ctx, org, in.From); err != nil || held.ID == "" {
 		return nil, zip.Errorf(http.StatusForbidden, "from is not a number this org holds")
 	}
 
-	ch, err := o.afford(ctx, message)
-	if err != nil {
-		return nil, cloud.Denied(err)
-	}
-	defer ch.Release()
-	m, err := o.s.State.carrier.Send(ctx, SMSRequest{
-		From: in.From, To: in.To, Text: in.Text, Media: in.Media,
-	})
-	if err != nil {
-		return nil, zip.Errorf(http.StatusBadGateway, "send: %v", err)
-	}
-	o.charge(ch, message)
-	m.Org = org
-	if err := o.s.State.store.PutMessage(ctx, m); err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "record: %v", err)
-	}
-	return &m, nil
+	facts := factsOf(in.From, in.To, in.Text, strings.Join(in.Media, "\x00"), ref)
+	return once(ctx, o, org, message, key, facts,
+		func(id string) (SMS, bool, error) {
+			m, err := o.s.State.store.Message(ctx, org, id)
+			return m, m.ID != "", err
+		},
+		func() (*SMS, string, error) {
+			ch, err := o.afford(ctx, message)
+			if err != nil {
+				return nil, "", cloud.Denied(err)
+			}
+			defer ch.Release()
+			m, err := o.s.State.carrier.Send(ctx, SMSRequest{
+				From: in.From, To: in.To, Text: in.Text, Media: in.Media,
+			})
+			if err != nil {
+				return nil, "", zip.Errorf(http.StatusBadGateway, "send: %v", err)
+			}
+			o.charge(ch, message)
+			m.Org = org
+			m.ClientRef = ref
+			if err := o.s.State.store.PutMessage(ctx, m); err != nil {
+				return nil, m.ID, zip.Errorf(http.StatusInternalServerError, "record: %v", err)
+			}
+			return &m, m.ID, nil
+		})
 }
 
 type summary struct {

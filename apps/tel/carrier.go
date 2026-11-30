@@ -101,6 +101,10 @@ type Call struct {
 	// Agent names the Hanzo assistant handling the call. Set means the call was
 	// answered by that assistant rather than connected to a person.
 	Agent string `json:"agent,omitempty"`
+	// ClientRef is the caller's own reference for this call, kept as given and
+	// listed by (GET /v1/tel/calls?clientRef=), so a caller whose answer was lost
+	// can tell whether the call was placed. It is the org's alone.
+	ClientRef string `json:"clientRef,omitempty"`
 }
 
 // SMSRequest is one outbound message.
@@ -130,6 +134,9 @@ type SMS struct {
 	Status string `json:"status"`
 	// Org is the tenant the message was sent for or received by.
 	Org string `json:"org,omitempty"`
+	// ClientRef is the caller's own reference for this message, kept as given and
+	// listed by (GET /v1/tel/messages?clientRef=). It is the org's alone.
+	ClientRef string `json:"clientRef,omitempty"`
 }
 
 // ErrNoCarrier is returned when the surface is mounted without one configured.

@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS tel_calls (
   status  TEXT NOT NULL DEFAULT '',
   agent   TEXT NOT NULL DEFAULT '',
   started BIGINT NOT NULL DEFAULT 0,
+  client_ref TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (org, id)
 );
 
@@ -122,7 +123,18 @@ CREATE TABLE IF NOT EXISTS tel_messages (
   body    TEXT NOT NULL DEFAULT '',
   status  TEXT NOT NULL DEFAULT '',
   sent    BIGINT NOT NULL DEFAULT 0,
+  client_ref TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (org, id)
+);
+
+CREATE TABLE IF NOT EXISTS tel_keys (
+  org   TEXT NOT NULL,
+  kind  TEXT NOT NULL,
+  idem  TEXT NOT NULL,
+  facts TEXT NOT NULL,
+  made_id TEXT NOT NULL DEFAULT '',
+  claimed BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (org, kind, idem)
 );`)
 		if err != nil {
 			return err
@@ -132,6 +144,19 @@ CREATE TABLE IF NOT EXISTS tel_messages (
 			return err
 		} else if !have {
 			if _, err := tx.ExecContext(ctx, `ALTER TABLE tel_numbers ADD COLUMN e164_blind TEXT NOT NULL DEFAULT ''`); err != nil {
+				return err
+			}
+		}
+		// A file from before callers could name their own records has no reference column.
+		for _, t := range []string{"tel_calls", "tel_messages"} {
+			if have, err := d.HasColumn(ctx, tx, t, "client_ref"); err != nil {
+				return err
+			} else if !have {
+				if _, err := tx.ExecContext(ctx, `ALTER TABLE `+t+` ADD COLUMN client_ref TEXT NOT NULL DEFAULT ''`); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS `+t+`_ref ON `+t+` (org, client_ref)`); err != nil {
 				return err
 			}
 		}
@@ -308,7 +333,7 @@ func (s *Store) DeleteNumber(ctx context.Context, org, id string) error {
 }
 
 func (s *Store) PutCall(ctx context.Context, c Call) error {
-	if err := dialect.Text(c.Org, c.ID, c.From, c.To, c.Status, c.Agent); err != nil {
+	if err := dialect.Text(c.Org, c.ID, c.From, c.To, c.Status, c.Agent, c.ClientRef); err != nil {
 		return fmt.Errorf("put call: %w", err)
 	}
 	r := s.fields.Row("tel_calls", c.Org, c.ID)
@@ -317,15 +342,27 @@ func (s *Store) PutCall(ctx context.Context, c Call) error {
 		return fmt.Errorf("put call: %w", err)
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO tel_calls (org,id,from_no,to_no,status,agent,started) VALUES ($1,$2,$3,$4,$5,$6,$7)
+		`INSERT INTO tel_calls (org,id,from_no,to_no,status,agent,started,client_ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 		 ON CONFLICT(org,id) DO UPDATE SET status=excluded.status`,
-		c.Org, c.ID, from, to, c.Status, c.Agent, time.Now().Unix())
+		c.Org, c.ID, from, to, c.Status, c.Agent, time.Now().Unix(), c.ClientRef)
 	return err
 }
 
-func (s *Store) Calls(ctx context.Context, org string) ([]Call, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT org,id,from_no,to_no,status,agent FROM tel_calls WHERE org=$1 ORDER BY started DESC LIMIT 500`, org)
+// scope narrows a listing already bound to $1 = org by the caller's reference, when
+// it names one. The org stays in the match either way.
+func scope(q, org, ref string) (string, []any) {
+	if ref == "" {
+		return q, []any{org}
+	}
+	return q + ` AND client_ref=$2`, []any{org, ref}
+}
+
+// Calls lists the org's calls, newest first. A non-empty ref lists only the calls
+// made under that reference, still inside the org: the reference is part of the
+// match, never instead of it.
+func (s *Store) Calls(ctx context.Context, org, ref string) ([]Call, error) {
+	q, args := scope(`SELECT org,id,from_no,to_no,status,agent,client_ref FROM tel_calls WHERE org=$1`, org, ref)
+	rows, err := s.db.QueryContext(ctx, q+` ORDER BY started DESC LIMIT 500`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +370,7 @@ func (s *Store) Calls(ctx context.Context, org string) ([]Call, error) {
 	out := []Call{}
 	for rows.Next() {
 		var c Call
-		if err := rows.Scan(&c.Org, &c.ID, &c.From, &c.To, &c.Status, &c.Agent); err != nil {
+		if err := rows.Scan(&c.Org, &c.ID, &c.From, &c.To, &c.Status, &c.Agent, &c.ClientRef); err != nil {
 			return nil, err
 		}
 		if err := s.openCall(&c); err != nil {
@@ -350,8 +387,8 @@ func (s *Store) Call(ctx context.Context, org, id string) (Call, error) {
 	}
 	var c Call
 	err := s.db.QueryRowContext(ctx,
-		`SELECT org,id,from_no,to_no,status,agent FROM tel_calls WHERE org=$1 AND id=$2`, org, id).
-		Scan(&c.Org, &c.ID, &c.From, &c.To, &c.Status, &c.Agent)
+		`SELECT org,id,from_no,to_no,status,agent,client_ref FROM tel_calls WHERE org=$1 AND id=$2`, org, id).
+		Scan(&c.Org, &c.ID, &c.From, &c.To, &c.Status, &c.Agent, &c.ClientRef)
 	if err == sql.ErrNoRows {
 		return Call{}, nil
 	}
@@ -370,7 +407,7 @@ func (s *Store) openCall(c *Call) error {
 }
 
 func (s *Store) PutMessage(ctx context.Context, m SMS) error {
-	if err := dialect.Text(m.Org, m.ID, m.From, m.To, m.Text, m.Status); err != nil {
+	if err := dialect.Text(m.Org, m.ID, m.From, m.To, m.Text, m.Status, m.ClientRef); err != nil {
 		return fmt.Errorf("put message: %w", err)
 	}
 	r := s.fields.Row("tel_messages", m.Org, m.ID)
@@ -379,15 +416,17 @@ func (s *Store) PutMessage(ctx context.Context, m SMS) error {
 		return fmt.Errorf("put message: %w", err)
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO tel_messages (org,id,from_no,to_no,body,status,sent) VALUES ($1,$2,$3,$4,$5,$6,$7)
+		`INSERT INTO tel_messages (org,id,from_no,to_no,body,status,sent,client_ref) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 		 ON CONFLICT(org,id) DO UPDATE SET status=excluded.status`,
-		m.Org, m.ID, from, to, body, m.Status, time.Now().Unix())
+		m.Org, m.ID, from, to, body, m.Status, time.Now().Unix(), m.ClientRef)
 	return err
 }
 
-func (s *Store) Messages(ctx context.Context, org string) ([]SMS, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT org,id,from_no,to_no,body,status FROM tel_messages WHERE org=$1 ORDER BY sent DESC LIMIT 500`, org)
+// Messages lists the org's messages, newest first. A non-empty ref lists only the
+// messages sent under that reference, still inside the org.
+func (s *Store) Messages(ctx context.Context, org, ref string) ([]SMS, error) {
+	q, args := scope(`SELECT org,id,from_no,to_no,body,status,client_ref FROM tel_messages WHERE org=$1`, org, ref)
+	rows, err := s.db.QueryContext(ctx, q+` ORDER BY sent DESC LIMIT 500`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +434,7 @@ func (s *Store) Messages(ctx context.Context, org string) ([]SMS, error) {
 	out := []SMS{}
 	for rows.Next() {
 		var m SMS
-		if err := rows.Scan(&m.Org, &m.ID, &m.From, &m.To, &m.Text, &m.Status); err != nil {
+		if err := rows.Scan(&m.Org, &m.ID, &m.From, &m.To, &m.Text, &m.Status, &m.ClientRef); err != nil {
 			return nil, err
 		}
 		r := s.fields.Row("tel_messages", m.Org, m.ID)
@@ -406,6 +445,26 @@ func (s *Store) Messages(ctx context.Context, org string) ([]SMS, error) {
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// Message reads one message of the org, or the zero SMS when it holds none by that id.
+func (s *Store) Message(ctx context.Context, org, id string) (SMS, error) {
+	if dialect.Text(org, id) != nil {
+		return SMS{}, nil // nothing is kept under text the store refuses
+	}
+	var m SMS
+	err := s.db.QueryRowContext(ctx,
+		`SELECT org,id,from_no,to_no,body,status,client_ref FROM tel_messages WHERE org=$1 AND id=$2`, org, id).
+		Scan(&m.Org, &m.ID, &m.From, &m.To, &m.Text, &m.Status, &m.ClientRef)
+	if err == sql.ErrNoRows {
+		return SMS{}, nil
+	}
+	if err != nil {
+		return m, err
+	}
+	r := s.fields.Row("tel_messages", m.Org, m.ID)
+	m.From, m.To, m.Text = r.Open("from_no", m.From), r.Open("to_no", m.To), r.Open("body", m.Text)
+	return m, r.Err()
 }
 
 func (s *Store) Counts(ctx context.Context, org string) (numbers, calls, messages int, err error) {
@@ -422,4 +481,63 @@ func (s *Store) Counts(ctx context.Context, org string) (numbers, calls, message
 	}
 	messages, err = q("tel_messages")
 	return
+}
+
+// A key names one act of one org. The first request under it claims it before the
+// carrier is asked; a repeat finds the claim and is answered from it, so the
+// carrier is dialled once however often the request arrives. The claim holds the
+// BLIND INDEX of what was asked (the numbers and the text are personal data, and a
+// plain hash of a phone number is a lookup table), so the same key sent with
+// another request is told apart without the request being kept.
+
+// Claim is what a key already names.
+type Claim struct {
+	// Fresh is true when this request made the claim and may go on to act.
+	Fresh bool
+	// Same is false when the key was first used for another request.
+	Same bool
+	// ID is the call or message the key made, empty while it is being made.
+	ID string
+}
+
+// Claim takes the key for this act, or reports what it already names. kind is
+// "call" or "message", so one key may name one of each.
+func (s *Store) Claim(ctx context.Context, org, kind, key, facts string) (Claim, error) {
+	if err := dialect.Text(org, kind, key); err != nil {
+		return Claim{}, fmt.Errorf("claim: %w", err)
+	}
+	blind := s.fields.Blind("tel_keys", "facts", facts)
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO tel_keys (org,kind,idem,facts,claimed) VALUES ($1,$2,$3,$4,$5)
+		 ON CONFLICT(org,kind,idem) DO NOTHING`, org, kind, key, blind, time.Now().Unix())
+	if err != nil {
+		return Claim{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return Claim{}, err
+	} else if n == 1 {
+		return Claim{Fresh: true, Same: true}, nil
+	}
+	var held, id string
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT facts,made_id FROM tel_keys WHERE org=$1 AND kind=$2 AND idem=$3`, org, kind, key).Scan(&held, &id); err != nil {
+		return Claim{}, err
+	}
+	return Claim{Same: held == blind, ID: id}, nil
+}
+
+// Settle records what the key made, so a repeat is answered with it.
+func (s *Store) Settle(ctx context.Context, org, kind, key, id string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE tel_keys SET made_id=$1 WHERE org=$2 AND kind=$3 AND idem=$4`, id, org, kind, key)
+	return err
+}
+
+// Release gives a claim back when nothing was made under it (the carrier refused,
+// or the act was not paid for), so the same key can be tried again. A claim that
+// has made something is never released.
+func (s *Store) Release(ctx context.Context, org, kind, key string) error {
+	_, err := s.db.ExecContext(ctx,
+		`DELETE FROM tel_keys WHERE org=$1 AND kind=$2 AND idem=$3 AND made_id=''`, org, kind, key)
+	return err
 }
