@@ -74,10 +74,10 @@ func TestPersonalDataIsSealedAtRest(t *testing.T) {
 		if got, err := s.Call(ctx, "acme", "c1"); err != nil || got != c {
 			t.Fatalf("Call = %+v, %v; want %+v", got, err, c)
 		}
-		if list, err := s.Calls(ctx, "acme"); err != nil || len(list) != 1 || list[0] != c {
+		if list, err := s.Calls(ctx, "acme", ""); err != nil || len(list) != 1 || list[0] != c {
 			t.Fatalf("Calls = %+v, %v", list, err)
 		}
-		if list, err := s.Messages(ctx, "acme"); err != nil || len(list) != 1 || list[0] != m {
+		if list, err := s.Messages(ctx, "acme", ""); err != nil || len(list) != 1 || list[0] != m {
 			t.Fatalf("Messages = %+v, %v", list, err)
 		}
 		// A status report does not touch what is sealed.
@@ -110,19 +110,19 @@ func TestASealedColumnIsBoundToItsRow(t *testing.T) {
 		if _, err := s.db.ExecContext(ctx, `UPDATE tel_messages SET body = $1 WHERE id = 'b'`, rawColumn(t, s, "tel_messages", "body", "a")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Messages(ctx, "acme"); !errors.Is(err, tenure.ErrFieldAuth) {
+		if _, err := s.Messages(ctx, "acme", ""); !errors.Is(err, tenure.ErrFieldAuth) {
 			t.Fatalf("B read A's text: %v", err)
 		}
 		if _, err := s.db.ExecContext(ctx, `UPDATE tel_messages SET body = 'planted' WHERE id = 'b'`); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Messages(ctx, "acme"); !errors.Is(err, tenure.ErrFieldPlain) {
+		if _, err := s.Messages(ctx, "acme", ""); !errors.Is(err, tenure.ErrFieldPlain) {
 			t.Fatalf("a planted plaintext read as the store's: %v", err)
 		}
 		if _, err := s.db.ExecContext(ctx, `UPDATE tel_messages SET org = 'evil' WHERE id = 'a'`); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Messages(ctx, "evil"); !errors.Is(err, tenure.ErrFieldAuth) {
+		if _, err := s.Messages(ctx, "evil", ""); !errors.Is(err, tenure.ErrFieldAuth) {
 			t.Fatalf("a message moved to another tenant opened: %v", err)
 		}
 	})
@@ -181,7 +181,7 @@ func TestALegacyFileIsSealedInPlaceAndStillReads(t *testing.T) {
 		if got, err := s.Call(ctx, "acme", "c_old"); err != nil || got.From != "+14155550123" || got.To != "+14155550100" {
 			t.Fatalf("pass %d: a legacy call: %+v, %v", pass, got, err)
 		}
-		if list, err := s.Messages(ctx, "acme"); err != nil || len(list) != 1 || list[0].Text != "old text" {
+		if list, err := s.Messages(ctx, "acme", ""); err != nil || len(list) != 1 || list[0].Text != "old text" {
 			t.Fatalf("pass %d: a legacy message: %+v, %v", pass, list, err)
 		}
 		for _, c := range []struct{ table, col, id string }{

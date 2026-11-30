@@ -7,6 +7,7 @@ package tel
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -27,6 +28,18 @@ import (
 type carrierSpy struct {
 	Carrier
 	bought int
+	// dialled counts calls the carrier was asked to place, and refuse makes it
+	// answer a call or a message with an error instead.
+	dialled int
+	refuse  bool
+}
+
+func (c *carrierSpy) Call(ctx context.Context, r CallRequest) (Call, error) {
+	if c.refuse {
+		return Call{}, errors.New("the carrier refused")
+	}
+	c.dialled++
+	return c.Carrier.Call(ctx, r)
 }
 
 func (c *carrierSpy) Buy(ctx context.Context, e164 string) (Number, error) {
@@ -35,6 +48,9 @@ func (c *carrierSpy) Buy(ctx context.Context, e164 string) (Number, error) {
 }
 
 func (c *carrierSpy) Send(ctx context.Context, r SMSRequest) (SMS, error) {
+	if c.refuse {
+		return SMS{}, errors.New("the carrier refused")
+	}
 	c.bought++
 	return SMS{ID: "m1", From: r.From, To: r.To}, nil
 }
