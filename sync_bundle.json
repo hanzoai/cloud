@@ -16,7 +16,14 @@
           "buildType": "arkhe-zero-offline/v1",
           "externalParameters": {
             "artifact": "prueba.txt",
-            "offline": true
+            "offline": true,
+            "prompt_hash": "6c186c808341d61457112988f38ee53d2b03209e881f96aa4aff682aee298849",
+            "decision_hash": "94af0d32b19e4dd06ce627c20711ad05b29d962079dbe2a08ac918968bc52186"
+          },
+          "internalParameters": {
+            "offline": true,
+            "termux": true,
+            "hermetic": false
           },
           "resolvedDependencies": []
         },
@@ -26,8 +33,8 @@
           },
           "metadata": {
             "invocationId": "arkhe-dbd3b2b95592",
-            "startedOn": "2026-11-30T03:08:47.762970Z",
-            "finishedOn": "2026-11-30T03:08:47.762983Z"
+            "startedOn": "2026-11-30T03:41:49.233610Z",
+            "finishedOn": "2026-11-30T03:41:49.233662Z"
           }
         }
       },
@@ -36,18 +43,14 @@
         "did": "did:key:z6MkgcAVzBf72G5d8TaSmkYyNujWHnWHzwPuMN1u4dSFvmXE",
         "pubkey_b64": "H/9U3IP+ly8qWq0uljb0//wBzrhoE+z37BKPac3Ob1E=",
         "signature_b64": "fWVeDH2yVhCNoYGEk2q5WLzzrS/J4mBXX7gVNYirAkQuPdhNWlKKjqC6m/1PirPNrRjFOwYcPqCmkRXDXc11Dg==",
-        "prompts": [
-          "Genera artefacto de prueba"
-        ],
-        "decisiones_humanas": [
-          "Yo decidí el contenido, revisé salida y aprobé firma"
-        ],
-        "created_on": "2026-11-30T03:08:47.762885Z",
+        "slsa_build_level": "L1",
+        "nota_slsa": "L1 = provenance existe, sin autenticar. L2 requiere plataforma hosteada que firme. L3 requiere aislamiento y secreto fuera de pasos de usuario. No se reclama L2/L3.",
+        "created_on": "2026-11-30T03:41:49.233690Z",
         "offline": true,
         "sync_status": "pending_rekor",
-        "nota_legal": "Indicio técnico offline. No es constancia NOM-151. Requiere anclaje posterior."
+        "nota_legal": "Indicio tecnico offline. No es constancia NOM-151. Requiere anclaje posterior."
       }
     }
   ],
-  "next_step": "Al reconectar: verificar offline, luego anclar digest en Rekor / Cosign, guardar respuesta en sync_receipt.json"
+  "next_step": "Al reconectar: verificar contra expected.json, luego envolver en DSSE y anclar en Rekor / Cosign"
 }
