@@ -29,11 +29,13 @@ import (
 	"github.com/hanzoai/cloud/sdk"
 	"github.com/hanzoai/cloud/sdk/plan"
 	commercemod "github.com/hanzoai/commerce"
+	commercebilling "github.com/hanzoai/commerce/api/billing"
 	"github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/billinginvoice"
 	commerceplan "github.com/hanzoai/commerce/models/plan"
 	"github.com/hanzoai/commerce/models/subscription"
 	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	commercetypes "github.com/hanzoai/commerce/types"
 )
 
 // inProcessClient answers the client with direct Go calls. resolve returns the live
@@ -206,6 +208,9 @@ func (c *inProcessClient) CheckEntitlement(ctx context.Context, orgID, productID
 func receiptPaid(ds *datastore.Datastore, s *subscription.Subscription, userID string) (bool, error) {
 	if s == nil || s.Id() == "" {
 		return false, nil
+	}
+	if s.Plan.Interval == commercetypes.OneTime {
+		return commercebilling.OneTimeInvoicePaid(ds, s), nil
 	}
 	var invoices []*billinginvoice.BillingInvoice
 	if _, err := billinginvoice.Query(ds).
