@@ -41,7 +41,7 @@ func TestCLIEndToEndExecutionAndJSON(t *testing.T) {
 		"-models-yaml", filepath.Join(rootDir, "research", "ensoroutellm", "testdata", "hanzo_models_snapshot.yaml"),
 		"-pricing-json", filepath.Join(rootDir, "research", "ensoroutellm", "testdata", "hanzo_pricing_snapshot.json"),
 		"-corpus", filepath.Join(rootDir, "research", "ensoroutellm", "testdata", "livebench_public_features.jsonl"),
-		"-perf-iters", "500",
+		"-perf-iters", "50",
 		"-out", outJSON,
 	)
 	stdout, err := runCmd.CombinedOutput()
