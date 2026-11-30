@@ -1,0 +1,53 @@
+{
+  "queue": [
+    {
+      "_type": "https://in-toto.io/Statement/v1",
+      "subject": [
+        {
+          "name": "prueba.txt",
+          "digest": {
+            "sha256": "dbd3b2b95592f201b47322470cb405a874ac8e8e4df455e566efa7bf73b02da5"
+          }
+        }
+      ],
+      "predicateType": "https://slsa.dev/provenance/v1",
+      "predicate": {
+        "buildDefinition": {
+          "buildType": "arkhe-zero-offline/v1",
+          "externalParameters": {
+            "artifact": "prueba.txt",
+            "offline": true
+          },
+          "resolvedDependencies": []
+        },
+        "runDetails": {
+          "builder": {
+            "id": "did:key:z6MkgcAVzBf72G5d8TaSmkYyNujWHnWHzwPuMN1u4dSFvmXE"
+          },
+          "metadata": {
+            "invocationId": "arkhe-dbd3b2b95592",
+            "startedOn": "2026-11-30T03:08:47.762970Z",
+            "finishedOn": "2026-11-30T03:08:47.762983Z"
+          }
+        }
+      },
+      "arkhe": {
+        "seal": "ARKHE-ZERO | 51% Humano / 49% IA | Gobernanza algorítmica, propuesta, no coautoría legal",
+        "did": "did:key:z6MkgcAVzBf72G5d8TaSmkYyNujWHnWHzwPuMN1u4dSFvmXE",
+        "pubkey_b64": "H/9U3IP+ly8qWq0uljb0//wBzrhoE+z37BKPac3Ob1E=",
+        "signature_b64": "fWVeDH2yVhCNoYGEk2q5WLzzrS/J4mBXX7gVNYirAkQuPdhNWlKKjqC6m/1PirPNrRjFOwYcPqCmkRXDXc11Dg==",
+        "prompts": [
+          "Genera artefacto de prueba"
+        ],
+        "decisiones_humanas": [
+          "Yo decidí el contenido, revisé salida y aprobé firma"
+        ],
+        "created_on": "2026-11-30T03:08:47.762885Z",
+        "offline": true,
+        "sync_status": "pending_rekor",
+        "nota_legal": "Indicio técnico offline. No es constancia NOM-151. Requiere anclaje posterior."
+      }
+    }
+  ],
+  "next_step": "Al reconectar: verificar offline, luego anclar digest en Rekor / Cosign, guardar respuesta en sync_receipt.json"
+}
