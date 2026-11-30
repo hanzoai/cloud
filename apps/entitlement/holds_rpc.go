@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hanzoai/authz"
 	"github.com/hanzoai/cloud/client"
 	basepeer "github.com/hanzoai/cloud/client/base"
 	"github.com/hanzoai/cloud/sdk"
 	"github.com/hanzoai/cloud/sdk/audit"
 	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/authz"
 	"github.com/zap-proto/zip"
 )
 
@@ -153,7 +153,7 @@ func (s *service) held(ctx context.Context, org, product string) (bool, error) {
 	if err != nil || on || !slices.Contains(Beta, product) || authz.IsHeldOrg(org) || s.commerce == nil {
 		return on, err
 	}
-	ent, err := s.commerce.CheckEntitlement(ctx, org, product)
+	ent, err := s.commerce.CheckEntitlement(ctx, org, product, "")
 	if err != nil {
 		return false, zip.Errorf(http.StatusServiceUnavailable, "early access for %s: %v", org, err)
 	}

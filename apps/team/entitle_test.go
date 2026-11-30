@@ -31,7 +31,7 @@ type fakeCommerce struct {
 	checks int // CheckEntitlement call count — lets a test prove the gate actually ran
 }
 
-func (f *fakeCommerce) CheckEntitlement(context.Context, string, string) (*cloud.LicenseEntitlement, error) {
+func (f *fakeCommerce) CheckEntitlement(context.Context, string, string, string) (*cloud.LicenseEntitlement, error) {
 	f.mu.Lock()
 	f.checks++
 	f.mu.Unlock()

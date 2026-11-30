@@ -22,10 +22,10 @@ func TestPlaneCommerceAsksTheCommercePluginForTheOrg(t *testing.T) {
 	cloud.ResetPlane()
 	t.Cleanup(cloud.ResetPlane)
 
-	var sawOrg, sawProduct string
+	var sawOrg, sawProduct, sawUser string
 	cloud.Plane().Post("/billing/entitlement",
 		func(ctx context.Context, in *client.EntitlementIn) (*client.Entitlement, error) {
-			sawOrg, sawProduct = cloud.Who(ctx).Org, in.Product
+			sawOrg, sawProduct, sawUser = cloud.Who(ctx).Org, in.Product, in.UserID
 			if in.Product == "broken" {
 				return nil, zip.Errorf(503, "entitlement unreadable")
 			}
@@ -38,7 +38,7 @@ func TestPlaneCommerceAsksTheCommercePluginForTheOrg(t *testing.T) {
 	}
 	defer func() { _ = stop() }()
 
-	ent, err := planeCommerce().CheckEntitlement(context.Background(), "maxco", "engine")
+	ent, err := planeCommerce().CheckEntitlement(context.Background(), "maxco", "engine", "")
 	if err != nil {
 		t.Fatalf("CheckEntitlement: %v", err)
 	}
@@ -48,10 +48,16 @@ func TestPlaneCommerceAsksTheCommercePluginForTheOrg(t *testing.T) {
 	if !ent.Active || ent.ProductID != "engine" || ent.Plan != "max-5x" || !slices.Equal(ent.Features, []string{"inference"}) || ent.ExpiresUnix != 1900000000 {
 		t.Fatalf("entitlement read as %+v", ent)
 	}
-	if ent, err := planeCommerce().CheckEntitlement(context.Background(), "maxco", "broken"); err == nil {
+	if _, err := planeCommerce().CheckEntitlement(context.Background(), "maxco", "engine", "maxco/alice"); err != nil {
+		t.Fatalf("named CheckEntitlement: %v", err)
+	}
+	if sawUser != "maxco/alice" {
+		t.Fatalf("the op received user %q, want maxco/alice", sawUser)
+	}
+	if ent, err := planeCommerce().CheckEntitlement(context.Background(), "maxco", "broken", ""); err == nil {
 		t.Fatalf("a commerce that could not read the entitlement answered %+v, want an error", ent)
 	}
-	if _, err := planeCommerce().CheckEntitlement(context.Background(), "", "engine"); err == nil {
+	if _, err := planeCommerce().CheckEntitlement(context.Background(), "", "engine", ""); err == nil {
 		t.Fatal("an empty org was asked about")
 	}
 }

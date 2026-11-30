@@ -53,6 +53,10 @@ const BillingEntitlement = "billing_entitlement"
 type EntitlementIn struct {
 	// Product is the licensed product: "engine", "team", a plugin id.
 	Product string `json:"product"`
+	// UserID narrows the entitlement to one exact Commerce user. Empty reads the
+	// org's subscriptions as before. The plane accepts it only from that user's
+	// validated principal.
+	UserID string `json:"userId,omitempty"`
 }
 
 // Entitlement is whether an org holds an active entitlement for a product, and what
@@ -723,4 +727,3 @@ type Promo struct {
 	Plans      []string `json:"plans"`
 	Active     bool     `json:"active"`
 }
-

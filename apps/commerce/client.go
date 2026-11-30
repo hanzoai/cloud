@@ -26,10 +26,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/plan"
 	"github.com/hanzoai/cloud/sdk"
+	"github.com/hanzoai/cloud/sdk/plan"
 	commercemod "github.com/hanzoai/commerce"
 	"github.com/hanzoai/commerce/datastore"
+	"github.com/hanzoai/commerce/models/billinginvoice"
 	commerceplan "github.com/hanzoai/commerce/models/plan"
 	"github.com/hanzoai/commerce/models/subscription"
 	commerceorg "github.com/hanzoai/commerce/pkg/org"
@@ -62,12 +63,17 @@ func InProcessClient() cloud.CommerceClient {
 
 // CheckEntitlement resolves "does org `orgID` hold an active entitlement for product
 // `productID`, and what does its plan grant" from commerce's OWN subscription models
-// + the @hanzo/plans vocabulary. See the file header for the money-safety contract.
-func (c *inProcessClient) CheckEntitlement(ctx context.Context, orgID, productID string) (*cloud.LicenseEntitlement, error) {
+// + the @hanzo/plans vocabulary. Empty userID scans the org; a named user reads only
+// that user's subscriptions and requires a paid, not-fully-refunded current-period
+// invoice. See the file header for the money-safety contract.
+func (c *inProcessClient) CheckEntitlement(ctx context.Context, orgID, productID, userID string) (*cloud.LicenseEntitlement, error) {
 	orgID = strings.TrimSpace(orgID)
 	productID = strings.TrimSpace(productID)
 	if orgID == "" || productID == "" {
 		return nil, fmt.Errorf("commerce.CheckEntitlement: empty orgID or productID")
+	}
+	if userID != "" && strings.TrimSpace(userID) == "" {
+		return nil, fmt.Errorf("commerce.CheckEntitlement: empty userID")
 	}
 
 	e := c.resolve()
@@ -88,17 +94,18 @@ func (c *inProcessClient) CheckEntitlement(ctx context.Context, orgID, productID
 	}
 
 	// 2. Load every ACTIVE subscription in that org's namespace. The namespace IS the
-	//    org boundary, so any active subscription here belongs to this org
-	//    (org-pooled or personal) — we scan them all rather than assume a buyer subject.
-	//    A plain (non-ancestor) Status filter is deliberate: it matches commerce's own
-	//    subscription-read idiom (billing/grant/grant.go's idempotency lookup) so a sub
-	//    is found regardless of how it was created (payment flow or manual grant), never
-	//    missed by an ancestor-key mismatch.
+	//    org boundary, so any active subscription here belongs to this org. Empty
+	//    userID keeps the org-wide scan (org-pooled or personal); a named-user read
+	//    adds an exact UserId filter. A plain (non-ancestor) Status filter is deliberate:
+	//    it matches commerce's own subscription-read idiom so a sub is found regardless
+	//    of how it was created, never missed by an ancestor-key mismatch.
 	ds := datastore.New(o.Namespaced(ctx))
+	q := subscription.Query(ds).Filter("Status=", string(subscription.Active))
+	if userID != "" {
+		q = q.Filter("UserId=", userID)
+	}
 	var subs []*subscription.Subscription
-	if _, err := subscription.Query(ds).
-		Filter("Status=", string(subscription.Active)).
-		GetAll(&subs); err != nil {
+	if _, err := q.GetAll(&subs); err != nil {
 		return nil, fmt.Errorf("commerce.CheckEntitlement: query subscriptions for org %q: %w", orgID, err)
 	}
 
@@ -148,6 +155,15 @@ func (c *inProcessClient) CheckEntitlement(ctx context.Context, orgID, productID
 			// Skip (conservative: never grants) and keep scanning the org's other subs.
 			continue
 		}
+		if userID != "" {
+			paid, err := receiptPaid(ds, s, userID)
+			if err != nil {
+				return nil, fmt.Errorf("commerce.CheckEntitlement: read invoices for subscription %q: %w", s.Id(), err)
+			}
+			if !paid {
+				continue
+			}
+		}
 		if bestPlan == "" {
 			bestPlan = slug
 		}
@@ -182,6 +198,34 @@ func (c *inProcessClient) CheckEntitlement(ctx context.Context, orgID, productID
 	// real "not entitled" answer (Active:false), NOT a machinery failure. The
 	// entitlements gate turns it into a 402 upgrade prompt, never a grant.
 	return &cloud.LicenseEntitlement{ProductID: productID, Active: false, Plan: bestPlan, EarlyAccess: early}, nil
+}
+
+// receiptPaid reports whether the subscription's current period has a paid invoice
+// whose payment still stands. A prior period's receipt cannot activate a renewal, and
+// a one-time row with no PeriodStart is activated by its receipt itself.
+func receiptPaid(ds *datastore.Datastore, s *subscription.Subscription, userID string) (bool, error) {
+	if s == nil || s.Id() == "" {
+		return false, nil
+	}
+	var invoices []*billinginvoice.BillingInvoice
+	if _, err := billinginvoice.Query(ds).
+		Filter("SubscriptionId=", s.Id()).
+		Filter("UserId=", userID).
+		Filter("Status=", billinginvoice.Paid).
+		GetAll(&invoices); err != nil {
+		return false, err
+	}
+	for _, inv := range invoices {
+		if inv == nil || inv.AmountPaid <= 0 || inv.Disputed() || inv.Refunded() >= inv.AmountPaid {
+			continue
+		}
+		if !s.PeriodStart.IsZero() && inv.PeriodStart.Unix() != s.PeriodStart.Unix() &&
+			(inv.PaidAt.IsZero() || inv.PaidAt.Unix() != s.PeriodStart.Unix()) {
+			continue
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 // tier resolves the plan authority row for slug. The authority is platform-global

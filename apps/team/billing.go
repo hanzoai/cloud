@@ -157,7 +157,7 @@ func (b *billingService) readPlan(ctx context.Context, _ *cloud.Unit) (*planInfo
 	// Best-effort licensing read — the SAME clients entitle() gates login with.
 	// An infra absence (nil commerce, resolution error) leaves plan empty.
 	if b.commerce != nil {
-		if ent, err := b.commerce.CheckEntitlement(ctx, org, productTeam); err == nil && ent != nil {
+		if ent, err := b.commerce.CheckEntitlement(ctx, org, productTeam, ""); err == nil && ent != nil {
 			out.Plan, out.Active = ent.Plan, ent.Active
 			if b.planEnt != nil && ent.Plan != "" {
 				if ents, err := b.planEnt(ctx, ent.Plan); err == nil {

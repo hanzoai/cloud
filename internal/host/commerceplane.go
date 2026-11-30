@@ -26,12 +26,12 @@ type commercePeer struct{}
 
 // CheckEntitlement asks the commerce plugin whether orgID's plan licenses productID.
 // A read that fails is an error, never an inactive entitlement.
-func (commercePeer) CheckEntitlement(ctx context.Context, orgID, productID string) (*cloud.LicenseEntitlement, error) {
+func (commercePeer) CheckEntitlement(ctx context.Context, orgID, productID, userID string) (*cloud.LicenseEntitlement, error) {
 	orgID, productID = strings.TrimSpace(orgID), strings.TrimSpace(productID)
 	if orgID == "" || productID == "" {
 		return nil, errors.New("commerce.CheckEntitlement: empty orgID or productID")
 	}
-	out, err := commercepeer.BillingEntitlement(plane.For(ctx, orgID), &client.EntitlementIn{Product: productID})
+	out, err := commercepeer.BillingEntitlement(plane.For(ctx, orgID), &client.EntitlementIn{Product: productID, UserID: userID})
 	if err != nil {
 		return nil, err
 	}

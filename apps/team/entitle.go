@@ -41,7 +41,7 @@ func (g *api) entitle(ctx context.Context, org, role, wsUUID, account string) *S
 	if g.commerce == nil {
 		return nil // commerce not wired — infra absence, never blocks login
 	}
-	ent, err := g.commerce.CheckEntitlement(ctx, org, productTeam)
+	ent, err := g.commerce.CheckEntitlement(ctx, org, productTeam, "")
 	if err != nil {
 		g.log.Warn("team: entitlement unverifiable, admitting", "org", org, "err", err)
 		return nil

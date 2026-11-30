@@ -99,7 +99,7 @@ func (s *service) licensed(ctx context.Context, org, product string) (active boo
 	if s.commerce == nil {
 		return false, "", false
 	}
-	ent, err := s.commerce.CheckEntitlement(ctx, org, product)
+	ent, err := s.commerce.CheckEntitlement(ctx, org, product, "")
 	if err != nil {
 		s.log.Warn("entitlements projection: check failed; reporting locked", "org", org, "product", product, "err", err)
 		return false, "", false

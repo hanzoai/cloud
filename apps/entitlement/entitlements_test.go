@@ -59,7 +59,7 @@ func (f *fakeCommerce) grant(org, product string) {
 	f.active[org][product] = true
 }
 
-func (f *fakeCommerce) CheckEntitlement(_ context.Context, orgID, productID string) (*cloud.LicenseEntitlement, error) {
+func (f *fakeCommerce) CheckEntitlement(_ context.Context, orgID, productID, _ string) (*cloud.LicenseEntitlement, error) {
 	f.calls++
 	if f.err != nil {
 		return nil, f.err

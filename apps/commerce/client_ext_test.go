@@ -97,7 +97,7 @@ func TestInProcessClient(t *testing.T) {
 		const org = "maxco"
 		seedActiveGrant(t, ctx, org, "max-5x")
 
-		ent, err := client.CheckEntitlement(ctx, org, "engine")
+		ent, err := client.CheckEntitlement(ctx, org, "engine", "")
 		if err != nil {
 			t.Fatalf("CheckEntitlement: %v", err)
 		}
@@ -138,7 +138,7 @@ func TestInProcessClient(t *testing.T) {
 
 		// Before the boot seed backfills it, the row cannot say what it licensed —
 		// which is precisely the live defect.
-		if ent, err := client.CheckEntitlement(ctx, org, "team"); err != nil {
+		if ent, err := client.CheckEntitlement(ctx, org, "team", ""); err != nil {
 			t.Fatalf("CheckEntitlement: %v", err)
 		} else if ent.Active {
 			t.Fatalf("un-backfilled archived row must not grant; got %+v", ent)
@@ -150,7 +150,7 @@ func TestInProcessClient(t *testing.T) {
 			t.Fatalf("SeedPlans: %v", err)
 		}
 
-		ent, err := client.CheckEntitlement(ctx, org, "team")
+		ent, err := client.CheckEntitlement(ctx, org, "team", "")
 		if err != nil {
 			t.Fatalf("CheckEntitlement: %v", err)
 		}
@@ -171,7 +171,7 @@ func TestInProcessClient(t *testing.T) {
 
 		// A product the max plan does NOT license resolves to Active:false — a real
 		// "not entitled" answer, never an error and never a fabricated grant.
-		ent, err := client.CheckEntitlement(ctx, org, "some-unlicensed-product")
+		ent, err := client.CheckEntitlement(ctx, org, "some-unlicensed-product", "")
 		if err != nil {
 			t.Fatalf("CheckEntitlement (unlicensed product) must resolve, not error: %v", err)
 		}
@@ -188,7 +188,7 @@ func TestInProcessClient(t *testing.T) {
 		const org = "maxco3"
 		seedActiveGrant(t, ctx, org, "max-5x")
 		for _, product := range []string{"crm", "some-unlicensed-product"} {
-			ent, err := client.CheckEntitlement(ctx, org, product)
+			ent, err := client.CheckEntitlement(ctx, org, product, "")
 			if err != nil {
 				t.Fatalf("CheckEntitlement(%s): %v", product, err)
 			}
@@ -197,7 +197,7 @@ func TestInProcessClient(t *testing.T) {
 			}
 		}
 		for _, org := range []string{"teammaxco", "poorco"} {
-			ent, err := client.CheckEntitlement(ctx, org, "crm")
+			ent, err := client.CheckEntitlement(ctx, org, "crm", "")
 			if err != nil {
 				t.Fatalf("CheckEntitlement(%s): %v", org, err)
 			}
@@ -208,7 +208,7 @@ func TestInProcessClient(t *testing.T) {
 	})
 
 	t.Run("org_with_no_subscription_is_not_active_no_error", func(t *testing.T) {
-		ent, err := client.CheckEntitlement(ctx, "poorco", "engine")
+		ent, err := client.CheckEntitlement(ctx, "poorco", "engine", "")
 		if err != nil {
 			t.Fatalf("CheckEntitlement (no sub) must resolve, not error: %v", err)
 		}
@@ -223,7 +223,7 @@ func TestInProcessClient(t *testing.T) {
 		commerce.PublishEmbedded(nil)
 		t.Cleanup(func() { commerce.PublishEmbedded(emb) })
 
-		ent, err := commerce.InProcessClient().CheckEntitlement(ctx, "maxco", "engine")
+		ent, err := commerce.InProcessClient().CheckEntitlement(ctx, "maxco", "engine", "")
 		if err == nil {
 			t.Fatal("CheckEntitlement must fail closed when commerce is not co-resident")
 		}
@@ -233,10 +233,10 @@ func TestInProcessClient(t *testing.T) {
 	})
 
 	t.Run("empty_args_fail_closed", func(t *testing.T) {
-		if _, err := client.CheckEntitlement(ctx, "", "engine"); err == nil {
+		if _, err := client.CheckEntitlement(ctx, "", "engine", ""); err == nil {
 			t.Error("empty orgID must error")
 		}
-		if _, err := client.CheckEntitlement(ctx, "acme", ""); err == nil {
+		if _, err := client.CheckEntitlement(ctx, "acme", "", ""); err == nil {
 			t.Error("empty productID must error")
 		}
 	})

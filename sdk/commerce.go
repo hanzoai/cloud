@@ -60,8 +60,7 @@ type CommerceClient interface {
 	// entitlement for licensed product `productID`, and returns the plan's
 	// flat license-features per the toLicenseFeatures vocab contract. Used
 	// by the licensing subsystem to gate + scope token issuance. orgID is
-	// the org the buyer acts as (X-Org-Id); when callers only have a
-	// user subject they pass it through here and commerce resolves the
-	// owning org.
-	CheckEntitlement(ctx context.Context, orgID, productID string) (*LicenseEntitlement, error)
+	// the org the buyer acts as (X-Org-Id). Empty userID keeps the org-wide
+	// scan; a named user reads only that user's receipt-backed subscriptions.
+	CheckEntitlement(ctx context.Context, orgID, productID, userID string) (*LicenseEntitlement, error)
 }
