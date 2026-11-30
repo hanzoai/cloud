@@ -28,7 +28,7 @@ import (
 func following(t *testing.T) (*live, *Store) {
 	t.Helper()
 	st, sto := meterStore(t)
-	s := &cloud.Service[state]{Log: luxlog.New("test"), State: *st}
+	s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{stores: st.stores}}
 	s.State.bus = newBus()
 	turnSession(t, sto, "sess_turn", "acme/z", "run_turn")
 	plant(t, sto, "sess_code", StatusRunning, time.Now().Unix())

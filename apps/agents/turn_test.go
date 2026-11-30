@@ -317,7 +317,7 @@ func TestReadingACodingRun(t *testing.T) {
 func TestWaitingReturnsWhenTheTurnSpeaks(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		st, sto := meterStore(t)
-		s := &cloud.Service[state]{Log: luxlog.New("test"), State: *st}
+		s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{stores: st.stores}}
 		s.State.bus = newBus()
 		turnSession(t, sto, "sess_w", "acme/z", "run_w")
 		hold("sess_w", func(error) {}) // a turn's run is held by the process running it
@@ -366,7 +366,7 @@ func TestProgressShowsNoPayload(t *testing.T) {
 func TestARepeatedLineIsReportedOnce(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		st, sto := meterStore(t)
-		s := &cloud.Service[state]{Log: luxlog.New("test"), State: *st}
+		s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{stores: st.stores}}
 		turnSession(t, sto, "sess_d", "acme/z", "run_d")
 		l := &live{s: s, x: reload(t, sto, "sess_d"), run: "run_d"}
 		for range 3 {
@@ -418,7 +418,7 @@ func TestATurnEndsThroughAStoreReplacedUnderIt(t *testing.T) {
 func TestAnOrphanedTurnEndsWhenItsSurfaceAsks(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		st, sto := meterStore(t)
-		s := &cloud.Service[state]{Log: luxlog.New("test"), State: *st}
+		s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{stores: st.stores}}
 		turnSession(t, sto, "sess_o", "acme/z", "run_o")
 
 		out, err := waitTurn(context.Background(), s, sto, "acme", "sess_o", 0)

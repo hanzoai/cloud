@@ -123,7 +123,7 @@ func (s steering) ChatCompletion(ctx context.Context, req *infer.ChatRequest) (*
 func TestATurnHearsWhatIsSaidWhileItWorks(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		st, sto := meterStore(t)
-		s := &cloud.Service[state]{Log: luxlog.New("test"), State: *st}
+		s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{stores: st.stores}}
 		turnSession(t, sto, "sess_h", "acme/z", "run_h")
 		l := &live{s: s, x: reload(t, sto, "sess_h"), run: "run_h"}
 		plane := &fakePlane{offer: []infer.ToolDef{toolDef("weather")}, out: `{"temp":21}`}

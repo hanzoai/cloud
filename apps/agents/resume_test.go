@@ -292,7 +292,7 @@ func TestAPauseDoesNotEatAFinishedAnswer(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		st, sto := meterStore(t)
 		s := runService(t, nil)
-		s.State = *st
+		s.State.stores = st.stores
 		for _, c := range []struct {
 			id   string
 			r    Run
