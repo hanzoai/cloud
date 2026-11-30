@@ -404,16 +404,20 @@ func TestDrainDoesNotSpamWarningsWhenForgeTokenIsUnconfigured(t *testing.T) {
 	plane.Unbind()
 	forge.Invalidate()
 	forgeAbsentLog.Store(false)
+	forgeAbsentUntil.Store(0)
 	t.Cleanup(func() {
 		forge.Invalidate()
 		forgeAbsentLog.Store(false)
+		forgeAbsentUntil.Store(0)
 	})
 
 	var outage sync.Mutex
 	failWithOutage := false
+	reads := 0
 	kmsApp := zip.New(zip.Config{AppName: "kms"})
 	kmsApp.Post("/kms/get", func(_ context.Context, _ *client.SecretIn) (*client.Secret, error) {
 		outage.Lock()
+		reads++
 		broken := failWithOutage
 		outage.Unlock()
 		if broken {
@@ -448,9 +452,30 @@ func TestDrainDoesNotSpamWarningsWhenForgeTokenIsUnconfigured(t *testing.T) {
 	if got := strings.Count(logs, "forge token not configured"); got != 1 {
 		t.Fatalf("expected exactly 1 'forge token not configured' info log across 5 ticks, got %d:\n%s", got, logs)
 	}
+	if !strings.Contains(logs, "local or dev Cloud") {
+		t.Fatalf("the skip must say a local or dev Cloud has no forge token, got:\n%s", logs)
+	}
+	// KMS answered that it holds no token: the next ticks do not ask it again.
+	outage.Lock()
+	got := reads
+	outage.Unlock()
+	if got != 1 {
+		t.Fatalf("5 ticks with no forge token read KMS %d times, want 1 until the recheck window passes", got)
+	}
+
+	// Once the window passes, the next tick asks KMS again.
+	forgeAbsentUntil.Store(0)
+	drain(s, ctx, false)
+	outage.Lock()
+	got = reads
+	outage.Unlock()
+	if got != 2 {
+		t.Fatalf("a tick after the recheck window read KMS %d times in all, want 2", got)
+	}
 
 	// A genuine transient KMS error must still emit a warning.
 	buf.Reset()
+	forgeAbsentUntil.Store(0)
 	outage.Lock()
 	failWithOutage = true
 	outage.Unlock()

@@ -95,7 +95,18 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 var (
 	forgeDial      = func(ctx context.Context) (*forge.Client, error) { return forge.Dial(ctx, cloud.KMSPeer{}) }
 	forgeAbsentLog atomic.Bool
+	// forgeAbsentUntil is when, in Unix nanoseconds, a drain next asks KMS for the
+	// forge token after finding none.
+	forgeAbsentUntil atomic.Int64
 )
+
+// forgeAbsentRecheck is how long the queue leaves the forge alone after this
+// cluster's KMS answered that it holds no forge token, as a local (`make local`,
+// `make dev`) or dev Cloud's does. Without it every tick reads KMS for a secret
+// it just said it does not have. A token stored later is picked up within this
+// window, without a restart. The read goes to this cluster's own KMS: `@prod` in
+// [forge.TokenRef] is the secret's environment label, not production's KMS.
+const forgeAbsentRecheck = 5 * time.Minute
 
 // forgeUnconfigured reports whether forge.Dial failed because no Forge tracker
 // credential is stored in KMS (normal in standalone/local Cloud) rather than a
@@ -123,16 +134,21 @@ func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
 	if free <= 0 {
 		return false
 	}
-	if fc, err := forgeDial(ctx); err != nil {
+	if now := time.Now(); now.UnixNano() < forgeAbsentUntil.Load() {
+		// No forge token here: the forge's queue is not this cluster's to drain.
+	} else if fc, err := forgeDial(ctx); err != nil {
 		if forgeUnconfigured(err) {
+			forgeAbsentUntil.Store(now.Add(forgeAbsentRecheck).UnixNano())
 			if forgeAbsentLog.CompareAndSwap(false, true) {
-				s.Log.Info("runner queue: forge token not configured; skipping forge runner drain", "ref", forge.TokenRef)
+				s.Log.Info("runner queue: forge token not configured in this cluster's KMS (normal for a local or dev Cloud); skipping forge runner drain",
+					"ref", forge.TokenRef, "recheck", forgeAbsentRecheck)
 			}
 		} else {
 			s.Log.Warn("runner queue: no forge client", "err", err)
 		}
 	} else {
 		forgeAbsentLog.Store(false)
+		forgeAbsentUntil.Store(0)
 		free -= queued(s, ctx, fc.Machine())
 	}
 	if free <= 0 {
