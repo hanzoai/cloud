@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 20,
+  "skill_count": 21,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -134,6 +134,14 @@
       "service": "research",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/research_projects/SKILL.md"
+    },
+    {
+      "description": "Read research promotions: Lists the org's promotion and rollback receipts, newest first..",
+      "digest": "sha256:a03996b1474423f009adb3bfca3f0a7460ca9653172da7ba0f037e1c4e1102ac",
+      "name": "research_promotions",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_promotions/SKILL.md"
     },
     {
       "description": "Read research regressions: Returns the org's canonical HIP-1404 RegressionRecords newest-first..",

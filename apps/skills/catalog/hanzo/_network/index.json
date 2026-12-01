@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 4,
+  "skill_count": 6,
   "skills": [
     {
       "description": "Read network identities: Returns the fabric identities the caller's org owns..",
@@ -20,12 +20,28 @@
       "url": "/.well-known/agent-skills/network_identities/SKILL.md"
     },
     {
+      "description": "Read network mesh: Returns the real measured capacity summary across the caller organization's currently online mesh nodes, grouped by execution class, trust tier, and failure domain., Lists all mesh nodes registered in the caller's organization, evaluating each node's live statu",
+      "digest": "sha256:3c781b4bb425b992f9eb98af63df3ea23e55cbeca481dc464048b54744afdeea",
+      "name": "network_mesh",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_mesh/SKILL.md"
+    },
+    {
       "description": "Read network network: Returns the caller's org overlay network on the Zero Trust fabric., Returns one overlay network by id, scoped to the caller's org..",
       "digest": "sha256:76654f7f75603f27cd5a3edddb678850add94bdd5b1023b6a402928c54809e28",
       "name": "network_network",
       "service": "network",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/network_network/SKILL.md"
+    },
+    {
+      "description": "Read network publish: Lists the caller organization's published HIP-1473 mesh applications alongside live placement status (healthy, degraded, or insufficient_capacity) computed against current node heartbeats., Inspects one published HIP-1473 mesh application, returning its norm",
+      "digest": "sha256:8f7485f94f1efce755f15f7cade2297b76ff7f4189cfee04569fda7a3d987361",
+      "name": "network_publish",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_publish/SKILL.md"
     },
     {
       "description": "Read network routers: Returns the Zero Trust routers the caller's org owns..",

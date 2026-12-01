@@ -93,6 +93,15 @@ func init() {
 			"s3Health.status":  "Status is \"ok\" when the store is reachable in principle, \"degraded\" when it\nis not. It is the field to read; the HTTP status carries the same fact for a\ncaller that only looks at the code.",
 		},
 	})
+	zip.Describe("github.com/hanzoai/cloud/apps/s3 POST /s3/share-links", zip.Doc{
+		Description: "Signs read links for objects in a bucket of the caller's org, each\nshown inline under its own name. The org is the plane caller's; no input names\none, so a link can only reach the caller's own bucket. Nothing is checked to\nexist: a link to a missing object answers the store's 404 to whoever follows it.",
+		Fields: map[string]string{
+			"ShareLinks.expiry":   "Expiry is how long every link is good for, in seconds.",
+			"ShareLinks.urls":     "URLs are the links, each shown inline.",
+			"ShareLinksIn.bucket": "Bucket is the bucket's friendly name in the caller's org.",
+			"ShareLinksIn.keys":   "Keys are the objects, at most 50.",
+		},
+	})
 	zip.Describe("github.com/hanzoai/cloud/apps/s3 POST /s3/upload-form", zip.Doc{
 		Description: "Signs a POST form for one object in a bucket of the caller's org: the\nkey is fixed, the content type is fixed, and the size is bounded, so the form a\nbrowser is handed can carry nothing else. The bucket is made private when it is\nmissing. The org is the plane caller's; no input names one.",
 		Fields: map[string]string{

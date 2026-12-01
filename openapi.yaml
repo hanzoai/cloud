@@ -10940,6 +10940,16 @@ components:
           description: Project is the Dev project the run works in, by its slug; null
             for none.
           type: string
+        readOnly:
+          description: |-
+            ReadOnly restricts a routed coding run to read-only operations on the
+            granted folder: no commit, push or pull request.
+          type: boolean
+        sandbox:
+          description: |-
+            Sandbox selects the execution sandbox policy: read-only, workspace-write
+            or danger-full-access. Empty leaves the harness default.
+          type: string
         schedule:
           $ref: '#/components/schemas/auto.Schedule'
           description: Schedule is when it runs.
@@ -10970,6 +10980,9 @@ components:
           type: string
         id:
           type: string
+        mode:
+          description: 'Mode is the execution mode the run used: plan or build.'
+          type: string
         outputs:
           description: |-
             Outputs are the Library items the run made: its answer, kept as a
@@ -10977,6 +10990,10 @@ components:
           items:
             type: string
           type: array
+        planOnly:
+          description: PlanOnly is true when the run only proposed changes and executed
+            none.
+          type: boolean
         posts:
           description: |-
             Posts are where it went: one per account, its link or the platform's
@@ -11238,6 +11255,13 @@ components:
           type: string
         id:
           type: string
+        mode:
+          description: 'Mode is the execution mode the run used: plan or build.'
+          type: string
+        planOnly:
+          description: PlanOnly is true when the run only proposed changes and executed
+            none.
+          type: boolean
         status:
           description: Status is succeeded, failed, running or queued.
           type: string
@@ -11260,7 +11284,7 @@ components:
             did.
           type: string
         to:
-          description: 'To is the account''s platform: x, linkedin or facebook.'
+          description: 'To is the account''s platform: x, linkedin, facebook or instagram.'
           type: string
         url:
           description: URL opens the post; absent when it did not go.
@@ -11385,6 +11409,15 @@ components:
         project:
           description: Project is a Dev project's slug to work in. Optional.
           type: string
+        readOnly:
+          description: ReadOnly restricts the coding run to read-only operations on
+            the workspace.
+          type: boolean
+        sandbox:
+          description: |-
+            Sandbox selects the execution sandbox policy: read-only, workspace-write or
+            danger-full-access.
+          type: string
         schedule:
           $ref: '#/components/schemas/auto.Schedule'
           description: Schedule is when it runs. Absent runs it only on demand.
@@ -11437,6 +11470,14 @@ components:
             type: string
           type: array
         project:
+          type: string
+        readOnly:
+          description: ReadOnly toggles read-only workspace mode; null clears it to
+            false.
+          type: boolean
+        sandbox:
+          description: Sandbox replaces the execution sandbox policy; null or "" clears
+            it.
           type: string
         schedule:
           $ref: '#/components/schemas/auto.Schedule'
@@ -69862,6 +69903,288 @@ components:
         rule_version:
           description: RuleVersion is the semantic version of the deterministic projection
             rules ("1.0.0").
+          type: string
+      type: object
+    review.PublicReview:
+      properties:
+        body:
+          description: |-
+            Body is what the buyer wrote, as plain text: a page shows it as text and
+            never as markup.
+          type: string
+        id:
+          description: ID is the review's id.
+          type: string
+        name:
+          description: Name is the name the buyer chose to show.
+          type: string
+        photos:
+          description: Photos are links to the buyer's photos, each good for an hour.
+          items:
+            type: string
+          type: array
+        published:
+          description: Published is when the shop published it, RFC 3339.
+          type: string
+        rating:
+          description: Rating is 1 to 5.
+          format: int64
+          type: integer
+        reply:
+          description: Reply is the shop's answer, when it gave one.
+          type: string
+        title:
+          description: Title is the review's headline.
+          type: string
+      type: object
+    review.PublicReviews:
+      properties:
+        items:
+          description: Items are the reviews, newest first; empty when there are none.
+          items:
+            $ref: '#/components/schemas/review.PublicReview'
+          type: array
+        page:
+          description: Page is this page; Total counts every published review of the
+            product.
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+      type: object
+    review.ReviewField:
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+      type: object
+    review.ReviewPatch:
+      properties:
+        id:
+          description: ID is the review's id, from the path.
+          type: string
+        reason:
+          description: |-
+            Reason is why a review is rejected, and required to reject one: abuse,
+            off-topic or personal data, never a low rating. At most 200 characters.
+          type: string
+        reply:
+          description: |-
+            Reply is the shop's answer shown under the review; empty removes it,
+            absent leaves it. At most 2000 characters.
+          type: string
+        status:
+          description: Status is published, rejected or pending; empty leaves it.
+          type: string
+      type: object
+    review.ReviewRating:
+      properties:
+        average:
+          description: Average is the mean rating to one decimal place; 0 when Count
+            is 0.
+          format: double
+          type: number
+        count:
+          description: |-
+            Count is how many reviews are published; 0 when none are, and then a page
+            shows nothing.
+          format: int64
+          type: integer
+        product:
+          description: Product is the product's id.
+          type: string
+        stars:
+          description: |-
+            Stars counts the published reviews of each rating, five entries, one
+            star first.
+          items:
+            format: int64
+            type: integer
+          type: array
+      type: object
+    review.ReviewReceipt:
+      properties:
+        id:
+          description: ID is the review's id.
+          type: string
+        status:
+          description: 'Status is pending: the shop reads every review before it is
+            shown.'
+          type: string
+      type: object
+    review.ReviewRecord:
+      properties:
+        body:
+          type: string
+        created:
+          description: Created is when it was sent; Published when it was published,
+            RFC 3339.
+          type: string
+        handle:
+          type: string
+        id:
+          description: ID is the review's id.
+          type: string
+        name:
+          type: string
+        order:
+          description: Order is the order number it was proved with, digits only.
+          type: string
+        photos:
+          description: Photos are links to the buyer's photos, each good for an hour.
+          items:
+            type: string
+          type: array
+        product:
+          description: Product and Handle are the store product it is of.
+          type: string
+        published:
+          type: string
+        rating:
+          description: Rating is 1 to 5.
+          format: int64
+          type: integer
+        reason:
+          type: string
+        reply:
+          description: Reply is the shop's answer, shown under the review.
+          type: string
+        site:
+          description: Site is the site's public id it was sent from.
+          type: string
+        status:
+          description: Status is pending, published or rejected; Reason is why one
+            was rejected.
+          type: string
+        title:
+          description: Title, Body and Name are what the buyer wrote.
+          type: string
+      type: object
+    review.ReviewRecords:
+      properties:
+        items:
+          description: Items are the reviews, newest first.
+          items:
+            $ref: '#/components/schemas/review.ReviewRecord'
+          type: array
+        page:
+          description: Page is this page; Total counts every review the query matches.
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+      type: object
+    review.ReviewSite:
+      properties:
+        id:
+          description: 'ID is the site''s public id, "<org>.<name>": the storefront
+            names it.'
+          type: string
+        name:
+          description: Name is the site's name in the org.
+          type: string
+      type: object
+    review.ReviewSiteIn:
+      properties:
+        name:
+          description: |-
+            Name is the site's name in the org: 1 to 40 lowercase letters, digits
+            and dashes. Its public id is "<org>.<name>".
+          type: string
+      type: object
+    review.ReviewSites:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/review.ReviewSite'
+          type: array
+      type: object
+    review.ReviewSubmission:
+      properties:
+        body:
+          description: Body is the review, at most 2000 characters.
+          type: string
+        email:
+          description: |-
+            Email is the address the order was placed with. It is checked and not
+            kept.
+          type: string
+        handle:
+          description: |-
+            Handle is the product's handle, kept for links to it; at most 255
+            lowercase letters, digits and dashes.
+          type: string
+        name:
+          description: Name is the name to show, at most 60 characters.
+          type: string
+        order:
+          description: 'Order is the order number the buyer was given, e.g. #1001.'
+          type: string
+        photos:
+          description: Photos are keys an upload for this product and order answered,
+            at most 4.
+          items:
+            type: string
+          type: array
+        product:
+          description: Product is the store's numeric product id.
+          type: string
+        rating:
+          description: Rating is 1 to 5.
+          format: int64
+          type: integer
+        site:
+          description: Site is the site's public id, from the path.
+          type: string
+        title:
+          description: Title is the headline, at most 120 characters.
+          type: string
+        website:
+          description: |-
+            Website is a field no person sees and no person fills: a submission that
+            fills it is refused.
+          type: string
+      type: object
+    review.ReviewUpload:
+      properties:
+        expiry:
+          description: Expiry is how long the form is good for, in seconds.
+          format: int64
+          type: integer
+        fields:
+          description: Fields go in the form ahead of the file, exactly as given,
+            in order.
+          items:
+            $ref: '#/components/schemas/review.ReviewField'
+          type: array
+        key:
+          description: 'Key is the photo''s key: send it in the review''s photos.'
+          type: string
+        url:
+          description: URL is where the form posts.
+          type: string
+      type: object
+    review.ReviewUploadIn:
+      properties:
+        email:
+          description: Email is the address the order was placed with.
+          type: string
+        order:
+          description: 'Order is the order number the buyer was given, e.g. #1001.'
+          type: string
+        product:
+          description: Product is the store's numeric product id the review is of.
+          type: string
+        site:
+          description: Site is the site's public id, from the path.
+          type: string
+        website:
+          description: |-
+            Website is a field no person sees and no person fills: a request that
+            fills it is refused.
           type: string
       type: object
     reward.Check:
@@ -174305,6 +174628,347 @@ paths:
       - ai
       x-app: ai
       x-public: true
+  /v1/review/public/{site}/products/{product}:
+    get:
+      description: |-
+        Is what a product's published reviews add up to: how many, their mean
+        rating and how many gave each rating. A product nobody has reviewed, or one
+        whose reviews are all still waiting, is a count of 0. No credential is needed.
+      operationId: get_review_rating
+      parameters:
+      - description: Site is the site's public id, "<org>.<name>", from the path.
+        in: path
+        name: site
+        required: true
+        schema:
+          type: string
+      - description: Product is the store's numeric product id, from the path.
+        in: path
+        name: product
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/review.ReviewRating'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: 'Is what a product''s published reviews add up to: how many, their
+        mean rating and how many gave each rating.'
+      tags:
+      - review
+      x-app: review
+      x-public: true
+      x-tool: true
+  /v1/review/public/{site}/products/{product}/reviews:
+    get:
+      description: |-
+        Is a page of one product's published reviews, newest first, ten
+        at a time, each with links to its photos. A review that is waiting or was
+        rejected is never in it. No credential is needed.
+      operationId: list_product_reviews
+      parameters:
+      - description: Site is the site's public id, from the path.
+        in: path
+        name: site
+        required: true
+        schema:
+          type: string
+      - description: Product is the store's numeric product id, from the path.
+        in: path
+        name: product
+        required: true
+        schema:
+          type: string
+      - description: Page is 1-based; anything below 1 is the first page.
+        in: query
+        name: page
+        required: false
+        schema:
+          format: int64
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/review.PublicReviews'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Is a page of one product's published reviews, newest first, ten at
+        a time, each with links to its photos.
+      tags:
+      - review
+      x-app: review
+      x-public: true
+      x-tool: true
+  /v1/review/public/{site}/reviews:
+    post:
+      description: |-
+        Receives a buyer's review of one product of their order. The order's
+        number and email must match a fulfilled order of that product in the shop's
+        connected store; any mismatch is the same 403, so the answer says nothing
+        about which part was wrong. One order holds one review of each product: a
+        second is a 409. Every review waits as pending until the shop publishes it.
+        No credential is needed.
+      operationId: submit_review
+      parameters:
+      - description: Site is the site's public id, from the path.
+        in: path
+        name: site
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/review.ReviewSubmission'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/review.ReviewReceipt'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Receives a buyer's review of one product of their order.
+      tags:
+      - review
+      x-app: review
+      x-public: true
+      x-tool: true
+  /v1/review/public/{site}/uploads:
+    post:
+      description: |-
+        Signs a form a buyer posts one photo through: a JPEG of at most 2 MB,
+        for a product of an order they prove with its number and email. The key it
+        answers goes in the review's photos; at most four go in one review. No
+        credential is needed.
+      operationId: create_review_upload
+      parameters:
+      - description: Site is the site's public id, from the path.
+        in: path
+        name: site
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/review.ReviewUploadIn'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/review.ReviewUpload'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: 'Signs a form a buyer posts one photo through: a JPEG of at most 2
+        MB, for a product of an order they prove with its number and email.'
+      tags:
+      - review
+      x-app: review
+      x-public: true
+      x-tool: true
+  /v1/review/reviews:
+    get:
+      description: |-
+        Is a page of the org's reviews, newest first, fifty at a time:
+        the moderation queue when asked for status pending. Org admins only.
+      operationId: list_reviews
+      parameters:
+      - description: Status narrows to pending, published or rejected; empty is every
+          review.
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - description: Product narrows to one store product id; empty is every product.
+        in: query
+        name: product
+        required: false
+        schema:
+          type: string
+      - description: Page is 1-based; anything below 1 is the first page.
+        in: query
+        name: page
+        required: false
+        schema:
+          format: int64
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/review.ReviewRecords'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Is a page of the org''s reviews, newest first, fifty at a time: the
+        moderation queue when asked for status pending.'
+      tags:
+      - review
+      x-app: review
+      x-public: true
+      x-tool: true
+  /v1/review/reviews/{id}:
+    delete:
+      description: |-
+        Erases one review. Its photos stay in the org's bucket, where no
+        link to them is signed again. Org admins only.
+      operationId: delete_review
+      parameters:
+      - description: ID is the review's id, from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: no content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Erases one review.
+      tags:
+      - review
+      x-app: review
+      x-public: true
+      x-tool: true
+    patch:
+      description: |-
+        Publishes, rejects or returns to pending one review, or sets the
+        shop's reply to it. A rejection needs a reason. Org admins only.
+      operationId: moderate_review
+      parameters:
+      - description: ID is the review's id, from the path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/review.ReviewPatch'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/review.ReviewRecord'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Publishes, rejects or returns to pending one review, or sets the shop's
+        reply to it.
+      tags:
+      - review
+      x-app: review
+      x-public: true
+      x-tool: true
+  /v1/review/sites:
+    get:
+      description: Lists the org's sites. Org admins only.
+      operationId: list_review_sites
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/review.ReviewSites'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Lists the org's sites.
+      tags:
+      - review
+      x-app: review
+      x-public: true
+      x-tool: true
+    post:
+      description: |-
+        Makes a site the org's storefront sends reviews from and shows them
+        on. Making one that exists answers it unchanged. Org admins only.
+      operationId: create_review_site
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/review.ReviewSiteIn'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/review.ReviewSite'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Makes a site the org's storefront sends reviews from and shows them
+        on.
+      tags:
+      - review
+      x-app: review
+      x-public: true
+      x-tool: true
   /v1/reward/badge/{handle}:
     get:
       description: Public once the person turns their profile on. Name the handle
@@ -189677,6 +190341,12 @@ tags:
   name: registry
 - description: Package research is every experiment you have ever run, kept and comparable.
   name: research
+- description: 'Package review is product reviews from verified buyers: a shop''s
+    storefront shows a product''s published reviews and what they add up to, and a
+    buyer sends a review, with photos, of a product of their order, proving the purchase
+    with the order''s number and email against the store the org connected (auto''s
+    shopify_find_order).'
+  name: review
 - description: Package reward mounts the rewards rules engine (github.com/hanzoai/reward)
     at /v1/reward, with the admin queue at /v1/admin/reward, and feeds it what really
     happened.

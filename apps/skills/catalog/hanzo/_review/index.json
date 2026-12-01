@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "base_url": "https://api.hanzo.ai",
+  "brand": "hanzo",
+  "generated_by": "plugin/gen-skills",
+  "issuer": "https://hanzo.ai",
+  "mcp": {
+    "description": "Model Context Protocol over JSON-RPC 2.0 — one POST per message, stateless, protocol revision 2026-07-28. tools/list answers without a credential with one tool per subsystem (its operations in the \"op\" enum) plus \"describe\", which returns one operation's input schema. tools/call names a subsystem tool and carries {\"op\": <operation>, \"input\": <its arguments>}; it takes the same bearer the REST API does, and a call that carries none is answered 401 with a WWW-Authenticate header naming the resource metadata at /.well-known/oauth-protected-resource, which names the authorization server to sign in at. The tool surface is the public contract: the operator's admin product is not offered, and a name that would disclose a secret or mutate an identity is withheld — the list says how many, under _meta.",
+    "method": "POST",
+    "url": "https://api.hanzo.ai/v1/mcp"
+  },
+  "skill_count": 3,
+  "skills": [
+    {
+      "description": "Read review public: Is what a product's published reviews add up to: how many, their mean rating and how many gave each rating., Is a page of one product's published reviews, newest first, ten at a time, each with links to its photos..",
+      "digest": "sha256:8e9e60e8ccffff8d72efe93377fe456d8c5773026d1f2b0b9c41489513752e2e",
+      "name": "review_public",
+      "service": "review",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/review_public/SKILL.md"
+    },
+    {
+      "description": "Read review reviews: Is a page of the org's reviews, newest first, fifty at a time: the moderation queue when asked for status pending..",
+      "digest": "sha256:c6d33773049ae14c1ac651db8741f07f21ec177ac9d16ef91dc3418b0bf29760",
+      "name": "review_reviews",
+      "service": "review",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/review_reviews/SKILL.md"
+    },
+    {
+      "description": "Read review sites: Lists the org's sites..",
+      "digest": "sha256:b84fcc3d9df53d358222a76530bbcf991906029efe059371776ba5ce759045b7",
+      "name": "review_sites",
+      "service": "review",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/review_sites/SKILL.md"
+    }
+  ],
+  "spec_version": "8.0.0"
+}

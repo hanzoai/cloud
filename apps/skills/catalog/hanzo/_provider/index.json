@@ -28,8 +28,8 @@
       "url": "/.well-known/agent-skills/provider_discord/SKILL.md"
     },
     {
-      "description": "Read provider github: Lists the GitHub accounts the caller may see the App installed on, each confirmed against the App's own list, plus where to add another., Lists the GitHub repositories the caller may work on, most recently pushed first, searched and paged on the server., Lis",
-      "digest": "sha256:b305e3439f2b0dd5db6cd2f231ad134a4aa587f2c8e852237d40d158dfe12eca",
+      "description": "Read provider github: Lists the GitHub accounts the caller may see the App installed on, each confirmed against the App's own list, plus where to add another., Lists pull requests across the caller's connected GitHub repositories (up to the 20 most-recently-pushed repositories), ",
+      "digest": "sha256:70e37c1be883e4d327d43e0b567f1002319d234bbc3bd0409ad180f1a200cae5",
       "name": "provider_github",
       "service": "provider",
       "type": "skill-md",

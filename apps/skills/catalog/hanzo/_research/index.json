@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 20,
+  "skill_count": 21,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -134,6 +134,14 @@
       "service": "research",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/research_projects/SKILL.md"
+    },
+    {
+      "description": "Read research promotions: Lists the org's promotion and rollback receipts, newest first..",
+      "digest": "sha256:f0652d45e094e0213095f0ed20c65d0ed6ba21e91d8bad112765d1d8111dc842",
+      "name": "research_promotions",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_promotions/SKILL.md"
     },
     {
       "description": "Read research regressions: Returns the org's canonical HIP-1404 RegressionRecords newest-first..",

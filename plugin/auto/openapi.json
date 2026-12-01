@@ -1505,6 +1505,14 @@
             "description": "Project is the Dev project the run works in, by its slug; null for none.",
             "type": "string"
           },
+          "readOnly": {
+            "description": "ReadOnly restricts a routed coding run to read-only operations on the\ngranted folder: no commit, push or pull request.",
+            "type": "boolean"
+          },
+          "sandbox": {
+            "description": "Sandbox selects the execution sandbox policy: read-only, workspace-write\nor danger-full-access. Empty leaves the harness default.",
+            "type": "string"
+          },
           "schedule": {
             "$ref": "#/components/schemas/auto.Schedule",
             "description": "Schedule is when it runs."
@@ -1539,12 +1547,20 @@
           "id": {
             "type": "string"
           },
+          "mode": {
+            "description": "Mode is the execution mode the run used: plan or build.",
+            "type": "string"
+          },
           "outputs": {
             "description": "Outputs are the Library items the run made: its answer, kept as a\ndocument. Never null.",
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "planOnly": {
+            "description": "PlanOnly is true when the run only proposed changes and executed none.",
+            "type": "boolean"
           },
           "posts": {
             "description": "Posts are where it went: one per account, its link or the platform's\nreason it did not go. Never null.",
@@ -1913,6 +1929,14 @@
           "id": {
             "type": "string"
           },
+          "mode": {
+            "description": "Mode is the execution mode the run used: plan or build.",
+            "type": "string"
+          },
+          "planOnly": {
+            "description": "PlanOnly is true when the run only proposed changes and executed none.",
+            "type": "boolean"
+          },
           "status": {
             "description": "Status is succeeded, failed, running or queued.",
             "type": "string"
@@ -1943,7 +1967,7 @@
             "type": "string"
           },
           "to": {
-            "description": "To is the account's platform: x, linkedin or facebook.",
+            "description": "To is the account's platform: x, linkedin, facebook or instagram.",
             "type": "string"
           },
           "url": {
@@ -2092,6 +2116,14 @@
             "description": "Project is a Dev project's slug to work in. Optional.",
             "type": "string"
           },
+          "readOnly": {
+            "description": "ReadOnly restricts the coding run to read-only operations on the workspace.",
+            "type": "boolean"
+          },
+          "sandbox": {
+            "description": "Sandbox selects the execution sandbox policy: read-only, workspace-write or\ndanger-full-access.",
+            "type": "string"
+          },
           "schedule": {
             "$ref": "#/components/schemas/auto.Schedule",
             "description": "Schedule is when it runs. Absent runs it only on demand."
@@ -2159,6 +2191,14 @@
             "type": "array"
           },
           "project": {
+            "type": "string"
+          },
+          "readOnly": {
+            "description": "ReadOnly toggles read-only workspace mode; null clears it to false.",
+            "type": "boolean"
+          },
+          "sandbox": {
+            "description": "Sandbox replaces the execution sandbox policy; null or \"\" clears it.",
             "type": "string"
           },
           "schedule": {

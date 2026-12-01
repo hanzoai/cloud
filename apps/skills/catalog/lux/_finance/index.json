@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 13,
+  "skill_count": 14,
   "skills": [
     {
       "description": "Read finance accounts: Returns the org's chart of accounts — the seeded fixed chart every posting key in the ledger refers to..",
@@ -26,6 +26,14 @@
       "service": "finance",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/finance_bank/SKILL.md"
+    },
+    {
+      "description": "Read finance contribution: Returns what one reference earned and cost in the caller's own books: revenue, refunds, cloud cost and any other cost actually posted under it, summed in whole cents from the vouchers already in the ledger, each component naming the vouchers it came fro",
+      "digest": "sha256:a5beee70f5795e468cf7ecb33a96cf6eb5f46a2aa847997bf50c970bdcc70def",
+      "name": "finance_contribution",
+      "service": "finance",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/finance_contribution/SKILL.md"
     },
     {
       "description": "Read finance export: Returns the complete financial package for the caller's org over (from, to]: the trial balance, the P&L, the balance sheet, and the GL detail behind them — the four statements a tax preparer or an investor asks for, assembled from the one ledger in a single r",

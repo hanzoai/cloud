@@ -24,18 +24,22 @@ struct Automation {
     Created      text       @120
     Updated      text       @128
     Dir          list<text> @136
+    ReadOnly     bool       @144
+    Sandbox      text       @152
 }
 
 struct AutomationRun {
     ID         text        @0
     Status     text        @8
-    At         text        @16
-    Finished   list<text>  @24
-    Summary    text        @32
-    Transcript list<text>  @40
-    Draft      text        @48
-    Posts      list<bytes> @56
-    Outputs    list<text>  @64
+    Mode       text        @16
+    PlanOnly   bool        @24
+    At         text        @32
+    Finished   list<text>  @40
+    Summary    text        @48
+    Transcript list<text>  @56
+    Draft      text        @64
+    Posts      list<bytes> @72
+    Outputs    list<text>  @80
 }
 
 struct Catalog {
@@ -75,6 +79,7 @@ struct FlowRun {
     Draft         text @120
     Posts         text @128
     Outputs       text @136
+    Mode          text @144
 }
 
 struct Job {
@@ -112,6 +117,8 @@ struct automationIn {
     Enabled      list<bool> @80
     Source       text       @88
     Dir          list<text> @96
+    ReadOnly     bool       @104
+    Sandbox      text       @112
 }
 
 struct automationPage {
@@ -132,6 +139,8 @@ struct automationPatch {
     PostTo       list<text> @80
     Enabled      list<bool> @88
     Dir          list<text> @96
+    ReadOnly     list<bool> @104
+    Sandbox      list<text> @112
 }
 
 struct automationQuery {

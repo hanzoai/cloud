@@ -1,0 +1,886 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Hanzo Cloud API",
+    "description": "Package review is product reviews from verified buyers: a shop's storefront shows a product's published reviews and what they add up to, and a buyer sends a review, with photos, of a product of their order, proving the purchase with the order's number and email against the store the org connected (auto's shopify_find_order).",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "https://api.hanzo.ai"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "review"
+    }
+  ],
+  "paths": {
+    "/v1/review/public/{site}/products/{product}": {
+      "get": {
+        "operationId": "get_review_rating",
+        "summary": "Is what a product's published reviews add up to: how many, their mean rating and how many gave each rating.",
+        "description": "Is what a product's published reviews add up to: how many, their mean\nrating and how many gave each rating. A product nobody has reviewed, or one\nwhose reviews are all still waiting, is a count of 0. No credential is needed.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "description": "Site is the site's public id, \"\u003corg\u003e.\u003cname\u003e\", from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "description": "Product is the store's numeric product id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewRating"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/public/{site}/products/{product}/reviews": {
+      "get": {
+        "operationId": "list_product_reviews",
+        "summary": "Is a page of one product's published reviews, newest first, ten at a time, each with links to its photos.",
+        "description": "Is a page of one product's published reviews, newest first, ten\nat a time, each with links to its photos. A review that is waiting or was\nrejected is never in it. No credential is needed.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "description": "Site is the site's public id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "description": "Product is the store's numeric product id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Page is 1-based; anything below 1 is the first page.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.PublicReviews"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/public/{site}/reviews": {
+      "post": {
+        "operationId": "submit_review",
+        "summary": "Receives a buyer's review of one product of their order.",
+        "description": "Receives a buyer's review of one product of their order. The order's\nnumber and email must match a fulfilled order of that product in the shop's\nconnected store; any mismatch is the same 403, so the answer says nothing\nabout which part was wrong. One order holds one review of each product: a\nsecond is a 409. Every review waits as pending until the shop publishes it.\nNo credential is needed.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "description": "Site is the site's public id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/review.ReviewSubmission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewReceipt"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/public/{site}/uploads": {
+      "post": {
+        "operationId": "create_review_upload",
+        "summary": "Signs a form a buyer posts one photo through: a JPEG of at most 2 MB, for a product of an order they prove with its number and email.",
+        "description": "Signs a form a buyer posts one photo through: a JPEG of at most 2 MB,\nfor a product of an order they prove with its number and email. The key it\nanswers goes in the review's photos; at most four go in one review. No\ncredential is needed.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "description": "Site is the site's public id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/review.ReviewUploadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewUpload"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/reviews": {
+      "get": {
+        "operationId": "list_reviews",
+        "summary": "Is a page of the org's reviews, newest first, fifty at a time: the moderation queue when asked for status pending.",
+        "description": "Is a page of the org's reviews, newest first, fifty at a time:\nthe moderation queue when asked for status pending. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status narrows to pending, published or rejected; empty is every review.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "required": false,
+            "description": "Product narrows to one store product id; empty is every product.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Page is 1-based; anything below 1 is the first page.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewRecords"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/reviews/{id}": {
+      "delete": {
+        "operationId": "delete_review",
+        "summary": "Erases one review.",
+        "description": "Erases one review. Its photos stay in the org's bucket, where no\nlink to them is signed again. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the review's id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "patch": {
+        "operationId": "moderate_review",
+        "summary": "Publishes, rejects or returns to pending one review, or sets the shop's reply to it.",
+        "description": "Publishes, rejects or returns to pending one review, or sets the\nshop's reply to it. A rejection needs a reason. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the review's id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/review.ReviewPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewRecord"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/sites": {
+      "get": {
+        "operationId": "list_review_sites",
+        "summary": "Lists the org's sites.",
+        "description": "Lists the org's sites. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewSites"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "create_review_site",
+        "summary": "Makes a site the org's storefront sends reviews from and shows them on.",
+        "description": "Makes a site the org's storefront sends reviews from and shows them\non. Making one that exists answers it unchanged. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/review.ReviewSiteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewSite"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "problem-details": {
+        "description": "An RFC 9457 problem document.",
+        "properties": {
+          "code": {
+            "description": "A stable token a client can branch on, when the refusal names one.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What was refused, for a person to read.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The HTTP status.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "The status's reason phrase.",
+            "type": "string"
+          },
+          "type": {
+            "description": "about:blank",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "review.PublicReview": {
+        "properties": {
+          "body": {
+            "description": "Body is what the buyer wrote, as plain text: a page shows it as text and\nnever as markup.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the review's id.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the name the buyer chose to show.",
+            "type": "string"
+          },
+          "photos": {
+            "description": "Photos are links to the buyer's photos, each good for an hour.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "published": {
+            "description": "Published is when the shop published it, RFC 3339.",
+            "type": "string"
+          },
+          "rating": {
+            "description": "Rating is 1 to 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reply": {
+            "description": "Reply is the shop's answer, when it gave one.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the review's headline.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.PublicReviews": {
+        "properties": {
+          "items": {
+            "description": "Items are the reviews, newest first; empty when there are none.",
+            "items": {
+              "$ref": "#/components/schemas/review.PublicReview"
+            },
+            "type": "array"
+          },
+          "page": {
+            "description": "Page is this page; Total counts every published review of the product.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewField": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewPatch": {
+        "properties": {
+          "id": {
+            "description": "ID is the review's id, from the path.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason is why a review is rejected, and required to reject one: abuse,\noff-topic or personal data, never a low rating. At most 200 characters.",
+            "type": "string"
+          },
+          "reply": {
+            "description": "Reply is the shop's answer shown under the review; empty removes it,\nabsent leaves it. At most 2000 characters.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is published, rejected or pending; empty leaves it.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewRating": {
+        "properties": {
+          "average": {
+            "description": "Average is the mean rating to one decimal place; 0 when Count is 0.",
+            "format": "double",
+            "type": "number"
+          },
+          "count": {
+            "description": "Count is how many reviews are published; 0 when none are, and then a page\nshows nothing.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "product": {
+            "description": "Product is the product's id.",
+            "type": "string"
+          },
+          "stars": {
+            "description": "Stars counts the published reviews of each rating, five entries, one\nstar first.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewReceipt": {
+        "properties": {
+          "id": {
+            "description": "ID is the review's id.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is pending: the shop reads every review before it is shown.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewRecord": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "created": {
+            "description": "Created is when it was sent; Published when it was published, RFC 3339.",
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the review's id.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is the order number it was proved with, digits only.",
+            "type": "string"
+          },
+          "photos": {
+            "description": "Photos are links to the buyer's photos, each good for an hour.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "product": {
+            "description": "Product and Handle are the store product it is of.",
+            "type": "string"
+          },
+          "published": {
+            "type": "string"
+          },
+          "rating": {
+            "description": "Rating is 1 to 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reply": {
+            "description": "Reply is the shop's answer, shown under the review.",
+            "type": "string"
+          },
+          "site": {
+            "description": "Site is the site's public id it was sent from.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is pending, published or rejected; Reason is why one was rejected.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title, Body and Name are what the buyer wrote.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewRecords": {
+        "properties": {
+          "items": {
+            "description": "Items are the reviews, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/review.ReviewRecord"
+            },
+            "type": "array"
+          },
+          "page": {
+            "description": "Page is this page; Total counts every review the query matches.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewSite": {
+        "properties": {
+          "id": {
+            "description": "ID is the site's public id, \"\u003corg\u003e.\u003cname\u003e\": the storefront names it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the site's name in the org.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewSiteIn": {
+        "properties": {
+          "name": {
+            "description": "Name is the site's name in the org: 1 to 40 lowercase letters, digits\nand dashes. Its public id is \"\u003corg\u003e.\u003cname\u003e\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewSites": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/review.ReviewSite"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewSubmission": {
+        "properties": {
+          "body": {
+            "description": "Body is the review, at most 2000 characters.",
+            "type": "string"
+          },
+          "email": {
+            "description": "Email is the address the order was placed with. It is checked and not\nkept.",
+            "type": "string"
+          },
+          "handle": {
+            "description": "Handle is the product's handle, kept for links to it; at most 255\nlowercase letters, digits and dashes.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the name to show, at most 60 characters.",
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is the order number the buyer was given, e.g. #1001.",
+            "type": "string"
+          },
+          "photos": {
+            "description": "Photos are keys an upload for this product and order answered, at most 4.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "product": {
+            "description": "Product is the store's numeric product id.",
+            "type": "string"
+          },
+          "rating": {
+            "description": "Rating is 1 to 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "site": {
+            "description": "Site is the site's public id, from the path.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the headline, at most 120 characters.",
+            "type": "string"
+          },
+          "website": {
+            "description": "Website is a field no person sees and no person fills: a submission that\nfills it is refused.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewUpload": {
+        "properties": {
+          "expiry": {
+            "description": "Expiry is how long the form is good for, in seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fields": {
+            "description": "Fields go in the form ahead of the file, exactly as given, in order.",
+            "items": {
+              "$ref": "#/components/schemas/review.ReviewField"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "Key is the photo's key: send it in the review's photos.",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL is where the form posts.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewUploadIn": {
+        "properties": {
+          "email": {
+            "description": "Email is the address the order was placed with.",
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is the order number the buyer was given, e.g. #1001.",
+            "type": "string"
+          },
+          "product": {
+            "description": "Product is the store's numeric product id the review is of.",
+            "type": "string"
+          },
+          "site": {
+            "description": "Site is the site's public id, from the path.",
+            "type": "string"
+          },
+          "website": {
+            "description": "Website is a field no person sees and no person fills: a request that\nfills it is refused.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The caller's credential, sent as `Authorization: Bearer \u003ctoken\u003e`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
+      }
+    }
+  }
+}

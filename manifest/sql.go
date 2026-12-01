@@ -215,6 +215,7 @@ var SQLStores = map[string]string{
 	"tasks-referral":     "referral",
 	"tasks-registry":     "registry",
 	"tasks-research":     "research",
+	"tasks-review":       "review",
 	"tasks-reward":       "reward",
 	"tasks-s3":           "s3",
 	"tasks-sandbox":      "sandbox",
