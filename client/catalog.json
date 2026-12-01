@@ -2134,6 +2134,43 @@
    "doc": "Sends ONE synthetic conversion through the connected destination end to\nend and reports what the platform said. Where the platform can check one without\nrecording it, it is a lead and nothing is kept: GA4 answers from its validation\nserver, Google Ads validates without importing, and Meta files it under the\nconnection's Test Event Code (and is refused without one). Anywhere else it is a\npage view. A send the platform refuses is reported as data — {\"ok\": false,\n\"error\": …} at 200 — so the console shows the platform's own words rather than\nan error about Hanzo. It requires org admin."
   }
  ],
+ "devices": [
+  {
+   "id": "delete_devices_by_id",
+   "doc": "Unlinks one of the signed-in person's own devices and drops its\nactive routing state so nothing dispatches to it."
+  },
+  {
+   "id": "delete_devices_by_id_dispatch_by_lease",
+   "doc": "Ends a run's hold on a login instance, so the next run can start\nbefore the lease lapses. Only the person who holds the lease can release it; any\nother lease or source is 404."
+  },
+  {
+   "id": "get_devices",
+   "doc": "Returns all active linked personal devices belonging to the\nsigned-in person (desktops, phones, tablets, browsers, and CLIs), newest\nheartbeat first. Does not include cloud compute VMs or provider API keys.",
+   "read": true
+  },
+  {
+   "id": "get_devices_by_id",
+   "doc": "Returns one of the signed-in person's own linked devices, including\na revoked one whose state reads `revoked`. Another person's id and an unknown\nid answer the same 404.",
+   "read": true
+  },
+  {
+   "id": "get_devices_usage",
+   "doc": "Totals the signed-in person's own reported usage by source,\nprovider, model, day or user between two days, with their latest snapshot per\nsource and provider. An org admin asking by=user gets every person's totals in\nthe org (key is the person's subject) and nothing else of theirs: no source,\nsnapshot, plan or label of another person is readable, and a SuperAdmin has no\nextra read. For anyone else by=user is their own single row.",
+   "read": true
+  },
+  {
+   "id": "post_devices",
+   "doc": "Links a personal device (desktop, mobile, tablet, browser, or cli)\nto the signed-in person, or refreshes the device that already holds the same\ned25519 device key and answers with its existing id."
+  },
+  {
+   "id": "post_devices_by_id_dispatch",
+   "doc": "Looks up where a session may run on one of the caller's own linked\ndesktops and takes the lease for it; it is the lookup the /v1/dev execution field\ncalls, and frames then flow from the browser to the desktop, not through cloud. It\ngrants only when the caller owns the source (another person's is 404, with no\nadmin or SuperAdmin path), the source is not revoked, is a desktop with a ZAP\nendpoint and a heartbeat in the last 90 seconds, the login instance is `ready`\nand shared, the provider's classes include `desktop`, and no live lease holds the\ninstance (one run per login at a time, 15 minutes). Every grant and refusal is\naudited. A refusal carries `code`: revoked (410), class (403), no_endpoint,\noffline, not_ready, not_shared, busy (409)."
+  },
+  {
+   "id": "post_devices_by_id_heartbeat",
+   "doc": "Records that a source is alive and what its providers can do, and\nanswers the interval and usage level. The beat is signed by the source's device\nkey, so a stolen token alone cannot impersonate it: a bad or missing signature is\n401. A revoked source is answered 410 and should forget the link. A source is\nonline for 90 seconds after a beat; beats closer than 10 seconds are refused 429.\nProviders are state only and carry no token, email or key material."
+  }
+ ],
  "dns": [],
  "domain": [
   {
@@ -2526,6 +2563,11 @@
   {
    "id": "get_finance_bank_unreconciled",
    "doc": "Returns the org's unmatched bank inflows and their open clarifying\nquestions — the queue a human answers so an unexplained deposit is never guessed into\nrevenue.",
+   "read": true
+  },
+  {
+   "id": "get_finance_contribution",
+   "doc": "Returns what one reference earned and cost in the caller's own books:\nrevenue, refunds, cloud cost and any other cost actually posted under it, summed in\nwhole cents from the vouchers already in the ledger, each component naming the\nvouchers it came from. It posts nothing. Shipping, payment fees, supplier cost and ad\nspend are not in it because the commerce ledger carries none; attribution is\n\"unknown\" because no consented attribution input exists. An unknown reference is 404.\nIt gives NO figure (409) when the ledger holds commerce vouchers that carry no reference\n(posted before references were kept; `incomplete_references`) and when the reference\nnames more than one act, such as a usage row and a payment row (`ambiguous_ref`).",
    "read": true
   },
   {
@@ -4244,7 +4286,7 @@
   },
   {
    "id": "post_library",
-   "doc": "Keeps one thing you made in your Library: its bytes go to your own\nprefix of the Library's store, and it is listed to you alone until you share\nit. Send `data` up to 10 MiB inline, or send `bytes` up to 2 GiB to reserve\na signed `upload` PUT and finish it with `PATCH /v1/library/:id` `{\"commit\": true}`.\nA save with the `key` of one already kept answers that item."
+   "doc": "Keeps one thing you made in your Library: its bytes go to your own\nprefix of the Library's store, and it is listed to you alone until you share\nit. Send `data` up to 10 MiB inline, or send `bytes` up to 2 GiB to reserve\na signed `upload` PUT and finish it with `PATCH /v1/library/:id` `{\"commit\": true}`.\nA save with the `key` of one already kept answers that item. Source `studio`\nis Studio's own, written over the plane, and is refused here with 403."
   }
  ],
  "link": [
@@ -4630,6 +4672,10 @@
    "doc": "Takes one of the org's fabric identities out of the org.\n\nThe identity's \"org-\u003corg\u003e\" role and every role scoped to the org are\nremoved and the rest is left alone, so an identity another org shares keeps\nworking there. The identity itself is deleted when no org role is left on\nit, or when the caller IS its IAM subject — a person may always remove\nthemselves.\n\nAn id belonging to another org — or to nothing — is 404 before any write\nreaches the controller: whether an identity exists is itself a cross-tenant\nfact, and a delete may only ever act on what the caller could list, which for\na plain member is its own identity. A fabric administrator is the\ncontroller's own and is refused."
   },
   {
+   "id": "delete_network_mesh_nodes_by_nodeid",
+   "doc": "Removes a node from the caller organization's mesh pool and\nanswers 204. A node belonging to another organization or absent from this\norganization returns 404. Requires organization admin authority (HIP-0527 §2)."
+  },
+  {
    "id": "delete_network_services_by_id",
    "doc": "Takes a name off the org's overlay: the two policies, the\nservice and its two configs that publishing made, in that order, and the\n\"\u003cname\u003e-host\" role from each of the org's identities — that role exists\nonly for the bind policy to select, and a role naming no service is one\nthe identities endpoint refuses to write.\n\nOnly objects carrying this service's own names are deleted, so a policy\nthat selects the service by attribute is left alone. An id belonging to\nanother org — or to nothing — is 404 before any write, as for an identity.\nLike publishing it is a steward's act, and a plain member is 403 before the\ncontroller is read."
   },
@@ -4646,6 +4692,26 @@
   {
    "id": "get_network_identities",
    "doc": "Returns the fabric identities the caller's org owns.\n\nOne row per identity tagged with the org's \"org-\u003corg\u003e\" role attribute, each\nnaming the IAM subject it logs in as. A steward sees every one; a plain member\nsees only its own, since who else is on the org's network is not a member's\nto read, and a plain member's API key, which holds no identity, is refused.\n\nA tenancy read over the full inventory, so like the mesh list it does NOT\ndegrade: an unconfigured deployment answers 503.",
+   "read": true
+  },
+  {
+   "id": "get_network_mesh_capacity",
+   "doc": "Returns the real measured capacity summary across the caller\norganization's currently online mesh nodes, grouped by execution class, trust\ntier, and failure domain. Never fabricates or hardcodes capacity values.",
+   "read": true
+  },
+  {
+   "id": "get_network_mesh_nodes",
+   "doc": "Lists all mesh nodes registered in the caller's organization,\nevaluating each node's live status against the heartbeat freshness TTL.",
+   "read": true
+  },
+  {
+   "id": "get_network_publish",
+   "doc": "Lists the caller organization's published HIP-1473 mesh\napplications alongside live placement status (healthy, degraded, or\ninsufficient_capacity) computed against current node heartbeats.",
+   "read": true
+  },
+  {
+   "id": "get_network_publish_by_app",
+   "doc": "Inspects one published HIP-1473 mesh application, returning its\nnormalized manifest, canonical SHA-256 digest, live replica placements, and\ndurable failover receipt history. Another organization's application returns\n404.",
    "read": true
   },
   {
@@ -4667,12 +4733,24 @@
    "doc": "Says whether an invite code is live: {\"valid\": true} or {\"valid\":\nfalse}, and nothing else. It never says why a code is not valid: a code that was\nnever issued, one that is not shaped like a code, one that was revoked and one that\nhas expired get the same status and the same body, and it says nothing of who issued\na code. Verifying does not consume the code and does not spend it, and it needs no\naccount. Nothing on the server enforces an invite until redemption exists; the\noperations that will need one will answer with the problem type invite_required.\n\nA deployment that cannot hold invites, or has issued none yet, answers 503; then a\ncaller past ten requests an hour is 429, a body over 4 KiB 413 and a missing code or a\nbody that is not JSON 400, in that order. A caller that has missed five times in an\nhour is refused 429 until the window passes, whatever it asks, so the refusal says\nnothing about whether a code would have been valid, and Retry-After says when to come\nback. The limits are per network address (an IPv6 /64, with the /48 around it counted\nat sixteen times as much): clients behind one address share them, and so do callers\nwhose address is unknown."
   },
   {
+   "id": "post_network_publish_by_app_reconcile",
+   "doc": "Checks node online state and heartbeat freshness TTL for a\npublished application, evicts offline or unhealthy replicas, automatically\npromotes replacement replicas on healthy eligible nodes in independent\nfailure domains, and persists durable FailoverReceipts.\n\nRequires organization admin authority (including audited /v1/iam/assume\nsessions per HIP-0527 §2)."
+  },
+  {
    "id": "post_network_services",
    "doc": "Puts a name on the org's overlay: a fabric service forwarding\nto host:port on whichever of the org's devices carries the \"\u003cname\u003e-host\"\nrole, dialable at \"\u003cname\u003e.\u003corg\u003e.zt\" by any of the org's identities — and by\nthe cloud's own, which is what lets a BYO cluster's apiserver be attached to\nthe fleet with a \".zt\" kubeconfig.\n\nAnswers 201 with the service and its DNS name. The objects behind it are\ncreated in dependency order and unwound on failure, so a half-published\nservice never lingers on the fabric. Publishing is a steward's act — an\nadmin of the org or its own machine client — and a plain member is 403.\n\nA write, so it does not degrade: an unconfigured deployment answers 503."
   },
   {
    "id": "post_network_waitlist",
    "doc": "Puts an address or an X handle on the Hanzo Network waitlist and answers\n202 pending. Nothing is mailed. It gives the same answer for an identifier that is\nnew and one asked for before, however often, and with the same headers, so it says\nnothing about who is on the list; a repeat changes nothing, and the first entry\nstands. An X handle is never looked up anywhere and no wallet address is taken. No\naccount is needed, and the entry keeps nothing about the caller. It also keeps\nno email or handle: only a keyed HMAC digest of the identifier, under the one\ninvite secret with a domain of its own, is filed.\n\nA deployment that cannot hold the waitlist, or has issued no invite yet, answers 503;\nthen a caller past ten requests an hour is 429 (with Retry-After), a body over 4 KiB\n413, and a body that is not JSON, one with neither or both of email and xHandle, an\ninvalid one or a role that is not miner, builder, researcher or staker 400, in that\norder. The ten an hour are per network address: clients behind one address share them,\nand so do callers whose address is unknown. Nothing here is gated by an invite yet; the operations that will be answer with\nthe problem type invite_required."
+  },
+  {
+   "id": "put_network_mesh_nodes_by_nodeid",
+   "doc": "Registers or refreshes a node heartbeat in the organization's\nHIP-1473 mesh pool.\n\nRecords the node's failure domain, supported execution classes, storage\ncapacity, daily availability hours, trust tier, and health status, stamping\nthe server's UTC heartbeat time and owning organization from the validated\nIAM principal. Requires organization admin authority (including audited\n/v1/iam/assume sessions per HIP-0527 §2)."
+  },
+  {
+   "id": "put_network_publish_by_app",
+   "doc": "Validates a HIP-1473 Universal Publish manifest (fail-closed\non credentials, private records, mobile-only continuous hosting, and invalid\nmodes), persists the versioned manifest with its canonical SHA-256 digest,\nand executes deterministic failure-domain-independent replica placement\nacross eligible healthy nodes in the organization's mesh pool.\n\nRequires organization admin authority (including audited /v1/iam/assume\nsessions per HIP-0527 §2)."
   }
  ],
  "node": [
@@ -6790,13 +6868,28 @@
    "read": true
   },
   {
+   "id": "get_provider_github_pulls",
+   "doc": "Lists pull requests across the caller's connected GitHub\nrepositories (up to the 20 most-recently-pushed repositories), or narrowed to\none repository via `repo=owner/name`. When the caller has no connected GitHub\naccount or org installation, answers 200 with connected:false and an empty list.",
+   "read": true
+  },
+  {
    "id": "get_provider_github_repos",
-   "doc": "Lists the GitHub repositories the caller may work on, most\nrecently pushed first, searched and paged on the server.\n\nA person who connected their own GitHub sees what their token reaches in this\nApp's installations. An org admin who has not sees every repository in the\ninstallations their org holds. Anyone else gets an empty page with\nconnected:false, which is the console's cue to ask them to connect.",
+   "doc": "Lists the GitHub repositories the caller may work on, most\nrecently pushed first, searched and paged on the server.\n\nA person who connected their own GitHub sees what their token reaches in this\nApp's installations. An org admin who has not sees every repository in the\ninstallations their org holds (with connected:true whenever the org holds an\nactive installation, even with zero repositories). Anyone else gets an empty\npage with connected:false, which is the console's cue to ask them to connect.",
    "read": true
   },
   {
    "id": "get_provider_github_repos_by_owner_by_repo_branches",
    "doc": "Lists a repository's branches, the default first, with prefix\nsearch. The repository must be one the caller may see — the same set\nGET /v1/provider/github/repos lists — or it is 404.",
+   "read": true
+  },
+  {
+   "id": "get_provider_github_repos_by_owner_by_repo_pulls",
+   "doc": "Lists pull requests on one connected GitHub repository, most\nrecently updated first. The repository must be in the caller's connected set\nor this answers 404.",
+   "read": true
+  },
+  {
+   "id": "get_provider_github_repos_by_owner_by_repo_pulls_by_number",
+   "doc": "Reads one pull request on a connected GitHub repository,\nincluding its changed files, commit statuses, check runs and mergeability.\nThe repository must be in the caller's connected set or this answers 404.",
    "read": true
   },
   {
@@ -6835,6 +6928,10 @@
    "read": true
   },
   {
+   "id": "patch_provider_github_repos_by_owner_by_repo_pulls_by_number",
+   "doc": "Edits an existing pull request (title, body, state or base\nbranch) on a connected GitHub repository through the org's Hanzo Platform GitHub\nApp installation (requiring org admin or SuperAdmin) or through the caller's\nconnected personal GitHub account."
+  },
+  {
    "id": "post_connection_by_id_refresh",
    "doc": "Forces a token rotation for a connected connector, ahead of the\nautomatic rotation a token read would do inside the expiry window. Only\nproviders that declare a Refresh support it."
   },
@@ -6868,11 +6965,27 @@
   },
   {
    "id": "post_provider_github_fork",
-   "doc": "Forks a granted repository.\n\nGitHub's fork is ASYNCHRONOUS: it answers 202 with the target repo and\npopulates it in the background, and it answers the same 202 when the fork\nalready exists. So this reports what GitHub said rather than waiting — a call\nthat blocked until the clone finished would time out on a large repository and\ntell the caller nothing it does not already know."
+   "doc": "Forks either an owner-qualified repository (\"owner/repo\", using the\ncaller's connected personal GitHub OAuth token or a matching installation grant)\nor a bare repository name granted to the org's installation.\n\nGitHub's fork is ASYNCHRONOUS: it answers 202 with the target repo and\npopulates it in the background, and it answers the same 202 when the fork\nalready exists. So this reports what GitHub said rather than waiting — a call\nthat blocked until the clone finished would time out on a large repository and\ntell the caller nothing it does not already know."
   },
   {
    "id": "post_provider_github_issues_backfill",
    "doc": "Seeds the native todo with the EXISTING issues across the\norg's granted repos (default state=open); the webhook keeps them live thereafter.\nOrg-scoped by the validated principal — a caller only ever backfills its OWN org.\nSynchronous + bounded (a total time budget and an issue cap) so it returns the\ncounts directly; idempotent by ExtRef, so a re-run continues where a truncated\npass left off and never duplicates."
+  },
+  {
+   "id": "post_provider_github_repos",
+   "doc": "Creates a repository on GitHub under the caller's connected\npersonal GitHub account (when org is omitted) or under a GitHub organization\n(when org is set).\n\nCreating under a personal account uses the caller's connected GitHub user OAuth\ntoken (/v1/provider/github/user/connect). Creating under a GitHub organization\nprefers the caller's connected GitHub user token and falls back to the org's\nbound GitHub App installation token when that installation is an Organization.\nIf a repository with the same name already exists on the target account (422),\nthe existing repository is fetched and returned idempotently with existing:true.\nWhen link_repo is set, the repository's clone URL is also registered as an\noutbound mirror target on that Hanzo Git repository."
+  },
+  {
+   "id": "post_provider_github_repos_by_owner_by_repo_pulls",
+   "doc": "Opens a new pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin\nor SuperAdmin) or through the caller's connected personal GitHub account."
+  },
+  {
+   "id": "post_provider_github_repos_by_owner_by_repo_pulls_by_number_comments",
+   "doc": "Posts a conversation comment on a pull request on a\nconnected GitHub repository through the org's Hanzo Platform GitHub App\ninstallation (requiring org admin or SuperAdmin) or through the caller's\nconnected personal GitHub account."
+  },
+  {
+   "id": "post_provider_github_repos_by_owner_by_repo_pulls_by_number_merge",
+   "doc": "Merges one pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin\nor SuperAdmin) or through the caller's connected personal GitHub account."
   },
   {
    "id": "post_provider_github_repos_by_repo_pages",
@@ -7264,6 +7377,11 @@
    "read": true
   },
   {
+   "id": "get_research_promotions",
+   "doc": "Lists the org's promotion and rollback receipts, newest\nfirst.",
+   "read": true
+  },
+  {
    "id": "get_research_regressions",
    "doc": "Returns the org's canonical HIP-1404 RegressionRecords\nnewest-first.",
    "read": true
@@ -7314,12 +7432,20 @@
    "doc": "Records a new EvolutionCandidate node in the\nevolutionary lineage DAG (HIP-1401 §§1–2). Mutations outside the five\npermitted surfaces (such as sandbox isolation, audit hashing, or evaluation\ngates) are deterministically rejected 422. Every new candidate enters as\nproposed and requires independent qualification to earn XP or promote."
   },
   {
+   "id": "post_research_candidates_by_id_promote",
+   "doc": "Promotes a qualified candidate to what its surface\nruns. Only an org admin signed in as themselves may, never the candidate's\nproposer or a contributor, and only for the state they read (hash, the\ncandidate's content_hash). The study reviews of the runs its evidence_refs\nname must all be improved under the study's current ImprovementPolicy. The\ncandidate promoted on the same surface is retired and becomes the rollback\ntarget. A receipt is appended."
+  },
+  {
    "id": "post_research_candidates_by_id_qualify",
-   "doc": "Records independent holdout qualification (and\noptional promotion) for an EvolutionCandidate (HIP-1401 §5). The qualifier\nprincipal MUST be distinct from the proposer and contributors, safety MUST\nequal 1.0 (zero violations), and a rollback target is pinned automatically."
+   "doc": "Records independent holdout qualification for an\nEvolutionCandidate of the caller's project (HIP-1401 §5). The qualifier MUST\nshare no identity with whoever filed it, its proposer or contributors, safety\nMUST equal 1.0 (zero violations), and parent_ids[0] is pinned as\nrollback_target. A promoted candidate is not qualified again."
   },
   {
    "id": "post_research_candidates_by_id_retract",
-   "doc": "Files CounterEvidence retracting a previously\nproposed or qualified EvolutionCandidate and reversing any derived XP\n(HIP-1401 §5.2 \u0026 HIP-1402 §3)."
+   "doc": "Files CounterEvidence retracting a proposed or\nqualified EvolutionCandidate of the caller's project, reversing any derived\nXP (HIP-1401 §5.2 \u0026 HIP-1402 §3). Only its filer or an org admin signed in as\nthemselves may, and the retraction is attested by its caller. A promoted\ncandidate is rolled back first."
+  },
+  {
+   "id": "post_research_candidates_by_id_rollback",
+   "doc": "Rolls a promoted candidate back: it is retired, and\nits rollback_target is promoted again when that is a retired, qualified\ncandidate of the project. Only an org admin signed in as themselves may, for\nthe state they read. A receipt is appended."
   },
   {
    "id": "post_research_claims",

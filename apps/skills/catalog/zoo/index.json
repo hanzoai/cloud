@@ -206,6 +206,11 @@
       "url": "/.well-known/agent-skills/_dev/index.json"
     },
     {
+      "name": "devices",
+      "skill_count": 2,
+      "url": "/.well-known/agent-skills/_devices/index.json"
+    },
+    {
       "name": "dns",
       "skill_count": 2,
       "url": "/.well-known/agent-skills/_dns/index.json"
@@ -267,7 +272,7 @@
     },
     {
       "name": "finance",
-      "skill_count": 13,
+      "skill_count": 14,
       "url": "/.well-known/agent-skills/_finance/index.json"
     },
     {
@@ -417,7 +422,7 @@
     },
     {
       "name": "network",
-      "skill_count": 4,
+      "skill_count": 6,
       "url": "/.well-known/agent-skills/_network/index.json"
     },
     {
@@ -502,7 +507,7 @@
     },
     {
       "name": "research",
-      "skill_count": 20,
+      "skill_count": 21,
       "url": "/.well-known/agent-skills/_research/index.json"
     },
     {
@@ -696,7 +701,7 @@
       "url": "/.well-known/agent-skills/_x402/index.json"
     }
   ],
-  "skill_count": 752,
+  "skill_count": 758,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Zoo surface..",
@@ -2680,6 +2685,22 @@
       "url": "/.well-known/agent-skills/dev_health/SKILL.md"
     },
     {
+      "description": "Read devices devices: Returns all active linked personal devices belonging to the signed-in person (desktops, phones, tablets, browsers, and CLIs), newest heartbeat first., Returns one of the signed-in person's own linked devices, including a revoked one whose state reads `revoke",
+      "digest": "sha256:4e878ab24a8dd0d008736d9a8b1ebe4b2751ab3ebceaaa32d08a11512034259b",
+      "name": "devices_devices",
+      "service": "devices",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/devices_devices/SKILL.md"
+    },
+    {
+      "description": "Read devices usage: Totals the signed-in person's own reported usage by source, provider, model, day or user between two days, with their latest snapshot per source and provider..",
+      "digest": "sha256:f72254f431079a9aa419e961f2f12bffdaaece23148c40e12bab9842f84f3034",
+      "name": "devices_usage",
+      "service": "devices",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/devices_usage/SKILL.md"
+    },
+    {
       "description": "Read dns health: Check the DNS control plane.",
       "digest": "sha256:4e9fc2edd689fb78916b7d9ec0e314cf132a81db4d9625a72cae3fa213af7381",
       "name": "dns_health",
@@ -3048,6 +3069,14 @@
       "service": "finance",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/finance_bank/SKILL.md"
+    },
+    {
+      "description": "Read finance contribution: Returns what one reference earned and cost in the caller's own books: revenue, refunds, cloud cost and any other cost actually posted under it, summed in whole cents from the vouchers already in the ledger, each component naming the vouchers it came fro",
+      "digest": "sha256:f09a45bbcd23bad66d2ad67176db2d0249b177eb524231913c80acfbf02a28e4",
+      "name": "finance_contribution",
+      "service": "finance",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/finance_contribution/SKILL.md"
     },
     {
       "description": "Read finance export: Returns the complete financial package for the caller's org over (from, to]: the trial balance, the P&L, the balance sheet, and the GL detail behind them — the four statements a tax preparer or an investor asks for, assembled from the one ledger in a single r",
@@ -4412,12 +4441,28 @@
       "url": "/.well-known/agent-skills/network_identities/SKILL.md"
     },
     {
+      "description": "Read network mesh: Returns the real measured capacity summary across the caller organization's currently online mesh nodes, grouped by execution class, trust tier, and failure domain., Lists all mesh nodes registered in the caller's organization, evaluating each node's live statu",
+      "digest": "sha256:bd7b483fc999cf6b6f27933c76103c3782521ced4994e5efb60945cf08c3beb5",
+      "name": "network_mesh",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_mesh/SKILL.md"
+    },
+    {
       "description": "Read network network: Returns the caller's org overlay network on the Zero Trust fabric., Returns one overlay network by id, scoped to the caller's org..",
       "digest": "sha256:3a21926cca4229c0867982271c29fa908443dbce077e97ab68e6f6854ad5504d",
       "name": "network_network",
       "service": "network",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/network_network/SKILL.md"
+    },
+    {
+      "description": "Read network publish: Lists the caller organization's published HIP-1473 mesh applications alongside live placement status (healthy, degraded, or insufficient_capacity) computed against current node heartbeats., Inspects one published HIP-1473 mesh application, returning its norm",
+      "digest": "sha256:754e1b558adffbb3545d4e385bafa0228616fabe8a19c441ba877d144bba93f6",
+      "name": "network_publish",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_publish/SKILL.md"
     },
     {
       "description": "Read network routers: Returns the Zero Trust routers the caller's org owns..",
@@ -5426,8 +5471,8 @@
       "url": "/.well-known/agent-skills/provider_discord/SKILL.md"
     },
     {
-      "description": "Read provider github: Lists the GitHub accounts the caller may see the App installed on, each confirmed against the App's own list, plus where to add another., Lists the GitHub repositories the caller may work on, most recently pushed first, searched and paged on the server., Lis",
-      "digest": "sha256:128c0388800fb83c0c0609e71bcbce3dd7f8272a2e29ec5f3804a765b2ed3d14",
+      "description": "Read provider github: Lists the GitHub accounts the caller may see the App installed on, each confirmed against the App's own list, plus where to add another., Lists pull requests across the caller's connected GitHub repositories (up to the 20 most-recently-pushed repositories), ",
+      "digest": "sha256:1e1a9e10563cc00def97c9e859449da90fd09d9e6296dac92f4bc805dfdc327c",
       "name": "provider_github",
       "service": "provider",
       "type": "skill-md",
@@ -5740,6 +5785,14 @@
       "service": "research",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/research_projects/SKILL.md"
+    },
+    {
+      "description": "Read research promotions: Lists the org's promotion and rollback receipts, newest first..",
+      "digest": "sha256:a03996b1474423f009adb3bfca3f0a7460ca9653172da7ba0f037e1c4e1102ac",
+      "name": "research_promotions",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_promotions/SKILL.md"
     },
     {
       "description": "Read research regressions: Returns the org's canonical HIP-1404 RegressionRecords newest-first..",

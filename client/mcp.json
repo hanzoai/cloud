@@ -583,6 +583,18 @@
    "post_destination_by_platform_test"
   ]
  },
+ "devices": {
+  "ops": [
+   "delete_devices_by_id",
+   "delete_devices_by_id_dispatch_by_lease",
+   "get_devices",
+   "get_devices_by_id",
+   "get_devices_usage",
+   "post_devices",
+   "post_devices_by_id_dispatch",
+   "post_devices_by_id_heartbeat"
+  ]
+ },
  "domain": {
   "ops": [
    "get_domain_availability",
@@ -703,6 +715,7 @@
    "get_finance_accounts",
    "get_finance_bank_transactions",
    "get_finance_bank_unreconciled",
+   "get_finance_contribution",
    "get_finance_export",
    "get_finance_gl",
    "get_finance_inbox",
@@ -1207,14 +1220,22 @@
  },
  "network": {
   "ops": [
+   "delete_network_mesh_nodes_by_nodeid",
    "delete_network_services_by_id",
    "get_network",
    "get_network_by_id",
    "get_network_identities",
+   "get_network_mesh_capacity",
+   "get_network_mesh_nodes",
+   "get_network_publish",
+   "get_network_publish_by_app",
    "get_network_routers",
    "get_network_services",
+   "post_network_publish_by_app_reconcile",
    "post_network_services",
-   "post_network_waitlist"
+   "post_network_waitlist",
+   "put_network_mesh_nodes_by_nodeid",
+   "put_network_publish_by_app"
   ]
  },
  "node": {
@@ -1699,8 +1720,11 @@
    "get_provider",
    "get_provider_by_provider",
    "get_provider_github_installations",
+   "get_provider_github_pulls",
    "get_provider_github_repos",
    "get_provider_github_repos_by_owner_by_repo_branches",
+   "get_provider_github_repos_by_owner_by_repo_pulls",
+   "get_provider_github_repos_by_owner_by_repo_pulls_by_number",
    "get_provider_github_repos_by_repo_pages",
    "get_provider_github_user",
    "get_provider_gitlab_projects",
@@ -1708,6 +1732,7 @@
    "get_provider_slack_channels",
    "get_provider_slack_messages",
    "get_provider_whatsapp_groups",
+   "patch_provider_github_repos_by_owner_by_repo_pulls_by_number",
    "post_connection_by_id_refresh",
    "post_connection_by_provider_device",
    "post_connection_by_provider_device_by_flow_poll",
@@ -1717,6 +1742,10 @@
    "post_provider_by_provider_verify",
    "post_provider_github_fork",
    "post_provider_github_issues_backfill",
+   "post_provider_github_repos",
+   "post_provider_github_repos_by_owner_by_repo_pulls",
+   "post_provider_github_repos_by_owner_by_repo_pulls_by_number_comments",
+   "post_provider_github_repos_by_owner_by_repo_pulls_by_number_merge",
    "post_provider_github_repos_by_repo_pages",
    "post_provider_github_repos_by_repo_pages_builds",
    "post_provider_github_repos_import",
@@ -1818,6 +1847,7 @@
    "get_research_hypotheses",
    "get_research_papers",
    "get_research_projects",
+   "get_research_promotions",
    "get_research_regressions",
    "get_research_runs",
    "get_research_standard",
@@ -1829,8 +1859,10 @@
    "post_research_artifacts",
    "post_research_benchmarks",
    "post_research_candidates",
+   "post_research_candidates_by_id_promote",
    "post_research_candidates_by_id_qualify",
    "post_research_candidates_by_id_retract",
+   "post_research_candidates_by_id_rollback",
    "post_research_claims",
    "post_research_claims_by_id_replicate",
    "post_research_claims_by_id_retract",

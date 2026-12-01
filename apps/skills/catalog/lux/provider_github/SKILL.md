@@ -1,7 +1,7 @@
 ---
 name: provider_github
 version: "8.0.0"
-description: "Read provider github: Lists the GitHub accounts the caller may see the App installed on, each confirmed against the App's own list, plus where to add another., Lists the GitHub repositories the caller may work on, most recently pushed first, searched and paged on the server., Lis"
+description: "Read provider github: Lists the GitHub accounts the caller may see the App installed on, each confirmed against the App's own list, plus where to add another., Lists pull requests across the caller's connected GitHub repositories (up to the 20 most-recently-pushed repositories), "
 ---
 
 # Lux · PROVIDER · github
@@ -15,8 +15,11 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 ## Endpoints
 
 - `GET https://api.lux.network/v1/provider/github/installations` — Lists the GitHub accounts the caller may see the App installed on, each confirmed against the App's own list, plus where to add another.
+- `GET https://api.lux.network/v1/provider/github/pulls` — Lists pull requests across the caller's connected GitHub repositories (up to the 20 most-recently-pushed repositories), or narrowed to one repository via `repo=owner/name`.
 - `GET https://api.lux.network/v1/provider/github/repos` — Lists the GitHub repositories the caller may work on, most recently pushed first, searched and paged on the server.
 - `GET https://api.lux.network/v1/provider/github/repos/{owner}/{repo}/branches` — Lists a repository's branches, the default first, with prefix search.
+- `GET https://api.lux.network/v1/provider/github/repos/{owner}/{repo}/pulls` — Lists pull requests on one connected GitHub repository, most recently updated first.
+- `GET https://api.lux.network/v1/provider/github/repos/{owner}/{repo}/pulls/{number}` — Reads one pull request on a connected GitHub repository, including its changed files, commit statuses, check runs and mergeability.
 - `GET https://api.lux.network/v1/provider/github/repos/{repo}/pages` — Returns the repo's Pages status, live URL, custom domain and build source.
 - `GET https://api.lux.network/v1/provider/github/user` — Reports whether the caller has connected their own GitHub account in the org they act in, and as whom.
 - `GET https://api.lux.network/v1/provider/github/user/callback` — Is where GitHub returns the person.
@@ -25,18 +28,24 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
+| `number` | path | yes | integer | Number is the pull request number within the repository. |
 | `owner` | path | yes | string | Owner is the GitHub account that holds the repository. |
 | `repo` | path | yes | string | Repo is the repository's name within that account. |
 | `after` | query | no | string | After is the `next` of the previous page. Absent starts at the most recently pushed. |
-| `limit` | query | no | integer | Limit is the page size: 1 to 100, and 50 when absent or unreadable. |
+| `limit` | query | no | integer | Limit caps how many pull requests are returned: 1 to 100, default 30. |
 | `owner` | query | no | string | Owner keeps one GitHub account's repositories — an org or a user login. |
 | `q` | query | no | string | Q keeps repositories whose owner/name contains it, case-insensitively. |
+| `repo` | query | no | string | Repo narrows the list to one connected repository ("owner/name"). When empty, lists across up to the 20 most-recently-pushed connected repositories. |
+| `state` | query | no | string | State filters pull requests by GitHub state: "open" (default), "closed" or "all". |
 
 ## Response
 
 - `/v1/provider/github/installations` → `provider.githubInstallationsOut` object with fields: `installUrl`, `installations`.
+- `/v1/provider/github/pulls` → `provider.githubPullsOut` object with fields: `connected`, `pulls`, `total`.
 - `/v1/provider/github/repos` → `provider.githubReposOut` object with fields: `connected`, `next`, `repos`, `total`, `unread`.
 - `/v1/provider/github/repos/{owner}/{repo}/branches` → `provider.githubBranchesOut` object with fields: `branches`, `next`, `total`.
+- `/v1/provider/github/repos/{owner}/{repo}/pulls` → `provider.githubPullsOut` object with fields: `connected`, `pulls`, `total`.
+- `/v1/provider/github/repos/{owner}/{repo}/pulls/{number}` → `provider.githubPullDetailOut` object with fields: `additions`, `author`, `authorAvatar`, `base`, `body`, `changedFiles`, `checks`, `comments`, `commits`, `createdAt`, `deletions`, `draft`.
 - `/v1/provider/github/repos/{repo}/pages` → `provider.githubPagesView` object with fields: `buildType`, `cname`, `custom404`, `httpsEnforced`, `repo`, `source`, `status`, `url`.
 - `/v1/provider/github/user` → `provider.githubUserOut` object with fields: `configured`, `connected`, `connectedAt`, `expiresAt`, `login`.
 - `/v1/provider/github/user/callback` → JSON object.
