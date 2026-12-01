@@ -1092,8 +1092,8 @@ github.com/hanzoai/flags/go v0.1.1 h1:WgooJT1Ucz3+kkegHuODcc2S9kAIC14h1cah/r+nbB
 github.com/hanzoai/flags/go v0.1.1/go.mod h1:Lsw7fsdbEcgOmymLbmvCX/f9jr9+Kg0pTae45CydxE0=
 github.com/hanzoai/flow/core v0.1.0 h1:7bWffk9p8YCl9GY9kkKRTTU0UKNvatKF3hIYsz0LBDk=
 github.com/hanzoai/flow/core v0.1.0/go.mod h1:Cit4v9B0Pf5SNkerft9BS2iECxwJoLoqL+JNpqqJ7aE=
-github.com/hanzoai/form v0.1.3 h1:g1os3CC6vzNDcX34Isail4GJ5ZKzQsE+iJjFdWAVfdA=
-github.com/hanzoai/form v0.1.3/go.mod h1:ZNiHY81RIEYDXHPSRxxso7afVaSM2EY1bm2nv/OvGBE=
+github.com/hanzoai/form v0.1.4-0.20261201000910-b9e25e6ccb79 h1:dbZlUaWOkoFT4+mNHvVyupzCeKrySzkTBgbtmUhFk2Y=
+github.com/hanzoai/form v0.1.4-0.20261201000910-b9e25e6ccb79/go.mod h1:ZNiHY81RIEYDXHPSRxxso7afVaSM2EY1bm2nv/OvGBE=
 github.com/hanzoai/framework v0.1.13 h1:wa1hjEqG7ywijj61WS5yZeuEkNhXycYeqn6nXXmUQuY=
 github.com/hanzoai/framework v0.1.13/go.mod h1:DOpkVnV0qqTevOhvtqZIkSNBjyAmrOqL9Uiy+F8Tkcg=
 github.com/hanzoai/go-cosyvoice v1.0.0 h1:XS68KB2VMCmHdAMpcdbkZhK20ZOTPAYm2N1Gx67yJpE=
