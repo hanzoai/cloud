@@ -571,6 +571,7 @@ func Routes(app cloud.Router) error {
 	g.Post("/sessions/:id/suspend", suspend, zip.WithSummary("Put a session away and give its cell back"))
 	g.Post("/sessions/:id/resume", resume, zip.WithSummary("Bring a suspended session back"))
 	g.Post("/sessions/:id/interrupt", interrupt, zip.WithSummary("Stop the commands a session is running"))
+	g.Raw(http.MethodGet, "/zap/:id", wsZap)
 	luxlog.Default().New("subsystem", "dev").Info("dev cells mounted over sandboxes", "peer", sandboxpeer.App)
 	return nil
 }

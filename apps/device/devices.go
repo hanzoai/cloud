@@ -154,6 +154,7 @@ func deviceRoutes(app cloud.Router, s *service) {
 	d.Post("/:id/dispatch", o.dispatch)
 	d.Delete("/:id/dispatch/:lease", o.release)
 	d.Raw(http.MethodPost, "/:id/usage", o.report)
+	d.Raw(http.MethodGet, "/:id/zap", o.zapWS)
 }
 
 func sourceToDevice(s Source) Device {

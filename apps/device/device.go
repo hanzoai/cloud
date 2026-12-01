@@ -188,6 +188,7 @@ func sourceRoutes(app cloud.Router, s *service) {
 	// The usage report is raw: its signature covers the exact body bytes and rides
 	// in a header, which a typed op cannot see.
 	g.Raw(http.MethodPost, "/:id/usage", o.report)
+	g.Raw(http.MethodGet, "/:id/zap", o.zapWS)
 }
 
 // ops is the receiver the source.v1 ops hang off.

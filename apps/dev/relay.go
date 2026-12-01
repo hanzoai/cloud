@@ -215,7 +215,7 @@ func (b *bridge) source(call rpc.Call, env []byte) ([]byte, error) {
 			h := &attached{who: who, push: b.pusher(), promise: call.PromiseID}
 			desktops.attach(b.id, h)
 			b.rel = &relay{host: h}
-			go func() { <-b.sess.Done(); desktops.detach(b.id, h) }()
+			go func() { <-b.doneCh(); desktops.detach(b.id, h) }()
 			return rpc.BuildResponse(http.StatusOK, call.PromiseID, nil), nil
 		}
 		h := desktops.get(b.id)
@@ -230,7 +230,7 @@ func (b *bridge) source(call rpc.Call, env []byte) ([]byte, error) {
 			return refusal(call, http.StatusConflict, "Mac offline"), nil
 		}
 		b.rel = &relay{peer: h, chnl: ch}
-		go func() { <-b.sess.Done(); h.leave(ch) }()
+		go func() { <-b.doneCh(); h.leave(ch) }()
 	}
 	if h := b.rel.host; h != nil {
 		if call.Method == methodReply {

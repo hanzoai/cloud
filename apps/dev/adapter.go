@@ -179,7 +179,7 @@ func (b *bridge) attach(rt *Runtime, who cloud.VerifiedIdentity) error {
 	}
 	b.who, b.rt, b.held, b.ad = who, rt, held, ad
 	go func() {
-		<-b.sess.Done()
+		<-b.doneCh()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		b.mu.Lock()

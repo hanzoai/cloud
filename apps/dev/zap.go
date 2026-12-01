@@ -113,7 +113,8 @@ type bridge struct {
 	valid verifier
 
 	query url.Values
-	push  func(promiseID, status uint32, body []byte) error // sess.Push unless a test says otherwise
+	push  func(promiseID, status uint32, body []byte) error // sess.Push unless a test or WS transport says otherwise
+	done  <-chan struct{}                                   // sess.Done() unless a WS transport sets one
 
 	mu      sync.Mutex
 	cell    net.Conn      // a sandbox session's stream, or a wasm session's once upgraded
@@ -184,10 +185,17 @@ func (b *bridge) open(who cloud.VerifiedIdentity, cell string) (net.Conn, error)
 	return net.DialTimeout("unix", out.Socket, 5*time.Second)
 }
 
+func (b *bridge) doneCh() <-chan struct{} {
+	if b.done != nil {
+		return b.done
+	}
+	return b.sess.Done()
+}
+
 // back pushes everything the cell sends to the browser, until either ends.
 func (b *bridge) back(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
-	go func() { <-b.sess.Done(); _ = conn.Close() }()
+	go func() { <-b.doneCh(); _ = conn.Close() }()
 	for {
 		env, err := quic.ReadEnvelope(conn)
 		if err != nil {
