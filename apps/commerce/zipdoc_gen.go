@@ -559,7 +559,7 @@ func init() {
 		},
 	})
 	zip.Describe("github.com/hanzoai/cloud/apps/commerce POST /billing/entitlement", zip.Doc{
-		Description: "Answers whether the calling org holds an active entitlement for a licensed product,\nand what its plan grants, from commerce's own subscriptions. The org is the caller's,\nnever a field of the request. An entitlement that cannot be read is an error, never\nan inactive one: a caller that took a read failure for \"not entitled\" would refuse a\npaying customer with nothing anywhere to find.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
+		Description: "Answers whether the calling org holds an active entitlement for a licensed product,\nand what its plan grants, from commerce's own subscriptions. The org is the caller's,\nnever a field of the request. A non-empty UserID asks for one named user's receipt-backed\nentitlement and must equal the validated principal; empty keeps the org-wide scan. An\nentitlement that cannot be read is an error, never an inactive one: a caller that took a\nread failure for \"not entitled\" would refuse a paying customer with nothing to find.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Entitlement.active":      "Active reports an entitlement that is paid and has not lapsed.",
 			"Entitlement.earlyAccess": "EarlyAccess is whether a live plan of the org carries early access, which opens\nevery product in beta to it without applying. It answers for the org, whatever\nproduct was asked.",
@@ -568,6 +568,7 @@ func init() {
 			"Entitlement.plan":        "Plan is the plan the entitlement resolved to (\"pro\", \"max\").",
 			"Entitlement.product":     "Product is the product asked about.",
 			"EntitlementIn.product":   "Product is the licensed product: \"engine\", \"team\", a plugin id.",
+			"EntitlementIn.userId":    "UserID narrows the entitlement to one exact Commerce user. Empty reads the\norg's subscriptions as before. The plane accepts it only from that user's\nvalidated principal.",
 		},
 	})
 	zip.Describe("github.com/hanzoai/cloud/apps/commerce POST /billing/fleet/subscriptions", zip.Doc{

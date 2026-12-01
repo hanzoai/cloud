@@ -289,7 +289,7 @@ func (o ops) post(ctx context.Context, in *mutateReq) (*entitlementsView, error)
 			return nil, zip.Errorf(http.StatusServiceUnavailable, "entitlement service unavailable; cannot verify plan")
 		}
 		for _, p := range add {
-			ent, cErr := s.commerce.CheckEntitlement(ctx, org, p)
+			ent, cErr := s.commerce.CheckEntitlement(ctx, org, p, "")
 			if cErr != nil {
 				return nil, zip.Errorf(http.StatusServiceUnavailable, "check entitlement for %q: %v", p, cErr)
 			}

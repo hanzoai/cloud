@@ -97,7 +97,7 @@ type api struct {
 	// derives its tenant from that validator's verdict, never from unverified
 	// claims — one validator, not a second copy beside the client holding it.
 	ident *identity
-	// commerce answers CheckEntitlement(org, "team") at space select — nil
+	// commerce answers CheckEntitlement(org, "team", "") at space select — nil
 	// (not co-resident) is an infra absence and never blocks login.
 	commerce cloud.CommerceClient
 	// planEnt resolves a plan id to its entitlement block (plan.Entitlements) —
