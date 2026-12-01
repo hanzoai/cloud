@@ -952,6 +952,16 @@ const (
 	// partition — the same rule the HTTP endpoint holds, at the other entry point.
 	EventCapture = "event_capture"
 
+	// EventMove copies one product's facts from one org's partition into another's,
+	// for the projects app when a project changes org.
+	//
+	// The events a project's key admitted carry the project's slug in their product
+	// column, so one (org, product) pair selects exactly that project's history. The
+	// copy only ADDS rows: a fact already in the destination is skipped, so asking
+	// again inserts nothing, and the source rows stay where they are. The caller
+	// must act for the destination org; the source is named in the call.
+	EventMove = "event_move"
+
 	// RiskDecide judges one subject at one lifecycle moment against that
 	// organisation's OWN model, for a gate running in another binary.
 	//
@@ -4322,6 +4332,23 @@ type EventCaptured struct {
 	// Dropped is how many were not, because nothing about them named a landable
 	// row.
 	Dropped int `json:"dropped"`
+}
+
+// ---- event.move — one product's facts, from one org to another -------------
+
+// EventMoveIn names the facts to copy: everything org From holds under Product.
+// To is the org the call acts for; the plane refuses a call that acts for any
+// other, so a peer cannot write into a partition it is not acting in.
+type EventMoveIn struct {
+	From    string `json:"from" validate:"required"`
+	To      string `json:"to" validate:"required"`
+	Product string `json:"product" validate:"required"`
+}
+
+// EventMoved is how many facts the copy found missing from the destination and
+// added. A repeat call answers zero.
+type EventMoved struct {
+	Copied int `json:"copied"`
 }
 
 // SiteIn names a published site to resolve: the host label for the multi-tenant

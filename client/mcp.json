@@ -1690,6 +1690,7 @@
    "post_project_by_slug_deployments_by_id_complete",
    "post_project_by_slug_domains",
    "post_project_by_slug_domains_by_host_verify",
+   "post_project_by_slug_move",
    "post_project_by_slug_publish",
    "post_project_by_slug_purge",
    "post_project_by_slug_releases",

@@ -66092,6 +66092,15 @@ components:
             Nothing else is accepted.
           type: string
       type: object
+    project.projectsCopied:
+      properties:
+        copied:
+          description: |-
+            Copied is how many of the project's events were added to the new org's
+            history. Zero on a repeat: everything was already there.
+          format: int64
+          type: integer
+      type: object
     project.projectsCreate:
       properties:
         analytics:
@@ -66372,6 +66381,29 @@ components:
             template's first shape). This is the axis the catalog used to spend
             sibling slugs on, so it is expressed here, where the user's preference is.
           type: string
+      type: object
+    project.projectsMove:
+      properties:
+        from:
+          description: |-
+            From is the org the project leaves. The org the call acts in is the one it
+            joins; you pull a project in, you do not push it out.
+          type: string
+        slug:
+          description: |-
+            Slug is the project to move, from the path: the slug it holds in the org it
+            is leaving, and keeps in the one it joins.
+          type: string
+      type: object
+    project.projectsMoved:
+      properties:
+        events:
+          $ref: '#/components/schemas/project.projectsCopied'
+          description: Events is the history that came across with it.
+        project:
+          $ref: '#/components/schemas/project.projectsProject'
+          description: Project is the project in its new org, under the same slug
+            and the same key.
       type: object
     project.projectsObject:
       properties:
@@ -176456,6 +176488,61 @@ paths:
           description: refused
       summary: Checks the DNS challenge for a pending custom hostname and, when it
         passes, promotes the host so it begins routing at the edge.
+      tags:
+      - project
+      x-app: project
+      x-public: true
+      x-tool: true
+  /v1/project/{slug}/move:
+    post:
+      description: |-
+        Takes a project from another org into yours, with its key and its
+        event history.
+
+        The key does not change, so the site tag already on the page keeps working and
+        its next event lands in your org. Events the site sent before the move are copied
+        into your org's history under the same project; the originals stay in the org
+        the project left. The copy only adds, so calling again copies whatever has
+        arrived since and nothing twice. If the copy fails after the project moved the
+        answer is 502 and the project is already yours: call again to finish.
+
+        You must be an admin of both orgs, asked of IAM now, with both in the
+        organisations your sign-in carries, and acting as yourself rather than as an
+        operator. Anything less is one refusal that says nothing about which. A project
+        that has been published (releases, deployments, a live site or a custom domain)
+        answers 409: its files stay under its old org's prefix, and that does not move. So
+        does a slug your org already holds.
+      operationId: post_project_by_slug_move
+      parameters:
+      - description: |-
+          Slug is the project to move, from the path: the slug it holds in the org it
+          is leaving, and keeps in the one it joins.
+        in: path
+        name: slug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/project.projectsMove'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/project.projectsMoved'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Takes a project from another org into yours, with its key and its event
+        history.
       tags:
       - project
       x-app: project

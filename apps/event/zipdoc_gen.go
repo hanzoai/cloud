@@ -451,6 +451,9 @@ func init() {
 			"EconomicsIn.to":              "To is the exclusive end of the window, unix seconds.",
 		},
 	})
+	zip.Describe("github.com/hanzoai/cloud/apps/event POST /event/move", zip.Doc{
+		Description: "Copies one product's facts from the source org's partition into the org the call\nacts for, and answers how many it added.\n\nThe org the call acts for IS the destination: a call that names any other is\nrefused, so a peer can only write into the partition it is acting in, which is\nthe plane's rule for every write. The source is named in the body because it is\nwhat the caller read, never what the caller may choose to write. A repeat call\ncopies what has arrived at the source since, and nothing else.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
+	})
 	zip.Describe("github.com/hanzoai/cloud/apps/event POST /v1/event/economic/dispute", zip.Doc{
 		Description: "Records that the caller's org disputes one payment it is party to — for the org's\nadmins. A dispute is a record both parties read beside the payment, and it changes\nnothing about it: the amount, the parties and the tax year stay as the rail stated\nthem, because only the rail that moved the money restates a payment.",
 		Fields: map[string]string{

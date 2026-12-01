@@ -608,6 +608,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 
 	project.Get("/:slug", o.get)
 	project.Patch("/:slug", o.update)
+	project.Post("/:slug/move", o.move)
 	project.Delete("/:slug", o.del, zip.WithStatus(http.StatusNoContent))
 
 	// UNTYPED BY DESIGN — and by BYTES alone, now that it is one operation. The

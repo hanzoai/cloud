@@ -23,6 +23,7 @@ var Ops = []string{
 	client.EventCapture,
 	client.EventEconomic,
 	client.EventEconomics,
+	client.EventMove,
 }
 
 // EventCapture capture one occurrence onto the calling organisation's own event plane.
@@ -44,4 +45,11 @@ func EventEconomic(ctx context.Context, in *client.EconomicNotice) (*client.Econ
 // Calls client.EventEconomics on event over the peer plane.
 func EventEconomics(ctx context.Context, in *client.EconomicsIn) (*client.Economics, error) {
 	return plane.Call[client.EconomicsIn, client.Economics](ctx, App, client.EventEconomics, in)
+}
+
+// EventMove copy one product's facts from one org's event plane into the calling org's.
+//
+// Calls client.EventMove on event over the peer plane.
+func EventMove(ctx context.Context, in *client.EventMoveIn) (*client.EventMoved, error) {
+	return plane.Call[client.EventMoveIn, client.EventMoved](ctx, App, client.EventMove, in)
 }

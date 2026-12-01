@@ -70,6 +70,9 @@ func build(b cloud.Base) (state, error) {
 	// The economic event: a rail states a payment between two orgs, and both read
 	// it back — see economic.go.
 	exposeEconomic()
+	// A project changes org and takes its history: the projects app asks here to
+	// copy one product's facts across — see move.go.
+	exposeMove()
 	// Where a build's sourcemaps are kept: the process's one object store, the same
 	// blob client every other subsystem stores bytes in (symbolicate.go).
 	bindSourcemaps(cloud.S3(b.Log))

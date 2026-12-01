@@ -95,6 +95,11 @@ struct projectsFork {
     Target  text @24
 }
 
+struct projectsMove {
+    Slug text @0
+    From text @8
+}
+
 struct projectsObjects {
     Objects list<bytes> @0
 }
@@ -378,7 +383,7 @@ interface project {
 # ---------------------------------------------------------------------
 # 18 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (10) — the op is absent; the field has no wire form:
+# blocked (11) — the op is absent; the field has no wire form:
 #   get_project_by_slug  projectsProject.Tags  map[string]string  (map)
 #   get_project_by_slug_deployments_by_id  projectsDeployment.Upload  projects.projectsUploadGrant  (reaches one)
 #   get_project_edge  edgeState.Policy  map[string]string  (map)
@@ -387,6 +392,7 @@ interface project {
 #   post_project  projectsProject  projects.projectsProject  (reaches one)
 #   post_project_by_slug_deployments  projectsDeployment  projects.projectsDeployment  (reaches one)
 #   post_project_by_slug_deployments_by_id_complete  projectsDeployment  projects.projectsDeployment  (reaches one)
+#   post_project_by_slug_move  projectsMoved.Project  projects.projectsProject  (reaches one)
 #   post_project_by_slug_purge  projectsProject  projects.projectsProject  (reaches one)
 #   post_project_fork  projectsProject  projects.projectsProject  (reaches one)
 #

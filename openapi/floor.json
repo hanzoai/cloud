@@ -1,6 +1,6 @@
 {
-  "paths": 2162,
-  "operations": 2962,
+  "paths": 2163,
+  "operations": 2963,
   "products": {
     "account": 11,
     "ad": 7,
@@ -91,7 +91,7 @@
     "plugins": 4,
     "pref": 2,
     "principal": 10,
-    "project": 30,
+    "project": 31,
     "prompt": 6,
     "provider": 89,
     "provisioning": 30,

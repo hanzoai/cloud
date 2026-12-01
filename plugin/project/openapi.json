@@ -1028,6 +1028,61 @@
         "x-tool": true
       }
     },
+    "/v1/project/{slug}/move": {
+      "post": {
+        "operationId": "post_project_by_slug_move",
+        "summary": "Takes a project from another org into yours, with its key and its event history.",
+        "description": "Takes a project from another org into yours, with its key and its\nevent history.\n\nThe key does not change, so the site tag already on the page keeps working and\nits next event lands in your org. Events the site sent before the move are copied\ninto your org's history under the same project; the originals stay in the org\nthe project left. The copy only adds, so calling again copies whatever has\narrived since and nothing twice. If the copy fails after the project moved the\nanswer is 502 and the project is already yours: call again to finish.\n\nYou must be an admin of both orgs, asked of IAM now, with both in the\norganisations your sign-in carries, and acting as yourself rather than as an\noperator. Anything less is one refusal that says nothing about which. A project\nthat has been published (releases, deployments, a live site or a custom domain)\nanswers 409: its files stay under its old org's prefix, and that does not move. So\ndoes a slug your org already holds.",
+        "tags": [
+          "project"
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Slug is the project to move, from the path: the slug it holds in the org it\nis leaving, and keeps in the one it joins.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/project.projectsMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/project.projectsMoved"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/project/{slug}/publish": {
       "post": {
         "operationId": "post_project_by_slug_publish",
@@ -1645,6 +1700,16 @@
         },
         "type": "object"
       },
+      "project.projectsCopied": {
+        "properties": {
+          "copied": {
+            "description": "Copied is how many of the project's events were added to the new org's\nhistory. Zero on a repeat: everything was already there.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "project.projectsCreate": {
         "properties": {
           "analytics": {
@@ -1907,6 +1972,32 @@
           "variant": {
             "description": "Variant picks a template's format/page/theme (optional; defaults to the\ntemplate's first shape). This is the axis the catalog used to spend\nsibling slugs on, so it is expressed here, where the user's preference is.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "project.projectsMove": {
+        "properties": {
+          "from": {
+            "description": "From is the org the project leaves. The org the call acts in is the one it\njoins; you pull a project in, you do not push it out.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "Slug is the project to move, from the path: the slug it holds in the org it\nis leaving, and keeps in the one it joins.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "project.projectsMoved": {
+        "properties": {
+          "events": {
+            "$ref": "#/components/schemas/project.projectsCopied",
+            "description": "Events is the history that came across with it."
+          },
+          "project": {
+            "$ref": "#/components/schemas/project.projectsProject",
+            "description": "Project is the project in its new org, under the same slug and the same key."
           }
         },
         "type": "object"

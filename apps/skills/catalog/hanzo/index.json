@@ -516,6 +516,11 @@
       "url": "/.well-known/agent-skills/_responses/index.json"
     },
     {
+      "name": "review",
+      "skill_count": 3,
+      "url": "/.well-known/agent-skills/_review/index.json"
+    },
+    {
       "name": "reward",
       "skill_count": 6,
       "url": "/.well-known/agent-skills/_reward/index.json"
@@ -701,7 +706,7 @@
       "url": "/.well-known/agent-skills/_x402/index.json"
     }
   ],
-  "skill_count": 758,
+  "skill_count": 761,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Hanzo surface..",
@@ -5856,6 +5861,30 @@
       "service": "responses",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/responses_stream/SKILL.md"
+    },
+    {
+      "description": "Read review public: Is what a product's published reviews add up to: how many, their mean rating and how many gave each rating., Is a page of one product's published reviews, newest first, ten at a time, each with links to its photos..",
+      "digest": "sha256:8e9e60e8ccffff8d72efe93377fe456d8c5773026d1f2b0b9c41489513752e2e",
+      "name": "review_public",
+      "service": "review",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/review_public/SKILL.md"
+    },
+    {
+      "description": "Read review reviews: Is a page of the org's reviews, newest first, fifty at a time: the moderation queue when asked for status pending..",
+      "digest": "sha256:c6d33773049ae14c1ac651db8741f07f21ec177ac9d16ef91dc3418b0bf29760",
+      "name": "review_reviews",
+      "service": "review",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/review_reviews/SKILL.md"
+    },
+    {
+      "description": "Read review sites: Lists the org's sites..",
+      "digest": "sha256:b84fcc3d9df53d358222a76530bbcf991906029efe059371776ba5ce759045b7",
+      "name": "review_sites",
+      "service": "review",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/review_sites/SKILL.md"
     },
     {
       "description": "Read reward badge: The README badge of a person's level, as an SVG.",
