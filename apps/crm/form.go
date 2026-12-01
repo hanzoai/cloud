@@ -13,8 +13,11 @@ package crm
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
+
+	"github.com/zap-proto/zip"
 )
 
 // PersonID is the CRM person an address is: one person per address, however many
@@ -47,7 +50,20 @@ type FormFiling struct {
 	// only when the CRM already holds them, and it changes nothing about them,
 	// joins no list and records no consent.
 	Verified bool
+	// Phone is the phone number the respondent typed, as typed.
+	Phone string
+	// Consent is the respondent's answer to the form's consent question, exactly
+	// as given; nil when the form asks none or it was left unanswered. It is
+	// kept as said and never inferred.
+	Consent *Consent
+	// Intake files the response on arrival as a person (created, or matched by
+	// address, else by phone, without overwriting what the CRM holds) and an
+	// opportunity linked to them, even when the address is only a claim.
+	Intake bool
 }
+
+// Consent is a consent question and the answer given to it.
+type Consent struct{ Question, Answer string }
 
 // FileForm files one completed response at the moment it was completed: the
 // person (and their place on the list) when a signed-in respondent names one,
@@ -55,7 +71,15 @@ type FormFiling struct {
 // already holds them, marked unverified, and on the org's own timeline otherwise.
 func FileForm(ctx context.Context, org string, d FormFiling, at time.Time) error {
 	on := d.Person
-	if !d.Verified && on != "" {
+	if d.Intake {
+		id, err := intake(ctx, org, d, at)
+		if err != nil {
+			return err
+		}
+		if id != "" {
+			on = id
+		}
+	} else if !d.Verified && on != "" {
 		held, err := get(ctx, org, People, on)
 		if err != nil {
 			return err
@@ -87,6 +111,10 @@ func FileForm(ctx context.Context, org string, d FormFiling, at time.Time) error
 	}
 	data := map[string]any{"kind": d.Kind, "form": d.Form, "public_id": d.Public, "verified": d.Verified}
 	set(data, "company", strings.TrimSpace(d.Company))
+	set(data, "phone", strings.TrimSpace(d.Phone))
+	if d.Consent != nil {
+		data["consent"] = map[string]any{"question": d.Consent.Question, "answer": d.Consent.Answer}
+	}
 	set(data, "visitor", d.Visitor)
 	set(data, "account", d.Subject)
 	set(data, "path", d.Path)
@@ -115,7 +143,7 @@ func FileForm(ctx context.Context, org string, d FormFiling, at time.Time) error
 		data["hidden"] = d.Hidden
 	}
 	subject := d.Title
-	if !d.Verified && d.Person != "" {
+	if !d.Verified && d.Person != "" && !d.Intake {
 		subject = "Unverified: " + d.Title
 	}
 	a := map[string]any{
@@ -184,3 +212,82 @@ func errNoPerson(err error) error {
 // Kinds are the kinds an activity on the timeline may be, as module crm
 // declares them.
 var Kinds = []string{"email", "sms", "whatsapp", "chat", "call", "meeting", "note", "form", "order", "task", "booking", "system"}
+
+// intake files a response on arrival as the person it is from and an opportunity
+// linked to them, and answers the person's id ("" when the response names neither
+// an address nor a phone, which files on the org's own timeline).
+//
+// The person is the address's (one person per address, however many forms), else
+// the phone's. A person the CRM holds keeps every field they have: a field still
+// empty is filled and nothing else, their consent included. The opportunity's id
+// is derived from the response's reference, so a retry or a duplicate delivery
+// is the one opportunity.
+//
+// A phone number that does not meet the person's phone field is kept on the
+// timeline entry as typed and never costs the lead.
+func intake(ctx context.Context, org string, d FormFiling, at time.Time) (string, error) {
+	address, tel := strings.TrimSpace(d.Email), telephone(d.Phone)
+	var id string
+	switch {
+	case address != "":
+		id = personID(address)
+	case tel != "":
+		id = recordID("person", "tel:"+tel)
+	default:
+		return "", nil
+	}
+	p := map[string]any{"id": id, "lifecycle": "lead", "source": "form:" + d.Public}
+	set(p, "emails", email(strings.ToLower(address)))
+	if n := strings.TrimSpace(d.Name); n != "" {
+		p["name"] = name(n)
+	}
+	if err := person(ctx, org, "application", p); err != nil {
+		return "", err
+	}
+	if c := d.Consent; c != nil {
+		held, err := get(ctx, org, People, id)
+		if err != nil {
+			return "", err
+		}
+		if held != nil && empty(held["consent"]) {
+			given := map[string]any{"question": c.Question, "answer": c.Answer, "form": d.Public, "response": d.Ref, "at": stamp(at)}
+			if err := upsert(ctx, org, "application", People, "", map[string]any{"id": id, "consent": given}); err != nil {
+				return "", err
+			}
+		}
+	}
+	if tel != "" {
+		err := person(ctx, org, "application", map[string]any{"id": id, "phones": map[string]any{"primaryPhoneNumber": tel}})
+		var he *zip.HTTPError
+		if err != nil && !(errors.As(err, &he) && he.Status == http.StatusBadRequest) {
+			return "", err
+		}
+	}
+	opp := map[string]any{"id": recordID("opportunity", d.Ref), "name": d.Title, "pipeline": "sales", "stage": "new", "contact": id}
+	if err := record(ctx, org, "application", Opportunities, opp); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// telephone is a typed phone number as the CRM matches one: digits, with a leading
+// plus kept and a leading 00 read as one; "" when it has fewer than seven digits.
+func telephone(s string) string {
+	var b strings.Builder
+	for i, r := range strings.TrimSpace(s) {
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == '+' && i == 0:
+			b.WriteRune(r)
+		}
+	}
+	n := b.String()
+	if strings.HasPrefix(n, "00") {
+		n = "+" + n[2:]
+	}
+	if len(strings.TrimPrefix(n, "+")) < 7 {
+		return ""
+	}
+	return n
+}

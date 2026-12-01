@@ -1791,9 +1791,15 @@
             "description": "Company is the ref of the field whose answer is the person's company.",
             "type": "string"
           },
+          "consent": {
+            "type": "string"
+          },
           "email": {
             "description": "Email is the ref of the field whose answer is the person's address.\nEmpty, the first email field is. A signed-in respondent is always the\naddress their account holds.",
             "type": "string"
+          },
+          "intake": {
+            "type": "boolean"
           },
           "list": {
             "description": "List is the CRM list the person joins, by name (a subscribe form's\nmailing list). Empty joins none.",
@@ -1801,6 +1807,9 @@
           },
           "name": {
             "description": "Name is the ref of the field whose answer is the person's name.",
+            "type": "string"
+          },
+          "phone": {
             "type": "string"
           }
         },
@@ -2403,6 +2412,12 @@
           "mode": {
             "description": "Mode is one (a question at a time, the default) or all (every question at once).",
             "type": "string"
+          },
+          "origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "progress": {
             "description": "Progress is whether the renderer shows a progress bar.",

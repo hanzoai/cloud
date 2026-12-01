@@ -46,7 +46,7 @@ require (
 	github.com/hanzoai/esign v1.13.4
 	github.com/hanzoai/flags/go v0.1.1
 	github.com/hanzoai/flow/core v0.1.0
-	github.com/hanzoai/form v0.1.3
+	github.com/hanzoai/form v0.1.4-0.20261201000910-b9e25e6ccb79
 	github.com/hanzoai/framework v0.1.13
 	github.com/hanzoai/go-openai v1.41.0
 	github.com/hanzoai/ha v0.2.0

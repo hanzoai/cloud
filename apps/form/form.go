@@ -101,7 +101,7 @@ func visitor(ctx context.Context) forms.Client {
 	if !ok {
 		return forms.Client{}
 	}
-	return forms.Client{IP: geo.IP(r), OptedOut: consent.OptedOut(r)}
+	return forms.Client{IP: geo.IP(r), OptedOut: consent.OptedOut(r), Origin: strings.TrimSpace(r.Header("Origin"))}
 }
 
 // windows counts submissions and views across the deployment.
@@ -265,10 +265,15 @@ func file(ctx context.Context, org string, f forms.Filing) error {
 	if at.IsZero() {
 		at = time.Now()
 	}
+	var said *crm.Consent
+	if f.Consent != nil {
+		said = &crm.Consent{Question: f.Consent.Question, Answer: f.Consent.Answer}
+	}
 	return crm.FileForm(c, org, crm.FormFiling{
 		Ref: f.Ref, Title: f.Title, Form: f.Form, Public: f.Public, Kind: f.Kind,
 		Person: f.PersonID, Email: f.Email, Name: f.Name, Company: f.Company, List: f.List,
 		Answers: answers, Hidden: f.Hidden, Visitor: f.Visitor, Subject: f.Subject, Path: f.Path, Verified: f.Verified,
+		Phone: f.Phone, Consent: said, Intake: f.Intake,
 	}, at)
 }
 

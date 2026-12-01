@@ -26,6 +26,14 @@ person only when the CRM already holds them, changing nothing, joining no list.
 A claim on the brand's Newsletter list is asked the double opt-in instead
 (marketing plane op `marketing_subscribe`, the public subscribe's core). Rates
 count by `address.Buckets` (/64 and /48), an unread address in one shared bucket.
+A form whose `sinks.crm.intake` is set files each completed response on arrival
+as a person plus an opportunity (`crm.FileForm` with `Intake`): the person is the
+address's (else the phone's), created or matched without overwriting what the CRM
+holds, the opportunity's id derived from `form:<response id>` so a retry files once,
+and the consent exactly as the respondent gave it on the person's `consent`. A form's
+`settings.origins` is checked by the forms module against the request's `Origin`,
+which `visitor` supplies. Needs hanzoai/form with `Client.Origin` and `Filing.Intake`.
+
 Forward and welcome mails have separate per-form hourly budgets (settings
 `limits.forward`, `limits.welcome`); a welcome asks `marketing_clearance` first.
 

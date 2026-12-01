@@ -27,10 +27,22 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
+
+      - name: Restore baseline Go module cache on go.sum update
+        if: steps.go.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /home/runner/go/pkg/mod
+            /home/runner/.cache/go-build
+          key: setup-go-Linux-x64-ubuntu26-go-1.27.1-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            setup-go-Linux-x64-
 
       # Zero credentials, zero GOPRIVATE: every module must resolve from
       # proxy.golang.org and verify against sum.golang.org.
@@ -78,10 +90,22 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
+
+      - name: Restore baseline Go module cache on go.sum update
+        if: steps.go.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /home/runner/go/pkg/mod
+            /home/runner/.cache/go-build
+          key: setup-go-Linux-x64-ubuntu26-go-1.27.1-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            setup-go-Linux-x64-
 
       - name: Build light host and OSS plugin fleet (${{ matrix.arch }})
         env:

@@ -52,6 +52,9 @@ const (
 	ListMembers = "list_members"
 )
 
+// Opportunities is the sales pipeline's collection.
+const Opportunities = "opportunities"
+
 // careers is the list an applicant who asked to hear about roles and news joins.
 var careers = map[string]any{
 	"id": recordID("list", "careers"), "name": "Careers news", "object": "people",
