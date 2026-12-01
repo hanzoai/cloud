@@ -37,7 +37,9 @@ jobs:
         if: steps.go.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with:
-          path: ~/go/pkg/mod
+          path: |
+            /home/runner/go/pkg/mod
+            /home/runner/.cache/go-build
           key: setup-go-Linux-x64-ubuntu26-go-1.27.1-${{ hashFiles('**/go.sum') }}
           restore-keys: |
             setup-go-Linux-x64-
@@ -98,7 +100,9 @@ jobs:
         if: steps.go.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         with:
-          path: ~/go/pkg/mod
+          path: |
+            /home/runner/go/pkg/mod
+            /home/runner/.cache/go-build
           key: setup-go-Linux-x64-ubuntu26-go-1.27.1-${{ hashFiles('**/go.sum') }}
           restore-keys: |
             setup-go-Linux-x64-
