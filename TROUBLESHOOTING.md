@@ -138,10 +138,10 @@ This is `make start`, not `make local`, and nothing is wrong: it deploys a
 published image and the node is downloading it.
 
 - **Why the name is not the one in the Makefile.** `HANZO_CLOUD_IMAGE` defaults to
-  `ghcr.io/hanzoai/cloud-oss:main`. `main` is a registry tag of the OSS edition, not a
+  `ghcr.io/hanzoai/cloud:main`. `main` is a registry tag of the OSS edition, not a
   build of this checkout. The CLI resolves the tag to a digest before the cluster
   sees it, and takes it from the `oci.hanzo.ai` mirror when you are signed in. The
-  pod therefore names `oci.hanzo.ai/hanzoai/cloud-oss@sha256:<digest>`, which is the
+  pod therefore names `oci.hanzo.ai/hanzoai/cloud@sha256:<digest>`, which is the
   same image.
 - **Why it takes so long.** The image is about 3 GB compressed. Measured on one
   workstation: 37 minutes, about 1.3 MB/s, for the first pull. Kubernetes reports
@@ -160,7 +160,7 @@ It is a real failure when the **current** pod reads `ErrImagePull` or
 | the event says | do |
 |---|---|
 | `401 Unauthorized` from `hanzo.ai/v1/iam/registry/token` | `hanzo login`, then `make stop-vm && make start` |
-| `401`, `403` or `denied` for `ghcr.io/hanzoai/cloud-oss` | sign in as an identity that may pull it (`gh auth login`), then `make stop-vm && make start HANZO_CLOUD_IMAGE=…` |
+| `401`, `403` or `denied` for `ghcr.io/hanzoai/cloud` | sign in as an identity that may pull it (`gh auth login`), then `make stop-vm && make start HANZO_CLOUD_IMAGE=…` |
 | any pull at all after `make local` | `make doctor`: a local image is never pulled, so the Deployment names a published one. `make local` puts yours back |
 
 The first two restart the runtime because the CLI hands the cluster its pull
@@ -188,7 +188,7 @@ nobody typed is not a request to replace your build with a published image.
 
 ```bash
 make restart                                                     # back to the published image
-make start HANZO_CLOUD_IMAGE=ghcr.io/hanzoai/cloud-oss:v1.801.NNN    # a named image is applied at once
+make start HANZO_CLOUD_IMAGE=ghcr.io/hanzoai/cloud:v1.801.NNN    # a named image is applied at once
 ```
 
 ## `make local` says `hanzo has no up --local`

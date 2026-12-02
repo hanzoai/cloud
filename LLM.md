@@ -41,7 +41,7 @@ make hooks    # git config core.hooksPath .githooks (public-only pre-push guard)
 ## OCI Container Image & `hanzo up`
 
 - [`Dockerfile`](Dockerfile) builds a multi-arch (`linux/amd64`, `linux/arm64`) static `CGO_ENABLED=0` `/cloud` binary on `gcr.io/distroless/static-debian12:nonroot` (`USER 65532:65532`, `VOLUME ["/var/lib/cloud"]`).
-- [`.github/workflows/image.yml`](.github/workflows/image.yml) publishes public **`ghcr.io/hanzoai/cloud-oss:main`** (and `:v*` release tags), which `hanzo up` (`github.com/hanzoai/cli`) pulls anonymously into its measured local k3s microVM (`127.0.0.1:3690` -> container `:8080`).
+- [`.github/workflows/image.yml`](.github/workflows/image.yml) publishes public **`ghcr.io/hanzoai/cloud:main`** (and `:v*` release tags), which `hanzo up` (`github.com/hanzoai/cli`) pulls anonymously into its measured local k3s microVM (`127.0.0.1:3690` -> container `:8080`).
 
 ## Architecture Invariants
 

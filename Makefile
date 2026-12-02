@@ -17,7 +17,7 @@
 GO              ?= go
 export GOWORK   := off
 
-DOCKER_IMAGE    ?= ghcr.io/hanzoai/cloud-oss
+DOCKER_IMAGE    ?= ghcr.io/hanzoai/cloud
 DOCKER_TAG      ?= main
 
 # Prefer a `hanzo` binary that supports `up --local` when HANZO is not explicitly set:
@@ -35,7 +35,7 @@ HANZO := $(shell \
   printf 'hanzo')
 endif
 HANZO ?= hanzo
-HANZO_CLOUD_IMAGE ?= ghcr.io/hanzoai/cloud-oss:main
+HANZO_CLOUD_IMAGE ?= ghcr.io/hanzoai/cloud:main
 
 LDFLAGS         ?= -s -w
 DEBUG           ?= 0
@@ -131,7 +131,7 @@ down-vm: stop-vm ## Alias for stop-vm.
 reset-vm: ## Stop the local Hanzo runtime and discard its saved state checkpoint (keeps base image).
 	@$(HANZO) reset
 
-start: vm-host ## Start this repo's Cloud workload on the local runtime (defaults to ghcr.io/hanzoai/cloud-oss:main).
+start: vm-host ## Start this repo's Cloud workload on the local runtime (defaults to ghcr.io/hanzoai/cloud:main).
 	@set -eu; \
 	  img="$(HANZO_CLOUD_IMAGE)"; \
 	  case "$$img" in \
@@ -343,7 +343,7 @@ tidy: ## Run go mod tidy + verify against public Go proxy.
 	GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org $(GO) mod tidy
 	$(GO) mod verify
 
-docker: ## Build the local OSS Cloud image (ghcr.io/hanzoai/cloud-oss:main).
+docker: ## Build the local OSS Cloud image (ghcr.io/hanzoai/cloud:main).
 	docker build --build-arg VERSION="$(VERSION)" --build-arg REVISION="$(REVISION)" -t $(DOCKER_IMAGE):$(DOCKER_TAG) .
 
 docker-push: docker ## Push the OSS Cloud image to GHCR.
