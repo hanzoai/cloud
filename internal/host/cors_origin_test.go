@@ -367,3 +367,115 @@ func TestCORSAllowsSharesTheEdgeVerdict(t *testing.T) {
 		}
 	}
 }
+
+// TestLoopbackOrigin: only canonical loopback origins match (localhost, 127.0.0.1,
+// [::1] with optional valid port), so dev loopback CORS cannot be smuggled onto
+// lookalike hostnames or malformed strings.
+func TestLoopbackOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		origin string
+		want   bool
+		why    string
+	}{
+		{"http://localhost", true, "bare localhost"},
+		{"http://localhost:3000", true, "localhost dev server"},
+		{"http://localhost:4180", true, "localhost proxy"},
+		{"https://localhost:3000", true, "local TLS dev server"},
+		{"http://127.0.0.1", true, "bare IPv4 loopback"},
+		{"http://127.0.0.1:3000", true, "IPv4 loopback dev server"},
+		{"http://127.0.0.1:36930", true, "hanzo up local cloud"},
+		{"http://[::1]", true, "bare IPv6 loopback"},
+		{"http://[::1]:3000", true, "IPv6 loopback dev server"},
+		{"https://[::1]:8443", true, "IPv6 loopback TLS"},
+
+		{"http://LOCALHOST:3000", false, "non-canonical uppercase host"},
+		{"http://localhost.:3000", false, "trailing dot"},
+		{"http://localhost.evil.com:3000", false, "subdomain lookalike"},
+		{"http://evil-localhost:3000", false, "prefix lookalike"},
+		{"http://127.0.0.1.evil.com:3000", false, "IPv4 prefix lookalike"},
+		{"http://localhost:", false, "empty trailing colon"},
+		{"http://localhost:0", false, "port zero"},
+		{"http://localhost:65536", false, "port out of range"},
+		{"http://localhost:03000", false, "non-canonical leading zero port"},
+		{"http://localhost:3000/", false, "trailing slash"},
+		{"http://localhost:3000/v1", false, "path"},
+		{"http://user:pw@localhost:3000", false, "userinfo"},
+		{"http://192.168.1.10:3000", false, "LAN IP is not loopback"},
+		{"https://hanzo.ai", false, "public domain is not loopback"},
+		{"ftp://localhost:3000", false, "non-web scheme"},
+		{"null", false, "null origin"},
+		{"", false, "empty"},
+	} {
+		if got := loopbackOrigin(tc.origin); got != tc.want {
+			t.Errorf("loopbackOrigin(%q) = %v, want %v — %s", tc.origin, got, tc.want, tc.why)
+		}
+	}
+}
+
+// TestLocalDevLoopbackIsCredentialedOnlyInDev: in local dev (`hanzo up` sets
+// IAM_DEV_BOOTSTRAP=1 and IAM_DEV_HOST_RELATIVE=1; `make dev` sets
+// IAM_DEV_HOST_RELATIVE=1), loopback origins receive credentialed CORS so cross-port
+// and localhost-vs-127.0.0.1 browser fetches with credentials/sendBeacon succeed.
+// Production (unset dev vars, OR CLOUD_ENV=mainnet|prod|production) NEVER admits
+// loopback origins as credentialed.
+func TestLocalDevLoopbackIsCredentialedOnlyInDev(t *testing.T) {
+	loopbacks := []string{
+		"http://localhost:3000",
+		"http://127.0.0.1:3000",
+		"http://localhost:4180",
+		"http://[::1]:3000",
+		"http://localhost",
+	}
+	nonLoopbacks := []string{
+		"https://evil.example",
+		"http://localhost.evil.com:3000",
+		"http://hanzo.ai",
+		"https://acme-store.hanzo.app",
+	}
+
+	for _, envVar := range []string{"IAM_DEV_HOST_RELATIVE", "IAM_DEV_BOOTSTRAP"} {
+		t.Run("enabled_via_"+envVar, func(t *testing.T) {
+			t.Setenv("IAM_DEV_HOST_RELATIVE", "")
+			t.Setenv("IAM_DEV_BOOTSTRAP", "")
+			t.Setenv("CLOUD_ENV", "")
+			t.Setenv(envVar, "1")
+
+			app := corsApp(t, nil)
+			for _, origin := range loopbacks {
+				for _, m := range []string{http.MethodOptions, http.MethodGet, http.MethodPost} {
+					res := do(t, app, m, origin)
+					if got := res.Header.Get("Access-Control-Allow-Origin"); got != origin {
+						t.Errorf("%s %s: ACAO = %q, want %q", m, origin, got, origin)
+					}
+					if got := res.Header.Get("Access-Control-Allow-Credentials"); got != "true" {
+						t.Errorf("%s %s: ACAC = %q, want true in local dev", m, origin, got)
+					}
+				}
+			}
+			for _, origin := range nonLoopbacks {
+				res := do(t, app, http.MethodPost, origin)
+				if got := res.Header.Get("Access-Control-Allow-Credentials"); got != "" {
+					t.Errorf("POST %s: ACAC = %q, non-loopback must stay anonymous in local dev", origin, got)
+				}
+			}
+		})
+	}
+
+	for _, prodEnv := range []string{"mainnet", "prod", "production", "MAINNET"} {
+		t.Run("refused_on_CLOUD_ENV_"+prodEnv, func(t *testing.T) {
+			t.Setenv("IAM_DEV_HOST_RELATIVE", "1")
+			t.Setenv("IAM_DEV_BOOTSTRAP", "1")
+			t.Setenv("CLOUD_ENV", prodEnv)
+
+			app := corsApp(t, nil)
+			for _, origin := range loopbacks {
+				for _, m := range []string{http.MethodOptions, http.MethodPost} {
+					res := do(t, app, m, origin)
+					if got := res.Header.Get("Access-Control-Allow-Credentials"); got != "" {
+						t.Errorf("CLOUD_ENV=%s %s %s: ACAC = %q, must NEVER be credentialed in production", prodEnv, m, origin, got)
+					}
+				}
+			}
+		})
+	}
+}

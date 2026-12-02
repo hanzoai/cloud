@@ -179,7 +179,10 @@ func serveTag(c *zip.Ctx) error {
 	c.SetHeader("ETag", tagETag)
 	// A tag is loaded cross-origin from every property, so it answers any origin.
 	// It is a static asset with no credential and no tenant — there is nothing
-	// here to confine.
+	// here to confine. Clear any credential flag EdgeCORS set for a first-party
+	// origin, because `Access-Control-Allow-Origin: *` with credentials is invalid
+	// per the Fetch standard.
+	c.Fiber().Response().Header.Del("Access-Control-Allow-Credentials")
 	c.SetHeader("Access-Control-Allow-Origin", "*")
 	if match := c.Header("If-None-Match"); match == tagETag {
 		return c.NoContent(http.StatusNotModified)

@@ -11,10 +11,13 @@ package host
 // visitor's Hanzo session, is first-party only.
 //
 //	CREDENTIALED — an origin the platform allowlist DECLARES
-//	               (edge.Policy.CORSOrigins, SuperAdmin-writable), or a host the
-//	               brand registry OWNS (brand.Owned) over https on the default port.
+//	               (edge.Policy.CORSOrigins, SuperAdmin-writable), a host the
+//	               brand registry OWNS (brand.Owned) over https on the default port,
+//	               or a loopback origin (localhost, 127.0.0.1, [::1]) ONLY when local
+//	               dev mode is explicitly enabled (IAM_DEV_HOST_RELATIVE=1 or
+//	               IAM_DEV_BOOTSTRAP=1, and never on CLOUD_ENV=mainnet|prod|production).
 //	ANONYMOUS    — every other well-formed http(s) origin, a customer's domain,
-//	               a site published under hanzo.app and http://localhost alike.
+//	               a site published under hanzo.app and (outside local dev) http://localhost alike.
 //	REFUSED      — `null` and anything that is not exactly scheme://host[:port],
 //	               so the string echoed back is always its own canonical form.
 //
@@ -24,7 +27,9 @@ package host
 import (
 	"context"
 	"net/url"
+	"os"
 	"path"
+	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -76,6 +81,9 @@ func (o *corsOrigins) admit(_ context.Context, origin string) corsClass {
 	if host, ok := secureHost(origin); ok && brand.Owned(host) {
 		return corsCredentialed
 	}
+	if devLoopbackAllowed() && loopbackOrigin(origin) {
+		return corsCredentialed
+	}
 	return corsAnonymous
 }
 
@@ -116,6 +124,48 @@ func secureHost(origin string) (string, bool) {
 		return "", false
 	}
 	return host, true
+}
+
+// devLoopbackAllowed reports whether this process opted into local-dev mode
+// (`hanzo up` sets IAM_DEV_BOOTSTRAP=1 and, by default, IAM_DEV_HOST_RELATIVE=1;
+// `make dev` sets IAM_DEV_HOST_RELATIVE=1). Unconditionally false when CLOUD_ENV
+// names a production/mainnet environment so a stray dev flag can never widen
+// production CORS.
+func devLoopbackAllowed() bool {
+	if strings.TrimSpace(os.Getenv("IAM_DEV_HOST_RELATIVE")) != "1" &&
+		strings.TrimSpace(os.Getenv("IAM_DEV_BOOTSTRAP")) != "1" {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CLOUD_ENV"))) {
+	case "mainnet", "prod", "production":
+		return false
+	}
+	return true
+}
+
+// loopbackOrigin reports whether origin is a canonical loopback browser origin:
+// `http(s)://localhost[:port]`, `http(s)://127.0.0.1[:port]`, or
+// `http(s)://[::1][:port]`. Rejects non-canonical casing, trailing dots, empty
+// or out-of-range ports, paths/queries/userinfo, and non-loopback hosts.
+func loopbackOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return false
+	}
+	if origin != u.Scheme+"://"+u.Host || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != p {
+			return false
+		}
+	}
+	switch u.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+		return true
+	}
+	return false
 }
 
 // originMatcher decides whether a request Origin is on the DECLARED allowlist. Each
@@ -217,8 +267,10 @@ func newSignIn(hosts []string) signIn {
 // credentialed rule (secureHost): https only, no port, nothing after the host,
 // already canonical — so a near-miss spelling is a miss.
 func (s signIn) has(origin string) bool {
-	h, ok := secureHost(origin)
-	return ok && s[h]
+	if h, ok := secureHost(origin); ok && s[h] {
+		return true
+	}
+	return devLoopbackAllowed() && loopbackOrigin(origin)
 }
 
 // sessionRoutes are the IAM addresses that set the session cookie, spend it to

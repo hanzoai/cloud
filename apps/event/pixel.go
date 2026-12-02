@@ -112,6 +112,7 @@ func servePixel(c *zip.Ctx) error {
 	}
 	c.SetHeader("Content-Type", "image/gif")
 	c.SetHeader("Cache-Control", "no-store, max-age=0")
+	c.Fiber().Response().Header.Del("Access-Control-Allow-Credentials")
 	c.SetHeader("Access-Control-Allow-Origin", "*")
 	return c.Bytes(http.StatusOK, pixelGIF)
 }

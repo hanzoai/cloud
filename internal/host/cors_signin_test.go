@@ -568,3 +568,48 @@ func identityHosts(t *testing.T, pinned string) []string {
 	t.Setenv("IAM_ISSUER_MAP", pinned)
 	return cloud.LoadConfig().IdentityHosts
 }
+
+// In local dev (IAM_DEV_HOST_RELATIVE=1 or IAM_DEV_BOOTSTRAP=1, non-production
+// CLOUD_ENV), loopback origins may also complete credentialed sign-in and cookie
+// route calls against a local cloud (`hanzo up` on 127.0.0.1:36930 from
+// http://localhost:3000). On CLOUD_ENV=mainnet|prod|production this is refused.
+func TestLocalDevLoopbackSignInAndCookieRoutes(t *testing.T) {
+	t.Run("enabled_in_dev", func(t *testing.T) {
+		t.Setenv("IAM_DEV_HOST_RELATIVE", "1")
+		t.Setenv("CLOUD_ENV", "")
+		app := signInApp(t)
+
+		for _, origin := range []string{"http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000"} {
+			for _, preflight := range []bool{true, false} {
+				if res := ask(t, app, http.MethodPost, "/v1/iam/login", origin, preflight); !credentialed(res, origin) {
+					t.Errorf("POST /v1/iam/login from %s (preflight=%v): ACAO=%q ACAC=%q, want credentialed",
+						origin, preflight, res.Header.Get("Access-Control-Allow-Origin"), res.Header.Get("Access-Control-Allow-Credentials"))
+				}
+				if res := ask(t, app, http.MethodGet, "/v1/iam/whoami", origin, preflight); !credentialed(res, origin) {
+					t.Errorf("GET /v1/iam/whoami from %s (preflight=%v): ACAO=%q ACAC=%q, want credentialed",
+						origin, preflight, res.Header.Get("Access-Control-Allow-Origin"), res.Header.Get("Access-Control-Allow-Credentials"))
+				}
+			}
+		}
+		// Non-loopback app origins still cannot reach sign-in routes even in dev mode.
+		if res := ask(t, app, http.MethodPost, "/v1/iam/login", "https://console.hanzo.ai", false); res.Header.Get("Access-Control-Allow-Origin") != "" {
+			t.Errorf("non-loopback app origin got ACAO %q on /v1/iam/login", res.Header.Get("Access-Control-Allow-Origin"))
+		}
+	})
+
+	t.Run("refused_in_production", func(t *testing.T) {
+		t.Setenv("IAM_DEV_HOST_RELATIVE", "1")
+		t.Setenv("IAM_DEV_BOOTSTRAP", "1")
+		t.Setenv("CLOUD_ENV", "mainnet")
+		app := signInApp(t)
+
+		for _, origin := range []string{"http://localhost:3000", "http://127.0.0.1:3000"} {
+			if res := ask(t, app, http.MethodPost, "/v1/iam/login", origin, false); res.Header.Get("Access-Control-Allow-Origin") != "" {
+				t.Errorf("CLOUD_ENV=mainnet POST /v1/iam/login from %s: ACAO=%q, want refused", origin, res.Header.Get("Access-Control-Allow-Origin"))
+			}
+			if res := ask(t, app, http.MethodGet, "/v1/iam/whoami", origin, false); res.Header.Get("Access-Control-Allow-Credentials") != "" {
+				t.Errorf("CLOUD_ENV=mainnet GET /v1/iam/whoami from %s: ACAC=%q, want empty", origin, res.Header.Get("Access-Control-Allow-Credentials"))
+			}
+		}
+	})
+}
