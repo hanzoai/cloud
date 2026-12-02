@@ -349,6 +349,144 @@ func init() {
 		"GET /v1/commerce/deposits",
 		"GET /v1/commerce/org",
 	)
+
+	// fitmentapi.Route (use.go) — automotive vehicle reference, compatibility
+	// lineage and storefront eligibility reads.
+	add(typingOwed, "the automotive fitment surface (fitmentapi.Route). "+moduleHandler,
+		"GET /v1/commerce/fitment",
+		"GET /v1/commerce/fitment/eligible",
+		"GET /v1/commerce/fitment/verdict",
+		"GET /v1/commerce/fitment/{fitmentid}",
+		"GET /v1/commerce/vehicle",
+		"GET /v1/commerce/vehicle/{vehicleid}",
+		"PATCH /v1/commerce/vehicle/{vehicleid}",
+		"POST /v1/commerce/fitment",
+		"POST /v1/commerce/fitment/{fitmentid}/assess",
+		"POST /v1/commerce/fitment/{fitmentid}/evidence",
+		"POST /v1/commerce/vehicle",
+	)
+
+	// inventoryapi.Route (use.go) — inventory items, per-location levels,
+	// swap-guarded stock adjustments, reservations and variant-inventory links.
+	add(typingOwed, "the merchant inventory surface (inventoryapi.Route). "+moduleHandler,
+		"DELETE /v1/commerce/inventoryitem/{inventoryitemid}",
+		"DELETE /v1/commerce/inventorylevel/{inventorylevelid}",
+		"DELETE /v1/commerce/reservation/{reservationid}",
+		"DELETE /v1/commerce/variantinventorylink/{variantinventorylinkid}",
+		"GET /v1/commerce/inventoryitem",
+		"GET /v1/commerce/inventoryitem/{inventoryitemid}",
+		"GET /v1/commerce/inventorylevel",
+		"GET /v1/commerce/inventorylevel/{inventorylevelid}",
+		"GET /v1/commerce/reservation",
+		"GET /v1/commerce/reservation/{reservationid}",
+		"GET /v1/commerce/variantinventorylink",
+		"GET /v1/commerce/variantinventorylink/{variantinventorylinkid}",
+		"PATCH /v1/commerce/inventoryitem/{inventoryitemid}",
+		"PATCH /v1/commerce/inventorylevel/{inventorylevelid}",
+		"PATCH /v1/commerce/reservation/{reservationid}",
+		"PATCH /v1/commerce/variantinventorylink/{variantinventorylinkid}",
+		"POST /v1/commerce/inventoryitem",
+		"POST /v1/commerce/inventoryitem/{inventoryitemid}",
+		"POST /v1/commerce/inventorylevel",
+		"POST /v1/commerce/inventorylevel/{inventorylevelid}",
+		"POST /v1/commerce/inventorylevel/{inventorylevelid}/adjust",
+		"POST /v1/commerce/reservation",
+		"POST /v1/commerce/reservation/{reservationid}",
+		"POST /v1/commerce/variantinventorylink",
+		"POST /v1/commerce/variantinventorylink/{variantinventorylinkid}",
+		"PUT /v1/commerce/inventoryitem/{inventoryitemid}",
+		"PUT /v1/commerce/inventorylevel/{inventorylevelid}",
+		"PUT /v1/commerce/reservation/{reservationid}",
+		"PUT /v1/commerce/variantinventorylink/{variantinventorylinkid}",
+	)
+
+	// fulfillmentapi.Route (use.go) — shipping zones, options, profiles,
+	// providers, parcel ship/cancel and split-shipment creation.
+	add(typingOwed, "the merchant fulfilment surface (fulfillmentapi.Route). "+moduleHandler,
+		"DELETE /v1/commerce/fulfillment/{fulfillmentid}",
+		"DELETE /v1/commerce/fulfillmentprovider/{fulfillmentproviderid}",
+		"DELETE /v1/commerce/fulfillmentset/{fulfillmentsetid}",
+		"DELETE /v1/commerce/geozone/{geozoneid}",
+		"DELETE /v1/commerce/servicezone/{servicezoneid}",
+		"DELETE /v1/commerce/shippingoption/{shippingoptionid}",
+		"DELETE /v1/commerce/shippingoptionrule/{shippingoptionruleid}",
+		"DELETE /v1/commerce/shippingprofile/{shippingprofileid}",
+		"GET /v1/commerce/fulfillment",
+		"GET /v1/commerce/fulfillment/{fulfillmentid}",
+		"GET /v1/commerce/fulfillmentprovider",
+		"GET /v1/commerce/fulfillmentprovider/{fulfillmentproviderid}",
+		"GET /v1/commerce/fulfillmentset",
+		"GET /v1/commerce/fulfillmentset/{fulfillmentsetid}",
+		"GET /v1/commerce/geozone",
+		"GET /v1/commerce/geozone/{geozoneid}",
+		"GET /v1/commerce/servicezone",
+		"GET /v1/commerce/servicezone/{servicezoneid}",
+		"GET /v1/commerce/shippingoption",
+		"GET /v1/commerce/shippingoption/{shippingoptionid}",
+		"GET /v1/commerce/shippingoptionrule",
+		"GET /v1/commerce/shippingoptionrule/{shippingoptionruleid}",
+		"GET /v1/commerce/shippingprofile",
+		"GET /v1/commerce/shippingprofile/{shippingprofileid}",
+		"PATCH /v1/commerce/fulfillment/{fulfillmentid}",
+		"PATCH /v1/commerce/fulfillmentprovider/{fulfillmentproviderid}",
+		"PATCH /v1/commerce/fulfillmentset/{fulfillmentsetid}",
+		"PATCH /v1/commerce/geozone/{geozoneid}",
+		"PATCH /v1/commerce/servicezone/{servicezoneid}",
+		"PATCH /v1/commerce/shippingoption/{shippingoptionid}",
+		"PATCH /v1/commerce/shippingoptionrule/{shippingoptionruleid}",
+		"PATCH /v1/commerce/shippingprofile/{shippingprofileid}",
+		"POST /v1/commerce/fulfillment",
+		"POST /v1/commerce/fulfillment/orders/{orderid}/shipments",
+		"POST /v1/commerce/fulfillment/{fulfillmentid}",
+		"POST /v1/commerce/fulfillment/{fulfillmentid}/cancel",
+		"POST /v1/commerce/fulfillment/{fulfillmentid}/ship",
+		"POST /v1/commerce/fulfillmentprovider",
+		"POST /v1/commerce/fulfillmentprovider/{fulfillmentproviderid}",
+		"POST /v1/commerce/fulfillmentset",
+		"POST /v1/commerce/fulfillmentset/{fulfillmentsetid}",
+		"POST /v1/commerce/geozone",
+		"POST /v1/commerce/geozone/{geozoneid}",
+		"POST /v1/commerce/servicezone",
+		"POST /v1/commerce/servicezone/{servicezoneid}",
+		"POST /v1/commerce/shippingoption",
+		"POST /v1/commerce/shippingoption/{shippingoptionid}",
+		"POST /v1/commerce/shippingoptionrule",
+		"POST /v1/commerce/shippingoptionrule/{shippingoptionruleid}",
+		"POST /v1/commerce/shippingprofile",
+		"POST /v1/commerce/shippingprofile/{shippingprofileid}",
+		"PUT /v1/commerce/fulfillment/{fulfillmentid}",
+		"PUT /v1/commerce/fulfillmentprovider/{fulfillmentproviderid}",
+		"PUT /v1/commerce/fulfillmentset/{fulfillmentsetid}",
+		"PUT /v1/commerce/geozone/{geozoneid}",
+		"PUT /v1/commerce/servicezone/{servicezoneid}",
+		"PUT /v1/commerce/shippingoption/{shippingoptionid}",
+		"PUT /v1/commerce/shippingoptionrule/{shippingoptionruleid}",
+		"PUT /v1/commerce/shippingprofile/{shippingprofileid}",
+	)
+
+	// productionapi.Route (use.go) — supply sources, made-to-order production
+	// jobs, append-only transitions/allocations, workshop board and order timeline.
+	add(typingOwed, "the made-to-order production surface (productionapi.Route). "+moduleHandler,
+		"DELETE /v1/commerce/production-job/{productionjobid}",
+		"DELETE /v1/commerce/supply-source/{supplysourceid}",
+		"GET /v1/commerce/production-job",
+		"GET /v1/commerce/production-job/{productionjobid}",
+		"GET /v1/commerce/production/board",
+		"GET /v1/commerce/production/orders/{orderid}/timeline",
+		"GET /v1/commerce/supply-source",
+		"GET /v1/commerce/supply-source/{supplysourceid}",
+		"PATCH /v1/commerce/production-job/{productionjobid}",
+		"PATCH /v1/commerce/supply-source/{supplysourceid}",
+		"POST /v1/commerce/production-job",
+		"POST /v1/commerce/production-job/{productionjobid}",
+		"POST /v1/commerce/production-job/{productionjobid}/allocate",
+		"POST /v1/commerce/production-job/{productionjobid}/transition",
+		"POST /v1/commerce/production/orders/{orderid}/jobs",
+		"POST /v1/commerce/supply-source",
+		"POST /v1/commerce/supply-source/{supplysourceid}",
+		"PUT /v1/commerce/production-job/{productionjobid}",
+		"PUT /v1/commerce/supply-source/{supplysourceid}",
+	)
 }
 
 // owed builds a ledger; add extends one. Both exist so a family states its reason
@@ -453,9 +591,15 @@ func TestTheLedgersSumToTheServedSurface(t *testing.T) {
 	// tools — and they were retired rather than kept in step. The receipt read they
 	// carried is now the member of the collection that already existed,
 	// GET /v1/billing/transactions/{id}, so no capability went with them.
+	// typedFloor rose 8 → 14 with the six typed checkout/retail operations
+	// (retail.go). owedCeil rose 147 → 265 (+118) when fitmentapi.Route (11),
+	// inventoryapi.Route (29), fulfillmentapi.Route (59) and productionapi.Route
+	// (19) were mounted onto commerceV1 in use.go so storefront vehicle fitment and
+	// merchant inventory, fulfilment and made-to-order operations are reachable on
+	// the embedded cloud surface without duplicating module handlers.
 	const (
-		typedFloor = 5
-		owedCeil   = 173
+		typedFloor = 14
+		owedCeil   = 265
 	)
 	if len(typed) < typedFloor {
 		t.Errorf("typed ops fell to %d, below the floor of %d — a typed op was removed or stopped "+

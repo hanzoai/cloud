@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/hanzoai/commerce/agentic/acp"
 	luxlog "github.com/luxfi/log"
@@ -55,6 +56,16 @@ type acpFile struct {
 	Documentation string `json:"documentation,omitempty"`
 	// Locales are the locales the discovery document names. Optional.
 	Locales []string `json:"locales,omitempty"`
+	// Mode selects what this ACP deployment sells: "" or "billing" (plans and credit
+	// packs via acp.Commerce) or "retail" (physical goods via acp.Retail and
+	// checkout/retail). Any other value is refused at start.
+	Mode string `json:"mode,omitempty"`
+	// Sellers maps each operator-verified canonical storefront host (for example
+	// "carbondistrict.ie") to its merchant org slug ("carbon") when Mode is "retail".
+	Sellers map[string]string `json:"sellers,omitempty"`
+	// Markets lists the lowercase three-letter ISO 4217 currencies settled when Mode
+	// is "retail" (for example ["eur"]).
+	Markets []string `json:"markets,omitempty"`
 }
 
 // acpService is the configured service and its discovery document.
@@ -102,19 +113,66 @@ func newACP(raw []byte, backend acp.Backend, ledger acp.Ledger, report func(erro
 			return nil, err
 		}
 	}
-	handler, err := acp.TokenizedCard(f.Handler.ID, f.Handler.PSP, map[string]any{"merchant_id": f.Handler.MerchantID})
-	if err != nil {
-		return nil, err
+	mode := strings.ToLower(strings.TrimSpace(f.Mode))
+	if mode == "" {
+		mode = "billing"
 	}
-	svc, err := acp.New(acp.Config{
-		Backend: backend,
-		Identify: func(r *http.Request) (acp.Caller, error) {
+	if mode != "billing" && mode != "retail" {
+		return nil, fmt.Errorf("mode is %q; expected \"billing\" or \"retail\"", f.Mode)
+	}
+
+	var identify func(*http.Request) (acp.Caller, error)
+	if mode == "retail" {
+		sellers, serr := parseSellerHosts(f.Sellers)
+		if serr != nil {
+			return nil, serr
+		}
+		markets, merr := parseMarkets(f.Markets)
+		if merr != nil {
+			return nil, merr
+		}
+		if backend == nil {
+			rb, rerr := acp.NewRetail(acp.Retail{
+				Desk:    retailDesk(),
+				Sellers: sellers,
+				Markets: markets,
+			})
+			if rerr != nil {
+				return nil, rerr
+			}
+			backend = rb
+		}
+		identify = func(r *http.Request) (acp.Caller, error) {
+			b, ok := buyerOf(r)
+			if !ok {
+				return acp.Caller{}, errNoBuyer
+			}
+			return acp.Caller{Subject: b.subject, Customer: b.customer, Host: authorityOf(r)}, nil
+		}
+	} else {
+		if len(f.Sellers) > 0 || len(f.Markets) > 0 {
+			return nil, errors.New("sellers and markets are only valid when mode is \"retail\"")
+		}
+		if backend == nil {
+			backend = acp.Commerce{}
+		}
+		identify = func(r *http.Request) (acp.Caller, error) {
 			b, ok := buyerOf(r)
 			if !ok {
 				return acp.Caller{}, errNoBuyer
 			}
 			return acp.Caller{Org: b.org, Subject: b.subject, Host: b.host}, nil
-		},
+		}
+	}
+
+	handler, err := acp.TokenizedCard(f.Handler.ID, f.Handler.PSP, map[string]any{"merchant_id": f.Handler.MerchantID})
+	if err != nil {
+		return nil, err
+	}
+	svc, err := acp.New(acp.Config{
+		Backend:  backend,
+		Identify: identify,
+		Host:     authorityOf,
 		Handlers: func(context.Context, acp.Caller) ([]acp.PaymentHandler, error) {
 			return []acp.PaymentHandler{handler}, nil
 		},
@@ -142,7 +200,7 @@ func newACP(raw []byte, backend acp.Backend, ledger acp.Ledger, report func(erro
 // mountACP mounts ACP from the operator's file, over commerce's checkout and its
 // durable idempotency ledger.
 func mountACP(app *zip.App, lg luxlog.Logger, _ secretReader, raw []byte) error {
-	s, err := newACP(raw, acp.Commerce{}, acp.Durable{}, func(err error) { lg.Warn("acp", "err", err) })
+	s, err := newACP(raw, nil, acp.Durable{}, func(err error) { lg.Warn("acp", "err", err) })
 	if err != nil {
 		return err
 	}

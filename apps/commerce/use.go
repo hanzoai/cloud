@@ -23,7 +23,11 @@ import (
 	commercemod "github.com/hanzoai/commerce"
 	commercebilling "github.com/hanzoai/commerce/api/billing"
 	catalogapi "github.com/hanzoai/commerce/api/catalog"
+	fitmentapi "github.com/hanzoai/commerce/api/fitment"
+	fulfillmentapi "github.com/hanzoai/commerce/api/fulfillment"
+	inventoryapi "github.com/hanzoai/commerce/api/inventory"
 	planapi "github.com/hanzoai/commerce/api/plan"
+	productionapi "github.com/hanzoai/commerce/api/production"
 	rateapi "github.com/hanzoai/commerce/api/rate"
 	commerceresources "github.com/hanzoai/commerce/api/resources"
 	commercestore "github.com/hanzoai/commerce/api/store"
@@ -239,6 +243,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// route gives. A missing basket and a missing feature are different answers.
 	exposeCart(app)
 	exposeOrder(app)
+	exposeRetail(app)
 	exposeCustomer(app, deps.Audit)
 
 	// The liveness probe, registered FIRST so it answers even when the embed
@@ -287,6 +292,21 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		dataDir = filepath.Join(cloud.DataDir(), "commerce")
 	}
 
+	// The plan links the tier, plan, and commerce paywall reads consult for an org
+	// on no plan of its own. Opened BEFORE Embed so EmbedConfig.PlanLink has a live
+	// store from the first request and a failure here fail-closes before Embed
+	// binds its routes onto app.
+	linked, err := openLinks(lg, dataDir)
+	if err != nil {
+		lg.Error("plan links not opened — serving fail-closed 503 (cloud stays up)", "err", err)
+		readiness.Degraded("commerce", err)
+		mountCommerceFailClosed(app)
+		return nil
+	}
+	if old := planLinks.Swap(linked); old != nil {
+		_ = old.Close()
+	}
+
 	baseHost, err := placeBase(context.Background(), lg, dataDir)
 	var embedded *commercemod.Embedded
 	if err == nil {
@@ -309,6 +329,13 @@ func Use(app *zip.App, deps cloud.Deps) error {
 			// its own datastore (standalone), but in this unified binary finance is
 			// co-resident, so we inject the finance-backed ledger adapter.
 			Ledger: ledger{},
+			// THE HOST'S PLAN LINKS: an org linked via /v1/billing/link holds no
+			// subscription row in its own commerce datastore, so commerce's admin
+			// paywall (GET /v1/commerce/store/access + paywall.Require) asks borrowed.
+			PlanLink: func(ctx context.Context, org string) (bool, error) {
+				_, ok, err := borrowed(ctx, strings.TrimSpace(org))
+				return ok, err
+			},
 			// THE HOST'S SECRET PLANE, in-process. deps.KMS is the embedded KMS this
 			// binary already runs (the logs say so at boot: "deps.KMS -> the kms app
 			// over the internal plane"), so commerce reads a deployment secret by
@@ -329,6 +356,9 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		})
 	}
 	if err != nil {
+		if cur := planLinks.Swap(nil); cur != nil {
+			_ = cur.Close()
+		}
 		lg.Error("commerce embed failed — serving fail-closed 503 (cloud stays up)", "err", err)
 		// State, not just a log line: /v1/health reports this and the release smoke
 		// refuses an image whose planes are dead. Without it a fail-closed commerce
@@ -336,20 +366,6 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		readiness.Degraded("commerce", err)
 		mountCommerceFailClosed(app)
 		return nil
-	}
-
-	// The plan links the tier and plan reads consult for an org on no plan of its own.
-	// Opened beside the embed for the same reason: a process that serves the tier op
-	// without it could not tell an org with no link from one it cannot read.
-	linked, err := openLinks(lg, dataDir)
-	if err != nil {
-		lg.Error("plan links not opened — serving fail-closed 503 (cloud stays up)", "err", err)
-		readiness.Degraded("commerce", err)
-		mountCommerceFailClosed(app)
-		return nil
-	}
-	if old := planLinks.Swap(linked); old != nil {
-		_ = old.Close()
 	}
 
 	// THE ONE GROUP the module's own route tables bind onto, at commerce's own
@@ -482,6 +498,35 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		paywall.Require,
 		nil,
 	)
+
+	// Automotive fitment (vehicles, compatibility verdicts and storefront
+	// eligibility): reads require a valid org or storefront token; writes check
+	// RequireAdmin inside each handler.
+	fitmentapi.Route(commerceV1, commercemid.TokenRequired())
+
+	// Inventory, fulfilment and made-to-order production surfaces for physical
+	// retail merchants. merchantWrites opens a group carrying TokenRequired,
+	// RequireAdmin-on-write and paywall.Require ahead of every route chain —
+	// including custom sub-routes like POST /inventorylevel/:id/adjust that
+	// rest.Route registers without the base CRUD args, so middleware.Namespace()
+	// never runs before authentication and unentitled or non-admin writes are
+	// refused before reaching the store.
+	merchantWrites := commerceV1.Group("",
+		commercemid.TokenRequired(),
+		func(c *zip.Ctx) error {
+			switch c.Method() {
+			case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+				if !commercemid.RequireAdmin(c) {
+					return nil
+				}
+			}
+			return c.Next()
+		},
+		paywall.Require,
+	)
+	inventoryapi.Route(merchantWrites)
+	fulfillmentapi.Route(merchantWrites)
+	productionapi.Route(commerceV1, commercemid.TokenRequired(), paywall.Require)
 
 	// The provider webhook route, POST /v1/commerce/webhooks/:provider, is
 	// commerce's own declaration (its setupRoutes, on the shared app), so this
