@@ -29,7 +29,7 @@ import (
 	"github.com/hanzoai/commerce/checkout/retail"
 	commercedatastore "github.com/hanzoai/commerce/datastore"
 	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment"
+	commercepayment "github.com/hanzoai/commerce/payment"
 	"github.com/hanzoai/commerce/payment/processor"
 	ct "github.com/hanzoai/commerce/types"
 	"github.com/zap-proto/zip"
@@ -46,13 +46,13 @@ func defaultRetailProcessors(ctx context.Context, org *organization.Organization
 	if zip.CallerOf(hctx).Org == "" && strings.TrimSpace(org.Name) != "" {
 		hctx = cloud.For(hctx, org.Name)
 	}
-	payment.Hydrate(hctx, org, "stripe", "square")
-	reg := payment.ProcessorsForOrg(org)
+	commercepayment.Hydrate(hctx, org, "stripe", "square")
+	reg := commercepayment.ProcessorsForOrg(org)
 	if reg == nil {
 		return nil
 	}
 	if org.Name != checkout.DefaultBrandSlug() {
-		if payment.OwnStripeSecret(org) == "" {
+		if commercepayment.OwnStripeSecret(org) == "" {
 			reg.Unregister(processor.Stripe)
 		}
 		sq := org.SquareConfig(org.TestMode())
