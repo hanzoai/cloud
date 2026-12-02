@@ -292,6 +292,21 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		dataDir = filepath.Join(cloud.DataDir(), "commerce")
 	}
 
+	// The plan links the tier, plan, and commerce paywall reads consult for an org
+	// on no plan of its own. Opened BEFORE Embed so EmbedConfig.PlanLink has a live
+	// store from the first request and a failure here fail-closes before Embed
+	// binds its routes onto app.
+	linked, err := openLinks(lg, dataDir)
+	if err != nil {
+		lg.Error("plan links not opened — serving fail-closed 503 (cloud stays up)", "err", err)
+		readiness.Degraded("commerce", err)
+		mountCommerceFailClosed(app)
+		return nil
+	}
+	if old := planLinks.Swap(linked); old != nil {
+		_ = old.Close()
+	}
+
 	baseHost, err := placeBase(context.Background(), lg, dataDir)
 	var embedded *commercemod.Embedded
 	if err == nil {
@@ -314,6 +329,13 @@ func Use(app *zip.App, deps cloud.Deps) error {
 			// its own datastore (standalone), but in this unified binary finance is
 			// co-resident, so we inject the finance-backed ledger adapter.
 			Ledger: ledger{},
+			// THE HOST'S PLAN LINKS: an org linked via /v1/billing/link holds no
+			// subscription row in its own commerce datastore, so commerce's admin
+			// paywall (GET /v1/commerce/store/access + paywall.Require) asks borrowed.
+			PlanLink: func(ctx context.Context, org string) (bool, error) {
+				_, ok, err := borrowed(ctx, strings.TrimSpace(org))
+				return ok, err
+			},
 			// THE HOST'S SECRET PLANE, in-process. deps.KMS is the embedded KMS this
 			// binary already runs (the logs say so at boot: "deps.KMS -> the kms app
 			// over the internal plane"), so commerce reads a deployment secret by
@@ -334,6 +356,9 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		})
 	}
 	if err != nil {
+		if cur := planLinks.Swap(nil); cur != nil {
+			_ = cur.Close()
+		}
 		lg.Error("commerce embed failed — serving fail-closed 503 (cloud stays up)", "err", err)
 		// State, not just a log line: /v1/health reports this and the release smoke
 		// refuses an image whose planes are dead. Without it a fail-closed commerce
@@ -341,20 +366,6 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		readiness.Degraded("commerce", err)
 		mountCommerceFailClosed(app)
 		return nil
-	}
-
-	// The plan links the tier and plan reads consult for an org on no plan of its own.
-	// Opened beside the embed for the same reason: a process that serves the tier op
-	// without it could not tell an org with no link from one it cannot read.
-	linked, err := openLinks(lg, dataDir)
-	if err != nil {
-		lg.Error("plan links not opened — serving fail-closed 503 (cloud stays up)", "err", err)
-		readiness.Degraded("commerce", err)
-		mountCommerceFailClosed(app)
-		return nil
-	}
-	if old := planLinks.Swap(linked); old != nil {
-		_ = old.Close()
 	}
 
 	// THE ONE GROUP the module's own route tables bind onto, at commerce's own

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/hanzoai/account"
+	"github.com/hanzoai/commerce/billing/paywall"
 	"github.com/zap-proto/zip"
 
 	"github.com/hanzoai/cloud/client"
@@ -213,5 +214,42 @@ func TestALinkMintsAndShowsNoIncludedAllotment(t *testing.T) {
 	}
 	if again := tierOf(t, tgt, tgt); again.Balance.CreditsRemaining != 0 {
 		t.Fatalf("reading the plan minted credits: %+v", again.Balance)
+	}
+}
+
+// EmbedConfig.PlanLink wires borrowed into commerce's own admin paywall
+// (GET /v1/commerce/store/access and paywall.Require): a linked org is admitted
+// with status "plan_link", drops back to subscription_required when the source
+// lapses, and fails closed on an unreadable link store.
+func TestALinkedOrgPassesTheCommercePaywall(t *testing.T) {
+	bootRecord(t)
+	ctx := context.Background()
+	const src, tgt = "paywall-link-src", "paywall-link-tgt"
+
+	tgtOrg, err := resolveOrg(ctx, tgt)
+	if err != nil {
+		t.Fatalf("resolveOrg(%q): %v", tgt, err)
+	}
+	if ok, reason, err := paywall.Allowed(ctx, tgtOrg); err != nil || ok || reason != paywall.DeniedCode {
+		t.Fatalf("unlinked paywall.Allowed = (%v, %q, %v), want (false, %q, nil)", ok, reason, err, paywall.DeniedCode)
+	}
+
+	id := planOf(t, src, src)
+	lend(t, tgt, account.Org(src))
+	if ok, reason, err := paywall.Allowed(ctx, tgtOrg); err != nil || !ok || reason != "plan_link" {
+		t.Fatalf("linked paywall.Allowed = (%v, %q, %v), want (true, \"plan_link\", nil)", ok, reason, err)
+	}
+
+	if _, err := planeSubscriptionCancel(caller(src, false), &client.SubscriptionRef{ID: id, Subject: src}); err != nil {
+		t.Fatalf("cancel source plan: %v", err)
+	}
+	if ok, reason, err := paywall.Allowed(ctx, tgtOrg); err != nil || ok || reason != paywall.DeniedCode {
+		t.Fatalf("lapsed paywall.Allowed = (%v, %q, %v), want (false, %q, nil)", ok, reason, err, paywall.DeniedCode)
+	}
+
+	old := planLinks.Swap(nil)
+	t.Cleanup(func() { planLinks.Store(old) })
+	if ok, _, err := paywall.Allowed(ctx, tgtOrg); err == nil || ok {
+		t.Fatalf("unreadable link store paywall.Allowed = (%v, %v), want fail-closed error", ok, err)
 	}
 }
