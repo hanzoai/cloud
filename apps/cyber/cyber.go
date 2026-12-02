@@ -2,12 +2,12 @@
 
 // Package cyber mounts Hanzo Cyber's native cloud control plane at /v1/cyber/*.
 //
-// It replaces the standalone Python control backend with a multi-tenant,
-// Hanzo IAM-authenticated Go subsystem: engagements, task reasoning graphs
-// (GOAL -> INTENT -> FINDING -> HINT), captured HTTP traffic, deterministic
-// verbatim-proof finding verification, Kai risk-scored action approvals,
-// scope/intercept rules, MITRE ATT&CK mapping, Course of Action remediation,
-// and enclave hardening posture.
+// It provides a multi-tenant, Hanzo IAM-authenticated Go subsystem: engagements,
+// org-scoped sandboxes, interactive chat & command execution, task reasoning
+// graphs (GOAL -> INTENT -> FINDING -> HINT -> ACTION), captured HTTP traffic,
+// deterministic verbatim-proof finding verification, risk-scored action
+// approvals, scope/intercept rules, MITRE ATT&CK mapping, Course of Action
+// remediation, and enclave hardening posture.
 //
 // Access is gated behind Hanzo IAM JWT validation (principal.Acting) AND the
 // beta.cyber alpha flag (auto-enabled for Hanzo internal orgs and SuperAdmins,
@@ -18,16 +18,20 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/hanzoai/cloud/client"
+	aipeer "github.com/hanzoai/cloud/client/ai"
 	"github.com/hanzoai/cloud/client/flag"
+	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
 	"github.com/hanzoai/cloud/sdk"
 	"github.com/hanzoai/cloud/sdk/audit"
 	"github.com/hanzoai/cloud/sdk/principal"
@@ -36,6 +40,16 @@ import (
 
 // BetaFlagKey is the principal feature flag controlling Hanzo Cyber alpha access.
 const BetaFlagKey = "beta.cyber"
+
+const (
+	defaultSandboxClass   = "exec"
+	defaultSandboxTTLSec  = 3600
+	defaultExecTimeoutSec = 60
+	chatPlanModel         = "zen5"
+	chatPlanTimeout       = 10 * time.Second
+	maxStoredOutputBytes  = 256 * 1024
+	highRiskGateThreshold = 70
+)
 
 // hanzoInternalOrgs always have Hanzo Cyber alpha enabled without requiring a
 // separate flag grant (mirrors @hanzo/app lib/betas.ts HANZO_ADMIN_ORGS).
@@ -51,9 +65,12 @@ var hanzoInternalOrgs = map[string]bool{
 type alphaChecker func(ctx context.Context, org string) (bool, error)
 
 type state struct {
-	store      *Store
-	audit      *audit.Recorder
-	alphaCheck alphaChecker
+	store        *Store
+	audit        *audit.Recorder
+	alphaCheck   alphaChecker
+	sandboxLease func(context.Context, *client.LeaseIn) (*client.Leased, error)
+	sandboxRun   func(context.Context, *client.RunIn) (*client.Ran, error)
+	aiChat       func(context.Context, *client.ChatIn) (*client.Chat, error)
 }
 
 var mounted *cloud.Service[state]
@@ -73,9 +90,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	s := &cloud.Service[state]{
 		Base: cloud.NewBase(deps, "cyber"),
 		State: state{
-			store:      store,
-			audit:      deps.Audit,
-			alphaCheck: defaultAlphaCheck,
+			store:        store,
+			audit:        deps.Audit,
+			alphaCheck:   defaultAlphaCheck,
+			sandboxLease: sandboxpeer.SandboxLease,
+			sandboxRun:   sandboxpeer.SandboxRun,
+			aiChat:       aipeer.AIChat,
 		},
 	}
 	mounted = s
@@ -121,7 +141,9 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 
 	g.Get("/engagements", o.listEngagements)
 	g.Post("/engagements", o.createEngagement, zip.WithStatus(http.StatusCreated))
-	g.Post("/engagements/seed-demo", o.seedDemo, zip.WithStatus(http.StatusCreated))
+	g.Post("/engagements/:id/sandbox", o.provisionSandbox)
+	g.Get("/engagements/:id/messages", o.listMessages)
+	g.Post("/engagements/:id/chat", o.chatEngagement)
 
 	g.Get("/tasks", o.listTasks)
 	g.Post("/tasks", o.createTask, zip.WithStatus(http.StatusCreated))
@@ -156,6 +178,10 @@ func (o ops) authorize(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	org = strings.TrimSpace(org)
+	if org == "" {
+		return "", zip.ErrUnauthorized("authenticated org is required")
+	}
 	check := o.s.State.alphaCheck
 	if check == nil {
 		check = defaultAlphaCheck
@@ -165,6 +191,39 @@ func (o ops) authorize(ctx context.Context) (string, error) {
 		return "", zip.ErrForbidden("Hanzo Cyber alpha requires beta.cyber access")
 	}
 	return org, nil
+}
+
+func (o ops) requireEngagement(ctx context.Context, org, engID string) (Engagement, error) {
+	eng, err := o.s.State.store.GetEngagement(ctx, org, engID)
+	if errors.Is(err, errNotFound) {
+		return Engagement{}, zip.ErrNotFound("engagement not found")
+	}
+	if err != nil {
+		return Engagement{}, zip.Errorf(500, "get engagement: %v", err)
+	}
+	return eng, nil
+}
+
+func (o ops) requireTaskInEngagement(ctx context.Context, org, taskID, engID string) (Task, error) {
+	t, err := o.s.State.store.GetTask(ctx, org, taskID)
+	if errors.Is(err, errNotFound) || (err == nil && engID != "" && t.EngagementID != engID) {
+		return Task{}, zip.ErrNotFound("task not found")
+	}
+	if err != nil {
+		return Task{}, zip.Errorf(500, "get task: %v", err)
+	}
+	return t, nil
+}
+
+func (o ops) requireTrafficInEngagement(ctx context.Context, org, trafficID, engID string) (TrafficRecord, error) {
+	tr, err := o.s.State.store.GetTraffic(ctx, org, trafficID)
+	if errors.Is(err, errNotFound) || (err == nil && engID != "" && tr.EngagementID != engID) {
+		return TrafficRecord{}, zip.ErrNotFound("bound traffic record not found")
+	}
+	if err != nil {
+		return TrafficRecord{}, zip.Errorf(500, "get traffic: %v", err)
+	}
+	return tr, nil
 }
 
 func (o ops) actor(ctx context.Context, org string) string {
@@ -216,6 +275,12 @@ type engagementFilter struct {
 	EngagementID string `json:"engagementId"`
 }
 
+// engagementRef addresses a single engagement by path parameter.
+type engagementRef struct {
+	// ID is the engagement identifier from the URL path.
+	ID string `json:"id"`
+}
+
 // dashboardView summarizes an org's cyber posture and operational counts.
 type dashboardView struct {
 	// Org is the authenticated caller organization.
@@ -238,7 +303,7 @@ type dashboardView struct {
 	Medium int `json:"medium"`
 	// Low is the count of low-severity findings.
 	Low int `json:"low"`
-	// PendingApprovals is the number of Kai-gated actions waiting on human approval.
+	// PendingApprovals is the number of risk-gated actions waiting on human approval.
 	PendingApprovals int `json:"pendingApprovals"`
 	// TrafficCount is the number of captured HTTP exchanges available for proof binding.
 	TrafficCount int `json:"trafficCount"`
@@ -262,8 +327,8 @@ type engagementView struct {
 	Mode string `json:"mode"`
 	// Status is the engagement lifecycle state (active, paused, completed).
 	Status string `json:"status"`
-	// Synthetic marks lab/demonstration engagements using synthetic targets.
-	Synthetic bool `json:"synthetic"`
+	// SandboxID identifies the isolated org-scoped sandbox provisioned for this engagement.
+	SandboxID string `json:"sandboxId,omitempty"`
 	// CreatedAt is the creation timestamp in Unix milliseconds.
 	CreatedAt int64 `json:"createdAt"`
 	// UpdatedAt is the last update timestamp in Unix milliseconds.
@@ -286,24 +351,92 @@ type createEngagementReq struct {
 	Scope []string `json:"scope"`
 	// Mode sets execution mode: enclave, cloud, hybrid, or airgap.
 	Mode string `json:"mode"`
-	// Synthetic marks lab/demo engagements explicitly.
-	Synthetic bool `json:"synthetic"`
 }
 
-// seedDemoRes returns the seeded synthetic lab engagement and record counts.
-type seedDemoRes struct {
-	// Engagement is the seeded synthetic MDTF tactical enclave lab engagement.
-	Engagement engagementView `json:"engagement"`
-	// Tasks is the number of tasks seeded.
-	Tasks int `json:"tasks"`
-	// Findings is the number of findings seeded.
-	Findings int `json:"findings"`
-	// Traffic is the number of captured HTTP traffic records seeded.
-	Traffic int `json:"traffic"`
-	// Approvals is the number of Kai approval records seeded.
-	Approvals int `json:"approvals"`
-	// Rules is the number of scope/intercept rules seeded.
-	Rules int `json:"rules"`
+// provisionSandboxReq provisions or resumes an isolated org-scoped sandbox for an engagement.
+type provisionSandboxReq struct {
+	// ID is the engagement identifier from the URL path.
+	ID string `json:"id"`
+	// Class optionally selects the sandbox class (defaults to exec).
+	Class string `json:"class,omitempty"`
+	// TTLSec optionally bounds the sandbox lease duration in seconds (defaults to 3600).
+	TTLSec int `json:"ttlSec,omitempty"`
+}
+
+// sandboxView reports the isolated org-scoped sandbox attached to an engagement.
+type sandboxView struct {
+	// EngagementID identifies the parent engagement.
+	EngagementID string `json:"engagementId"`
+	// SandboxID uniquely identifies the leased sandbox.
+	SandboxID string `json:"sandboxId"`
+	// Status reports the sandbox runtime status (running, pending, ready, error).
+	Status string `json:"status"`
+	// Image identifies the sandbox execution profile or runtime.
+	Image string `json:"image"`
+	// Workdir is the sandbox working directory.
+	Workdir string `json:"workdir,omitempty"`
+	// CreatedAt is the provision timestamp in Unix milliseconds.
+	CreatedAt int64 `json:"createdAt"`
+}
+
+// messageView is one persisted operator or assistant message inside an engagement chat.
+type messageView struct {
+	// ID uniquely identifies the message.
+	ID string `json:"id"`
+	// EngagementID links the message to its engagement.
+	EngagementID string `json:"engagementId"`
+	// Role is user, assistant, or tool.
+	Role string `json:"role"`
+	// Content is the human-readable operator or assistant message text.
+	Content string `json:"content"`
+	// Command is the shell command executed or queued for sandbox execution.
+	Command string `json:"command,omitempty"`
+	// Target is the host or endpoint targeted by the command.
+	Target string `json:"target,omitempty"`
+	// Stdout is the verbatim standard output captured from sandbox execution.
+	Stdout string `json:"stdout,omitempty"`
+	// Stderr is the verbatim standard error captured from sandbox execution.
+	Stderr string `json:"stderr,omitempty"`
+	// ExitCode is the program exit code when a command executed.
+	ExitCode int `json:"exitCode"`
+	// ApprovalID links to a risk-gate approval record when held or authorized by approval.
+	ApprovalID string `json:"approvalId,omitempty"`
+	// CreatedAt is the creation timestamp in Unix milliseconds.
+	CreatedAt int64 `json:"createdAt"`
+}
+
+// messageList returns engagement chat messages ordered chronologically.
+type messageList struct {
+	// Data holds messages ordered oldest first.
+	Data []messageView `json:"data"`
+}
+
+// chatEngagementReq sends a message or sandbox command to the cyber operator for an engagement.
+type chatEngagementReq struct {
+	// ID is the engagement identifier from the URL path.
+	ID string `json:"id"`
+	// Message is the operator prompt or instruction.
+	Message string `json:"message"`
+	// Command is an optional explicit command to execute inside the engagement's isolated sandbox.
+	Command string `json:"command,omitempty"`
+	// Target optionally overrides the engagement primary target for scope and risk checks.
+	Target string `json:"target,omitempty"`
+	// ApprovalID references an approved risk-gate record authorizing execution of a held command.
+	ApprovalID string `json:"approvalId,omitempty"`
+}
+
+// chatEngagementRes returns the persisted chat turn, optional pending approval, and sandbox status.
+type chatEngagementRes struct {
+	// UserMessage is the persisted operator message.
+	UserMessage messageView `json:"userMessage"`
+	// AssistantMessage is the persisted assistant response with any verbatim command output.
+	AssistantMessage messageView `json:"assistantMessage"`
+	// Approval is populated when the risk gate held the action for human approval.
+	Approval *approvalView `json:"approval,omitempty"`
+	// Status is completed, pending_approval, or blocked.
+	Status string `json:"status"`
+	// SandboxID identifies the org-scoped sandbox used for the engagement when provisioned.
+	SandboxID string `json:"sandboxId,omitempty"`
 }
 
 // taskView is an autonomous or operator-guided cyber objective.
@@ -576,7 +709,7 @@ type recordTrafficReq struct {
 	LatencyMS int `json:"latencyMs"`
 }
 
-// approvalFilter narrows Kai approval queue queries.
+// approvalFilter narrows approval queue queries.
 type approvalFilter struct {
 	// EngagementID narrows approvals to one engagement.
 	EngagementID string `json:"engagementId"`
@@ -584,7 +717,7 @@ type approvalFilter struct {
 	Status string `json:"status"`
 }
 
-// approvalView is one Kai risk-scored action gate.
+// approvalView is one risk-scored action gate awaiting or recording human decision.
 type approvalView struct {
 	// ID uniquely identifies the approval request.
 	ID string `json:"id"`
@@ -594,16 +727,20 @@ type approvalView struct {
 	TaskID string `json:"taskId,omitempty"`
 	// Action describes the proposed command, probe, or mutation.
 	Action string `json:"action"`
+	// Command is the queued sandbox shell command when originated from chat execution.
+	Command string `json:"command,omitempty"`
 	// Target names the host or endpoint affected.
 	Target string `json:"target"`
-	// Tool names the OpenCyber MCP tool or module requesting execution.
+	// Tool names the tool or module requesting execution.
 	Tool string `json:"tool"`
-	// RiskScore is Kai's deterministic risk score from 0 to 100.
+	// RiskScore is the deterministic risk score from 0 to 100.
 	RiskScore int `json:"riskScore"`
 	// RiskLevel categorizes the score as low, medium, high, or critical.
 	RiskLevel string `json:"riskLevel"`
-	// KaiRationale explains why Kai assigned the risk score and required review.
-	KaiRationale string `json:"kaiRationale"`
+	// Rationale explains why the risk gate assigned the score and required review.
+	Rationale string `json:"rationale"`
+	// LegacyRationale is a compatibility alias carrying the same value as Rationale.
+	LegacyRationale string `json:"kaiRationale,omitempty"`
 	// Status is pending, approved, denied, or always_allow.
 	Status string `json:"status"`
 	// DecidedBy records the authenticated IAM subject who made the decision.
@@ -614,13 +751,13 @@ type approvalView struct {
 	CreatedAt int64 `json:"createdAt"`
 }
 
-// approvalList returns Kai approvals.
+// approvalList returns risk-gate approvals.
 type approvalList struct {
 	// Data holds approval items ordered newest first.
 	Data []approvalView `json:"data"`
 }
 
-// submitApprovalReq queues an action for Kai deterministic risk scoring.
+// submitApprovalReq queues an action for deterministic risk scoring.
 type submitApprovalReq struct {
 	// EngagementID identifies the engagement.
 	EngagementID string `json:"engagementId" validate:"required"`
@@ -628,18 +765,22 @@ type submitApprovalReq struct {
 	TaskID string `json:"taskId"`
 	// Action describes the exact command or operation to evaluate.
 	Action string `json:"action" validate:"required"`
+	// Command optionally supplies the exact sandbox command to execute once approved.
+	Command string `json:"command,omitempty"`
 	// Target names the host, service, or asset.
 	Target string `json:"target" validate:"required"`
 	// Tool names the tool requesting execution.
 	Tool string `json:"tool"`
 }
 
-// decideApprovalReq records a human decision on a Kai-gated action.
+// decideApprovalReq records a human decision on a risk-gated action.
 type decideApprovalReq struct {
 	// ID is the approval identifier from the URL path.
 	ID string `json:"id"`
 	// Decision must be approved, denied, or always_allow.
 	Decision string `json:"decision" validate:"required"`
+	// Execute runs the queued command in the engagement sandbox immediately when approved.
+	Execute bool `json:"execute,omitempty"`
 }
 
 // ruleView is one scope or intercept governance rule.
@@ -781,7 +922,7 @@ func toEngagementView(e Engagement) engagementView {
 	}
 	return engagementView{
 		ID: e.ID, Name: e.Name, Target: e.Target, Scope: scope, Mode: e.Mode,
-		Status: e.Status, Synthetic: e.Synthetic, CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
+		Status: e.Status, SandboxID: e.SandboxID, CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
 	}
 }
 
@@ -821,18 +962,35 @@ func toTrafficView(tr TrafficRecord) trafficView {
 }
 
 func toApprovalView(a Approval) approvalView {
+	rationale := sanitizeRationale(a.Rationale)
 	return approvalView{
 		ID: a.ID, EngagementID: a.EngagementID, TaskID: a.TaskID, Action: a.Action,
-		Target: a.Target, Tool: a.Tool, RiskScore: a.RiskScore, RiskLevel: a.RiskLevel,
-		KaiRationale: a.KaiRationale, Status: a.Status, DecidedBy: a.DecidedBy,
-		DecidedAt: a.DecidedAt, CreatedAt: a.CreatedAt,
+		Command: a.Command, Target: a.Target, Tool: a.Tool, RiskScore: a.RiskScore,
+		RiskLevel: a.RiskLevel, Rationale: rationale, LegacyRationale: rationale,
+		Status: a.Status, DecidedBy: a.DecidedBy, DecidedAt: a.DecidedAt, CreatedAt: a.CreatedAt,
 	}
+}
+
+func sanitizeRationale(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "Kai risk gate:") {
+		return "Risk gate:" + strings.TrimPrefix(s, "Kai risk gate:")
+	}
+	return s
 }
 
 func toRuleView(r InterceptRule) ruleView {
 	return ruleView{
 		ID: r.ID, EngagementID: r.EngagementID, Name: r.Name, MatchHost: r.MatchHost,
 		MatchPath: r.MatchPath, Action: r.Action, Enabled: r.Enabled, CreatedAt: r.CreatedAt,
+	}
+}
+
+func toMessageView(m Message) messageView {
+	return messageView{
+		ID: m.ID, EngagementID: m.EngagementID, Role: m.Role, Content: m.Content,
+		Command: m.Command, Target: m.Target, Stdout: m.Stdout, Stderr: m.Stderr,
+		ExitCode: m.ExitCode, ApprovalID: m.ApprovalID, CreatedAt: m.CreatedAt,
 	}
 }
 
@@ -862,13 +1020,20 @@ func normalizeSeverity(s string) string {
 	}
 }
 
-// scoreKaiRisk deterministically scores a proposed cyber action before execution.
-func scoreKaiRisk(action, target, tool string) (int, string, string) {
+// scoreRisk deterministically scores a proposed cyber action before execution.
+func scoreRisk(action, target, tool string) (int, string, string) {
 	blob := strings.ToLower(action + " " + target + " " + tool)
 	score := 25
 	reasons := []string{}
 
-	highTokens := []string{"exploit", "payload", "rce", "exec", "shell", "sqlmap", "write", "delete", "drop", "inject", "credential", "dump", "modify", "patch", "lateral"}
+	criticalTokens := []string{"sqlmap", "exploit", "msfconsole", "metasploit", "rm -rf", "reverse shell", "nc -e", "dd if=", "mkfs"}
+	for _, tok := range criticalTokens {
+		if strings.Contains(blob, tok) {
+			score += 45
+			reasons = append(reasons, fmt.Sprintf("high-impact exploitation/destructive signal (%s)", tok))
+		}
+	}
+	highTokens := []string{"payload", "rce", "exec", "shell", "write", "delete", "drop", "inject", "credential", "dump", "modify", "patch", "lateral"}
 	for _, tok := range highTokens {
 		if strings.Contains(blob, tok) {
 			score += 25
@@ -898,7 +1063,377 @@ func scoreKaiRisk(action, target, tool string) (int, string, string) {
 	if len(reasons) == 0 {
 		reasons = append(reasons, "read-only reconnaissance within declared engagement scope")
 	}
-	return score, level, "Kai risk gate: " + strings.Join(reasons, "; ")
+	return score, level, "Risk gate: " + strings.Join(reasons, "; ")
+}
+
+func hostOfTarget(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if strings.Contains(s, "://") {
+		if u, err := url.Parse(s); err == nil && u.Hostname() != "" {
+			return strings.ToLower(u.Hostname())
+		}
+	}
+	s = strings.TrimPrefix(strings.ToLower(s), "https://")
+	s = strings.TrimPrefix(s, "http://")
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.LastIndex(s, ":"); i > 0 && !strings.Contains(s, "]") {
+		s = s[:i]
+	}
+	return strings.TrimSpace(s)
+}
+
+func matchHostPattern(pattern, host string) bool {
+	pat := strings.ToLower(strings.TrimSpace(pattern))
+	h := strings.ToLower(strings.TrimSpace(host))
+	if pat == "" || h == "" {
+		return false
+	}
+	neg := false
+	if strings.HasPrefix(pat, "!") {
+		neg = true
+		pat = strings.TrimPrefix(pat, "!")
+	}
+	matched := false
+	switch {
+	case pat == "*":
+		matched = true
+	case strings.HasPrefix(pat, "*."):
+		suffix := strings.TrimPrefix(pat, "*.")
+		matched = h == suffix || strings.HasSuffix(h, "."+suffix)
+	default:
+		matched = h == pat || h == hostOfTarget(pat)
+	}
+	if neg {
+		return !matched
+	}
+	return matched
+}
+
+func targetInScope(target, engTarget string, scope []string) bool {
+	t := strings.TrimSpace(target)
+	if t == "" || strings.EqualFold(t, strings.TrimSpace(engTarget)) {
+		return true
+	}
+	h := hostOfTarget(t)
+	if h == "" {
+		return true
+	}
+	if matchHostPattern(engTarget, h) {
+		return true
+	}
+	for _, entry := range scope {
+		if matchHostPattern(entry, h) {
+			return true
+		}
+	}
+	return false
+}
+
+func evaluateRules(rules []InterceptRule, target string) (blocked bool, requireApproval bool, matchedRule string) {
+	h := hostOfTarget(target)
+	if h == "" {
+		return false, false, ""
+	}
+	for _, r := range rules {
+		if !r.Enabled {
+			continue
+		}
+		if !matchHostPattern(r.MatchHost, h) {
+			continue
+		}
+		switch r.Action {
+		case "block":
+			return true, false, r.Name
+		case "require_approval":
+			requireApproval = true
+			if matchedRule == "" {
+				matchedRule = r.Name
+			}
+		}
+	}
+	return false, requireApproval, matchedRule
+}
+
+func truncateText(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	if max <= 3 {
+		return s[:max]
+	}
+	return s[:max-3] + "..."
+}
+
+func sandboxImageLabel(leased *client.Leased) string {
+	class := defaultSandboxClass
+	if leased != nil && strings.TrimSpace(leased.Class) != "" {
+		class = strings.TrimSpace(leased.Class)
+	}
+	if leased != nil && strings.TrimSpace(leased.Runtime) != "" {
+		return fmt.Sprintf("hanzo-sandbox:%s (%s)", class, strings.TrimSpace(leased.Runtime))
+	}
+	return "hanzo-sandbox:" + class
+}
+
+func (o ops) ensureSandbox(ctx context.Context, org string, eng *Engagement, class string, ttlSec int) (*client.Leased, error) {
+	if o.s.State.sandboxLease == nil {
+		return nil, zip.Errorf(503, "sandbox plane is not configured")
+	}
+	class = strings.ToLower(strings.TrimSpace(class))
+	switch class {
+	case "", "exec":
+		class = defaultSandboxClass
+	case "dev", "desktop", "browser":
+	default:
+		return nil, zip.ErrBadRequest("class must be exec|dev|desktop|browser")
+	}
+	if ttlSec <= 0 {
+		ttlSec = defaultSandboxTTLSec
+	}
+	if ttlSec < 60 {
+		ttlSec = 60
+	}
+	if ttlSec > 86400 {
+		ttlSec = 86400
+	}
+	leased, err := o.s.State.sandboxLease(ctx, &client.LeaseIn{
+		ID:     eng.SandboxID,
+		Class:  class,
+		TTLSec: ttlSec,
+	})
+	if err != nil {
+		return nil, zip.Errorf(502, "provision sandbox: %v", err)
+	}
+	if leased == nil || strings.TrimSpace(leased.ID) == "" {
+		return nil, zip.Errorf(502, "provision sandbox: empty sandbox id")
+	}
+	if leased.ID != eng.SandboxID {
+		now := nowMS()
+		if err := o.s.State.store.UpdateEngagementSandbox(ctx, org, eng.ID, leased.ID, now); err != nil {
+			if errors.Is(err, errNotFound) {
+				return nil, zip.ErrNotFound("engagement not found")
+			}
+			return nil, zip.Errorf(500, "save engagement sandbox: %v", err)
+		}
+		eng.SandboxID = leased.ID
+		eng.UpdatedAt = now
+	}
+	return leased, nil
+}
+
+func (o ops) ensureOperatorTask(ctx context.Context, org string, eng Engagement) (string, error) {
+	tasks, err := o.s.State.store.ListTasks(ctx, org, eng.ID)
+	if err != nil {
+		return "", err
+	}
+	if len(tasks) > 0 {
+		return tasks[0].ID, nil
+	}
+	now := nowMS()
+	task := Task{
+		ID: newID("tsk"), Org: org, EngagementID: eng.ID,
+		Title:  "Sandbox Operations: " + eng.Name,
+		Goal:   "Execute scoped operator probes and verify findings against " + eng.Target,
+		Status: "active", Phase: "recon", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := o.s.State.store.SaveTask(ctx, task); err != nil {
+		return "", err
+	}
+	root := GraphNode{
+		ID: newID("nod"), Org: org, TaskID: task.ID, Kind: "goal",
+		Label: task.Title, Detail: task.Goal, Status: "active", CreatedAt: now,
+	}
+	_ = o.s.State.store.SaveNode(ctx, root)
+	return task.ID, nil
+}
+
+func parseCapturedHTTP(stdout, command, target string) (TrafficRecord, bool) {
+	trimmed := strings.TrimSpace(stdout)
+	if !strings.HasPrefix(trimmed, "HTTP/1.") && !strings.HasPrefix(trimmed, "HTTP/2") {
+		return TrafficRecord{}, false
+	}
+	sep := "\r\n\r\n"
+	idx := strings.Index(trimmed, sep)
+	if idx < 0 {
+		sep = "\n\n"
+		idx = strings.Index(trimmed, sep)
+	}
+	headers := trimmed
+	body := ""
+	if idx >= 0 {
+		headers = trimmed[:idx]
+		body = trimmed[idx+len(sep):]
+	}
+	statusCode := 200
+	firstLine := headers
+	if nl := strings.IndexAny(headers, "\r\n"); nl >= 0 {
+		firstLine = headers[:nl]
+	}
+	parts := strings.Fields(firstLine)
+	if len(parts) >= 2 {
+		if code, err := strconv.Atoi(parts[1]); err == nil && code >= 100 && code <= 599 {
+			statusCode = code
+		}
+	}
+	rawURL := target
+	if !strings.Contains(rawURL, "://") && rawURL != "" {
+		rawURL = "https://" + rawURL
+	}
+	for _, field := range strings.Fields(command) {
+		clean := strings.Trim(field, `"'`)
+		if strings.HasPrefix(clean, "http://") || strings.HasPrefix(clean, "https://") {
+			rawURL = clean
+			break
+		}
+	}
+	method := "GET"
+	upperCmd := strings.ToUpper(command)
+	for _, verb := range []string{"POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"} {
+		if strings.Contains(upperCmd, "-X "+verb) || strings.Contains(upperCmd, "--REQUEST "+verb) {
+			method = verb
+			break
+		}
+	}
+	return TrafficRecord{
+		Method:          method,
+		URL:             rawURL,
+		Host:            hostOfTarget(rawURL),
+		StatusCode:      statusCode,
+		RequestHeaders:  "Command: " + command,
+		ResponseHeaders: headers,
+		ResponseBody:    body,
+	}, true
+}
+
+func (o ops) execInSandbox(ctx context.Context, org string, eng *Engagement, command, target, approvalID string) (Message, error) {
+	if o.s.State.sandboxRun == nil {
+		return Message{}, zip.Errorf(503, "sandbox execution plane is not configured")
+	}
+	if _, err := o.ensureSandbox(ctx, org, eng, defaultSandboxClass, defaultSandboxTTLSec); err != nil {
+		return Message{}, err
+	}
+	started := time.Now()
+	ran, err := o.s.State.sandboxRun(ctx, &client.RunIn{
+		ID:         eng.SandboxID,
+		Command:    command,
+		TimeoutSec: defaultExecTimeoutSec,
+	})
+	if err != nil {
+		return Message{}, zip.Errorf(502, "sandbox exec failed: %v", err)
+	}
+	if ran == nil {
+		ran = &client.Ran{}
+	}
+	elapsedMS := int(time.Since(started).Milliseconds())
+	stdout := truncateText(ran.Stdout, maxStoredOutputBytes)
+	stderr := truncateText(ran.Stderr, maxStoredOutputBytes)
+
+	taskID, _ := o.ensureOperatorTask(ctx, org, *eng)
+	if taskID != "" {
+		nodeStatus := "done"
+		if ran.ExitCode != 0 {
+			nodeStatus = "blocked"
+		}
+		detail := fmt.Sprintf("sandbox=%s target=%s exit=%d", eng.SandboxID, target, ran.ExitCode)
+		if outPreview := strings.TrimSpace(stdout); outPreview != "" {
+			detail += "\n" + truncateText(outPreview, 512)
+		}
+		if errPreview := strings.TrimSpace(stderr); errPreview != "" {
+			detail += "\nstderr: " + truncateText(errPreview, 256)
+		}
+		_ = o.s.State.store.SaveNode(ctx, GraphNode{
+			ID: newID("nod"), Org: org, TaskID: taskID, Kind: "action",
+			Label: truncateText(command, 96), Detail: detail, Status: nodeStatus, CreatedAt: nowMS(),
+		})
+	}
+
+	capturedTrafficID := ""
+	if tr, ok := parseCapturedHTTP(stdout, command, target); ok {
+		tr.ID = newID("trf")
+		tr.Org = org
+		tr.EngagementID = eng.ID
+		tr.TaskID = taskID
+		tr.LatencyMS = elapsedMS
+		tr.CreatedAt = nowMS()
+		if err := o.s.State.store.SaveTraffic(ctx, tr); err == nil {
+			capturedTrafficID = tr.ID
+		}
+	}
+
+	summary := fmt.Sprintf("Executed in isolated sandbox %s (exit %d).", eng.SandboxID, ran.ExitCode)
+	if capturedTrafficID != "" {
+		summary += fmt.Sprintf(" Captured verbatim HTTP traffic %s.", capturedTrafficID)
+	}
+	assistantMsg := Message{
+		ID:           newID("msg"),
+		Org:          org,
+		EngagementID: eng.ID,
+		Role:         "assistant",
+		Content:      summary,
+		Command:      command,
+		Target:       target,
+		Stdout:       stdout,
+		Stderr:       stderr,
+		ExitCode:     ran.ExitCode,
+		ApprovalID:   approvalID,
+		CreatedAt:    nowMS(),
+	}
+	if err := o.s.State.store.SaveMessage(ctx, assistantMsg); err != nil {
+		return Message{}, zip.Errorf(500, "save assistant message: %v", err)
+	}
+	o.emitAudit(ctx, org, "cyber.sandbox.exec", "cyber.engagement", eng.ID, http.StatusOK)
+	return assistantMsg, nil
+}
+
+func (o ops) planChat(ctx context.Context, eng Engagement, target, message string) (reply string, command string) {
+	if o.s.State.aiChat != nil {
+		planCtx, cancel := context.WithTimeout(ctx, chatPlanTimeout)
+		defer cancel()
+		sysPrompt := fmt.Sprintf(
+			"You are Hanzo Cyber, a security assessment operator for engagement %q (primary target: %s, authorized scope: %s). "+
+				"Respond ONLY with JSON: {\"reply\":\"concise operator response\",\"command\":\"optional single shell command to run inside the engagement sandbox, or empty string if no command is needed\"}. "+
+				"Never target hosts outside the authorized scope.",
+			eng.Name, eng.Target, strings.Join(eng.Scope, ", "),
+		)
+		reqBytes, _ := json.Marshal(map[string]any{
+			"model": chatPlanModel,
+			"messages": []map[string]string{
+				{"role": "system", "content": sysPrompt},
+				{"role": "user", "content": fmt.Sprintf("Target: %s\nRequest: %s", target, message)},
+			},
+			"temperature":     0,
+			"max_tokens":      400,
+			"response_format": map[string]string{"type": "json_object"},
+		})
+		if got, err := o.s.State.aiChat(planCtx, &client.ChatIn{Request: reqBytes}); err == nil && got != nil && got.Status == http.StatusOK {
+			var chatResp struct {
+				Choices []struct {
+					Message struct {
+						Content string `json:"content"`
+					} `json:"message"`
+				} `json:"choices"`
+			}
+			if json.Unmarshal(got.Body, &chatResp) == nil && len(chatResp.Choices) > 0 {
+				raw := strings.TrimSpace(chatResp.Choices[0].Message.Content)
+				if i, j := strings.Index(raw, "{"), strings.LastIndex(raw, "}"); i >= 0 && j > i {
+					raw = raw[i : j+1]
+				}
+				var planned struct {
+					Reply   string `json:"reply"`
+					Command string `json:"command"`
+				}
+				if json.Unmarshal([]byte(raw), &planned) == nil && (strings.TrimSpace(planned.Reply) != "" || strings.TrimSpace(planned.Command) != "") {
+					return strings.TrimSpace(planned.Reply), strings.TrimSpace(planned.Command)
+				}
+			}
+		}
+	}
+	return fmt.Sprintf("Recorded operator note for engagement %q (target: %s). Provide a `command` to execute directly inside your isolated sandbox.", eng.Name, target), ""
 }
 
 // ---- Typed Handlers ----
@@ -912,13 +1447,18 @@ func (o ops) health(_ context.Context, _ *noIn) (*healthView, error) {
 	}, nil
 }
 
-// dashboard aggregates engagements, findings, verbatim proof coverage, Kai approvals, and traffic counts for the authenticated org.
+// dashboard aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org.
 func (o ops) dashboard(ctx context.Context, in *engagementFilter) (*dashboardView, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}
 	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
 	engs, err := o.s.State.store.ListEngagements(ctx, org)
 	if err != nil {
 		return nil, zip.Errorf(500, "list engagements: %v", err)
@@ -1014,7 +1554,7 @@ func (o ops) createEngagement(ctx context.Context, in *createEngagementReq) (*en
 	now := nowMS()
 	eng := Engagement{
 		ID: newID("eng"), Org: org, Name: name, Target: target,
-		Scope: scope, Mode: mode, Status: "active", Synthetic: in.Synthetic,
+		Scope: scope, Mode: mode, Status: "active",
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if err := o.s.State.store.SaveEngagement(ctx, eng); err != nil {
@@ -1025,177 +1565,265 @@ func (o ops) createEngagement(ctx context.Context, in *createEngagementReq) (*en
 	return &v, nil
 }
 
-// seedDemo idempotently seeds a synthetic MDTF Tactical Enclave (Lab) engagement for internal testing and defense demos.
-func (o ops) seedDemo(ctx context.Context, _ *noIn) (*seedDemoRes, error) {
+// provisionSandbox provisions or resumes an isolated org-scoped sandbox for an engagement via the sandbox plane.
+func (o ops) provisionSandbox(ctx context.Context, in *provisionSandboxReq) (*sandboxView, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}
-	now := nowMS()
-	engID := "eng_mdtf_lab_" + org
-	taskID := "tsk_mdtf_audit_" + org
-	tr1ID := "trf_mdtf_tak_" + org
-	tr2ID := "trf_mdtf_c2_" + org
-	tr3ID := "trf_mdtf_enclave_" + org
+	eng, err := o.requireEngagement(ctx, org, strings.TrimSpace(in.ID))
+	if err != nil {
+		return nil, err
+	}
+	leased, err := o.ensureSandbox(ctx, org, &eng, in.Class, in.TTLSec)
+	if err != nil {
+		return nil, err
+	}
+	o.emitAudit(ctx, org, "cyber.sandbox.provision", "cyber.engagement", eng.ID, http.StatusOK)
+	status := strings.TrimSpace(leased.Status)
+	if status == "" {
+		status = "running"
+	}
+	return &sandboxView{
+		EngagementID: eng.ID,
+		SandboxID:    leased.ID,
+		Status:       status,
+		Image:        sandboxImageLabel(leased),
+		Workdir:      leased.Workdir,
+		CreatedAt:    eng.UpdatedAt,
+	}, nil
+}
 
-	eng := Engagement{
-		ID: engID, Org: org, Name: "MDTF Tactical Enclave (Lab)",
-		Target: "enclave.mdtf.test",
-		Scope:  []string{"enclave.mdtf.test", "c2.mdtf.test", "tak.mdtf.test"},
-		Mode:   "airgap", Status: "active", Synthetic: true,
-		CreatedAt: now, UpdatedAt: now,
+// listMessages returns the chronological operator and assistant message transcript for an org-scoped engagement.
+func (o ops) listMessages(ctx context.Context, in *engagementRef) (*messageList, error) {
+	org, err := o.authorize(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if err := o.s.State.store.SaveEngagement(ctx, eng); err != nil {
-		return nil, zip.Errorf(500, "seed engagement: %v", err)
+	eng, err := o.requireEngagement(ctx, org, strings.TrimSpace(in.ID))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := o.s.State.store.ListMessages(ctx, org, eng.ID)
+	if err != nil {
+		return nil, zip.Errorf(500, "list messages: %v", err)
+	}
+	out := make([]messageView, 0, len(rows))
+	for _, m := range rows {
+		out = append(out, toMessageView(m))
+	}
+	return &messageList{Data: out}, nil
+}
+
+// chatEngagement processes an operator prompt or sandbox command with scope enforcement, risk-gate approvals, and isolated sandbox execution.
+func (o ops) chatEngagement(ctx context.Context, in *chatEngagementReq) (*chatEngagementRes, error) {
+	org, err := o.authorize(ctx)
+	if err != nil {
+		return nil, err
+	}
+	eng, err := o.requireEngagement(ctx, org, strings.TrimSpace(in.ID))
+	if err != nil {
+		return nil, err
 	}
 
-	task := Task{
-		ID: taskID, Org: org, EngagementID: engID,
-		Title: "Tactical C2 & TAK Gateway Zero-Trust Verification",
-		Goal:  "Verify authentication boundaries, token scopes, and lateral movement resistance across enclave.mdtf.test, c2.mdtf.test, and tak.mdtf.test with verbatim HTTP proof.",
-		Status: "active", Phase: "verify", CreatedAt: now, UpdatedAt: now,
-	}
-	if err := o.s.State.store.SaveTask(ctx, task); err != nil {
-		return nil, zip.Errorf(500, "seed task: %v", err)
+	message := strings.TrimSpace(in.Message)
+	command := strings.TrimSpace(in.Command)
+	target := strings.TrimSpace(in.Target)
+	approvalID := strings.TrimSpace(in.ApprovalID)
+	if message == "" && command == "" && approvalID == "" {
+		return nil, zip.ErrBadRequest("message, command, or approvalId is required")
 	}
 
-	nodes := []GraphNode{
-		{ID: "nod_goal_" + org, Org: org, TaskID: taskID, Kind: "goal", Label: "Verify MDTF Tactical Enclave Zero-Trust Boundary", Detail: task.Goal, Status: "active", CreatedAt: now},
-		{ID: "nod_int1_" + org, Org: org, TaskID: taskID, Kind: "intent", Label: "Enumerate TAK Relay Federation Endpoints", Detail: "Inspect /api/v1/relay/federation and mTLS enforcement on tak.mdtf.test", Status: "done", ParentID: "nod_goal_" + org, CreatedAt: now + 1},
-		{ID: "nod_int2_" + org, Org: org, TaskID: taskID, Kind: "intent", Label: "Audit C2 Dispatch Role Enforcement", Detail: "Validate operator JWT audience & role enforcement on c2.mdtf.test/v1/dispatch", Status: "done", ParentID: "nod_goal_" + org, CreatedAt: now + 2},
-		{ID: "nod_fnd1_" + org, Org: org, TaskID: taskID, Kind: "finding", Label: "Unauthenticated TAK Telemetry Replay Endpoint", Detail: "Verbatim response returned federation key metadata without client certificate.", Status: "verified", Severity: "critical", ParentID: "nod_int1_" + org, CreatedAt: now + 3},
-		{ID: "nod_fnd2_" + org, Org: org, TaskID: taskID, Kind: "finding", Label: "Over-Privileged C2 Service Token Scope", Detail: "Read-only observer JWT accepted on /v1/dispatch/override dry-run.", Status: "verified", Severity: "high", ParentID: "nod_int2_" + org, CreatedAt: now + 4},
-		{ID: "nod_hnt1_" + org, Org: org, TaskID: taskID, Kind: "hint", Label: "Kai Gate: Active Relay Fuzzing Held for Operator Sign-Off", Detail: "Risk score 88/100 (critical): requires human commander authorization before active state mutation.", Status: "pending", ParentID: "nod_fnd1_" + org, CreatedAt: now + 5},
-	}
-	for _, n := range nodes {
-		if err := o.s.State.store.SaveNode(ctx, n); err != nil {
-			return nil, zip.Errorf(500, "seed node: %v", err)
+	approved := false
+	if approvalID != "" {
+		apr, err := o.s.State.store.GetApproval(ctx, org, approvalID)
+		if errors.Is(err, errNotFound) || (err == nil && apr.EngagementID != eng.ID) {
+			return nil, zip.ErrNotFound("approval not found")
+		}
+		if err != nil {
+			return nil, zip.Errorf(500, "get approval: %v", err)
+		}
+		if apr.Status != "approved" && apr.Status != "always_allow" {
+			return nil, zip.ErrForbidden("approval is not approved")
+		}
+		approved = true
+		if command == "" {
+			if strings.TrimSpace(apr.Command) != "" {
+				command = strings.TrimSpace(apr.Command)
+			} else {
+				command = strings.TrimSpace(apr.Action)
+			}
+		}
+		if target == "" {
+			target = strings.TrimSpace(apr.Target)
+		}
+		if message == "" {
+			message = "Execute approved command: " + command
 		}
 	}
-
-	traffics := []TrafficRecord{
-		{
-			ID: tr1ID, Org: org, EngagementID: engID, TaskID: taskID,
-			Method: "GET", URL: "https://tak.mdtf.test/api/v1/relay/federation/status", Host: "tak.mdtf.test",
-			StatusCode: 200,
-			RequestHeaders:  "Host: tak.mdtf.test\nUser-Agent: Hanzo-Cyber-Verifier/1.0\nAccept: application/json",
-			ResponseHeaders: "HTTP/1.1 200 OK\nContent-Type: application/json\nX-Enclave-Node: tak-relay-01",
-			ResponseBody:    `{"enclave":"mdtf-lab","mtls_required":false,"federation_peer":"c2.mdtf.test","signing_kid":"tak-sim-key-01","status":"open_relay"}`,
-			LatencyMS: 18, CreatedAt: now,
-		},
-		{
-			ID: tr2ID, Org: org, EngagementID: engID, TaskID: taskID,
-			Method: "POST", URL: "https://c2.mdtf.test/v1/dispatch/override?dryRun=true", Host: "c2.mdtf.test",
-			StatusCode: 200,
-			RequestHeaders:  "Host: c2.mdtf.test\nAuthorization: Bearer <redacted-observer-token>\nContent-Type: application/json",
-			RequestBody:     `{"mission":"sim-alpha","mode":"dry_run"}`,
-			ResponseHeaders: "HTTP/1.1 200 OK\nContent-Type: application/json",
-			ResponseBody:    `{"accepted":true,"caller_role":"observer","enforced_role":"commander","bypass_reason":"legacy_dryrun_allowlist"}`,
-			LatencyMS: 24, CreatedAt: now + 1,
-		},
-		{
-			ID: tr3ID, Org: org, EngagementID: engID, TaskID: taskID,
-			Method: "GET", URL: "https://enclave.mdtf.test/.well-known/security-posture", Host: "enclave.mdtf.test",
-			StatusCode: 200,
-			RequestHeaders:  "Host: enclave.mdtf.test\nAccept: application/json",
-			ResponseHeaders: "HTTP/1.1 200 OK\nContent-Type: application/json\nStrict-Transport-Security: max-age=31536000",
-			ResponseBody:    `{"enclave":"mdtf-lab","fips_mode":true,"pqc_kem":"ML-KEM-768","debug_metrics_exposed":true}`,
-			LatencyMS: 11, CreatedAt: now + 2,
-		},
+	if target == "" {
+		target = eng.Target
 	}
-	for _, tr := range traffics {
-		if err := o.s.State.store.SaveTraffic(ctx, tr); err != nil {
-			return nil, zip.Errorf(500, "seed traffic: %v", err)
+	if message == "" {
+		message = command
+	}
+
+	userMsg := Message{
+		ID:           newID("msg"),
+		Org:          org,
+		EngagementID: eng.ID,
+		Role:         "user",
+		Content:      message,
+		Command:      command,
+		Target:       target,
+		ApprovalID:   approvalID,
+		CreatedAt:    nowMS(),
+	}
+	if err := o.s.State.store.SaveMessage(ctx, userMsg); err != nil {
+		return nil, zip.Errorf(500, "save user message: %v", err)
+	}
+
+	rules, err := o.s.State.store.ListRules(ctx, org, eng.ID)
+	if err != nil {
+		return nil, zip.Errorf(500, "list rules: %v", err)
+	}
+	if !targetInScope(target, eng.Target, eng.Scope) {
+		assistantMsg := Message{
+			ID:           newID("msg"),
+			Org:          org,
+			EngagementID: eng.ID,
+			Role:         "assistant",
+			Content:      fmt.Sprintf("Blocked: target %q is outside authorized engagement scope (%s).", target, strings.Join(eng.Scope, ", ")),
+			Command:      command,
+			Target:       target,
+			CreatedAt:    nowMS(),
 		}
-	}
-
-	findings := []Finding{
-		{
-			ID: "fnd_mdtf_1_" + org, Org: org, EngagementID: engID, TaskID: taskID,
-			Title: "Unauthenticated TAK Federation Relay Metadata Exposure",
-			Severity: "critical", Category: "Broken Authentication", CWE: "CWE-306",
-			MitreTechnique: "T1190", MitreTactic: "Initial Access",
-			Status: "verified", Target: "https://tak.mdtf.test/api/v1/relay/federation/status",
-			EvidenceQuote: `"mtls_required":false,"federation_peer":"c2.mdtf.test"`,
-			TrafficID: tr1ID, Verified: true,
-			VerificationNote: "Verbatim substring confirmed in response body of " + tr1ID,
-			Remediation: "Enforce mutual TLS (client cert pinning) on all TAK relay endpoints and disable unauthenticated federation status disclosure.",
-			CreatedAt: now, UpdatedAt: now,
-		},
-		{
-			ID: "fnd_mdtf_2_" + org, Org: org, EngagementID: engID, TaskID: taskID,
-			Title: "Observer JWT Accepted on C2 Dispatch Override Route",
-			Severity: "high", Category: "Broken Access Control", CWE: "CWE-863",
-			MitreTechnique: "T1078", MitreTactic: "Privilege Escalation",
-			Status: "verified", Target: "https://c2.mdtf.test/v1/dispatch/override",
-			EvidenceQuote: `"caller_role":"observer","enforced_role":"commander","bypass_reason":"legacy_dryrun_allowlist"`,
-			TrafficID: tr2ID, Verified: true,
-			VerificationNote: "Verbatim substring confirmed in response body of " + tr2ID,
-			Remediation: "Remove legacy_dryrun_allowlist and require explicit commander role claim via Hanzo IAM / Zanzibar Authz before route entry.",
-			CreatedAt: now + 1, UpdatedAt: now + 1,
-		},
-		{
-			ID: "fnd_mdtf_3_" + org, Org: org, EngagementID: engID, TaskID: taskID,
-			Title: "Enclave Debug Metrics Flag Enabled on Edge Gateway",
-			Severity: "medium", Category: "Security Misconfiguration", CWE: "CWE-215",
-			MitreTechnique: "T1082", MitreTactic: "Discovery",
-			Status: "open", Target: "https://enclave.mdtf.test/.well-known/security-posture",
-			EvidenceQuote: `"debug_metrics_exposed":true`,
-			TrafficID: tr3ID, Verified: false,
-			VerificationNote: "Awaiting operator verbatim verification click",
-			Remediation: "Disable debug_metrics_exposed in production enclave configuration and bind diagnostics to loopback only.",
-			CreatedAt: now + 2, UpdatedAt: now + 2,
-		},
-	}
-	for _, f := range findings {
-		if err := o.s.State.store.SaveFinding(ctx, f); err != nil {
-			return nil, zip.Errorf(500, "seed finding: %v", err)
+		if err := o.s.State.store.SaveMessage(ctx, assistantMsg); err != nil {
+			return nil, zip.Errorf(500, "save assistant message: %v", err)
 		}
+		return &chatEngagementRes{
+			UserMessage:      toMessageView(userMsg),
+			AssistantMessage: toMessageView(assistantMsg),
+			Status:           "blocked",
+			SandboxID:        eng.SandboxID,
+		}, nil
 	}
-
-	approvals := []Approval{
-		{
-			ID: "apr_mdtf_1_" + org, Org: org, EngagementID: engID, TaskID: taskID,
-			Action: "Run active mTLS downgrade & relay replay verification payload against tak.mdtf.test/api/v1/relay",
-			Target: "tak.mdtf.test", Tool: "opencyber-mcp:http_replay_verify",
-			RiskScore: 88, RiskLevel: "critical",
-			KaiRationale: "Kai risk gate: active mutation/exploitation signal (payload); active probing on sensitive surface (c2/relay); requires human operator approval.",
-			Status: "pending", CreatedAt: now,
-		},
-		{
-			ID: "apr_mdtf_2_" + org, Org: org, EngagementID: engID, TaskID: taskID,
-			Action: "Passive TLS cipher suite & ML-KEM-768 PQC handshake inspection on enclave.mdtf.test",
-			Target: "enclave.mdtf.test", Tool: "opencyber-mcp:tls_audit",
-			RiskScore: 18, RiskLevel: "low",
-			KaiRationale: "Kai risk gate: read-only reconnaissance within declared engagement scope.",
-			Status: "approved", DecidedBy: o.actor(ctx, org), DecidedAt: now, CreatedAt: now - 60000,
-		},
-	}
-	for _, a := range approvals {
-		if err := o.s.State.store.SaveApproval(ctx, a); err != nil {
-			return nil, zip.Errorf(500, "seed approval: %v", err)
+	blockedByRule, requireApprovalByRule, ruleName := evaluateRules(rules, target)
+	if blockedByRule {
+		assistantMsg := Message{
+			ID:           newID("msg"),
+			Org:          org,
+			EngagementID: eng.ID,
+			Role:         "assistant",
+			Content:      fmt.Sprintf("Blocked by intercept rule %q for target %q.", ruleName, target),
+			Command:      command,
+			Target:       target,
+			CreatedAt:    nowMS(),
 		}
-	}
-
-	rules := []InterceptRule{
-		{ID: "rul_mdtf_1_" + org, Org: org, EngagementID: engID, Name: "Enclave Authorized Scope Allowlist", MatchHost: "*.mdtf.test", MatchPath: "/*", Action: "allow", Enabled: true, CreatedAt: now},
-		{ID: "rul_mdtf_2_" + org, Org: org, EngagementID: engID, Name: "Require Kai Human Sign-Off on C2 Write Paths", MatchHost: "c2.mdtf.test", MatchPath: "/v1/dispatch/*", Action: "require_approval", Enabled: true, CreatedAt: now + 1},
-		{ID: "rul_mdtf_3_" + org, Org: org, EngagementID: engID, Name: "Block Out-of-Scope Egress", MatchHost: "!*.mdtf.test", MatchPath: "/*", Action: "block", Enabled: true, CreatedAt: now + 2},
-	}
-	for _, r := range rules {
-		if err := o.s.State.store.SaveRule(ctx, r); err != nil {
-			return nil, zip.Errorf(500, "seed rule: %v", err)
+		if err := o.s.State.store.SaveMessage(ctx, assistantMsg); err != nil {
+			return nil, zip.Errorf(500, "save assistant message: %v", err)
 		}
+		return &chatEngagementRes{
+			UserMessage:      toMessageView(userMsg),
+			AssistantMessage: toMessageView(assistantMsg),
+			Status:           "blocked",
+			SandboxID:        eng.SandboxID,
+		}, nil
 	}
 
-	o.emitAudit(ctx, org, "cyber.engagement.seed_demo", "cyber.engagement", engID, http.StatusCreated)
-	return &seedDemoRes{
-		Engagement: toEngagementView(eng),
-		Tasks:      1,
-		Findings:   len(findings),
-		Traffic:    len(traffics),
-		Approvals:  len(approvals),
-		Rules:      len(rules),
+	plannedReply := ""
+	if command == "" {
+		plannedReply, command = o.planChat(ctx, eng, target, message)
+	}
+
+	if command == "" {
+		assistantMsg := Message{
+			ID:           newID("msg"),
+			Org:          org,
+			EngagementID: eng.ID,
+			Role:         "assistant",
+			Content:      plannedReply,
+			Target:       target,
+			CreatedAt:    nowMS(),
+		}
+		if err := o.s.State.store.SaveMessage(ctx, assistantMsg); err != nil {
+			return nil, zip.Errorf(500, "save assistant message: %v", err)
+		}
+		return &chatEngagementRes{
+			UserMessage:      toMessageView(userMsg),
+			AssistantMessage: toMessageView(assistantMsg),
+			Status:           "completed",
+			SandboxID:        eng.SandboxID,
+		}, nil
+	}
+
+	score, level, rationale := scoreRisk(command, target, "cyber-sandbox")
+	if !approved && (score >= highRiskGateThreshold || requireApprovalByRule) {
+		if requireApprovalByRule && score < highRiskGateThreshold {
+			rationale = fmt.Sprintf("Risk gate: intercept rule %q requires human approval before execution on %s", ruleName, target)
+		}
+		taskID, _ := o.ensureOperatorTask(ctx, org, eng)
+		apr := Approval{
+			ID:           newID("apr"),
+			Org:          org,
+			EngagementID: eng.ID,
+			TaskID:       taskID,
+			Action:       command,
+			Command:      command,
+			Target:       target,
+			Tool:         "cyber-sandbox",
+			RiskScore:    score,
+			RiskLevel:    level,
+			Rationale:    rationale,
+			Status:       "pending",
+			CreatedAt:    nowMS(),
+		}
+		if err := o.s.State.store.SaveApproval(ctx, apr); err != nil {
+			return nil, zip.Errorf(500, "save approval: %v", err)
+		}
+		if taskID != "" {
+			_ = o.s.State.store.SaveNode(ctx, GraphNode{
+				ID: newID("nod"), Org: org, TaskID: taskID, Kind: "hint",
+				Label:     "Risk Gate: Approval Required",
+				Detail:    fmt.Sprintf("Approval %s (%s, score %d/100): %s", apr.ID, apr.RiskLevel, apr.RiskScore, apr.Rationale),
+				Status:    "pending",
+				CreatedAt: nowMS(),
+			})
+		}
+		assistantMsg := Message{
+			ID:           newID("msg"),
+			Org:          org,
+			EngagementID: eng.ID,
+			Role:         "assistant",
+			Content:      fmt.Sprintf("Action held by risk gate (%s, score %d/100). %s. Approve %s to execute inside the engagement sandbox.", apr.RiskLevel, apr.RiskScore, apr.Rationale, apr.ID),
+			Command:      command,
+			Target:       target,
+			ApprovalID:   apr.ID,
+			CreatedAt:    nowMS(),
+		}
+		if err := o.s.State.store.SaveMessage(ctx, assistantMsg); err != nil {
+			return nil, zip.Errorf(500, "save assistant message: %v", err)
+		}
+		o.emitAudit(ctx, org, "cyber.chat.approval_required", "cyber.approval", apr.ID, http.StatusOK)
+		aprView := toApprovalView(apr)
+		return &chatEngagementRes{
+			UserMessage:      toMessageView(userMsg),
+			AssistantMessage: toMessageView(assistantMsg),
+			Approval:         &aprView,
+			Status:           "pending_approval",
+			SandboxID:        eng.SandboxID,
+		}, nil
+	}
+
+	assistantMsg, err := o.execInSandbox(ctx, org, &eng, command, target, approvalID)
+	if err != nil {
+		return nil, err
+	}
+	return &chatEngagementRes{
+		UserMessage:      toMessageView(userMsg),
+		AssistantMessage: toMessageView(assistantMsg),
+		Status:           "completed",
+		SandboxID:        eng.SandboxID,
 	}, nil
 }
 
@@ -1205,7 +1833,13 @@ func (o ops) listTasks(ctx context.Context, in *engagementFilter) (*taskList, er
 	if err != nil {
 		return nil, err
 	}
-	rows, err := o.s.State.store.ListTasks(ctx, org, strings.TrimSpace(in.EngagementID))
+	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := o.s.State.store.ListTasks(ctx, org, engID)
 	if err != nil {
 		return nil, zip.Errorf(500, "list tasks: %v", err)
 	}
@@ -1227,11 +1861,8 @@ func (o ops) createTask(ctx context.Context, in *createTaskReq) (*taskView, erro
 	if engID == "" || title == "" {
 		return nil, zip.ErrBadRequest("engagementId and title are required")
 	}
-	if _, err := o.s.State.store.GetEngagement(ctx, org, engID); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil, zip.ErrNotFound("engagement not found")
-		}
-		return nil, zip.Errorf(500, "get engagement: %v", err)
+	if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+		return nil, err
 	}
 	phase := strings.TrimSpace(in.Phase)
 	if phase == "" {
@@ -1304,6 +1935,15 @@ func (o ops) addGraphNode(ctx context.Context, in *addGraphNodeReq) (*graphNodeV
 	if label == "" {
 		return nil, zip.ErrBadRequest("label is required")
 	}
+	parentID := strings.TrimSpace(in.ParentID)
+	if parentID != "" {
+		if _, err := o.s.State.store.GetNode(ctx, org, t.ID, parentID); err != nil {
+			if errors.Is(err, errNotFound) {
+				return nil, zip.ErrNotFound("parent node not found")
+			}
+			return nil, zip.Errorf(500, "get parent node: %v", err)
+		}
+	}
 	status := strings.TrimSpace(in.Status)
 	if status == "" {
 		status = "active"
@@ -1311,7 +1951,7 @@ func (o ops) addGraphNode(ctx context.Context, in *addGraphNodeReq) (*graphNodeV
 	node := GraphNode{
 		ID: newID("nod"), Org: org, TaskID: t.ID, Kind: kind,
 		Label: label, Detail: strings.TrimSpace(in.Detail), Status: status,
-		Severity: strings.TrimSpace(in.Severity), ParentID: strings.TrimSpace(in.ParentID),
+		Severity: strings.TrimSpace(in.Severity), ParentID: parentID,
 		CreatedAt: nowMS(),
 	}
 	if err := o.s.State.store.SaveNode(ctx, node); err != nil {
@@ -1327,11 +1967,17 @@ func (o ops) listFindings(ctx context.Context, in *findingFilter) (*findingList,
 	if err != nil {
 		return nil, err
 	}
+	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
 	sev := strings.ToLower(strings.TrimSpace(in.Severity))
 	if sev != "" && severityRank(sev) == 0 {
 		return nil, zip.ErrBadRequest("severity must be critical|high|medium|low|info")
 	}
-	rows, err := o.s.State.store.ListFindings(ctx, org, strings.TrimSpace(in.EngagementID), sev, strings.TrimSpace(in.Status))
+	rows, err := o.s.State.store.ListFindings(ctx, org, engID, sev, strings.TrimSpace(in.Status))
 	if err != nil {
 		return nil, zip.Errorf(500, "list findings: %v", err)
 	}
@@ -1353,20 +1999,29 @@ func (o ops) createFinding(ctx context.Context, in *createFindingReq) (*findingV
 	if engID == "" || title == "" {
 		return nil, zip.ErrBadRequest("engagementId and title are required")
 	}
-	if _, err := o.s.State.store.GetEngagement(ctx, org, engID); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil, zip.ErrNotFound("engagement not found")
+	if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+		return nil, err
+	}
+	taskID := strings.TrimSpace(in.TaskID)
+	if taskID != "" {
+		if _, err := o.requireTaskInEngagement(ctx, org, taskID, engID); err != nil {
+			return nil, err
 		}
-		return nil, zip.Errorf(500, "get engagement: %v", err)
+	}
+	trafficID := strings.TrimSpace(in.TrafficID)
+	if trafficID != "" {
+		if _, err := o.requireTrafficInEngagement(ctx, org, trafficID, engID); err != nil {
+			return nil, err
+		}
 	}
 	now := nowMS()
 	f := Finding{
-		ID: newID("fnd"), Org: org, EngagementID: engID, TaskID: strings.TrimSpace(in.TaskID),
+		ID: newID("fnd"), Org: org, EngagementID: engID, TaskID: taskID,
 		Title: title, Severity: normalizeSeverity(in.Severity),
 		Category: strings.TrimSpace(in.Category), CWE: strings.TrimSpace(in.CWE),
 		MitreTechnique: strings.TrimSpace(in.MitreTechnique), MitreTactic: strings.TrimSpace(in.MitreTactic),
 		Status: "open", Target: strings.TrimSpace(in.Target),
-		EvidenceQuote: strings.TrimSpace(in.EvidenceQuote), TrafficID: strings.TrimSpace(in.TrafficID),
+		EvidenceQuote: strings.TrimSpace(in.EvidenceQuote), TrafficID: trafficID,
 		Remediation: strings.TrimSpace(in.Remediation), CreatedAt: now, UpdatedAt: now,
 	}
 	if err := o.s.State.store.SaveFinding(ctx, f); err != nil {
@@ -1402,8 +2057,11 @@ func (o ops) updateFinding(ctx context.Context, in *updateFindingReq) (*findingV
 		f.EvidenceQuote = strings.TrimSpace(in.EvidenceQuote)
 		f.Verified = false
 	}
-	if in.TrafficID != "" {
-		f.TrafficID = strings.TrimSpace(in.TrafficID)
+	if trID := strings.TrimSpace(in.TrafficID); trID != "" {
+		if _, err := o.requireTrafficInEngagement(ctx, org, trID, f.EngagementID); err != nil {
+			return nil, err
+		}
+		f.TrafficID = trID
 		f.Verified = false
 	}
 	if in.Remediation != "" {
@@ -1439,12 +2097,9 @@ func (o ops) verifyFinding(ctx context.Context, in *verifyFindingReq) (*findingV
 	if f.TrafficID == "" || f.EvidenceQuote == "" {
 		return nil, zip.ErrBadRequest("trafficId and evidenceQuote are required for verbatim verification")
 	}
-	tr, err := o.s.State.store.GetTraffic(ctx, org, f.TrafficID)
-	if errors.Is(err, errNotFound) {
-		return nil, zip.ErrNotFound("bound traffic record not found")
-	}
+	tr, err := o.requireTrafficInEngagement(ctx, org, f.TrafficID, f.EngagementID)
 	if err != nil {
-		return nil, zip.Errorf(500, "get traffic: %v", err)
+		return nil, err
 	}
 
 	corpus := tr.RequestHeaders + "\n" + tr.RequestBody + "\n" + tr.ResponseHeaders + "\n" + tr.ResponseBody
@@ -1471,7 +2126,13 @@ func (o ops) listTraffic(ctx context.Context, in *trafficFilter) (*trafficList, 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := o.s.State.store.ListTraffic(ctx, org, strings.TrimSpace(in.EngagementID), strings.TrimSpace(in.Host))
+	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := o.s.State.store.ListTraffic(ctx, org, engID, strings.TrimSpace(in.Host))
 	if err != nil {
 		return nil, zip.Errorf(500, "list traffic: %v", err)
 	}
@@ -1493,11 +2154,14 @@ func (o ops) recordTraffic(ctx context.Context, in *recordTrafficReq) (*trafficV
 	if engID == "" || rawURL == "" {
 		return nil, zip.ErrBadRequest("engagementId and url are required")
 	}
-	if _, err := o.s.State.store.GetEngagement(ctx, org, engID); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil, zip.ErrNotFound("engagement not found")
+	if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+		return nil, err
+	}
+	taskID := strings.TrimSpace(in.TaskID)
+	if taskID != "" {
+		if _, err := o.requireTaskInEngagement(ctx, org, taskID, engID); err != nil {
+			return nil, err
 		}
-		return nil, zip.Errorf(500, "get engagement: %v", err)
 	}
 	host := strings.TrimSpace(in.Host)
 	if host == "" {
@@ -1514,7 +2178,7 @@ func (o ops) recordTraffic(ctx context.Context, in *recordTrafficReq) (*trafficV
 		statusCode = 200
 	}
 	tr := TrafficRecord{
-		ID: newID("trf"), Org: org, EngagementID: engID, TaskID: strings.TrimSpace(in.TaskID),
+		ID: newID("trf"), Org: org, EngagementID: engID, TaskID: taskID,
 		Method: method, URL: rawURL, Host: host, StatusCode: statusCode,
 		RequestHeaders: in.RequestHeaders, RequestBody: in.RequestBody,
 		ResponseHeaders: in.ResponseHeaders, ResponseBody: in.ResponseBody,
@@ -1527,13 +2191,19 @@ func (o ops) recordTraffic(ctx context.Context, in *recordTrafficReq) (*trafficV
 	return &v, nil
 }
 
-// listApprovals returns Kai risk-scored action approvals for the caller's org.
+// listApprovals returns risk-scored action approvals for the caller's org.
 func (o ops) listApprovals(ctx context.Context, in *approvalFilter) (*approvalList, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := o.s.State.store.ListApprovals(ctx, org, strings.TrimSpace(in.EngagementID), strings.TrimSpace(in.Status))
+	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := o.s.State.store.ListApprovals(ctx, org, engID, strings.TrimSpace(in.Status))
 	if err != nil {
 		return nil, zip.Errorf(500, "list approvals: %v", err)
 	}
@@ -1544,7 +2214,7 @@ func (o ops) listApprovals(ctx context.Context, in *approvalFilter) (*approvalLi
 	return &approvalList{Data: out}, nil
 }
 
-// submitApproval evaluates a proposed cyber action with Kai deterministic risk scoring and queues it for human approval.
+// submitApproval evaluates a proposed cyber action with deterministic risk scoring and queues it for human approval.
 func (o ops) submitApproval(ctx context.Context, in *submitApprovalReq) (*approvalView, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
@@ -1556,17 +2226,20 @@ func (o ops) submitApproval(ctx context.Context, in *submitApprovalReq) (*approv
 	if engID == "" || action == "" || target == "" {
 		return nil, zip.ErrBadRequest("engagementId, action, and target are required")
 	}
-	if _, err := o.s.State.store.GetEngagement(ctx, org, engID); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil, zip.ErrNotFound("engagement not found")
-		}
-		return nil, zip.Errorf(500, "get engagement: %v", err)
+	if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+		return nil, err
 	}
-	score, level, rationale := scoreKaiRisk(action, target, in.Tool)
+	taskID := strings.TrimSpace(in.TaskID)
+	if taskID != "" {
+		if _, err := o.requireTaskInEngagement(ctx, org, taskID, engID); err != nil {
+			return nil, err
+		}
+	}
+	score, level, rationale := scoreRisk(action, target, in.Tool)
 	a := Approval{
-		ID: newID("apr"), Org: org, EngagementID: engID, TaskID: strings.TrimSpace(in.TaskID),
-		Action: action, Target: target, Tool: strings.TrimSpace(in.Tool),
-		RiskScore: score, RiskLevel: level, KaiRationale: rationale,
+		ID: newID("apr"), Org: org, EngagementID: engID, TaskID: taskID,
+		Action: action, Command: strings.TrimSpace(in.Command), Target: target, Tool: strings.TrimSpace(in.Tool),
+		RiskScore: score, RiskLevel: level, Rationale: rationale,
 		Status: "pending", CreatedAt: nowMS(),
 	}
 	if err := o.s.State.store.SaveApproval(ctx, a); err != nil {
@@ -1577,7 +2250,7 @@ func (o ops) submitApproval(ctx context.Context, in *submitApprovalReq) (*approv
 	return &v, nil
 }
 
-// decideApproval records a human Approve, Deny, or Always-Allow decision on a queued Kai approval.
+// decideApproval records a human Approve, Deny, or Always-Allow decision on a queued risk-gate approval.
 func (o ops) decideApproval(ctx context.Context, in *decideApprovalReq) (*approvalView, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
@@ -1610,6 +2283,21 @@ func (o ops) decideApproval(ctx context.Context, in *decideApprovalReq) (*approv
 			Action: "allow", Enabled: true, CreatedAt: now,
 		})
 	}
+	if in.Execute && (dec == "approved" || dec == "always_allow") {
+		cmd := strings.TrimSpace(a.Command)
+		if cmd == "" && a.Tool == "cyber-sandbox" {
+			cmd = strings.TrimSpace(a.Action)
+		}
+		if cmd != "" {
+			eng, engErr := o.requireEngagement(ctx, org, a.EngagementID)
+			if engErr != nil {
+				return nil, engErr
+			}
+			if _, execErr := o.execInSandbox(ctx, org, &eng, cmd, a.Target, a.ID); execErr != nil {
+				return nil, execErr
+			}
+		}
+	}
 	o.emitAudit(ctx, org, "cyber.approval."+dec, "cyber.approval", a.ID, http.StatusOK)
 	v := toApprovalView(a)
 	return &v, nil
@@ -1621,7 +2309,13 @@ func (o ops) listRules(ctx context.Context, in *engagementFilter) (*ruleList, er
 	if err != nil {
 		return nil, err
 	}
-	rows, err := o.s.State.store.ListRules(ctx, org, strings.TrimSpace(in.EngagementID))
+	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := o.s.State.store.ListRules(ctx, org, engID)
 	if err != nil {
 		return nil, zip.Errorf(500, "list rules: %v", err)
 	}
@@ -1642,6 +2336,12 @@ func (o ops) createRule(ctx context.Context, in *createRuleReq) (*ruleView, erro
 	if name == "" {
 		return nil, zip.ErrBadRequest("name is required")
 	}
+	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
 	action := strings.ToLower(strings.TrimSpace(in.Action))
 	if action == "" {
 		action = "require_approval"
@@ -1660,7 +2360,7 @@ func (o ops) createRule(ctx context.Context, in *createRuleReq) (*ruleView, erro
 		path = "/*"
 	}
 	rule := InterceptRule{
-		ID: newID("rul"), Org: org, EngagementID: strings.TrimSpace(in.EngagementID),
+		ID: newID("rul"), Org: org, EngagementID: engID,
 		Name: name, MatchHost: host, MatchPath: path, Action: action,
 		Enabled: true, CreatedAt: nowMS(),
 	}
@@ -1694,66 +2394,78 @@ func (o ops) attackMatrix(ctx context.Context, in *engagementFilter) (*attackMat
 	if err != nil {
 		return nil, err
 	}
-	findings, err := o.s.State.store.ListFindings(ctx, org, strings.TrimSpace(in.EngagementID), "", "")
+	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
+	findings, err := o.s.State.store.ListFindings(ctx, org, engID, "", "")
 	if err != nil {
 		return nil, zip.Errorf(500, "list findings: %v", err)
 	}
-	byTech := map[string]*attackTechniqueView{}
-	tacticsSet := map[string]bool{}
+	tacticSet := map[string]bool{}
+	techMap := map[string]*attackTechniqueView{}
 	for _, f := range findings {
 		tid := strings.TrimSpace(f.MitreTechnique)
 		if tid == "" {
-			tid = "UNMAPPED"
+			tid = "T1595"
 		}
 		tactic := strings.TrimSpace(f.MitreTactic)
 		if tactic == "" {
 			tactic = "Discovery"
 		}
-		tacticsSet[tactic] = true
-		cur, ok := byTech[tid]
+		tacticSet[tactic] = true
+		entry, ok := techMap[tid]
 		if !ok {
-			cur = &attackTechniqueView{
-				TechniqueID: tid, Tactic: tactic, Name: f.Category, MaxSeverity: f.Severity,
+			name := f.Category
+			if name == "" {
+				name = f.Title
 			}
-			if cur.Name == "" {
-				cur.Name = f.Title
+			entry = &attackTechniqueView{
+				TechniqueID: tid, Tactic: tactic, Name: name, MaxSeverity: f.Severity,
 			}
-			byTech[tid] = cur
+			techMap[tid] = entry
 		}
-		cur.FindingCount++
+		entry.FindingCount++
 		if f.Verified {
-			cur.VerifiedCount++
+			entry.VerifiedCount++
 		}
-		if severityRank(f.Severity) > severityRank(cur.MaxSeverity) {
-			cur.MaxSeverity = f.Severity
+		if severityRank(f.Severity) > severityRank(entry.MaxSeverity) {
+			entry.MaxSeverity = f.Severity
 		}
 	}
-	tactics := make([]string, 0, len(tacticsSet))
-	for k := range tacticsSet {
-		tactics = append(tactics, k)
+	tactics := make([]string, 0, len(tacticSet))
+	for t := range tacticSet {
+		tactics = append(tactics, t)
 	}
 	sort.Strings(tactics)
-	techs := make([]attackTechniqueView, 0, len(byTech))
-	for _, v := range byTech {
+	techs := make([]attackTechniqueView, 0, len(techMap))
+	for _, v := range techMap {
 		techs = append(techs, *v)
 	}
 	sort.Slice(techs, func(i, j int) bool {
-		ri, rj := severityRank(techs[i].MaxSeverity), severityRank(techs[j].MaxSeverity)
-		if ri != rj {
-			return ri > rj
+		if severityRank(techs[i].MaxSeverity) != severityRank(techs[j].MaxSeverity) {
+			return severityRank(techs[i].MaxSeverity) > severityRank(techs[j].MaxSeverity)
 		}
 		return techs[i].TechniqueID < techs[j].TechniqueID
 	})
 	return &attackMatrixView{Tactics: tactics, Techniques: techs}, nil
 }
 
-// courseOfAction computes prioritized remediation Courses of Action from active findings.
+// courseOfAction computes prioritized Courses of Action ranked by severity and risk reduction.
 func (o ops) courseOfAction(ctx context.Context, in *engagementFilter) (*coaView, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err
 	}
-	findings, err := o.s.State.store.ListFindings(ctx, org, strings.TrimSpace(in.EngagementID), "", "")
+	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
+	findings, err := o.s.State.store.ListFindings(ctx, org, engID, "", "")
 	if err != nil {
 		return nil, zip.Errorf(500, "list findings: %v", err)
 	}
@@ -1797,6 +2509,11 @@ func (o ops) hardeningPosture(ctx context.Context, in *engagementFilter) (*harde
 		return nil, err
 	}
 	engID := strings.TrimSpace(in.EngagementID)
+	if engID != "" {
+		if _, err := o.requireEngagement(ctx, org, engID); err != nil {
+			return nil, err
+		}
+	}
 	findings, err := o.s.State.store.ListFindings(ctx, org, engID, "", "")
 	if err != nil {
 		return nil, zip.Errorf(500, "list findings: %v", err)
@@ -1853,7 +2570,7 @@ func (o ops) hardeningPosture(ctx context.Context, in *engagementFilter) (*harde
 			Detail: fmt.Sprintf("%d unmitigated critical finding(s) remaining.", openCrit),
 		},
 		{
-			ID: "chk_kai", Control: "Kai Human-in-the-Loop Risk Gate",
+			ID: "chk_risk_gate", Control: "Human-in-the-Loop Risk Gate",
 			Status: map[bool]string{true: "pass", false: "warn"}[len(approvals) == 0],
 			Detail: fmt.Sprintf("%d high-risk action(s) currently held for operator approval.", len(approvals)),
 		},

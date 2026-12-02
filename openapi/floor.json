@@ -1,6 +1,6 @@
 {
-  "paths": 2163,
-  "operations": 2963,
+  "paths": 2165,
+  "operations": 2965,
   "products": {
     "account": 11,
     "ad": 7,
@@ -32,7 +32,7 @@
     "compute": 32,
     "content": 6,
     "crawl": 4,
-    "cyber": 24,
+    "cyber": 26,
     "dataroom": 27,
     "dataset": 7,
     "deploy": 22,

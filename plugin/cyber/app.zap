@@ -24,19 +24,21 @@ struct approvalList {
 }
 
 struct approvalView {
-    ID           text @0
-    EngagementID text @8
-    TaskID       text @16
-    Action       text @24
-    Target       text @32
-    Tool         text @40
-    RiskScore    i64  @48
-    RiskLevel    text @56
-    KaiRationale text @64
-    Status       text @72
-    DecidedBy    text @80
-    DecidedAt    i64  @88
-    CreatedAt    i64  @96
+    ID              text @0
+    EngagementID    text @8
+    TaskID          text @16
+    Action          text @24
+    Command         text @32
+    Target          text @40
+    Tool            text @48
+    RiskScore       i64  @56
+    RiskLevel       text @64
+    Rationale       text @72
+    LegacyRationale text @80
+    Status          text @88
+    DecidedBy       text @96
+    DecidedAt       i64  @104
+    CreatedAt       i64  @112
 }
 
 struct attackMatrixView {
@@ -44,16 +46,31 @@ struct attackMatrixView {
     Techniques list<bytes> @8
 }
 
+struct chatEngagementReq {
+    ID         text @0
+    Message    text @8
+    Command    text @16
+    Target     text @24
+    ApprovalID text @32
+}
+
+struct chatEngagementRes {
+    UserMessage      bytes @0
+    AssistantMessage bytes @8
+    Approval         bytes @16
+    Status           text  @24
+    SandboxID        text  @32
+}
+
 struct coaView {
     Data list<bytes> @0
 }
 
 struct createEngagementReq {
-    Name      text       @0
-    Target    text       @8
-    Scope     list<text> @16
-    Mode      text       @24
-    Synthetic bool       @32
+    Name   text       @0
+    Target text       @8
+    Scope  list<text> @16
+    Mode   text       @24
 }
 
 struct createFindingReq {
@@ -106,6 +123,7 @@ struct dashboardView {
 struct decideApprovalReq {
     ID       text @0
     Decision text @8
+    Execute  bool @16
 }
 
 struct deleteRes {
@@ -121,6 +139,10 @@ struct engagementList {
     Data list<bytes> @0
 }
 
+struct engagementRef {
+    ID text @0
+}
+
 struct engagementView {
     ID        text       @0
     Name      text       @8
@@ -128,7 +150,7 @@ struct engagementView {
     Scope     list<text> @24
     Mode      text       @32
     Status    text       @40
-    Synthetic bool       @48
+    SandboxID text       @48
     CreatedAt i64        @56
     UpdatedAt i64        @64
 }
@@ -190,6 +212,16 @@ struct healthView {
     Backend text @16
 }
 
+struct messageList {
+    Data list<bytes> @0
+}
+
+struct provisionSandboxReq {
+    ID     text @0
+    Class  text @8
+    TTLSec i64  @16
+}
+
 struct recordTrafficReq {
     EngagementID    text @0
     TaskID          text @8
@@ -223,21 +255,22 @@ struct ruleView {
     CreatedAt    i64  @56
 }
 
-struct seedDemoRes {
-    Engagement bytes @0
-    Tasks      i64   @8
-    Findings   i64   @16
-    Traffic    i64   @24
-    Approvals  i64   @32
-    Rules      i64   @40
+struct sandboxView {
+    EngagementID text @0
+    SandboxID    text @8
+    Status       text @16
+    Image        text @24
+    Workdir      text @32
+    CreatedAt    i64  @40
 }
 
 struct submitApprovalReq {
     EngagementID text @0
     TaskID       text @8
     Action       text @16
-    Target       text @24
-    Tool         text @32
+    Command      text @24
+    Target       text @32
+    Tool         text @40
 }
 
 struct taskGraphView {
@@ -306,16 +339,18 @@ struct verifyFindingReq {
 interface cyber {
     # Removes an org-scoped intercept rule.
     delete_cyber_intercept_rules_by_id(req: ruleRef) returns (rep: deleteRes)
-    # Returns Kai risk-scored action approvals for the caller's org.
+    # Returns risk-scored action approvals for the caller's org.
     get_cyber_approvals(req: approvalFilter) returns (rep: approvalList)
     # Projects the org's findings onto MITRE ATT&CK tactics and techniques.
     get_cyber_attack(req: engagementFilter) returns (rep: attackMatrixView)
-    # Computes prioritized remediation Courses of Action from active findings.
+    # Computes prioritized Courses of Action ranked by severity and risk reduction.
     get_cyber_coa(req: engagementFilter) returns (rep: coaView)
-    # Aggregates engagements, findings, verbatim proof coverage, Kai approvals, and traffic counts for the authenticated org.
+    # Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org.
     get_cyber_dashboard(req: engagementFilter) returns (rep: dashboardView)
     # Returns every authorized cyber engagement belonging to the caller's org.
     get_cyber_engagements() returns (rep: engagementList)
+    # Returns the chronological operator and assistant message transcript for an org-scoped engagement.
+    get_cyber_engagements_by_id_messages(req: engagementRef) returns (rep: messageList)
     # Returns org-scoped findings optionally filtered by engagementId, severity, and status.
     get_cyber_findings(req: findingFilter) returns (rep: findingList)
     # Evaluates enclave scope enforcement, verbatim proof coverage, and unresolved critical risk.
@@ -332,14 +367,16 @@ interface cyber {
     get_cyber_traffic(req: trafficFilter) returns (rep: trafficList)
     # Updates a finding's status, bound traffic, evidence quote, or remediation text.
     patch_cyber_findings_by_id(req: updateFindingReq) returns (rep: findingView)
-    # Evaluates a proposed cyber action with Kai deterministic risk scoring and queues it for human approval.
+    # Evaluates a proposed cyber action with deterministic risk scoring and queues it for human approval.
     post_cyber_approvals(req: submitApprovalReq) returns (rep: approvalView)
-    # Records a human Approve, Deny, or Always-Allow decision on a queued Kai approval.
+    # Records a human Approve, Deny, or Always-Allow decision on a queued risk-gate approval.
     post_cyber_approvals_by_id_decide(req: decideApprovalReq) returns (rep: approvalView)
     # Creates a new org-scoped cyber engagement workspace with explicit target scope.
     post_cyber_engagements(req: createEngagementReq) returns (rep: engagementView)
-    # Idempotently seeds a synthetic MDTF Tactical Enclave (Lab) engagement for internal testing and defense demos.
-    post_cyber_engagements_seed_demo() returns (rep: seedDemoRes)
+    # Processes an operator prompt or sandbox command with scope enforcement, risk-gate approvals, and isolated sandbox execution.
+    post_cyber_engagements_by_id_chat(req: chatEngagementReq) returns (rep: chatEngagementRes)
+    # Provisions or resumes an isolated org-scoped sandbox for an engagement via the sandbox plane.
+    post_cyber_engagements_by_id_sandbox(req: provisionSandboxReq) returns (rep: sandboxView)
     # Records a security finding inside an authorized engagement.
     post_cyber_findings(req: createFindingReq) returns (rep: findingView)
     # Performs deterministic verbatim substring verification of a finding's evidenceQuote against its bound captured HTTP traffic record.
@@ -355,21 +392,21 @@ interface cyber {
 }
 
 # ---------------------------------------------------------------------
-# 24 op(s) here. What follows is what this schema does not carry.
+# 26 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (12) — crosses, arrives without its name:
+# opaque (15) — crosses, arrives without its name:
 #   approvalList.Data  cyber.approvalView (list element)
 #   attackMatrixView.Techniques  cyber.attackTechniqueView (list element)
+#   chatEngagementRes.Approval  cyber.approvalView
+#   chatEngagementRes.AssistantMessage  cyber.messageView
+#   chatEngagementRes.UserMessage  cyber.messageView
 #   coaView.Data  cyber.coaItemView (list element)
 #   engagementList.Data  cyber.engagementView (list element)
 #   findingList.Data  cyber.findingView (list element)
 #   hardeningView.Checks  cyber.hardeningCheckView (list element)
+#   messageList.Data  cyber.messageView (list element)
 #   ruleList.Data  cyber.ruleView (list element)
-#   seedDemoRes.Engagement  cyber.engagementView
 #   taskGraphView.Nodes  cyber.graphNodeView (list element)
 #   taskGraphView.Task  cyber.taskView
 #   taskList.Data  cyber.taskView (list element)
 #   trafficList.Data  cyber.trafficView (list element)
-#
-# renamed (1) — spelled differently here than on every other surface:
-#   post_cyber_engagements_seed-demo  ->  post_cyber_engagements_seed_demo
