@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	luxlog "github.com/luxfi/log"
@@ -17,71 +18,100 @@ import (
 // production endpoint is autocert's default (acme.LetsEncryptURL).
 const leStagingDirectory = "https://acme-staging-v02.api.letsencrypt.org/directory"
 
+// edgeCurvePreferences prefers post-quantum hybrid X25519MLKEM768 (TLS 1.3)
+// ahead of classical ECDHE curves for modern browsers, Go 1.27+, and Lux PQ TLS.
+var edgeCurvePreferences = []tls.CurveID{
+	tls.X25519MLKEM768,
+	tls.X25519,
+	tls.CurveP256,
+	tls.CurveP384,
+}
+
 // edgeConfig is the deployment-level ACME/listener config, resolved from env at
 // edge start. It is the ONLY part of TLS that is process-lifetime; which hosts get
 // certs (route.tls + tls.extraHosts) is runtime, via the Engine's TLSHost set.
 type edgeConfig struct {
-	httpAddr  string // :80 — ACME HTTP-01 + edge router fallback
-	httpsAddr string // :443 — SNI TLS termination + edge router
-	cacheName string // where the autocert cache lives, as /v1/ingress/status says it
-	email     string // ACME account contact
-	staging   bool   // use LE staging directory
+	httpAddr  string   // :80 — ACME HTTP-01 + edge router fallback
+	httpsAddr string   // :443 — SNI TLS termination + edge router
+	cacheName string   // where the autocert cache lives, as /v1/ingress/status says it
+	email     string   // ACME account contact
+	staging   bool     // use LE staging directory
+	localCA   *localCA // non-nil only in non-prod local dev mode (replaces ACME)
 }
 
 // Edge is the cloud-in-ingress-role DATA plane: the net/http listeners that
-// terminate TLS (ACME certs via autocert) and reverse-proxy by Host through the
-// Engine. It is orthogonal to the zip control plane — /v1/ingress CONFIGURES the
-// edge; the Edge SERVES it. It is started only when the ingress role is enabled;
-// in app role the listeners never bind and cloud stays a pure application.
+// terminate TLS (ACME certs via autocert, or local dev CA in non-prod dev mode)
+// and reverse-proxy by Host through the Engine. It is orthogonal to the zip
+// control plane — /v1/ingress CONFIGURES the edge; the Edge SERVES it. It is
+// started only when the ingress role is enabled; in app role the listeners never
+// bind and cloud stays a pure application.
 type Edge struct {
 	mgr      *autocert.Manager
+	localCA  *localCA
 	httpSrv  *http.Server
 	httpsSrv *http.Server
 	log      luxlog.Logger
 }
 
 func newEdge(engine *Engine, cfg edgeConfig, cache autocert.Cache, log luxlog.Logger) *Edge {
-	mgr := &autocert.Manager{
-		// The accounts, certificates and challenge tokens are the deployment's, not a
-		// replica's: every replica serves every host, and one that issued a certificate
-		// and kept it to itself would have the others issue it again (Let's Encrypt
-		// limits duplicates) and could not answer the validation another began.
-		Cache:  cache,
-		Prompt: autocert.AcceptTOS,
-		Email:  cfg.email,
-		// Certs are issued ONLY for hosts the live config marks for TLS — never for
-		// arbitrary SNI. The predicate reads the Engine's hot-swapped snapshot, so
-		// adding a TLS route enables issuance for its host with no edge restart.
-		HostPolicy: func(_ context.Context, host string) error {
-			if engine.TLSHost(host) {
-				return nil
-			}
-			return fmt.Errorf("ingress: host %q not configured for TLS", host)
-		},
-	}
-	if cfg.staging {
-		mgr.Client = &acme.Client{DirectoryURL: leStagingDirectory}
-	}
+	var (
+		mgr         *autocert.Manager
+		httpHandler http.Handler = engine
+		tlsCfg      *tls.Config
+	)
 
-	tlsCfg := &tls.Config{
-		GetCertificate: mgr.GetCertificate,
-		// acme.ALPNProto enables the tls-alpn-01 challenge over the same :443
-		// listener; h2/http1 are the served protocols.
-		NextProtos: []string{"h2", "http/1.1", acme.ALPNProto},
-		MinVersion: tls.VersionTLS12,
+	if cfg.localCA != nil {
+		tlsCfg = &tls.Config{
+			GetCertificate:   cfg.localCA.GetCertificate,
+			NextProtos:       []string{"h2", "http/1.1"},
+			MinVersion:       tls.VersionTLS12,
+			CurvePreferences: slices.Clone(edgeCurvePreferences),
+		}
+	} else {
+		mgr = &autocert.Manager{
+			// The accounts, certificates and challenge tokens are the deployment's, not a
+			// replica's: every replica serves every host, and one that issued a certificate
+			// and kept it to itself would have the others issue it again (Let's Encrypt
+			// limits duplicates) and could not answer the validation another began.
+			Cache:  cache,
+			Prompt: autocert.AcceptTOS,
+			Email:  cfg.email,
+			// Certs are issued ONLY for hosts the live config marks for TLS — never for
+			// arbitrary SNI. The predicate reads the Engine's hot-swapped snapshot, so
+			// adding a TLS route enables issuance for its host with no edge restart.
+			HostPolicy: func(_ context.Context, host string) error {
+				if engine.TLSHost(host) {
+					return nil
+				}
+				return fmt.Errorf("ingress: host %q not configured for TLS", host)
+			},
+		}
+		if cfg.staging {
+			mgr.Client = &acme.Client{DirectoryURL: leStagingDirectory}
+		}
+		httpHandler = mgr.HTTPHandler(engine)
+		tlsCfg = &tls.Config{
+			GetCertificate: mgr.GetCertificate,
+			// acme.ALPNProto enables the tls-alpn-01 challenge over the same :443
+			// listener; h2/http1 are the served protocols.
+			NextProtos:       []string{"h2", "http/1.1", acme.ALPNProto},
+			MinVersion:       tls.VersionTLS12,
+			CurvePreferences: slices.Clone(edgeCurvePreferences),
+		}
 	}
 
 	return &Edge{
-		mgr: mgr,
-		// :80 serves ACME HTTP-01 challenges; everything else falls through to the
-		// edge router, so plain-HTTP routes work and a redirectScheme middleware
-		// can force TLS where the operator configures it.
+		mgr:     mgr,
+		localCA: cfg.localCA,
+		// :80 serves ACME HTTP-01 challenges (when ACME is active); everything else
+		// falls through to the edge router, so plain-HTTP routes work and a
+		// redirectScheme middleware can force TLS where the operator configures it.
 		httpSrv: &http.Server{
 			Addr:              cfg.httpAddr,
-			Handler:           mgr.HTTPHandler(engine),
+			Handler:           httpHandler,
 			ReadHeaderTimeout: 10 * time.Second,
 		},
-		// :443 terminates TLS (SNI → autocert) then hands to the same edge router.
+		// :443 terminates TLS (SNI → local dev CA or autocert) then hands to the same edge router.
 		httpsSrv: &http.Server{
 			Addr:              cfg.httpsAddr,
 			Handler:           engine,
@@ -104,8 +134,8 @@ func (e *Edge) start() {
 	}()
 	go func() {
 		e.log.Info("ingress edge HTTPS listener", "addr", e.httpsSrv.Addr)
-		// Certs come from TLSConfig.GetCertificate (autocert), so the cert/key file
-		// args are empty.
+		// Certs come from TLSConfig.GetCertificate (local dev CA or autocert),
+		// so the cert/key file args are empty.
 		if err := e.httpsSrv.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
 			e.log.Error("ingress edge HTTPS listener stopped", "err", err)
 		}

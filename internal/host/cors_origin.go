@@ -13,9 +13,10 @@ package host
 //	CREDENTIALED — an origin the platform allowlist DECLARES
 //	               (edge.Policy.CORSOrigins, SuperAdmin-writable), a host the
 //	               brand registry OWNS (brand.Owned) over https on the default port,
-//	               or a loopback origin (localhost, 127.0.0.1, [::1]) ONLY when local
-//	               dev mode is explicitly enabled (IAM_DEV_HOST_RELATIVE=1 or
-//	               IAM_DEV_BOOTSTRAP=1, and never on CLOUD_ENV=mainnet|prod|production).
+//	               or a loopback / local-dev domain origin (localhost, 127.0.0.1, [::1],
+//	               *.zt, *.hanzo.local) ONLY when local dev mode is explicitly enabled
+//	               (IAM_DEV_HOST_RELATIVE=1 or IAM_DEV_BOOTSTRAP=1, and never on
+//	               CLOUD_ENV=mainnet|prod|production).
 //	ANONYMOUS    — every other well-formed http(s) origin, a customer's domain,
 //	               a site published under hanzo.app and (outside local dev) http://localhost alike.
 //	REFUSED      — `null` and anything that is not exactly scheme://host[:port],
@@ -81,7 +82,7 @@ func (o *corsOrigins) admit(_ context.Context, origin string) corsClass {
 	if host, ok := secureHost(origin); ok && brand.Owned(host) {
 		return corsCredentialed
 	}
-	if devLoopbackAllowed() && loopbackOrigin(origin) {
+	if devLoopbackAllowed() && devOrigin(origin) {
 		return corsCredentialed
 	}
 	return corsAnonymous
@@ -166,6 +167,39 @@ func loopbackOrigin(origin string) bool {
 		return true
 	}
 	return false
+}
+
+// devOrigin reports whether origin is a canonical local-dev origin admitted
+// when devLoopbackAllowed() is true: either a loopback origin or a local dev
+// domain (*.zt or *.hanzo.local).
+func devOrigin(origin string) bool {
+	return loopbackOrigin(origin) || devLocalDomainOrigin(origin)
+}
+
+// devLocalDomainOrigin reports whether origin is a canonical local-dev domain
+// browser origin: `http(s)://<valid-host>.zt[:port]` or
+// `http(s)://<valid-host>.hanzo.local[:port]`. Rejects bare `zt` or
+// `hanzo.local`, non-canonical casing, trailing dots, invalid/non-canonical
+// ports, wildcards, paths/queries/userinfo, and any other domain.
+func devLocalDomainOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return false
+	}
+	if origin != u.Scheme+"://"+u.Host || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	if p := u.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != p {
+			return false
+		}
+	}
+	host := u.Hostname()
+	if host != fqdn.Clean(host) || !fqdn.Valid(host) {
+		return false
+	}
+	return strings.HasSuffix(host, ".zt") || strings.HasSuffix(host, ".hanzo.local")
 }
 
 // originMatcher decides whether a request Origin is on the DECLARED allowlist. Each
@@ -270,7 +304,7 @@ func (s signIn) has(origin string) bool {
 	if h, ok := secureHost(origin); ok && s[h] {
 		return true
 	}
-	return devLoopbackAllowed() && loopbackOrigin(origin)
+	return devLoopbackAllowed() && devOrigin(origin)
 }
 
 // sessionRoutes are the IAM addresses that set the session cookie, spend it to

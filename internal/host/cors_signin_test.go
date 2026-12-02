@@ -613,3 +613,72 @@ func TestLocalDevLoopbackSignInAndCookieRoutes(t *testing.T) {
 		}
 	})
 }
+
+// In local dev (non-production CLOUD_ENV), *.zt and *.hanzo.local origins may
+// also complete credentialed sign-in and cookie route calls. In mainnet/prod or
+// when dev env is unset, they are refused.
+func TestLocalDevDomainSignInAndCookieRoutes(t *testing.T) {
+	devDomains := []string{
+		"https://app.hanzo.zt",
+		"http://app.hanzo.zt:3000",
+		"https://site.hanzo.local",
+		"http://site.hanzo.local:8443",
+	}
+
+	t.Run("enabled_in_dev", func(t *testing.T) {
+		t.Setenv("IAM_DEV_HOST_RELATIVE", "1")
+		t.Setenv("IAM_DEV_BOOTSTRAP", "")
+		t.Setenv("CLOUD_ENV", "")
+		app := signInApp(t)
+
+		for _, origin := range devDomains {
+			for _, preflight := range []bool{true, false} {
+				if res := ask(t, app, http.MethodPost, "/v1/iam/login", origin, preflight); !credentialed(res, origin) {
+					t.Errorf("POST /v1/iam/login from %s (preflight=%v): ACAO=%q ACAC=%q, want credentialed",
+						origin, preflight, res.Header.Get("Access-Control-Allow-Origin"), res.Header.Get("Access-Control-Allow-Credentials"))
+				}
+				if res := ask(t, app, http.MethodGet, "/v1/iam/whoami", origin, preflight); !credentialed(res, origin) {
+					t.Errorf("GET /v1/iam/whoami from %s (preflight=%v): ACAO=%q ACAC=%q, want credentialed",
+						origin, preflight, res.Header.Get("Access-Control-Allow-Origin"), res.Header.Get("Access-Control-Allow-Credentials"))
+				}
+			}
+		}
+
+		for _, bad := range []string{"https://evil.local", "https://hanzo.local", "https://evil.example"} {
+			if res := ask(t, app, http.MethodPost, "/v1/iam/login", bad, false); res.Header.Get("Access-Control-Allow-Origin") != "" {
+				t.Errorf("bad origin %s got ACAO %q on /v1/iam/login", bad, res.Header.Get("Access-Control-Allow-Origin"))
+			}
+		}
+	})
+
+	t.Run("refused_when_dev_env_unset", func(t *testing.T) {
+		t.Setenv("IAM_DEV_HOST_RELATIVE", "")
+		t.Setenv("IAM_DEV_BOOTSTRAP", "")
+		t.Setenv("CLOUD_ENV", "")
+		app := signInApp(t)
+
+		for _, origin := range devDomains {
+			if res := ask(t, app, http.MethodPost, "/v1/iam/login", origin, false); res.Header.Get("Access-Control-Allow-Origin") != "" {
+				t.Errorf("unset dev env POST /v1/iam/login from %s: ACAO=%q, want refused", origin, res.Header.Get("Access-Control-Allow-Origin"))
+			}
+		}
+	})
+
+	for _, prodEnv := range []string{"mainnet", "prod", "production"} {
+		t.Run("refused_in_"+prodEnv, func(t *testing.T) {
+			t.Setenv("IAM_DEV_HOST_RELATIVE", "1")
+			t.Setenv("IAM_DEV_BOOTSTRAP", "1")
+			t.Setenv("CLOUD_ENV", prodEnv)
+			app := signInApp(t)
+
+			for _, origin := range devDomains {
+				if res := ask(t, app, http.MethodPost, "/v1/iam/login", origin, false); res.Header.Get("Access-Control-Allow-Origin") != "" {
+					t.Errorf("CLOUD_ENV=%s POST /v1/iam/login from %s: ACAO=%q, want refused", prodEnv, origin, res.Header.Get("Access-Control-Allow-Origin"))
+				}
+				if res := ask(t, app, http.MethodGet, "/v1/iam/whoami", origin, false); res.Header.Get("Access-Control-Allow-Credentials") != "" {
+					t.Errorf("CLOUD_ENV=%s GET /v1/iam/whoami from %s: ACAC=%q, want empty", prodEnv, origin, res.Header.Get("Access-Control-Allow-Credentials"))
+				}
+			}
+		})
+	}
+}
