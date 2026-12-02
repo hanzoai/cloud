@@ -21858,6 +21858,10 @@ components:
         action:
           description: Action describes the proposed command, probe, or mutation.
           type: string
+        command:
+          description: Command is the queued sandbox shell command when originated
+            from chat execution.
+          type: string
         createdAt:
           description: CreatedAt is when the action entered the queue in Unix milliseconds.
           format: int64
@@ -21877,14 +21881,18 @@ components:
           description: ID uniquely identifies the approval request.
           type: string
         kaiRationale:
-          description: KaiRationale explains why Kai assigned the risk score and required
-            review.
+          description: LegacyRationale is a compatibility alias carrying the same
+            value as Rationale.
+          type: string
+        rationale:
+          description: Rationale explains why the risk gate assigned the score and
+            required review.
           type: string
         riskLevel:
           description: RiskLevel categorizes the score as low, medium, high, or critical.
           type: string
         riskScore:
-          description: RiskScore is Kai's deterministic risk score from 0 to 100.
+          description: RiskScore is the deterministic risk score from 0 to 100.
           format: int64
           type: integer
         status:
@@ -21897,7 +21905,7 @@ components:
           description: TaskID links the request to its task when present.
           type: string
         tool:
-          description: Tool names the OpenCyber MCP tool or module requesting execution.
+          description: Tool names the tool or module requesting execution.
           type: string
       type: object
     cyber.attackMatrixView:
@@ -21936,6 +21944,48 @@ components:
             here.
           format: int64
           type: integer
+      type: object
+    cyber.chatEngagementReq:
+      properties:
+        approvalId:
+          description: ApprovalID references an approved risk-gate record authorizing
+            execution of a held command.
+          type: string
+        command:
+          description: Command is an optional explicit command to execute inside the
+            engagement's isolated sandbox.
+          type: string
+        id:
+          description: ID is the engagement identifier from the URL path.
+          type: string
+        message:
+          description: Message is the operator prompt or instruction.
+          type: string
+        target:
+          description: Target optionally overrides the engagement primary target for
+            scope and risk checks.
+          type: string
+      type: object
+    cyber.chatEngagementRes:
+      properties:
+        approval:
+          $ref: '#/components/schemas/cyber.approvalView'
+          description: Approval is populated when the risk gate held the action for
+            human approval.
+        assistantMessage:
+          $ref: '#/components/schemas/cyber.messageView'
+          description: AssistantMessage is the persisted assistant response with any
+            verbatim command output.
+        sandboxId:
+          description: SandboxID identifies the org-scoped sandbox used for the engagement
+            when provisioned.
+          type: string
+        status:
+          description: Status is completed, pending_approval, or blocked.
+          type: string
+        userMessage:
+          $ref: '#/components/schemas/cyber.messageView'
+          description: UserMessage is the persisted operator message.
       type: object
     cyber.coaItemView:
       properties:
@@ -21989,9 +22039,6 @@ components:
           items:
             type: string
           type: array
-        synthetic:
-          description: Synthetic marks lab/demo engagements explicitly.
-          type: boolean
         target:
           description: Target is the primary system or enclave host under test.
           type: string
@@ -22117,7 +22164,7 @@ components:
           description: Org is the authenticated caller organization.
           type: string
         pendingApprovals:
-          description: PendingApprovals is the number of Kai-gated actions waiting
+          description: PendingApprovals is the number of risk-gated actions waiting
             on human approval.
           format: int64
           type: integer
@@ -22149,6 +22196,10 @@ components:
         decision:
           description: Decision must be approved, denied, or always_allow.
           type: string
+        execute:
+          description: Execute runs the queued command in the engagement sandbox immediately
+            when approved.
+          type: boolean
         id:
           description: ID is the approval identifier from the URL path.
           type: string
@@ -22188,6 +22239,10 @@ components:
         name:
           description: Name is the human-readable engagement title.
           type: string
+        sandboxId:
+          description: SandboxID identifies the isolated org-scoped sandbox provisioned
+            for this engagement.
+          type: string
         scope:
           description: Scope lists authorized hostnames, CIDRs, or environments.
           items:
@@ -22196,10 +22251,6 @@ components:
         status:
           description: Status is the engagement lifecycle state (active, paused, completed).
           type: string
-        synthetic:
-          description: Synthetic marks lab/demonstration engagements using synthetic
-            targets.
-          type: boolean
         target:
           description: Target is the primary host, CIDR, or enclave under assessment.
           type: string
@@ -22365,6 +22416,71 @@ components:
             requests.
           type: string
       type: object
+    cyber.messageList:
+      properties:
+        data:
+          description: Data holds messages ordered oldest first.
+          items:
+            $ref: '#/components/schemas/cyber.messageView'
+          type: array
+      type: object
+    cyber.messageView:
+      properties:
+        approvalId:
+          description: ApprovalID links to a risk-gate approval record when held or
+            authorized by approval.
+          type: string
+        command:
+          description: Command is the shell command executed or queued for sandbox
+            execution.
+          type: string
+        content:
+          description: Content is the human-readable operator or assistant message
+            text.
+          type: string
+        createdAt:
+          description: CreatedAt is the creation timestamp in Unix milliseconds.
+          format: int64
+          type: integer
+        engagementId:
+          description: EngagementID links the message to its engagement.
+          type: string
+        exitCode:
+          description: ExitCode is the program exit code when a command executed.
+          format: int64
+          type: integer
+        id:
+          description: ID uniquely identifies the message.
+          type: string
+        role:
+          description: Role is user, assistant, or tool.
+          type: string
+        stderr:
+          description: Stderr is the verbatim standard error captured from sandbox
+            execution.
+          type: string
+        stdout:
+          description: Stdout is the verbatim standard output captured from sandbox
+            execution.
+          type: string
+        target:
+          description: Target is the host or endpoint targeted by the command.
+          type: string
+      type: object
+    cyber.provisionSandboxReq:
+      properties:
+        class:
+          description: Class optionally selects the sandbox class (defaults to exec).
+          type: string
+        id:
+          description: ID is the engagement identifier from the URL path.
+          type: string
+        ttlSec:
+          description: TTLSec optionally bounds the sandbox lease duration in seconds
+            (defaults to 3600).
+          format: int64
+          type: integer
+      type: object
     cyber.recordTrafficReq:
       properties:
         engagementId:
@@ -22444,37 +22560,37 @@ components:
           description: Name labels the rule.
           type: string
       type: object
-    cyber.seedDemoRes:
+    cyber.sandboxView:
       properties:
-        approvals:
-          description: Approvals is the number of Kai approval records seeded.
+        createdAt:
+          description: CreatedAt is the provision timestamp in Unix milliseconds.
           format: int64
           type: integer
-        engagement:
-          $ref: '#/components/schemas/cyber.engagementView'
-          description: Engagement is the seeded synthetic MDTF tactical enclave lab
-            engagement.
-        findings:
-          description: Findings is the number of findings seeded.
-          format: int64
-          type: integer
-        rules:
-          description: Rules is the number of scope/intercept rules seeded.
-          format: int64
-          type: integer
-        tasks:
-          description: Tasks is the number of tasks seeded.
-          format: int64
-          type: integer
-        traffic:
-          description: Traffic is the number of captured HTTP traffic records seeded.
-          format: int64
-          type: integer
+        engagementId:
+          description: EngagementID identifies the parent engagement.
+          type: string
+        image:
+          description: Image identifies the sandbox execution profile or runtime.
+          type: string
+        sandboxId:
+          description: SandboxID uniquely identifies the leased sandbox.
+          type: string
+        status:
+          description: Status reports the sandbox runtime status (running, pending,
+            ready, error).
+          type: string
+        workdir:
+          description: Workdir is the sandbox working directory.
+          type: string
       type: object
     cyber.submitApprovalReq:
       properties:
         action:
           description: Action describes the exact command or operation to evaluate.
+          type: string
+        command:
+          description: Command optionally supplies the exact sandbox command to execute
+            once approved.
           type: string
         engagementId:
           description: EngagementID identifies the engagement.
@@ -123971,7 +124087,7 @@ paths:
       x-tool: true
   /v1/cyber/approvals:
     get:
-      description: Returns Kai risk-scored action approvals for the caller's org.
+      description: Returns risk-scored action approvals for the caller's org.
       operationId: get_cyber_approvals
       parameters:
       - description: EngagementID narrows approvals to one engagement.
@@ -123999,14 +124115,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Returns Kai risk-scored action approvals for the caller's org.
+      summary: Returns risk-scored action approvals for the caller's org.
       tags:
       - cyber
       x-app: cyber
       x-public: true
       x-tool: true
     post:
-      description: Evaluates a proposed cyber action with Kai deterministic risk scoring
+      description: Evaluates a proposed cyber action with deterministic risk scoring
         and queues it for human approval.
       operationId: post_cyber_approvals
       requestBody:
@@ -124028,8 +124144,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Evaluates a proposed cyber action with Kai deterministic risk scoring
-        and queues it for human approval.
+      summary: Evaluates a proposed cyber action with deterministic risk scoring and
+        queues it for human approval.
       tags:
       - cyber
       x-app: cyber
@@ -124038,7 +124154,7 @@ paths:
   /v1/cyber/approvals/{id}/decide:
     post:
       description: Records a human Approve, Deny, or Always-Allow decision on a queued
-        Kai approval.
+        risk-gate approval.
       operationId: post_cyber_approvals_by_id_decide
       parameters:
       - description: ID is the approval identifier from the URL path.
@@ -124067,7 +124183,7 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Records a human Approve, Deny, or Always-Allow decision on a queued
-        Kai approval.
+        risk-gate approval.
       tags:
       - cyber
       x-app: cyber
@@ -124105,8 +124221,8 @@ paths:
       x-tool: true
   /v1/cyber/coa:
     get:
-      description: Computes prioritized remediation Courses of Action from active
-        findings.
+      description: Computes prioritized Courses of Action ranked by severity and risk
+        reduction.
       operationId: get_cyber_coa
       parameters:
       - description: EngagementID narrows results to one engagement when non-empty.
@@ -124128,7 +124244,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Computes prioritized remediation Courses of Action from active findings.
+      summary: Computes prioritized Courses of Action ranked by severity and risk
+        reduction.
       tags:
       - cyber
       x-app: cyber
@@ -124136,7 +124253,7 @@ paths:
       x-tool: true
   /v1/cyber/dashboard:
     get:
-      description: Aggregates engagements, findings, verbatim proof coverage, Kai
+      description: Aggregates engagements, findings, verbatim proof coverage, risk-gate
         approvals, and traffic counts for the authenticated org.
       operationId: get_cyber_dashboard
       parameters:
@@ -124159,8 +124276,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Aggregates engagements, findings, verbatim proof coverage, Kai approvals,
-        and traffic counts for the authenticated org.
+      summary: Aggregates engagements, findings, verbatim proof coverage, risk-gate
+        approvals, and traffic counts for the authenticated org.
       tags:
       - cyber
       x-app: cyber
@@ -124221,26 +124338,109 @@ paths:
       x-app: cyber
       x-public: true
       x-tool: true
-  /v1/cyber/engagements/seed-demo:
+  /v1/cyber/engagements/{id}/chat:
     post:
-      description: Idempotently seeds a synthetic MDTF Tactical Enclave (Lab) engagement
-        for internal testing and defense demos.
-      operationId: post_cyber_engagements_seed-demo
+      description: Processes an operator prompt or sandbox command with scope enforcement,
+        risk-gate approvals, and isolated sandbox execution.
+      operationId: post_cyber_engagements_by_id_chat
+      parameters:
+      - description: ID is the engagement identifier from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cyber.chatEngagementReq'
+        required: true
       responses:
-        "201":
+        "200":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/cyber.seedDemoRes'
-          description: created
+                $ref: '#/components/schemas/cyber.chatEngagementRes'
+          description: ok
         default:
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Idempotently seeds a synthetic MDTF Tactical Enclave (Lab) engagement
-        for internal testing and defense demos.
+      summary: Processes an operator prompt or sandbox command with scope enforcement,
+        risk-gate approvals, and isolated sandbox execution.
+      tags:
+      - cyber
+      x-app: cyber
+      x-public: true
+      x-tool: true
+  /v1/cyber/engagements/{id}/messages:
+    get:
+      description: Returns the chronological operator and assistant message transcript
+        for an org-scoped engagement.
+      operationId: get_cyber_engagements_by_id_messages
+      parameters:
+      - description: ID is the engagement identifier from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cyber.messageList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the chronological operator and assistant message transcript
+        for an org-scoped engagement.
+      tags:
+      - cyber
+      x-app: cyber
+      x-public: true
+      x-tool: true
+  /v1/cyber/engagements/{id}/sandbox:
+    post:
+      description: Provisions or resumes an isolated org-scoped sandbox for an engagement
+        via the sandbox plane.
+      operationId: post_cyber_engagements_by_id_sandbox
+      parameters:
+      - description: ID is the engagement identifier from the URL path.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/cyber.provisionSandboxReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cyber.sandboxView'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Provisions or resumes an isolated org-scoped sandbox for an engagement
+        via the sandbox plane.
       tags:
       - cyber
       x-app: cyber

@@ -20,7 +20,17 @@ import (
 	_ "github.com/hanzoai/sqlite"
 )
 
-var errNotFound = errors.New("cyber: not found")
+var (
+	errNotFound = errors.New("cyber: not found")
+	errEmptyOrg = errors.New("cyber: org is required")
+)
+
+func requireOrg(org string) error {
+	if strings.TrimSpace(org) == "" {
+		return errEmptyOrg
+	}
+	return nil
+}
 
 // Engagement is an authorized cyber assessment workspace scoped to an org.
 type Engagement struct {
@@ -31,7 +41,7 @@ type Engagement struct {
 	Scope     []string
 	Mode      string
 	Status    string
-	Synthetic bool
+	SandboxID string
 	CreatedAt int64
 	UpdatedAt int64
 }
@@ -104,18 +114,19 @@ type TrafficRecord struct {
 	CreatedAt       int64
 }
 
-// Approval is a Kai risk-scored action gate awaiting or recording human decision.
+// Approval is a risk-scored action gate awaiting or recording human decision.
 type Approval struct {
 	ID           string
 	Org          string
 	EngagementID string
 	TaskID       string
 	Action       string
+	Command      string
 	Target       string
 	Tool         string
 	RiskScore    int
 	RiskLevel    string
-	KaiRationale string
+	Rationale    string
 	Status       string
 	DecidedBy    string
 	DecidedAt    int64
@@ -132,6 +143,22 @@ type InterceptRule struct {
 	MatchPath    string
 	Action       string
 	Enabled      bool
+	CreatedAt    int64
+}
+
+// Message is one org-scoped chat or command-execution turn inside an engagement.
+type Message struct {
+	ID           string
+	Org          string
+	EngagementID string
+	Role         string
+	Content      string
+	Command      string
+	Target       string
+	Stdout       string
+	Stderr       string
+	ExitCode     int
+	ApprovalID   string
 	CreatedAt    int64
 }
 
@@ -166,6 +193,7 @@ CREATE TABLE IF NOT EXISTS cyber_engagements (
   scope_json TEXT NOT NULL DEFAULT '[]',
   mode       TEXT NOT NULL DEFAULT 'enclave',
   status     TEXT NOT NULL DEFAULT 'active',
+  sandbox_id TEXT NOT NULL DEFAULT '',
   synthetic  BIGINT NOT NULL DEFAULT 0,
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL
@@ -246,6 +274,7 @@ CREATE TABLE IF NOT EXISTS cyber_approvals (
   engagement_id TEXT NOT NULL,
   task_id       TEXT NOT NULL DEFAULT '',
   action        TEXT NOT NULL,
+  command       TEXT NOT NULL DEFAULT '',
   target        TEXT NOT NULL DEFAULT '',
   tool          TEXT NOT NULL DEFAULT '',
   risk_score    BIGINT NOT NULL DEFAULT 50,
@@ -270,9 +299,46 @@ CREATE TABLE IF NOT EXISTS cyber_intercept_rules (
   created_at    BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_cyber_rules_org ON cyber_intercept_rules(org, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS cyber_messages (
+  id            TEXT PRIMARY KEY,
+  org           TEXT NOT NULL,
+  engagement_id TEXT NOT NULL,
+  role          TEXT NOT NULL,
+  content       TEXT NOT NULL DEFAULT '',
+  command       TEXT NOT NULL DEFAULT '',
+  target        TEXT NOT NULL DEFAULT '',
+  stdout        TEXT NOT NULL DEFAULT '',
+  stderr        TEXT NOT NULL DEFAULT '',
+  exit_code     BIGINT NOT NULL DEFAULT 0,
+  approval_id   TEXT NOT NULL DEFAULT '',
+  created_at    BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_cyber_messages_org_eng ON cyber_messages(org, engagement_id, created_at ASC, id ASC);
 `
 	if _, err := tx.ExecContext(ctx, ddl); err != nil {
 		return fmt.Errorf("migrate: %w", err)
+	}
+
+	d := dialect.Of(s.db)
+	for _, add := range []struct {
+		table  string
+		column string
+		def    string
+	}{
+		{"cyber_engagements", "sandbox_id", "TEXT NOT NULL DEFAULT ''"},
+		{"cyber_approvals", "command", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		has, err := d.HasColumn(ctx, tx, add.table, add.column)
+		if err != nil {
+			return fmt.Errorf("migrate check %s.%s: %w", add.table, add.column, err)
+		}
+		if has {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE `+add.table+` ADD COLUMN `+add.column+` `+add.def); err != nil {
+			return fmt.Errorf("migrate add %s.%s: %w", add.table, add.column, err)
+		}
 	}
 	return nil
 }
@@ -309,30 +375,65 @@ func decodeScope(raw string) []string {
 	return out
 }
 
+func checkOwnedWrite(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return errNotFound
+	}
+	return nil
+}
+
 // ---- Engagements ----
 
 func (s *Store) SaveEngagement(ctx context.Context, e Engagement) error {
-	scopeJSON := encodeScope(e.Scope)
-	if err := dialect.Text(e.ID, e.Org, e.Name, e.Target, scopeJSON, e.Mode, e.Status); err != nil {
+	if err := requireOrg(e.Org); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO cyber_engagements (id,org,name,target,scope_json,mode,status,synthetic,created_at,updated_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	scopeJSON := encodeScope(e.Scope)
+	if err := dialect.Text(e.ID, e.Org, e.Name, e.Target, scopeJSON, e.Mode, e.Status, e.SandboxID); err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO cyber_engagements (id,org,name,target,scope_json,mode,status,sandbox_id,synthetic,created_at,updated_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,0,$9,$10)
 		 ON CONFLICT (id) DO UPDATE SET
 		   name = EXCLUDED.name,
 		   target = EXCLUDED.target,
 		   scope_json = EXCLUDED.scope_json,
 		   mode = EXCLUDED.mode,
 		   status = EXCLUDED.status,
-		   updated_at = EXCLUDED.updated_at`,
-		e.ID, e.Org, e.Name, e.Target, scopeJSON, e.Mode, e.Status, boolToInt(e.Synthetic), e.CreatedAt, e.UpdatedAt)
-	return err
+		   sandbox_id = EXCLUDED.sandbox_id,
+		   updated_at = EXCLUDED.updated_at
+		 WHERE cyber_engagements.org = EXCLUDED.org`,
+		e.ID, e.Org, e.Name, e.Target, scopeJSON, e.Mode, e.Status, e.SandboxID, e.CreatedAt, e.UpdatedAt)
+	return checkOwnedWrite(res, err)
+}
+
+func (s *Store) UpdateEngagementSandbox(ctx context.Context, org, id, sandboxID string, updatedAt int64) error {
+	if err := requireOrg(org); err != nil {
+		return err
+	}
+	if err := dialect.Text(org, id, sandboxID); err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE cyber_engagements SET sandbox_id=$1, updated_at=$2 WHERE org=$3 AND id=$4`,
+		sandboxID, updatedAt, org, id)
+	return checkOwnedWrite(res, err)
 }
 
 func (s *Store) ListEngagements(ctx context.Context, org string) ([]Engagement, error) {
+	if err := requireOrg(org); err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id,org,name,target,scope_json,mode,status,synthetic,created_at,updated_at
+		`SELECT id,org,name,target,scope_json,mode,status,sandbox_id,created_at,updated_at
 		 FROM cyber_engagements WHERE org=$1 ORDER BY created_at DESC, id DESC`, org)
 	if err != nil {
 		return nil, err
@@ -342,42 +443,44 @@ func (s *Store) ListEngagements(ctx context.Context, org string) ([]Engagement, 
 	for rows.Next() {
 		var e Engagement
 		var scopeRaw string
-		var syn int64
-		if err := rows.Scan(&e.ID, &e.Org, &e.Name, &e.Target, &scopeRaw, &e.Mode, &e.Status, &syn, &e.CreatedAt, &e.UpdatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.Org, &e.Name, &e.Target, &scopeRaw, &e.Mode, &e.Status, &e.SandboxID, &e.CreatedAt, &e.UpdatedAt); err != nil {
 			return nil, err
 		}
 		e.Scope = decodeScope(scopeRaw)
-		e.Synthetic = syn != 0
 		out = append(out, e)
 	}
 	return out, rows.Err()
 }
 
 func (s *Store) GetEngagement(ctx context.Context, org, id string) (Engagement, error) {
+	if err := requireOrg(org); err != nil {
+		return Engagement{}, err
+	}
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id,org,name,target,scope_json,mode,status,synthetic,created_at,updated_at
+		`SELECT id,org,name,target,scope_json,mode,status,sandbox_id,created_at,updated_at
 		 FROM cyber_engagements WHERE org=$1 AND id=$2`, org, id)
 	var e Engagement
 	var scopeRaw string
-	var syn int64
-	if err := row.Scan(&e.ID, &e.Org, &e.Name, &e.Target, &scopeRaw, &e.Mode, &e.Status, &syn, &e.CreatedAt, &e.UpdatedAt); err != nil {
+	if err := row.Scan(&e.ID, &e.Org, &e.Name, &e.Target, &scopeRaw, &e.Mode, &e.Status, &e.SandboxID, &e.CreatedAt, &e.UpdatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Engagement{}, errNotFound
 		}
 		return Engagement{}, err
 	}
 	e.Scope = decodeScope(scopeRaw)
-	e.Synthetic = syn != 0
 	return e, nil
 }
 
 // ---- Tasks & Graph Nodes ----
 
 func (s *Store) SaveTask(ctx context.Context, t Task) error {
+	if err := requireOrg(t.Org); err != nil {
+		return err
+	}
 	if err := dialect.Text(t.ID, t.Org, t.EngagementID, t.Title, t.Goal, t.Status, t.Phase); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO cyber_tasks (id,org,engagement_id,title,goal,status,phase,created_at,updated_at)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		 ON CONFLICT (id) DO UPDATE SET
@@ -385,12 +488,16 @@ func (s *Store) SaveTask(ctx context.Context, t Task) error {
 		   goal = EXCLUDED.goal,
 		   status = EXCLUDED.status,
 		   phase = EXCLUDED.phase,
-		   updated_at = EXCLUDED.updated_at`,
+		   updated_at = EXCLUDED.updated_at
+		 WHERE cyber_tasks.org = EXCLUDED.org`,
 		t.ID, t.Org, t.EngagementID, t.Title, t.Goal, t.Status, t.Phase, t.CreatedAt, t.UpdatedAt)
-	return err
+	return checkOwnedWrite(res, err)
 }
 
 func (s *Store) GetTask(ctx context.Context, org, id string) (Task, error) {
+	if err := requireOrg(org); err != nil {
+		return Task{}, err
+	}
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id,org,engagement_id,title,goal,status,phase,created_at,updated_at
 		 FROM cyber_tasks WHERE org=$1 AND id=$2`, org, id)
@@ -405,6 +512,9 @@ func (s *Store) GetTask(ctx context.Context, org, id string) (Task, error) {
 }
 
 func (s *Store) ListTasks(ctx context.Context, org, engagementID string) ([]Task, error) {
+	if err := requireOrg(org); err != nil {
+		return nil, err
+	}
 	var (
 		rows *sql.Rows
 		err  error
@@ -436,22 +546,46 @@ func (s *Store) ListTasks(ctx context.Context, org, engagementID string) ([]Task
 }
 
 func (s *Store) SaveNode(ctx context.Context, n GraphNode) error {
+	if err := requireOrg(n.Org); err != nil {
+		return err
+	}
 	if err := dialect.Text(n.ID, n.Org, n.TaskID, n.Kind, n.Label, n.Detail, n.Status, n.Severity, n.ParentID); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO cyber_nodes (id,org,task_id,kind,label,detail,status,severity,parent_id,created_at)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		 ON CONFLICT (id) DO UPDATE SET
 		   label = EXCLUDED.label,
 		   detail = EXCLUDED.detail,
 		   status = EXCLUDED.status,
-		   severity = EXCLUDED.severity`,
+		   severity = EXCLUDED.severity
+		 WHERE cyber_nodes.org = EXCLUDED.org`,
 		n.ID, n.Org, n.TaskID, n.Kind, n.Label, n.Detail, n.Status, n.Severity, n.ParentID, n.CreatedAt)
-	return err
+	return checkOwnedWrite(res, err)
+}
+
+func (s *Store) GetNode(ctx context.Context, org, taskID, id string) (GraphNode, error) {
+	if err := requireOrg(org); err != nil {
+		return GraphNode{}, err
+	}
+	row := s.db.QueryRowContext(ctx,
+		`SELECT id,org,task_id,kind,label,detail,status,severity,parent_id,created_at
+		 FROM cyber_nodes WHERE org=$1 AND task_id=$2 AND id=$3`, org, taskID, id)
+	var n GraphNode
+	if err := row.Scan(&n.ID, &n.Org, &n.TaskID, &n.Kind, &n.Label, &n.Detail, &n.Status, &n.Severity, &n.ParentID, &n.CreatedAt); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return GraphNode{}, errNotFound
+		}
+		return GraphNode{}, err
+	}
+	return n, nil
 }
 
 func (s *Store) ListNodes(ctx context.Context, org, taskID string) ([]GraphNode, error) {
+	if err := requireOrg(org); err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id,org,task_id,kind,label,detail,status,severity,parent_id,created_at
 		 FROM cyber_nodes WHERE org=$1 AND task_id=$2 ORDER BY created_at ASC, id ASC`, org, taskID)
@@ -488,6 +622,9 @@ func scanFinding(sc interface{ Scan(...any) error }) (Finding, error) {
 }
 
 func (s *Store) SaveFinding(ctx context.Context, f Finding) error {
+	if err := requireOrg(f.Org); err != nil {
+		return err
+	}
 	if err := dialect.Text(
 		f.ID, f.Org, f.EngagementID, f.TaskID, f.Title, f.Severity, f.Category,
 		f.CWE, f.MitreTechnique, f.MitreTactic, f.Status, f.Target,
@@ -495,7 +632,7 @@ func (s *Store) SaveFinding(ctx context.Context, f Finding) error {
 	); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO cyber_findings (`+findingCols+`)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
 		 ON CONFLICT (id) DO UPDATE SET
@@ -507,15 +644,19 @@ func (s *Store) SaveFinding(ctx context.Context, f Finding) error {
 		   verified = EXCLUDED.verified,
 		   verification_note = EXCLUDED.verification_note,
 		   remediation = EXCLUDED.remediation,
-		   updated_at = EXCLUDED.updated_at`,
+		   updated_at = EXCLUDED.updated_at
+		 WHERE cyber_findings.org = EXCLUDED.org`,
 		f.ID, f.Org, f.EngagementID, f.TaskID, f.Title, f.Severity, f.Category,
 		f.CWE, f.MitreTechnique, f.MitreTactic, f.Status, f.Target,
 		f.EvidenceQuote, f.TrafficID, boolToInt(f.Verified), f.VerificationNote, f.Remediation,
 		f.CreatedAt, f.UpdatedAt)
-	return err
+	return checkOwnedWrite(res, err)
 }
 
 func (s *Store) GetFinding(ctx context.Context, org, id string) (Finding, error) {
+	if err := requireOrg(org); err != nil {
+		return Finding{}, err
+	}
 	row := s.db.QueryRowContext(ctx,
 		`SELECT `+findingCols+` FROM cyber_findings WHERE org=$1 AND id=$2`, org, id)
 	f, err := scanFinding(row)
@@ -526,6 +667,9 @@ func (s *Store) GetFinding(ctx context.Context, org, id string) (Finding, error)
 }
 
 func (s *Store) ListFindings(ctx context.Context, org, engagementID, severity, status string) ([]Finding, error) {
+	if err := requireOrg(org); err != nil {
+		return nil, err
+	}
 	var (
 		args  = []any{org}
 		where = []string{"org=$1"}
@@ -574,6 +718,9 @@ func scanTraffic(sc interface{ Scan(...any) error }) (TrafficRecord, error) {
 }
 
 func (s *Store) SaveTraffic(ctx context.Context, tr TrafficRecord) error {
+	if err := requireOrg(tr.Org); err != nil {
+		return err
+	}
 	if err := dialect.Text(
 		tr.ID, tr.Org, tr.EngagementID, tr.TaskID, tr.Method, tr.URL, tr.Host,
 		tr.RequestHeaders, tr.RequestBody, tr.ResponseHeaders, tr.ResponseBody,
@@ -591,6 +738,9 @@ func (s *Store) SaveTraffic(ctx context.Context, tr TrafficRecord) error {
 }
 
 func (s *Store) GetTraffic(ctx context.Context, org, id string) (TrafficRecord, error) {
+	if err := requireOrg(org); err != nil {
+		return TrafficRecord{}, err
+	}
 	row := s.db.QueryRowContext(ctx,
 		`SELECT `+trafficCols+` FROM cyber_traffic WHERE org=$1 AND id=$2`, org, id)
 	tr, err := scanTraffic(row)
@@ -601,6 +751,9 @@ func (s *Store) GetTraffic(ctx context.Context, org, id string) (TrafficRecord, 
 }
 
 func (s *Store) ListTraffic(ctx context.Context, org, engagementID, host string) ([]TrafficRecord, error) {
+	if err := requireOrg(org); err != nil {
+		return nil, err
+	}
 	var (
 		args  = []any{org}
 		where = []string{"org=$1"}
@@ -632,37 +785,44 @@ func (s *Store) ListTraffic(ctx context.Context, org, engagementID, host string)
 
 // ---- Approvals ----
 
-const approvalCols = `id,org,engagement_id,task_id,action,target,tool,risk_score,risk_level,kai_rationale,status,decided_by,decided_at,created_at`
+const approvalCols = `id,org,engagement_id,task_id,action,command,target,tool,risk_score,risk_level,kai_rationale,status,decided_by,decided_at,created_at`
 
 func scanApproval(sc interface{ Scan(...any) error }) (Approval, error) {
 	var a Approval
 	err := sc.Scan(
-		&a.ID, &a.Org, &a.EngagementID, &a.TaskID, &a.Action, &a.Target, &a.Tool,
-		&a.RiskScore, &a.RiskLevel, &a.KaiRationale, &a.Status, &a.DecidedBy, &a.DecidedAt, &a.CreatedAt,
+		&a.ID, &a.Org, &a.EngagementID, &a.TaskID, &a.Action, &a.Command, &a.Target, &a.Tool,
+		&a.RiskScore, &a.RiskLevel, &a.Rationale, &a.Status, &a.DecidedBy, &a.DecidedAt, &a.CreatedAt,
 	)
 	return a, err
 }
 
 func (s *Store) SaveApproval(ctx context.Context, a Approval) error {
+	if err := requireOrg(a.Org); err != nil {
+		return err
+	}
 	if err := dialect.Text(
-		a.ID, a.Org, a.EngagementID, a.TaskID, a.Action, a.Target, a.Tool,
-		a.RiskLevel, a.KaiRationale, a.Status, a.DecidedBy,
+		a.ID, a.Org, a.EngagementID, a.TaskID, a.Action, a.Command, a.Target, a.Tool,
+		a.RiskLevel, a.Rationale, a.Status, a.DecidedBy,
 	); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO cyber_approvals (`+approvalCols+`)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 		 ON CONFLICT (id) DO UPDATE SET
 		   status = EXCLUDED.status,
 		   decided_by = EXCLUDED.decided_by,
-		   decided_at = EXCLUDED.decided_at`,
-		a.ID, a.Org, a.EngagementID, a.TaskID, a.Action, a.Target, a.Tool,
-		a.RiskScore, a.RiskLevel, a.KaiRationale, a.Status, a.DecidedBy, a.DecidedAt, a.CreatedAt)
-	return err
+		   decided_at = EXCLUDED.decided_at
+		 WHERE cyber_approvals.org = EXCLUDED.org`,
+		a.ID, a.Org, a.EngagementID, a.TaskID, a.Action, a.Command, a.Target, a.Tool,
+		a.RiskScore, a.RiskLevel, a.Rationale, a.Status, a.DecidedBy, a.DecidedAt, a.CreatedAt)
+	return checkOwnedWrite(res, err)
 }
 
 func (s *Store) GetApproval(ctx context.Context, org, id string) (Approval, error) {
+	if err := requireOrg(org); err != nil {
+		return Approval{}, err
+	}
 	row := s.db.QueryRowContext(ctx,
 		`SELECT `+approvalCols+` FROM cyber_approvals WHERE org=$1 AND id=$2`, org, id)
 	a, err := scanApproval(row)
@@ -673,6 +833,9 @@ func (s *Store) GetApproval(ctx context.Context, org, id string) (Approval, erro
 }
 
 func (s *Store) ListApprovals(ctx context.Context, org, engagementID, status string) ([]Approval, error) {
+	if err := requireOrg(org); err != nil {
+		return nil, err
+	}
 	var (
 		args  = []any{org}
 		where = []string{"org=$1"}
@@ -705,10 +868,13 @@ func (s *Store) ListApprovals(ctx context.Context, org, engagementID, status str
 // ---- Intercept Rules ----
 
 func (s *Store) SaveRule(ctx context.Context, r InterceptRule) error {
+	if err := requireOrg(r.Org); err != nil {
+		return err
+	}
 	if err := dialect.Text(r.ID, r.Org, r.EngagementID, r.Name, r.MatchHost, r.MatchPath, r.Action); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO cyber_intercept_rules (id,org,engagement_id,name,match_host,match_path,action,enabled,created_at)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 		 ON CONFLICT (id) DO UPDATE SET
@@ -716,12 +882,16 @@ func (s *Store) SaveRule(ctx context.Context, r InterceptRule) error {
 		   match_host = EXCLUDED.match_host,
 		   match_path = EXCLUDED.match_path,
 		   action = EXCLUDED.action,
-		   enabled = EXCLUDED.enabled`,
+		   enabled = EXCLUDED.enabled
+		 WHERE cyber_intercept_rules.org = EXCLUDED.org`,
 		r.ID, r.Org, r.EngagementID, r.Name, r.MatchHost, r.MatchPath, r.Action, boolToInt(r.Enabled), r.CreatedAt)
-	return err
+	return checkOwnedWrite(res, err)
 }
 
 func (s *Store) ListRules(ctx context.Context, org, engagementID string) ([]InterceptRule, error) {
+	if err := requireOrg(org); err != nil {
+		return nil, err
+	}
 	var (
 		rows *sql.Rows
 		err  error
@@ -755,17 +925,67 @@ func (s *Store) ListRules(ctx context.Context, org, engagementID string) ([]Inte
 }
 
 func (s *Store) DeleteRule(ctx context.Context, org, id string) error {
+	if err := requireOrg(org); err != nil {
+		return err
+	}
 	res, err := s.db.ExecContext(ctx,
 		`DELETE FROM cyber_intercept_rules WHERE org=$1 AND id=$2`, org, id)
-	if err != nil {
+	return checkOwnedWrite(res, err)
+}
+
+// ---- Messages ----
+
+const messageCols = `id,org,engagement_id,role,content,command,target,stdout,stderr,exit_code,approval_id,created_at`
+
+func scanMessage(sc interface{ Scan(...any) error }) (Message, error) {
+	var m Message
+	err := sc.Scan(
+		&m.ID, &m.Org, &m.EngagementID, &m.Role, &m.Content, &m.Command, &m.Target,
+		&m.Stdout, &m.Stderr, &m.ExitCode, &m.ApprovalID, &m.CreatedAt,
+	)
+	return m, err
+}
+
+func (s *Store) SaveMessage(ctx context.Context, m Message) error {
+	if err := requireOrg(m.Org); err != nil {
 		return err
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
+	if err := dialect.Text(
+		m.ID, m.Org, m.EngagementID, m.Role, m.Content, m.Command, m.Target,
+		m.Stdout, m.Stderr, m.ApprovalID,
+	); err != nil {
 		return err
 	}
-	if n == 0 {
-		return errNotFound
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO cyber_messages (`+messageCols+`)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		 ON CONFLICT (id) DO NOTHING`,
+		m.ID, m.Org, m.EngagementID, m.Role, m.Content, m.Command, m.Target,
+		m.Stdout, m.Stderr, m.ExitCode, m.ApprovalID, m.CreatedAt)
+	return err
+}
+
+func (s *Store) ListMessages(ctx context.Context, org, engagementID string) ([]Message, error) {
+	if err := requireOrg(org); err != nil {
+		return nil, err
 	}
-	return nil
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+messageCols+`
+		 FROM cyber_messages
+		 WHERE org=$1 AND engagement_id=$2
+		 ORDER BY created_at ASC, id ASC`,
+		org, engagementID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Message
+	for rows.Next() {
+		m, err := scanMessage(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }

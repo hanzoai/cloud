@@ -1828,7 +1828,7 @@
   },
   {
    "id": "get_cyber_approvals",
-   "doc": "Returns Kai risk-scored action approvals for the caller's org.",
+   "doc": "Returns risk-scored action approvals for the caller's org.",
    "read": true
   },
   {
@@ -1838,17 +1838,22 @@
   },
   {
    "id": "get_cyber_coa",
-   "doc": "Computes prioritized remediation Courses of Action from active findings.",
+   "doc": "Computes prioritized Courses of Action ranked by severity and risk reduction.",
    "read": true
   },
   {
    "id": "get_cyber_dashboard",
-   "doc": "Aggregates engagements, findings, verbatim proof coverage, Kai approvals, and traffic counts for the authenticated org.",
+   "doc": "Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org.",
    "read": true
   },
   {
    "id": "get_cyber_engagements",
    "doc": "Returns every authorized cyber engagement belonging to the caller's org.",
+   "read": true
+  },
+  {
+   "id": "get_cyber_engagements_by_id_messages",
+   "doc": "Returns the chronological operator and assistant message transcript for an org-scoped engagement.",
    "read": true
   },
   {
@@ -1892,19 +1897,23 @@
   },
   {
    "id": "post_cyber_approvals",
-   "doc": "Evaluates a proposed cyber action with Kai deterministic risk scoring and queues it for human approval."
+   "doc": "Evaluates a proposed cyber action with deterministic risk scoring and queues it for human approval."
   },
   {
    "id": "post_cyber_approvals_by_id_decide",
-   "doc": "Records a human Approve, Deny, or Always-Allow decision on a queued Kai approval."
+   "doc": "Records a human Approve, Deny, or Always-Allow decision on a queued risk-gate approval."
   },
   {
    "id": "post_cyber_engagements",
    "doc": "Creates a new org-scoped cyber engagement workspace with explicit target scope."
   },
   {
-   "id": "post_cyber_engagements_seed-demo",
-   "doc": "Idempotently seeds a synthetic MDTF Tactical Enclave (Lab) engagement for internal testing and defense demos."
+   "id": "post_cyber_engagements_by_id_chat",
+   "doc": "Processes an operator prompt or sandbox command with scope enforcement, risk-gate approvals, and isolated sandbox execution."
+  },
+  {
+   "id": "post_cyber_engagements_by_id_sandbox",
+   "doc": "Provisions or resumes an isolated org-scoped sandbox for an engagement via the sandbox plane."
   },
   {
    "id": "post_cyber_findings",
