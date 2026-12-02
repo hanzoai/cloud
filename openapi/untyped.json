@@ -1,5 +1,5 @@
 {
-  "operations": 834,
+  "operations": 952,
   "products": {
     "account": 2,
     "ad": 1,
@@ -16,7 +16,7 @@
     "campaign": 2,
     "captable": 1,
     "cloudflare": 4,
-    "commerce": 150,
+    "commerce": 268,
     "company": 1,
     "compliance": 1,
     "compute": 2,

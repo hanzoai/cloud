@@ -30,6 +30,7 @@ package commerce
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/hanzoai/cloud/sdk/spec"
 )
@@ -43,6 +44,7 @@ func init() {
 	describeStore()
 	describeCheckout()
 	describeMerchant()
+	describeRetailModules()
 }
 
 // ---- /v1/commerce — the tenant-admin read ----
@@ -660,7 +662,7 @@ func (m merchantKind) also(need string) string {
 
 func (m merchantKind) describe() {
 	root := "/v1/commerce/" + m.kind
-	one := root + "/:" + m.kind + "id"
+	one := root + "/:" + strings.ReplaceAll(m.kind, "-", "") + "id"
 	write := "Admin or Write" + m.scope
 	edit := "Admin, or Read" + m.scope + " and Write" + m.scope + " together"
 
@@ -852,4 +854,141 @@ var merchantKinds = []merchantKind{{
 	what: "A watchlist is a viewer's saved list of movies — a user id, an email, and the movies " +
 		"themselves. It stores WHOLE MOVIE SNAPSHOTS rather than movie ids, so a list goes stale the " +
 		"moment a film record changes and grows without bound as it fills.",
+}, {
+	kind: "inventoryitem", noun: "inventory item", plural: "inventory items",
+	sortBy: "the SKU", admin: true, paywalled: true,
+	what: "An inventory item is a physical SKU tracked across stock locations — SKU, origin country, " +
+		"HS code, weight and dimensions, and whether shipping is required.",
+}, {
+	kind: "inventorylevel", noun: "inventory level", plural: "inventory levels",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "An inventory level tracks stocked, reserved and incoming unit counts for one inventory item " +
+		"at one stock location. Operational stock adjustments should go through POST /:inventorylevelid/adjust, " +
+		"which swaps atomically and refuses oversells with 409.",
+}, {
+	kind: "reservation", noun: "inventory reservation", plural: "inventory reservations",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "An inventory reservation holds a quantity of an inventory item at a location against a line item.",
+}, {
+	kind: "variantinventorylink", noun: "variant inventory link", plural: "variant inventory links",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A variant inventory link binds a catalog variant to the inventory item(s) and unit multiplier it consumes.",
+}, {
+	kind: "fulfillmentset", noun: "fulfilment set", plural: "fulfilment sets",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A fulfilment set groups service zones for a stock location or shipping method.",
+}, {
+	kind: "servicezone", noun: "service zone", plural: "service zones",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A service zone groups geographic zones served by a fulfilment set.",
+}, {
+	kind: "geozone", noun: "geographic zone", plural: "geographic zones",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A geographic zone matches a country, province or postal scope inside a service zone.",
+}, {
+	kind: "shippingoption", noun: "shipping option", plural: "shipping options",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A shipping option defines a priced delivery service attached to a service zone and shipping profile.",
+}, {
+	kind: "shippingoptionrule", noun: "shipping option rule", plural: "shipping option rules",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A shipping option rule constrains when a shipping option is eligible.",
+}, {
+	kind: "shippingprofile", noun: "shipping profile", plural: "shipping profiles",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A shipping profile classifies products by handling class (standard, oversized aero, made-to-order).",
+}, {
+	kind: "fulfillmentprovider", noun: "fulfilment provider", plural: "fulfilment providers",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A fulfilment provider registers a carrier or manual dispatch integration in the org's store.",
+}, {
+	kind: "fulfillment", noun: "fulfilment", plural: "fulfilments",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A fulfilment is one shipment parcel of an order. Generic write verbs answer 405; parcels are " +
+		"created through POST /v1/commerce/fulfillment/orders/:orderid/shipments (or retail order fulfil) " +
+		"and moved through POST /:fulfillmentid/ship and /:fulfillmentid/cancel.",
+}, {
+	kind: "supply-source", noun: "supply source", plural: "supply sources",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A supply source links a made-to-order variant to a verified supplier company, supplier SKU and lead time in days.",
+}, {
+	kind: "production-job", noun: "production job", plural: "production jobs",
+	sortBy: "the last-updated time", admin: true, paywalled: true,
+	what: "A production job tracks one made-to-order order line through queued, in_production, qc, ready and shipped. " +
+		"Direct CRUD writes answer 405; state changes run through POST /:productionjobid/transition and /:productionjobid/allocate.",
 }}
+
+func describeRetailModules() {
+	spec.Describe("/v1/commerce/vehicle", http.MethodGet,
+		"List vehicles in the caller org's fitment reference",
+		"Returns the tenant's vehicle definitions ordered by deterministic id, filtered optionally by make, "+
+			"model, generation and model year. Requires a valid org or storefront token.")
+	spec.Describe("/v1/commerce/vehicle", http.MethodPost,
+		"Register a vehicle in the caller org's fitment reference",
+		"Validates make, model, generation and year span, derives a deterministic vehicle id, and stores "+
+			"the row in the caller org's namespace. Duplicate vehicles answer 409. Admin required.")
+	spec.Describe("/v1/commerce/vehicle/:vehicleid", http.MethodGet,
+		"Fetch one vehicle from the caller org's fitment reference",
+		"Reads a single vehicle by id in the caller org's namespace, answering 404 when absent.")
+	spec.Describe("/v1/commerce/vehicle/:vehicleid", http.MethodPatch,
+		"Update a vehicle's production year range",
+		"Updates yearFrom and yearTo on an existing vehicle in the caller org's namespace after validating "+
+			"the range. Identity fields stay immutable so fitment ids remain stable. Admin required.")
+
+	spec.Describe("/v1/commerce/fitment", http.MethodGet,
+		"List fitment verdicts for a vehicle or product",
+		"Returns fitment records with append-only evidence and revision lineage, filtered by vehicleId "+
+			"and/or productId and optional verdict. Requires at least one of vehicleId or productId.")
+	spec.Describe("/v1/commerce/fitment", http.MethodPost,
+		"Record an initial fitment verdict with supporting evidence",
+		"Creates the fitment record for one (product, variant, vehicle) triple in the caller org's store. "+
+			"A verified verdict requires fit-establishing evidence; existing triples answer 409. Admin required.")
+	spec.Describe("/v1/commerce/fitment/eligible", http.MethodGet,
+		"List products and variants eligible to fit a vehicle",
+		"Answers verified and conditional fitment items for the requested vehicle in the caller org's store, "+
+			"excluding incompatible parts and omitting unknown parts unless includeUnknown=true.")
+	spec.Describe("/v1/commerce/fitment/verdict", http.MethodGet,
+		"Resolve the effective fitment verdict for a product or variant on a vehicle",
+		"Resolves variant-specific and product-level fitment rows for one vehicle and optional model year.")
+	spec.Describe("/v1/commerce/fitment/:fitmentid", http.MethodGet,
+		"Fetch one fitment record with full evidence and revision lineage",
+		"Reads a fitment row from the caller org's namespace, answering 404 when absent.")
+	spec.Describe("/v1/commerce/fitment/:fitmentid/evidence", http.MethodPost,
+		"Append an evidence item to a fitment record",
+		"Appends one immutable evidence entry by atomic swap without mutating prior lineage. Admin required.")
+	spec.Describe("/v1/commerce/fitment/:fitmentid/assess", http.MethodPost,
+		"Record a revised fitment assessment",
+		"Appends a new verdict revision checked against held evidence and updates the active verdict by swap. Admin required.")
+
+	spec.Describe("/v1/commerce/inventorylevel/:inventorylevelid/adjust", http.MethodPost,
+		"Atomically adjust stocked, reserved or incoming inventory quantities",
+		"Applies signed quantity deltas on an inventory level by optimistic swap and refuses any change "+
+			"that would leave available stock (stocked minus reserved) negative with 409. Admin and entitlement required.")
+
+	spec.Describe("/v1/commerce/fulfillment/:fulfillmentid/ship", http.MethodPost,
+		"Mark a fulfilment parcel shipped and merge tracking labels",
+		"Sets shippedAt if unset and merges new carrier tracking labels idempotently by swap. Admin and entitlement required.")
+	spec.Describe("/v1/commerce/fulfillment/:fulfillmentid/cancel", http.MethodPost,
+		"Cancel an unshipped fulfilment parcel",
+		"Marks a parcel canceled when not yet shipped and releases its shipment state by swap. Admin and entitlement required.")
+	spec.Describe("/v1/commerce/fulfillment/orders/:orderid/shipments", http.MethodPost,
+		"Create a split or full shipment parcel for an order",
+		"Validates remaining unshipped line quantities under an order lease and creates a fulfilment row. Admin and entitlement required.")
+
+	spec.Describe("/v1/commerce/production-job/:productionjobid/transition", http.MethodPost,
+		"Advance or fail-back a made-to-order production job",
+		"Applies an idempotent state-machine transition (start, qc, ready, fail_qc, ship, cancel) and appends "+
+			"an immutable event to the job's history by swap. Admin and entitlement required.")
+	spec.Describe("/v1/commerce/production-job/:productionjobid/allocate", http.MethodPost,
+		"Allocate or reallocate a production job to a verified supplier source",
+		"Assigns a supply source, supplier company and lead time to an open production job by swap. Admin and entitlement required.")
+	spec.Describe("/v1/commerce/production/orders/:orderid/jobs", http.MethodPost,
+		"Plan made-to-order production jobs for an order's lines",
+		"Creates one queued production job per made-to-order line on the order idempotently. Admin and entitlement required.")
+	spec.Describe("/v1/commerce/production/board", http.MethodGet,
+		"Read the workshop board of open made-to-order production jobs",
+		"Groups open production jobs in the caller org's store by status column and flags overdue items. Admin and entitlement required.")
+	spec.Describe("/v1/commerce/production/orders/:orderid/timeline", http.MethodGet,
+		"Read the production and parcel timeline for an order",
+		"Builds the chronological timeline of production milestones and parcel tracking events for an order.")
+}

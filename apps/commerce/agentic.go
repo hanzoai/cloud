@@ -212,8 +212,9 @@ func signingKey(ctx context.Context, secrets secretReader, ref string) (crypto.S
 }
 
 // agentBuyer is who a protocol request buys for: the validated org, the wallet within it,
-// and the brand host the request addressed.
-type agentBuyer struct{ org, subject, host string }
+// the signed-in human customer (when the token is a person's own), and the brand host the
+// request addressed.
+type agentBuyer struct{ org, subject, customer, host string }
 
 // buyerKey and hostKey are the request-context slots withBuyer fills.
 type (
@@ -228,8 +229,12 @@ func withBuyer(h http.Handler) zip.Handler {
 	serve := zip.AdaptNetHTTP(h)
 	return func(c *zip.Ctx) error {
 		c.Locals(hostKey{}, c.Host())
+		var customer string
+		if p, signed := principal.Signed(c); signed {
+			customer = p.Holder
+		}
 		if org, ok := principal.Org(c); ok && principal.Unopened(c) == "" {
-			c.Locals(buyerKey{}, agentBuyer{org: org, subject: meter.PayerIn(c, org).Subject(), host: c.Host()})
+			c.Locals(buyerKey{}, agentBuyer{org: org, subject: meter.PayerIn(c, org).Subject(), customer: customer, host: c.Host()})
 		}
 		return serve(c)
 	}

@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/hanzoai/cloud/sdk/coord"
@@ -99,6 +100,13 @@ type ucpFile struct {
 		BackoffSeconds int `json:"backoffSeconds"`
 		TimeoutSeconds int `json:"timeoutSeconds"`
 	} `json:"webhooks,omitempty"`
+	// Mode selects what this UCP deployment sells: "" or "billing" (plans and credit
+	// packs via ucp.Commerce) or "retail" (physical goods via ucp.Retail and
+	// checkout/retail). Any other value is refused at start.
+	Mode string `json:"mode,omitempty"`
+	// Sellers maps each operator-verified canonical storefront host (for example
+	// "carbondistrict.ie") to its merchant org slug ("carbon") when Mode is "retail".
+	Sellers map[string]string `json:"sellers,omitempty"`
 }
 
 // ucpService is the configured server.
@@ -180,20 +188,64 @@ func newUCP(ctx context.Context, raw []byte, secrets secretReader, store ucp.Sto
 	if err != nil {
 		return nil, err
 	}
-	backend, err := ucp.NewCommerce(ucp.Commerce{Handler: f.Handler, Permalink: permalink, Continue: cont})
-	if err != nil {
-		return nil, err
+	mode := strings.ToLower(strings.TrimSpace(f.Mode))
+	if mode == "" {
+		mode = "billing"
 	}
-	cfg := ucp.Config{
-		Profile: profile,
-		Backend: backend,
-		Identify: func(r *http.Request) (ucp.Caller, error) {
+	if mode != "billing" && mode != "retail" {
+		return nil, fmt.Errorf("mode is %q; expected \"billing\" or \"retail\"", f.Mode)
+	}
+
+	var backend ucp.Backend
+	var identify func(*http.Request) (ucp.Caller, error)
+	if mode == "retail" {
+		if f.Continue != "" {
+			return nil, errors.New("continue is not served when mode is \"retail\"")
+		}
+		sellers, serr := parseSellerHosts(f.Sellers)
+		if serr != nil {
+			return nil, serr
+		}
+		backend, err = ucp.NewRetail(ucp.Retail{
+			Desk:      retailDesk(),
+			Sellers:   sellers,
+			Handler:   f.Handler,
+			Permalink: permalink,
+		})
+		if err != nil {
+			return nil, err
+		}
+		identify = func(r *http.Request) (ucp.Caller, error) {
+			if b, ok := buyerOf(r); ok {
+				return ucp.Caller{Subject: b.subject, Customer: b.customer, Host: authorityOf(r)}, nil
+			}
+			if f.RequireSignature {
+				return ucp.Caller{Host: authorityOf(r)}, nil
+			}
+			return ucp.Caller{}, ucp.ErrUnauthorized
+		}
+	} else {
+		if len(f.Sellers) > 0 {
+			return nil, errors.New("sellers is only valid when mode is \"retail\"")
+		}
+		backend, err = ucp.NewCommerce(ucp.Commerce{Handler: f.Handler, Permalink: permalink, Continue: cont})
+		if err != nil {
+			return nil, err
+		}
+		identify = func(r *http.Request) (ucp.Caller, error) {
 			b, ok := buyerOf(r)
 			if !ok {
 				return ucp.Caller{}, ucp.ErrUnauthorized
 			}
 			return ucp.Caller{Org: b.org, Subject: b.subject, Host: b.host}, nil
-		},
+		}
+	}
+
+	cfg := ucp.Config{
+		Profile:  profile,
+		Backend:  backend,
+		Identify: identify,
+		Host:     authorityOf,
 		Profiles: fetcher,
 		Trusted:  func(p string) bool { return slices.Contains(f.Trusted, p) },
 		Verifier: &ucp.Verifier{

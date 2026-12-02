@@ -23,7 +23,11 @@ import (
 	commercemod "github.com/hanzoai/commerce"
 	commercebilling "github.com/hanzoai/commerce/api/billing"
 	catalogapi "github.com/hanzoai/commerce/api/catalog"
+	fitmentapi "github.com/hanzoai/commerce/api/fitment"
+	fulfillmentapi "github.com/hanzoai/commerce/api/fulfillment"
+	inventoryapi "github.com/hanzoai/commerce/api/inventory"
 	planapi "github.com/hanzoai/commerce/api/plan"
+	productionapi "github.com/hanzoai/commerce/api/production"
 	rateapi "github.com/hanzoai/commerce/api/rate"
 	commerceresources "github.com/hanzoai/commerce/api/resources"
 	commercestore "github.com/hanzoai/commerce/api/store"
@@ -239,6 +243,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// route gives. A missing basket and a missing feature are different answers.
 	exposeCart(app)
 	exposeOrder(app)
+	exposeRetail(app)
 	exposeCustomer(app, deps.Audit)
 
 	// The liveness probe, registered FIRST so it answers even when the embed
@@ -482,6 +487,35 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		paywall.Require,
 		nil,
 	)
+
+	// Automotive fitment (vehicles, compatibility verdicts and storefront
+	// eligibility): reads require a valid org or storefront token; writes check
+	// RequireAdmin inside each handler.
+	fitmentapi.Route(commerceV1, commercemid.TokenRequired())
+
+	// Inventory, fulfilment and made-to-order production surfaces for physical
+	// retail merchants. merchantWrites opens a group carrying TokenRequired,
+	// RequireAdmin-on-write and paywall.Require ahead of every route chain —
+	// including custom sub-routes like POST /inventorylevel/:id/adjust that
+	// rest.Route registers without the base CRUD args, so middleware.Namespace()
+	// never runs before authentication and unentitled or non-admin writes are
+	// refused before reaching the store.
+	merchantWrites := commerceV1.Group("",
+		commercemid.TokenRequired(),
+		func(c *zip.Ctx) error {
+			switch c.Method() {
+			case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+				if !commercemid.RequireAdmin(c) {
+					return nil
+				}
+			}
+			return c.Next()
+		},
+		paywall.Require,
+	)
+	inventoryapi.Route(merchantWrites)
+	fulfillmentapi.Route(merchantWrites)
+	productionapi.Route(commerceV1, commercemid.TokenRequired(), paywall.Require)
 
 	// The provider webhook route, POST /v1/commerce/webhooks/:provider, is
 	// commerce's own declaration (its setupRoutes, on the shared app), so this
