@@ -75,13 +75,25 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 
 	if edgeEnabled {
-		cache, err := store.acme(deps.MasterKey)
+		lca, err := localCAFromEnv(s.State.engine, cloud.DataDir(), log)
 		if err != nil {
-			return fmt.Errorf("ingress.Use:  acme cache: %w", err)
+			return fmt.Errorf("ingress.Use:  local ca: %w", err)
 		}
-		s.State.edge = newEdge(s.State.engine, ecfg, cache, log)
-		s.State.edge.start()
-		log.Info("ingress EDGE role active", "http", ecfg.httpAddr, "https", ecfg.httpsAddr, "acmeStaging", ecfg.staging)
+		if lca != nil {
+			ecfg.localCA = lca
+			s.State.edgeCfg = ecfg
+			s.State.edge = newEdge(s.State.engine, ecfg, nil, log)
+			s.State.edge.start()
+			log.Info("ingress EDGE role active (local dev CA)", "http", ecfg.httpAddr, "https", ecfg.httpsAddr, "caCert", lca.certPath)
+		} else {
+			cache, err := store.acme(deps.MasterKey)
+			if err != nil {
+				return fmt.Errorf("ingress.Use:  acme cache: %w", err)
+			}
+			s.State.edge = newEdge(s.State.engine, ecfg, cache, log)
+			s.State.edge.start()
+			log.Info("ingress EDGE role active", "http", ecfg.httpAddr, "https", ecfg.httpsAddr, "acmeStaging", ecfg.staging)
+		}
 	} else {
 		log.Info("ingress control plane mounted (app role; edge listeners off)", "prefix", "/v1/ingress")
 	}

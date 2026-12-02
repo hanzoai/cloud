@@ -479,3 +479,132 @@ func TestLocalDevLoopbackIsCredentialedOnlyInDev(t *testing.T) {
 		})
 	}
 }
+
+// TestDevLocalDomainOrigin: only canonical http(s)://<valid-host>.zt[:port] and
+// http(s)://<valid-host>.hanzo.local[:port] origins match, rejecting bare TLDs,
+// lookalike domains, wildcards, non-canonical casing, invalid ports, and paths.
+func TestDevLocalDomainOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		origin string
+		want   bool
+		why    string
+	}{
+		{"https://app.hanzo.zt", true, "https *.hanzo.zt"},
+		{"http://app.hanzo.zt", true, "http *.hanzo.zt"},
+		{"https://api.hanzo.zt:8443", true, "https *.hanzo.zt with port"},
+		{"http://app.hanzo.zt:3000", true, "http *.hanzo.zt with port"},
+		{"https://app.zt", true, "https *.zt"},
+		{"https://site.hanzo.local", true, "https *.hanzo.local"},
+		{"http://site.hanzo.local:3000", true, "http *.hanzo.local with port"},
+		{"https://a.b.hanzo.local:8443", true, "nested *.hanzo.local"},
+
+		{"https://zt", false, "bare zt"},
+		{"https://hanzo.local", false, "bare hanzo.local"},
+		{"https://evil.local", false, "unrelated .local"},
+		{"https://evilhanzo.local", false, "suffix lookalike without dot"},
+		{"https://app.hanzo.zt.evil.com", false, "public domain suffix"},
+		{"https://site.hanzo.local.evil.com", false, "public domain suffix"},
+		{"https://APP.HANZO.ZT", false, "non-canonical uppercase"},
+		{"https://app.hanzo.zt.", false, "trailing dot"},
+		{"https://*.hanzo.zt", false, "wildcard"},
+		{"https://-bad.hanzo.zt", false, "leading hyphen"},
+		{"https://bad-.hanzo.zt", false, "trailing hyphen"},
+		{"https://a..b.zt", false, "empty label"},
+		{"https://app.hanzo.zt:", false, "empty port"},
+		{"https://app.hanzo.zt:0", false, "port zero"},
+		{"https://app.hanzo.zt:65536", false, "port out of range"},
+		{"https://app.hanzo.zt:03000", false, "non-canonical leading zero port"},
+		{"https://app.hanzo.zt/", false, "trailing slash"},
+		{"https://app.hanzo.zt/v1", false, "path"},
+		{"https://user:pw@app.hanzo.zt", false, "userinfo"},
+		{"ftp://app.hanzo.zt", false, "non-web scheme"},
+		{"https://localhost", false, "localhost is loopback, not local domain"},
+		{"null", false, "null origin"},
+		{"", false, "empty"},
+	} {
+		if got := devLocalDomainOrigin(tc.origin); got != tc.want {
+			t.Errorf("devLocalDomainOrigin(%q) = %v, want %v — %s", tc.origin, got, tc.want, tc.why)
+		}
+	}
+}
+
+// TestLocalDevDomainOriginsCredentialedOnlyInDev: https://app.hanzo.zt and
+// https://site.hanzo.local (and http + optional port variants) are admitted as
+// credentialed ONLY when local dev mode is enabled, and NEVER when dev env is
+// unset or CLOUD_ENV is mainnet/prod/production.
+func TestLocalDevDomainOriginsCredentialedOnlyInDev(t *testing.T) {
+	devDomains := []string{
+		"https://app.hanzo.zt",
+		"http://app.hanzo.zt:3000",
+		"https://site.hanzo.local",
+		"http://site.hanzo.local:8443",
+		"https://api.zt",
+	}
+	rejected := []string{
+		"https://evil.local",
+		"https://hanzo.local",
+		"https://evilhanzo.local",
+		"https://app.hanzo.zt.evil.com",
+		"https://evil.example",
+	}
+
+	t.Run("unset_dev_env_stays_anonymous", func(t *testing.T) {
+		t.Setenv("IAM_DEV_HOST_RELATIVE", "")
+		t.Setenv("IAM_DEV_BOOTSTRAP", "")
+		t.Setenv("CLOUD_ENV", "")
+
+		app := corsApp(t, nil)
+		for _, origin := range devDomains {
+			res := do(t, app, http.MethodPost, origin)
+			if got := res.Header.Get("Access-Control-Allow-Credentials"); got != "" {
+				t.Errorf("POST %s without dev env: ACAC = %q, want empty", origin, got)
+			}
+		}
+	})
+
+	for _, envVar := range []string{"IAM_DEV_HOST_RELATIVE", "IAM_DEV_BOOTSTRAP"} {
+		t.Run("enabled_via_"+envVar, func(t *testing.T) {
+			t.Setenv("IAM_DEV_HOST_RELATIVE", "")
+			t.Setenv("IAM_DEV_BOOTSTRAP", "")
+			t.Setenv("CLOUD_ENV", "")
+			t.Setenv(envVar, "1")
+
+			app := corsApp(t, nil)
+			for _, origin := range devDomains {
+				for _, m := range []string{http.MethodOptions, http.MethodGet, http.MethodPost} {
+					res := do(t, app, m, origin)
+					if got := res.Header.Get("Access-Control-Allow-Origin"); got != origin {
+						t.Errorf("%s %s: ACAO = %q, want %q", m, origin, got, origin)
+					}
+					if got := res.Header.Get("Access-Control-Allow-Credentials"); got != "true" {
+						t.Errorf("%s %s: ACAC = %q, want true in local dev", m, origin, got)
+					}
+				}
+			}
+			for _, origin := range rejected {
+				res := do(t, app, http.MethodPost, origin)
+				if got := res.Header.Get("Access-Control-Allow-Credentials"); got != "" {
+					t.Errorf("POST %s: ACAC = %q, must stay anonymous in local dev", origin, got)
+				}
+			}
+		})
+	}
+
+	for _, prodEnv := range []string{"mainnet", "prod", "production", "MAINNET"} {
+		t.Run("refused_on_CLOUD_ENV_"+prodEnv, func(t *testing.T) {
+			t.Setenv("IAM_DEV_HOST_RELATIVE", "1")
+			t.Setenv("IAM_DEV_BOOTSTRAP", "1")
+			t.Setenv("CLOUD_ENV", prodEnv)
+
+			app := corsApp(t, nil)
+			for _, origin := range devDomains {
+				for _, m := range []string{http.MethodOptions, http.MethodPost} {
+					res := do(t, app, m, origin)
+					if got := res.Header.Get("Access-Control-Allow-Credentials"); got != "" {
+						t.Errorf("CLOUD_ENV=%s %s %s: ACAC = %q, must NEVER be credentialed in production", prodEnv, m, origin, got)
+					}
+				}
+			}
+		})
+	}
+}
