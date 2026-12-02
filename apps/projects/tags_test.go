@@ -270,3 +270,43 @@ func TestHanzoBrandLinkedInTagDefaults(t *testing.T) {
 		}
 	}
 }
+
+// TestServeTagsWildcardClearsCredentials: EdgeCORS runs ahead of the projects
+// router and sets Access-Control-Allow-Credentials: true for first-party/dev
+// origins. When serveTags sets Access-Control-Allow-Origin: *, it must clear
+// Access-Control-Allow-Credentials so the response never emits the
+// Fetch-invalid (`*` + `true`) combination.
+func TestServeTagsWildcardClearsCredentials(t *testing.T) {
+	st, err := openStore(t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := &cloud.Service[state]{Base: cloud.NewBase(cloud.Deps{}, "project"), State: state{store: st}}
+
+	app := zip.New(zip.Config{})
+	app.Use(zip.H(func(c *zip.Ctx) error {
+		c.SetHeader("Access-Control-Allow-Origin", "https://app.hanzo.local")
+		c.SetHeader("Access-Control-Allow-Credentials", "true")
+		return c.Continue()
+	}))
+	app.Raw(http.MethodGet, "/v1/project/tags", func(c *zip.Ctx) error { return serveTags(svc, c) })
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/project/tags", nil)
+	req.Header.Set("Origin", "https://app.hanzo.local")
+	resp, err := app.Test(req, zip.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("GET /v1/project/tags: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if ao := resp.Header.Get("Access-Control-Allow-Origin"); ao != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want *", ao)
+	}
+	if ac := resp.Header.Get("Access-Control-Allow-Credentials"); ac != "" {
+		t.Errorf("Access-Control-Allow-Credentials = %q, must be cleared alongside ACAO *", ac)
+	}
+}

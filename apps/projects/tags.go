@@ -303,6 +303,10 @@ func withHanzoBrandTags(org string, tags map[string]string) map[string]string {
 // fail-safe. A raw net/http handler so it sets CORS + cache directly, like /v1/event/tag.js.
 func serveTags(s *cloud.Service[state], c *zip.Ctx) error {
 	c.SetHeader("Content-Type", "application/json; charset=utf-8")
+	// Clear any credential flag EdgeCORS set for a first-party origin, because
+	// `Access-Control-Allow-Origin: *` with credentials is invalid per the Fetch
+	// standard.
+	c.Fiber().Response().Header.Del("Access-Control-Allow-Credentials")
 	c.SetHeader("Access-Control-Allow-Origin", "*")
 	// The answer names the visitor's region, their browser's refusal and who they are,
 	// so no shared cache may keep it for another, and it varies by every header it

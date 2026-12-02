@@ -560,6 +560,12 @@ func openFile(dir string) (orm.DB, *sql.DB, error) {
 	if p.Keyed > 0 || len(p.Skipped) > 0 {
 		luxlog.Default().Info("iam store prepared", "path", path, "keyed", p.Keyed, "skipped", len(p.Skipped))
 	}
+	if devBootstrapAllowed() {
+		if rerr := repairDevStore(context.Background(), db, dir); rerr != nil {
+			_ = conn.Close()
+			return nil, nil, rerr
+		}
+	}
 	return db, conn, nil
 }
 

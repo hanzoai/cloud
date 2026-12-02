@@ -7,13 +7,17 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	cloudiam "github.com/hanzoai/cloud/sdk/iam"
 	"github.com/hanzoai/iam/pkg/model"
 	iamstore "github.com/hanzoai/iam/pkg/store"
 	"github.com/hanzoai/orm"
@@ -27,35 +31,262 @@ import (
 // Production safety: unset by default, and unconditionally refused whenever
 // CLOUD_ENV names a production/mainnet environment so a missing volume mount
 // in production can never silently mint an empty identity database.
-const DevBootstrapEnv = "IAM_DEV_BOOTSTRAP"
+const DevBootstrapEnv = cloudiam.DevBootstrapEnv
 
-func devBootstrapAllowed() bool {
-	if strings.TrimSpace(env.Or(DevBootstrapEnv, "")) != "1" {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(env.Or("CLOUD_ENV", ""))) {
-	case "mainnet", "prod", "production":
-		return false
-	}
-	return true
-}
+const (
+	devCertName    = "cert-local"
+	devDefaultOrg  = "hanzo"
+	devAppName     = "hanzo-app"
+	devConsoleName = cloudiam.DevConsoleClientID
+)
+
+func devBootstrapAllowed() bool { return cloudiam.DevBootstrapAllowed() }
 
 func devKeysDir(dir string) string {
 	return filepath.Join(filepath.Dir(StorePath(dir)), "keys")
 }
 
-func ensureDevSigningKeysEnv(dir string) {
-	if !devBootstrapAllowed() || strings.TrimSpace(os.Getenv("IAM_SIGNING_KEYS")) != "" {
-		return
-	}
-	if exists(devKeysDir(dir)) {
-		_ = os.Setenv("IAM_SIGNING_KEYS", devKeysDir(dir))
+// devRedirectURIs lists canonical local-dev callback URLs. IAM's
+// IsRedirectUriValid matches any port on loopback hosts (localhost / 127.0.0.1)
+// when the path matches, plus explicit local dev domains.
+func devRedirectURIs() []string {
+	return []string{
+		"http://localhost/callback",
+		"http://localhost/auth/callback",
+		"http://127.0.0.1/callback",
+		"http://127.0.0.1/auth/callback",
+		"https://hanzo.local/callback",
+		"https://hanzo.local/auth/callback",
+		"https://app.hanzo.local/callback",
+		"https://app.hanzo.local/auth/callback",
+		"https://console.hanzo.local/callback",
+		"https://console.hanzo.local/auth/callback",
+		"https://platform.hanzo.local/callback",
+		"https://platform.hanzo.local/auth/callback",
+		"https://cloud.hanzo.local/callback",
+		"https://cloud.hanzo.local/auth/callback",
+		"https://hanzo.zt/callback",
+		"https://hanzo.zt/auth/callback",
+		"https://app.hanzo.zt/callback",
+		"https://app.hanzo.zt/auth/callback",
+		"https://platform.hanzo.zt/callback",
+		"https://platform.hanzo.zt/auth/callback",
+		"https://cloud.hanzo.zt/callback",
+		"https://cloud.hanzo.zt/auth/callback",
 	}
 }
 
+func ensureDevSigningKeysEnv(dir string) {
+	if !devBootstrapAllowed() {
+		return
+	}
+	if strings.TrimSpace(os.Getenv("IAM_SIGNING_KEYS")) == "" && exists(devKeysDir(dir)) {
+		_ = os.Setenv("IAM_SIGNING_KEYS", devKeysDir(dir))
+	}
+	// Default host-relative issuers in local dev when no issuer is pinned so
+	// fresh `hanzo up` boots without requiring manual IAM_ISSUER configuration.
+	if strings.TrimSpace(os.Getenv("IAM_ISSUER")) == "" &&
+		strings.TrimSpace(os.Getenv("IAM_ISSUER_MAP")) == "" &&
+		strings.TrimSpace(os.Getenv("IAM_DEV_HOST_RELATIVE")) == "" {
+		_ = os.Setenv("IAM_DEV_HOST_RELATIVE", "1")
+	}
+	// Grant the bootstrapped local dev hanzo-console confidential client the
+	// key-mint, key-resolve, and org/user-admin capabilities when unset so
+	// POST /v1/account/keys and Bearer sk-* calls work out of the box.
+	for _, envKey := range []string{
+		"IAM_KEY_MINT_ALLOWED_APPS",
+		"IAM_KEY_RESOLVE_APPS",
+		"IAM_PUBLISHABLE_RESOLVE_APPS",
+		"IAM_ORG_ADMIN_APPS",
+		"IAM_USER_ADMIN_APPS",
+	} {
+		if strings.TrimSpace(os.Getenv(envKey)) == "" {
+			_ = os.Setenv(envKey, devConsoleName)
+		}
+	}
+}
+
+func ensureDevRSAKey(keyPath string) (*rsa.PrivateKey, error) {
+	if exists(keyPath) {
+		raw, err := os.ReadFile(keyPath)
+		if err != nil {
+			return nil, fmt.Errorf("read signing key: %w", err)
+		}
+		block, _ := pem.Decode(raw)
+		if block == nil {
+			return nil, fmt.Errorf("decode signing key pem: invalid block")
+		}
+		if k, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+			return k, nil
+		}
+		if anyKey, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
+			if k, ok := anyKey.(*rsa.PrivateKey); ok {
+				return k, nil
+			}
+		}
+		return nil, fmt.Errorf("parse rsa signing key: unsupported format")
+	}
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return nil, fmt.Errorf("generate rsa key: %w", err)
+	}
+	pemBytes := pem.EncodeToMemory(&pem.Block{
+		Type:  "RSA PRIVATE KEY",
+		Bytes: x509.MarshalPKCS1PrivateKey(key),
+	})
+	if err := writeSynced(keyPath, pemBytes); err != nil {
+		return nil, fmt.Errorf("write signing key: %w", err)
+	}
+	return key, nil
+}
+
+func selfSignedDevCertPEM(key *rsa.PrivateKey) (string, error) {
+	limit := new(big.Int).Lsh(big.NewInt(1), 128)
+	serial, err := rand.Int(rand.Reader, limit)
+	if err != nil {
+		return "", fmt.Errorf("generate cert serial: %w", err)
+	}
+	now := time.Now().UTC()
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject: pkix.Name{
+			CommonName:   "hanzo-local",
+			Organization: []string{"Hanzo Local Dev"},
+		},
+		NotBefore:             now.Add(-5 * time.Minute),
+		NotAfter:              now.AddDate(10, 0, 0),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return "", fmt.Errorf("create self-signed x509 cert: %w", err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{
+		Type:  "CERTIFICATE",
+		Bytes: der,
+	})), nil
+}
+
+func ensureDevConsoleSecret(dir string) (string, error) {
+	if explicit := strings.TrimSpace(os.Getenv("IAM_MINT_CLIENT_SECRET")); explicit != "" {
+		return explicit, nil
+	}
+	secretPath := cloudiam.DevMintCredsPath(dir)
+	if exists(secretPath) {
+		raw, err := os.ReadFile(secretPath)
+		if err != nil {
+			return "", fmt.Errorf("read dev console secret: %w", err)
+		}
+		if secret := strings.TrimSpace(string(raw)); secret != "" {
+			return secret, nil
+		}
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("generate dev console secret: %w", err)
+	}
+	secret := hex.EncodeToString(buf)
+	if err := writeSynced(secretPath, []byte(secret+"\n")); err != nil {
+		return "", fmt.Errorf("write dev console secret: %w", err)
+	}
+	return secret, nil
+}
+
+func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret string) error {
+	existingCert, _ := iamstore.GetCert(ctx, db, "admin", devCertName)
+	if existingCert == nil {
+		cert := orm.New[model.Cert](db)
+		cert.Owner, cert.Name = "admin", devCertName
+		cert.DisplayName = "Local Dev Signing Cert"
+		cert.Scope = "JWT"
+		cert.Type, cert.CryptoAlgorithm, cert.BitSize = "x509", "RS256", 2048
+		cert.ExpireInYears = 10
+		cert.Certificate = certPEM
+		cert.SetId("admin/" + devCertName)
+		if err := cert.CreateCtx(ctx); err != nil {
+			return fmt.Errorf("seed local cert: %w", err)
+		}
+	} else if strings.TrimSpace(existingCert.Certificate) == "" && certPEM != "" {
+		existingCert.Certificate = certPEM
+		if existingCert.Scope == "" {
+			existingCert.Scope = "JWT"
+		}
+		if existingCert.ExpireInYears == 0 {
+			existingCert.ExpireInYears = 10
+		}
+		if err := existingCert.UpdateCtx(ctx); err != nil {
+			return fmt.Errorf("repair local cert pem: %w", err)
+		}
+	}
+
+	if existingOrg, _ := iamstore.GetOrganizationByName(ctx, db, devDefaultOrg); existingOrg == nil {
+		org := orm.New[model.Organization](db)
+		org.Owner, org.Name = "admin", devDefaultOrg
+		org.DisplayName = "Hanzo"
+		org.SetId("admin/" + devDefaultOrg)
+		if err := org.CreateCtx(ctx); err != nil {
+			return fmt.Errorf("seed local org %s: %w", devDefaultOrg, err)
+		}
+	}
+
+	if existingApp, _ := iamstore.GetApplicationByName(ctx, db, "admin", devAppName); existingApp == nil {
+		app := orm.New[model.Application](db)
+		app.Owner, app.Name = "admin", devAppName
+		app.DisplayName = "Hanzo App"
+		app.Organization = devDefaultOrg
+		app.ClientId = devAppName
+		app.Cert = devCertName
+		app.Platform = true
+		app.EnablePassword = true
+		app.EnableSignUp = true
+		app.OrgChoiceMode = "create"
+		app.GrantTypes = []string{"authorization_code", "refresh_token", "client_credentials"}
+		app.RedirectUris = devRedirectURIs()
+		app.ExpireInHours = 24
+		app.RefreshExpireInHours = 168
+		app.SetId("admin/" + devAppName)
+		if err := app.CreateCtx(ctx); err != nil {
+			return fmt.Errorf("seed local app %s: %w", devAppName, err)
+		}
+	}
+
+	existingConsole, _ := iamstore.GetApplicationByName(ctx, db, "admin", devConsoleName)
+	if existingConsole == nil {
+		console := orm.New[model.Application](db)
+		console.Owner, console.Name = "admin", devConsoleName
+		console.DisplayName = "Hanzo Console"
+		console.Organization = devDefaultOrg
+		console.ClientId = devConsoleName
+		console.ClientSecret = consoleSecret
+		console.Cert = devCertName
+		console.Platform = true
+		console.EnablePassword = true
+		console.EnableSignUp = true
+		console.OrgChoiceMode = "create"
+		console.GrantTypes = []string{"authorization_code", "refresh_token", "client_credentials"}
+		console.RedirectUris = devRedirectURIs()
+		console.ExpireInHours = 24
+		console.RefreshExpireInHours = 168
+		console.SetId("admin/" + devConsoleName)
+		if err := console.CreateCtx(ctx); err != nil {
+			return fmt.Errorf("seed local app %s: %w", devConsoleName, err)
+		}
+	} else if strings.TrimSpace(existingConsole.ClientSecret) == "" && consoleSecret != "" {
+		existingConsole.ClientSecret = consoleSecret
+		if err := existingConsole.UpdateCtx(ctx); err != nil {
+			return fmt.Errorf("repair local app %s secret: %w", devConsoleName, err)
+		}
+	}
+
+	return nil
+}
+
 // bootstrapDevStore creates a minimal local identity store with a generated
-// RS256 signing certificate and key file so local clusters (`hanzo up`) boot
-// with a working, encrypted-at-rest embedded IAM instead of failing closed.
+// RS256 signing key + self-signed X.509 PEM certificate and default org/apps so
+// local clusters (`hanzo up`) boot with a working, encrypted-at-rest embedded
+// IAM instead of failing closed.
 func bootstrapDevStore(dir string) error {
 	path := StorePath(dir)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -67,24 +298,20 @@ func bootstrapDevStore(dir string) error {
 		return fmt.Errorf("iam dev bootstrap: mkdir keys %s: %w", keysDir, err)
 	}
 
-	const certName = "cert-local"
-	keyPath := filepath.Join(keysDir, certName)
-	if !exists(keyPath) {
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			return fmt.Errorf("iam dev bootstrap: generate rsa key: %w", err)
-		}
-		pemBytes := pem.EncodeToMemory(&pem.Block{
-			Type:  "RSA PRIVATE KEY",
-			Bytes: x509.MarshalPKCS1PrivateKey(key),
-		})
-		if err := writeSynced(keyPath, pemBytes); err != nil {
-			return fmt.Errorf("iam dev bootstrap: write signing key: %w", err)
-		}
+	keyPath := filepath.Join(keysDir, devCertName)
+	key, err := ensureDevRSAKey(keyPath)
+	if err != nil {
+		return fmt.Errorf("iam dev bootstrap: %w", err)
 	}
-	if strings.TrimSpace(os.Getenv("IAM_SIGNING_KEYS")) == "" {
-		_ = os.Setenv("IAM_SIGNING_KEYS", keysDir)
+	certPEM, err := selfSignedDevCertPEM(key)
+	if err != nil {
+		return fmt.Errorf("iam dev bootstrap: %w", err)
 	}
+	consoleSecret, err := ensureDevConsoleSecret(dir)
+	if err != nil {
+		return fmt.Errorf("iam dev bootstrap: %w", err)
+	}
+	ensureDevSigningKeysEnv(dir)
 
 	db, err := iamstore.Open("sqlite", path, "")
 	if err != nil {
@@ -92,14 +319,44 @@ func bootstrapDevStore(dir string) error {
 	}
 	defer db.Close()
 
-	cert := orm.New[model.Cert](db)
-	cert.Owner, cert.Name = "admin", certName
-	cert.Type, cert.CryptoAlgorithm, cert.BitSize = "x509", "RS256", 2048
-	cert.SetId("admin/" + certName)
-	if err := cert.CreateCtx(context.Background()); err != nil {
-		return fmt.Errorf("iam dev bootstrap: seed local cert: %w", err)
+	if err := seedDevEntities(context.Background(), db, certPEM, consoleSecret); err != nil {
+		return fmt.Errorf("iam dev bootstrap: %w", err)
 	}
 
 	luxlog.Default().Info("iam dev bootstrap initialized local identity store", "store", path, "keys", keysDir)
+	return nil
+}
+
+// repairDevStore idempotently ensures an existing local-dev bootstrapped store
+// has a valid self-signed X.509 PEM certificate on admin/cert-local and the
+// baseline hanzo org + hanzo-app / hanzo-console applications.
+func repairDevStore(ctx context.Context, db orm.DB, dir string) error {
+	if !devBootstrapAllowed() || db == nil {
+		return nil
+	}
+	keysDir := devKeysDir(dir)
+	if err := os.MkdirAll(keysDir, 0o700); err != nil {
+		return fmt.Errorf("iam dev repair: mkdir keys %s: %w", keysDir, err)
+	}
+	keyPath := filepath.Join(keysDir, devCertName)
+	var certPEM string
+	if existingCert, _ := iamstore.GetCert(ctx, db, "admin", devCertName); existingCert == nil || strings.TrimSpace(existingCert.Certificate) == "" {
+		key, err := ensureDevRSAKey(keyPath)
+		if err != nil {
+			return fmt.Errorf("iam dev repair: %w", err)
+		}
+		certPEM, err = selfSignedDevCertPEM(key)
+		if err != nil {
+			return fmt.Errorf("iam dev repair: %w", err)
+		}
+	}
+	consoleSecret, err := ensureDevConsoleSecret(dir)
+	if err != nil {
+		return fmt.Errorf("iam dev repair: %w", err)
+	}
+	ensureDevSigningKeysEnv(dir)
+	if err := seedDevEntities(ctx, db, certPEM, consoleSecret); err != nil {
+		return fmt.Errorf("iam dev repair: %w", err)
+	}
 	return nil
 }

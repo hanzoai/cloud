@@ -380,6 +380,13 @@ func run(addr, zapAddr string) (runErr error) {
 	// the mounts for the reason the spelling above is.
 	app.Use(preview.Middleware())
 
+	// BROWSER CORS AHEAD OF PLUGIN MOUNTS: ensures OPTIONS preflights get 204 +
+	// ACAO even when a target plugin is unmounted/absent (instead of 503 "no
+	// instance running" with no ACAO) and ensures host-level error responses
+	// carry ACAO for admitted origins without duplicating headers from healthy
+	// children.
+	app.Use(edge.HostCORS())
+
 	// THE API'S OWN INDEX, and the links every /v1 answer carries — here, for the
 	// same one reason sdk/geo is: middleware reaches only what is composed after
 	// it, and both halves are about requests the subsystems below would otherwise
