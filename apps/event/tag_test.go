@@ -160,3 +160,33 @@ func TestTagBehavior(t *testing.T) {
 	}
 	t.Log(strings.TrimSpace(string(out)))
 }
+
+// TestServeTagWildcardClearsCredentials: EdgeCORS runs ahead of the event router
+// and sets Access-Control-Allow-Credentials: true for first-party origins (e.g.
+// https://hanzo.app). When serveTag overwrites Access-Control-Allow-Origin with *,
+// it must also clear Access-Control-Allow-Credentials so the response never emits
+// the Fetch-invalid combination (`*` + `true`).
+func TestServeTagWildcardClearsCredentials(t *testing.T) {
+	app := zip.New(zip.Config{})
+	app.Use(zip.H(func(c *zip.Ctx) error {
+		c.SetHeader("Access-Control-Allow-Origin", "https://hanzo.app")
+		c.SetHeader("Access-Control-Allow-Credentials", "true")
+		return c.Continue()
+	}))
+	app.Raw(http.MethodGet, tagPath, serveTag)
+
+	req := httptest.NewRequest(http.MethodGet, tagPath, nil)
+	req.Header.Set("Origin", "https://hanzo.app")
+	resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("GET %s: %v", tagPath, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if ao := resp.Header.Get("Access-Control-Allow-Origin"); ao != "*" {
+		t.Errorf("Access-Control-Allow-Origin = %q, want *", ao)
+	}
+	if ac := resp.Header.Get("Access-Control-Allow-Credentials"); ac != "" {
+		t.Errorf("Access-Control-Allow-Credentials = %q, must be cleared alongside ACAO *", ac)
+	}
+}
