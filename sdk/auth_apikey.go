@@ -230,13 +230,26 @@ func iamCred() string {
 	id := strings.TrimSpace(os.Getenv("IAM_MINT_CLIENT_ID"))
 	secret := strings.TrimSpace(os.Getenv("IAM_MINT_CLIENT_SECRET"))
 	if id == "" || secret == "" {
+		id, secret = iam.DevMintCreds()
+	}
+	if id == "" || secret == "" {
 		return ""
 	}
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(id+":"+secret))
 }
 
+func (k *iamKeys) authHeader() string {
+	if k.auth != "" {
+		return k.auth
+	}
+	if id, secret := iam.DevMintCreds(); id != "" && secret != "" {
+		return "Basic " + base64.StdEncoding.EncodeToString([]byte(id+":"+secret))
+	}
+	return ""
+}
+
 func (k *iamKeys) resolve(ctx context.Context, key string) keyAnswer {
-	if k.auth == "" || k.base == "" || key == "" {
+	if k.authHeader() == "" || k.base == "" || key == "" {
 		return keyAnswer{}
 	}
 	id := idOf(key)
@@ -303,7 +316,7 @@ func (k *iamKeys) resolveIn(ctx context.Context, key, org string) keyAnswer {
 // known is the cached answer for key, or false when resolving it would ask IAM.
 // An unconfigured resolver asks nobody and answers nobody, so it always knows.
 func (k *iamKeys) known(key string) (keyAnswer, bool) {
-	if k.auth == "" || k.base == "" || key == "" {
+	if k.authHeader() == "" || k.base == "" || key == "" {
 		return keyAnswer{}, true
 	}
 	return k.remembered(idOf(key))
@@ -325,7 +338,7 @@ func (k *iamKeys) remembered(id keyID) (keyAnswer, bool) {
 // would let a pk- entry read as a principal or a sk- entry read as a bare org. The
 // values are different types precisely so they cannot be confused.
 func (k *iamKeys) resolveOrg(ctx context.Context, key string) string {
-	if k.auth == "" || k.base == "" || key == "" {
+	if k.authHeader() == "" || k.base == "" || key == "" {
 		return ""
 	}
 	id := idOf(key)
@@ -391,7 +404,7 @@ func (k *iamKeys) ask(ctx context.Context, path, key string, extra ...string) ([
 	if err != nil {
 		return nil, false
 	}
-	req.Header.Set("Authorization", k.auth)
+	req.Header.Set("Authorization", k.authHeader())
 	req.Header.Set("Accept", "application/json")
 	resp, err := k.http.Do(req)
 	if err != nil {

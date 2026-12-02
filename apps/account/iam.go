@@ -66,14 +66,31 @@ func newIAMClient() *iamClient {
 	}
 }
 
+// creds resolves the confidential client credential: explicit env first, then
+// the ephemeral local-dev credential written by IAM dev bootstrap (refused on
+// mainnet/prod).
+func (c *iamClient) creds() (string, string) {
+	if c == nil {
+		return "", ""
+	}
+	if c.clientID != "" && c.clientSecret != "" {
+		return c.clientID, c.clientSecret
+	}
+	return iam.DevMintCreds()
+}
+
 // configured reports whether the confidential client is wired. Handlers 501 when
 // false — the deployment simply lacks the `hanzo-console` credential (the honest
 // "not configured on this deployment" state, never a fabricated result).
-func (c *iamClient) configured() bool { return c != nil && c.clientID != "" && c.clientSecret != "" }
+func (c *iamClient) configured() bool {
+	id, secret := c.creds()
+	return id != "" && secret != ""
+}
 
 // basicAuth is the client_secret_basic header for the confidential client.
 func (c *iamClient) basicAuth() string {
-	return "Basic " + basicToken(c.clientID, c.clientSecret)
+	id, secret := c.creds()
+	return "Basic " + basicToken(id, secret)
 }
 
 // iamEnvelope carries what one IAM call answered. Only Data is read; the wire

@@ -262,9 +262,13 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 	// so the Recorder lives for the process. There is ONE store: the process that
 	// mounts admin holds it and /v1/admin/audit reads it; every other process's
 	// deps.Audit appends to it over the plane (audit_plane.go).
-	auditRec, err := Recorder(cfg, luxlog.Default(), procName(plugins), holdsTrail(plugins))
+	holdsAudit := holdsTrail(plugins)
+	auditRec, err := Recorder(cfg, luxlog.Default(), procName(plugins), holdsAudit)
 	if err != nil {
 		return fmt.Errorf("audit: %w", err)
+	}
+	if holdsAudit && !hasAdminPlugin(plugins) && auditRec != nil {
+		exposeAuditPlane(cloud.Plane(), auditRec)
 	}
 	deps.Audit = auditRec
 	cloud.Witness(app, auditRec)

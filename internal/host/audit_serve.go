@@ -12,6 +12,8 @@ package host
 // an explicit opt-out, never a silent one.
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -24,23 +26,63 @@ import (
 	"github.com/hanzoai/cloud/internal/driver/datastore"
 	"github.com/hanzoai/cloud/sdk/audit"
 	"github.com/hanzoai/cloud/sdk/env"
+	"github.com/hanzoai/cloud/sdk/plane"
 	luxlog "github.com/luxfi/log"
 )
 
-// holdsTrail reports whether this process holds the deployment's audit trail: the
-// process that mounts admin, whose GET /v1/admin/audit reads it.
-func holdsTrail(plugins []cloud.Plugin) bool {
+// auditApp is the OSS audit plugin that holds the deployment's tamper-evident
+// trail when the enterprise admin plugin is not deployed.
+const auditApp = "audit"
+
+// probeAuditAdmin checks whether the admin app is deployed in this fleet.
+// Overridden in tests.
+var probeAuditAdmin = func(ctx context.Context) error {
+	return plane.Reach(ctx, adminpeer.App)
+}
+
+func hasAdminPlugin(plugins []cloud.Plugin) bool {
 	return slices.ContainsFunc(plugins, func(p cloud.Plugin) bool { return p.Name == adminpeer.App })
+}
+
+func hasAuditPlugin(plugins []cloud.Plugin) bool {
+	return slices.ContainsFunc(plugins, func(p cloud.Plugin) bool { return p.Name == auditApp })
+}
+
+// isProdAuditEnv reports whether CLOUD_ENV names a production/mainnet deployment
+// where audit must unconditionally fail closed (AU-5).
+func isProdAuditEnv() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CLOUD_ENV"))) {
+	case "mainnet", "prod", "production":
+		return true
+	}
+	return false
+}
+
+// holdsTrail reports whether this process holds the deployment's audit trail: the
+// process that mounts admin (whose GET /v1/admin/audit reads it), or — in OSS
+// hanzoai/cloud where admin is not deployed — the process that mounts audit (whose
+// GET /v1/audit reads it).
+func holdsTrail(plugins []cloud.Plugin) bool {
+	if hasAdminPlugin(plugins) {
+		return true
+	}
+	if !hasAuditPlugin(plugins) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return errors.Is(probeAuditAdmin(ctx), cloud.ErrNoPeer)
 }
 
 // Recorder constructs the audit Recorder from cfg.
 //
-// ONE STORE. The process that holds the trail (holds — the one mounting admin)
-// opens the append-only SQLite chain, plus a best-effort datastore OLAP mirror
-// when a datastore is configured. Every other process opens nothing: its Recorder
-// is audit.Remote over the plane, so each record it appends lands in the chain
-// /v1/admin/audit reads, and an append admin does not take is an error its call
-// site fails closed on. A process holding no chain needs no data dir for one.
+// ONE STORE. The process that holds the trail (holds — the one mounting admin, or
+// audit in OSS deployments without admin) opens the append-only SQLite chain, plus
+// a best-effort datastore OLAP mirror when a datastore is configured. Every other
+// process opens nothing: its Recorder is audit.Remote over the plane, so each
+// record it appends lands in the chain the trail holder reads, and an append the
+// holder does not take is an error its call site fails closed on. A process
+// holding no chain needs no data dir for one.
 //
 // Returns (nil, nil) only when the trail is explicitly disabled — the caller then
 // wires a no-op middleware. proc names the process whose chain this is (serve.go
