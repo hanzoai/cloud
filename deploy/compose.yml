@@ -16,7 +16,7 @@
 
 services:
   cloud:
-    image: ${HANZO_CLOUD_IMAGE:-ghcr.io/hanzoai/cloud-oss:main}
+    image: ${HANZO_CLOUD_IMAGE:-ghcr.io/hanzoai/cloud:main}
     container_name: hanzo-cloud
     restart: unless-stopped
     ports:

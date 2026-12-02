@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Multi-arch OSS container build for github.com/hanzoai/cloud (ghcr.io/hanzoai/cloud-oss:main).
+# Multi-arch OSS container build for github.com/hanzoai/cloud (ghcr.io/hanzoai/cloud:main).
 #
 # Ships the light-host router (/cloud) plus one static pure-Go binary per OSS
 # subsystem in /, using ONLY unauthenticated public Go modules verified against sum.golang.org.
@@ -25,12 +25,12 @@ ENV GOTOOLCHAIN=auto \
 
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN --mount=type=cache,id=cloud-oss-gomod,target=/go/pkg/mod \
+RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
     go mod download
 
 COPY . .
-RUN --mount=type=cache,id=cloud-oss-gomod,target=/go/pkg/mod \
-    --mount=type=cache,id=cloud-oss-gobuild,target=/root/.cache/go-build \
+RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
+    --mount=type=cache,id=cloud-gobuild,target=/root/.cache/go-build \
     set -eu; \
     mkdir -p /out; \
     GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
