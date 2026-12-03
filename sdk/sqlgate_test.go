@@ -151,6 +151,7 @@ var portedDirs = []string{
 	"goja",
 	"internal/driver/postgres",
 	"sdk/dialect",
+	"sdk/once",
 }
 
 // piece is the text an expression stands for: pure when it is made of literals alone,
