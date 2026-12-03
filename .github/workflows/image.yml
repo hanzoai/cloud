@@ -250,6 +250,7 @@ jobs:
               -e CLOUD_LISTEN=:8080 \
               -e CLOUD_DATA_DIR=/var/lib/cloud \
               -e ZIP_RUNTIME_DIR=/var/lib/cloud/run \
+              -e GOGC=30 \
               -l org.opencontainers.image.source=https://github.com/hanzoai/cloud \
               -l org.opencontainers.image.title="Hanzo Cloud (OSS)" \
               -l org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
@@ -270,6 +271,7 @@ jobs:
               -e CLOUD_LISTEN=:8080 \
               -e CLOUD_DATA_DIR=/var/lib/cloud \
               -e ZIP_RUNTIME_DIR=/var/lib/cloud/run \
+              -e GOGC=30 \
               -l org.opencontainers.image.source=https://github.com/hanzoai/cloud \
               -l org.opencontainers.image.title="Hanzo Cloud (OSS Full)" \
               -l org.opencontainers.image.licenses="Apache-2.0 OR MIT" \

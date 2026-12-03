@@ -71903,6 +71903,53 @@ components:
             or blocked.'
           type: string
       type: object
+    research.RecentVerdict:
+      properties:
+        id:
+          description: ID is the experiment stable identifier (<kind>:<subject>:<task>
+            by convention).
+          type: string
+        kind:
+          description: Kind is the experiment discriminator (for example benchmark,
+            ab, training, or ablation).
+          type: string
+        metric:
+          description: Metric names the unitless or domain-specific quantity carried
+            in Value.
+          type: string
+        project:
+          description: Project is the project sub-scope inside the org this experiment
+            belongs to.
+          type: string
+        received_at:
+          description: ReceivedAt is the server-assigned unix timestamp in seconds
+            when the version was recorded.
+          format: int64
+          type: integer
+        status:
+          description: Status is the execution status of the experiment (planning,
+            running, complete, or faulted).
+          type: string
+        subject:
+          description: Subject is the model, engine, or arm that was measured.
+          type: string
+        task:
+          description: Task is the benchmark, dataset, or trial evaluated.
+          type: string
+        ts:
+          description: TS is the producer-reported unix timestamp in seconds for the
+            experiment.
+          format: int64
+          type: integer
+        value:
+          description: Value is the recorded measurement in Metric units, unnormalized.
+          format: double
+          type: number
+        verdict:
+          description: Verdict is the classified epistemic verdict (proven, promising_inconclusive,
+            refuted, or inconclusive).
+          type: string
+      type: object
     research.Recommendation:
       properties:
         flips:
@@ -72279,6 +72326,75 @@ components:
             WasReplicated records whether this claim ever achieved independent
             replication prior to a retraction, so XP reversal is auditable.
           type: boolean
+      type: object
+    research.ResearchSummary:
+      properties:
+        active_runs:
+          description: ActiveRuns counts in-flight experiments (planning or running)
+            plus partial benchmark runs.
+          format: int64
+          type: integer
+        benchmarks:
+          description: Benchmarks counts distinct benchmarks covered across benchmark
+            definitions and canonical attempts.
+          format: int64
+          type: integer
+        cost_usd:
+          description: CostUSD is the total spend in US dollars summed across canonical
+            answered experiments.
+          format: double
+          type: number
+        evidence:
+          description: Evidence counts distinct evidence URIs filed in the org store.
+          format: int64
+          type: integer
+        evidence_versions:
+          description: EvidenceVersions counts all retained evidence versions filed
+            across every URI in the org store.
+          format: int64
+          type: integer
+        experiments:
+          description: Experiments counts canonical answered experiments (faulted
+            and failed excluded), matching /v1/research/totals.
+          format: int64
+          type: integer
+        experiments_retained:
+          description: ExperimentsRetained counts every experiment version stored,
+            including superseded and retracted versions.
+          format: int64
+          type: integer
+        project:
+          description: Project echoes the project filter when narrowed. Absent means
+            the summary spans the whole org.
+          type: string
+        projects:
+          description: Projects is the number of distinct projects represented across
+            the org research records.
+          format: int64
+          type: integer
+        recent_verdicts:
+          description: RecentVerdicts lists up to 10 most recent canonical experiments
+            ordered newest-first with classified verdicts.
+          items:
+            $ref: '#/components/schemas/research.RecentVerdict'
+          type: array
+        runs:
+          description: Runs counts canonical benchmark runs recorded in the scope.
+          format: int64
+          type: integer
+        studies:
+          description: Studies counts canonical studies recorded in the scope.
+          format: int64
+          type: integer
+        total_experiments:
+          description: TotalExperiments counts all canonical non-retracted experiments
+            regardless of execution status.
+          format: int64
+          type: integer
+        verdicts:
+          $ref: '#/components/schemas/research.SummaryVerdicts'
+          description: Verdicts is the epistemic verdict breakdown across canonical
+            experiments.
       type: object
     research.ResearchTotals:
       properties:
@@ -72731,6 +72847,29 @@ components:
             When is when the study was opened, RFC3339. Empty means the record does
             not say.
           type: string
+      type: object
+    research.SummaryVerdicts:
+      properties:
+        inconclusive:
+          description: Inconclusive counts canonical experiments with an inconclusive
+            or unset verdict.
+          format: int64
+          type: integer
+        promising_inconclusive:
+          description: PromisingInconclusive counts promising leads and screening-stage
+            lifts not yet qualified.
+          format: int64
+          type: integer
+        proven:
+          description: Proven counts qualified wins (proven/win outside screening,
+            dev, or exploratory stages).
+          format: int64
+          type: integer
+        refuted:
+          description: Refuted counts experiments whose hypothesis was refuted or
+            recorded as a loss.
+          format: int64
+          type: integer
       type: object
     research.XPBalance:
       properties:
@@ -184408,6 +184547,42 @@ paths:
           description: refused
       summary: Records the questions runs were run to answer, and the findings they
         reached.
+      tags:
+      - research
+      x-app: research
+      x-public: true
+      x-tool: true
+  /v1/research/summary:
+    get:
+      description: |-
+        Returns the caller org overview summary — counts of experiments,
+        evidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown,
+        and recent verdicts. Org-scoped from the validated principal; ?project= narrows to one project.
+      operationId: get_research_summary
+      parameters:
+      - description: Project narrows the summary to one project inside the caller
+          org. Empty aggregates the whole org.
+        in: query
+        name: project
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/research.ResearchSummary'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the caller org overview summary — counts of experiments, evidence,
+        studies, runs, and benchmarks, active run count, total cost, verdict breakdown,
+        and recent verdicts.
       tags:
       - research
       x-app: research

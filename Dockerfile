@@ -100,7 +100,8 @@ FROM scratch AS runtime
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     CLOUD_LISTEN=:8080 \
     CLOUD_DATA_DIR=/var/lib/cloud \
-    ZIP_RUNTIME_DIR=/var/lib/cloud/run
+    ZIP_RUNTIME_DIR=/var/lib/cloud/run \
+    GOGC=30
 COPY --link --from=shimmed /rootfs/ /
 
 # ── release image (`docker build .`) ───────────────────────────────────────────
@@ -113,7 +114,8 @@ LABEL org.opencontainers.image.source="https://github.com/hanzoai/cloud" \
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     CLOUD_LISTEN=:8080 \
     CLOUD_DATA_DIR=/var/lib/cloud \
-    ZIP_RUNTIME_DIR=/var/lib/cloud/run
+    ZIP_RUNTIME_DIR=/var/lib/cloud/run \
+    GOGC=30
 
 COPY --link --from=rootfs /rootfs/ /
 COPY --link --from=build /meta/ /
