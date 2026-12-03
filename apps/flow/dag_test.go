@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -745,4 +746,73 @@ func TestUnifiedDAGConcurrentRaceFree(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+// platformStub points platform calls at an httptest server answering reply, and
+// returns an executor for org acme plus the last request the server saw.
+func platformStub(t *testing.T, reply string) (*dagExec, *http.Request) {
+	t.Helper()
+	seen := &http.Request{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*seen = *r.Clone(r.Context())
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(reply))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("HANZO_API_URL", srv.URL)
+	return &dagExec{ctx: context.Background(), org: "acme", vars: map[string]any{}, outputs: map[string]any{}}, seen
+}
+
+// TestNotifyStepSendsSync proves the notify step asks Notify for synchronous
+// delivery, the only mode Notify serves; without it every send is a 503.
+func TestNotifyStepSendsSync(t *testing.T) {
+	e, seen := platformStub(t, `{"message_id":"m1","status":"sent"}`)
+	out, err := e.runHTTPOrAction("notify", map[string]any{"channel": "email", "to": []any{"ops@acme.io"}, "body": "hi"})
+	if err != nil {
+		t.Fatalf("notify step: %v", err)
+	}
+	if seen.URL.Path != "/v1/notify/send/email" || seen.URL.Query().Get("sync") != "true" {
+		t.Fatalf("notify step hit %s?%s, want /v1/notify/send/email?sync=true", seen.URL.Path, seen.URL.RawQuery)
+	}
+	if out["ok"] != true {
+		t.Fatalf("notify step out = %v, want ok", out)
+	}
+}
+
+// TestNotifyStepFailedItemFails proves a 200 whose recipient status is "failed"
+// fails the step with the provider's reason, in both of Notify's reply shapes.
+func TestNotifyStepFailedItemFails(t *testing.T) {
+	for name, reply := range map[string]string{
+		"single": `{"message_id":"m1","status":"failed","error":"twilio: invalid number"}`,
+		"items":  `{"items":[{"message_id":"m1","status":"sent"},{"message_id":"m2","status":"failed","error":"twilio: invalid number"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _ := platformStub(t, reply)
+			_, err := e.runHTTPOrAction("notify", map[string]any{"channel": "sms", "to": []any{"+15550001", "+15550002"}, "body": "hi"})
+			if err == nil || !strings.Contains(err.Error(), "twilio: invalid number") {
+				t.Fatalf("notify step err = %v, want a failure carrying the provider reason", err)
+			}
+		})
+	}
+}
+
+// TestNotifyStepItemsAllSent proves the multi-recipient {items:[...]} reply is
+// read item by item and passes when every recipient was sent.
+func TestNotifyStepItemsAllSent(t *testing.T) {
+	e, _ := platformStub(t, `{"items":[{"message_id":"m1","status":"sent"},{"message_id":"m2","status":"sent"}]}`)
+	if _, err := e.runHTTPOrAction("notify", map[string]any{"channel": "sms", "to": []any{"+15550001", "+15550002"}, "body": "hi"}); err != nil {
+		t.Fatalf("notify step: %v", err)
+	}
+}
+
+// TestBaseStepCollectionsPath proves the base step writes to the collection's
+// records route, which is where Base serves it.
+func TestBaseStepCollectionsPath(t *testing.T) {
+	e, seen := platformStub(t, `{"id":"r1"}`)
+	if _, err := e.runHTTPOrAction("base", map[string]any{"collection": "leads", "body": map[string]any{"name": "Ada"}}); err != nil {
+		t.Fatalf("base step: %v", err)
+	}
+	if seen.URL.Path != "/v1/base/collections/leads/records" {
+		t.Fatalf("base step hit %s, want /v1/base/collections/leads/records", seen.URL.Path)
+	}
 }
