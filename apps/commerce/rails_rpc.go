@@ -156,6 +156,9 @@ func cryptoRow(d commercebilling.CryptoDeposit) *client.CryptoDeposit {
 		Instructions:   instructions(d),
 		PlanID:         d.PlanID,
 		SubscriptionID: d.SubscriptionID,
+		SpreadBps:      d.SpreadBps,
+		SpotRate:       d.SpotRate,
+		ExpectedAmount: d.ExpectedAmount,
 	}
 }
 

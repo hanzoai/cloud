@@ -64,19 +64,40 @@ func canonicalContract(chain, token, configured string) string {
 	return canonicalContracts[key]
 }
 
+func isDirectPooledAsset(a depositwatch.Asset) bool {
+	return a.Pooled() && !strings.HasPrefix(strings.ToLower(a.Contract), "pool:")
+}
+
+func isStableCryptoToken(token string) bool {
+	switch strings.ToLower(strings.TrimSpace(token)) {
+	case "usdc", "usdt", "rlusd", "dai", "pyusd", "usdp", "usdg":
+		return true
+	default:
+		return false
+	}
+}
+
 func tokenDecimals(a depositwatch.Asset) int {
+	switch strings.ToLower(strings.TrimSpace(a.Token)) {
+	case "eth", "pol", "matic", "avax", "link", "aave", "uni", "dai":
+		return 18
+	case "btc", "xbt", "ltc", "doge", "xdg", "bch", "hbar":
+		return 8
+	case "sol", "sui", "ton":
+		return 9
+	case "dot":
+		return 10
+	case "xlm":
+		return 7
+	case "ada", "atom", "trx", "xrp", "usdc", "usdt", "pyusd":
+		return 6
+	}
 	switch a.Family() {
 	case depositwatch.FamilyXRPL:
-		if strings.EqualFold(a.Token, "xrp") {
-			return 6
-		}
 		return 15
 	case depositwatch.FamilyBitcoin:
 		return 8
 	case depositwatch.FamilyTON:
-		if strings.EqualFold(a.Token, "ton") {
-			return 9
-		}
 		return 6
 	default:
 		return 6
@@ -244,7 +265,7 @@ func nativeCryptoOptions(ctx context.Context) (*client.CryptoOptions, error) {
 			continue
 		}
 		var custody processor.CryptoProcessor
-		if a.Pooled() {
+		if isDirectPooledAsset(a) {
 			if strings.TrimSpace(a.PooledAddress) == "" {
 				continue
 			}
@@ -270,6 +291,15 @@ func nativeCryptoOptions(ctx context.Context) (*client.CryptoOptions, error) {
 		}
 		seen[key] = true
 		dec := tokenDecimals(a)
+		stable := isStableCryptoToken(token)
+		spreadBps := int(a.Terms.SlippageBps)
+		if sp, ok := custody.(processor.ConversionSpreadProvider); ok {
+			stable = sp.IsStablecoin(token)
+			spreadBps = sp.SpreadBps(token)
+		} else if stable {
+			spreadBps = 0
+		}
+		tagReq := isDirectPooledAsset(a) || chain == "xrpl" || chain == "stellar" || chain == "hedera"
 		assets = append(assets, client.CryptoPair{
 			Chain:              chain,
 			Token:              token,
@@ -279,7 +309,9 @@ func nativeCryptoOptions(ctx context.Context) (*client.CryptoOptions, error) {
 			MinAmount:          minUnitsString(minCents, dec, a.PegCents()),
 			FeeCents:           a.Terms.FeeCents,
 			Confirmations:      effectiveConfirmations(a),
-			AddressTagRequired: a.Pooled(),
+			AddressTagRequired: tagReq,
+			Stablecoin:         stable,
+			SpreadBps:          spreadBps,
 		})
 	}
 
@@ -467,16 +499,17 @@ func nativeCryptoMint(ctx context.Context, org *organization.Organization, in *c
 
 	var existingAll []orgIntent
 	var existingAllErr error
-	if !asset.Pooled() {
+	if !isDirectPooledAsset(asset) {
 		existingAll, existingAllErr = listAssetIntentsAllOrgs(chain, token)
-		if !strings.HasPrefix(strings.ToLower(asset.Contract), "kraken:") && isAssetAmbiguousInList(asset, existingAll, existingAllErr) {
+		lcContract := strings.ToLower(asset.Contract)
+		if !strings.HasPrefix(lcContract, "kraken:") && !strings.HasPrefix(lcContract, "pool:kraken:") && isAssetAmbiguousInList(asset, existingAll, existingAllErr) {
 			RecordCryptoEvent("unavailable", chain, token)
 			return nil, zip.Errorf(503, "Crypto deposits on %s are temporarily unavailable while custody addresses reconcile. Use another chain or card.", chain)
 		}
 	}
 
 	var custody processor.CryptoProcessor
-	if !asset.Pooled() {
+	if !isDirectPooledAsset(asset) {
 		var err error
 		custody, err = nativeCustodyProcessor(ctx, token)
 		if err != nil {
@@ -542,7 +575,7 @@ func nativeCryptoMint(ctx context.Context, org *organization.Organization, in *c
 
 	var wallet processor.Wallet
 	var tag string
-	if asset.Pooled() {
+	if isDirectPooledAsset(asset) {
 		if strings.TrimSpace(asset.PooledAddress) == "" {
 			RecordCryptoEvent("unavailable", chain, token)
 			return nil, zip.Errorf(503, "Crypto deposits on %s are not configured — no custody account is set for %s.", chain, strings.ToUpper(token))
@@ -569,7 +602,7 @@ func nativeCryptoMint(ctx context.Context, org *organization.Organization, in *c
 		}
 	}
 
-	if strings.TrimSpace(wallet.Address) == "" || (asset.Pooled() && tag == "") {
+	if strings.TrimSpace(wallet.Address) == "" || (isDirectPooledAsset(asset) && tag == "") {
 		RecordCryptoEvent("unavailable", chain, token)
 		return nil, zip.Errorf(503, "Crypto deposits are temporarily unavailable — incomplete custody destination.")
 	}
@@ -594,13 +627,14 @@ func nativeCryptoMint(ctx context.Context, org *organization.Organization, in *c
 	if hasPlan {
 		applyPlanMetadata(intent, pq, in.Level)
 	}
+	applyNativeNonStableQuote(ctx, custody, asset, intent, token, amountCents)
 	intent.Defaults()
 
 	if err := intent.Create(); err != nil {
 		return nil, zip.Errorf(500, "failed to record deposit intent")
 	}
 
-	if !asset.Pooled() && addressClaimedElsewhere(ctx, asset, wallet.Address, org.Name, payer, intent.Id()) {
+	if !isDirectPooledAsset(asset) && addressClaimedElsewhere(ctx, asset, wallet.Address, org.Name, payer, intent.Id()) {
 		// Withdraw colliding intent immediately and remove DepositAddress so depositledger's
 		// cross-org watcher never sees two payers claiming one address.
 		intent.Status = cryptopaymentintent.Expired
@@ -650,7 +684,7 @@ func reusableIntentFor(ctx context.Context, db *commercedatastore.Datastore, ass
 		if r.IsExpired() || strings.TrimSpace(r.DepositAddress) == "" {
 			continue
 		}
-		if asset.Pooled() && strings.TrimSpace(r.AddressTag) == "" {
+		if isDirectPooledAsset(asset) && strings.TrimSpace(r.AddressTag) == "" {
 			continue
 		}
 		gotPlan := ""
@@ -664,7 +698,7 @@ func reusableIntentFor(ctx context.Context, db *commercedatastore.Datastore, ass
 		if r.Metadata != nil {
 			orgName, _ = r.Metadata["org"].(string)
 		}
-		if !asset.Pooled() && addressClaimedInList(existingAll, existingAllErr, asset, r.DepositAddress, orgName, payer, r.Id()) {
+		if !isDirectPooledAsset(asset) && addressClaimedInList(existingAll, existingAllErr, asset, r.DepositAddress, orgName, payer, r.Id()) {
 			continue
 		}
 		return r
@@ -738,6 +772,20 @@ func intentToClientDeposit(i *cryptopaymentintent.CryptoPaymentIntent, asset dep
 		if s, _ := i.Metadata["subscriptionId"].(string); s != "" {
 			d.SubscriptionID = s
 		}
+		switch v := i.Metadata["spreadBps"].(type) {
+		case int:
+			d.SpreadBps = v
+		case int64:
+			d.SpreadBps = int(v)
+		case float64:
+			d.SpreadBps = int(v)
+		}
+		if r, _ := i.Metadata["spotRate"].(string); r != "" {
+			d.SpotRate = r
+		}
+		if e, _ := i.Metadata["expectedAmount"].(string); e != "" {
+			d.ExpectedAmount = e
+		}
 		sweptTx, _ = i.Metadata["sweptTxHash"].(string)
 		switch v := i.Metadata["logIndex"].(type) {
 		case uint64:
@@ -787,4 +835,68 @@ func intentToClientDeposit(i *cryptopaymentintent.CryptoPaymentIntent, asset dep
 	out.SettlementState = state
 	out.SweptTxHash = sweptTx
 	return out
+}
+
+func applyNativeNonStableQuote(
+	ctx context.Context,
+	custody processor.CryptoProcessor,
+	asset depositwatch.Asset,
+	intent *cryptopaymentintent.CryptoPaymentIntent,
+	token string,
+	amountCents int64,
+) {
+	if intent == nil {
+		return
+	}
+	isStable := isStableCryptoToken(token)
+	spreadBps := int(asset.Terms.SlippageBps)
+	if sp, ok := custody.(processor.ConversionSpreadProvider); ok {
+		isStable = sp.IsStablecoin(token)
+		spreadBps = sp.SpreadBps(token)
+	}
+	if isStable {
+		return
+	}
+	if intent.Metadata == nil {
+		intent.Metadata = commercetypes.Map{}
+	}
+	if spreadBps > 0 {
+		intent.Metadata["spreadBps"] = spreadBps
+	}
+	pricer, ok := custody.(processor.SpotPricer)
+	if !ok {
+		return
+	}
+	spotMC, err := pricer.SpotPriceUSD(ctx, token)
+	if err != nil || spotMC <= 0 {
+		return
+	}
+	spotRate := depositwatch.RateString(spotMC)
+	intent.Metadata["spotRate"] = spotRate
+	if intent.ExchangeRate == "" {
+		intent.ExchangeRate = spotRate
+	}
+	if amountCents > 0 {
+		grossCents := amountCents
+		if spreadBps > 0 && spreadBps < 10_000 {
+			keep := int64(10_000 - spreadBps)
+			grossCents = (amountCents*10_000 + keep - 1) / keep
+		}
+		const unitDec = 8
+		scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(unitDec), nil)
+		num := new(big.Int).Mul(big.NewInt(grossCents), big.NewInt(depositwatch.RateScale))
+		num.Mul(num, scale)
+		den := big.NewInt(spotMC)
+		num.Add(num, new(big.Int).Sub(den, big.NewInt(1)))
+		scaled := new(big.Int).Quo(num, den)
+		whole := new(big.Int).Quo(scaled, scale)
+		rem := new(big.Int).Rem(scaled, scale)
+		expected := whole.String()
+		if rem.Sign() > 0 {
+			frac := strings.TrimRight(fmt.Sprintf("%08s", rem.String()), "0")
+			expected += "." + frac
+		}
+		intent.Metadata["expectedAmount"] = expected
+		intent.CryptoAmount = expected
+	}
 }

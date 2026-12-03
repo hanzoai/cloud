@@ -53,6 +53,10 @@ type CryptoPair struct {
 	Confirmations int `json:"confirmations,omitempty"`
 	// AddressTagRequired reports whether deposits on this chain share one address and require a destination tag.
 	AddressTagRequired bool `json:"addressTagRequired,omitempty"`
+	// Stablecoin reports whether this asset is a 1:1 USD-pegged stablecoin.
+	Stablecoin bool `json:"stablecoin"`
+	// SpreadBps is the conversion spread in basis points (0 for stablecoins, 100 = 1.0% for non-stablecoins).
+	SpreadBps int `json:"spreadBps"`
 }
 
 // CryptoMintIn asks for a deposit address for one payer and one asset.
@@ -141,6 +145,12 @@ type CryptoDeposit struct {
 	SettlementState string `json:"settlementState,omitempty"`
 	// SweptTxHash records the treasury sweep transaction hash once swept.
 	SweptTxHash string `json:"sweptTxHash,omitempty"`
+	// SpreadBps is the conversion spread in basis points applied to non-stablecoin deposits (100 = 1.0%).
+	SpreadBps int `json:"spreadBps,omitempty"`
+	// SpotRate is the live USD spot bid price quoted at deposit creation (8 decimal places).
+	SpotRate string `json:"spotRate,omitempty"`
+	// ExpectedAmount is the quoted coin amount in whole units required to net AmountCents after SpreadBps.
+	ExpectedAmount string `json:"expectedAmount,omitempty"`
 }
 
 // ---- billing.gateway — USDC through Circle Gateway ---------------------------
@@ -300,4 +310,3 @@ func WireReference(payer string) string {
 	}
 	return b.String()
 }
-
