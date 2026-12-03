@@ -21,6 +21,20 @@
 # Security: NEVER logs or prints bearer tokens, auth codes, client secrets, or private keys.
 set -euo pipefail
 
+# Verify eBPF policy enforcement
+echo "Testing eBPF enforcement..."
+if ! go test -v ./apps/agents/... -run TestVisorEnforcement; then
+    echo "eBPF enforcement tests failed"
+    exit 1
+fi
+
+# Verify audit stream functionality
+echo "Testing audit streams..."
+if ! go test -v ./apps/agents/... -run TestAuditStream; then
+    echo "Audit stream tests failed"
+    exit 1
+fi
+
 if [ "${1:-}" = "--self-test" ]; then
   export GOPRIVATE="${GOPRIVATE:-github.com/hanzoai/*,github.com/hanzo-inc/*,github.com/zap-proto/*,zap-proto.io/*}"
   export GONOPROXY="${GONOPROXY:-none}"
