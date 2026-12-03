@@ -35,6 +35,22 @@ Lifecycle and local cluster management follows the canonical Hanzo CLI contract 
 | `make logs` | `hanzo k8s logs ...` | Stream Cloud workload logs |
 | `make clean` | `rm -rf bin dist .compose` | Remove build artifacts only (preserves local data/runtime state) |
 
+## Local Dev Quickstart (OSS & Out-of-the-Box Agentic Stack)
+
+Run the full local stack (IAM, AI, Agents, Flow, Base, Knowledge, Search, Flags, Events, KMS) with `hanzo up` (or `make local`):
+
+1. **AI inference** — pick any one:
+   - Set `HANZO_API_KEY` (one key for 500+ models from <https://platform.hanzo.ai>), **or**
+   - Set `AI_BASE_URL` (for local Ollama, Zen, or `hanzod` at `http://127.0.0.1:3690/v1`), **or**
+   - Set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` (also supports `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`).
+   `hanzo up` forwards these env vars into the local `cloud` pod automatically, and fresh local dev orgs are admitted without 402 billing gates (`IAM_DEV_BOOTSTRAP=1`, strictly non-production).
+2. **Local IAM** — password login + 6-digit email OTP (logged directly in `[iam]` pod logs) work out of the box with zero OAuth setup.
+   - To enable social sign-in locally, optionally set `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` (and/or `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`) with IdP callback URL `http://127.0.0.1:36930/v1/iam/oauth/callback` (and `http://localhost:36930/v1/iam/oauth/callback`).
+3. **Hanzo engineers** with `/local-dev` KMS read grants just run:
+   ```bash
+   make env && make up
+   ```
+
 ## Run locally (host loopback: `make boot`)
 
 Requires Go 1.27.1 and `openssl`.
