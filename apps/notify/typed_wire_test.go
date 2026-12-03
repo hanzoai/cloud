@@ -149,9 +149,28 @@ func sendApp(t *testing.T, send func(ctx context.Context, org, channel, provider
 // (present ONLY for a validated bearer); org simulates the minted X-Org-Id.
 func post(t *testing.T, app *zip.App, path, org, user string, body map[string]any) (int, []byte) {
 	t.Helper()
+	return postKeyed(t, app, path, org, user, "", body)
+}
+
+// postKeyed is post with the Idempotency-Key header the caller names; "" sends none.
+func postKeyed(t *testing.T, app *zip.App, path, org, user, key string, body map[string]any) (int, []byte) {
+	t.Helper()
+	code, raw, err := request(app, path, org, user, key, body)
+	if err != nil {
+		t.Fatalf("send %s: %v", path, err)
+	}
+	return code, raw
+}
+
+// request drives one send and answers what came back. It never touches a
+// testing.T, so a goroutine other than the test's may call it.
+func request(app *zip.App, path, org, user, key string, body map[string]any) (int, []byte, error) {
 	b, _ := json.Marshal(body)
 	rq := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(b))
 	rq.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		rq.Header.Set("Idempotency-Key", key)
+	}
 	if org != "" {
 		rq.Header.Set("X-Org-Id", org)
 	}
@@ -160,11 +179,11 @@ func post(t *testing.T, app *zip.App, path, org, user string, body map[string]an
 	}
 	resp, err := app.Test(rq, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
-		t.Fatalf("send %s: %v", path, err)
+		return 0, nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, raw
+	raw, err := io.ReadAll(resp.Body)
+	return resp.StatusCode, raw, err
 }
 
 // TestSendKeepsBothShapes is the conversion's parity proof: the typed op answers
