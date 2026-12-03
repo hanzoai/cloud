@@ -667,17 +667,27 @@ func nativeCryptoDeposits(ctx context.Context, org *organization.Organization, p
 	}
 	db := commercedatastore.New(org.Namespaced(ctx))
 	rows := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
-	if _, err := cryptopaymentintent.Query(db).
+	keys, err := cryptopaymentintent.Query(db).
 		Filter("CustomerRef=", strings.TrimSpace(payer)).
 		Order("-CreatedAt").
 		Limit(limit).
-		GetAll(&rows); err != nil {
+		GetAll(&rows)
+	if err != nil {
 		return nil, zip.Errorf(500, "could not list crypto deposits")
 	}
 	out := make([]client.CryptoDeposit, 0, len(rows))
-	for _, intent := range rows {
+	for idx, intent := range rows {
 		if intent == nil {
 			continue
+		}
+		if idx < len(keys) && keys[idx] != nil {
+			loaded := cryptopaymentintent.New(db)
+			if gerr := loaded.GetById(db.EncodeKey(keys[idx])); gerr == nil {
+				intent = loaded
+			} else {
+				intent.Init(db)
+				_ = intent.SetKey(keys[idx])
+			}
 		}
 		if intent.Status == cryptopaymentintent.Pending && strings.TrimSpace(intent.TxHash) == "" &&
 			intent.SettlementAmount == 0 && intent.IsExpired() {

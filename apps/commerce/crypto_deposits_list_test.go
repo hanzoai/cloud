@@ -62,3 +62,41 @@ func TestNativeCryptoDeposits_PayerScoped(t *testing.T) {
 		t.Fatalf("unexpected deposit: %+v", got.Deposits[0])
 	}
 }
+
+func TestNativeCryptoDeposits_ExpiresStalePendingWithoutPanic(t *testing.T) {
+	aeCtx := ae.NewContext()
+	defer aeCtx.Close()
+
+	org := organization.New(commercedatastore.New(context.Background()))
+	org.Name = "hanzo-cloud-list-exp"
+	org.Live = true
+	if err := org.Create(); err != nil {
+		t.Fatalf("create org: %v", err)
+	}
+
+	db := commercedatastore.New(org.Namespaced(context.Background()))
+	stale := cryptopaymentintent.New(db)
+	stale.Currency = "usd"
+	stale.Chain = cryptopaymentintent.Base
+	stale.Token = "usdc"
+	stale.Amount = 9900
+	stale.DepositAddress = "0x545475d8941197628186ed9355402930a25a3d5c"
+	stale.CustomerRef = "hanzo"
+	stale.Status = cryptopaymentintent.Pending
+	stale.ExpiresAt = time.Now().Add(-2 * time.Hour)
+	stale.Defaults()
+	if err := stale.Create(); err != nil {
+		t.Fatalf("create stale: %v", err)
+	}
+
+	got, err := nativeCryptoDeposits(context.Background(), org, "hanzo", 20)
+	if err != nil {
+		t.Fatalf("nativeCryptoDeposits: %v", err)
+	}
+	if got.Count != 1 || len(got.Deposits) != 1 {
+		t.Fatalf("expected 1 deposit, got %+v", got)
+	}
+	if got.Deposits[0].Status != string(cryptopaymentintent.Expired) || got.Deposits[0].ID != stale.Id() {
+		t.Fatalf("expected expired deposit %s, got %+v", stale.Id(), got.Deposits[0])
+	}
+}
