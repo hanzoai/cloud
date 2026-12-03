@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/hanzoai/cloud/sdk"
+	"github.com/hanzoai/cloud/sdk/once"
 	"github.com/hanzoai/cloud/sdk/principal"
 	"github.com/zap-proto/zip"
 )
@@ -244,7 +245,7 @@ func (o ops) listCalls(ctx context.Context, in *listIn) (*callList, error) {
 	if err != nil {
 		return nil, err
 	}
-	ref, err := cleanRef("clientRef", in.ClientRef)
+	ref, err := once.Clean("clientRef", in.ClientRef)
 	if err != nil {
 		return nil, err
 	}
@@ -270,11 +271,11 @@ func (o ops) placeCall(ctx context.Context, in *callInput) (*Call, error) {
 	if in.From == "" || in.To == "" {
 		return nil, zip.Errorf(http.StatusBadRequest, "from and to are required")
 	}
-	ref, err := cleanRef("clientRef", in.ClientRef)
+	ref, err := once.Clean("clientRef", in.ClientRef)
 	if err != nil {
 		return nil, err
 	}
-	key, err := cleanRef("Idempotency-Key", in.Key)
+	key, err := once.Clean("Idempotency-Key", in.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -288,8 +289,8 @@ func (o ops) placeCall(ctx context.Context, in *callInput) (*Call, error) {
 		return nil, zip.Errorf(http.StatusForbidden, "from is not a number this org holds")
 	}
 
-	facts := factsOf(in.From, in.To, in.Agent, fmt.Sprint(in.Record), in.Webhook, ref)
-	return once(ctx, o, org, call, key, facts,
+	facts := once.Facts(in.From, in.To, in.Agent, fmt.Sprint(in.Record), in.Webhook, ref)
+	return keyed(ctx, o, org, call, key, facts,
 		func(id string) (Call, bool, error) {
 			c, err := o.s.State.store.Call(ctx, org, id)
 			return c, c.ID != "", err
@@ -371,7 +372,7 @@ func (o ops) listMessages(ctx context.Context, in *listIn) (*messageList, error)
 	if err != nil {
 		return nil, err
 	}
-	ref, err := cleanRef("clientRef", in.ClientRef)
+	ref, err := once.Clean("clientRef", in.ClientRef)
 	if err != nil {
 		return nil, err
 	}
@@ -404,11 +405,11 @@ func (o ops) sendMessage(ctx context.Context, in *messageInput) (*SMS, error) {
 	if in.Text == "" && len(in.Media) == 0 {
 		return nil, zip.Errorf(http.StatusBadRequest, "a message needs text or media")
 	}
-	ref, err := cleanRef("clientRef", in.ClientRef)
+	ref, err := once.Clean("clientRef", in.ClientRef)
 	if err != nil {
 		return nil, err
 	}
-	key, err := cleanRef("Idempotency-Key", in.Key)
+	key, err := once.Clean("Idempotency-Key", in.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -416,8 +417,8 @@ func (o ops) sendMessage(ctx context.Context, in *messageInput) (*SMS, error) {
 		return nil, zip.Errorf(http.StatusForbidden, "from is not a number this org holds")
 	}
 
-	facts := factsOf(in.From, in.To, in.Text, strings.Join(in.Media, "\x00"), ref)
-	return once(ctx, o, org, message, key, facts,
+	facts := once.Facts(in.From, in.To, in.Text, strings.Join(in.Media, "\x00"), ref)
+	return keyed(ctx, o, org, message, key, facts,
 		func(id string) (SMS, bool, error) {
 			m, err := o.s.State.store.Message(ctx, org, id)
 			return m, m.ID != "", err

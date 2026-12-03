@@ -12,8 +12,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
 	"github.com/hanzoai/cloud/sdk"
+	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"github.com/hanzoai/cloud/sdk/locus"
 	luxlog "github.com/luxfi/log"
 	"github.com/zap-proto/zip"
 )
@@ -23,9 +24,11 @@ var testMaster = bytes.Repeat([]byte{0x5a}, 32)
 
 // keyedApp mounts notify the way the host does — behind cloud.Bridge, with a data
 // directory and a master — for two orgs whose only email provider is postbox, which
-// records every message it is handed.
+// records every message it is handed. The claims are a SQLite file here; the same
+// claim code runs on both engines in apps/tel's suite (sdk/once).
 func keyedApp(t *testing.T) *zip.App {
 	t.Helper()
+	t.Setenv(locus.Env, "")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	app.Use(cloud.Bridge())
@@ -53,53 +56,47 @@ func messageID(t *testing.T, raw []byte) string {
 }
 
 func TestASendUnderOneKeyGoesOutOnce(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		app := keyedApp(t)
-		before := len(posted)
-		c1, b1 := postKeyed(t, app, "/v1/notify/send?sync=true", "acme", "u_acme", "k-1", receipt("paid"))
-		c2, b2 := postKeyed(t, app, "/v1/notify/send?sync=true", "acme", "u_acme", "k-1", receipt("paid"))
-		if c1 != http.StatusOK || c2 != http.StatusOK {
-			t.Fatalf("first %d %s, repeat %d %s, want 200 both", c1, b1, c2, b2)
-		}
-		if !bytes.Equal(b1, b2) {
-			t.Fatalf("the repeat answered another send: %s then %s", b1, b2)
-		}
-		if n := len(posted) - before; n != 1 {
-			t.Fatalf("the provider was handed %d messages, want 1", n)
-		}
-	})
+	app := keyedApp(t)
+	before := len(posted)
+	c1, b1 := postKeyed(t, app, "/v1/notify/send?sync=true", "acme", "u_acme", "k-1", receipt("paid"))
+	c2, b2 := postKeyed(t, app, "/v1/notify/send?sync=true", "acme", "u_acme", "k-1", receipt("paid"))
+	if c1 != http.StatusOK || c2 != http.StatusOK {
+		t.Fatalf("first %d %s, repeat %d %s, want 200 both", c1, b1, c2, b2)
+	}
+	if !bytes.Equal(b1, b2) {
+		t.Fatalf("the repeat answered another send: %s then %s", b1, b2)
+	}
+	if n := len(posted) - before; n != 1 {
+		t.Fatalf("the provider was handed %d messages, want 1", n)
+	}
 }
 
 func TestAKeyUsedForAnotherSendIsRefused(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		app := keyedApp(t)
-		before := len(posted)
-		if c, b := postKeyed(t, app, "/v1/notify/send/email?sync=true", "acme", "u_acme", "k-2", receipt("paid")); c != http.StatusOK {
-			t.Fatalf("first: %d %s", c, b)
-		}
-		if c, b := postKeyed(t, app, "/v1/notify/send/email?sync=true", "acme", "u_acme", "k-2", receipt("refunded")); c != http.StatusConflict {
-			t.Fatalf("another message under the same key: %d %s, want 409", c, b)
-		}
-		if n := len(posted) - before; n != 1 {
-			t.Fatalf("the provider was handed %d messages, want 1", n)
-		}
-	})
+	app := keyedApp(t)
+	before := len(posted)
+	if c, b := postKeyed(t, app, "/v1/notify/send/email?sync=true", "acme", "u_acme", "k-2", receipt("paid")); c != http.StatusOK {
+		t.Fatalf("first: %d %s", c, b)
+	}
+	if c, b := postKeyed(t, app, "/v1/notify/send/email?sync=true", "acme", "u_acme", "k-2", receipt("refunded")); c != http.StatusConflict {
+		t.Fatalf("another message under the same key: %d %s, want 409", c, b)
+	}
+	if n := len(posted) - before; n != 1 {
+		t.Fatalf("the provider was handed %d messages, want 1", n)
+	}
 }
 
 func TestAnotherOrgsKeyIsItsOwn(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		app := keyedApp(t)
-		before := len(posted)
-		c1, b1 := postKeyed(t, app, "/v1/notify/send?sync=true", "acme", "u_acme", "k-3", receipt("paid"))
-		c2, b2 := postKeyed(t, app, "/v1/notify/send?sync=true", "globex", "u_globex", "k-3", receipt("paid"))
-		if c1 != http.StatusOK || c2 != http.StatusOK {
-			t.Fatalf("acme %d %s, globex %d %s, want 200 both", c1, b1, c2, b2)
-		}
-		if messageID(t, b1) == messageID(t, b2) {
-			t.Fatalf("globex was answered acme's send: %s", b2)
-		}
-		if n := len(posted) - before; n != 2 {
-			t.Fatalf("the provider was handed %d messages, want 2: one per org", n)
-		}
-	})
+	app := keyedApp(t)
+	before := len(posted)
+	c1, b1 := postKeyed(t, app, "/v1/notify/send?sync=true", "acme", "u_acme", "k-3", receipt("paid"))
+	c2, b2 := postKeyed(t, app, "/v1/notify/send?sync=true", "globex", "u_globex", "k-3", receipt("paid"))
+	if c1 != http.StatusOK || c2 != http.StatusOK {
+		t.Fatalf("acme %d %s, globex %d %s, want 200 both", c1, b1, c2, b2)
+	}
+	if messageID(t, b1) == messageID(t, b2) {
+		t.Fatalf("globex was answered acme's send: %s", b2)
+	}
+	if n := len(posted) - before; n != 2 {
+		t.Fatalf("the provider was handed %d messages, want 2: one per org", n)
+	}
 }

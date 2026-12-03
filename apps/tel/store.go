@@ -10,6 +10,7 @@ import (
 
 	"github.com/hanzoai/cloud/sdk/dialect"
 	"github.com/hanzoai/cloud/sdk/locus"
+	"github.com/hanzoai/cloud/sdk/once"
 	"github.com/hanzoai/cloud/sdk/tenure"
 	"github.com/hanzoai/namespace"
 )
@@ -40,10 +41,16 @@ import (
 type Store struct {
 	db     *sql.DB
 	fields *tenure.Fields
+	// keys are the claims Idempotency-Keys make (sdk/once), in keysTable. A call or a
+	// message id is not personal data, so what a key made is kept in the clear.
+	keys *once.Keys
 }
 
 // subsystem names the store in the system namespace; manifest.SQLStores lists it.
 const subsystem = "tel"
+
+// keysTable holds the Idempotency-Key claims, one row per (org, kind, key).
+const keysTable = "tel_keys"
 
 var (
 	numberKey, numberSealed   = []string{"org", "id"}, []string{"e164"}
@@ -64,7 +71,7 @@ func openStore(dir string, master []byte) (*Store, error) {
 		return nil, fmt.Errorf("tel: %w", err)
 	}
 	return locus.Use(context.Background(), nil, namespace.System(), subsystem, dir, func(db *sql.DB) (*Store, error) {
-		s := &Store{db: db, fields: fields}
+		s := &Store{db: db, fields: fields, keys: once.New(db, fields, keysTable, false, nil)}
 		if err := s.migrate(); err != nil {
 			return nil, err
 		}
@@ -125,18 +132,11 @@ CREATE TABLE IF NOT EXISTS tel_messages (
   sent    BIGINT NOT NULL DEFAULT 0,
   client_ref TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (org, id)
-);
-
-CREATE TABLE IF NOT EXISTS tel_keys (
-  org   TEXT NOT NULL,
-  kind  TEXT NOT NULL,
-  idem  TEXT NOT NULL,
-  facts TEXT NOT NULL,
-  made_id TEXT NOT NULL DEFAULT '',
-  claimed BIGINT NOT NULL DEFAULT 0,
-  PRIMARY KEY (org, kind, idem)
 );`)
 		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, once.Schema(keysTable)); err != nil {
 			return err
 		}
 		// A file from before the number was blinded has the table without the column.
@@ -481,63 +481,4 @@ func (s *Store) Counts(ctx context.Context, org string) (numbers, calls, message
 	}
 	messages, err = q("tel_messages")
 	return
-}
-
-// A key names one act of one org. The first request under it claims it before the
-// carrier is asked; a repeat finds the claim and is answered from it, so the
-// carrier is dialled once however often the request arrives. The claim holds the
-// BLIND INDEX of what was asked (the numbers and the text are personal data, and a
-// plain hash of a phone number is a lookup table), so the same key sent with
-// another request is told apart without the request being kept.
-
-// Claim is what a key already names.
-type Claim struct {
-	// Fresh is true when this request made the claim and may go on to act.
-	Fresh bool
-	// Same is false when the key was first used for another request.
-	Same bool
-	// ID is the call or message the key made, empty while it is being made.
-	ID string
-}
-
-// Claim takes the key for this act, or reports what it already names. kind is
-// "call" or "message", so one key may name one of each.
-func (s *Store) Claim(ctx context.Context, org, kind, key, facts string) (Claim, error) {
-	if err := dialect.Text(org, kind, key); err != nil {
-		return Claim{}, fmt.Errorf("claim: %w", err)
-	}
-	blind := s.fields.Blind("tel_keys", "facts", facts)
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO tel_keys (org,kind,idem,facts,claimed) VALUES ($1,$2,$3,$4,$5)
-		 ON CONFLICT(org,kind,idem) DO NOTHING`, org, kind, key, blind, time.Now().Unix())
-	if err != nil {
-		return Claim{}, err
-	}
-	if n, err := res.RowsAffected(); err != nil {
-		return Claim{}, err
-	} else if n == 1 {
-		return Claim{Fresh: true, Same: true}, nil
-	}
-	var held, id string
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT facts,made_id FROM tel_keys WHERE org=$1 AND kind=$2 AND idem=$3`, org, kind, key).Scan(&held, &id); err != nil {
-		return Claim{}, err
-	}
-	return Claim{Same: held == blind, ID: id}, nil
-}
-
-// Settle records what the key made, so a repeat is answered with it.
-func (s *Store) Settle(ctx context.Context, org, kind, key, id string) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE tel_keys SET made_id=$1 WHERE org=$2 AND kind=$3 AND idem=$4`, id, org, kind, key)
-	return err
-}
-
-// Release gives a claim back when nothing was made under it (the carrier refused,
-// or the act was not paid for), so the same key can be tried again. A claim that
-// has made something is never released.
-func (s *Store) Release(ctx context.Context, org, kind, key string) error {
-	_, err := s.db.ExecContext(ctx,
-		`DELETE FROM tel_keys WHERE org=$1 AND kind=$2 AND idem=$3 AND made_id=''`, org, kind, key)
-	return err
 }

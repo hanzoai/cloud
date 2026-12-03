@@ -15,6 +15,7 @@ import (
 	"text/template"
 
 	"github.com/hanzoai/cloud/sdk"
+	"github.com/hanzoai/cloud/sdk/once"
 	"github.com/hanzoai/cloud/sdk/principal"
 	"github.com/hanzoai/cloud/sdk/secret"
 	ntypes "github.com/hanzoai/notify/pkg/types"
@@ -47,7 +48,7 @@ type service struct {
 	log  luxlog.Logger
 	kms  secret.Store
 	send func(ctx context.Context, org, channel, provider string, to []string, subject, body string) (usedProvider string, err error)
-	keys *keys
+	keys *once.Keys
 }
 
 // Mount registers the native /v1/notify/* send surface on app.
@@ -72,12 +73,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// A store that does not open refuses keyed sends (503) and leaves every other
 	// send as it was: notify carries sign-in codes, so it mounts without the store
 	// rather than not at all.
-	if k, err := openKeys(cloud.DataDir(), deps.MasterKey); err != nil {
+	if st, err := openStore(cloud.DataDir(), deps.MasterKey, log); err != nil {
 		if log != nil {
 			log.Error("notify: Idempotency-Key store not open; a keyed send is refused", "err", err)
 		}
 	} else {
-		s.keys = k
+		s.keys = st.keys
 	}
 	routes(app, s)
 	// Publish delivery on the internal plane so a sibling subsystem can send for
@@ -304,12 +305,12 @@ func (s *service) deliver(ctx context.Context, in *notifySend, pinned string) (*
 			"notify: async dispatch is not available in the cloud fold — call POST /v1/notify/send?sync=true")
 	}
 
-	key, err := cleanKey(in.Key)
+	key, err := once.Clean("Idempotency-Key", in.Key)
 	if err != nil {
 		return nil, err
 	}
-	facts := factsOf(channel, req.Provider, strings.Join(req.To, "\x00"), subject, body)
-	return s.once(ctx, org, key, facts, func() *notifyDelivery {
+	facts := once.Facts(channel, req.Provider, strings.Join(req.To, "\x00"), subject, body)
+	return s.keyed(ctx, org, key, facts, func() *notifyDelivery {
 		return s.fanout(ctx, org, channel, req.Provider, req.To, subject, body)
 	})
 }
