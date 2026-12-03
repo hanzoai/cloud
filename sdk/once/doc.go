@@ -14,7 +14,10 @@
 //
 // A claim is released when nothing was made under it, so the same key can be tried
 // again. One under which anything was made is kept: the thing is real whatever
-// happens next.
+// happens next. One whose request stopped before it recorded either (a crash, a
+// restart) is never released by time, which could act twice: once it is older than
+// Stale a repeat is 409 with code Stuck, telling the caller to find out whether it
+// was done before sending it again under a new key.
 //
 // The claims live in their owner's own store, one table per owner (Schema), keyed
 // by (org, kind, key). A claim keeps the BLIND INDEX of what was asked (Facts),

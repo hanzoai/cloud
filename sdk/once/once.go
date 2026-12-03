@@ -22,11 +22,31 @@ import (
 // document.
 const Max = 128
 
-// Clean trims a caller's key or reference and refuses one that is too long or holds
-// a control character, so what is claimed or stored is what was meant. what names
-// the value in the refusal ("Idempotency-Key", "clientRef").
+// Stale is how long a claim may be held with nothing recorded before it is taken to
+// belong to a request that stopped (a crash, a restart) between claiming its key and
+// settling or releasing it. A request that is still at work holds its claim for the
+// length of one carrier or provider call per thing it makes, which is seconds; this
+// is far past that, so a slow request is not mistaken for a stopped one.
+const Stale = 15 * time.Minute
+
+// Stuck is the code of the 409 a request meets on a claim held past Stale. Whether
+// the first request acted is unknown, so the key is never given back by time alone:
+// that could do the thing twice. The caller finds out whether it was done (tel lists
+// by clientRef; a person can say whether the message arrived) and, if it was not,
+// sends it again under a new key.
+const Stuck = "idempotency_key_stuck"
+
+// Clean trims a caller's key or reference and refuses, with a 400, one that is not
+// valid UTF-8, is too long or holds a control character, so what is claimed or
+// stored is what was meant. A value that is not UTF-8 is refused here because
+// neither engine can store it: no retry of it could ever succeed, so it is the
+// caller's to fix, not a "try again". what names the value in the refusal
+// ("Idempotency-Key", "clientRef").
 func Clean(what, v string) (string, error) {
 	v = strings.TrimSpace(v)
+	if !utf8.ValidString(v) {
+		return "", zip.Errorf(http.StatusBadRequest, "%s must be valid UTF-8", what)
+	}
 	if utf8.RuneCountInString(v) > Max {
 		return "", zip.Errorf(http.StatusBadRequest, "%s is at most %d characters", what, Max)
 	}
@@ -90,6 +110,8 @@ type claim struct {
 	same bool
 	// made is what the key made as it is stored, empty while it is being made.
 	made string
+	// claimed is when the first request took the key.
+	claimed time.Time
 }
 
 // claim takes the key for this act, or reports what it already names.
@@ -110,11 +132,12 @@ func (k *Keys) claim(ctx context.Context, org, kind, key, facts string) (claim, 
 		return claim{fresh: true, same: true}, nil
 	}
 	var held, made string
+	var at int64
 	if err := k.db.QueryRowContext(ctx,
-		`SELECT facts,made_id FROM `+k.table+` WHERE org=$1 AND kind=$2 AND idem=$3`, org, kind, key).Scan(&held, &made); err != nil {
+		`SELECT facts,made_id,claimed FROM `+k.table+` WHERE org=$1 AND kind=$2 AND idem=$3`, org, kind, key).Scan(&held, &made, &at); err != nil {
 		return claim{}, err
 	}
-	return claim{same: held == blind, made: made}, nil
+	return claim{same: held == blind, made: made, claimed: time.Unix(at, 0)}, nil
 }
 
 // settle records what the key made, so a repeat is answered with it.
@@ -177,6 +200,9 @@ type Act struct {
 // nothing was made, which releases the claim. Made text with an error means the work
 // was done and something after it failed; the claim is kept, so a retry does not do
 // it again. find answers a repeat from the made text the first request recorded.
+//
+// A repeat that meets a claim with nothing recorded is 409: "already being <Done>"
+// while the claim is younger than Stale, and 409 with code Stuck after (see Stuck).
 func Do[T any](ctx context.Context, k *Keys, a Act, org, key, facts string,
 	find func(made string) (*T, error), act func() (*T, string, error)) (*T, error) {
 	if key == "" {
@@ -201,6 +227,10 @@ func Do[T any](ctx context.Context, k *Keys, a Act, org, key, facts string,
 			return nil, zip.Errorf(http.StatusInternalServerError, "this %s was %s and its answer could not be read", a.Kind, a.Done)
 		}
 		return find(made)
+	case !c.fresh && time.Since(c.claimed) > Stale:
+		return nil, &zip.HTTPError{Status: http.StatusConflict, Code: Stuck, Msg: fmt.Sprintf(
+			"this %s may or may not have been %s: the request that first used this Idempotency-Key stopped before it finished; "+
+				"find out whether it was %s before sending it again under a new key", a.Kind, a.Done, a.Done)}
 	case !c.fresh:
 		return nil, zip.Errorf(http.StatusConflict, "this %s is already being %s: ask again in a moment", a.Kind, a.Done)
 	}
