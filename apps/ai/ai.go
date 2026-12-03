@@ -20,6 +20,7 @@ import (
 	"github.com/hanzoai/cloud/manifest"
 	"github.com/hanzoai/cloud/money"
 	"github.com/hanzoai/cloud/sdk"
+	cloudiam "github.com/hanzoai/cloud/sdk/iam"
 	"github.com/hanzoai/cloud/sdk/meter"
 	"github.com/hanzoai/cloud/sdk/secret"
 	"github.com/hanzoai/cloud/sdk/principal"
@@ -651,6 +652,9 @@ func confine() { aiobject.SetConfinedVerifier(cloud.Confined) }
 // alone would enforce Pro's 8h request quota on an unlimited org. Prefer "unlimited"
 // when cloud.Plan reports it, and fall back to cloud.Tier for all other catalog slugs.
 func aiTierReader(ctx context.Context, subject, org string) (string, error) {
+	if cloudiam.DevBootstrapAllowed() {
+		return "unlimited", nil
+	}
 	if plan, err := cloud.Plan(ctx, subject, org); err == nil && strings.EqualFold(strings.TrimSpace(plan), "unlimited") {
 		return "unlimited", nil
 	}

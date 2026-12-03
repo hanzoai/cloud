@@ -1068,10 +1068,6 @@ github.com/hanzoai/cd/gitops-engine v0.7.3 h1:NmPf8v3Ti8ejSI8M96wFmzOchQ2fgxZHhV
 github.com/hanzoai/cd/gitops-engine v0.7.3/go.mod h1:Jyc94hEnwpmaS4kBFmC4fP3t+VvZ8DZgxPtV4FdmL7M=
 github.com/hanzoai/cek v0.2.11 h1:0qg0Ncf41C/6ArUnixIG+g3noonwz8y/mTIZ3QXirsM=
 github.com/hanzoai/cek v0.2.11/go.mod h1:hNTnyyzExEbicfmolaJlctBz+d7E5Japsd68zS+KYOM=
-github.com/hanzoai/commerce v1.50.276 h1:q2dUwc5tWMATayXybFmbJiC6LQ93B74Jr8rOll19jMQ=
-github.com/hanzoai/commerce v1.50.276/go.mod h1:mIqhGzwLwz3AbbJzA68nB6gEHXKDUWWHhHoq4fLqOYQ=
-github.com/hanzoai/commerce v1.50.278 h1:/DvluyXlEspkgklA7KcSkw1oEKWRgG8yZb2c8DSoFBE=
-github.com/hanzoai/commerce v1.50.278/go.mod h1:mIqhGzwLwz3AbbJzA68nB6gEHXKDUWWHhHoq4fLqOYQ=
 github.com/hanzoai/commerce v1.50.279 h1:ASqDaxml9+DhIiErGzWaFUSE7QdQWdNp0M6zp8L1jxs=
 github.com/hanzoai/commerce v1.50.279/go.mod h1:mIqhGzwLwz3AbbJzA68nB6gEHXKDUWWHhHoq4fLqOYQ=
 github.com/hanzoai/csqlite v0.1.2 h1:4DzdgUfKADhzEP66Y30/HwepuBLrwt7NsemJMfrPGl4=
@@ -1160,8 +1156,8 @@ github.com/hanzoai/sendgrid-go v1.3.1 h1:RqtZax1dSjyj1sjM+ITpccpa1K+sJY9W7dcmOb/
 github.com/hanzoai/sendgrid-go v1.3.1/go.mod h1:4nTGchr9yr1AADr7F6U/0KoKoNDDXMzvt9KaT5f21d0=
 github.com/hanzoai/sqlcipher v0.1.1 h1:GARjSiUEa1lwhd1/f87XRaujZBG5s1ZwxrZW2Es/ADI=
 github.com/hanzoai/sqlcipher v0.1.1/go.mod h1:F0soUYM1i4sawOZUpRvVnWoUayPbeGVlGq01VXy9Aqg=
-github.com/hanzoai/sqlite v0.5.10 h1:TY1YjsS+2ybZ6CKZKpHY01kT0aGdYQBUad2vJV88Jl8=
-github.com/hanzoai/sqlite v0.5.10/go.mod h1:6MOvr13PLL+ajbg6SGf1nSvqDsCNzKIvwrLo429LFUY=
+github.com/hanzoai/sqlite v0.5.11 h1:Re01/gNK/5Ctv4aU2v06VfYbGhGT6NGkho3wFJx39Ek=
+github.com/hanzoai/sqlite v0.5.11/go.mod h1:HkdMmWBGnTfPEgFcynV7edcYjkrmJmKkHRlLvnOEct8=
 github.com/hanzoai/tasks v1.53.12 h1:irkj1e/akQZkd+2uQjRPgpx23oN7iLnqbrhTKsTIKlY=
 github.com/hanzoai/tasks v1.53.12/go.mod h1:RyDYs1QHYiTfwxPhdgKbEvccD/wJmqbkLECvuAhZVOw=
 github.com/hanzoai/thinking v0.1.1 h1:JuJ9s3q53NRSHSU+/zEdg089vppuNUKK/9BG7bairLw=
