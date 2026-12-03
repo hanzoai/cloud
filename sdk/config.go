@@ -382,7 +382,7 @@ func LoadConfig() *Config {
 		// binary's own IAM identity (IAM_CLIENT_ID / IAM_CLIENT_SECRET) — no static
 		// key, no expiry cliff. Never plaintext.
 		AIBaseURL:          env.Or("CLOUD_AI_BASE_URL", "https://api.hanzo.ai/v1"),
-		AIAPIKey:           env.Or("CLOUD_AI_API_KEY", ""),
+		AIAPIKey:           devFallbackAIKey(),
 		AIAuthClientID:     env.Or("IAM_CLIENT_ID", ""),
 		AIAuthClientSecret: env.Or("IAM_CLIENT_SECRET", ""),
 	}
@@ -740,4 +740,16 @@ func (c *Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+// devFallbackAIKey resolves CLOUD_AI_API_KEY, falling back to HANZO_API_KEY
+// only in non-production local dev bootstrap mode (IAM_DEV_BOOTSTRAP=1).
+func devFallbackAIKey() string {
+	if k := env.Or("CLOUD_AI_API_KEY", ""); k != "" {
+		return k
+	}
+	if iam.DevBootstrapAllowed() {
+		return env.Or("HANZO_API_KEY", "")
+	}
+	return ""
 }

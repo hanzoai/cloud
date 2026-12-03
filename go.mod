@@ -66,7 +66,7 @@ require (
 	// imports no subsystem, and this require does not change what cmd/cloud links.
 	github.com/hanzoai/s3 v1.0.29
 	github.com/hanzoai/semantic v0.3.1
-	github.com/hanzoai/sqlite v0.5.10
+	github.com/hanzoai/sqlite v0.5.11
 	github.com/hanzoai/tasks v1.53.12
 	github.com/hanzoai/trust v0.2.5
 	github.com/hanzoai/types v0.1.1

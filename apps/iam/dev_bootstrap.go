@@ -56,6 +56,10 @@ func devRedirectURIs() []string {
 		"http://localhost/auth/callback",
 		"http://127.0.0.1/callback",
 		"http://127.0.0.1/auth/callback",
+		"http://localhost/v1/iam/callback",
+		"http://127.0.0.1/v1/iam/callback",
+		"http://localhost/v1/iam/oauth/callback",
+		"http://127.0.0.1/v1/iam/oauth/callback",
 		"http://[::1]/callback",
 		"http://[::1]/auth/callback",
 		"https://hanzo.local/callback",
@@ -288,6 +292,10 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		}
 	}
 
+	if err := seedDevOAuthProviders(ctx, db); err != nil {
+		return err
+	}
+
 	if err := seedDevPublishableKeys(ctx, db); err != nil {
 		return err
 	}
@@ -433,6 +441,157 @@ func seedDevPublishableKeys(ctx context.Context, db orm.DB) error {
 		k.SetId(dk.org + "/" + dk.name)
 		if err := k.CreateCtx(ctx); err != nil {
 			return fmt.Errorf("seed local publishable key %s: %w", dk.name, err)
+		}
+	}
+	return nil
+}
+
+const (
+	// Public (non-secret) localhost OAuth app IDs configured for local dev.
+	// Applied ONLY when the corresponding client secret env var is present
+	// under non-production IAM_DEV_BOOTSTRAP=1.
+	defaultDevGitHubAppID    = "6048323"
+	defaultDevGitHubClientID = "Iv23liteMrQBMMKICoLj"
+	defaultDevGoogleClientID = "113591532635-i9hse6g1grc18bd327m2upbvki7qf3er.apps.googleusercontent.com"
+)
+
+type devOAuthProviderSpec struct {
+	name            string
+	displayName     string
+	typ             string
+	scopes          string
+	idEnvs          []string
+	secretEnvs      []string
+	defaultClientID string
+}
+
+var devOAuthProviderSpecs = []devOAuthProviderSpec{
+	{
+		name:            "provider-github",
+		displayName:     "GitHub",
+		typ:             "GitHub",
+		scopes:          "read:user+user:email",
+		idEnvs:          []string{"HANZO_DEV_GITHUB_CLIENT_ID", "GITHUB_APP_CLIENT_ID"},
+		secretEnvs:      []string{"HANZO_DEV_GITHUB_CLIENT_SECRET", "GITHUB_APP_CLIENT_SECRET"},
+		defaultClientID: defaultDevGitHubClientID,
+	},
+	{
+		name:            "provider-google",
+		displayName:     "Google",
+		typ:             "Google",
+		scopes:          "openid profile email",
+		idEnvs:          []string{"HANZO_DEV_GOOGLE_CLIENT_ID"},
+		secretEnvs:      []string{"HANZO_DEV_GOOGLE_CLIENT_SECRET"},
+		defaultClientID: defaultDevGoogleClientID,
+	},
+}
+
+func firstNonEmptyEnv(names []string) string {
+	for _, n := range names {
+		if v := strings.TrimSpace(os.Getenv(n)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// seedDevOAuthProviders upserts local-dev GitHub and Google OAuth providers and
+// attaches them to hanzo-app and hanzo-console when the corresponding
+// HANZO_DEV_*_CLIENT_ID / HANZO_DEV_*_CLIENT_SECRET env vars are both set.
+// Strictly gated on devBootstrapAllowed() — never executes in production.
+func seedDevOAuthProviders(ctx context.Context, db orm.DB) error {
+	if !devBootstrapAllowed() {
+		return nil
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	var attached []string
+	for _, spec := range devOAuthProviderSpecs {
+		clientSecret := firstNonEmptyEnv(spec.secretEnvs)
+		if clientSecret == "" {
+			continue
+		}
+		clientID := firstNonEmptyEnv(spec.idEnvs)
+		if clientID == "" {
+			clientID = spec.defaultClientID
+		}
+		if clientID == "" {
+			continue
+		}
+		if spec.name == "provider-github" && strings.TrimSpace(os.Getenv("GITHUB_APP_ID")) == "" {
+			_ = os.Setenv("GITHUB_APP_ID", defaultDevGitHubAppID)
+		}
+		existing, _ := iamstore.GetProvider(ctx, db, "admin", spec.name)
+		if existing == nil {
+			prov := orm.New[schema.Provider](db)
+			prov.Owner = "admin"
+			prov.Name = spec.name
+			prov.CreatedTime = now
+			prov.DisplayName = spec.displayName
+			prov.Category = "OAuth"
+			prov.Type = spec.typ
+			prov.Method = "Normal"
+			prov.ClientId = clientID
+			prov.ClientSecret = clientSecret
+			prov.Scopes = spec.scopes
+			prov.SetId("admin/" + spec.name)
+			if err := prov.CreateCtx(ctx); err != nil {
+				return fmt.Errorf("seed local oauth provider %s: %w", spec.name, err)
+			}
+		} else if existing.ClientId != clientID ||
+			existing.ClientSecret != clientSecret ||
+			existing.Category != "OAuth" ||
+			existing.Type != spec.typ ||
+			existing.Scopes != spec.scopes {
+			existing.DisplayName = spec.displayName
+			existing.Category = "OAuth"
+			existing.Type = spec.typ
+			existing.Method = "Normal"
+			existing.ClientId = clientID
+			existing.ClientSecret = clientSecret
+			existing.Scopes = spec.scopes
+			if err := existing.UpdateCtx(ctx); err != nil {
+				return fmt.Errorf("update local oauth provider %s: %w", spec.name, err)
+			}
+		}
+		attached = append(attached, spec.name)
+	}
+	if len(attached) == 0 {
+		return nil
+	}
+	for _, appName := range []string{devAppName, devConsoleName} {
+		app, err := iamstore.GetApplicationByName(ctx, db, "admin", appName)
+		if err != nil || app == nil {
+			continue
+		}
+		changed := false
+		for _, provName := range attached {
+			found := false
+			for _, item := range app.Providers {
+				if item != nil && item.Name == provName && (item.Owner == "" || item.Owner == "admin") {
+					found = true
+					if !item.CanSignIn || !item.CanSignUp {
+						item.CanSignIn = true
+						item.CanSignUp = true
+						changed = true
+					}
+					break
+				}
+			}
+			if !found {
+				app.Providers = append(app.Providers, &schema.ProviderItem{
+					Owner:     "admin",
+					Name:      provName,
+					CanSignUp: true,
+					CanSignIn: true,
+					CanUnlink: true,
+				})
+				changed = true
+			}
+		}
+		if changed {
+			if err := app.UpdateCtx(ctx); err != nil {
+				return fmt.Errorf("attach local oauth providers to %s: %w", appName, err)
+			}
 		}
 	}
 	return nil

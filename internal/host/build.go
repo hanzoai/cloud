@@ -441,11 +441,12 @@ func pickCompletionsClient(cfg *cloud.Config, log luxlog.Logger) infer.Client {
 	// this process does not carry the app, which is exactly when `ai` is a
 	// sibling. The process that IS `ai` never routes inference back through here.
 	via, base := cloud.AIRoute(cfg)
-	if base != "" && cfg.AIAuthClientID != "" && cfg.AIAuthClientSecret != "" {
+	clientID, clientSecret := aiM2MCreds(cfg)
+	if base != "" && clientID != "" && clientSecret != "" {
 		if tokenURL := aiM2MTokenURL(cfg); tokenURL != "" {
 			log.Info("deps.AI (completions) → IAM M2M", "at", base, "socket", via != nil,
-				"token_url", tokenURL, "client_id", cfg.AIAuthClientID, "default_model", aimodel.DefaultModel)
-			return infer.HTTPM2MOn(base, tokenURL, cfg.AIAuthClientID, cfg.AIAuthClientSecret, defaultModelFor, via)
+				"token_url", tokenURL, "client_id", clientID, "default_model", aimodel.DefaultModel)
+			return infer.HTTPM2MOn(base, tokenURL, clientID, clientSecret, defaultModelFor, via)
 		}
 	}
 	key := strings.TrimSpace(cfg.AIAPIKey)
@@ -472,11 +473,12 @@ func pickCompletionsClient(cfg *cloud.Config, log luxlog.Logger) infer.Client {
 //  3. Otherwise the completions resolution (fail-closed stub).
 func pickEmbedClient(cfg *cloud.Config, log luxlog.Logger) infer.Client {
 	via, base := cloud.AIRoute(cfg)
-	if base != "" && cfg.AIAuthClientID != "" && cfg.AIAuthClientSecret != "" {
+	clientID, clientSecret := aiM2MCreds(cfg)
+	if base != "" && clientID != "" && clientSecret != "" {
 		if tokenURL := aiM2MTokenURL(cfg); tokenURL != "" {
 			log.Info("deps.Embed → IAM M2M", "at", base, "socket", via != nil,
-				"token_url", tokenURL, "client_id", cfg.AIAuthClientID, "default_model", aimodel.DefaultModel)
-			return infer.HTTPM2MOn(base, tokenURL, cfg.AIAuthClientID, cfg.AIAuthClientSecret, defaultModelFor, via)
+				"token_url", tokenURL, "client_id", clientID, "default_model", aimodel.DefaultModel)
+			return infer.HTTPM2MOn(base, tokenURL, clientID, clientSecret, defaultModelFor, via)
 		}
 	}
 	if key := strings.TrimSpace(cfg.AIAPIKey); base != "" && key != "" && !isPlaceholderKey(key) {
@@ -499,9 +501,35 @@ func pickEmbedClient(cfg *cloud.Config, log luxlog.Logger) infer.Client {
 // wired to http://iam.hanzo.svc for JWKS), then the public issuer as a last resort
 // (single-process / no split-horizon deploys). Returns "" only when no identity is
 // resolvable, which keeps the M2M branch off (caller falls through to the stub).
+// aiM2MCreds resolves the IAM client_credentials identity for internal AI calls.
+// In local dev bootstrap mode (IAM_DEV_BOOTSTRAP=1, non-production), when no
+// explicit IAM_CLIENT_ID/SECRET or static AIAPIKey is configured and no remote
+// CLOUD_AI_BASE_URL override is set, it falls back to the local bootstrapped
+// hanzo-console confidential client so agents/knowledge/search work out of the box.
+func aiM2MCreds(cfg *cloud.Config) (string, string) {
+	if cfg.AIAuthClientID != "" && cfg.AIAuthClientSecret != "" {
+		return cfg.AIAuthClientID, cfg.AIAuthClientSecret
+	}
+	if iam.DevBootstrapAllowed() &&
+		strings.TrimSpace(cfg.AIAPIKey) == "" &&
+		strings.TrimSpace(os.Getenv("CLOUD_AI_BASE_URL")) == "" {
+		return iam.DevMintCreds()
+	}
+	return "", ""
+}
+
 func aiM2MTokenURL(cfg *cloud.Config) string {
 	if override := strings.TrimSpace(os.Getenv("CLOUD_AI_IAM_TOKEN_URL")); override != "" {
 		return override
+	}
+	if !iam.External() && iam.DevBootstrapAllowed() && strings.TrimSpace(os.Getenv("CLOUD_IAM_ISSUER")) == "" {
+		port := "8080"
+		if addr := strings.TrimSpace(cfg.ListenAddr); addr != "" {
+			if _, p, err := net.SplitHostPort(addr); err == nil && p != "" {
+				port = p
+			}
+		}
+		return "http://127.0.0.1:" + port + "/v1/iam/oauth/token"
 	}
 	if base := iam.BaseURL(cfg.IAMIssuer); base != "" {
 		return base + "/v1/iam/oauth/token"

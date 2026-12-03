@@ -230,6 +230,120 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 			t.Errorf("dev hanzo-app IsRedirectUriValid(%q) = false, want true", uri)
 		}
 	}
+
+	// Verify local dev OAuth provider seeding (GitHub + Google) via HANZO_DEV_* env vars,
+	// fallback to GITHUB_APP_CLIENT_ID/SECRET, loopback callback validation, and
+	// idempotent credential updates across restarts.
+	t.Run("dev OAuth providers seeded and offerable", func(t *testing.T) {
+		t.Setenv("HANZO_DEV_GITHUB_CLIENT_ID", "gh-local-dev-id")
+		t.Setenv("HANZO_DEV_GITHUB_CLIENT_SECRET", "gh-local-dev-secret")
+		t.Setenv("HANZO_DEV_GOOGLE_CLIENT_ID", "goog-local-dev-id")
+		t.Setenv("HANZO_DEV_GOOGLE_CLIENT_SECRET", "goog-local-dev-secret")
+		if err := Shutdown(); err != nil {
+			t.Fatalf("Shutdown before OAuth restart: %v", err)
+		}
+		appOAuth := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+		if err := Use(appOAuth, cloud.Deps{}); err != nil {
+			t.Fatalf("Use with dev OAuth env: %v", err)
+		}
+		if DB() == nil {
+			t.Fatal("DB() must be non-nil after OAuth dev restart")
+		}
+		gh, err := iamstore.GetProvider(ctx, DB(), "admin", "provider-github")
+		if err != nil || gh == nil {
+			t.Fatalf("GetProvider(provider-github) = (%v, %v), want seeded", gh, err)
+		}
+		if gh.Category != "OAuth" || gh.Type != "GitHub" || gh.ClientId != "gh-local-dev-id" || gh.ClientSecret != "gh-local-dev-secret" {
+			t.Fatalf("unexpected github provider: %+v", gh)
+		}
+		gg, err := iamstore.GetProvider(ctx, DB(), "admin", "provider-google")
+		if err != nil || gg == nil {
+			t.Fatalf("GetProvider(provider-google) = (%v, %v), want seeded", gg, err)
+		}
+		if gg.Category != "OAuth" || gg.Type != "Google" || gg.ClientId != "goog-local-dev-id" || gg.ClientSecret != "goog-local-dev-secret" {
+			t.Fatalf("unexpected google provider: %+v", gg)
+		}
+		for _, appName := range []string{devAppName, devConsoleName} {
+			a, err := iamstore.GetApplicationByName(ctx, DB(), "admin", appName)
+			if err != nil || a == nil {
+				t.Fatalf("GetApplicationByName(%s) = (%v, %v)", appName, a, err)
+			}
+			gotProvs := map[string]bool{}
+			for _, item := range a.Providers {
+				if item != nil && item.CanSignIn && item.CanSignUp {
+					gotProvs[item.Name] = true
+				}
+			}
+			if !gotProvs["provider-github"] || !gotProvs["provider-google"] {
+				t.Fatalf("%s missing dev OAuth providers: %+v", appName, gotProvs)
+			}
+			for _, uri := range []string{
+				"http://localhost:36930/v1/iam/callback",
+				"http://127.0.0.1:36930/v1/iam/callback",
+				"http://127.0.0.1:3690/v1/iam/callback",
+				"http://localhost:36930/v1/iam/oauth/callback",
+				"http://127.0.0.1:36930/v1/iam/oauth/callback",
+				"http://localhost:4180/auth/callback",
+			} {
+				if !a.IsRedirectUriValid(uri) {
+					t.Errorf("%s IsRedirectUriValid(%q) = false, want true", appName, uri)
+				}
+			}
+		}
+		resp, err := appOAuth.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/auth/methods?clientId=hanzo-app&responseType=code", nil),
+			zip.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("GET /v1/iam/auth/methods: %v", err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /v1/iam/auth/methods = %d (%s), want 200", resp.StatusCode, string(raw))
+		}
+		if !bytes.Contains(raw, []byte("provider-github")) || !bytes.Contains(raw, []byte("provider-google")) {
+			t.Fatalf("auth/methods missing dev OAuth providers: %s", string(raw))
+		}
+
+		// Fallback to GITHUB_APP_CLIENT_ID / GITHUB_APP_CLIENT_SECRET when HANZO_DEV_GITHUB_* unset.
+		t.Setenv("HANZO_DEV_GITHUB_CLIENT_ID", "")
+		t.Setenv("HANZO_DEV_GITHUB_CLIENT_SECRET", "")
+		t.Setenv("GITHUB_APP_CLIENT_ID", "Iv23fallback")
+		t.Setenv("GITHUB_APP_CLIENT_SECRET", "gh-app-fallback-secret")
+		if err := Shutdown(); err != nil {
+			t.Fatalf("Shutdown before fallback restart: %v", err)
+		}
+		appFallback := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+		if err := Use(appFallback, cloud.Deps{}); err != nil {
+			t.Fatalf("Use with GITHUB_APP fallback: %v", err)
+		}
+		gh2, err := iamstore.GetProvider(ctx, DB(), "admin", "provider-github")
+		if err != nil || gh2 == nil || gh2.ClientId != "Iv23fallback" || gh2.ClientSecret != "gh-app-fallback-secret" {
+			t.Fatalf("expected GITHUB_APP fallback creds, got (%+v, %v)", gh2, err)
+		}
+
+		// Public localhost Client IDs default automatically when only secrets are supplied.
+		t.Setenv("GITHUB_APP_CLIENT_ID", "")
+		t.Setenv("HANZO_DEV_GOOGLE_CLIENT_ID", "")
+		t.Setenv("GITHUB_APP_ID", "")
+		if err := Shutdown(); err != nil {
+			t.Fatalf("Shutdown before default-ID restart: %v", err)
+		}
+		appDefaults := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+		if err := Use(appDefaults, cloud.Deps{}); err != nil {
+			t.Fatalf("Use with default public OAuth IDs: %v", err)
+		}
+		gh3, err := iamstore.GetProvider(ctx, DB(), "admin", "provider-github")
+		if err != nil || gh3 == nil || gh3.ClientId != defaultDevGitHubClientID {
+			t.Fatalf("expected default GitHub localhost client ID %q, got (%+v, %v)", defaultDevGitHubClientID, gh3, err)
+		}
+		gg3, err := iamstore.GetProvider(ctx, DB(), "admin", "provider-google")
+		if err != nil || gg3 == nil || gg3.ClientId != defaultDevGoogleClientID {
+			t.Fatalf("expected default Google localhost client ID %q, got (%+v, %v)", defaultDevGoogleClientID, gg3, err)
+		}
+		if got := os.Getenv("GITHUB_APP_ID"); got != defaultDevGitHubAppID {
+			t.Fatalf("GITHUB_APP_ID = %q, want %q", got, defaultDevGitHubAppID)
+		}
+	})
 }
 
 func TestDevLogSenderPrintsOTP(t *testing.T) {
