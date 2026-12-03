@@ -10,7 +10,6 @@ import (
 	"time"
 
 	commercemod "github.com/hanzoai/commerce"
-	"github.com/zap-proto/zip"
 
 	"github.com/hanzoai/cloud/client"
 	"github.com/hanzoai/cloud/sdk"
@@ -158,8 +157,8 @@ func TestRaiseAndListInvoiceIdempotencyAndClientRef(t *testing.T) {
 	// Same key + changed facts fails 409.
 	changed := *req
 	changed.Lines = []client.InvoiceLine{{Description: "Solar Survey", Amount: 9900}}
-	if _, err := o.raise(acme, &changed); zip.StatusCode(err) != 409 {
-		t.Fatalf("changed body under same key: err=%v (status=%d), want 409", err, zip.StatusCode(err))
+	if _, err := o.raise(acme, &changed); statusOf(err) != 409 {
+		t.Fatalf("changed body under same key: err=%v (status=%d), want 409", err, statusOf(err))
 	}
 
 	// Read and list by clientRef inside the org return ClientRef; wrong clientRef or other org return 0 rows.
