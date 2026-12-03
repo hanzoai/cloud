@@ -231,14 +231,14 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 		}
 	}
 
-	// Verify local dev OAuth provider seeding (GitHub + Google) via HANZO_DEV_* env vars,
+	// Verify local dev OAuth provider seeding (GitHub + Google) via GITHUB_CLIENT_*/GOOGLE_CLIENT_* env vars,
 	// fallback to GITHUB_APP_CLIENT_ID/SECRET, loopback callback validation, and
 	// idempotent credential updates across restarts.
 	t.Run("dev OAuth providers seeded and offerable", func(t *testing.T) {
-		t.Setenv("HANZO_DEV_GITHUB_CLIENT_ID", "gh-local-dev-id")
-		t.Setenv("HANZO_DEV_GITHUB_CLIENT_SECRET", "gh-local-dev-secret")
-		t.Setenv("HANZO_DEV_GOOGLE_CLIENT_ID", "goog-local-dev-id")
-		t.Setenv("HANZO_DEV_GOOGLE_CLIENT_SECRET", "goog-local-dev-secret")
+		t.Setenv("GITHUB_CLIENT_ID", "gh-local-dev-id")
+		t.Setenv("GITHUB_CLIENT_SECRET", "gh-local-dev-secret")
+		t.Setenv("GOOGLE_CLIENT_ID", "goog-local-dev-id")
+		t.Setenv("GOOGLE_CLIENT_SECRET", "goog-local-dev-secret")
 		if err := Shutdown(); err != nil {
 			t.Fatalf("Shutdown before OAuth restart: %v", err)
 		}
@@ -304,9 +304,9 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 			t.Fatalf("auth/methods missing dev OAuth providers: %s", string(raw))
 		}
 
-		// Fallback to GITHUB_APP_CLIENT_ID / GITHUB_APP_CLIENT_SECRET when HANZO_DEV_GITHUB_* unset.
-		t.Setenv("HANZO_DEV_GITHUB_CLIENT_ID", "")
-		t.Setenv("HANZO_DEV_GITHUB_CLIENT_SECRET", "")
+		// Fallback to GITHUB_APP_CLIENT_ID / GITHUB_APP_CLIENT_SECRET when GITHUB_CLIENT_* unset.
+		t.Setenv("GITHUB_CLIENT_ID", "")
+		t.Setenv("GITHUB_CLIENT_SECRET", "")
 		t.Setenv("GITHUB_APP_CLIENT_ID", "Iv23fallback")
 		t.Setenv("GITHUB_APP_CLIENT_SECRET", "gh-app-fallback-secret")
 		if err := Shutdown(); err != nil {
@@ -323,7 +323,7 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 
 		// Public localhost Client IDs default automatically when only secrets are supplied.
 		t.Setenv("GITHUB_APP_CLIENT_ID", "")
-		t.Setenv("HANZO_DEV_GOOGLE_CLIENT_ID", "")
+		t.Setenv("GOOGLE_CLIENT_ID", "")
 		t.Setenv("GITHUB_APP_ID", "")
 		if err := Shutdown(); err != nil {
 			t.Fatalf("Shutdown before default-ID restart: %v", err)

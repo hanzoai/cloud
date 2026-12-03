@@ -471,8 +471,8 @@ var devOAuthProviderSpecs = []devOAuthProviderSpec{
 		displayName:     "GitHub",
 		typ:             "GitHub",
 		scopes:          "read:user+user:email",
-		idEnvs:          []string{"HANZO_DEV_GITHUB_CLIENT_ID", "GITHUB_APP_CLIENT_ID"},
-		secretEnvs:      []string{"HANZO_DEV_GITHUB_CLIENT_SECRET", "GITHUB_APP_CLIENT_SECRET"},
+		idEnvs:          []string{"GITHUB_CLIENT_ID", "GITHUB_APP_CLIENT_ID"},
+		secretEnvs:      []string{"GITHUB_CLIENT_SECRET", "GITHUB_APP_CLIENT_SECRET"},
 		defaultClientID: defaultDevGitHubClientID,
 	},
 	{
@@ -480,8 +480,8 @@ var devOAuthProviderSpecs = []devOAuthProviderSpec{
 		displayName:     "Google",
 		typ:             "Google",
 		scopes:          "openid profile email",
-		idEnvs:          []string{"HANZO_DEV_GOOGLE_CLIENT_ID"},
-		secretEnvs:      []string{"HANZO_DEV_GOOGLE_CLIENT_SECRET"},
+		idEnvs:          []string{"GOOGLE_CLIENT_ID"},
+		secretEnvs:      []string{"GOOGLE_CLIENT_SECRET"},
 		defaultClientID: defaultDevGoogleClientID,
 	},
 }
@@ -497,7 +497,7 @@ func firstNonEmptyEnv(names []string) string {
 
 // seedDevOAuthProviders upserts local-dev GitHub and Google OAuth providers and
 // attaches them to hanzo-app and hanzo-console when the corresponding
-// HANZO_DEV_*_CLIENT_ID / HANZO_DEV_*_CLIENT_SECRET env vars are both set.
+// GITHUB_CLIENT_ID/SECRET and GOOGLE_CLIENT_ID/SECRET env vars are both set.
 // Strictly gated on devBootstrapAllowed() — never executes in production.
 func seedDevOAuthProviders(ctx context.Context, db orm.DB) error {
 	if !devBootstrapAllowed() {
