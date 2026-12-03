@@ -131,7 +131,12 @@ func TagSession(ctx context.Context, org, sessionID string, t Session) error {
 		Mode: clip(t.Mode, maxAgentLabel), Box: clip(t.Box, maxSessionID),
 		Project: clip(t.Project, maxProject),
 	}
-	if err := sto.TagSession(ctx, org, sessionID, t, time.Now().Unix()); errors.Is(err, errBoxHeld) {
+	err = sto.TagSession(ctx, org, sessionID, t, time.Now().Unix())
+	if errors.Is(err, errBoxHeld) && t.Box != "" && mounted != nil &&
+		mounted.State.releaseDeadBoxHolders(ctx, sto, org, t.Box, sessionID) {
+		err = sto.TagSession(ctx, org, sessionID, t, time.Now().Unix())
+	}
+	if errors.Is(err, errBoxHeld) {
 		return zip.ErrConflict(err.Error())
 	} else if err != nil {
 		return err

@@ -275,6 +275,25 @@ func reap(ctx context.Context, st *state, log logger, clk clocks) {
 			}
 			log.Info("reaped session", "org", org, "session", x.ID, "why", why)
 		}
+		if stalePaused, err := sto.StalePausedCoding(ctx, org, now.Add(-orphanGrace).Unix()); err != nil {
+			log.Warn("reap: list stale paused coding sessions", "org", org, "err", err)
+		} else if len(stalePaused) > 0 {
+			h, err := heldNow()
+			if err != nil {
+				log.Warn("reap: cannot tell whether another pod holds a paused session; leaving it", "org", org, "err", err)
+			} else {
+				for _, x := range stalePaused {
+					if h[x.ID] {
+						continue
+					}
+					if ended, err := endStalePaused(ctx, sto, x, now.Unix()); err != nil {
+						log.Warn("reap: end stale paused coding session", "org", org, "session", x.ID, "err", err)
+					} else if ended {
+						log.Info("released stale paused coding sandbox lock", "org", org, "session", x.ID, "box", x.Box)
+					}
+				}
+			}
+		}
 		if quiet, err := sto.Quiet(ctx, org); err == nil && quiet {
 			st.stores.Settle(ns, since)
 		}
@@ -336,16 +355,133 @@ func startSweep(s *cloud.Service[state]) func() {
 // rendering it asks every few seconds, so asking here too means a turn whose run
 // is gone reads as over the next time anyone looks.
 func (st *state) orphaned(ctx context.Context, sto *Store, org, id string) {
+	if !st.owns(org) {
+		return
+	}
 	x, err := sto.GetSession(ctx, org, id)
-	if err != nil || !sto.gone(ctx, x, time.Now()) || !st.owns(org) {
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	isGone := sto.gone(ctx, x, now)
+	isStalePaused := !isGone && stalePausedCoding(x, now)
+	if !isGone && !isStalePaused {
 		return
 	}
 	if held, err := running.held(ctx); err != nil || held[id] {
 		return
 	}
-	if _, err := endOrphan(ctx, sto, x, time.Now().Unix()); err != nil && st.svc != nil {
+	if isStalePaused {
+		if _, err := endStalePaused(ctx, sto, x, now.Unix()); err != nil && st.svc != nil {
+			st.svc.Log.Warn("agents: end stale paused coding session", "org", org, "session", id, "err", err)
+		}
+		return
+	}
+	if _, err := endOrphan(ctx, sto, x, now.Unix()); err != nil && st.svc != nil {
 		st.svc.Log.Warn("agents: end orphaned turn", "org", org, "session", id, "err", err)
 	}
+}
+
+// releaseDeadBoxHolders reconciles any orphaned running or stale paused coding
+// sessions still holding box in org (excluding excludeID). It reports whether at
+// least one dead holder was transitioned to a terminal state so TagSession can
+// retry claiming the sandbox immediately instead of wedging with 409.
+func (st *state) releaseDeadBoxHolders(ctx context.Context, sto *Store, org, box, excludeID string) bool {
+	if box == "" || !st.owns(org) {
+		return false
+	}
+	holders, err := sto.BoxHolders(ctx, org, box, excludeID)
+	if err != nil || len(holders) == 0 {
+		return false
+	}
+	now := time.Now()
+	var deadRunning, deadPaused []Session
+	for _, h := range holders {
+		switch {
+		case sto.gone(ctx, h, now):
+			deadRunning = append(deadRunning, h)
+		case stalePausedCoding(h, now):
+			deadPaused = append(deadPaused, h)
+		}
+	}
+	if len(deadRunning) == 0 && len(deadPaused) == 0 {
+		return false
+	}
+	held, err := running.held(ctx)
+	if err != nil {
+		return false
+	}
+	released := false
+	at := now.Unix()
+	for _, h := range deadRunning {
+		if held[h.ID] {
+			continue
+		}
+		ended, err := endOrphan(ctx, sto, h, at)
+		if err != nil {
+			if st.svc != nil {
+				st.svc.Log.Warn("agents: release orphaned box holder", "org", org, "session", h.ID, "box", box, "err", err)
+			}
+			continue
+		}
+		if ended {
+			released = true
+		}
+	}
+	for _, h := range deadPaused {
+		if held[h.ID] {
+			continue
+		}
+		ended, err := endStalePaused(ctx, sto, h, at)
+		if err != nil {
+			if st.svc != nil {
+				st.svc.Log.Warn("agents: release stale paused box holder", "org", org, "session", h.ID, "box", box, "err", err)
+			}
+			continue
+		}
+		if ended {
+			released = true
+		}
+	}
+	return released
+}
+
+// pausedOrphanReason explains why a paused coding run whose process exited had
+// its sandbox lock released.
+const pausedOrphanReason = "the platform restarted while this run was paused, so its sandbox lock was released; " +
+	"its sandbox and branch are kept, and a follow-up (after: this session) continues in them"
+
+// stalePausedCoding reports a paused (non-parked) coding session still holding a
+// sandbox that has been quiet past orphanGrace. When no pod holds its paused
+// flight anymore, nothing can Continue it in place, so releasing its lock lets a
+// follow-up reuse the sandbox cleanly.
+func stalePausedCoding(x Session, now time.Time) bool {
+	return x.Kind == kindCoding && x.Status == StatusPaused && !x.Parked() &&
+		x.Box != "" && x.Target == "" &&
+		now.Sub(time.Unix(max(x.StartedAt, x.UpdatedAt), 0)) > orphanGrace
+}
+
+// endStalePaused transitions a stale paused coding session to stopped, recording
+// a status event and publishing the update so its sandbox lock is released.
+func endStalePaused(ctx context.Context, sto *Store, x Session, at int64) (bool, error) {
+	ended, err := sto.End(ctx, x.Org, x.ID, StatusStopped, at, pausedOrphanReason)
+	if err != nil || !ended {
+		return ended, err
+	}
+	payload, _ := json.Marshal(map[string]any{"status": StatusStopped, "error": pausedOrphanReason, "branch": x.Branch})
+	if e, err := sto.AppendEvent(ctx, Event{
+		ID: mint.ID("evt"), SessionID: x.ID, Org: x.Org, Kind: KindStatus,
+		Actor: x.Actor, Payload: string(payload), CreatedAt: at,
+	}); err == nil {
+		publishEvent(mounted, x, e)
+	}
+	if x.EndedAt == 0 {
+		x.EndedAt = at
+	}
+	x.Status, x.Error, x.UpdatedAt = StatusStopped, pausedOrphanReason, at
+	ev, _ := sto.CountEvents(ctx, x.Org, x.ID)
+	publishSession(mounted, x, ev, fanOut(ctx, sto, x))
+	return true, nil
 }
 
 // ResumeCoding, when set by the composition root (plugin/agent), adopts an

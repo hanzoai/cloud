@@ -1287,7 +1287,9 @@ func Visible(ctx context.Context, id string) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	return visible(ctx, sto, org, strings.TrimSpace(id))
+	id = strings.TrimSpace(id)
+	mounted.State.orphaned(ctx, sto, org, id)
+	return visible(ctx, sto, org, id)
 }
 
 // ---- progress ----
