@@ -1072,6 +1072,8 @@ github.com/hanzoai/commerce v1.50.276 h1:q2dUwc5tWMATayXybFmbJiC6LQ93B74Jr8rOll1
 github.com/hanzoai/commerce v1.50.276/go.mod h1:mIqhGzwLwz3AbbJzA68nB6gEHXKDUWWHhHoq4fLqOYQ=
 github.com/hanzoai/commerce v1.50.278 h1:/DvluyXlEspkgklA7KcSkw1oEKWRgG8yZb2c8DSoFBE=
 github.com/hanzoai/commerce v1.50.278/go.mod h1:mIqhGzwLwz3AbbJzA68nB6gEHXKDUWWHhHoq4fLqOYQ=
+github.com/hanzoai/commerce v1.50.279 h1:ASqDaxml9+DhIiErGzWaFUSE7QdQWdNp0M6zp8L1jxs=
+github.com/hanzoai/commerce v1.50.279/go.mod h1:mIqhGzwLwz3AbbJzA68nB6gEHXKDUWWHhHoq4fLqOYQ=
 github.com/hanzoai/csqlite v0.1.2 h1:4DzdgUfKADhzEP66Y30/HwepuBLrwt7NsemJMfrPGl4=
 github.com/hanzoai/csqlite v0.1.2/go.mod h1:H31a/O6VXuklR9UBkgY++bmAK5uzVfXPqU0F6P9Wsos=
 github.com/hanzoai/dashscopego v0.6.0 h1:sLUepwcnVajaDgzlgfuJWkZblBg9UIalkpFUjXHx0Fg=
