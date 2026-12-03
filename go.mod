@@ -50,7 +50,7 @@ require (
 	github.com/hanzoai/framework v0.1.13
 	github.com/hanzoai/go-openai v1.41.0
 	github.com/hanzoai/ha v0.2.0
-	github.com/hanzoai/iam v1.34.202
+	github.com/hanzoai/iam v1.34.204
 	github.com/hanzoai/kafka v1.3.6
 	github.com/hanzoai/money v0.2.5
 	github.com/hanzoai/namespace v1.2.0

@@ -3,6 +3,7 @@
 package iam
 
 import (
+	"bytes"
 	"context"
 	"crypto/rsa"
 	"crypto/x509"
@@ -19,6 +20,7 @@ import (
 	"github.com/hanzoai/cloud/sdk"
 	cloudiam "github.com/hanzoai/cloud/sdk/iam"
 	iamstore "github.com/hanzoai/iam/pkg/store"
+	iamserver "github.com/hanzoai/iam/server"
 	luxlog "github.com/luxfi/log"
 	"github.com/zap-proto/zip"
 )
@@ -172,4 +174,74 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 	if err != nil || repaired == nil || repaired.Certificate == "" {
 		t.Fatalf("expected repairDevStore to restore cert.Certificate on restart: cert=%v err=%v", repaired, err)
 	}
+
+	// Verify /v1/iam/auth/methods reports code:true & password:true in local dev.
+	// (EnableCodeSignin=true + local dev OTP console logger bound when notify is absent.)
+	t.Cleanup(func() { iamserver.BindSender(nil) })
+	app2 := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+	if err := Shutdown(); err != nil {
+		t.Fatalf("Shutdown before methods check: %v", err)
+	}
+	if err := Use(app2, cloud.Deps{}); err != nil {
+		t.Fatalf("Use for methods check: %v", err)
+	}
+	mResp, err := app2.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/auth/methods?clientId=hanzo-app&responseType=code", nil),
+		zip.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("GET /v1/iam/auth/methods: %v", err)
+	}
+	mRaw, _ := io.ReadAll(mResp.Body)
+	_ = mResp.Body.Close()
+	if mResp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /v1/iam/auth/methods = %d (%s), want 200", mResp.StatusCode, string(mRaw))
+	}
+	var mEnv struct {
+		Status string `json:"status"`
+		Data   struct {
+			Code     bool `json:"code"`
+			Password bool `json:"password"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(mRaw, &mEnv); err != nil {
+		t.Fatalf("decode methods: %v (%s)", err, string(mRaw))
+	}
+	if !mEnv.Data.Code || !mEnv.Data.Password {
+		t.Fatalf("local dev auth/methods = %+v, want code:true and password:true", mEnv.Data)
+	}
+
+	// Verify canonical first-party @hanzo/event publishable key is seeded in local dev IAM.
+	pkRow, err := iamstore.PublishableKeyByAccessKey(ctx, DB(), devPublishableKeys[0].key, time.Now())
+	if err != nil || pkRow == nil || pkRow.Owner != "hanzo" {
+		t.Fatalf("PublishableKeyByAccessKey(hanzo dev key) = (%+v, %v), want owner=hanzo", pkRow, err)
+	}
+
+	// Verify loopback redirect URIs accept arbitrary ports on 127.0.0.1, ::1, and localhost.
+	devApp, err := iamstore.GetApplicationByName(ctx, DB(), "admin", devAppName)
+	if err != nil || devApp == nil {
+		t.Fatalf("GetApplicationByName(%s): %v", devAppName, err)
+	}
+	for _, uri := range []string{
+		"http://127.0.0.1:4180/auth/callback",
+		"http://[::1]:4180/auth/callback",
+		"http://localhost:4180/auth/callback",
+		"http://localhost:3000/callback",
+	} {
+		if !devApp.IsRedirectUriValid(uri) {
+			t.Errorf("dev hanzo-app IsRedirectUriValid(%q) = false, want true", uri)
+		}
+	}
 }
+
+func TestDevLogSenderPrintsOTP(t *testing.T) {
+	var otpBuf bytes.Buffer
+	ds := devLogSender{log: luxlog.New("test").Output(&otpBuf)}
+	if err := ds.Send(context.Background(), iamserver.Message{
+		Channel: "email", Org: "hanzo", To: "dev@hanzo.ai", Subject: "Code", Body: "123456",
+	}); err != nil {
+		t.Fatalf("devLogSender.Send: %v", err)
+	}
+	if !bytes.Contains(otpBuf.Bytes(), []byte("123456")) {
+		t.Fatalf("devLogSender did not log OTP code: %s", otpBuf.String())
+	}
+}
+

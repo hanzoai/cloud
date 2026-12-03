@@ -94,6 +94,9 @@ func ingestKey(c *zip.Ctx) string {
 	if k := strings.TrimSpace(c.Header("x-hanzo-ingest-key")); strings.HasPrefix(k, publishablePrefix) {
 		return k
 	}
+	if k := strings.TrimSpace(c.Header("x-publishable-key")); strings.HasPrefix(k, publishablePrefix) {
+		return k
+	}
 	if k := strings.TrimSpace(c.Query("ingest_key")); strings.HasPrefix(k, publishablePrefix) {
 		return k
 	}
