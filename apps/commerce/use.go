@@ -242,6 +242,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// not co-resident in this process") instead of the bare 404 an unregistered
 	// route gives. A missing basket and a missing feature are different answers.
 	exposeCart(app)
+	exposeShop(app)
 	exposeOrder(app)
 	exposeRetail(app)
 	exposeCustomer(app, deps.Audit)
