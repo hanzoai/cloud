@@ -52,8 +52,25 @@ func TestDevBootstrapRefusedOnMainnet(t *testing.T) {
 	}
 }
 
+func clearDevCodeDeliveryEnvs(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{
+		"SMTP_HOST",
+		"TWILIO_ACCOUNT_SID",
+		"TWILIO_AUTH_TOKEN",
+		"TWILIO_EMAIL_API_KEY",
+		"SENDGRID_API_KEY",
+		"RESEND_API_KEY",
+		"POSTMARK_API_TOKEN",
+		"POSTMARK_SERVER_TOKEN",
+	} {
+		t.Setenv(k, "")
+	}
+}
+
 func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 	dir := t.TempDir()
+	clearDevCodeDeliveryEnvs(t)
 	t.Setenv(DevBootstrapEnv, "1")
 	t.Setenv("CLOUD_ENV", "local")
 	t.Setenv("CLOUD_DATA_DIR", dir)
@@ -175,8 +192,8 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 		t.Fatalf("expected repairDevStore to restore cert.Certificate on restart: cert=%v err=%v", repaired, err)
 	}
 
-	// Verify /v1/iam/auth/methods reports code:true & password:true in local dev.
-	// (EnableCodeSignin=true + local dev OTP console logger bound when notify is absent.)
+	// Verify /v1/iam/auth/methods reports code:false while keeping password,
+	// signup, and Wallet Connect enabled when no SMTP/Twilio sender is configured.
 	t.Cleanup(func() { iamserver.BindSender(nil) })
 	app2 := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
 	if err := Shutdown(); err != nil {
@@ -184,6 +201,18 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 	}
 	if err := Use(app2, cloud.Deps{}); err != nil {
 		t.Fatalf("Use for methods check: %v", err)
+	}
+	for _, appName := range []string{devAppName, devConsoleName} {
+		a, err := iamstore.GetApplicationByName(ctx, DB(), "admin", appName)
+		if err != nil || a == nil {
+			t.Fatalf("GetApplicationByName(%s) = (%v, %v)", appName, a, err)
+		}
+		if a.EnableCodeSignin {
+			t.Fatalf("%s EnableCodeSignin = true without SMTP/Twilio, want false", appName)
+		}
+		if !a.EnablePassword || !a.EnableSignUp {
+			t.Fatalf("%s password=%v signup=%v, want both true", appName, a.EnablePassword, a.EnableSignUp)
+		}
 	}
 	mResp, err := app2.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/auth/methods?clientId=hanzo-app&responseType=code", nil),
 		zip.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
@@ -200,13 +229,15 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 		Data   struct {
 			Code     bool `json:"code"`
 			Password bool `json:"password"`
+			Signup   bool `json:"signup"`
+			Web3     bool `json:"web3"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(mRaw, &mEnv); err != nil {
 		t.Fatalf("decode methods: %v (%s)", err, string(mRaw))
 	}
-	if !mEnv.Data.Code || !mEnv.Data.Password {
-		t.Fatalf("local dev auth/methods = %+v, want code:true and password:true", mEnv.Data)
+	if mEnv.Data.Code || !mEnv.Data.Password || !mEnv.Data.Signup || !mEnv.Data.Web3 {
+		t.Fatalf("local dev auth/methods without SMTP/Twilio = %+v, want code:false password:true signup:true web3:true", mEnv.Data)
 	}
 
 	// Verify canonical first-party @hanzo/event publishable key is seeded in local dev IAM.
@@ -342,6 +373,128 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 		}
 		if got := os.Getenv("GITHUB_APP_ID"); got != defaultDevGitHubAppID {
 			t.Fatalf("GITHUB_APP_ID = %q, want %q", got, defaultDevGitHubAppID)
+		}
+	})
+
+	t.Run("code signin follows SMTP/Twilio delivery config", func(t *testing.T) {
+		readMethods := func(t *testing.T, app *zip.App) (code, password, signup, web3 bool) {
+			t.Helper()
+			resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/auth/methods?clientId=hanzo-app&responseType=code", nil),
+				zip.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
+			if err != nil {
+				t.Fatalf("GET /v1/iam/auth/methods: %v", err)
+			}
+			raw, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("GET /v1/iam/auth/methods = %d (%s), want 200", resp.StatusCode, string(raw))
+			}
+			var env struct {
+				Data struct {
+					Code     bool `json:"code"`
+					Password bool `json:"password"`
+					Signup   bool `json:"signup"`
+					Web3     bool `json:"web3"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(raw, &env); err != nil {
+				t.Fatalf("decode methods: %v (%s)", err, string(raw))
+			}
+			return env.Data.Code, env.Data.Password, env.Data.Signup, env.Data.Web3
+		}
+
+		restart := func(t *testing.T) *zip.App {
+			t.Helper()
+			iamserver.BindSender(nil)
+			if err := Shutdown(); err != nil {
+				t.Fatalf("Shutdown: %v", err)
+			}
+			a := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+			if err := Use(a, cloud.Deps{}); err != nil {
+				t.Fatalf("Use: %v", err)
+			}
+			return a
+		}
+
+		// 1. Complete Twilio credentials enable EnableCodeSignin and auth/methods code:true.
+		t.Setenv("TWILIO_ACCOUNT_SID", "AClocaltest")
+		t.Setenv("TWILIO_AUTH_TOKEN", "twilio-local-token")
+		a := restart(t)
+		row, err := iamstore.GetApplicationByName(ctx, DB(), "admin", devAppName)
+		if err != nil || row == nil || !row.EnableCodeSignin || !row.EnablePassword || !row.EnableSignUp {
+			t.Fatalf("with Twilio: app=%+v err=%v, want EnableCodeSignin=true EnablePassword=true EnableSignUp=true", row, err)
+		}
+		if code, password, signup, web3 := readMethods(t, a); !code || !password || !signup || !web3 {
+			t.Fatalf("with Twilio: code=%v password=%v signup=%v web3=%v, want all true", code, password, signup, web3)
+		}
+
+		// 2. SMTP_HOST alone (without Twilio) also enables EnableCodeSignin.
+		t.Setenv("TWILIO_ACCOUNT_SID", "")
+		t.Setenv("TWILIO_AUTH_TOKEN", "")
+		t.Setenv("SMTP_HOST", "smtp.local.test")
+		a = restart(t)
+		if code, password, signup, web3 := readMethods(t, a); !code || !password || !signup || !web3 {
+			t.Fatalf("with SMTP: code=%v password=%v signup=%v web3=%v, want all true", code, password, signup, web3)
+		}
+
+		// 3. Clearing SMTP reconciles an existing volume back to EnableCodeSignin=false.
+		t.Setenv("SMTP_HOST", "")
+		a = restart(t)
+		row, err = iamstore.GetApplicationByName(ctx, DB(), "admin", devAppName)
+		if err != nil || row == nil || row.EnableCodeSignin || !row.EnablePassword || !row.EnableSignUp {
+			t.Fatalf("after clearing SMTP: app=%+v err=%v, want EnableCodeSignin=false EnablePassword=true EnableSignUp=true", row, err)
+		}
+		if code, password, signup, web3 := readMethods(t, a); code || !password || !signup || !web3 {
+			t.Fatalf("after clearing SMTP: code=%v password=%v signup=%v web3=%v, want false/true/true/true", code, password, signup, web3)
+		}
+	})
+}
+
+func TestDevCodeDeliveryConfigured(t *testing.T) {
+	clearDevCodeDeliveryEnvs(t)
+	if devCodeDeliveryConfigured() {
+		t.Fatal("devCodeDeliveryConfigured() = true with no SMTP/Twilio env vars")
+	}
+
+	t.Run("partial twilio stays false", func(t *testing.T) {
+		clearDevCodeDeliveryEnvs(t)
+		t.Setenv("TWILIO_ACCOUNT_SID", "AConlysid")
+		if devCodeDeliveryConfigured() {
+			t.Fatal("expected false when TWILIO_AUTH_TOKEN is unset")
+		}
+	})
+
+	t.Run("twilio sid+token enables", func(t *testing.T) {
+		clearDevCodeDeliveryEnvs(t)
+		t.Setenv("TWILIO_ACCOUNT_SID", "AClocal")
+		t.Setenv("TWILIO_AUTH_TOKEN", "secret")
+		if !devCodeDeliveryConfigured() {
+			t.Fatal("expected true when TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are set")
+		}
+	})
+
+	t.Run("smtp host enables", func(t *testing.T) {
+		clearDevCodeDeliveryEnvs(t)
+		t.Setenv("SMTP_HOST", "smtp.example.com")
+		if !devCodeDeliveryConfigured() {
+			t.Fatal("expected true when SMTP_HOST is set")
+		}
+	})
+
+	t.Run("no notify peer does not bind devLogSender without delivery config", func(t *testing.T) {
+		clearDevCodeDeliveryEnvs(t)
+		runIn(t)
+		t.Setenv(DevBootstrapEnv, "1")
+		t.Setenv("CLOUD_ENV", "local")
+		t.Setenv("ZIP_ADDR", "")
+		bindDelivery(luxlog.NewNoOpLogger())
+		if iamserver.DeliveryConfigured() {
+			t.Fatal("bindDelivery bound devLogSender without SMTP/Twilio configured")
+		}
+		t.Setenv("SMTP_HOST", "smtp.local.test")
+		bindDelivery(luxlog.NewNoOpLogger())
+		if !iamserver.DeliveryConfigured() {
+			t.Fatal("bindDelivery did not bind devLogSender when SMTP_HOST is configured")
 		}
 	})
 }

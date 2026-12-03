@@ -238,6 +238,8 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		}
 	}
 
+	codeSignin := devCodeDeliveryConfigured()
+
 	if existingApp, _ := iamstore.GetApplicationByName(ctx, db, "admin", devAppName); existingApp == nil {
 		app := orm.New[model.Application](db)
 		app.Owner, app.Name = "admin", devAppName
@@ -247,7 +249,7 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		app.Cert = devCertName
 		app.Platform = true
 		app.EnablePassword = true
-		app.EnableCodeSignin = true
+		app.EnableCodeSignin = codeSignin
 		app.EnableSignUp = true
 		app.OrgChoiceMode = "create"
 		app.GrantTypes = []string{"authorization_code", "refresh_token", "client_credentials"}
@@ -275,7 +277,7 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		console.Cert = devCertName
 		console.Platform = true
 		console.EnablePassword = true
-		console.EnableCodeSignin = true
+		console.EnableCodeSignin = codeSignin
 		console.EnableSignUp = true
 		console.OrgChoiceMode = "create"
 		console.GrantTypes = []string{"authorization_code", "refresh_token", "client_credentials"}
@@ -381,16 +383,38 @@ func repairDevStore(ctx context.Context, db orm.DB, dir string) error {
 	return nil
 }
 
-// repairDevApp idempotently backfills local-dev redirect URIs, email OTP login
-// support, and (when provided) the console client secret on an existing dev app.
+// devCodeDeliveryConfigured reports whether a real email (SMTP / transactional
+// mail API) or SMS (Twilio) delivery provider is configured via environment
+// variables in local dev. When none is configured, dev bootstrap leaves
+// EnableCodeSignin false so /v1/iam/auth/methods honestly reports code:false
+// while keeping password sign-in/sign-up, OAuth, and Wallet Connect enabled.
+func devCodeDeliveryConfigured() bool {
+	if firstNonEmptyEnv([]string{
+		"SMTP_HOST",
+		"TWILIO_EMAIL_API_KEY",
+		"SENDGRID_API_KEY",
+		"RESEND_API_KEY",
+		"POSTMARK_API_TOKEN",
+		"POSTMARK_SERVER_TOKEN",
+	}) != "" {
+		return true
+	}
+	return firstNonEmptyEnv([]string{"TWILIO_ACCOUNT_SID"}) != "" &&
+		firstNonEmptyEnv([]string{"TWILIO_AUTH_TOKEN"}) != ""
+}
+
+// repairDevApp idempotently backfills local-dev redirect URIs, reconciles
+// EnableCodeSignin against whether SMTP/Twilio delivery is configured, and
+// (when provided) populates the console client secret on an existing dev app.
 func repairDevApp(app *model.Application, secret string) bool {
 	changed := false
 	if secret != "" && strings.TrimSpace(app.ClientSecret) == "" {
 		app.ClientSecret = secret
 		changed = true
 	}
-	if !app.EnableCodeSignin {
-		app.EnableCodeSignin = true
+	wantCode := devCodeDeliveryConfigured()
+	if app.EnableCodeSignin != wantCode {
+		app.EnableCodeSignin = wantCode
 		changed = true
 	}
 	have := make(map[string]bool, len(app.RedirectUris))

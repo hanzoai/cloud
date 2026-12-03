@@ -64,7 +64,7 @@ func bindDelivery(log luxlog.Logger) {
 
 	err := plane.Reach(ctx, notifyApp)
 	if errors.Is(err, plane.ErrNoPeer) {
-		if devBootstrapAllowed() {
+		if devBootstrapAllowed() && devCodeDeliveryConfigured() {
 			log.Info("iam dev bootstrap: no notify peer — binding local dev OTP console logger (local dev only)")
 			iamserver.BindSender(devLogSender{log: log})
 			return
