@@ -1,8 +1,11 @@
 package billing
 
 import (
+	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/hanzoai/cloud/client"
 )
 
 // Raising, issuing, collecting and voiding an invoice are the merchant's acts, and
@@ -34,5 +37,113 @@ func TestOnlyAnOrgAdminActsOnInvoices(t *testing.T) {
 		if strings.Contains(admin, "Only an admin of") {
 			t.Errorf("%s as the org admin answered %q — the check refuses everyone", addr, clip(admin))
 		}
+	}
+}
+
+func TestInvoiceIdempotencyAndClientRefCrossPlane(t *testing.T) {
+	s := standIn(t)
+	app := mountApp(t)
+
+	adminHeaders := func(extra map[string]string) map[string]string {
+		h := map[string]string{
+			"X-User-Id":         "alice",
+			"X-Org-Id":          "acme",
+			"X-User-Owner":      "acme",
+			"X-User-IsOrgAdmin": "true",
+		}
+		for k, v := range extra {
+			h[k] = v
+		}
+		return h
+	}
+
+	// 1. Standard Idempotency-Key header + clientRef cross the plane to commerce.
+	code, body := act(t, app, http.MethodPost, "/v1/billing/invoices",
+		`{"userId":"cust-1","customerEmail":"a@example.invalid","currency":"eur","clientRef":"op-7","lines":[{"description":"Survey","amount":4500}]}`,
+		adminHeaders(map[string]string{"Idempotency-Key": "idem-std-1"}))
+	if code != http.StatusCreated {
+		t.Fatalf("raise with Idempotency-Key: status %d body %s", code, body)
+	}
+	s.mu.Lock()
+	raises := s.seen[client.BillingInvoiceRaise]
+	s.mu.Unlock()
+	if len(raises) != 1 {
+		t.Fatalf("expected 1 raise on plane, got %d", len(raises))
+	}
+	gotRaise := raises[0].(client.RaiseIn)
+	if gotRaise.IdempotencyKey != "idem-std-1" || gotRaise.ClientRef != "op-7" {
+		t.Fatalf("plane RaiseIn lost key or clientRef: %+v", gotRaise)
+	}
+
+	// 2. X-Idempotency-Key header is also honoured.
+	code, body = act(t, app, http.MethodPost, "/v1/billing/invoices",
+		`{"userId":"cust-1","currency":"eur","clientRef":"op-8","lines":[{"description":"Survey","amount":4500}]}`,
+		adminHeaders(map[string]string{"X-Idempotency-Key": "idem-x-2"}))
+	if code != http.StatusCreated {
+		t.Fatalf("raise with X-Idempotency-Key: status %d body %s", code, body)
+	}
+	s.mu.Lock()
+	gotRaiseX := s.seen[client.BillingInvoiceRaise][1].(client.RaiseIn)
+	s.mu.Unlock()
+	if gotRaiseX.IdempotencyKey != "idem-x-2" || gotRaiseX.ClientRef != "op-8" {
+		t.Fatalf("plane RaiseIn lost X-Idempotency-Key or clientRef: %+v", gotRaiseX)
+	}
+
+	// 3. Disagreeing Idempotency-Key and X-Idempotency-Key headers, or header vs body key, fail closed (400).
+	code, _ = act(t, app, http.MethodPost, "/v1/billing/invoices",
+		`{"userId":"cust-1","lines":[{"description":"Survey","amount":4500}]}`,
+		adminHeaders(map[string]string{"Idempotency-Key": "k-a", "X-Idempotency-Key": "k-b"}))
+	if code != http.StatusBadRequest {
+		t.Fatalf("conflicting idempotency headers answered %d, want 400", code)
+	}
+	code, _ = act(t, app, http.MethodPost, "/v1/billing/invoices",
+		`{"userId":"cust-1","idempotencyKey":"k-body","lines":[{"description":"Survey","amount":4500}]}`,
+		adminHeaders(map[string]string{"Idempotency-Key": "k-hdr"}))
+	if code != http.StatusBadRequest {
+		t.Fatalf("conflicting header and body idempotency keys answered %d, want 400", code)
+	}
+
+	// 4. Org admin listing by ?clientRef=op-7 searches the org without pinning Subject to the admin's own wallet,
+	// whereas a non-admin member (and any caller in the shared signup org) stays pinned to their own billing Subject.
+	code, body = act(t, app, http.MethodGet, "/v1/billing/invoices?clientRef=op-7", "", adminHeaders(nil))
+	if code != http.StatusOK {
+		t.Fatalf("admin list by clientRef: status %d body %s", code, body)
+	}
+	memberHeaders := map[string]string{
+		"X-User-Id":    "bob",
+		"X-Org-Id":     "acme",
+		"X-User-Owner": "acme",
+	}
+	code, body = act(t, app, http.MethodGet, "/v1/billing/invoices?clientRef=op-7", "", memberHeaders)
+	if code != http.StatusOK {
+		t.Fatalf("member list by clientRef: status %d body %s", code, body)
+	}
+	signupHeaders := map[string]string{
+		"X-User-Id":         "carol",
+		"X-Org-Id":          "hanzo",
+		"X-User-Owner":      "hanzo",
+		"X-User-IsOrgAdmin": "true",
+	}
+	code, body = act(t, app, http.MethodGet, "/v1/billing/invoices?clientRef=op-7", "", signupHeaders)
+	if code != http.StatusOK {
+		t.Fatalf("signup-org list by clientRef: status %d body %s", code, body)
+	}
+	s.mu.Lock()
+	lists := s.seen[client.BillingInvoices]
+	s.mu.Unlock()
+	if len(lists) != 3 {
+		t.Fatalf("expected 3 list calls on plane, got %d", len(lists))
+	}
+	adminList := lists[0].(client.InvoicesIn)
+	memberList := lists[1].(client.InvoicesIn)
+	signupList := lists[2].(client.InvoicesIn)
+	if adminList.ClientRef != "op-7" || adminList.Subject != "" {
+		t.Fatalf("admin clientRef lookup must clear wallet Subject so customer invoices are found, got %+v", adminList)
+	}
+	if memberList.ClientRef != "op-7" || memberList.Subject == "" {
+		t.Fatalf("non-admin member must stay pinned to their own wallet Subject, got %+v", memberList)
+	}
+	if signupList.ClientRef != "op-7" || signupList.Subject == "" {
+		t.Fatalf("shared signup-org caller must stay pinned to their own wallet Subject, got %+v", signupList)
 	}
 }

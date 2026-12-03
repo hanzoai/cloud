@@ -21,9 +21,11 @@ package billing
 // field and this file is the only thing that fills it.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/hanzoai/cloud/client"
 	commercepeer "github.com/hanzoai/cloud/client/commerce"
@@ -94,8 +96,16 @@ func (o ops) invoices(ctx context.Context, in *client.InvoicesIn) (*client.Invoi
 		return nil, err
 	}
 	// The query's limit and cursor are the caller's page; the subject is
-	// never the query's, whatever the query says.
-	in.Subject = subject
+	// never the query's, whatever the query says. When the org's own admin
+	// looks up an invoice by clientRef (the reference an org admin raised
+	// against a customer), search the org's namespace without pinning to the
+	// admin's personal/org wallet subject; a non-admin stays pinned.
+	in.ClientRef = strings.TrimSpace(in.ClientRef)
+	if in.ClientRef != "" && orgAdmin(ctx, invoicesAct) == nil {
+		in.Subject = ""
+	} else {
+		in.Subject = subject
+	}
 	return ask(ctx, org, "invoices", func(ctx context.Context) (*client.Invoices, error) {
 		return commercepeer.BillingInvoices(ctx, in)
 	})
@@ -123,6 +133,21 @@ func (o ops) raiseInvoice(ctx context.Context, in *client.RaiseIn) (*client.Invo
 	org, _, err := payer(ctx)
 	if err != nil {
 		return nil, err
+	}
+	in.ClientRef = strings.TrimSpace(in.ClientRef)
+	in.IdempotencyKey = strings.TrimSpace(in.IdempotencyKey)
+	if c, rerr := requestOf(ctx); rerr == nil {
+		hk := strings.TrimSpace(c.Header("Idempotency-Key"))
+		xk := strings.TrimSpace(c.Header("X-Idempotency-Key"))
+		if hk != "" && xk != "" && hk != xk {
+			return nil, zip.Errorf(http.StatusBadRequest, "Idempotency-Key and X-Idempotency-Key disagree")
+		}
+		if hdr := cmp.Or(hk, xk); hdr != "" {
+			if in.IdempotencyKey != "" && in.IdempotencyKey != hdr {
+				return nil, zip.Errorf(http.StatusBadRequest, "idempotency key header and body disagree")
+			}
+			in.IdempotencyKey = hdr
+		}
 	}
 	return ask(ctx, org, "raise invoice", func(ctx context.Context) (*client.Invoice, error) {
 		return commercepeer.BillingInvoiceRaise(ctx, in)

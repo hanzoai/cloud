@@ -110,7 +110,7 @@ func (invoiceOps) list(ctx context.Context, in *client.InvoicesIn) (*client.Invo
 	if !exists {
 		return &client.Invoices{Rows: []client.BillingInvoice{}}, nil
 	}
-	rows, ierr := commercebilling.ListInvoices(ctx, org, in.Subject, in.Status, in.SubscriptionID, "", in.Limit, offset)
+	rows, ierr := commercebilling.ListInvoices(ctx, org, in.Subject, in.Status, in.SubscriptionID, strings.TrimSpace(in.ClientRef), in.Limit, offset)
 	if ierr != nil {
 		return nil, zip.Errorf(502, "invoices: %v", ierr)
 	}
@@ -166,9 +166,11 @@ func (invoiceOps) raise(ctx context.Context, in *client.RaiseIn) (*client.Invoic
 		return nil, err
 	}
 	core := commercebilling.InvoiceIn{
-		UserID:        strings.TrimSpace(in.UserID),
-		CustomerEmail: strings.TrimSpace(in.CustomerEmail),
-		Currency:      in.Currency,
+		UserID:         strings.TrimSpace(in.UserID),
+		CustomerEmail:  strings.TrimSpace(in.CustomerEmail),
+		Currency:       in.Currency,
+		ClientRef:      strings.TrimSpace(in.ClientRef),
+		IdempotencyKey: strings.TrimSpace(in.IdempotencyKey),
 	}
 	for _, l := range in.Lines {
 		core.Lines = append(core.Lines, commercebilling.InvoiceLine{
@@ -349,6 +351,7 @@ func viewOf(v *commercebilling.InvoiceView) *client.Invoice {
 	}
 	out := &client.Invoice{
 		ID:              v.ID,
+		ClientRef:       v.ClientRef,
 		Number:          v.Number,
 		UserID:          v.UserID,
 		CustomerEmail:   v.CustomerEmail,

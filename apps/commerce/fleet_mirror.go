@@ -447,8 +447,8 @@ func mirrorOrgInvoices(org *organization.Organization) {
 func billingInvoiceWire(v commercebilling.Invoice) client.BillingInvoice {
 	row := client.BillingInvoice{
 		ID: v.ID, UserID: v.UserID, CustomerEmail: v.CustomerEmail,
-		SubscriptionID: v.SubscriptionID,
-		PeriodStart:    stamp(v.PeriodStart), PeriodEnd: stamp(v.PeriodEnd),
+		SubscriptionID: v.SubscriptionID, ClientRef: v.ClientRef,
+		PeriodStart: stamp(v.PeriodStart), PeriodEnd: stamp(v.PeriodEnd),
 		Subtotal: v.Subtotal, Tax: v.Tax, Discount: v.Discount, DiscountName: v.DiscountName,
 		CreditApplied: v.CreditApplied, AmountDue: v.AmountDue, AmountPaid: v.AmountPaid,
 		Currency: string(v.Currency), Status: string(v.Status),
