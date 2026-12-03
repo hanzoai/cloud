@@ -1691,7 +1691,7 @@ func (e *dagExec) runHTTPOrAction(kind string, cfg map[string]any) (map[string]a
 					if !safeCollectionRE.MatchString(col) {
 						return nil, stepClientError{fmt.Errorf("invalid base collection %q", col)}
 					}
-					endpoint = "/v1/base/" + col
+					endpoint = "/v1/base/collections/" + col + "/records"
 				}
 			}
 		}
@@ -1825,13 +1825,32 @@ func (e *dagExec) runPlatformAction(rawPath string, cfg map[string]any) (map[str
 		}
 	}
 
+	// Notify delivers synchronously only: a send without sync=true answers 503.
+	target := safePath
+	notify := isNotifySend(safePath)
+	if notify {
+		u, err := url.Parse(safePath)
+		if err != nil {
+			return nil, stepClientError{fmt.Errorf("invalid platform endpoint %q", safePath)}
+		}
+		q := u.Query()
+		q.Set("sync", "true")
+		u.RawQuery = q.Encode()
+		target = u.String()
+	}
+
 	to := stepTimeout(cfg, 30*time.Second, 90*time.Second)
-	status, raw, err := e.doPlatformJSON(method, platformBaseURL()+safePath, body, to, maxStepBody)
+	status, raw, err := e.doPlatformJSON(method, platformBaseURL()+target, body, to, maxStepBody)
 	if err != nil {
 		return nil, fmt.Errorf("platform action %s: %w", safePath, err)
 	}
 	if status < 200 || status >= 300 {
 		return nil, fmt.Errorf("platform action %s returned %d: %s", safePath, status, sanitizeDetail(raw))
+	}
+	if notify {
+		if err := notifyFailure(raw); err != nil {
+			return nil, fmt.Errorf("platform action %s: %w", safePath, err)
+		}
 	}
 	out := map[string]any{
 		"endpoint": safePath,
@@ -1848,6 +1867,43 @@ func (e *dagExec) runPlatformAction(rawPath string, cfg map[string]any) (map[str
 		out["body"] = string(raw)
 	}
 	return out, nil
+}
+
+// isNotifySend reports whether path is one of Notify's send routes
+// (/v1/notify/send, /v1/notify/send/sms, /v1/notify/send/email).
+func isNotifySend(path string) bool {
+	if i := strings.IndexByte(path, '?'); i >= 0 {
+		path = path[:i]
+	}
+	return path == "/v1/notify/send" || strings.HasPrefix(path, "/v1/notify/send/")
+}
+
+// notifyFailure reads Notify's send answer per recipient. One recipient is
+// answered bare ({message_id,status,error}), several as {items:[...]}. A
+// provider failure is a 200 with status "failed", so the first such item is
+// returned as an error carrying its reason.
+func notifyFailure(raw []byte) error {
+	type outcome struct {
+		Status string `json:"status"`
+		Error  string `json:"error"`
+	}
+	var reply struct {
+		outcome
+		Items []outcome `json:"items"`
+	}
+	if json.Unmarshal(raw, &reply) != nil {
+		return nil
+	}
+	items := reply.Items
+	if items == nil {
+		items = []outcome{reply.outcome}
+	}
+	for i, it := range items {
+		if it.Status == "failed" {
+			return fmt.Errorf("recipient %d failed: %s", i, cmp.Or(it.Error, "no reason given"))
+		}
+	}
+	return nil
 }
 
 // ── Studio / Comfy GPU media step (HTTP-isolated) ───────────────────────────
