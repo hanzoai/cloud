@@ -201,6 +201,23 @@ struct ResearchClaim {
     Seq             i64         @160
 }
 
+struct ResearchSummary {
+    Project             text        @0
+    Projects            i64         @8
+    Experiments         i64         @16
+    TotalExperiments    i64         @24
+    ExperimentsRetained i64         @32
+    Evidence            i64         @40
+    EvidenceVersions    i64         @48
+    Studies             i64         @56
+    Runs                i64         @64
+    ActiveRuns          i64         @72
+    Benchmarks          i64         @80
+    CostUSD             f64         @88
+    Verdicts            bytes       @96
+    RecentVerdicts      list<bytes> @104
+}
+
 struct ResearchTotals {
     Project             text        @0
     Projects            i64         @8
@@ -518,6 +535,10 @@ struct studyBatch {
     Studies list<bytes> @0
 }
 
+struct summaryIn {
+    Project text @0
+}
+
 struct sysmlIn {
     Project  text        @0
     Commit   text        @8
@@ -683,6 +704,10 @@ interface research {
     # Returns the caller org's studies — the question each set
     # of runs was run to answer and what it found. ?id= narrows to one.
     get_research_studies(req: studiesIn) returns (rep: studiesOut)
+    # Returns the caller org overview summary — counts of experiments,
+    # evidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown,
+    # and recent verdicts. Org-scoped from the validated principal; ?project= narrows to one project.
+    get_research_summary(req: summaryIn) returns (rep: ResearchSummary)
     # Returns the caller org's headline aggregate plus a per-kind
     # breakdown — the observatory's poll target. Canonical and retained counts travel
     # together, so a deduped view never reads as loss. ?project= narrows to one project.
@@ -867,12 +892,12 @@ interface research {
 }
 
 # ---------------------------------------------------------------------
-# 49 op(s) here. What follows is what this schema does not carry.
+# 50 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (1) — the op is absent; the field has no wire form:
 #   get_research_xp  xpOut.Balances  []research.XPBalance  (no wire form)
 #
-# opaque (50) — crosses, arrives without its name:
+# opaque (52) — crosses, arrives without its name:
 #   Comparison.A  research.Run
 #   Comparison.B  research.Run
 #   Comparison.Config  research.Difference (list element)
@@ -896,6 +921,8 @@ interface research {
 #   ResearchClaim.Contributors  research.AttributionShare (list element)
 #   ResearchClaim.CounterEvidence  research.CounterEvidence
 #   ResearchClaim.Replications  research.ClaimReplication (list element)
+#   ResearchSummary.RecentVerdicts  research.RecentVerdict (list element)
+#   ResearchSummary.Verdicts  research.SummaryVerdicts
 #   ResearchTotals.ByKind  research.KindTotal (list element)
 #   StandardManifest.ImplementedHIPs  research.ImplementedHIP (list element)
 #   actionsOut.Data  research.Action (list element)
