@@ -3,6 +3,8 @@ package flow
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	ntypes "github.com/hanzoai/notify/pkg/types"
 	"github.com/zap-proto/zip"
 )
 
@@ -749,13 +752,24 @@ func TestUnifiedDAGConcurrentRaceFree(t *testing.T) {
 }
 
 // platformStub points platform calls at an httptest server answering reply, and
-// returns an executor for org acme plus the last request the server saw.
-func platformStub(t *testing.T, reply string) (*dagExec, *http.Request) {
+// returns an executor for org acme plus the last request the server saw. accept,
+// when set, reads the request body as the real service does; a body it refuses
+// is answered 400, as the real service answers it.
+func platformStub(t *testing.T, reply string, accept func([]byte) error) (*dagExec, *http.Request) {
 	t.Helper()
 	seen := &http.Request{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*seen = *r.Clone(r.Context())
+		raw, _ := io.ReadAll(r.Body)
 		w.Header().Set("Content-Type", "application/json")
+		if accept != nil {
+			if err := accept(raw); err != nil {
+				detail, _ := json.Marshal(map[string]string{"detail": err.Error()})
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write(detail)
+				return
+			}
+		}
 		_, _ = w.Write([]byte(reply))
 	}))
 	t.Cleanup(srv.Close)
@@ -763,16 +777,45 @@ func platformStub(t *testing.T, reply string) (*dagExec, *http.Request) {
 	return &dagExec{ctx: context.Background(), org: "acme", vars: map[string]any{}, outputs: map[string]any{}}, seen
 }
 
+// notifyRequest decodes a send body into Notify's request type and refuses what
+// Notify refuses before any delivery: a body that is not a send request, or one
+// with no recipient or no text.
+func notifyRequest(got *ntypes.SendRequest) func([]byte) error {
+	return func(raw []byte) error {
+		if err := json.Unmarshal(raw, got); err != nil {
+			return fmt.Errorf("notify: %v", err)
+		}
+		if len(got.To) == 0 {
+			return errors.New("notify: 'to' is required")
+		}
+		if got.Body == "" && got.TemplateID == "" && got.Event == "" {
+			return errors.New("notify: body or template_id is required")
+		}
+		return nil
+	}
+}
+
+// notifyNode is a notify step's config: channel picks Notify's route, and body
+// is Notify's send request, whose own body field is the message text.
+func notifyNode(channel string, to ...any) map[string]any {
+	return map[string]any{"channel": channel, "body": map[string]any{"to": to, "body": "hi"}}
+}
+
 // TestNotifyStepSendsSync proves the notify step asks Notify for synchronous
-// delivery, the only mode Notify serves; without it every send is a 503.
+// delivery, the only mode Notify serves; without it every send is a 503. It
+// also proves the request decodes as Notify's send request.
 func TestNotifyStepSendsSync(t *testing.T) {
-	e, seen := platformStub(t, `{"message_id":"m1","status":"sent"}`)
-	out, err := e.runHTTPOrAction("notify", map[string]any{"channel": "email", "to": []any{"ops@acme.io"}, "body": "hi"})
+	var got ntypes.SendRequest
+	e, seen := platformStub(t, `{"message_id":"m1","status":"sent"}`, notifyRequest(&got))
+	out, err := e.runHTTPOrAction("notify", notifyNode("email", "ops@acme.io"))
 	if err != nil {
 		t.Fatalf("notify step: %v", err)
 	}
 	if seen.URL.Path != "/v1/notify/send/email" || seen.URL.Query().Get("sync") != "true" {
 		t.Fatalf("notify step hit %s?%s, want /v1/notify/send/email?sync=true", seen.URL.Path, seen.URL.RawQuery)
+	}
+	if len(got.To) != 1 || got.To[0] != "ops@acme.io" || got.Body != "hi" {
+		t.Fatalf("notify got to=%v body=%q, want to=[ops@acme.io] body=hi", got.To, got.Body)
 	}
 	if out["ok"] != true {
 		t.Fatalf("notify step out = %v, want ok", out)
@@ -787,8 +830,9 @@ func TestNotifyStepFailedItemFails(t *testing.T) {
 		"items":  `{"items":[{"message_id":"m1","status":"sent"},{"message_id":"m2","status":"failed","error":"twilio: invalid number"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			e, _ := platformStub(t, reply)
-			_, err := e.runHTTPOrAction("notify", map[string]any{"channel": "sms", "to": []any{"+15550001", "+15550002"}, "body": "hi"})
+			var got ntypes.SendRequest
+			e, _ := platformStub(t, reply, notifyRequest(&got))
+			_, err := e.runHTTPOrAction("notify", notifyNode("sms", "+15550001", "+15550002"))
 			if err == nil || !strings.Contains(err.Error(), "twilio: invalid number") {
 				t.Fatalf("notify step err = %v, want a failure carrying the provider reason", err)
 			}
@@ -796,19 +840,73 @@ func TestNotifyStepFailedItemFails(t *testing.T) {
 	}
 }
 
+// TestNotifyStepCapsProviderReason proves a failed recipient's provider text
+// enters the step error capped, as a non-2xx answer's detail is.
+func TestNotifyStepCapsProviderReason(t *testing.T) {
+	reason := strings.Repeat("z", 1000)
+	var got ntypes.SendRequest
+	e, _ := platformStub(t, `{"message_id":"m1","status":"failed","error":"`+reason+`"}`, notifyRequest(&got))
+	_, err := e.runHTTPOrAction("notify", notifyNode("sms", "+15550001"))
+	if err == nil {
+		t.Fatal("notify step passed, want a failure")
+	}
+	if n := strings.Count(err.Error(), "z"); n != 256 {
+		t.Fatalf("notify step error carries %d bytes of provider text, want 256", n)
+	}
+}
+
 // TestNotifyStepItemsAllSent proves the multi-recipient {items:[...]} reply is
 // read item by item and passes when every recipient was sent.
 func TestNotifyStepItemsAllSent(t *testing.T) {
-	e, _ := platformStub(t, `{"items":[{"message_id":"m1","status":"sent"},{"message_id":"m2","status":"sent"}]}`)
-	if _, err := e.runHTTPOrAction("notify", map[string]any{"channel": "sms", "to": []any{"+15550001", "+15550002"}, "body": "hi"}); err != nil {
+	var got ntypes.SendRequest
+	e, _ := platformStub(t, `{"items":[{"message_id":"m1","status":"sent"},{"message_id":"m2","status":"sent"}]}`, notifyRequest(&got))
+	if _, err := e.runHTTPOrAction("notify", notifyNode("sms", "+15550001", "+15550002")); err != nil {
 		t.Fatalf("notify step: %v", err)
+	}
+}
+
+// TestNotifyFailedRunRecordsItems proves a run whose notify step fails on one
+// recipient keeps every recipient's outcome in the recorded step, so the record
+// shows who was already sent to.
+func TestNotifyFailedRunRecordsItems(t *testing.T) {
+	app, _ := harness(t)
+	var got ntypes.SendRequest
+	platformStub(t, `{"items":[{"message_id":"m1","status":"sent"},{"message_id":"m2","status":"failed","error":"twilio: invalid number"}]}`, notifyRequest(&got))
+	graph := map[string]any{
+		"schema": "hanzo.flow/v1",
+		"nodes":  []any{map[string]any{"id": "n_sms", "type": "notify", "data": notifyNode("sms", "+15550001", "+15550002")}},
+		"edges":  []any{},
+	}
+	wfID := createUnifiedWorkflow(t, app, "u1", "acme", "", "notify-partial", graph)
+	if st, body := do(t, app, http.MethodPost, "/v1/flow/runs", "u1", "acme", `{"workflow":"`+wfID+`"}`); st == http.StatusOK {
+		t.Fatalf("run = 200 body=%s, want a failed run", body)
+	}
+	st, body := do(t, app, http.MethodGet, "/v1/flow/runs?workflow="+wfID, "u1", "acme", "")
+	if st != http.StatusOK {
+		t.Fatalf("GET runs = %d body=%s", st, body)
+	}
+	var env struct {
+		Runs []dagRunResponse `json:"runs"`
+	}
+	if err := json.Unmarshal([]byte(body), &env); err != nil || len(env.Runs) != 1 || len(env.Runs[0].Steps) != 1 {
+		t.Fatalf("runs = %s, want one run with one step", body)
+	}
+	step := env.Runs[0].Steps[0]
+	out, _ := step.Output.(map[string]any)
+	data, _ := out["data"].(map[string]any)
+	items, _ := data["items"].([]any)
+	if step.Status != "failed" || len(items) != 2 {
+		t.Fatalf("step = %+v, want failed with both recipients' items", step)
+	}
+	if first, _ := items[0].(map[string]any); first["message_id"] != "m1" || first["status"] != "sent" {
+		t.Fatalf("items[0] = %v, want m1 sent", items[0])
 	}
 }
 
 // TestBaseStepCollectionsPath proves the base step writes to the collection's
 // records route, which is where Base serves it.
 func TestBaseStepCollectionsPath(t *testing.T) {
-	e, seen := platformStub(t, `{"id":"r1"}`)
+	e, seen := platformStub(t, `{"id":"r1"}`, nil)
 	if _, err := e.runHTTPOrAction("base", map[string]any{"collection": "leads", "body": map[string]any{"name": "Ada"}}); err != nil {
 		t.Fatalf("base step: %v", err)
 	}
