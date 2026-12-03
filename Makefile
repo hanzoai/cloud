@@ -127,26 +127,37 @@ env: ## Fetch local-dev OAuth secrets from Hanzo KMS (local-dev/*) into .env (mo
 	@set -eu; \
 	  umask 077; \
 	  tmp=".env.tmp.$$$$"; \
-	  trap 'rm -f "$$tmp"' EXIT; \
+	  err=".env.err.$$$$"; \
+	  trap 'rm -f "$$tmp" "$$err"' EXIT; \
 	  : > "$$tmp"; \
 	  fetched=0; \
+	  echo "→ Hanzo KMS: org hanzo, path local-dev/*, env dev then prod"; \
+	  echo "  cli: $(HANZO) ($$($(HANZO) --version 2>/dev/null || echo 'version unknown'))"; \
 	  for key in GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GITHUB_APP_ID GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do \
-	    val=""; \
+	    val=""; src=""; why=""; \
 	    for kenv in dev prod; do \
-	      raw=$$($(HANZO) --as hanzo kms secrets get "local-dev/$$key" --env "$$kenv" --json 2>/dev/null || true); \
-	      if [ -n "$$raw" ]; then \
+	      if raw=$$($(HANZO) --as hanzo kms secrets get "local-dev/$$key" --env "$$kenv" 2>"$$err"); then \
 	        val=$$(printf '%s' "$$raw" | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("value") or (d.get("secret") or {}).get("value") or (d.get("data") or {}).get("value") or "").strip())' 2>/dev/null || true); \
+	        if [ -n "$$val" ]; then src="$$kenv"; break; fi; \
+	        why="$$why$$kenv: answer carried no value; "; \
+	      else \
+	        reason=$$(python3 -c 'import json,re,sys; s=sys.stdin.read().strip(); m=re.search(r"-> (\d+): (\{.*\})", s); print((m.group(1) + " " + (json.loads(m.group(2)).get("detail") or "")).strip() if m else (s.splitlines() or ["no output"])[0])' < "$$err" 2>/dev/null || head -n1 "$$err"); \
+	        why="$$why$$kenv: $$reason; "; \
 	      fi; \
-	      [ -n "$$val" ] && break; \
 	    done; \
 	    if [ -n "$$val" ]; then \
 	      printf '%s=%s\n' "$$key" "$$val" >> "$$tmp"; \
 	      fetched=$$((fetched + 1)); \
-	      echo "  ✓ $$key (loaded from KMS local-dev)"; \
+	      printf '  ✓ %-22s loaded (env %s)\n' "$$key" "$$src"; \
 	    else \
-	      echo "  ○ $$key (not found or unauthorized — skipped)"; \
+	      printf '  ○ %-22s skipped — %s\n' "$$key" "$${why%; }"; \
 	    fi; \
 	  done; \
+	  if [ "$$fetched" -eq 0 ]; then \
+	    echo "✗ no key loaded; .env left unchanged"; \
+	    echo "  sign in with 'hanzo auth login'; list what exists with '$(HANZO) --as hanzo kms secrets list'"; \
+	    exit 1; \
+	  fi; \
 	  chmod 600 "$$tmp"; \
 	  mv "$$tmp" .env; \
 	  echo "✓ wrote .env (mode 0600, $$fetched key(s) loaded)"
