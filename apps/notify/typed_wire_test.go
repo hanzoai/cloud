@@ -149,9 +149,18 @@ func sendApp(t *testing.T, send func(ctx context.Context, org, channel, provider
 // (present ONLY for a validated bearer); org simulates the minted X-Org-Id.
 func post(t *testing.T, app *zip.App, path, org, user string, body map[string]any) (int, []byte) {
 	t.Helper()
+	return postKeyed(t, app, path, org, user, "", body)
+}
+
+// postKeyed is post with the Idempotency-Key header the caller names; "" sends none.
+func postKeyed(t *testing.T, app *zip.App, path, org, user, key string, body map[string]any) (int, []byte) {
+	t.Helper()
 	b, _ := json.Marshal(body)
 	rq := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(b))
 	rq.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		rq.Header.Set("Idempotency-Key", key)
+	}
 	if org != "" {
 		rq.Header.Set("X-Org-Id", org)
 	}
