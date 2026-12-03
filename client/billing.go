@@ -82,6 +82,14 @@ type RaiseIn struct {
 	// from these — there is no total field to send, because a total that
 	// disagreed with its own lines would bill a number nobody could derive.
 	Lines []InvoiceLine `json:"lines,omitempty"`
+	// ClientRef is the caller's own reference for the invoice (at most 128
+	// characters), stored on the invoice and matched by GET /v1/billing/invoices?clientRef=.
+	// Appended last for ZAP wire.
+	ClientRef string `json:"clientRef,omitempty"`
+	// IdempotencyKey names this act. The same key with the same invoice answers
+	// the invoice first raised and raises nothing; the same key with another
+	// invoice is refused 409. Appended last for ZAP wire.
+	IdempotencyKey string `json:"idempotencyKey,omitempty"`
 }
 
 // InvoiceRef names one invoice to act on.
@@ -198,6 +206,9 @@ type InvoicesIn struct {
 	SubscriptionID string `json:"subscriptionId,omitempty"`
 	Limit          int    `json:"limit,omitempty"`
 	Cursor         string `json:"cursor,omitempty"`
+	// ClientRef narrows the listing to invoices raised under this caller
+	// reference within the org. Appended last for ZAP wire.
+	ClientRef string `json:"clientRef,omitempty"`
 }
 
 // Invoices is the listing the customer's invoice page renders. It carries the
@@ -260,6 +271,9 @@ type BillingInvoice struct {
 	// DiscountName names what Discount took off ("Customer price: $195.00/month",
 	// a promo, a coupon's month). Last, for the ZAP wire.
 	DiscountName string `json:"discountName,omitempty"`
+	// ClientRef is the caller's own reference stored on the invoice, if any.
+	// Appended after DiscountName for the ZAP wire.
+	ClientRef string `json:"clientRef,omitempty"`
 }
 
 // InvoiceLineItem is one line of a billed invoice — a usage line, a subscription
@@ -283,7 +297,6 @@ type InvoiceLineItem struct {
 	PeriodStart string `json:"periodStart,omitempty"`
 	PeriodEnd   string `json:"periodEnd,omitempty"`
 }
-
 
 // RouteIn asks which processor takes a subject's NEW card checkout. Subject is
 // resolved at the billing endpoint from the caller's credential; Country is the
@@ -482,7 +495,6 @@ type TopupIntentCancelled struct {
 	// State is canceled.
 	State string `json:"state"`
 }
-
 
 // QuoteIn asks the price of what a buyer is about to buy, before any sale: a plan's
 // first charge, or an amount of credit. Subject is resolved at the billing endpoint.

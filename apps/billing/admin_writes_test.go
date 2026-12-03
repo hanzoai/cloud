@@ -136,6 +136,14 @@ func standIn(t *testing.T) *stand {
 		s.note(client.BillingTopupCard, *in)
 		return &client.Charged{TransactionID: "tx_2", Status: "paid"}, nil
 	}, zip.WithOperationID(client.BillingTopupCard))
+	peer.Post("/billing/invoice/raise", func(_ context.Context, in *client.RaiseIn) (*client.Invoice, error) {
+		s.note(client.BillingInvoiceRaise, *in)
+		return &client.Invoice{ID: "inv_1", UserID: in.UserID, ClientRef: in.ClientRef, Status: "draft", Currency: "eur"}, nil
+	}, zip.WithOperationID(client.BillingInvoiceRaise))
+	peer.Post("/billing/invoices", func(_ context.Context, in *client.InvoicesIn) (*client.Invoices, error) {
+		s.note(client.BillingInvoices, *in)
+		return &client.Invoices{Rows: []client.BillingInvoice{{ID: "inv_1", UserID: "cust-1", ClientRef: in.ClientRef, Status: "draft", Currency: "eur"}}, Count: 1}, nil
+	}, zip.WithOperationID(client.BillingInvoices))
 
 	sock := zip.SocketPath("commerce")
 	listened := make(chan error, 1)

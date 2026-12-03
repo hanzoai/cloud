@@ -899,8 +899,10 @@ func init() {
 			"PriceQuote.referenceRate":     "ReferenceRate is the market reference the processor's rate was measured against.",
 			"PriceQuote.source":            "Source is where Rate came from: processor, reference or none.",
 			"PriceQuote.usdCents":          "UsdCents is the credit the payment buys, exactly.",
+			"RaiseIn.clientRef":            "ClientRef is the caller's own reference for the invoice (at most 128\ncharacters), stored on the invoice and matched by GET /v1/billing/invoices?clientRef=.\nAppended last for ZAP wire.",
 			"RaiseIn.currency":             "Currency is the ISO 4217 code, lower-cased. Empty means usd.",
 			"RaiseIn.customerEmail":        "CustomerEmail is where the invoice is sent. Optional.",
+			"RaiseIn.idempotencyKey":       "IdempotencyKey names this act. The same key with the same invoice answers\nthe invoice first raised and raises nothing; the same key with another\ninvoice is refused 409. Appended last for ZAP wire.",
 			"RaiseIn.lines":                "Lines are the charges. The invoice subtotal and amount due are COMPUTED\nfrom these — there is no total field to send, because a total that\ndisagreed with its own lines would bill a number nobody could derive.",
 			"RaiseIn.userId":               "UserID identifies the customer being billed, within the caller's own org.\nRequired — an invoice with no addressee is not an invoice.",
 		},
@@ -1037,9 +1039,11 @@ func init() {
 	zip.Describe("github.com/hanzoai/cloud/apps/commerce POST /billing/invoices", zip.Doc{
 		Description: "Lists one subject's invoices, newest first, with the count and — when a full\npage answers — the cursor beside them. The page is bounded by the store's\nown rule: an absent limit answers its default and a limit past the max\nanswers the max, so one response cannot grow with the history.\n\nIt sends the STORE'S own projection of an invoice — the billing period, the\ntax and discount lines, the attempt count — which is a wider shape than the\nlifecycle's [client.Invoice] because it answers a different question: \"what\nhave I been billed\" rather than \"what is on this invoice\". The two are not\nfolded together; shapes that overlap are still two shapes.\n\nEvery timestamp becomes RFC3339 text on the way out, because a time value\ncrosses this plane as an empty struct and would arrive as the zero instant\nwith nothing reporting the loss.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
+			"BillingInvoice.clientRef":    "ClientRef is the caller's own reference stored on the invoice, if any.\nAppended after DiscountName for the ZAP wire.",
 			"BillingInvoice.discountName": "DiscountName names what Discount took off (\"Customer price: $195.00/month\",\na promo, a coupon's month). Last, for the ZAP wire.",
 			"BillingInvoice.lineItems":    "LineItems carries no omitempty and is never allocated empty, because the\nwire it reproduces sends `null` for an invoice with no lines. An empty\narray there would be a different answer to \"were there lines\".",
 			"InvoiceLineItem.periodStart": "The billed period. Both carry omitempty and neither is ever empty, which\nlooks contradictory and is not: the shape they reproduce is a time value,\nand omitempty does nothing to a struct — so those keys render even for the\nzero instant. The adapter formats the zero instant rather than skipping it,\nwhich is what keeps the two wires the same.",
+			"InvoicesIn.clientRef":        "ClientRef narrows the listing to invoices raised under this caller\nreference within the org. Appended last for ZAP wire.",
 		},
 	})
 	zip.Describe("github.com/hanzoai/cloud/apps/commerce POST /billing/limit/drop", zip.Doc{
