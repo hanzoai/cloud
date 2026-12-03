@@ -1868,6 +1868,7 @@ func (e *dagExec) runPlatformAction(rawPath string, cfg map[string]any) (map[str
 		out["body"] = string(raw)
 	}
 	if notify {
+		capNotifyReasons(parsed)
 		if err := notifyFailure(raw); err != nil {
 			// The reply still names every recipient's outcome: return it beside
 			// the error so a re-run can see who was already sent to.
@@ -1885,6 +1886,28 @@ func isNotifySend(path string) bool {
 		path = path[:i]
 	}
 	return path == "/v1/notify/send" || strings.HasPrefix(path, "/v1/notify/send/")
+}
+
+// capNotifyReasons caps each recipient's provider error in Notify's parsed
+// answer, bare or {items:[...]}, as notifyFailure caps the step error, so the
+// run record never keeps more provider text than the error does.
+func capNotifyReasons(reply any) {
+	capErr := func(m map[string]any) {
+		if s, ok := m["error"].(string); ok && s != "" {
+			m["error"] = sanitizeDetail([]byte(s))
+		}
+	}
+	top, ok := reply.(map[string]any)
+	if !ok {
+		return
+	}
+	capErr(top)
+	items, _ := top["items"].([]any)
+	for _, it := range items {
+		if m, ok := it.(map[string]any); ok {
+			capErr(m)
+		}
+	}
 }
 
 // notifyFailure reads Notify's send answer per recipient. One recipient is
