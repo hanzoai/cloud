@@ -43,6 +43,37 @@ const (
 
 func devBootstrapAllowed() bool { return cloudiam.DevBootstrapAllowed() }
 
+// devOTPLogEnabled opts local dev into printing email/SMS OTP codes to stdout
+// when no real SMTP/Twilio provider is configured. Off by default so local dev
+// defaults cleanly to normal email+password sign-in/sign-up + OAuth + Web3
+// wallet connect without trapping developers on an unreachable email-code step.
+func devOTPLogEnabled() bool {
+	return devBootstrapAllowed() && strings.TrimSpace(os.Getenv("IAM_DEV_EMAIL_OTP")) == "1"
+}
+
+// devCodeSigninEnabled reports whether local dev has a real email/SMS delivery
+// provider configured (SMTP/Resend/SendGrid/Postmark/Mailgun/Twilio) or has
+// explicitly opted into console OTP logging (IAM_DEV_EMAIL_OTP=1).
+func devCodeSigninEnabled() bool {
+	if devOTPLogEnabled() {
+		return true
+	}
+	for _, k := range []string{
+		"SMTP_HOST",
+		"RESEND_API_KEY",
+		"SENDGRID_API_KEY",
+		"POSTMARK_API_KEY",
+		"MAILGUN_API_KEY",
+		"TWILIO_ACCOUNT_SID",
+		"SMS_PROVIDER",
+	} {
+		if strings.TrimSpace(os.Getenv(k)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 func devKeysDir(dir string) string {
 	return filepath.Join(filepath.Dir(StorePath(dir)), "keys")
 }
@@ -247,8 +278,9 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		app.Cert = devCertName
 		app.Platform = true
 		app.EnablePassword = true
-		app.EnableCodeSignin = true
+		app.EnableCodeSignin = devCodeSigninEnabled()
 		app.EnableSignUp = true
+		app.EnableWebAuthn = true
 		app.OrgChoiceMode = "create"
 		app.GrantTypes = []string{"authorization_code", "refresh_token", "client_credentials"}
 		app.RedirectUris = devRedirectURIs()
@@ -275,8 +307,9 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		console.Cert = devCertName
 		console.Platform = true
 		console.EnablePassword = true
-		console.EnableCodeSignin = true
+		console.EnableCodeSignin = devCodeSigninEnabled()
 		console.EnableSignUp = true
+		console.EnableWebAuthn = true
 		console.OrgChoiceMode = "create"
 		console.GrantTypes = []string{"authorization_code", "refresh_token", "client_credentials"}
 		console.RedirectUris = devRedirectURIs()
@@ -389,8 +422,21 @@ func repairDevApp(app *model.Application, secret string) bool {
 		app.ClientSecret = secret
 		changed = true
 	}
-	if !app.EnableCodeSignin {
-		app.EnableCodeSignin = true
+	if !app.EnablePassword {
+		app.EnablePassword = true
+		changed = true
+	}
+	if !app.EnableSignUp {
+		app.EnableSignUp = true
+		changed = true
+	}
+	if !app.EnableWebAuthn {
+		app.EnableWebAuthn = true
+		changed = true
+	}
+	wantCode := devCodeSigninEnabled()
+	if app.EnableCodeSignin != wantCode {
+		app.EnableCodeSignin = wantCode
 		changed = true
 	}
 	have := make(map[string]bool, len(app.RedirectUris))
