@@ -541,14 +541,20 @@ func (o ops) executeUnified(ctx context.Context, org, workflowID string, g *dagG
 		elapsedMs := time.Since(stepStart).Milliseconds()
 
 		if stepErr != nil {
-			steps = append(steps, dagStepTrace{
+			failed := dagStepTrace{
 				ID:        id,
 				Kind:      kind,
 				Label:     label,
 				Status:    "failed",
 				LatencyMs: elapsedMs,
 				Error:     stepErr.Error(),
-			})
+			}
+			// A failed step may still report what it did, such as Notify's
+			// per-recipient outcomes, so the record shows who was already sent to.
+			if partial, ok := stepOut.(map[string]any); ok && len(partial) > 0 {
+				failed.Output = partial
+			}
+			steps = append(steps, failed)
 			if continueOnErr {
 				exec.outputs[id] = map[string]any{"error": stepErr.Error(), "ok": false}
 				for _, oe := range compiled.outgoing[id] {
@@ -1847,11 +1853,6 @@ func (e *dagExec) runPlatformAction(rawPath string, cfg map[string]any) (map[str
 	if status < 200 || status >= 300 {
 		return nil, fmt.Errorf("platform action %s returned %d: %s", safePath, status, sanitizeDetail(raw))
 	}
-	if notify {
-		if err := notifyFailure(raw); err != nil {
-			return nil, fmt.Errorf("platform action %s: %w", safePath, err)
-		}
-	}
 	out := map[string]any{
 		"endpoint": safePath,
 		"status":   status,
@@ -1865,6 +1866,14 @@ func (e *dagExec) runPlatformAction(rawPath string, cfg map[string]any) (map[str
 		}
 	} else if len(raw) > 0 {
 		out["body"] = string(raw)
+	}
+	if notify {
+		if err := notifyFailure(raw); err != nil {
+			// The reply still names every recipient's outcome: return it beside
+			// the error so a re-run can see who was already sent to.
+			out["ok"] = false
+			return out, fmt.Errorf("platform action %s: %w", safePath, err)
+		}
 	}
 	return out, nil
 }
@@ -1881,7 +1890,7 @@ func isNotifySend(path string) bool {
 // notifyFailure reads Notify's send answer per recipient. One recipient is
 // answered bare ({message_id,status,error}), several as {items:[...]}. A
 // provider failure is a 200 with status "failed", so the first such item is
-// returned as an error carrying its reason.
+// returned as an error carrying its reason, capped like any upstream detail.
 func notifyFailure(raw []byte) error {
 	type outcome struct {
 		Status string `json:"status"`
@@ -1900,7 +1909,7 @@ func notifyFailure(raw []byte) error {
 	}
 	for i, it := range items {
 		if it.Status == "failed" {
-			return fmt.Errorf("recipient %d failed: %s", i, cmp.Or(it.Error, "no reason given"))
+			return fmt.Errorf("recipient %d failed: %s", i, sanitizeDetail([]byte(cmp.Or(it.Error, "no reason given"))))
 		}
 	}
 	return nil
