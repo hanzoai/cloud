@@ -216,7 +216,7 @@ jobs:
             EXT_VER="${VERSION#v}"
             EXT_TAG="v0.0.0"
             if [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then EXT_TAG="v${VERSION}"; fi
-            EXT_URL="https://pkg.hanzo.ai/api/packages/hanzoai/generic/cloud-ext/${EXT_VER}/ext-linux-${ARCH}"
+            EXT_URL="https://pkg.hanzo.ai/v1/packages/hanzoai/generic/cloud-ext/${EXT_VER}/ext-linux-${ARCH}"
             curl -fsSL -u "token:${OCI_TOKEN}" -T "${EXT_BIN}" "${EXT_URL}"
             LOCK_DIR="dist/lock-${ARCH}/etc/cloud"
             mkdir -p "${LOCK_DIR}"
