@@ -55,10 +55,12 @@ jobs:
           GOWORK: "off"
           GOPROXY: https://proxy.golang.org,direct
           GOSUMDB: sum.golang.org
+          GONOSUMDB: github.com/luxfi/*
           GOFLAGS: -mod=readonly
           CGO_ENABLED: "0"
         run: |
           set -euo pipefail
+          git config --global url."https://forge.hanzo.ai/luxfi/".insteadOf "https://github.com/luxfi/"
           go build ./...
           go vet ./...
 
@@ -68,6 +70,7 @@ jobs:
           GOWORK: "off"
           GOPROXY: https://proxy.golang.org,direct
           GOSUMDB: sum.golang.org
+          GONOSUMDB: github.com/luxfi/*
           CLOUD_KMS_MASTER_KEY_REF: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
           CONSOLE_CSRF_KEY: "ZGV2LWNzcmYta2V5LWZvci10ZXN0cy1vbmx5LTAwMDA="
         run: |
@@ -117,10 +120,12 @@ jobs:
           GOWORK: "off"
           GOPROXY: https://proxy.golang.org,direct
           GOSUMDB: sum.golang.org
+          GONOSUMDB: github.com/luxfi/*
           GOFLAGS: -mod=readonly
           CGO_ENABLED: "0"
         run: |
           set -euo pipefail
+          git config --global url."https://forge.hanzo.ai/luxfi/".insteadOf "https://github.com/luxfi/"
           SHORT_SHA="${GITHUB_SHA::7}"
           VERSION="${GITHUB_REF_NAME}-${SHORT_SHA}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
