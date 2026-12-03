@@ -30,14 +30,14 @@ ENV GOTOOLCHAIN=auto \
     GOWORK=off \
     GOPROXY=https://proxy.golang.org,direct \
     GOSUMDB=sum.golang.org \
-    GONOSUMDB=github.com/luxfi/* \
+    GONOSUMDB=github.com/luxfi/*,github.com/zap-proto/*,github.com/hanzoai/*,github.com/hanzozt/* \
     GOFLAGS=-mod=readonly \
     CGO_ENABLED=0
 
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN apk add --no-cache git && \
-    git config --global url."https://forge.hanzo.ai/luxfi/".insteadOf "https://github.com/luxfi/"
+    for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://forge.hanzo.ai/${org}/".insteadOf "https://github.com/${org}/"; done
 RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
     go mod download
 
