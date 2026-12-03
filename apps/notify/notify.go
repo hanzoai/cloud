@@ -41,11 +41,13 @@ type alternative interface {
 
 // service holds the mount-time dependencies. send is the ONE delivery function:
 // production points it at sendReal; tests inject a fake to assert the route
-// contract without touching a real provider.
+// contract without touching a real provider. keys holds Idempotency-Key claims
+// (once.go); nil when the store did not open, and then a keyed send is refused.
 type service struct {
 	log  luxlog.Logger
 	kms  secret.Store
 	send func(ctx context.Context, org, channel, provider string, to []string, subject, body string) (usedProvider string, err error)
+	keys *keys
 }
 
 // Mount registers the native /v1/notify/* send surface on app.
@@ -66,6 +68,16 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	s.send = func(ctx context.Context, org, channel, provider string, to []string, subject, body string) (string, error) {
 		svc, _, err := s.sendReal(ctx, org, channel, provider, to, subject, body, "", nil)
 		return svc, err
+	}
+	// A store that does not open refuses keyed sends (503) and leaves every other
+	// send as it was: notify carries sign-in codes, so it mounts without the store
+	// rather than not at all.
+	if k, err := openKeys(cloud.DataDir(), deps.MasterKey); err != nil {
+		if log != nil {
+			log.Error("notify: Idempotency-Key store not open; a keyed send is refused", "err", err)
+		}
+	} else {
+		s.keys = k
 	}
 	routes(app, s)
 	// Publish delivery on the internal plane so a sibling subsystem can send for
@@ -116,9 +128,10 @@ func (s *service) health(ctx context.Context, _ *noIn) (*notifyHealth, error) {
 
 // notifySend is the send contract — notifyd's SendRequest, restated field by field so
 // the published schema can describe itself (an imported type's prose is invisible
-// to zipdoc). The fields this fold ignores (idempotency_key, send_at, options) are
-// deliberately not declared: a body carrying them still decodes, and a schema that
-// listed them would promise machinery the fold does not run.
+// to zipdoc). The body fields this fold ignores (idempotency_key, send_at, options)
+// are deliberately not declared: a body carrying them still decodes, and a schema
+// that listed them would promise machinery the fold does not run. The retry key is
+// the Idempotency-Key header (Key), as on every other platform surface.
 type notifySend struct {
 	// To is the destination address per recipient — a phone number for sms, an
 	// email address for email. Several recipients fan out into one provider call
@@ -153,6 +166,10 @@ type notifySend struct {
 	// elsewhere. Over REST it rides as ?sync=true (the URL binds over the body); a
 	// by-name call states it in its arguments.
 	Sync string `json:"sync,omitempty"`
+	// Key is the Idempotency-Key header: the same key with the same message, in
+	// this org, answers what the first send answered and sends nothing; the same key
+	// with another message is 409. At most 128 characters. Optional.
+	Key string `json:"-" header:"Idempotency-Key"`
 }
 
 // notifyOutcome is one recipient's outcome — notifyd's SendResponse as the sync
@@ -287,10 +304,22 @@ func (s *service) deliver(ctx context.Context, in *notifySend, pinned string) (*
 			"notify: async dispatch is not available in the cloud fold — call POST /v1/notify/send?sync=true")
 	}
 
-	out := make([]notifyOutcome, 0, len(req.To))
-	for _, to := range req.To {
+	key, err := cleanKey(in.Key)
+	if err != nil {
+		return nil, err
+	}
+	facts := factsOf(channel, req.Provider, strings.Join(req.To, "\x00"), subject, body)
+	return s.once(ctx, org, key, facts, func() *notifyDelivery {
+		return s.fanout(ctx, org, channel, req.Provider, req.To, subject, body)
+	})
+}
+
+// fanout sends to each recipient in turn and answers every recipient's outcome.
+func (s *service) fanout(ctx context.Context, org, channel, provider string, recipients []string, subject, body string) *notifyDelivery {
+	out := make([]notifyOutcome, 0, len(recipients))
+	for _, to := range recipients {
 		resp := notifyOutcome{MessageID: newMessageID()}
-		usedProvider, sendErr := s.send(ctx, org, channel, req.Provider, []string{to}, subject, body)
+		usedProvider, sendErr := s.send(ctx, org, channel, provider, []string{to}, subject, body)
 		if sendErr != nil {
 			// Sync terminal failure is a 200 body with status "failed" (the
 			// notifyd contract IAM decodes), not a transport error.
@@ -304,7 +333,7 @@ func (s *service) deliver(ctx context.Context, in *notifySend, pinned string) (*
 		}
 		out = append(out, resp)
 	}
-	return &notifyDelivery{Items: out}, nil
+	return &notifyDelivery{Items: out}
 }
 
 // sendReal resolves the provider, constructs it from credentials, and delivers
