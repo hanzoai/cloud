@@ -393,19 +393,32 @@ An org with no live paid plan of its own can USE a plan its owner already pays f
 - **Visibility.** A change is read by the gates after the sdk's tier answer ages out (`tierTTL`, 30 s) and by a cold `ActivePaidPlan` at once; an ownership answer (`cloud.Owns`) is kept a minute, so a person who just lost ownership can still lend for up to that long.
 - **Not covered.** One plan per org is the CTO's decision (widening is additive); the signup org cannot borrow; no money, credit or subscription row crosses ledgers. Link and unlink are on the audit trail as `billing.plan.link` / `billing.plan.unlink` (refusals included).
 
-## The shopper surface: `/v1/commerce/shop` (shop.go, hanzo-inc/cloud#1123)
+## The shopper surface: `/v1/commerce/shop` (shop*.go, hanzo-inc/cloud#1123)
 
-What a shopping agent may do with the CALLER'S OWN carts. It is a narrower door onto
-the cart in cart.go, not a second cart: a read is `loadCart`, a change is `cartOps.set`
-(the module's `SetItem`), an open is `cartOps.open`. Ops: `GET|POST /carts`,
-`GET /carts/:id`, `POST /carts/:id/item`, `GET /carts/:id/quote`.
+What a shopping agent may do for the CALLER, and nothing else. Ten typed ops, each a
+REST route, an OpenAPI operation and an MCP tool:
 
-- A cart is the caller's only when `Cart.User` equals the validated subject
-  (`principal.SubjectFrom`). Another person's cart, a guest cart and another org's cart
-  are one answer, 404. A caller with no subject is 403. Neither org nor shopper is an
-  input field.
-- Every answer carries `source` (`commerce.cart`) and `as_of` (read time, RFC3339 UTC).
-- ONE ARITHMETIC. `tally` prices every shop answer (read, list, set and quote) from the
+| op | route | file |
+|---|---|---|
+| listShopCarts / openShopCart | `GET /carts`, `POST /carts` | shop.go |
+| getShopCart | `GET /carts/:id` | shop.go |
+| setShopCartItem | `POST /carts/:id/item` | shop.go |
+| quoteShopCart | `GET /carts/:id/quote` | shop.go |
+| getShopFit | `GET /fit?vehicle=&product=&variant=` | shop_fit.go |
+| listShopFits | `GET /fits?vehicle=&unknown=` | shop_fit.go |
+| getShopProduct | `GET /products/:id` | shop_fit.go |
+| listShopOrders / getShopOrder | `GET /orders`, `GET /orders/:id` | shop_order.go |
+
+Carts are a narrower door onto the cart in cart.go, not a second cart: a read is
+`loadCart`, a change is `cartOps.set` (the module's `SetItem`), an open is `cartOps.open`.
+Orders are order.go's projection (`orderAnswer`) narrowed to the caller.
+
+- A cart or order is the caller's only when its `UserId` equals the validated subject
+  (`principal.SubjectFrom`). Another person's, a guest's and another org's are one
+  answer, 404. A caller with no subject is 403. Neither org nor shopper is an input field.
+- Every answer carries `source` (`commerce.cart`, `commerce.fitment`, `commerce.product`,
+  `commerce.order`) and `as_of` (read time, RFC3339 UTC).
+- ONE ARITHMETIC. `tally` prices every cart answer (read, list, set and quote) from the
   lines alone: unit price times quantity, a free line costing nothing, overflow-checked.
   The stored LineTotal/Subtotal/Total are never published, because `SetItem` does not
   refresh them. A cart `tally` cannot price honestly (a coupon or a discount, a line in
@@ -415,9 +428,19 @@ the cart in cart.go, not a second cart: a read is `loadCart`, a change is `cartO
 - A shop set caps a line at `shopMaxLineQuantity` (1000). Only an active cart is changed
   (409 otherwise). A support session (an operator acting as the shopper, `principal.ActFrom`)
   may read but not open or change a cart.
+- FIT IS NEVER GUESSED. `getShopFit` answers the verdict the merchant recorded through
+  `/v1/commerce/fitment` (`models/fitment`: verified, conditional with its conditions,
+  incompatible) or `unknown` when none is recorded, with the record's id to cite; a
+  product-level answer carries `exceptVariants` (from `fitment.Eligible`). `listShopFits`
+  is `fitment.EligibleFor`: verified and conditional, unknown only when asked,
+  incompatible never. A part the store does not hold, or hides, is 404 on both and on
+  `getShopProduct` (one rule, `offeredProduct`). The car is the vehicle id the
+  storefront sends (its garage is the shopper's first-party record; there is no server
+  garage). These reads open the org's MERCHANT store (`commercedatastore.NewNamespaced`),
+  the store the fitment routes write, and never create an org on a read.
 - NO pay, complete or checkout op exists in the group, and
   `TestTheShopGroupRegistersExactlyTheAllowedRoutes` fails on any route outside the
-  five above. "The model can never pay" holds ONLY IF the agent's tool set is limited to
+  ten above. "The model can never pay" holds ONLY IF the agent's tool set is limited to
   this group: the checkout family elsewhere under /v1/commerce is not made safe by it.
 
 **Limits to know before relying on it.**
@@ -425,12 +448,19 @@ the cart in cart.go, not a second cart: a read is `loadCart`, a change is `cartO
   get and set routes take ANY cart id of the org with no ownership check. That is a
   PRE-EXISTING hole, out of scope here, and needs-cto. (`cart.go` set also accepts an
   unbounded quantity; unchanged here.)
+- TWO STORES. cart.go and order.go open `commercedatastore.New` (the shared default
+  store, namespaced), while commerce's merchant routes (product, fitment, vehicle) open
+  `NewNamespaced` (the org's own store, when the per-org resolver is installed, as it is
+  in the embedded build). So a part read through `getShopProduct` lives where the
+  merchant's catalogue lives, while a cart's `SetItem` resolves items in the store cart.go
+  opens. Which store carts and orders belong in is a CTO decision (moving them moves
+  existing rows); the shop ops follow the surface they narrow and do not choose.
 - In practice the group sees only carts it opened itself. An `sk-` key's subject differs
   from the JWT `sub`, delegated run tokens cannot call it, and storefront carts carry
   commerce user ids, not IAM subjects.
-- NOT BUILT, because nothing real backs it in this tree: part search and product reads
-  (the catalog lives in hanzoai/commerce's product model and `/v1/search` is another app's
-  plane, with no in-process catalog op to delegate to), a shopper-scoped order read (the
-  order surface is org-wide and admin-only; it needs an owner filter on `Order.UserId`
-  first), and fitment (a separate effort in hanzoai/commerce; not released). Do not stub
-  any of them here.
+- NOT BUILT, because nothing real backs it here: free-text part search (that is
+  `/v1/search`), a server-side garage per signed-in shopper (no garage record exists in
+  hanzoai/commerce), a handoff to a person (the help desk files tickets only through its
+  public intake, which serves one deployment org; a merchant-desk filing op belongs in
+  apps/help, reachable through `client/`), and voice (no storefront voice contract).
+  Do not stub any of them.

@@ -40,7 +40,9 @@ func stocked(t *testing.T, org, user string) string {
 	}
 	c := cartmodel.New(commercedatastore.New(o.Namespaced(ctx)))
 	c.Status, c.UserId, c.Currency = cartmodel.Active, user, currency.USD
-	c.Items = []lineitem.LineItem{{ProductId: "p_splitter", ProductName: "Front splitter", ProductSKU: "CF-FS-1", Quantity: 2, Price: 12000}}
+	li := lineitem.LineItem{ProductId: "p_splitter", ProductName: "Front splitter", ProductSKU: "CF-FS-1", Quantity: 2}
+	li.Price = 12000 // a field of the embedded cached values, so set after the literal
+	c.Items = []lineitem.LineItem{li}
 	if err := c.Create(); err != nil {
 		t.Fatalf("seed cart: %v", err)
 	}
@@ -207,7 +209,7 @@ func TestACartHeldByNobodyIsNoShoppersCart(t *testing.T) {
 }
 
 // The group has no way to take money, and no way to grow one by accident: every route
-// it registers must be one of the five below. A sixth is a decision, made here.
+// it registers must be one of the ten below. Another is a decision, made here.
 func TestTheShopGroupRegistersExactlyTheAllowedRoutes(t *testing.T) {
 	app := zip.New(zip.Config{Logger: luxlog.NewNoOpLogger(), DisableStartupMessage: true})
 	exposeShop(app)
@@ -217,6 +219,11 @@ func TestTheShopGroupRegistersExactlyTheAllowedRoutes(t *testing.T) {
 		"GET " + shopPrefix + "/carts/:id":       true,
 		"POST " + shopPrefix + "/carts/:id/item": true,
 		"GET " + shopPrefix + "/carts/:id/quote": true,
+		"GET " + shopPrefix + "/fit":             true,
+		"GET " + shopPrefix + "/fits":            true,
+		"GET " + shopPrefix + "/products/:id":    true,
+		"GET " + shopPrefix + "/orders":          true,
+		"GET " + shopPrefix + "/orders/:id":      true,
 	}
 	seen := map[string]bool{}
 	for _, r := range app.Fiber().GetRoutes() {
@@ -412,7 +419,10 @@ func TestTheListPageCountsOnlyTheCallersCarts(t *testing.T) {
 	}
 	stocked(t, org, "grace")
 	got, err := shopOps{}.list(shopper(org, "ada"), &ShopCartQuery{Limit: 2})
-	if err != nil || got.Count != 3 || len(got.Carts) != 2 {
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Count != 3 || len(got.Carts) != 2 {
 		t.Errorf("list = count %d page %d (%v), want 3 owned and a page of 2", got.Count, len(got.Carts), err)
 	}
 }

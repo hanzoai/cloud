@@ -26,9 +26,10 @@ package commerce
 // a shared payment token) that a model must never hold, so that step stays on the
 // checkout family and out of reach of this group.
 //
-// NOT HERE, because nothing real backs it in this repository: part search over a
-// product catalog, product reads, and fitment (which models fit which car). They are
-// left out rather than stubbed — see apps/commerce/LLM.md.
+// The rest of the surface: fitment and product reads (shop_fit.go) and the shopper's
+// own orders (shop_order.go). NOT HERE, because nothing real backs it in this
+// repository: free-text part search (that is /v1/search), a server-side garage and a
+// handoff to a person. They are left out rather than stubbed — see apps/commerce/LLM.md.
 
 import (
 	"context"
@@ -53,9 +54,6 @@ const shopPrefix = "/v1/commerce/shop"
 
 // shopSource names the store every answer here is read from.
 const shopSource = "commerce.cart"
-
-// shopNow is the clock as_of reads, so a test states it rather than racing it.
-var shopNow = time.Now
 
 // ShopCartQuery narrows the shopper's own carts listed.
 type ShopCartQuery struct {
@@ -217,6 +215,26 @@ func exposeShop(app *zip.App) {
 	g.Get("/carts/:id/quote", o.quote,
 		zip.WithOperationID("quoteShopCart"),
 		zip.WithSummary("Price the lines of the caller's cart, before shipping and tax"),
+		zip.WithTags("shop"))
+	g.Get("/fit", o.fit,
+		zip.WithOperationID("getShopFit"),
+		zip.WithSummary("Whether one part fits one car, from the merchant's recorded verdict"),
+		zip.WithTags("shop"))
+	g.Get("/fits", o.fits,
+		zip.WithOperationID("listShopFits"),
+		zip.WithSummary("Every part that may be offered for one car"),
+		zip.WithTags("shop"))
+	g.Get("/products/:id", o.product,
+		zip.WithOperationID("getShopProduct"),
+		zip.WithSummary("Read one part as the store's catalogue holds it"),
+		zip.WithTags("shop"))
+	g.Get("/orders", o.orders,
+		zip.WithOperationID("listShopOrders"),
+		zip.WithSummary("List the caller's own orders, newest first"),
+		zip.WithTags("shop"))
+	g.Get("/orders/:id", o.order,
+		zip.WithOperationID("getShopOrder"),
+		zip.WithSummary("Read one of the caller's own orders"),
 		zip.WithTags("shop"))
 }
 
@@ -507,4 +525,4 @@ func cancelled(err error) error {
 	return zip.Errorf(http.StatusRequestTimeout, "the call was cancelled: %v", err)
 }
 
-func asOf() string { return shopNow().UTC().Format(time.RFC3339) }
+func asOf() string { return time.Now().UTC().Format(time.RFC3339) }

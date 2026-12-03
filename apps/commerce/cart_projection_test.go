@@ -113,13 +113,14 @@ func TestATimestampIsAbsentRatherThanTheZeroInstant(t *testing.T) {
 // what comes back is what setCartItem accepts, so a line that IS a variant must
 // say so and carry the variant's name.
 func TestAVariantLineAnswersAsTheVariant(t *testing.T) {
-	got := cartLine(lineitem.LineItem{
+	li := lineitem.LineItem{
 		ProductName: "Notebook",
 		VariantId:   "var_1",
 		VariantName: "Notebook, A5",
 		Quantity:    2,
-		Price:       1500,
-	})
+	}
+	li.Price = 1500 // a field of the embedded cached values: not settable in the literal
+	got := cartLine(li)
 
 	if got.Kind != "variant" {
 		t.Errorf("kind = %q, want variant", got.Kind)
@@ -148,7 +149,9 @@ func TestAVariantWithNoNameKeepsTheProductsName(t *testing.T) {
 
 // TestALineWithNoVariantIsAProduct is the other half of that rule.
 func TestALineWithNoVariantIsAProduct(t *testing.T) {
-	got := cartLine(lineitem.LineItem{ProductName: "Notebook", Quantity: 1, Price: 900})
+	li := lineitem.LineItem{ProductName: "Notebook", Quantity: 1}
+	li.Price = 900
+	got := cartLine(li)
 
 	if got.Kind != "product" {
 		t.Errorf("kind = %q, want product", got.Kind)
@@ -164,7 +167,9 @@ func TestAFreeLineSaysSo(t *testing.T) {
 	if got := cartLine(lineitem.LineItem{ProductName: "Sticker", Quantity: 1, Free: true}); !got.Free {
 		t.Error("a free line must project as free")
 	}
-	if got := cartLine(lineitem.LineItem{ProductName: "Sticker", Quantity: 1, Price: 300}); got.Free {
+	priced := lineitem.LineItem{ProductName: "Sticker", Quantity: 1}
+	priced.Price = 300
+	if got := cartLine(priced); got.Free {
 		t.Error("a priced line must not project as free")
 	}
 }
@@ -175,9 +180,12 @@ func TestAFreeLineSaysSo(t *testing.T) {
 func TestEveryLineIsProjected(t *testing.T) {
 	c := storedCart(t)
 	c.Items = []lineitem.LineItem{
-		{ProductName: "A", Quantity: 1, Price: 100},
-		{ProductName: "B", Quantity: 2, Price: 200},
-		{ProductName: "C", Quantity: 3, Price: 300},
+		{ProductName: "A", Quantity: 1},
+		{ProductName: "B", Quantity: 2},
+		{ProductName: "C", Quantity: 3},
+	}
+	for i := range c.Items {
+		c.Items[i].Price = currency.Cents(100 * (i + 1))
 	}
 
 	got := cartAnswer(c)
