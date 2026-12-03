@@ -2,14 +2,13 @@
 
 [![Open in Hanzo](https://hanzo.app/badges/open-in-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/hanzoai/cloud&ref=main&action=open) [![Edit with Hanzo](https://hanzo.app/badges/edit-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/hanzoai/cloud&ref=main&action=edit) [![Deploy with Hanzo](https://hanzo.app/badges/deploy-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/hanzoai/cloud&ref=main&action=deploy)
 
-The open-source Hanzo Cloud local dev server — one Go binary that runs a
-complete local cloud: a document store, a key/value store, SQL, a task queue,
-functions, secrets, object storage, code search, a gateway edge, feature flags,
-audit, and a plugin runtime. Every subsystem mounts from one composition root
-(`apps.Wire()`).
+The open-source Hanzo Cloud — a thin light-host ZAP router (`/cloud`, ~7 MB compressed)
+composing isolated per-app plugins ([HIP-0106](https://github.com/hanzoai/hips/blob/main/HIPs/hip-0106-hanzo-plugin-contract.md))
+over one `/v1` origin: embedded IAM, KMS, AI (`hanzoai/ai`), Base, S3, PubSub, Events,
+Flags, Agents, Flow, Knowledge, Search, Code, Billing, Commerce, Audit, and Observability.
 
-No Kubernetes. No cluster. No network. No Rust toolchain. A data directory is
-the whole dependency, and every default address is on this machine.
+- **Slim layered image (~105 MB, ~3–5s pull):** Shared-core multi-call `/core` binary (1× Go runtime/SDK/SQLite — zero 139× duplication) with per-app symlinks (`/<app> -> core`) for 100% OS process isolation, `/cloud` in its own top layer, and progressive **on-demand** digest-verified downloads (`plugins.lock` cached in `/var/lib/cloud/plugins`) for specialty lazy plugins. Air-gapped deployments can use `:full` (`FLEET=full`).
+- **Two fast local loops:** `make up` pulls the slim image from `oci.hanzo.ai/hanzoai/cloud:main` (or `ghcr.io/hanzoai/cloud:main`); `make local` builds this checkout into a ~95 MB zstd OCI image (`make local APP=iam` rebuilds 1 app in ~3s); `make boot` runs native loopback binaries with zero VM or Docker.
 
 > **Full local / air-gapped stack:** Pair this server with [`hanzoai/engine`](https://github.com/hanzoai/engine) (`:1234`, local open-weight LLM serving + offline `/ui` chat) and optional [`hanzoai/iam`](https://github.com/hanzoai/iam) (`:8000`, OIDC / JWKS). Step-by-step instructions and air-gapped bundle staging live in the **[Self-Hosting & Air-Gapped Guide](https://docs.hanzo.ai/docs/self-hosting)**.
 
@@ -19,7 +18,8 @@ Lifecycle and local cluster management follows the canonical Hanzo CLI contract 
 
 | Target | Command | Behavior |
 |---|---|---|
-| `make local` | `hanzo up --local --no-ui` | Build this checkout as a zstd OCI layout (`cmd/pack`), load into local runtime, and run (~2.4s no-op when tree is clean) |
+| `make local` | `hanzo up --local --no-ui` | Build slim multi-call `/core` + `/cloud` zstd OCI layout (`cmd/pack`, ~95 MB; `FLEET=full` adds `/ext`), load into local runtime (~2.4s no-op when clean) |
+| `make env` | KMS → `.env` (mode `0600`) | Fetch `local-dev/*` OAuth secrets for Hanzo engineers (auto-sourced by `make up` / `make local` / `make boot`) |
 | `make local APP=<name>` | `APP=<name> hanzo up --local --no-ui` | Fast single-app inner loop: recompile only `cloud` + `<name>`, repack, and roll out (~3.5s build) |
 | `make doctor` | `hanzo doctor --offline` | Verify local runtime resources, loaded image, RBAC, volume claim, and bus store |
 | `make smoke` | `./plugin/smoke` | Run the 32-probe functional smoke matrix against `SMOKE_BASE_URL` (default `http://127.0.0.1:36930`) |
@@ -103,12 +103,13 @@ A second cloud on the same machine needs its own address for all three:
 CLOUD_HEALTH_LISTEN=127.0.0.1:19090 CLOUD_ZAP_LISTEN=127.0.0.1:19653 make dev PORT=18080
 ```
 
-### IAM and KMS
+### Embedded IAM, AI & KMS (OSS vs Production)
 
-This edition has no IAM of its own. It accepts JWTs issued by
-[Hanzo IAM](https://github.com/hanzoai/iam) and checks them against
-`{CLOUD_IAM_ISSUER}/v1/iam/.well-known/jwks`. The default issuer is a Hanzo IAM
-on the same machine, run in its dev mode:
+`hanzoai/cloud` ships **embedded IAM** (`plugin/iam`), **embedded KMS** (`plugin/kms`), and **AI gateway** (`plugin/ai` / `github.com/hanzoai/ai`) out of the box:
+
+- **IAM**: password sign-in and 6-digit email OTP (logged to `[iam]` stdout in local dev — no Twilio/SMTP required) work immediately. Set `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` for social sign-in, or point `CLOUD_IAM_ISSUER` at an external [`hanzoai/iam`](https://github.com/hanzoai/iam) instance.
+- **AI**: configure any backend key (`HANZO_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`) or local `AI_BASE_URL` (Ollama / Zen / `hanzod`). Private production inference services (`kai`, `enso`, `zen`) and commercial subsystems live in `hanzo-inc/cloud` on top of the exact same `/cloud` light host.
+- **External IAM (optional):** If you prefer running standalone `hanzoai/iam` on `:8000`:
 
 ```bash
 # in a checkout of github.com/hanzoai/iam (generate dev signing key + seed once, then serve on :8000)

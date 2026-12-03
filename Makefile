@@ -69,7 +69,7 @@ LOGS_WAIT       ?= 15s
 
 include mk/fleet.mk
 
-.PHONY: help build cloud ship apps plugin generate hanzo vm-host vm-host-install up down start stop start-vm stop-vm down-vm reset-vm restart status local local-image doctor dev debug boot dev-stop smoke logs zipdoc-check closure closure-check test test-fast vet lint tidy docker docker-push compose hooks clean
+.PHONY: help build cloud fleet ship apps plugin generate hanzo vm-host vm-host-install env up down start stop start-vm stop-vm down-vm reset-vm restart status local local-image doctor dev debug boot dev-stop smoke logs zipdoc-check closure closure-check test test-fast vet lint tidy docker docker-push compose hooks clean
 
 help: ## Show available targets.
 	@awk 'BEGIN{FS=":.*##";printf "\nUsage: make <target>\n\nTargets:\n"} /^[a-zA-Z0-9_-]+:.*##/{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -84,6 +84,15 @@ cloud: ## Build the light host into ./bin/cloud.
 	@echo ">> bin/cloud — $$(CGO_ENABLED=$(CGO_ENABLED) $(GO) list -deps ./cmd/cloud | wc -l) packages, $$(du -h bin/cloud | cut -f1)"
 
 PLUGIN_BUILD = CGO_ENABLED=$(CGO_ENABLED) $(GO) build $(if $(filter 1,$(DEBUG)),,-trimpath) $(DEBUG_GCFLAGS) -tags "$(TAGS)" -ldflags="$(LDFLAGS)" -o bin/
+
+FLEET           ?= core
+
+fleet: ## Build slim multi-call plugin pack (FLEET=core|full) + symlinks into ./bin.
+	@mkdir -p bin
+	CGO_ENABLED=$(CGO_ENABLED) $(GO) run ./cmd/fleet -group core -tags "$(TAGS)" -ldflags="$(LDFLAGS)" -o bin/core -links bin
+	@if [ "$(FLEET)" = "full" ]; then \
+	  CGO_ENABLED=$(CGO_ENABLED) $(GO) run ./cmd/fleet -group ext -tags "$(TAGS)" -ldflags="$(LDFLAGS)" -o bin/ext -links bin; \
+	fi
 
 apps: ## Build every OSS app plugin binary into ./bin.
 	@mkdir -p bin
@@ -114,8 +123,42 @@ vm-host: ## Check what hanzo-vm needs from this host (KVM; cloud-hypervisor on L
 vm-host-install: ## Install the pinned, checksum-verified cloud-hypervisor into ~/.local/bin.
 	@./scripts/vm-host.sh install
 
-up: ## Bring up the local Hanzo Cloud stack (hanzo up --cloud <image>).
-	@$(HANZO) up --cloud "$(HANZO_CLOUD_IMAGE)"
+env: ## Fetch local-dev OAuth secrets from Hanzo KMS (local-dev/*) into .env (mode 0600, values never printed).
+	@set -eu; \
+	  umask 077; \
+	  tmp=".env.tmp.$$$$"; \
+	  trap 'rm -f "$$tmp"' EXIT; \
+	  : > "$$tmp"; \
+	  fetched=0; \
+	  for key in GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET GITHUB_APP_ID GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do \
+	    val=""; \
+	    for kenv in dev prod; do \
+	      raw=$$($(HANZO) --as hanzo kms secrets get "local-dev/$$key" --env "$$kenv" --json 2>/dev/null || true); \
+	      if [ -n "$$raw" ]; then \
+	        val=$$(printf '%s' "$$raw" | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("value") or (d.get("secret") or {}).get("value") or (d.get("data") or {}).get("value") or "").strip())' 2>/dev/null || true); \
+	      fi; \
+	      [ -n "$$val" ] && break; \
+	    done; \
+	    if [ -n "$$val" ]; then \
+	      printf '%s=%s\n' "$$key" "$$val" >> "$$tmp"; \
+	      fetched=$$((fetched + 1)); \
+	      echo "  ✓ $$key (loaded from KMS local-dev)"; \
+	    else \
+	      echo "  ○ $$key (not found or unauthorized — skipped)"; \
+	    fi; \
+	  done; \
+	  chmod 600 "$$tmp"; \
+	  mv "$$tmp" .env; \
+	  echo "✓ wrote .env (mode 0600, $$fetched key(s) loaded)"
+
+up: ## Bring up local Hanzo Cloud stack (preserves local checkout image after `make local`, else HANZO_CLOUD_IMAGE).
+	@set -eu; \
+	  if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
+	  if [ "$(origin HANZO_CLOUD_IMAGE)" = "file" ] && [ -f "$(LOCAL_IMAGE)/index.json" ]; then \
+	    APP="$(APP)" $(HANZO) up --local --no-ui; \
+	  else \
+	    $(HANZO) up --cloud "$(HANZO_CLOUD_IMAGE)"; \
+	  fi
 
 down: ## Tear down local workloads while keeping the shared k3s runtime warm (hanzo down).
 	@$(HANZO) down
@@ -138,6 +181,7 @@ start: vm-host ## Start this repo's Cloud workload on the local runtime (default
 	    oci.hanzo.ai/hanzoai/*|oci.hanzo.ai/hanzo-inc/*|ghcr.io/hanzoai/*|ghcr.io/hanzo-inc/*) ;; \
 	    *) echo "Expected a Hanzo-owned image (got $$img)" >&2; exit 1 ;; \
 	  esac; \
+	  if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
 	  echo "Starting local Hanzo Cloud workload with $$img"; \
 	  exec $(HANZO) up --no-ui --cloud "$$img"
 
@@ -204,6 +248,7 @@ local-image: $(LOCAL_RUNTIME) $(LOCAL_PACK) ## Build THIS checkout as a zstd OCI
 	    rm -f $(LOCAL_TREE_STAMP); \
 	    echo ">> fast local build: cloud + $(APP)"; \
 	    $(LOCAL_GO) -ldflags="$(LDFLAGS) -X github.com/hanzoai/cloud/sdk/env.version=$(LOCAL_VERSION) -X github.com/hanzoai/cloud/sdk/env.revision=$(REVISION)" -o $(LOCAL_BIN)/cloud ./cmd/cloud; \
+	    rm -f "$(LOCAL_BIN)/$(APP)"; \
 	    $(LOCAL_GO) -ldflags="$(LDFLAGS)" -o $(LOCAL_BIN)/ ./plugin/$(APP); \
 	    ref="$$($(LOCAL_PACK) -base $(LOCAL_RUNTIME) -bin $(LOCAL_BIN) -out $(LOCAL_IMAGE) -name $(LOCAL_NAME) -version $(LOCAL_VERSION) -revision $(REVISION))"; \
 	    printf '%s\n' "$$ref" > $(LOCAL_IMAGE)/.ref; \
@@ -212,7 +257,7 @@ local-image: $(LOCAL_RUNTIME) $(LOCAL_PACK) ## Build THIS checkout as a zstd OCI
 	  fi; \
 	  sig="$$( { \
 	    git rev-parse HEAD 2>/dev/null || echo no-git; \
-	    printf 'ver=%s rev=%s tags=%s ld=%s\n' "$(LOCAL_VERSION)" "$(REVISION)" "$(TAGS)" "$(LDFLAGS)"; \
+	    printf 'ver=%s rev=%s tags=%s ld=%s fleet=%s\n' "$(LOCAL_VERSION)" "$(REVISION)" "$(TAGS)" "$(LDFLAGS)" "$(FLEET)"; \
 	    openssl dgst -sha256 $(LOCAL_PACK) $(LOCAL_RUNTIME_STAMP) 2>/dev/null || true; \
 	    git diff HEAD --binary 2>/dev/null | openssl dgst -sha256; \
 	    git ls-files --others --exclude-standard 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do [ -f "$$f" ] && openssl dgst -sha256 "$$f"; done; \
@@ -221,8 +266,14 @@ local-image: $(LOCAL_RUNTIME) $(LOCAL_PACK) ## Build THIS checkout as a zstd OCI
 	    cat $(LOCAL_IMAGE)/.ref 2>/dev/null || true; \
 	    exit 0; \
 	  fi; \
+	  rm -rf "$(LOCAL_BIN)" && mkdir -p "$(LOCAL_BIN)"; \
 	  $(LOCAL_GO) -ldflags="$(LDFLAGS) -X github.com/hanzoai/cloud/sdk/env.version=$(LOCAL_VERSION) -X github.com/hanzoai/cloud/sdk/env.revision=$(REVISION)" -o $(LOCAL_BIN)/cloud ./cmd/cloud; \
-	  $(LOCAL_GO) -ldflags="$(LDFLAGS)" -o $(LOCAL_BIN)/ ./cmd/kmsfetch ./plugin/smoke $(addprefix ./plugin/,$(APPS)); \
+	  $(LOCAL_GO) -ldflags="$(LDFLAGS)" -o $(LOCAL_BIN)/ ./cmd/kmsfetch ./plugin/smoke; \
+	  $(GO) run ./cmd/fleet -group core -goos linux -goarch "$(LOCAL_ARCH)" -cgo 0 -tags "$(TAGS)" -ldflags="$(LDFLAGS)" -o "$(LOCAL_BIN)/core" -links "$(LOCAL_BIN)"; \
+	  if [ "$(FLEET)" = "full" ]; then \
+	    $(GO) run ./cmd/fleet -group ext -goos linux -goarch "$(LOCAL_ARCH)" -cgo 0 -tags "$(TAGS)" -ldflags="$(LDFLAGS)" -o "$(LOCAL_BIN)/ext" -links "$(LOCAL_BIN)"; \
+	  fi; \
+	  if [ -s internal/pin/plugins.lock ]; then cp internal/pin/plugins.lock "$(LOCAL_BIN)/plugins.lock"; fi; \
 	  touch $(LOCAL_BIN)/.fleet; \
 	  ref="$$($(LOCAL_PACK) -base $(LOCAL_RUNTIME) -bin $(LOCAL_BIN) -out $(LOCAL_IMAGE) -name $(LOCAL_NAME) -version $(LOCAL_VERSION) -revision $(REVISION))"; \
 	  printf '%s\n' "$$ref" > $(LOCAL_IMAGE)/.ref; \
@@ -233,7 +284,7 @@ local: ## Build THIS checkout and run it in the local runtime (hanzo up --local;
 	@$(HANZO) up --help 2>/dev/null | grep -q -e '--local' || { \
 	  echo "$(HANZO) has no \`up --local\`: it is older than the release that loads a local image." >&2; \
 	  echo "Upgrade it (hanzo upgrade), or point HANZO at a build of hanzoai/cli that has it." >&2; exit 1; }
-	@APP="$(APP)" $(HANZO) up --local --no-ui
+	@set -eu; if [ -f .env ]; then set -a; . ./.env; set +a; fi; APP="$(APP)" FLEET="$(FLEET)" $(HANZO) up --local --no-ui
 
 doctor: ## Inspect what the local runtime was given, what Cloud was told, and whether they agree (hanzo doctor).
 	@$(HANZO) doctor --offline
@@ -252,7 +303,8 @@ boot: cloud ## Build and boot a local loopback OSS Cloud host + core plugins (BO
 	  if [ ! -f .dev/master.key ]; then \
 	    (umask 077 && openssl rand -base64 32 > .dev/master.key); \
 	  fi; \
-	  $(PLUGIN_BUILD) $(addprefix ./plugin/,$(BOOT_APPS)); \
+	  if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
+	  CGO_ENABLED=$(CGO_ENABLED) $(GO) run ./cmd/fleet -apps "$(BOOT_APPS)" -tags "$(TAGS)" -ldflags="$(LDFLAGS)" -o bin/core -links bin; \
 	  CLOUD_LISTEN="$(BOOT_LISTEN)" \
 	  CLOUD_ZAP_LISTEN="$(BOOT_ZAP_LISTEN)" \
 	  CLOUD_DATA_DIR=".dev/data" \
@@ -340,11 +392,11 @@ vet: ## Run go vet across the OSS module.
 lint: vet ## Alias for vet.
 
 tidy: ## Run go mod tidy + verify against public Go proxy.
-	GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org $(GO) mod tidy
+	GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org $(GO) mod tidy
 	$(GO) mod verify
 
 docker: ## Build the local OSS Cloud image (ghcr.io/hanzoai/cloud:main).
-	docker build --build-arg VERSION="$(VERSION)" --build-arg REVISION="$(REVISION)" -t $(DOCKER_IMAGE):$(DOCKER_TAG) .
+	docker build --build-arg VERSION="$(VERSION)" --build-arg REVISION="$(REVISION)" --build-arg FLEET="$(FLEET)" -t $(DOCKER_IMAGE):$(DOCKER_TAG) .
 
 docker-push: docker ## Push the OSS Cloud image to GHCR.
 	docker push $(DOCKER_IMAGE):$(DOCKER_TAG)

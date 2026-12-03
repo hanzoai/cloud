@@ -3,7 +3,10 @@
 package manifest
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/hanzoai/cloud/internal/pin"
 	"github.com/zap-proto/zip"
@@ -42,10 +45,20 @@ func (a App) Locked(f pin.File) (zip.Plugin, bool) {
 	// Sum is what makes fetching code safe to execute: the lock parser refuses a
 	// binary without one, zip verifies before chmod, and zip caches by digest, so
 	// restart and rollback touch no network.
+	dir := strings.TrimSpace(os.Getenv("CLOUD_PLUGIN_CACHE_DIR"))
+	if dir == "" {
+		if data := strings.TrimSpace(os.Getenv("CLOUD_DATA_DIR")); data != "" {
+			dir = filepath.Join(data, "plugins")
+		} else if run := strings.TrimSpace(os.Getenv("ZIP_RUNTIME_DIR")); run != "" {
+			dir = run
+		}
+	}
 	return zip.Plugin{
 		Name:      a.Name,
 		URL:       b.URL,
 		Sum:       b.Sum,
+		Dir:       dir,
+		Env:       []string{"CLOUD_PLUGIN=" + a.Name},
 		Lazy:      !a.Pinned(),
 		IdleAfter: a.idleAfter(),
 	}, true

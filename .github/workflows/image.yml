@@ -44,15 +44,16 @@ jobs:
           restore-keys: |
             setup-go-Linux-x64-
 
-      # Zero credentials, zero GOPRIVATE: every module must resolve from
-      # proxy.golang.org and verify against sum.golang.org.
-      - name: Build and vet with no credentials (public Go proxy only)
+      # Zero credentials, zero GOPRIVATE: every module resolves anonymously and
+      # verifies against sum.golang.org. `,direct` allows public GitHub fallback
+      # when proxy.golang.org has not cached a newly tagged public module yet.
+      - name: Build and vet with no credentials (public Go proxy + sumdb)
         env:
           GIT_TERMINAL_PROMPT: "0"
           GIT_SSH_COMMAND: "false"
           GOENV: "off"
           GOWORK: "off"
-          GOPROXY: https://proxy.golang.org
+          GOPROXY: https://proxy.golang.org,direct
           GOSUMDB: sum.golang.org
           GOFLAGS: -mod=readonly
           CGO_ENABLED: "0"
@@ -61,18 +62,19 @@ jobs:
           go build ./...
           go vet ./...
 
-      - name: OSS boundary, host lifecycle, fault-isolation & race tests
+      - name: OSS boundary, host lifecycle, fleet, pack & race tests
         env:
           GOENV: "off"
           GOWORK: "off"
-          GOPROXY: https://proxy.golang.org
+          GOPROXY: https://proxy.golang.org,direct
           GOSUMDB: sum.golang.org
           CLOUD_KMS_MASTER_KEY_REF: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
           CONSOLE_CSRF_KEY: "ZGV2LWNzcmYta2V5LWZvci10ZXN0cy1vbmx5LTAwMDA="
         run: |
           set -euo pipefail
-          go test -race ./cmd/cloud/... ./manifest/... ./sdk/coord/... ./apps/iam ./apps/event -count=1
+          go test -race ./cmd/cloud/... ./cmd/fleet/... ./cmd/pack/... ./manifest/... ./internal/pin/... ./sdk/coord/... ./apps/iam ./apps/event -count=1
           CGO_ENABLED=0 go test -tags 'sqlite_fts5 sqlite_math_functions' ./sdk/plan/... ./openapi -count=1
+          go test ./sdk -run TestPluginLayersAndTheirCopiesAgree -count=1
 
   publish-arch:
     if: github.event_name != 'pull_request'
@@ -107,13 +109,13 @@ jobs:
           restore-keys: |
             setup-go-Linux-x64-
 
-      - name: Build light host and OSS plugin fleet (${{ matrix.arch }})
+      - name: Build slim layered multi-call fleet (${{ matrix.arch }})
         env:
           GIT_TERMINAL_PROMPT: "0"
           GIT_SSH_COMMAND: "false"
           GOENV: "off"
           GOWORK: "off"
-          GOPROXY: https://proxy.golang.org
+          GOPROXY: https://proxy.golang.org,direct
           GOSUMDB: sum.golang.org
           GOFLAGS: -mod=readonly
           CGO_ENABLED: "0"
@@ -127,26 +129,60 @@ jobs:
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
           echo "SHORT_SHA=${SHORT_SHA}" >> "$GITHUB_ENV"
 
-          OUT="dist/linux-${{ matrix.arch }}"
-          mkdir -p "${OUT}/var/lib/cloud/run"
-          GOOS=linux GOARCH="${{ matrix.arch }}" go build -trimpath \
+          ARCH="${{ matrix.arch }}"
+          BASE_OUT="dist/linux-${ARCH}"
+          mkdir -p "${BASE_OUT}/meta/var/lib/cloud/run" \
+                   "${BASE_OUT}/meta/var/lib/cloud/plugins" \
+                   "${BASE_OUT}/meta/etc/cloud" \
+                   "${BASE_OUT}/core" \
+                   "${BASE_OUT}/ext" \
+                   "${BASE_OUT}/links-core" \
+                   "${BASE_OUT}/links-ext" \
+                   "${BASE_OUT}/host"
+
+          # 1. Supporting tools (meta layer)
+          GOOS=linux GOARCH="${ARCH}" go build -trimpath -buildvcs=false \
+            -tags "sqlite_fts5 sqlite_math_functions" -ldflags="-s -w" \
+            -o "${BASE_OUT}/meta/" ./cmd/kmsfetch ./plugin/smoke
+
+          # 2. Core multi-call binary (Eager + core local-dev apps, 1x shared runtime)
+          go run ./cmd/fleet -group core \
+            -goos linux -goarch "${ARCH}" -cgo 0 \
+            -tags "sqlite_fts5 sqlite_math_functions" -ldflags="-s -w" \
+            -o "${BASE_OUT}/core/core" -links "${BASE_OUT}/links-core"
+
+          # 3. Extended lazy pack (110 specialty apps, 1x shared runtime — for :full & on-demand plugins.lock)
+          go run ./cmd/fleet -group ext \
+            -goos linux -goarch "${ARCH}" -cgo 0 \
+            -tags "sqlite_fts5 sqlite_math_functions" -ldflags="-s -w" \
+            -o "${BASE_OUT}/ext/ext" -links "${BASE_OUT}/links-ext"
+
+          # 4. Light host router /cloud (TOP layer — only layer stamped with VERSION/REVISION)
+          GOOS=linux GOARCH="${ARCH}" go build -trimpath -buildvcs=false \
             -tags "sqlite_fts5 sqlite_math_functions" \
             -ldflags="-s -w -X github.com/hanzoai/cloud/sdk/env.version=${VERSION} -X github.com/hanzoai/cloud/sdk/env.revision=${GITHUB_SHA}" \
-            -o "${OUT}/cloud" ./cmd/cloud
+            -o "${BASE_OUT}/host/cloud" ./cmd/cloud
 
-          SPAWNED="$(sed -n '/Coresident: *true/d; s/.*{Name: "\([^"]*\)".*/\1/p' manifest/apps.go)"
-          GOOS=linux GOARCH="${{ matrix.arch }}" go build -trimpath \
-            -tags "sqlite_fts5 sqlite_math_functions" \
-            -ldflags="-s -w" \
-            -o "${OUT}/" ./plugin/smoke $(printf './plugin/%s ' $SPAWNED)
+          chmod 0755 "${BASE_OUT}/meta/kmsfetch" "${BASE_OUT}/meta/smoke" \
+                     "${BASE_OUT}/meta/var/lib/cloud" "${BASE_OUT}/meta/var/lib/cloud/run" "${BASE_OUT}/meta/var/lib/cloud/plugins" \
+                     "${BASE_OUT}/core/core" "${BASE_OUT}/ext/ext" "${BASE_OUT}/host/cloud"
 
-          chmod 0755 "${OUT}"/* 2>/dev/null || true
-          chmod 0755 "${OUT}/var/lib/cloud" "${OUT}/var/lib/cloud/run"
-          tar --owner=65532 --group=65532 --mtime='@0' -cf "dist/layer-${{ matrix.arch }}.tar" -C "${OUT}" .
+          if [[ -s internal/pin/plugins.lock ]]; then
+            cp internal/pin/plugins.lock "${BASE_OUT}/meta/etc/cloud/plugins.lock"
+          fi
 
-      - name: Push per-arch OCI image (${{ matrix.arch }})
+          # Deterministic separate tarballs (each becomes its own cacheable OCI layer)
+          tar --owner=65532 --group=65532 --mtime='@0' -cf "dist/layer-meta-${ARCH}.tar" -C "${BASE_OUT}/meta" .
+          tar --owner=65532 --group=65532 --mtime='@0' -cf "dist/layer-core-${ARCH}.tar" -C "${BASE_OUT}/core" .
+          tar --owner=65532 --group=65532 --mtime='@0' -cf "dist/layer-ext-${ARCH}.tar" -C "${BASE_OUT}/ext" .
+          tar --owner=65532 --group=65532 --mtime='@0' -cf "dist/layer-links-core-${ARCH}.tar" -C "${BASE_OUT}/links-core" .
+          tar --owner=65532 --group=65532 --mtime='@0' -cf "dist/layer-links-ext-${ARCH}.tar" -C "${BASE_OUT}/links-ext" .
+          tar --owner=65532 --group=65532 --mtime='@0' -cf "dist/layer-host-${ARCH}.tar" -C "${BASE_OUT}/host" .
+
+      - name: Push per-arch slim & full OCI images (${{ matrix.arch }})
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OCI_TOKEN: ${{ secrets.HANZO_OCI_TOKEN }}
         run: |
           set -euo pipefail
           BIN="${HOME}/.local/bin"
@@ -161,27 +197,87 @@ jobs:
 
           printf '%s' "${GITHUB_TOKEN}" | crane auth login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
 
-          REPO="ghcr.io/hanzoai/cloud"
-          if [[ "${{ matrix.arch }}" == "amd64" ]]; then
+          ARCH="${{ matrix.arch }}"
+          if [[ "${ARCH}" == "amd64" ]]; then
             BASE="gcr.io/distroless/static-debian12:nonroot@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d"
           else
             BASE="gcr.io/distroless/static-debian12:nonroot@sha256:06c3c14b7fa252d9f4285242d2d665ce3b51f74b02d3c529464f220f2912aecb"
           fi
 
-          TAG="${REPO}:sha-${SHORT_SHA}-${{ matrix.arch }}"
-          crane mutate "${BASE}" \
-            --append "dist/layer-${{ matrix.arch }}.tar" \
-            --entrypoint /cloud \
-            -u 65532:65532 \
-            -e CLOUD_LISTEN=:8080 \
-            -e CLOUD_DATA_DIR=/var/lib/cloud \
-            -e ZIP_RUNTIME_DIR=/var/lib/cloud/run \
-            -l org.opencontainers.image.source=https://github.com/hanzoai/cloud \
-            -l org.opencontainers.image.title="Hanzo Cloud (OSS)" \
-            -l org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
-            -l org.opencontainers.image.revision="${GITHUB_SHA}" \
-            -l org.opencontainers.image.version="${VERSION}" \
-            -t "${TAG}"
+          # Upload ext pack to pkg.hanzo.ai when OCI_TOKEN is configured and embed its verified plugins.lock
+          if [[ -n "${OCI_TOKEN:-}" ]]; then
+            EXT_BIN="dist/linux-${ARCH}/ext/ext"
+            EXT_SHA="$(sha256sum "${EXT_BIN}" | awk '{print $1}')"
+            EXT_VER="${VERSION#v}"
+            EXT_TAG="v0.0.0"
+            if [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then EXT_TAG="v${VERSION}"; fi
+            EXT_URL="https://pkg.hanzo.ai/api/packages/hanzoai/generic/cloud-ext/${EXT_VER}/ext-linux-${ARCH}"
+            curl -fsSL -u "token:${OCI_TOKEN}" -T "${EXT_BIN}" "${EXT_URL}"
+            LOCK_DIR="dist/lock-${ARCH}/etc/cloud"
+            mkdir -p "${LOCK_DIR}"
+            {
+              echo "# Auto-pinned lazy ext pack for ${VERSION} (${ARCH})"
+              for app in $(go run ./cmd/fleet -group ext -list); do
+                printf '\n%s hanzoai/cloud %s\n  linux/%s %s sha256:%s\n' "${app}" "${EXT_TAG}" "${ARCH}" "${EXT_URL}" "${EXT_SHA}"
+              done
+            } > "${LOCK_DIR}/plugins.lock"
+            tar --owner=65532 --group=65532 --mtime='@0' -cf "dist/layer-lock-${ARCH}.tar" -C "dist/lock-${ARCH}" .
+          fi
+
+          push_repo() {
+            local REPO="$1"
+            local SLIM_TAG="${REPO}:sha-${SHORT_SHA}-${ARCH}"
+            local FULL_TAG="${REPO}:sha-${SHORT_SHA}-full-${ARCH}"
+            local LOCK_ARGS=()
+            if [[ -f "dist/layer-lock-${ARCH}.tar" ]]; then
+              LOCK_ARGS=(--append "dist/layer-lock-${ARCH}.tar")
+            fi
+
+            # Slim default image (~105 MB): meta + /core + core symlinks + plugins.lock + /cloud LAST
+            crane mutate "${BASE}" \
+              --append "dist/layer-meta-${ARCH}.tar" \
+              --append "dist/layer-core-${ARCH}.tar" \
+              --append "dist/layer-links-core-${ARCH}.tar" \
+              "${LOCK_ARGS[@]}" \
+              --append "dist/layer-host-${ARCH}.tar" \
+              --entrypoint /cloud \
+              -u 65532:65532 \
+              -e CLOUD_LISTEN=:8080 \
+              -e CLOUD_DATA_DIR=/var/lib/cloud \
+              -e ZIP_RUNTIME_DIR=/var/lib/cloud/run \
+              -l org.opencontainers.image.source=https://github.com/hanzoai/cloud \
+              -l org.opencontainers.image.title="Hanzo Cloud (OSS)" \
+              -l org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
+              -l org.opencontainers.image.revision="${GITHUB_SHA}" \
+              -l org.opencontainers.image.version="${VERSION}" \
+              -t "${SLIM_TAG}"
+
+            # Full offline image (~200 MB): adds /ext + ext symlinks beneath /cloud
+            crane mutate "${BASE}" \
+              --append "dist/layer-meta-${ARCH}.tar" \
+              --append "dist/layer-core-${ARCH}.tar" \
+              --append "dist/layer-ext-${ARCH}.tar" \
+              --append "dist/layer-links-core-${ARCH}.tar" \
+              --append "dist/layer-links-ext-${ARCH}.tar" \
+              --append "dist/layer-host-${ARCH}.tar" \
+              --entrypoint /cloud \
+              -u 65532:65532 \
+              -e CLOUD_LISTEN=:8080 \
+              -e CLOUD_DATA_DIR=/var/lib/cloud \
+              -e ZIP_RUNTIME_DIR=/var/lib/cloud/run \
+              -l org.opencontainers.image.source=https://github.com/hanzoai/cloud \
+              -l org.opencontainers.image.title="Hanzo Cloud (OSS Full)" \
+              -l org.opencontainers.image.licenses="Apache-2.0 OR MIT" \
+              -l org.opencontainers.image.revision="${GITHUB_SHA}" \
+              -l org.opencontainers.image.version="${VERSION}" \
+              -t "${FULL_TAG}"
+          }
+
+          push_repo "ghcr.io/hanzoai/cloud"
+          if [[ -n "${OCI_TOKEN:-}" ]]; then
+            printf '%s' "${OCI_TOKEN}" | crane auth login oci.hanzo.ai -u token --password-stdin
+            push_repo "oci.hanzo.ai/hanzoai/cloud"
+          fi
 
   publish-index:
     if: github.event_name != 'pull_request'
@@ -189,9 +285,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Publish multi-arch OCI manifest index
+      - name: Publish multi-arch OCI manifest indexes
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OCI_TOKEN: ${{ secrets.HANZO_OCI_TOKEN }}
         run: |
           set -euo pipefail
           BIN="${HOME}/.local/bin"
@@ -212,17 +309,30 @@ jobs:
             VERSION="${GITHUB_REF_NAME#v}"
           fi
 
-          REPO="ghcr.io/hanzoai/cloud"
-          AMD64_TAG="${REPO}:sha-${SHORT_SHA}-amd64"
-          ARM64_TAG="${REPO}:sha-${SHORT_SHA}-arm64"
+          index_repo() {
+            local REPO="$1"
+            local AMD64="${REPO}:sha-${SHORT_SHA}-amd64"
+            local ARM64="${REPO}:sha-${SHORT_SHA}-arm64"
+            local FULL_AMD64="${REPO}:sha-${SHORT_SHA}-full-amd64"
+            local FULL_ARM64="${REPO}:sha-${SHORT_SHA}-full-arm64"
 
-          crane index append -m "${AMD64_TAG}" -m "${ARM64_TAG}" -t "${REPO}:sha-${SHORT_SHA}"
+            crane index append -m "${AMD64}" -m "${ARM64}" -t "${REPO}:sha-${SHORT_SHA}"
+            crane index append -m "${FULL_AMD64}" -m "${FULL_ARM64}" -t "${REPO}:sha-${SHORT_SHA}-full"
 
-          if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
-            crane index append -m "${AMD64_TAG}" -m "${ARM64_TAG}" -t "${REPO}:main"
-            crane index append -m "${AMD64_TAG}" -m "${ARM64_TAG}" -t "${REPO}:latest"
-          fi
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            crane index append -m "${AMD64_TAG}" -m "${ARM64_TAG}" -t "${REPO}:${VERSION}"
-            crane index append -m "${AMD64_TAG}" -m "${ARM64_TAG}" -t "${REPO}:v${VERSION}"
+            if [[ "${GITHUB_REF}" == "refs/heads/main" ]]; then
+              crane index append -m "${AMD64}" -m "${ARM64}" -t "${REPO}:main"
+              crane index append -m "${AMD64}" -m "${ARM64}" -t "${REPO}:latest"
+              crane index append -m "${FULL_AMD64}" -m "${FULL_ARM64}" -t "${REPO}:full"
+            fi
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              crane index append -m "${AMD64}" -m "${ARM64}" -t "${REPO}:${VERSION}"
+              crane index append -m "${AMD64}" -m "${ARM64}" -t "${REPO}:v${VERSION}"
+              crane index append -m "${FULL_AMD64}" -m "${FULL_ARM64}" -t "${REPO}:v${VERSION}-full"
+            fi
+          }
+
+          index_repo "ghcr.io/hanzoai/cloud"
+          if [[ -n "${OCI_TOKEN:-}" ]]; then
+            printf '%s' "${OCI_TOKEN}" | crane auth login oci.hanzo.ai -u token --password-stdin
+            index_repo "oci.hanzo.ai/hanzoai/cloud"
           fi

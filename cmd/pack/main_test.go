@@ -311,3 +311,47 @@ func TestWhatIsRefused(t *testing.T) {
 		t.Error("a runtime archive that does not exist was packed")
 	}
 }
+
+func TestMultiCallSymlinksAndDedicatedPackLayer(t *testing.T) {
+	dir := t.TempDir()
+	bin := binaries(t, dir, map[string]string{"cloud": "host", "core": "multicall-core", "smoke": "smoke"})
+	if err := os.Symlink("core", filepath.Join(bin, "iam")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("core", filepath.Join(bin, "kms")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "plugins.lock"), []byte("# lock\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o := options{
+		base: runtimeArchive(t, dir), out: filepath.Join(dir, "image"),
+		name: "hanzo.local/hanzoai/cloud", bin: bin, version: "v1-local", commit: "abc", groups: 4,
+	}
+	if _, err := pack(o); err != nil {
+		t.Fatalf("pack: %v", err)
+	}
+	_, m, c := read(t, o.out)
+	all := map[string]*tar.Header{}
+	for i, d := range m.Layers {
+		for name, h := range files(t, o.out, d, c.RootFS.DiffIDs[i]) {
+			all[name] = h
+		}
+	}
+	if all["core"] == nil || all["core"].Typeflag != tar.TypeReg {
+		t.Fatalf("missing regular /core binary: %v", all["core"])
+	}
+	for _, link := range []string{"iam", "kms"} {
+		h := all[link]
+		if h == nil || h.Typeflag != tar.TypeSymlink || h.Linkname != "core" {
+			t.Fatalf("/%s expected symlink -> core, got %+v", link, h)
+		}
+	}
+	if all["etc/cloud/plugins.lock"] == nil {
+		t.Fatal("missing /etc/cloud/plugins.lock")
+	}
+	top := files(t, o.out, m.Layers[len(m.Layers)-1], c.RootFS.DiffIDs[len(m.Layers)-1])
+	if len(top) != 1 || top["cloud"] == nil {
+		t.Fatalf("top layer must hold only /cloud, got %v", top)
+	}
+}

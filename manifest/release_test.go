@@ -85,3 +85,24 @@ func TestPlugin_AddrBeatsLock(t *testing.T) {
 		t.Fatalf("ADDR lost: addr=%q url=%q", p.Addr, p.URL)
 	}
 }
+
+func TestPinned_SetsCloudPluginEnvAndPersistentCacheDir(t *testing.T) {
+	t.Setenv("CLOUD_DATA_DIR", "/var/lib/cloud")
+	t.Setenv("CLOUD_PLUGIN_CACHE_DIR", "")
+	p, ok := App{Name: "books"}.Locked(lockFor(t, "books", here()))
+	if !ok {
+		t.Fatal("expected books to resolve from lock")
+	}
+	if p.Dir != "/var/lib/cloud/plugins" {
+		t.Fatalf("Dir = %q, want /var/lib/cloud/plugins", p.Dir)
+	}
+	foundEnv := false
+	for _, kv := range p.Env {
+		if kv == "CLOUD_PLUGIN=books" {
+			foundEnv = true
+		}
+	}
+	if !foundEnv {
+		t.Fatalf("Env = %v, want CLOUD_PLUGIN=books", p.Env)
+	}
+}
