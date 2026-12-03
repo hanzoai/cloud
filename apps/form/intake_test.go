@@ -97,3 +97,50 @@ func TestAnEnquiryFromAnotherSiteIsRefused(t *testing.T) {
 		t.Fatalf("a refused submission left %d records", n)
 	}
 }
+
+// Submitting an org's startups-apply form (even unverified) files both an
+// application record and a person lead in that org's Base, idempotently.
+func TestStartupsApplyFilesApplicationAndPerson(t *testing.T) {
+	r := mount(t)
+	startupsForm := map[string]any{
+		"slug": "startups-apply", "title": "Hanzo Startup Program application",
+		"fields": []any{
+			map[string]any{"ref": "company", "type": "short_text", "title": "Company name", "required": true},
+			map[string]any{"ref": "website", "type": "short_text", "title": "Website"},
+			map[string]any{"ref": "contact_name", "type": "short_text", "title": "Your name", "required": true},
+			map[string]any{"ref": "email", "type": "email", "title": "Email", "required": true},
+			map[string]any{"ref": "role", "type": "short_text", "title": "Your role"},
+			map[string]any{"ref": "building", "type": "long_text", "title": "What are you building?"},
+		},
+		"sinks": map[string]any{"crm": map[string]any{"name": "contact_name", "email": "email", "company": "company"}},
+	}
+	if code, body := r.do("POST", "/v1/form/forms", startupsForm, admin); code != http.StatusCreated {
+		t.Fatalf("create startups form: %d %s", code, body)
+	}
+	sub := map[string]any{"token": "stu_00000001", "answers": []any{
+		map[string]any{"field": "company", "text": "Nova AI"},
+		map[string]any{"field": "website", "text": "https://nova.example"},
+		map[string]any{"field": "contact_name", "text": "Ada Lovelace"},
+		map[string]any{"field": "email", "text": "ada@nova.example"},
+		map[string]any{"field": "role", "text": "Founder"},
+		map[string]any{"field": "building", "text": "Autonomous infrastructure"},
+	}}
+	var receipt forms.Receipt
+	for range 2 {
+		code, body := r.do("POST", "/v1/form/public/acme.startups-apply/responses", sub, nil)
+		if code != http.StatusCreated {
+			t.Fatalf("submit: %d %s", code, body)
+		}
+		_ = json.Unmarshal([]byte(body), &receipt)
+	}
+	a := activity(t, "acme", "form:"+receipt.ID)
+	if a["person"] != crm.PersonID("ada@nova.example") {
+		t.Fatalf("activity person = %v, want %s", a["person"], crm.PersonID("ada@nova.example"))
+	}
+	if people, apps := total(t, "acme", crm.People), total(t, "acme", crm.Applications); people != 1 || apps != 1 {
+		t.Fatalf("people=%d applications=%d; want 1 and 1", people, apps)
+	}
+	if otherApps := total(t, "other", crm.Applications); otherApps != 0 {
+		t.Fatalf("other org applications=%d; want 0", otherApps)
+	}
+}
