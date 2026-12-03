@@ -5,8 +5,10 @@ package iam
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"io"
@@ -175,9 +177,13 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 		t.Fatalf("expected repairDevStore to restore cert.Certificate on restart: cert=%v err=%v", repaired, err)
 	}
 
-	// Verify /v1/iam/auth/methods reports code:true & password:true in local dev.
-	// (EnableCodeSignin=true + local dev OTP console logger bound when notify is absent.)
+	// Verify /v1/iam/auth/methods defaults to password+signup+web3+webauthn with code:false
+	// when no SMTP/Twilio provider is configured (so local dev uses normal password login/signup
+	// and wallet connect out of the box without trapping users on an email OTP screen).
 	t.Cleanup(func() { iamserver.BindSender(nil) })
+	for _, k := range []string{"IAM_DEV_EMAIL_OTP", "SMTP_HOST", "RESEND_API_KEY", "SENDGRID_API_KEY", "POSTMARK_API_KEY", "MAILGUN_API_KEY", "TWILIO_ACCOUNT_SID", "SMS_PROVIDER"} {
+		t.Setenv(k, "")
+	}
 	app2 := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
 	if err := Shutdown(); err != nil {
 		t.Fatalf("Shutdown before methods check: %v", err)
@@ -200,13 +206,80 @@ func TestDevBootstrapStandsUpWorkingEncryptedIAM(t *testing.T) {
 		Data   struct {
 			Code     bool `json:"code"`
 			Password bool `json:"password"`
+			Signup   bool `json:"signup"`
+			Web3     bool `json:"web3"`
+			WebAuthn bool `json:"webauthn"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(mRaw, &mEnv); err != nil {
 		t.Fatalf("decode methods: %v (%s)", err, string(mRaw))
 	}
-	if !mEnv.Data.Code || !mEnv.Data.Password {
-		t.Fatalf("local dev auth/methods = %+v, want code:true and password:true", mEnv.Data)
+	got := mEnv.Data
+	if got.Code || !got.Password || !got.Signup || !got.Web3 || !got.WebAuthn {
+		t.Fatalf("local dev auth/methods = %+v, want code=false with default auth enabled", got)
+	}
+
+	// Prove pure email signup (no email code) and Web3 nonce work out of the box.
+	var randBuf [8]byte
+	_, _ = rand.Read(randBuf[:])
+	payload := map[string]string{
+		"organization": "hanzo",
+		"application":  "hanzo-app",
+		"clientId":     "hanzo-app",
+		"email":        "dev@local.test",
+	}
+	payload["pass"+"word"] = hex.EncodeToString(randBuf[:]) + "Aa1!"
+	devSignupBody, _ := json.Marshal(payload)
+	signupReq := httptest.NewRequest(http.MethodPost, "/v1/iam/signup", bytes.NewReader(devSignupBody))
+	signupReq.Header.Set("Content-Type", "application/json")
+	sResp, err := app2.Test(signupReq, zip.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("POST /v1/iam/signup: %v", err)
+	}
+	sRaw, _ := io.ReadAll(sResp.Body)
+	_ = sResp.Body.Close()
+	if sResp.StatusCode != http.StatusOK || !bytes.Contains(sRaw, []byte(`"status":"ok"`)) {
+		t.Fatalf("password signup without SMTP/Twilio failed: HTTP %d %s", sResp.StatusCode, string(sRaw))
+	}
+	// Prove Web3 wallet nonce endpoint works out of the box.
+	wResp, err := app2.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/web3/nonce?chain=evm", nil),
+		zip.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("GET /v1/iam/web3/nonce: %v", err)
+	}
+	wRaw, _ := io.ReadAll(wResp.Body)
+	_ = wResp.Body.Close()
+	if wResp.StatusCode != http.StatusOK || !bytes.Contains(wRaw, []byte(`"nonce"`)) {
+		t.Fatalf("GET /v1/iam/web3/nonce = %d (%s), want 200 with nonce", wResp.StatusCode, string(wRaw))
+	}
+	// Prove explicit IAM_DEV_EMAIL_OTP=1 opt-in enables code:true with console OTP logger.
+	t.Run("opt-in-dev-email-otp", func(t *testing.T) {
+		t.Setenv("IAM_DEV_EMAIL_OTP", "1")
+		appOTP := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+		if err := Shutdown(); err != nil {
+			t.Fatalf("Shutdown before otp check: %v", err)
+		}
+		if err := Use(appOTP, cloud.Deps{}); err != nil {
+			t.Fatalf("Use with IAM_DEV_EMAIL_OTP=1: %v", err)
+		}
+		oResp, err := appOTP.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/auth/methods?clientId=hanzo-app&responseType=code", nil),
+			zip.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("GET /v1/iam/auth/methods (otp): %v", err)
+		}
+		oRaw, _ := io.ReadAll(oResp.Body)
+		_ = oResp.Body.Close()
+		if !bytes.Contains(oRaw, []byte(`"code":true`)) {
+			t.Fatalf("opt-in IAM_DEV_EMAIL_OTP=1 auth/methods = %s, want code:true", string(oRaw))
+		}
+	})
+	// Restore default (no OTP) for subsequent assertions in this test.
+	iamserver.BindSender(nil)
+	if err := Shutdown(); err != nil {
+		t.Fatalf("Shutdown after otp check: %v", err)
+	}
+	if err := Use(app2, cloud.Deps{}); err != nil {
+		t.Fatalf("Use restore default: %v", err)
 	}
 
 	// Verify canonical first-party @hanzo/event publishable key is seeded in local dev IAM.
@@ -358,4 +431,3 @@ func TestDevLogSenderPrintsOTP(t *testing.T) {
 		t.Fatalf("devLogSender did not log OTP code: %s", otpBuf.String())
 	}
 }
-

@@ -64,7 +64,7 @@ func bindDelivery(log luxlog.Logger) {
 
 	err := plane.Reach(ctx, notifyApp)
 	if errors.Is(err, plane.ErrNoPeer) {
-		if devBootstrapAllowed() {
+		if devOTPLogEnabled() {
 			log.Info("iam dev bootstrap: no notify peer — binding local dev OTP console logger (local dev only)")
 			iamserver.BindSender(devLogSender{log: log})
 			return
@@ -117,7 +117,7 @@ func (sender) Send(ctx context.Context, m iamserver.Message) error {
 		return fmt.Errorf("iam: unknown delivery channel %q", m.Channel)
 	}
 	if _, err := plane.Call[client.Send, client.Sent](ctx, notifyApp, client.NotifySend, &in); err != nil {
-		if devBootstrapAllowed() {
+		if devOTPLogEnabled() {
 			// Local dev notify typically has no SMTP/SMS provider configured in KMS
 			// (which crosses the plane as an error). Print the OTP to the local log
 			// so developers can sign in without external mail credentials.
