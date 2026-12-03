@@ -420,6 +420,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/experiments/:id/versions", o.getExperimentVersions) // retained version history (URL-escaped :id)
 	g.Get("/projects", o.getProjects)         // every project + real totals
 	g.Get("/totals", o.getTotals)             // headline aggregate + per-kind
+	g.Get("/summary", o.getSummary)           // overview summary + verdicts
 	g.Post("/grants", o.postGrant)            // visibility/consent (separate auth)
 	g.Post("/artifacts", o.postArtifact)      // record a diary artifact (content-addressed)
 	g.Get("/artifacts", o.listArtifacts)      // chronological diary feed (newest-first)
