@@ -224,7 +224,9 @@ type callInput struct {
 	ClientRef string `json:"clientRef,omitempty"`
 	// Key is the Idempotency-Key header: the same key with the same request answers
 	// the call the first made and dials nothing; the same key with another request
-	// is 409. At most 128 characters. Optional.
+	// is 409. A key whose first call stopped before it finished answers 409 with code
+	// idempotency_key_stuck: find out whether the call was placed before sending it
+	// again under a new key. At most 128 characters of UTF-8. Optional.
 	Key string `json:"-" header:"Idempotency-Key"`
 }
 
@@ -261,7 +263,10 @@ func (o ops) listCalls(ctx context.Context, in *listIn) (*callList, error) {
 // connects to silence has already cost the person who answered it.
 //
 // Send an Idempotency-Key to make a retry the same call: dialled once, and a
-// repeat answers the first call. The same key with another request is 409. Send a
+// repeat answers the first call. The same key with another request is 409. A key
+// whose first call stopped before it finished answers 409 with code
+// idempotency_key_stuck: find out whether the call was placed before sending it
+// again under a new key. A key is at most 128 characters of UTF-8. Send a
 // `clientRef` to find the call again by your own reference.
 func (o ops) placeCall(ctx context.Context, in *callInput) (*Call, error) {
 	org, err := principal.Acting(ctx)
@@ -358,7 +363,9 @@ type messageInput struct {
 	ClientRef string `json:"clientRef,omitempty"`
 	// Key is the Idempotency-Key header: the same key with the same message answers
 	// the message the first sent and sends nothing; the same key with another
-	// message is 409. At most 128 characters. Optional.
+	// message is 409. A key whose first send stopped before it finished answers 409
+	// with code idempotency_key_stuck: find out whether the message arrived before
+	// sending it again under a new key. At most 128 characters of UTF-8. Optional.
 	Key string `json:"-" header:"Idempotency-Key"`
 }
 
@@ -392,7 +399,10 @@ func (o ops) listMessages(ctx context.Context, in *listIn) (*messageList, error)
 // billed as something.
 //
 // Send an Idempotency-Key to make a retry the same message: sent once, and a
-// repeat answers the first. The same key with another message is 409. Send a
+// repeat answers the first. The same key with another message is 409. A key whose
+// first send stopped before it finished answers 409 with code
+// idempotency_key_stuck: find out whether the message arrived before sending it
+// again under a new key. A key is at most 128 characters of UTF-8. Send a
 // `clientRef` to find the message again by your own reference.
 func (o ops) sendMessage(ctx context.Context, in *messageInput) (*SMS, error) {
 	org, err := principal.Acting(ctx)

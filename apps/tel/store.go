@@ -13,6 +13,7 @@ import (
 	"github.com/hanzoai/cloud/sdk/once"
 	"github.com/hanzoai/cloud/sdk/tenure"
 	"github.com/hanzoai/namespace"
+	luxlog "github.com/luxfi/log"
 )
 
 // Store holds what this org bought and what it sent.
@@ -70,8 +71,14 @@ func openStore(dir string, master []byte) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tel: %w", err)
 	}
+	// The claims' faults go to the operator under the subsystem's name, as every
+	// other line tel logs does.
+	log := luxlog.Default()
+	if log != nil {
+		log = log.New("subsystem", subsystem)
+	}
 	return locus.Use(context.Background(), nil, namespace.System(), subsystem, dir, func(db *sql.DB) (*Store, error) {
-		s := &Store{db: db, fields: fields, keys: once.New(db, fields, keysTable, false, nil)}
+		s := &Store{db: db, fields: fields, keys: once.New(db, fields, keysTable, false, log)}
 		if err := s.migrate(); err != nil {
 			return nil, err
 		}
