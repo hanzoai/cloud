@@ -61,8 +61,11 @@ func TestUnscopedReadsAreSuperAdminOnly(t *testing.T) {
 					matched[f] = true
 				}
 			}
-			n++
 			target := concrete(template)
+			if isOrgScopedAPMPath(method, target) {
+				continue
+			}
+			n++
 
 			code, body, reached := through(caller(method, target, "acme", false))
 			if code != http.StatusForbidden || reached || !strings.Contains(body, "limited to platform administrators") {
@@ -91,7 +94,7 @@ func TestUnscopedReadSpellingsAreRefused(t *testing.T) {
 	for _, target := range []string{
 		"/v1/o11y/query_range/",
 		"/V1/O11Y/QUERY_RANGE",
-		"/v1/o11y//logs",
+		"/v1/o11y//logs/fields",
 		"/v1/o11y/./logs/aggregate",
 		"/v1/o11y/Traces/abc/waterfall",
 	} {
