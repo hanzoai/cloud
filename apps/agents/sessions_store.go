@@ -981,6 +981,54 @@ func (s *Store) TagSession(ctx context.Context, org, id string, t Session, at in
 // errBoxHeld is a sandbox another live session is working in (TagSession).
 var errBoxHeld = errors.New("agents: another run is still working in that sandbox; stop it or let it finish first")
 
+// BoxHolders returns the other running or paused sessions in org that currently
+// hold box. TagSession consults it on errBoxHeld so dead or orphaned holders are
+// reconciled immediately instead of wedging the sandbox until the next sweep.
+func (s *Store) BoxHolders(ctx context.Context, org, box, excludeID string) ([]Session, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+sessionCols+` FROM agent_sessions
+		 WHERE org=$1 AND box=$2 AND id<>$3 AND status IN ($4,$5)`,
+		org, box, excludeID, StatusRunning, StatusPaused)
+	if err != nil {
+		return nil, fmt.Errorf("box holders: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Session
+	for rows.Next() {
+		x, err := scanSession(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan box holder: %w", err)
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+// StalePausedCoding returns paused, non-parked coding sessions in org holding a
+// sandbox whose latest activity is older than before. Store.Pause writes ended_at,
+// so Live (ended_at=0) skips them; sweeping them prevents a paused coding run
+// whose process exited from holding its sandbox lock forever.
+func (s *Store) StalePausedCoding(ctx context.Context, org string, before int64) ([]Session, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+sessionCols+` FROM agent_sessions
+		 WHERE org=$1 AND kind=$2 AND status=$3 AND park='' AND box<>'' AND target=''
+		   AND CASE WHEN updated_at>started_at THEN updated_at ELSE started_at END < $4`,
+		org, kindCoding, StatusPaused, before)
+	if err != nil {
+		return nil, fmt.Errorf("stale paused coding: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Session
+	for rows.Next() {
+		x, err := scanSession(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan stale paused coding: %w", err)
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
 // ListTree returns EVERY session in one org's tree (root_id == root), oldest
 // first so a caller can assemble parent→child in a single pass. Capped so a
 // pathological tree can't produce an unbounded response.

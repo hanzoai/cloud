@@ -49,7 +49,8 @@ func (m SessionMatch) where(org string) (string, []any) {
 	// PARKED run has its end written and is still live: it goes on by itself, as its
 	// person, so a revoke that tears down that person's sessions reaches it too.
 	where := "org=" + b.bind(org) + " AND actor=" + b.bind(strings.TrimSpace(m.Actor)) +
-		" AND status IN (" + b.bind(StatusRunning) + "," + b.bind(StatusPaused) + ") AND (ended_at=0 OR park<>'')"
+		" AND status IN (" + b.bind(StatusRunning) + "," + b.bind(StatusPaused) +
+		") AND (ended_at=0 OR park<>'' OR (kind=" + b.bind(kindCoding) + " AND sealed=0))"
 	if id := strings.TrimSpace(m.Session); id != "" {
 		where += " AND id=" + b.bind(id)
 	}
