@@ -199,3 +199,37 @@ func TestCleanRefusesWhatCannotBeAKey(t *testing.T) {
 		t.Fatalf("Clean trims: %q %v", got, err)
 	}
 }
+
+// A key that is not UTF-8 cannot be stored on either engine, so no retry of it can
+// ever succeed. It is the caller's to fix, and the answer says so: 400, never the
+// 503 "try again" a store failure earns.
+func TestAKeyThatIsNotUTF8Is400(t *testing.T) {
+	if _, err := Clean("Idempotency-Key", "k-\xff"); status(err) != http.StatusBadRequest {
+		t.Fatalf("Clean of a key that is not UTF-8: %v, want 400", err)
+	}
+}
+
+// A request that claimed a key and stopped (a crash, a restart) before it recorded
+// anything leaves a claim nobody will settle. Whether it acted is unknown, so the key
+// is not given back; a repeat is told, with a code of its own, to find out before
+// acting again under a new key.
+func TestAStuckClaimIsItsOwn409(t *testing.T) {
+	k := open(t, false)
+	ctx := context.Background()
+	hold(t, k, "acme", "k-1", Facts("a"), time.Now().Add(-Stale-time.Minute))
+	var c counter
+	_, err := Do(ctx, k, sending, "acme", "k-1", Facts("a"), find, c.act("m-1"))
+	var h *zip.HTTPError
+	if !errors.As(err, &h) || h.Status != http.StatusConflict || h.Code != Stuck {
+		t.Fatalf("a stuck claim: %v, want 409 with code %q", err, Stuck)
+	}
+	if c.n != 0 {
+		t.Fatalf("acted %d times under a stuck claim, want 0", c.n)
+	}
+	// A claim still within Stale is a request at work: 409, without the code.
+	hold(t, k, "acme", "k-2", Facts("a"), time.Now())
+	_, err = Do(ctx, k, sending, "acme", "k-2", Facts("a"), find, c.act("m-2"))
+	if !errors.As(err, &h) || h.Status != http.StatusConflict || h.Code != "" {
+		t.Fatalf("a claim at work: %v, want 409 without a code", err)
+	}
+}
