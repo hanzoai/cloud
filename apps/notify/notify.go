@@ -167,9 +167,10 @@ type notifySend struct {
 	// elsewhere. Over REST it rides as ?sync=true (the URL binds over the body); a
 	// by-name call states it in its arguments.
 	Sync string `json:"sync,omitempty"`
-	// Key is the Idempotency-Key header: the same key with the same message, in
-	// this org, answers what the first send answered and sends nothing; the same key
-	// with another message is 409. At most 128 characters. Optional.
+	// Key is the Idempotency-Key header, which makes a retry safe: the same key
+	// with the same message, in this org, answers what the first send answered and
+	// sends nothing; the same key with another message is 409. At most 128
+	// characters of UTF-8. Optional.
 	Key string `json:"-" header:"Idempotency-Key"`
 }
 
@@ -223,6 +224,14 @@ func (d *notifyDelivery) MarshalJSON() ([]byte, error) {
 // answers 503, because the queue plane that would run it is owned elsewhere. The
 // message body wins verbatim when present; otherwise template_id (or the event
 // name) selects a built-in template rendered against template_vars.
+//
+// An Idempotency-Key header makes a retry safe. The same key with the same
+// message, in this org, answers what the first send answered and sends nothing;
+// the same key with another message is 409, and so is a send under a key another
+// send is still using. A key under which every recipient failed is given back, so
+// it can send again. A key whose first send stopped before it finished answers 409
+// with code idempotency_key_stuck: find out whether the message arrived before
+// sending it again under a new key. A key is at most 128 characters.
 func (s *service) sendAny(ctx context.Context, in *notifySend) (*notifyDelivery, error) {
 	return s.deliver(ctx, in, "")
 }
@@ -235,6 +244,9 @@ func (s *service) sendAny(ctx context.Context, in *notifySend) (*notifyDelivery,
 // so a body that says email still goes out as a text message. The provider is the
 // org's own SMS credential from KMS (Twilio, then Plivo), resolved for the
 // validated principal's org; an unauthenticated caller gets 401.
+//
+// An Idempotency-Key header makes a retry safe, as on the generic send: a repeat
+// with the same key and message answers the first send and sends nothing.
 func (s *service) sendSMS(ctx context.Context, in *notifySend) (*notifyDelivery, error) {
 	return s.deliver(ctx, in, string(ntypes.ChannelSMS))
 }
@@ -248,6 +260,9 @@ func (s *service) sendSMS(ctx context.Context, in *notifySend) (*notifyDelivery,
 // email credential from KMS (Twilio Email, then SMTP), resolved for the validated
 // principal's org; an unauthenticated caller gets 401. Subject is carried on the
 // email channel only.
+//
+// An Idempotency-Key header makes a retry safe, as on the generic send: a repeat
+// with the same key and message answers the first send and sends nothing.
 func (s *service) sendEmail(ctx context.Context, in *notifySend) (*notifyDelivery, error) {
 	return s.deliver(ctx, in, string(ntypes.ChannelEmail))
 }
