@@ -35,6 +35,7 @@ func mountRails(app cloud.Router, o ops) {
 	g.Get("/crypto/options", o.cryptoOptions)
 	g.Post("/crypto/deposit", o.mintCryptoDeposit)
 	g.Get("/crypto/deposit/:id", o.cryptoDeposit)
+	g.Get("/crypto/deposits", o.cryptoDeposits)
 	g.Get("/crypto/gateway", o.gatewayTerms)
 	g.Post("/crypto/gateway", o.gatewaySubmit)
 	g.Get("/crypto/gateway/:id", o.gatewayRead)
@@ -353,6 +354,39 @@ func (o ops) cryptoDeposit(ctx context.Context, in *depositRef) (*client.CryptoD
 type depositRef struct {
 	// ID is the deposit intent id.
 	ID string `json:"id"`
+}
+
+// cryptoDepositsIn scopes a caller's recent crypto deposit list.
+type cryptoDepositsIn struct {
+	// Limit caps the number of recent deposit intents returned (default 20, max 100).
+	Limit int `json:"limit,omitempty" query:"limit"`
+}
+
+// Lists the caller's recent crypto deposit intents, newest first.
+//
+// Scoped to the validated caller's org and billing identity, so pending,
+// confirming, and settled deposits appear immediately on the billing invoices
+// screen before settlement emits an invoice PDF.
+//
+// A named handler, not a closure, so zipdoc can lift this prose into the registry.
+func (o ops) cryptoDeposits(ctx context.Context, in *cryptoDepositsIn) (*client.CryptoDeposits, error) {
+	org, subject, err := payer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0
+	if in != nil {
+		limit = in.Limit
+	}
+	out, err := ask(ctx, org, "crypto deposits", func(ctx context.Context) (*client.CryptoDeposits, error) {
+		return commercepeer.BillingCryptoDeposits(ctx, &client.CryptoDepositsIn{Payer: subject, Limit: limit})
+	})
+	if err != nil {
+		billingRailMetrics.record("crypto_native", "list", "error")
+		return nil, err
+	}
+	billingRailMetrics.record("crypto_native", "list", "ok")
+	return out, nil
 }
 
 // Answers where to send a wire top-up: the receiving bank details, with the

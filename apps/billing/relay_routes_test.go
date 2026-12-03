@@ -72,6 +72,7 @@ func TestRelayedEndpointsAreMountedAndFailClosed(t *testing.T) {
 		{http.MethodGet, "/v1/billing/crypto/options"},
 		{http.MethodPost, "/v1/billing/crypto/deposit"},
 		{http.MethodGet, "/v1/billing/crypto/deposit/d_1"},
+		{http.MethodGet, "/v1/billing/crypto/deposits"},
 		{http.MethodGet, "/v1/billing/crypto/gateway"},
 		{http.MethodPost, "/v1/billing/crypto/gateway"},
 		{http.MethodGet, "/v1/billing/crypto/gateway/rem_1"},
