@@ -71,7 +71,17 @@ type Consent struct{ Question, Answer string }
 // already holds them, marked unverified, and on the org's own timeline otherwise.
 func FileForm(ctx context.Context, org string, d FormFiling, at time.Time) error {
 	on := d.Person
-	if d.Intake {
+	startup := isStartupApplication(d)
+	switch {
+	case startup:
+		id, err := startupApplication(ctx, org, d, at)
+		if err != nil {
+			return err
+		}
+		if id != "" {
+			on = id
+		}
+	case d.Intake:
 		id, err := intake(ctx, org, d, at)
 		if err != nil {
 			return err
@@ -79,7 +89,7 @@ func FileForm(ctx context.Context, org string, d FormFiling, at time.Time) error
 		if id != "" {
 			on = id
 		}
-	} else if !d.Verified && on != "" {
+	case !d.Verified && on != "":
 		held, err := get(ctx, org, People, on)
 		if err != nil {
 			return err
@@ -134,6 +144,8 @@ func FileForm(ctx context.Context, org string, d FormFiling, at time.Time) error
 			data["program"] = "chat"
 		case strings.HasSuffix(pub, "-feedback"):
 			data["program"] = "feedback"
+		case strings.HasSuffix(pub, ".startups-apply"):
+			data["program"] = "startups"
 		}
 	}
 	if len(d.Answers) > 0 {
@@ -143,7 +155,7 @@ func FileForm(ctx context.Context, org string, d FormFiling, at time.Time) error
 		data["hidden"] = d.Hidden
 	}
 	subject := d.Title
-	if !d.Verified && d.Person != "" && !d.Intake {
+	if !d.Verified && d.Person != "" && !d.Intake && !startup {
 		subject = "Unverified: " + d.Title
 	}
 	a := map[string]any{
@@ -290,4 +302,143 @@ func telephone(s string) string {
 		return ""
 	}
 	return n
+}
+
+// isStartupApplication reports whether a form filing is a Startup Program application.
+func isStartupApplication(d FormFiling) bool {
+	pub := strings.ToLower(strings.TrimSpace(d.Public))
+	if strings.HasSuffix(pub, ".startups-apply") || pub == "startups-apply" {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(d.Hidden["program"]), "startups")
+}
+
+// answerLookup finds the first non-empty answer whose question matches any candidate label.
+func answerLookup(answers []map[string]any, questions ...string) string {
+	for _, qa := range answers {
+		q, _ := qa["question"].(string)
+		q = strings.ToLower(strings.TrimSpace(q))
+		if q == "" {
+			continue
+		}
+		for _, want := range questions {
+			if q == strings.ToLower(want) {
+				if v, ok := qa["answer"].(string); ok && strings.TrimSpace(v) != "" {
+					return strings.TrimSpace(v)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// startupApplication files a Startup Program application on arrival (even before
+// email verification): it upserts the applicant as a person lead (never overwriting
+// held fields) and creates an idempotent record in the applications collection.
+func startupApplication(ctx context.Context, org string, d FormFiling, at time.Time) (string, error) {
+	address := strings.ToLower(strings.TrimSpace(d.Email))
+	if address == "" {
+		address = strings.ToLower(answerLookup(d.Answers, "Email", "Work email"))
+	}
+	contactName := strings.TrimSpace(d.Name)
+	if contactName == "" {
+		contactName = answerLookup(d.Answers, "Your name", "Full name", "Name")
+	}
+	companyName := strings.TrimSpace(d.Company)
+	if companyName == "" {
+		companyName = answerLookup(d.Answers, "Company name", "Company")
+	}
+	website := answerLookup(d.Answers, "Website", "Company website", "URL")
+	role := answerLookup(d.Answers, "Your role", "Role", "Title")
+	fundingStage := answerLookup(d.Answers, "Company stage", "Funding stage", "Stage")
+	investors := answerLookup(d.Answers, "Investors (funds, angels)", "Investors")
+	tier1Str := answerLookup(d.Answers, "Tier-1 funds", "Tier-1 investors")
+	amountRaised := answerLookup(d.Answers, "Amount raised")
+	teamSize := answerLookup(d.Answers, "Team size")
+	building := answerLookup(d.Answers, "What are you building?", "What are you building")
+	useCases := answerLookup(d.Answers, "What will you use Hanzo for?")
+	infraSpend := answerLookup(d.Answers, "Current infra / compute spend per month", "Infra spend")
+	byoCompute := answerLookup(d.Answers, "I want to bring my own compute", "BYO compute")
+	byoHardware := answerLookup(d.Answers, "What hardware do you have?", "BYO hardware")
+	techstars := answerLookup(d.Answers, "Techstars affiliation", "Techstars")
+	heardVia := answerLookup(d.Answers, "How did you hear about us?", "Heard via")
+
+	var pid string
+	if address != "" {
+		pid = personID(address)
+		p := map[string]any{
+			"id":        pid,
+			"emails":    email(address),
+			"lifecycle": "lead",
+			"source":    "form:" + d.Public,
+		}
+		if contactName != "" {
+			p["name"] = name(contactName)
+		}
+		set(p, "job_title", role)
+		if err := person(ctx, org, "application", p); err != nil {
+			return "", err
+		}
+	}
+
+	if companyName == "" {
+		if contactName != "" {
+			companyName = contactName
+		} else if _, dom, ok := strings.Cut(address, "@"); ok && dom != "" {
+			companyName = dom
+		} else {
+			companyName = "Unknown"
+		}
+	}
+
+	meta := map[string]any{
+		"form":         d.Form,
+		"public_id":    d.Public,
+		"response_ref": d.Ref,
+		"verified":     d.Verified,
+	}
+	set(meta, "fundingStage", fundingStage)
+	set(meta, "investors", investors)
+	set(meta, "tier1Investors", tier1Str)
+	set(meta, "amountRaised", amountRaised)
+	set(meta, "teamSize", teamSize)
+	set(meta, "building", building)
+	set(meta, "useCases", useCases)
+	set(meta, "infraSpend", infraSpend)
+	set(meta, "byoCompute", byoCompute)
+	set(meta, "byoHardware", byoHardware)
+	set(meta, "techstarsBatch", techstars)
+	set(meta, "heardVia", heardVia)
+	set(meta, "path", d.Path)
+	if len(d.Hidden) > 0 {
+		meta["hidden"] = d.Hidden
+	}
+
+	note := "Submitted via " + d.Public
+	if strings.TrimSpace(d.Title) != "" {
+		note = "Submitted via " + strings.TrimSpace(d.Title)
+	}
+	app := map[string]any{
+		"id":           recordID("application", d.Ref),
+		"company":      companyName,
+		"contact_name": contactName,
+		"role":         role,
+		"stage":        "applied",
+		"tier1":        tier1Str != "",
+		"metadata":     meta,
+		"events": []map[string]any{{
+			"from": "",
+			"to":   "applied",
+			"at":   at.UTC().Unix(),
+			"by":   "form:" + d.Public,
+			"note": note,
+		}},
+	}
+	set(app, "emails", email(address))
+	set(app, "website", link(website, companyName))
+	set(app, "promoted_contact", pid)
+	if err := record(ctx, org, "application", Applications, app); err != nil {
+		return "", err
+	}
+	return pid, nil
 }

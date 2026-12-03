@@ -167,3 +167,53 @@ func TestAnEnquiryIsFiledOnlyInItsOwnOrg(t *testing.T) {
 		}
 	}
 }
+
+// A Startup Program form response (even unverified) files both a person lead and
+// an idempotent application record linked to that person, without overwriting held fields.
+func TestStartupApplicationCreatesApplicationAndPerson(t *testing.T) {
+	ctx := open(t)
+	d := FormFiling{
+		Ref: "form:resp_startup_1", Title: "Hanzo Startup Program application",
+		Form: "33b2fa30185c150", Public: "acme.startups-apply", Kind: "form",
+		Person: PersonID("founder@startup.example"), Email: "Founder@Startup.Example",
+		Name: "Grace Hopper", Company: "Compiler Labs", Verified: false,
+		Answers: []map[string]any{
+			{"question": "Company name", "answer": "Compiler Labs"},
+			{"question": "Website", "answer": "compiler.example"},
+			{"question": "Your name", "answer": "Grace Hopper"},
+			{"question": "Email", "answer": "Founder@Startup.Example"},
+			{"question": "Your role", "answer": "CEO"},
+			{"question": "Company stage", "answer": "Seed"},
+			{"question": "Tier-1 funds", "answer": "Sequoia, Techstars"},
+			{"question": "What are you building?", "answer": "Next-gen AI compilers"},
+		},
+	}
+	// Deliver twice to verify idempotency.
+	for range 2 {
+		if err := FileForm(ctx, org, d, filedAt); err != nil {
+			t.Fatalf("FileForm: %v", err)
+		}
+	}
+	if n := count(t, ctx, People, ""); n != 1 {
+		t.Fatalf("people = %d, want 1", n)
+	}
+	if n := count(t, ctx, Applications, ""); n != 1 {
+		t.Fatalf("applications = %d, want 1", n)
+	}
+	p := must(t, ctx, People, personID("founder@startup.example"))
+	if p["lifecycle"] != "lead" || p["job_title"] != "CEO" {
+		t.Fatalf("person = %v", p)
+	}
+	app := must(t, ctx, Applications, recordID("application", "form:resp_startup_1"))
+	if app["company"] != "Compiler Labs" || app["stage"] != "applied" || app["tier1"] != true || app["promoted_contact"] != p["id"] {
+		t.Fatalf("application = %v", app)
+	}
+	meta, _ := app["metadata"].(map[string]any)
+	if meta["fundingStage"] != "Seed" || meta["building"] != "Next-gen AI compilers" {
+		t.Fatalf("metadata = %v", meta)
+	}
+	a, err := formOf(ctx, org, "form:resp_startup_1")
+	if err != nil || a == nil || a["person"] != p["id"] || a["subject"] != "Hanzo Startup Program application" {
+		t.Fatalf("activity = %v, err = %v", a, err)
+	}
+}

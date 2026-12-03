@@ -55,6 +55,9 @@ const (
 // Opportunities is the sales pipeline's collection.
 const Opportunities = "opportunities"
 
+// Applications is the program and accelerator applications collection.
+const Applications = "applications"
+
 // careers is the list an applicant who asked to hear about roles and news joins.
 var careers = map[string]any{
 	"id": recordID("list", "careers"), "name": "Careers news", "object": "people",
@@ -72,6 +75,7 @@ var leadLists = map[string]struct{ name, purpose string }{
 	"support":    {"Support", "Customer support inquiries and help center chats"},
 	"feedback":   {"Feedback", "Product and documentation feedback"},
 	"chat":       {"Sales leads", "Sales chat and buying specialist inquiries"},
+	"startups":   {"Startups", "Founders and companies applying to the Hanzo Startup Program"},
 }
 
 // The plane, variables so a test can stand a Base of its own in their place. Only a
@@ -99,6 +103,7 @@ var titles = map[string]string{
 	"support":    "Support inquiry",
 	"feedback":   "Product feedback",
 	"chat":       "Sales chat inquiry",
+	"startups":   "Startup program application",
 }
 
 // ── installing ────────────────────────────────────────────────────────────────
