@@ -79,7 +79,7 @@ func isStableCryptoToken(token string) bool {
 
 func tokenDecimals(a depositwatch.Asset) int {
 	switch strings.ToLower(strings.TrimSpace(a.Token)) {
-	case "eth", "pol", "matic", "avax", "link", "aave", "uni", "dai":
+	case "eth", "pol", "matic", "avax", "bnb", "link", "aave", "uni", "dai":
 		return 18
 	case "btc", "xbt", "ltc", "doge", "xdg", "bch", "hbar":
 		return 8
