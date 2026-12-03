@@ -903,6 +903,73 @@ func TestNotifyFailedRunRecordsItems(t *testing.T) {
 	}
 }
 
+// TestNotifyFailedRunCapsRecordedReason proves the provider text kept in a
+// failed notify step's run record is capped like the step error: each
+// recipient's error, in both of Notify's reply shapes, reads back as 256 bytes.
+func TestNotifyFailedRunCapsRecordedReason(t *testing.T) {
+	reason := strings.Repeat("z", 1000)
+	for name, c := range map[string]struct {
+		reply string
+		to    []any
+		// recorded picks the error text out of the recorded step's data.
+		recorded func(data map[string]any) any
+	}{
+		"single": {
+			reply: `{"message_id":"m1","status":"failed","error":"` + reason + `"}`,
+			to:    []any{"+15550001"},
+			recorded: func(data map[string]any) any {
+				return data["error"]
+			},
+		},
+		"items": {
+			reply: `{"items":[{"message_id":"m1","status":"sent"},{"message_id":"m2","status":"failed","error":"` + reason + `"}]}`,
+			to:    []any{"+15550001", "+15550002"},
+			recorded: func(data map[string]any) any {
+				items, _ := data["items"].([]any)
+				if len(items) != 2 {
+					return nil
+				}
+				second, _ := items[1].(map[string]any)
+				return second["error"]
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, _ := harness(t)
+			var got ntypes.SendRequest
+			platformStub(t, c.reply, notifyRequest(&got))
+			graph := map[string]any{
+				"schema": "hanzo.flow/v1",
+				"nodes":  []any{map[string]any{"id": "n_sms", "type": "notify", "data": notifyNode("sms", c.to...)}},
+				"edges":  []any{},
+			}
+			wfID := createUnifiedWorkflow(t, app, "u1", "acme", "", "notify-cap-"+name, graph)
+			if st, body := do(t, app, http.MethodPost, "/v1/flow/runs", "u1", "acme", `{"workflow":"`+wfID+`"}`); st == http.StatusOK {
+				t.Fatalf("run = 200 body=%s, want a failed run", body)
+			}
+			st, body := do(t, app, http.MethodGet, "/v1/flow/runs?workflow="+wfID, "u1", "acme", "")
+			if st != http.StatusOK {
+				t.Fatalf("GET runs = %d body=%s", st, body)
+			}
+			var env struct {
+				Runs []dagRunResponse `json:"runs"`
+			}
+			if err := json.Unmarshal([]byte(body), &env); err != nil || len(env.Runs) != 1 || len(env.Runs[0].Steps) != 1 {
+				t.Fatalf("runs = %s, want one run with one step", body)
+			}
+			out, _ := env.Runs[0].Steps[0].Output.(map[string]any)
+			data, _ := out["data"].(map[string]any)
+			text, ok := c.recorded(data).(string)
+			if !ok {
+				t.Fatalf("recorded step output = %v, want the failed recipient's error text", out)
+			}
+			if text != reason[:256] {
+				t.Fatalf("recorded provider text is %d bytes, want exactly 256", len(text))
+			}
+		})
+	}
+}
+
 // TestBaseStepCollectionsPath proves the base step writes to the collection's
 // records route, which is where Base serves it.
 func TestBaseStepCollectionsPath(t *testing.T) {
