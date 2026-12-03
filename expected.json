@@ -1,0 +1,6 @@
+{
+  "expected_builder": "did:key:z6MkgcAVzBf72G5d8TaSmkYyNujWHnWHzwPuMN1u4dSFvmXE",
+  "expected_buildType": "arkhe-zero-offline/v1",
+  "expected_repo": "hanzoai/cloud",
+  "allowed_external_keys": ["artifact", "offline", "prompt_hash", "decision_hash"]
+}

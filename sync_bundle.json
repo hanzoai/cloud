@@ -1,0 +1,56 @@
+{
+  "queue": [
+    {
+      "_type": "https://in-toto.io/Statement/v1",
+      "subject": [
+        {
+          "name": "prueba.txt",
+          "digest": {
+            "sha256": "dbd3b2b95592f201b47322470cb405a874ac8e8e4df455e566efa7bf73b02da5"
+          }
+        }
+      ],
+      "predicateType": "https://slsa.dev/provenance/v1",
+      "predicate": {
+        "buildDefinition": {
+          "buildType": "arkhe-zero-offline/v1",
+          "externalParameters": {
+            "artifact": "prueba.txt",
+            "offline": true,
+            "prompt_hash": "6c186c808341d61457112988f38ee53d2b03209e881f96aa4aff682aee298849",
+            "decision_hash": "94af0d32b19e4dd06ce627c20711ad05b29d962079dbe2a08ac918968bc52186"
+          },
+          "internalParameters": {
+            "offline": true,
+            "termux": true,
+            "hermetic": false
+          },
+          "resolvedDependencies": []
+        },
+        "runDetails": {
+          "builder": {
+            "id": "did:key:z6MkgcAVzBf72G5d8TaSmkYyNujWHnWHzwPuMN1u4dSFvmXE"
+          },
+          "metadata": {
+            "invocationId": "arkhe-dbd3b2b95592",
+            "startedOn": "2026-11-30T03:41:49.233610Z",
+            "finishedOn": "2026-11-30T03:41:49.233662Z"
+          }
+        }
+      },
+      "arkhe": {
+        "seal": "ARKHE-ZERO | 51% Humano / 49% IA | Gobernanza algorítmica, propuesta, no coautoría legal",
+        "did": "did:key:z6MkgcAVzBf72G5d8TaSmkYyNujWHnWHzwPuMN1u4dSFvmXE",
+        "pubkey_b64": "H/9U3IP+ly8qWq0uljb0//wBzrhoE+z37BKPac3Ob1E=",
+        "signature_b64": "fWVeDH2yVhCNoYGEk2q5WLzzrS/J4mBXX7gVNYirAkQuPdhNWlKKjqC6m/1PirPNrRjFOwYcPqCmkRXDXc11Dg==",
+        "slsa_build_level": "L1",
+        "nota_slsa": "L1 = provenance existe, sin autenticar. L2 requiere plataforma hosteada que firme. L3 requiere aislamiento y secreto fuera de pasos de usuario. No se reclama L2/L3.",
+        "created_on": "2026-11-30T03:41:49.233690Z",
+        "offline": true,
+        "sync_status": "pending_rekor",
+        "nota_legal": "Indicio tecnico offline. No es constancia NOM-151. Requiere anclaje posterior."
+      }
+    }
+  ],
+  "next_step": "Al reconectar: verificar contra expected.json, luego envolver en DSSE y anclar en Rekor / Cosign"
+}
