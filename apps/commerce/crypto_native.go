@@ -649,6 +649,59 @@ func nativeCryptoMint(ctx context.Context, org *organization.Organization, in *c
 	return intentToClientDeposit(intent, asset, contract), nil
 }
 
+const (
+	nativeCryptoDepositsDefaultLimit = 20
+	nativeCryptoDepositsMaxLimit     = 100
+)
+
+// nativeCryptoDeposits returns the payer's recent native deposit intents, newest first.
+func nativeCryptoDeposits(ctx context.Context, org *organization.Organization, payer string, limit int) (*client.CryptoDeposits, error) {
+	if org == nil || strings.TrimSpace(payer) == "" {
+		return &client.CryptoDeposits{Deposits: []client.CryptoDeposit{}, Count: 0}, nil
+	}
+	switch {
+	case limit <= 0:
+		limit = nativeCryptoDepositsDefaultLimit
+	case limit > nativeCryptoDepositsMaxLimit:
+		limit = nativeCryptoDepositsMaxLimit
+	}
+	db := commercedatastore.New(org.Namespaced(ctx))
+	rows := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
+	if _, err := cryptopaymentintent.Query(db).
+		Filter("CustomerRef=", strings.TrimSpace(payer)).
+		Order("-CreatedAt").
+		Limit(limit).
+		GetAll(&rows); err != nil {
+		return nil, zip.Errorf(500, "could not list crypto deposits")
+	}
+	out := make([]client.CryptoDeposit, 0, len(rows))
+	for _, intent := range rows {
+		if intent == nil {
+			continue
+		}
+		if intent.Status == cryptopaymentintent.Pending && strings.TrimSpace(intent.TxHash) == "" &&
+			intent.SettlementAmount == 0 && intent.IsExpired() {
+			intent.Status = cryptopaymentintent.Expired
+			_ = intent.Update()
+			RecordCryptoEvent("expired", string(intent.Chain), intent.Token)
+		}
+		asset, ok := watchedAssetFor(string(intent.Chain), intent.Token)
+		contract := ""
+		if intent.Metadata != nil {
+			contract, _ = intent.Metadata["contract"].(string)
+		}
+		if contract == "" {
+			contract = asset.Contract
+		}
+		contract = canonicalContract(string(intent.Chain), intent.Token, contract)
+		if !ok {
+			asset = depositwatch.Asset{Chain: string(intent.Chain), Token: intent.Token}
+		}
+		out = append(out, *intentToClientDeposit(intent, asset, contract))
+	}
+	return &client.CryptoDeposits{Deposits: out, Count: len(out)}, nil
+}
+
 func applyPlanMetadata(intent *cryptopaymentintent.CryptoPaymentIntent, pq planQuote, level int) {
 	if intent.Metadata == nil {
 		intent.Metadata = commercetypes.Map{}
@@ -834,6 +887,9 @@ func intentToClientDeposit(i *cryptopaymentintent.CryptoPaymentIntent, asset dep
 	out.LogIndex = logIdx
 	out.SettlementState = state
 	out.SweptTxHash = sweptTx
+	if !i.CreatedAt.IsZero() {
+		out.CreatedAt = i.CreatedAt.UTC().Format(time.RFC3339)
+	}
 	return out
 }
 

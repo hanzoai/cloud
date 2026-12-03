@@ -13,6 +13,7 @@ const (
 	BillingCryptoOptions = "billing_crypto_options"
 	BillingCryptoMint    = "billing_crypto_mint"
 	BillingCryptoDeposit = "billing_crypto_deposit"
+	BillingCryptoDeposits = "billing_crypto_deposits"
 
 	BillingWire = "billing_wire"
 )
@@ -78,6 +79,18 @@ type CryptoMintIn struct {
 type CryptoDepositIn struct {
 	Payer string `json:"payer"`
 	ID    string `json:"id"`
+}
+
+// CryptoDepositsIn lists a payer's recent crypto deposit intents, newest first.
+type CryptoDepositsIn struct {
+	Payer string `json:"payer"`
+	Limit int    `json:"limit,omitempty"`
+}
+
+// CryptoDeposits is a payer's list of recent crypto deposit intents.
+type CryptoDeposits struct {
+	Deposits []CryptoDeposit `json:"deposits"`
+	Count    int             `json:"count"`
 }
 
 // CryptoDeposit is one deposit intent: where to send, what is credited, and how
@@ -151,6 +164,8 @@ type CryptoDeposit struct {
 	SpotRate string `json:"spotRate,omitempty"`
 	// ExpectedAmount is the quoted coin amount in whole units required to net AmountCents after SpreadBps.
 	ExpectedAmount string `json:"expectedAmount,omitempty"`
+	// CreatedAt is when the deposit intent was created (RFC3339).
+	CreatedAt string `json:"createdAt,omitempty"`
 }
 
 // ---- billing.gateway — USDC through Circle Gateway ---------------------------

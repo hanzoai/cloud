@@ -42,6 +42,7 @@ var Ops = []string{
 	client.BillingCreditBreakdown,
 	client.BillingCredits,
 	client.BillingCryptoDeposit,
+	client.BillingCryptoDeposits,
 	client.BillingCryptoMint,
 	client.BillingCryptoOptions,
 	client.BillingCustomerPrice,
@@ -299,6 +300,13 @@ func BillingCredits(ctx context.Context, in *client.SubjectIn) (*client.CreditGr
 // Calls client.BillingCryptoDeposit on commerce over the peer plane.
 func BillingCryptoDeposit(ctx context.Context, in *client.CryptoDepositIn) (*client.CryptoDeposit, error) {
 	return plane.Call[client.CryptoDepositIn, client.CryptoDeposit](ctx, App, client.BillingCryptoDeposit, in)
+}
+
+// BillingCryptoDeposits list the caller's recent crypto deposits.
+//
+// Calls client.BillingCryptoDeposits on commerce over the peer plane.
+func BillingCryptoDeposits(ctx context.Context, in *client.CryptoDepositsIn) (*client.CryptoDeposits, error) {
+	return plane.Call[client.CryptoDepositsIn, client.CryptoDeposits](ctx, App, client.BillingCryptoDeposits, in)
 }
 
 // BillingCryptoMint issue a deposit address for one payer and asset.

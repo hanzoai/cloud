@@ -46,6 +46,9 @@ func exposeRails() {
 	cloud.Plane().Post("/billing/crypto/deposit", planeCryptoDeposit,
 		zip.WithOperationID(client.BillingCryptoDeposit),
 		zip.WithSummary("Read one deposit intent back"))
+	cloud.Plane().Post("/billing/crypto/deposits", planeCryptoDeposits,
+		zip.WithOperationID(client.BillingCryptoDeposits),
+		zip.WithSummary("List the caller's recent crypto deposits"))
 	cloud.Plane().Post("/billing/wire", planeWire,
 		zip.WithOperationID(client.BillingWire),
 		zip.WithSummary("Receiving bank details for a wire top-up"))
@@ -107,6 +110,20 @@ func planeCryptoDeposit(ctx context.Context, in *client.CryptoDepositIn) (*clien
 		return nil, err
 	}
 	return nativeCryptoDeposit(ctx, org, in.Payer, in.ID)
+}
+
+// Lists the payer's recent crypto deposit intents, newest first.
+//
+// Caller-scoped: only intents whose CustomerRef matches the caller's billing
+// key in the caller's org namespace are returned.
+//
+// A named handler, not a closure, so zipdoc can lift this prose into the registry.
+func planeCryptoDeposits(ctx context.Context, in *client.CryptoDepositsIn) (*client.CryptoDeposits, error) {
+	org, err := orgOf(ctx, "crypto deposits")
+	if err != nil {
+		return nil, err
+	}
+	return nativeCryptoDeposits(ctx, org, in.Payer, in.Limit)
 }
 
 // Renders the receiving bank details for a wire top-up.
