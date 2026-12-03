@@ -129,7 +129,18 @@ func TestAProductLevelFitNamesTheVariantsThatDoNot(t *testing.T) {
 	if err := gloss.Create(); err != nil {
 		t.Fatalf("seed variant: %v", err)
 	}
+	matte := variant.New(db)
+	matte.ProductId, matte.SKU, matte.Name = splitter, "CF-FS-MATTE", "Matte"
+	if err := matte.Create(); err != nil {
+		t.Fatalf("seed variant: %v", err)
+	}
 	verdict(t, db, splitter, car, fitment.Verified, "")
+	// The matte variant has a recorded verdict of unknown: not confirmed is not a fit.
+	if _, err := fitment.Record(db, fitment.Input{
+		ProductId: splitter, VariantId: matte.Id(), VehicleId: car, Verdict: fitment.Unknown,
+	}, "staff", time.Now()); err != nil {
+		t.Fatalf("seed unknown variant fitment: %v", err)
+	}
 	if _, err := fitment.Record(db, fitment.Input{
 		ProductId: splitter, VariantId: gloss.Id(), VehicleId: car, Verdict: fitment.Incompatible,
 		Evidence: []fitment.Evidence{{Kind: fitment.TestFitPhoto, Source: "test fit 4: gloss lip fouls the bumper"}},
@@ -142,8 +153,24 @@ func TestAProductLevelFitNamesTheVariantsThatDoNot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if whole.Part.Verdict != fitment.Verified || len(whole.Part.ExceptVariants) != 1 || whole.Part.ExceptVariants[0] != gloss.Id() {
-		t.Errorf("the product = %+v, want verified except %s", whole.Part, gloss.Id())
+	except := map[string]bool{}
+	for _, v := range whole.Part.ExceptVariants {
+		except[v] = true
+	}
+	if whole.Part.Verdict != fitment.Verified || len(except) != 2 || !except[gloss.Id()] || !except[matte.Id()] {
+		t.Errorf("the product = %+v, want verified except %s and %s", whole.Part, gloss.Id(), matte.Id())
+	}
+	// The fit and the list name the same exceptions.
+	list, err := shopOps{}.fits(me, &ShopFitsQuery{Vehicle: car})
+	if err != nil || list.Count != 1 || len(list.Parts[0].ExceptVariants) != 2 {
+		t.Errorf("the list = %+v, %v, want the product with the same two exceptions", list, err)
+	}
+	unsure, err := shopOps{}.fit(me, &ShopFitQuery{Vehicle: car, Product: splitter, Variant: matte.Id()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unsure.Part.Verdict != fitment.Unknown || unsure.Offerable {
+		t.Errorf("the matte variant = %+v offerable %v, want unknown and not offerable", unsure.Part, unsure.Offerable)
 	}
 	one, err := shopOps{}.fit(me, &ShopFitQuery{Vehicle: car, Product: splitter, Variant: gloss.Id()})
 	if err != nil {
@@ -232,6 +259,7 @@ func TestAnotherStoresCarOrPartIsNotThere(t *testing.T) {
 	car := garageCar(t, db)
 	splitter := part(t, db, "cf-splitter", "Carbon front splitter", 45000)
 	verdict(t, db, splitter, car, fitment.Verified, "")
+	catalogue(t, mine) // the caller's own store exists, so a 404 is the boundary, not a missing org
 	me := shopper(mine, "ada")
 
 	if _, err := (shopOps{}).fit(me, &ShopFitQuery{Vehicle: car, Product: splitter}); shopStatus(err) != http.StatusNotFound {

@@ -284,6 +284,9 @@ func (shopOps) fits(ctx context.Context, in *ShopFitsQuery) (*ShopFits, error) {
 		ok, seen := offered[r.ProductId]
 		if !seen {
 			_, perr := offeredProduct(db, r.ProductId)
+			if perr != nil && shopStatusOf(perr) != http.StatusNotFound {
+				return nil, perr
+			}
 			ok = perr == nil
 			offered[r.ProductId] = ok
 		}
@@ -374,10 +377,16 @@ func shopVehicle(db *commercedatastore.Datastore, id, op string) (ShopVehicle, e
 
 // offeredProduct is one product the store offers, by its id or slug (the model's own
 // lookup). A product the store does not hold, or hides, is the same 404, so a hidden
-// part cannot be probed for.
+// part cannot be probed for; a store that cannot be read is 500, never "not there".
 func offeredProduct(db *commercedatastore.Datastore, id string) (*product.Product, error) {
 	p := product.New(db)
-	if err := p.GetById(id); err != nil || p.Hidden {
+	err := p.GetById(id)
+	switch {
+	case errors.Is(err, commercedatastore.ErrNoSuchEntity):
+		return nil, zip.ErrNotFound("product not found")
+	case err != nil:
+		return nil, zip.Errorf(http.StatusInternalServerError, "read product: %v", err)
+	case p.Hidden:
 		return nil, zip.ErrNotFound("product not found")
 	}
 	return p, nil
@@ -400,9 +409,10 @@ func variantOf(db *commercedatastore.Datastore, p *product.Product, id string) (
 }
 
 // exceptions are the variants of productID whose own verdict for the vehicle is not
-// offerable, as fitment.Eligible lists them on the product's row.
+// offerable (incompatible, or unknown: not confirmed is not a fit), as the default
+// eligibility list (listShopFits without unknown) names them on the product's row.
 func exceptions(rows []fitment.Row, productID string) []string {
-	for _, r := range fitment.Eligible(rows, true) {
+	for _, r := range fitment.Eligible(rows, false) {
 		if r.ProductId == productID && r.VariantId == "" {
 			return r.ExceptVariants
 		}
@@ -415,4 +425,13 @@ func shopFitRow(r fitment.Row) ShopFitRow {
 		Product: r.ProductId, Variant: r.VariantId, Verdict: r.Verdict, Conditions: r.Conditions,
 		Evidence: r.Evidence, ExceptVariants: r.ExceptVariants, Fitment: r.ID,
 	}
+}
+
+// shopStatusOf is the HTTP status an op's error answers, or 500 for one that names none.
+func shopStatusOf(err error) int {
+	var h *zip.HTTPError
+	if errors.As(err, &h) {
+		return h.Status
+	}
+	return http.StatusInternalServerError
 }

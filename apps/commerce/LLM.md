@@ -431,10 +431,11 @@ Orders are order.go's projection (`orderAnswer`) narrowed to the caller.
 - FIT IS NEVER GUESSED. `getShopFit` answers the verdict the merchant recorded through
   `/v1/commerce/fitment` (`models/fitment`: verified, conditional with its conditions,
   incompatible) or `unknown` when none is recorded, with the record's id to cite; a
-  product-level answer carries `exceptVariants` (from `fitment.Eligible`). `listShopFits`
+  product-level answer carries `exceptVariants` (from `fitment.Eligible` without unknown, so a
+  variant whose fit is unknown is an exception, as it is in `listShopFits`). `listShopFits`
   is `fitment.EligibleFor`: verified and conditional, unknown only when asked,
-  incompatible never. A part the store does not hold, or hides, is 404 on both and on
-  `getShopProduct` (one rule, `offeredProduct`). The car is the vehicle id the
+  incompatible never. A part the store does not hold, or hides, is 404 on `getShopFit` and
+  `getShopProduct` and left out of `listShopFits` (one rule, `offeredProduct`). The car is the vehicle id the
   storefront sends (its garage is the shopper's first-party record; there is no server
   garage). These reads open the org's MERCHANT store (`commercedatastore.NewNamespaced`),
   the store the fitment routes write, and never create an org on a read.
