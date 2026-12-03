@@ -216,6 +216,12 @@ func gate(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// Org-scoped APM and trace-detail reads query event.span directly with
+		// WHERE org = ? bound to the validated tenant (apmread.go).
+		if isOrgScopedAPMPath(r.Method, r.URL.Path) {
+			serveOrgScopedAPM(w, r, next)
+			return
+		}
 		if strings.TrimSpace(r.Header.Get("X-User-Id")) == "" {
 			refuse(w, "no validated principal")
 			return
@@ -235,37 +241,42 @@ func gate(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		// Logs and traces reads are SuperAdmin-only until the runtime binds org = ? on them.
-		if unscopedRead(r.URL.Path) {
-			refuse(w, "logs and traces reads are limited to platform administrators")
-			return
-		}
 		if orgOf(r) == "" {
 			refuse(w, "an org-scoped principal is required")
+			return
+		}
+		// Runtime reads whose query builders bind org = ? from validated X-Org-Id
+		// (GET /v1/o11y/logs and POST /v1/o11y/query_range for logs/traces builder
+		// queries) are strictly tenant-isolated and open to org members.
+		if isOrgScopedRuntimeRead(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		// Remaining unscoped runtime reads stay SuperAdmin-only until the runtime binds org = ? on them.
+		if unscopedRead(r.URL.Path) {
+			refuse(w, "logs and traces reads are limited to platform administrators")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// unscopedReads are the runtime addresses that read event.log or event.span
-// through query builders that bind no org: the query engine, the logs face, the
-// trace detail and its projections, the field catalogs, and the span-derived
-// APM reads. An entry ending in "/" covers only the addresses beneath it; the
-// bare /v1/o11y/traces is cloud's own org-pinned list (traces.go).
+// unscopedReads are the remaining runtime addresses whose query builders bind
+// no org (raw SQL / PromQL / metrics query_range, log subpaths, trace
+// projections and field catalogs, and auxiliary span views). Org-scoped APM
+// reads (/services, /service/*, /dependency_graph, GET /traces/{traceId}) are
+// served by apmread.go with WHERE org = ?; GET /logs and logs/traces builder
+// queries on POST /query_range are org-pinned in the runtime.
 var unscopedReads = []string{
 	o11yPrefix + "/query_range",
 	o11yPrefix + "/variables/query",
 	o11yPrefix + "/export_raw_data",
-	o11yPrefix + "/logs",
+	o11yPrefix + "/logs/",
 	o11yPrefix + "/traces/",
 	o11yPrefix + "/autocomplete",
 	o11yPrefix + "/auto_complete",
 	o11yPrefix + "/fields",
 	o11yPrefix + "/filter_suggestions",
-	o11yPrefix + "/services",
-	o11yPrefix + "/service",
-	o11yPrefix + "/dependency_graph",
 	o11yPrefix + "/span_percentile",
 	o11yPrefix + "/messaging-queues",
 	o11yPrefix + "/third-party-apis",
