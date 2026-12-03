@@ -202,3 +202,34 @@ func TestListEntriesPagesTheWalletNotTheFile(t *testing.T) {
 		t.Errorf("alice's page holds %d¢, want her own 50000¢ grant", rows[0].Amount.Cents())
 	}
 }
+
+// TestListEntriesByKindSkipsUsageTicks proves filtering by kind in SQL finds
+// deposits even when more than `limit` newer metered usage entries exist on the
+// same wallet (the exact shape of org/hanzo with 225k+ usage ticks).
+func TestListEntriesByKindSkipsUsageTicks(t *testing.T) {
+	f := New(Local(t.TempDir(), testMaster))
+	ctx := context.Background()
+	const org = "hanzo"
+
+	if _, err := f.Deposit(ctx, money.DepositInput{
+		Org: org, Subject: org, Amount: money.FromCents(1_000_000), Ref: "wire:internal-funding", Cash: true,
+	}); err != nil {
+		t.Fatalf("deposit: %v", err)
+	}
+	for i := range 10 {
+		if err := f.RecordUsage(ctx, money.UsageInput{
+			Org: org, Subject: org, Amount: money.FromCents(5), Model: "hosting",
+			Ref: "use-" + string(rune('a'+i)),
+		}); err != nil {
+			t.Fatalf("usage %d: %v", i, err)
+		}
+	}
+
+	rows, err := f.ListEntriesByKind(ctx, org, org, false, []Kind{KindDeposit, KindPayment, KindHold}, 3)
+	if err != nil {
+		t.Fatalf("ListEntriesByKind: %v", err)
+	}
+	if len(rows) != 1 || rows[0].Kind != KindDeposit || rows[0].Ref != "wire:internal-funding" || rows[0].Amount.Cents() != 1_000_000 {
+		t.Fatalf("got %+v, want single 1000000¢ deposit", rows)
+	}
+}

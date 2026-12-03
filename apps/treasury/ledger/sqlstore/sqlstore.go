@@ -644,17 +644,35 @@ func (s *Store) Entries(ctx context.Context, limit int) ([]ledger.JournalEntry, 
 // No account is every account, which is what makes [Store.Entries] this function
 // rather than a second copy of it.
 func (s *Store) EntriesOn(ctx context.Context, limit int, accounts ...string) ([]ledger.JournalEntry, error) {
+	return s.EntriesByKindsOn(ctx, nil, limit, accounts...)
+}
+
+// EntriesByKindsOn is [Store.EntriesOn] further narrowed to entries whose kind
+// is in kinds (empty kinds matches every kind). Narrowing in SQL before LIMIT
+// lets transaction/deposit reads skip millions of metered usage ticks instead of
+// returning an empty page when a wallet has more recent usage than limit.
+func (s *Store) EntriesByKindsOn(ctx context.Context, kinds []string, limit int, accounts ...string) ([]ledger.JournalEntry, error) {
 	// limit <= 0 means EVERY entry (the ledger.Root full scan); a positive limit
 	// bounds the admin journal read.
 	q := `SELECT id,kind,program,ref,memo,project,service,amount,created_at FROM treasury_entries`
 	args := []any{}
+	var where []string
+	if len(kinds) > 0 {
+		where = append(where, `kind IN (`+dialect.Marks(len(args)+1, len(kinds))+`)`)
+		for _, k := range kinds {
+			args = append(args, k)
+		}
+	}
 	if len(accounts) > 0 {
-		q += ` WHERE EXISTS (SELECT 1 FROM treasury_postings p
-		                      WHERE p.entry_id = treasury_entries.id AND p.account IN (` +
-			dialect.Marks(1, len(accounts)) + `))`
+		where = append(where, `EXISTS (SELECT 1 FROM treasury_postings p
+		                      WHERE p.entry_id = treasury_entries.id AND p.account IN (`+
+			dialect.Marks(len(args)+1, len(accounts))+`))`)
 		for _, a := range accounts {
 			args = append(args, a)
 		}
+	}
+	if len(where) > 0 {
+		q += ` WHERE ` + strings.Join(where, ` AND `)
 	}
 	// Ties within one second break on seq, the order the entries were written in:
 	// an id is random, and a replay of a wallet's history must see it as it happened.

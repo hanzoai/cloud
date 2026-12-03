@@ -126,6 +126,14 @@ type TxnRow struct {
 // books — and an empty subject reads every wallet in it, which is the org-wide read
 // the revenue ingest takes.
 func (f *ledgerFinance) ListEntries(ctx context.Context, org, subject string, test bool, limit int) ([]TxnRow, error) {
+	return f.ListEntriesByKind(ctx, org, subject, test, nil, limit)
+}
+
+// ListEntriesByKind returns subject's ledger entries within org matching any of
+// kinds (empty kinds matches all), most-recent-first, up to limit. Filtering by
+// kind in SQL prevents high-volume metered usage rows from crowding out deposits
+// and plan payments on a bounded page.
+func (f *ledgerFinance) ListEntriesByKind(ctx context.Context, org, subject string, test bool, kinds []Kind, limit int) ([]TxnRow, error) {
 	if !f.books.Has(org, test) {
 		return nil, nil
 	}
@@ -137,7 +145,13 @@ func (f *ledgerFinance) ListEntries(ctx context.Context, org, subject string, te
 	if subject != "" {
 		accts = []string{walletAcct(subject), cashAcct(subject)}
 	}
-	entries, err := store.EntriesOn(ctx, limit, accts...)
+	var kindStrs []string
+	for _, k := range kinds {
+		if k != "" {
+			kindStrs = append(kindStrs, string(k))
+		}
+	}
+	entries, err := store.EntriesByKindsOn(ctx, kindStrs, limit, accts...)
 	if err != nil {
 		return nil, err
 	}
