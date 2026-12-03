@@ -23,7 +23,6 @@ import (
 	commercebilling "github.com/hanzoai/commerce/api/billing"
 	"github.com/hanzoai/commerce/checkout"
 	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
 	commerceorg "github.com/hanzoai/commerce/pkg/org"
 	"github.com/zap-proto/zip"
 
@@ -121,25 +120,9 @@ func billingLinks(links map[string]string) map[string]string {
 // Public: an agent reads it before it has a credential.
 //
 // A named handler, not a closure, so zipdoc can lift this prose into the registry.
-func planeDiscovery(_ context.Context, _ *cloud.Unit) (*client.Rendered, error) {
-	out := commercebilling.Discovery{
-		Version: "1", Currency: "usd",
-		// The agent checkout protocols this deployment serves, by name, beside its own
-		// paths: none until the operator configures one (agentic.go).
-		Links: billingLinks(map[string]string{
-			"catalog":   "/v1/billing/catalog",
-			"discovery": "/v1/billing/discovery",
-			"checkouts": "/v1/billing/checkouts",
-			"orders":    "/v1/billing/orders",
-		}),
-		Lifecycle: []string{"POST /v1/billing/checkouts", "PATCH /v1/billing/checkouts/{id}", "POST /v1/billing/checkouts/{id}/complete", "GET /v1/billing/orders/{id}"},
-		Payment:   []string{"shared_payment_token", "stablecoin"},
-		Renewal:   "A subscription renews on a shared payment token whose usage limits carry a recurring interval and a maximum at least the plan's renewal amount. A renewal the token cannot cover leaves the subscription past due and announces renewal.action_required with the path to supply a fresh token: POST /v1/billing/invoices/{id}/agent-token.",
-	}
-	if processor.DisabledByPolicy(processor.Stripe) {
-		out.Payment = []string{}
-		out.Renewal = ""
-	}
+func planeDiscovery(ctx context.Context, _ *cloud.Unit) (*client.Rendered, error) {
+	out := commercebilling.ReadDiscovery(ctx)
+	out.Links = billingLinks(out.Links)
 	return rendered(out)
 }
 

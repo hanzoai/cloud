@@ -352,7 +352,6 @@ type Sold struct {
 	Replayed []byte `json:"replayed,omitempty"`
 }
 
-
 // ---- the headless purchase surface an agent buys through -------------------
 
 // CatalogIn asks what is for sale on a host. The brand the host names decides which
@@ -430,6 +429,22 @@ type AgentNext struct {
 	Addresses []DepositAddress `json:"addresses,omitempty"`
 	// Message says what to do.
 	Message string `json:"message,omitempty"`
+	// DepositAddress is the crypto deposit destination for native/exchange rails.
+	DepositAddress string `json:"depositAddress,omitempty"`
+	// AddressTag is the destination tag/memo when required by the chain.
+	AddressTag string `json:"addressTag,omitempty"`
+	// Network is the blockchain network to send on (e.g. "base", "bitcoin").
+	Network string `json:"network,omitempty"`
+	// Token is the crypto asset ticker to send (e.g. "usdc", "btc").
+	Token string `json:"token,omitempty"`
+	// ExpectedAmount is the quoted coin amount to send.
+	ExpectedAmount string `json:"expectedAmount,omitempty"`
+	// SpotRate is the live USD spot bid quoted for non-stablecoin deposits.
+	SpotRate string `json:"spotRate,omitempty"`
+	// SpreadBps is the conversion spread in basis points (100 = 1.0% on non-stablecoins).
+	SpreadBps int `json:"spreadBps,omitempty"`
+	// Status is the deposit step status (e.g. "awaiting_payment").
+	Status string `json:"status,omitempty"`
 }
 
 // AgentError is a refusal an agent can act on, with a code to branch on.
@@ -623,4 +638,3 @@ type WireCredit struct {
 	// Credited is true for the call that posted the credit; a repeat answers false and posts nothing.
 	Credited bool `json:"credited"`
 }
-
