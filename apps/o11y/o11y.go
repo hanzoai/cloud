@@ -12,6 +12,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
+	"github.com/hanzoai/cloud/datastore"
 	"github.com/hanzoai/cloud/sdk"
 	"github.com/hanzoai/cloud/sdk/spec"
 	module "github.com/hanzoai/o11y"
@@ -384,6 +385,7 @@ var runtimeHandler http.Handler
 // the first request.
 func mountRuntime(deps cloud.Deps) error {
 	log := luxlog.Default().New("subsystem", "o11y-runtime")
+	datastore.Connect()
 
 	if h, err := buildEmbeddedHandler(deps); err != nil {
 		// ERROR, not Warn. The fallback below reverse-proxies a Deployment this

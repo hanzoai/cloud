@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/hanzoai/cloud/datastore"
+	luxlog "github.com/luxfi/log"
 )
 
 // apmread.go serves the tenant-isolated APM and trace-detail reads over
@@ -301,23 +302,25 @@ type apmServiceRow struct {
 func handleAPMServices(w http.ResponseWriter, r *http.Request, org string) {
 	req := decodeAPMReq(r)
 	startNs, endNs, windowSec := resolveAPMWindow(req.Start, req.End, time.Now().UTC())
+	startAt, endAt := time.Unix(0, startNs).UTC(), time.Unix(0, endNs).UTC()
 
 	orgCond, args := orgWhere(org)
-	args = append(args, startNs, endNs)
+	args = append(args, startAt, endAt)
 	sql := "SELECT service, " +
 		"quantile(0.99)(duration) AS p99, " +
 		"avg(duration) AS avg_duration, " +
 		"count() AS num_calls, " +
-		"countIf(status = error OR toInt32OrZero(attributes[http.response.status_code]) >= 500) AS num_errors, " +
-		"countIf(toInt32OrZero(attributes[http.response.status_code]) >= 400 AND toInt32OrZero(attributes[http.response.status_code]) < 500) AS num_4xx " +
+		"countIf(status = 'error' OR toInt32OrZero(attributes['http.response.status_code']) >= 500) AS num_errors, " +
+		"countIf(toInt32OrZero(attributes['http.response.status_code']) >= 400 AND toInt32OrZero(attributes['http.response.status_code']) < 500) AS num_4xx " +
 		"FROM event.span " +
-		"WHERE " + orgCond + "service !=  AND time >= fromUnixTimestamp64Nano(?) AND time <= fromUnixTimestamp64Nano(?) " +
+		"WHERE " + orgCond + "service != '' AND time >= ? AND time <= ? " +
 		"GROUP BY service ORDER BY num_calls DESC LIMIT 200"
 
 	ctx, cancel := context.WithTimeout(r.Context(), apmQueryTimeout)
 	defer cancel()
 	rows, err := apmStoreQuery(ctx, sql, args...)
 	if err != nil {
+		luxlog.Default().Warn("o11y apm query failed", "op", "services", "org", org, "err", err)
 		writeJSONError(w, http.StatusBadGateway, "query services failed")
 		return
 	}
@@ -355,13 +358,14 @@ func handleAPMServices(w http.ResponseWriter, r *http.Request, org string) {
 func handleAPMServicesList(w http.ResponseWriter, r *http.Request, org string) {
 	orgCond, args := orgWhere(org)
 	sql := "SELECT DISTINCT service FROM event.span " +
-		"WHERE " + orgCond + "service !=  AND time >= now64(9) - toIntervalDay(1) " +
+		"WHERE " + orgCond + "service != '' AND time >= now64(9) - toIntervalDay(1) " +
 		"ORDER BY service ASC LIMIT 500"
 
 	ctx, cancel := context.WithTimeout(r.Context(), apmQueryTimeout)
 	defer cancel()
 	rows, err := apmStoreQuery(ctx, sql, args...)
 	if err != nil {
+		luxlog.Default().Warn("o11y apm query failed", "op", "services_list", "org", org, "err", err)
 		writeJSONError(w, http.StatusBadGateway, "query service list failed")
 		return
 	}
@@ -390,18 +394,19 @@ type apmDependencyRow struct {
 func handleAPMDependencyGraph(w http.ResponseWriter, r *http.Request, org string) {
 	req := decodeAPMReq(r)
 	startNs, endNs, windowSec := resolveAPMWindow(req.Start, req.End, time.Now().UTC())
+	startAt, endAt := time.Unix(0, startNs).UTC(), time.Unix(0, endNs).UTC()
 
 	orgCond, args := orgWhere(org)
-	args = append(args, startNs, endNs)
+	args = append(args, startAt, endAt)
 	sql := "WITH spans AS (" +
 		"SELECT trace_id, span_id, parent, service, duration, status, " +
-		"toInt32OrZero(attributes[http.response.status_code]) AS http_status " +
+		"toInt32OrZero(attributes['http.response.status_code']) AS http_status " +
 		"FROM event.span " +
-		"WHERE " + orgCond + "service !=  AND time >= fromUnixTimestamp64Nano(?) AND time <= fromUnixTimestamp64Nano(?)" +
+		"WHERE " + orgCond + "service != '' AND time >= ? AND time <= ?" +
 		") " +
 		"SELECT p.service AS parent, c.service AS child, " +
 		"count() AS call_count, " +
-		"countIf(c.status = error OR c.http_status >= 500) AS error_count, " +
+		"countIf(c.status = 'error' OR c.http_status >= 500) AS error_count, " +
 		"quantile(0.5)(c.duration) AS p50, " +
 		"quantile(0.75)(c.duration) AS p75, " +
 		"quantile(0.9)(c.duration) AS p90, " +
@@ -409,13 +414,14 @@ func handleAPMDependencyGraph(w http.ResponseWriter, r *http.Request, org string
 		"quantile(0.99)(c.duration) AS p99 " +
 		"FROM spans AS c " +
 		"INNER JOIN spans AS p ON c.trace_id = p.trace_id AND c.parent = p.span_id " +
-		"WHERE c.parent !=  AND p.service != c.service " +
+		"WHERE c.parent != '' AND p.service != c.service " +
 		"GROUP BY p.service, c.service ORDER BY call_count DESC LIMIT 200"
 
 	ctx, cancel := context.WithTimeout(r.Context(), apmQueryTimeout)
 	defer cancel()
 	rows, err := apmStoreQuery(ctx, sql, args...)
 	if err != nil {
+		luxlog.Default().Warn("o11y apm query failed", "op", "dependency_graph", "org", org, "err", err)
 		writeJSONError(w, http.StatusBadGateway, "query dependency graph failed")
 		return
 	}
@@ -468,27 +474,29 @@ func handleAPMTopOperations(w http.ResponseWriter, r *http.Request, org string) 
 		return
 	}
 	startNs, endNs, _ := resolveAPMWindow(req.Start, req.End, time.Now().UTC())
+	startAt, endAt := time.Unix(0, startNs).UTC(), time.Unix(0, endNs).UTC()
 	limit := req.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
 
 	orgCond, args := orgWhere(org)
-	args = append(args, svc, startNs, endNs, uint64(limit))
+	args = append(args, svc, startAt, endAt, uint64(limit))
 	sql := "SELECT name, " +
 		"quantile(0.5)(duration) AS p50, " +
 		"quantile(0.95)(duration) AS p95, " +
 		"quantile(0.99)(duration) AS p99, " +
 		"count() AS num_calls, " +
-		"countIf(status = error OR toInt32OrZero(attributes[http.response.status_code]) >= 500) AS error_count " +
+		"countIf(status = 'error' OR toInt32OrZero(attributes['http.response.status_code']) >= 500) AS error_count " +
 		"FROM event.span " +
-		"WHERE " + orgCond + "service = ? AND name !=  AND time >= fromUnixTimestamp64Nano(?) AND time <= fromUnixTimestamp64Nano(?) " +
+		"WHERE " + orgCond + "service = ? AND name != '' AND time >= ? AND time <= ? " +
 		"GROUP BY name ORDER BY p99 DESC LIMIT ?"
 
 	ctx, cancel := context.WithTimeout(r.Context(), apmQueryTimeout)
 	defer cancel()
 	rows, err := apmStoreQuery(ctx, sql, args...)
 	if err != nil {
+		luxlog.Default().Warn("o11y apm query failed", "op", "top_operations", "org", org, "err", err)
 		writeJSONError(w, http.StatusBadGateway, "query top operations failed")
 		return
 	}
@@ -513,21 +521,23 @@ func handleAPMTopOperations(w http.ResponseWriter, r *http.Request, org string) 
 func handleAPMTopLevelOperations(w http.ResponseWriter, r *http.Request, org string) {
 	req := decodeAPMReq(r)
 	startNs, endNs, _ := resolveAPMWindow(req.Start, req.End, time.Now().UTC())
+	startAt, endAt := time.Unix(0, startNs).UTC(), time.Unix(0, endNs).UTC()
 	svc := strings.TrimSpace(req.Service)
 
 	orgCond, args := orgWhere(org)
-	sql := "SELECT DISTINCT service, name FROM event.span WHERE " + orgCond + "service !=  AND name !=  AND parent =  "
+	sql := "SELECT DISTINCT service, name FROM event.span WHERE " + orgCond + "service != '' AND name != '' AND parent = '' "
 	if svc != "" {
 		sql += "AND service = ? "
 		args = append(args, svc)
 	}
-	sql += "AND time >= fromUnixTimestamp64Nano(?) AND time <= fromUnixTimestamp64Nano(?) ORDER BY service, name LIMIT 500"
-	args = append(args, startNs, endNs)
+	sql += "AND time >= ? AND time <= ? ORDER BY service, name LIMIT 500"
+	args = append(args, startAt, endAt)
 
 	ctx, cancel := context.WithTimeout(r.Context(), apmQueryTimeout)
 	defer cancel()
 	rows, err := apmStoreQuery(ctx, sql, args...)
 	if err != nil {
+		luxlog.Default().Warn("o11y apm query failed", "op", "top_level_operations", "org", org, "err", err)
 		writeJSONError(w, http.StatusBadGateway, "query top level operations failed")
 		return
 	}
@@ -570,6 +580,7 @@ func handleAPMTraceSpans(w http.ResponseWriter, r *http.Request, org, traceID st
 	defer cancel()
 	rows, err := apmStoreQuery(ctx, sql, args...)
 	if err != nil {
+		luxlog.Default().Warn("o11y apm query failed", "op", "trace_spans", "org", org, "err", err)
 		writeJSONError(w, http.StatusBadGateway, "query trace spans failed")
 		return
 	}
