@@ -81,6 +81,17 @@ func openStore(dir string, master []byte, log luxlog.Logger) (*store, error) {
 
 func (s *store) Close() error { return s.db.Close() }
 
+// opened is the claims store Use opened, for Shutdown to close.
+var opened *store
+
+// Shutdown closes the claims store. A process that mounted none has nothing to close.
+func Shutdown() error {
+	if opened == nil {
+		return nil
+	}
+	return opened.Close()
+}
+
 // migrate creates the claims table. Idempotent (IF NOT EXISTS).
 func migrate(db *sql.DB) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

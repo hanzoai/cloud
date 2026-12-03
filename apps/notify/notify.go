@@ -78,7 +78,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			log.Error("notify: Idempotency-Key store not open; a keyed send is refused", "err", err)
 		}
 	} else {
-		s.keys = st.keys
+		s.keys, opened = st.keys, st
 	}
 	routes(app, s)
 	// Publish delivery on the internal plane so a sibling subsystem can send for
