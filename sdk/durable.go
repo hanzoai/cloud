@@ -22,6 +22,7 @@ import (
 	"github.com/zap-proto/zip"
 
 	"github.com/hanzoai/cloud/sdk/coord"
+	"github.com/hanzoai/cloud/sdk/iam"
 	"github.com/hanzoai/cloud/sdk/locus"
 	"github.com/hanzoai/namespace"
 	tasksauth "github.com/hanzoai/tasks/pkg/auth"
@@ -188,13 +189,22 @@ func InstallDurableIngest(ctx context.Context, deps Deps, app string) {
 // an unregistered per-org namespace makes the worker poll a namespace that doesn't
 // exist and BLOCK, which silently forced ingest to fall back inline.
 func durableConfig(sock, dataDir string, db *sql.DB, node string, relay func(tasksengine.Event)) tasksengine.EmbedConfig {
+	// Production keeps finished runs until an operator chooses a retention period
+	// (keepFinishedRuns = true). Ephemeral local dev (IAM_DEV_BOOTSTRAP=1 on a
+	// non-production CLOUD_ENV) enables retention purging so per-minute cron
+	// schedules (e.g. marketing drip sweep) do not grow local SQLite/tmpfs shards
+	// without bound.
+	keep := keepFinishedRuns
+	if iam.DevBootstrapAllowed() {
+		keep = false
+	}
 	return tasksengine.EmbedConfig{
 		Address:      sock,
 		DataDir:      dataDir,
 		Database:     db,
 		Relay:        relay,
 		NodeID:       node,
-		KeepFinished: keepFinishedRuns,
+		KeepFinished: keep,
 	}
 }
 

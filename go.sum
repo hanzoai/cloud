@@ -1068,8 +1068,6 @@ github.com/hanzoai/cd/gitops-engine v0.7.3 h1:NmPf8v3Ti8ejSI8M96wFmzOchQ2fgxZHhV
 github.com/hanzoai/cd/gitops-engine v0.7.3/go.mod h1:Jyc94hEnwpmaS4kBFmC4fP3t+VvZ8DZgxPtV4FdmL7M=
 github.com/hanzoai/cek v0.2.11 h1:0qg0Ncf41C/6ArUnixIG+g3noonwz8y/mTIZ3QXirsM=
 github.com/hanzoai/cek v0.2.11/go.mod h1:hNTnyyzExEbicfmolaJlctBz+d7E5Japsd68zS+KYOM=
-github.com/hanzoai/commerce v1.50.275 h1:j2Qi7qldfSrNQK4Vd7vdYoPsMnPd+4lZazXzT7PEXAo=
-github.com/hanzoai/commerce v1.50.275/go.mod h1:mIqhGzwLwz3AbbJzA68nB6gEHXKDUWWHhHoq4fLqOYQ=
 github.com/hanzoai/commerce v1.50.276 h1:q2dUwc5tWMATayXybFmbJiC6LQ93B74Jr8rOll19jMQ=
 github.com/hanzoai/commerce v1.50.276/go.mod h1:mIqhGzwLwz3AbbJzA68nB6gEHXKDUWWHhHoq4fLqOYQ=
 github.com/hanzoai/csqlite v0.1.2 h1:4DzdgUfKADhzEP66Y30/HwepuBLrwt7NsemJMfrPGl4=
@@ -1118,8 +1116,8 @@ github.com/hanzoai/govaluate v0.1.0 h1:8Ajg4pNw2zFssXO2Ixj3fa73HawZUQiMwcP2NakUj
 github.com/hanzoai/govaluate v0.1.0/go.mod h1:0kZEEPJJmWLx67swZ7wAbE7xahX+CQzm9u/O4dNF5u4=
 github.com/hanzoai/ha v0.2.0 h1:zgIbr3mjeuFfF26lkIKf/47ZM5kYBubWIPjEA24Yu7g=
 github.com/hanzoai/ha v0.2.0/go.mod h1:7G+gwkCWNpVsioNpKpK+x6ECoUYY2N/m/rlgPbxCqrA=
-github.com/hanzoai/iam v1.34.202 h1:gyo+yAbI49QmCR91lbG9b1RHHHSyj2G7YOLvU0BKNac=
-github.com/hanzoai/iam v1.34.202/go.mod h1:n+S8hVCezNO6XzjUPOLG0XzINZzYkr15FoNu3NSPKgI=
+github.com/hanzoai/iam v1.34.204 h1:NcMpqqzJUX/c/Y3e25+796lCtdH40794eYLB60YnIOc=
+github.com/hanzoai/iam v1.34.204/go.mod h1:n+S8hVCezNO6XzjUPOLG0XzINZzYkr15FoNu3NSPKgI=
 github.com/hanzoai/kafka v1.3.6 h1:GJS382Cikk1pbVt3gqKqXCVJ+6ZUBph6FQFeC0r33Qk=
 github.com/hanzoai/kafka v1.3.6/go.mod h1:Mlfbyd9TiY8lw1cSygHsW55NOCtGHelBMIQ36Z5ZOC0=
 github.com/hanzoai/money v0.2.5 h1:rNtrr9rtcGSf48zFpB/xKVgyhgn7cQIt9f5PiKldcw4=
@@ -2297,10 +2295,8 @@ github.com/yusufpapurcu/wmi v1.2.4 h1:zFUKzehAFReQwLys1b/iSMl+JQGSCSjtVqQn9bBrPo
 github.com/yusufpapurcu/wmi v1.2.4/go.mod h1:SBZ9tNy3G9/m5Oi98Zks0QjeHVDvuK0qfxQmPyzfmi0=
 github.com/zap-proto/fiber/v3 v3.2.1 h1:k45oKyTwySPtGt8sPz2Ao8OUHc7pDEhai8Np2Ym6Jbg=
 github.com/zap-proto/fiber/v3 v3.2.1/go.mod h1:eDm2z+ufJrkuE4MeX0Mea4oc/p7/HpXiZjVB+BXCKOA=
-github.com/zap-proto/fiber/v3 v3.4.2/go.mod h1:sopPBBNY2uPIFW18CMkx7yo59Rl5bahNOaMw/D/1RHs=
 github.com/zap-proto/go v1.8.3 h1:GWhb8y7ylgVcaVOR8XN/It56Xovm5Mkv+nQqiblnnoA=
 github.com/zap-proto/go v1.8.3/go.mod h1:fbNeWcssRRbTkQEDCrmUmzqJA1gKcAlgi1z4QrtEFZg=
-github.com/zap-proto/go v1.9.5/go.mod h1:l0sCCRTAfGh2/+oEuQ6AA0nNFRufXlQxKFOMtp0LFz0=
 github.com/zap-proto/http v0.3.12 h1:74EvTeTZxikxctOLKno3UvGWVv3hiaE35UleAU5Nrc0=
 github.com/zap-proto/http v0.3.12/go.mod h1:Gw4Kn/PpF1P+CHJyBQQ3aoFDI3P4p0wsjURFwjPnHzE=
 github.com/zap-proto/mcp v1.0.6 h1:QEz2LOWbZP16u1nFGFpwCywfBGPLnKj9W3H3KztXNE4=
@@ -2311,7 +2307,6 @@ github.com/zap-proto/zap2pb v0.2.0 h1:sos6HnayhGMGLRO54px1InzimDzTZ2o5TSMEatYBjz
 github.com/zap-proto/zap2pb v0.2.0/go.mod h1:wD97Z2VTPabDq/4AMNL++PWnQ0YwEtajiuNkLGg3/18=
 github.com/zap-proto/zip v1.37.44 h1:T2ChzfCgDCM8h37lc01TVgpgdmr3T5I1kZDrTjSpskA=
 github.com/zap-proto/zip v1.37.44/go.mod h1:HbZOq92/BIj7YfnCO2u8s4HdiXXv8wLYy4R+Ina4tlo=
-github.com/zap-proto/zip v1.37.49/go.mod h1:d51/V+9vP24UDkmW/0Zt2ETCTx7Xy3ccIGCBcUjJ5/U=
 github.com/zeebo/assert v1.3.1 h1:vukIABvugfNMZMQO1ABsyQDJDTVQbn+LWSMy1ol1h6A=
 github.com/zeebo/assert v1.3.1/go.mod h1:Pq9JiuJQpG8JLJdtkwrJESF0Foym2/D9XMU5ciN/wJ0=
 github.com/zeebo/blake3 v0.2.4 h1:KYQPkhpRtcqh0ssGYcKLG1JYvddkEA8QwCM/yBqhaZI=

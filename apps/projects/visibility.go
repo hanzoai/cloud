@@ -16,6 +16,7 @@ import (
 	"github.com/hanzoai/cloud/sdk"
 	"github.com/hanzoai/cloud/sdk/meter"
 	"github.com/hanzoai/cloud/sdk/principal"
+	"github.com/hanzoai/cloud/sdk/secret"
 	"github.com/zap-proto/zip"
 )
 
@@ -951,29 +952,52 @@ const (
 	pause = 5 * time.Second
 )
 
+// forgeUnconfigured reports whether sweep could not dial the forge because no
+// forge machine token is stored in this cluster's KMS (normal in a local or dev
+// Cloud) rather than a transient KMS or forge outage.
+func forgeUnconfigured(err error) bool {
+	return errors.Is(err, secret.ErrNone) || errors.Is(err, secret.ErrUnconfigured)
+}
+
 // audit keeps [sweep] running: it retries until it lands once, and then repeats.
 func audit(s *cloud.Service[state], ctx context.Context) {
+	auditLoop(s, ctx, pause, period)
+}
+
+func auditLoop(s *cloud.Service[state], ctx context.Context, firstPause, repeatPeriod time.Duration) {
 	if s.KMS == nil {
 		// No credential can ever be read here, so there is nothing to retry toward.
 		// Said once: a permanent condition is not a failure.
 		s.Log.Info("no KMS: the visibility audit is not running")
 		return
 	}
-	wait := pause
+	absentLogged := false
+	wait := firstPause
 	for {
 		if err := sweep(s, ctx); err != nil {
-			s.Log.Warn("visibility audit did not run; retrying", "in", wait, "err", err)
+			if forgeUnconfigured(err) {
+				if !absentLogged {
+					s.Log.Info("visibility audit: forge token not configured in this cluster's KMS (normal for a local or dev Cloud); skipping visibility audit",
+						"ref", forge.TokenRef, "recheck", repeatPeriod)
+					absentLogged = true
+				}
+				wait = repeatPeriod
+			} else {
+				absentLogged = false
+				s.Log.Warn("visibility audit did not run; retrying", "in", wait, "err", err)
+			}
 		} else {
-			wait = period
+			absentLogged = false
+			wait = repeatPeriod
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(wait):
 		}
-		if wait < period {
-			if wait *= 2; wait > period {
-				wait = period
+		if wait < repeatPeriod {
+			if wait *= 2; wait > repeatPeriod {
+				wait = repeatPeriod
 			}
 		}
 	}

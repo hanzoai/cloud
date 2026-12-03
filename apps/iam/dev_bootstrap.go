@@ -19,6 +19,7 @@ import (
 
 	cloudiam "github.com/hanzoai/cloud/sdk/iam"
 	"github.com/hanzoai/iam/pkg/model"
+	"github.com/hanzoai/iam/pkg/schema"
 	iamstore "github.com/hanzoai/iam/pkg/store"
 	"github.com/hanzoai/orm"
 	luxlog "github.com/luxfi/log"
@@ -55,6 +56,8 @@ func devRedirectURIs() []string {
 		"http://localhost/auth/callback",
 		"http://127.0.0.1/callback",
 		"http://127.0.0.1/auth/callback",
+		"http://[::1]/callback",
+		"http://[::1]/auth/callback",
 		"https://hanzo.local/callback",
 		"https://hanzo.local/auth/callback",
 		"https://app.hanzo.local/callback",
@@ -240,6 +243,7 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		app.Cert = devCertName
 		app.Platform = true
 		app.EnablePassword = true
+		app.EnableCodeSignin = true
 		app.EnableSignUp = true
 		app.OrgChoiceMode = "create"
 		app.GrantTypes = []string{"authorization_code", "refresh_token", "client_credentials"}
@@ -249,6 +253,10 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		app.SetId("admin/" + devAppName)
 		if err := app.CreateCtx(ctx); err != nil {
 			return fmt.Errorf("seed local app %s: %w", devAppName, err)
+		}
+	} else if repairDevApp(existingApp, "") {
+		if err := existingApp.UpdateCtx(ctx); err != nil {
+			return fmt.Errorf("repair local app %s: %w", devAppName, err)
 		}
 	}
 
@@ -263,6 +271,7 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		console.Cert = devCertName
 		console.Platform = true
 		console.EnablePassword = true
+		console.EnableCodeSignin = true
 		console.EnableSignUp = true
 		console.OrgChoiceMode = "create"
 		console.GrantTypes = []string{"authorization_code", "refresh_token", "client_credentials"}
@@ -273,11 +282,14 @@ func seedDevEntities(ctx context.Context, db orm.DB, certPEM, consoleSecret stri
 		if err := console.CreateCtx(ctx); err != nil {
 			return fmt.Errorf("seed local app %s: %w", devConsoleName, err)
 		}
-	} else if strings.TrimSpace(existingConsole.ClientSecret) == "" && consoleSecret != "" {
-		existingConsole.ClientSecret = consoleSecret
+	} else if repairDevApp(existingConsole, consoleSecret) {
 		if err := existingConsole.UpdateCtx(ctx); err != nil {
-			return fmt.Errorf("repair local app %s secret: %w", devConsoleName, err)
+			return fmt.Errorf("repair local app %s: %w", devConsoleName, err)
 		}
+	}
+
+	if err := seedDevPublishableKeys(ctx, db); err != nil {
+		return err
 	}
 
 	return nil
@@ -357,6 +369,71 @@ func repairDevStore(ctx context.Context, db orm.DB, dir string) error {
 	ensureDevSigningKeysEnv(dir)
 	if err := seedDevEntities(ctx, db, certPEM, consoleSecret); err != nil {
 		return fmt.Errorf("iam dev repair: %w", err)
+	}
+	return nil
+}
+
+// repairDevApp idempotently backfills local-dev redirect URIs, email OTP login
+// support, and (when provided) the console client secret on an existing dev app.
+func repairDevApp(app *model.Application, secret string) bool {
+	changed := false
+	if secret != "" && strings.TrimSpace(app.ClientSecret) == "" {
+		app.ClientSecret = secret
+		changed = true
+	}
+	if !app.EnableCodeSignin {
+		app.EnableCodeSignin = true
+		changed = true
+	}
+	have := make(map[string]bool, len(app.RedirectUris))
+	for _, u := range app.RedirectUris {
+		have[u] = true
+	}
+	for _, u := range devRedirectURIs() {
+		if !have[u] {
+			app.RedirectUris = append(app.RedirectUris, u)
+			have[u] = true
+			changed = true
+		}
+	}
+	return changed
+}
+
+// devPublishableKeys lists the public, non-secret first-party @hanzo/event
+// publishable keys (ORG_KEY in @hanzo/event) seeded ONLY during local dev
+// bootstrap so local site/app analytics beacons to POST /v1/event resolve
+// without requiring a user Bearer JWT. Never seeded in production.
+var devPublishableKeys = []struct {
+	org  string
+	name string
+	key  string
+}{
+	{org: "hanzo", name: "dev-event-hanzo", key: "pk-CmfLA2K6kvsPflrS9DSkt06H_kSoQB_21sjedt6VJdc"},
+	{org: "lux", name: "dev-event-lux", key: "pk-gUZp6ZVfhJzSwK-rb4oLbVkpCnMBx5uSCpxf_5yEhQk"},
+	{org: "zoo", name: "dev-event-zoo", key: "pk-3TKpKnERV9AQSsBUERWkZejC1O1mUxc1jRzsP3MPbs4"},
+}
+
+func seedDevPublishableKeys(ctx context.Context, db orm.DB) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, dk := range devPublishableKeys {
+		if existing, err := iamstore.PublishableKeyByAccessKey(ctx, db, dk.key, time.Now()); err == nil && existing != nil {
+			continue
+		}
+		k := orm.New[schema.Key](db)
+		k.Owner = dk.org
+		k.Name = dk.name
+		k.DisplayName = "Local Dev Publishable Analytics Key (" + dk.org + ")"
+		k.Type = "Organization"
+		k.Organization = dk.org
+		k.AccessKey = dk.key
+		k.Scope = schema.KeyScopePublish
+		k.State = "Active"
+		k.CreatedTime = now
+		k.UpdatedTime = now
+		k.SetId(dk.org + "/" + dk.name)
+		if err := k.CreateCtx(ctx); err != nil {
+			return fmt.Errorf("seed local publishable key %s: %w", dk.name, err)
+		}
 	}
 	return nil
 }
