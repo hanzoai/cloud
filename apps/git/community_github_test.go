@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/gitcred"
+	"hanzo.ai/cloud/internal/gitcred"
 )
 
 // community_github_test.go proves the GitHub replica's decisions without a

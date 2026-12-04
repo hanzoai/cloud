@@ -9,9 +9,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/tenure"
 	kmsstore "github.com/luxfi/kms/pkg/store"
 	luxlog "github.com/luxfi/log"
 )

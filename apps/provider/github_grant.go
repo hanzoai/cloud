@@ -24,9 +24,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // grantPerms is everything a run's token may do: write the branch, and open the

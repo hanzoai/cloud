@@ -26,7 +26,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 	"golang.org/x/sync/singleflight"
 )
 

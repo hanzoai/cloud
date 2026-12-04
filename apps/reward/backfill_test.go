@@ -6,12 +6,12 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/orm"
-	"github.com/hanzoai/reward/ledger"
+	"hanzo.ai/orm"
+	"hanzo.ai/reward/ledger"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 func (r *rig) legacySources() {

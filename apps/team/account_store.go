@@ -8,24 +8,24 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/sdk"
 
 	"github.com/google/uuid"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/orm"
-	"github.com/hanzoai/orm/query"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	"hanzo.ai/orm"
+	"hanzo.ai/orm/query"
 
 	// The ONE Hanzo SQLite driver (see store.go). Blank-imported here too because
 	// query.NewFromDB below names "sqlite" as the dialect, and that name is the
 	// registered driver — the dialect lookup and the driver registration are one
 	// string.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // errNoSpace is returned when a slug/account resolves to no space in the

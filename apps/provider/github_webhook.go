@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/client"
-	gitpeer "github.com/hanzoai/cloud/client/git"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	gitpeer "hanzo.ai/cloud/client/git"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // github_webhook.go is the GitHub trigger of the universal sync engine: the org's

@@ -30,17 +30,17 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/account"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/middleware"
+	"hanzo.ai/cloud/apps/account"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/middleware"
 
 	// Mount s3 (118) then provisioning (120) IN ORDER via their composition-root
 	// specs, so s3's static /v1/s3/buckets + /v1/s3/health register before
 	// provisioning's /v1/s3/:name — the route-precedence guarantee, on the real Mounts.
-	"github.com/hanzoai/cloud/apps/provisioning"
-	"github.com/hanzoai/cloud/apps/s3"
+	"hanzo.ai/cloud/apps/provisioning"
+	"hanzo.ai/cloud/apps/s3"
 )
 
 // store is the object store this harness points S3_ADMIN_ENDPOINT at: an

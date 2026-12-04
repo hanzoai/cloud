@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 )
 
 // TestRegistry_NotionCustomApiCall exercises the EXACT call the KB long-tail

@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // A key's spend is added to by each call, in its calendar month, and read back as

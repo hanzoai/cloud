@@ -3,7 +3,7 @@ package projects
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // ProjectOwnership reports whether a project addressed by id-or-slug is owned by

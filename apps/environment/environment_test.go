@@ -13,18 +13,18 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	// The per-org files are sealed under a key derived from the process master;
 	// a test process has none, so it takes the dev one.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // vault is an in-memory KMS, so a test can see a value went to KMS and nowhere

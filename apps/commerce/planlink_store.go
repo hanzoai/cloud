@@ -24,13 +24,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/account"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // linkSubsystem names the store: the second half of its key, and its entry in

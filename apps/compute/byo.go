@@ -17,12 +17,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/fleet"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/fleet"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // byoClusterKind is the billing meter/fee key. The nominal fee rides the shared

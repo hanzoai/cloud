@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"zap-proto.io/zip"
 )
 
 // staticPol builds a static-only (no SQLite) policy store for the middleware tests.

@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/internal/remote"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/internal/remote"
+	"hanzo.ai/cloud/sdk"
 )
 
 // buildFromPush launches a build for every git-source app whose RepoURL + branch

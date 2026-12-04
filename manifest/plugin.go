@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // App is one mountable subsystem.

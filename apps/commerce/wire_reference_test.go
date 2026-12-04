@@ -5,10 +5,10 @@ package commerce
 import (
 	"testing"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/models/organization"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/models/organization"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // The reference a payer is shown is commerce's to render, and the admin console reads

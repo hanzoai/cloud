@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/escrow"
-	"github.com/hanzoai/cloud/internal/kmstest"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/internal/escrow"
+	"hanzo.ai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // testMaster is this package's throwaway data-plane key: 32 bytes, dev only. It opens a

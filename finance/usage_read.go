@@ -3,7 +3,7 @@ package finance
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // UsageRow is one served call — the READ twin of RecordUsage, every call it counted,

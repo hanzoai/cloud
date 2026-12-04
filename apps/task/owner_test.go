@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // askedForge records the `owner` of every issues-search and the org of every

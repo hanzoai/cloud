@@ -21,8 +21,8 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/vfs/replica"
 )
 
 // unreachableStore answers every call with a deadline while down is set, and

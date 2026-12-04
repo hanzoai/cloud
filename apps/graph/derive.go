@@ -51,9 +51,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/datalog"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/datalog"
+	"hanzo.ai/cloud/sdk/dialect"
+	"zap-proto.io/zip"
 )
 
 const (

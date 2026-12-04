@@ -5,12 +5,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // The entitlement check from a process that does not link commerce crosses the plane

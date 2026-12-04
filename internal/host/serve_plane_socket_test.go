@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // A plugin must listen on the SHARED runtime dir, because that is where every caller

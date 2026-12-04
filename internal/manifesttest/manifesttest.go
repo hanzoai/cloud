@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Case is one app's routed-surface gate.

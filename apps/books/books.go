@@ -7,16 +7,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // state is the subsystem's own data: the per-org book stores (live + sandbox, physically

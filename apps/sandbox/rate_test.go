@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The cheapest sandbox costs the platform's one agent-hour, and a bigger envelope

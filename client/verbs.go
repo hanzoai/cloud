@@ -5,7 +5,7 @@ package client
 import (
 	"strings"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 )
 
 // AN OPERATION IS NAMED FOR WHAT IT DOES. It was named for where it lived.

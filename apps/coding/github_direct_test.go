@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // pushes is an admission that admits exactly the logins it names, as their own
@@ -370,7 +370,7 @@ func TestStart_CloudIsThePrivateBackend(t *testing.T) {
 		"https://api.hanzo.ai/v1/git/hanzo/cloud": "hanzo-inc/cloud",
 		"universe":                   "hanzo-inc/universe",
 		"github.com/"+"hanzo-inc/cloud": "hanzo-inc/cloud",
-		"github.com/hanzoai/cloud":   "hanzoai/cloud",
+		"hanzo.ai/cloud":   "hanzoai/cloud",
 	} {
 		t.Run(ref, func(t *testing.T) {
 			r := newRig()

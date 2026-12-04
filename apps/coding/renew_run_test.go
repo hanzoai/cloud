@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
 )
 
 // longRun is a pod whose agent turn goes on until the test lets it end, as a run that works for

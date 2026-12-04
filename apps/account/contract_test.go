@@ -3,8 +3,8 @@ package account
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/authztest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/authztest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // TestAuthorizationContract holds account's routes and tools to the shared

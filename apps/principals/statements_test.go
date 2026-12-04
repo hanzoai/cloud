@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/tax"
-	"github.com/hanzoai/cloud/client"
-	principalpeer "github.com/hanzoai/cloud/client/principal"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/tax"
+	"hanzo.ai/cloud/client"
+	principalpeer "hanzo.ai/cloud/client/principal"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // standing reads org's standing over the plane, as the marketplace does.

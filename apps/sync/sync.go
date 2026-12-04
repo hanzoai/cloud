@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"sync/atomic"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // state is the subsystem's mounted state: the per-org syncs store cache, and the
@@ -149,7 +149,7 @@ func terminal(next zip.Handler) zip.Handler { return cloud.Terminal(next) }
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document,
 // the MCP tool list and the generated SDK — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the /v1/sync control plane: the record and the service share the
 // one word "sync". Org-scoped like every tenant surface (the gateway-validated

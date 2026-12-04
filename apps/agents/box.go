@@ -60,11 +60,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // kindCoding is the session Kind a coding run tags its session with — the one

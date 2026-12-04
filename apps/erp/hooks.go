@@ -7,7 +7,7 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/hanzoai/cloud/apps/framework"
+	"hanzo.ai/cloud/apps/framework"
 )
 
 // ERP business logic — native-Go lifecycle hooks on the framework engine.

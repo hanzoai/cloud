@@ -1,6 +1,6 @@
 package notify
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 import (
 	"context"
@@ -14,12 +14,12 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
 	ntypes "github.com/hanzoai/notify/pkg/types"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Mount order is the row position in manifest/apps.go: /v1/notify/* must bind after

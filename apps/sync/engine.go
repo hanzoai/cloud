@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // engine.go is the ONE place a sync happens — a reconcile loop, not a noun. For

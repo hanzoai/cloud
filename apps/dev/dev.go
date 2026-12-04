@@ -10,20 +10,20 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/dev/loop"
-	"github.com/hanzoai/cloud/client"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/dev/loop"
+	"hanzo.ai/cloud/client"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into
 // zipdoc_gen.go, the only way that prose reaches the published document.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 const (
 	// class is the kind of cell a session leases: a coding one, with a disk that

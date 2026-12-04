@@ -19,12 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	cloudiam "github.com/hanzoai/cloud/sdk/iam"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	iamserver "github.com/hanzoai/iam/server"
+	"hanzo.ai/cloud/sdk"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
+	iamstore "hanzo.ai/iam/pkg/store"
+	iamserver "hanzo.ai/iam/server"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func TestDevBootstrapRefusedWithoutOptIn(t *testing.T) {

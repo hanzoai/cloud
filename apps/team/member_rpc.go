@@ -16,10 +16,10 @@ package team
 import (
 	"context"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeMember publishes the membership read. Mount calls it.

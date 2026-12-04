@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/namespace"
 )
 
 func git(t *testing.T, dir string, args ...string) string {

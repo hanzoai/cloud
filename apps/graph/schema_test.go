@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/claim"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/claim"
+	"hanzo.ai/cloud/internal/sqltest"
+	"zap-proto.io/zip"
 )
 
 // one files a single assertion knowable from `seen` (empty is now), as the

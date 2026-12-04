@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // doKeyed is do with the Idempotency-Key header the caller names.

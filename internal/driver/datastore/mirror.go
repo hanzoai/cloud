@@ -27,7 +27,7 @@ import (
 	"time"
 
 	datastore "github.com/hanzo-ds/go"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/audit"
 	luxlog "github.com/luxfi/log"
 )
 

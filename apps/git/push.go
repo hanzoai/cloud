@@ -15,10 +15,10 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/storer"
 	gogitstorage "github.com/go-git/go-git/v5/storage"
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
+	"zap-proto.io/zip"
 )
 
 // A linked repository's push goes to its host (link.go send), and fires nothing

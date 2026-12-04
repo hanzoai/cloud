@@ -28,14 +28,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	aipeer "github.com/hanzoai/cloud/client/ai"
-	"github.com/hanzoai/cloud/client/flag"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	aipeer "hanzo.ai/cloud/client/ai"
+	"hanzo.ai/cloud/client/flag"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // BetaFlagKey is the principal feature flag controlling Hanzo Cyber alpha access.
@@ -130,7 +130,7 @@ func defaultAlphaCheck(ctx context.Context, org string) (bool, error) {
 
 // routes registers every typed Hanzo Cyber endpoint under /v1/cyber.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	g := app.Group("/v1/cyber")
 	g.Use(cloud.DenyEnvelope())

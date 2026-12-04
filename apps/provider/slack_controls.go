@@ -25,11 +25,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	transportpeer "github.com/hanzoai/cloud/client/transport"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/text"
-	zip "github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	transportpeer "hanzo.ai/cloud/client/transport"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/text"
+	zip "zap-proto.io/zip"
 )
 
 // The action ids a run's buttons carry, and the command each one is.

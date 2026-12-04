@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	commercemod "github.com/hanzoai/commerce"
-	commercerate "github.com/hanzoai/commerce/models/rate"
+	commercemod "hanzo.ai/commerce"
+	commercerate "hanzo.ai/commerce/models/rate"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // A PRICE THAT CANNOT BE READ MUST NOT READ AS FREE. Every case here is one way

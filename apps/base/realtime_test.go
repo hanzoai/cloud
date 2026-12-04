@@ -21,10 +21,10 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/base/core"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/base/core"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // iam stands in for Hanzo IAM: it signs tokens and serves the keys a Base checks

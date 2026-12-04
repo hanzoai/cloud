@@ -42,10 +42,10 @@ import (
 	// and the name below. github.com/hanzoai/sqlite is the ONE Hanzo SQLite driver
 	// it opens through; importing modernc directly instead would double-register
 	// "sqlite" under CGO and panic at init. Blank import registers the driver.
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 // Mirror is the optional OLAP projection sink (the datastore/datastore). It is

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
+	"hanzo.ai/cloud/datastore"
 	luxlog "github.com/luxfi/log"
 )
 

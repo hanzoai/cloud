@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
 )
 

@@ -11,12 +11,12 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // slack_link.go is the per-user account link — the transplant-safe browser flow

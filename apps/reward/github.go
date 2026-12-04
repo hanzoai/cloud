@@ -32,12 +32,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/reward/catalog"
+	"hanzo.ai/authz"
+	"hanzo.ai/reward/catalog"
 
-	"github.com/hanzoai/cloud/client"
-	iampeer "github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	iampeer "hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/sdk"
 )
 
 // owners are the GitHub accounts whose repositories and followers earn: the orgs

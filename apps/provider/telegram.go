@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // Telegram is the token-in-env chat provider: ONE Hanzo bot (created with

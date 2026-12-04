@@ -3,8 +3,8 @@ package iam
 import (
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/ai/address"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/ai/address"
 )
 
 // identifiers is the sign-in screen's identifier lookups, counted across every pod

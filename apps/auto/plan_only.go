@@ -3,7 +3,7 @@ package auto
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // planOnly begins the summary of a run whose Dev run was a plan, so a run that

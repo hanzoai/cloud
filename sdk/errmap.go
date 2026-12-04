@@ -34,14 +34,14 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/fault"
-	"github.com/hanzoai/cloud/sdk/mcp"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/supply"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/fault"
+	"hanzo.ai/cloud/sdk/mcp"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/supply"
 	luxlog "github.com/luxfi/log"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // billingPages are the console pages that clear each money refusal, by the code a

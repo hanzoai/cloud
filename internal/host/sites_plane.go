@@ -3,10 +3,10 @@ package host
 import (
 	"context"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/client"
 )
 
 // planeSites resolves a published site by asking the app that owns the project

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // endpoint is a document whose whole /v1/thing surface is one wildcard — what the
@@ -178,7 +178,7 @@ func TestRelayWithNoEndpointDoesNotApply(t *testing.T) {
 // which is the same expansion the route itself gets — so the two halves of one
 // wildcard cannot disagree about which verbs exist.
 func TestTableExpandsTheAnyMethodToTheOnesThisGeneratorPublishes(t *testing.T) {
-	r := spec.Table("github.com/hanzoai/ai", "/v1", func() map[string][]string {
+	r := spec.Table("hanzo.ai/ai", "/v1", func() map[string][]string {
 		return map[string][]string{"/v1/router/policy": {"*"}, "/v1/models/:model": {"GET", "CONNECT"}}
 	}, func() map[string]spec.Said {
 		// One handler answers every verb at a "*" address, so one sentence is what
@@ -217,7 +217,7 @@ func TestTableExpandsTheAnyMethodToTheOnesThisGeneratorPublishes(t *testing.T) {
 // caught — downstream every projection has an address and no sentence, and none of
 // them can write one.
 func TestTableRefusesARouteTheRegistrySaysNothingAbout(t *testing.T) {
-	r := spec.Table("github.com/hanzoai/ai", "/v1", func() map[string][]string {
+	r := spec.Table("hanzo.ai/ai", "/v1", func() map[string][]string {
 		return map[string][]string{"/v1/chat/completions": {"POST"}}
 	}, func() map[string]spec.Said { return nil })
 	_, err := r.Behind()

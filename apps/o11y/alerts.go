@@ -85,16 +85,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	notifypeer "github.com/hanzoai/cloud/client/notify"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/client"
+	notifypeer "hanzo.ai/cloud/client/notify"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // recentMax bounds the replay ring. Matches the receiver this replaced, and the

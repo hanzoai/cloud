@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // defaultController is the in-cluster zrok controller admin+account API.

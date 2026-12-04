@@ -12,15 +12,15 @@ import (
 	// schema on hanzo-sql; without, an encrypted SQLite file born under the key cek
 	// derives from the process master and the system namespace.
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 
 	// github.com/hanzoai/sqlite is the ONE Hanzo SQLite driver: it registers
 	// the "sqlite" database/sql name under both build tags. Importing modernc
 	// directly instead would double-register "sqlite" under CGO and panic at
 	// init. Blank import registers the driver.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // The eval METASTORE is the config/metadata half of the storage split (CTO

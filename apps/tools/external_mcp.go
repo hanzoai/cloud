@@ -21,14 +21,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/escrow"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/outbound"
-	_ "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/internal/escrow"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
+	"hanzo.ai/outbound"
+	_ "hanzo.ai/sqlite"
 )
 
 // External MCP servers (task 2). An org registers its OWN outside MCP server —

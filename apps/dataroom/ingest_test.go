@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestIngestInProc proves the in-process Ingest client stores bytes on the VFS and

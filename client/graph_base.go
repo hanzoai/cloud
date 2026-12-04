@@ -17,8 +17,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/openapi"
+	"zap-proto.io/zip"
 )
 
 const basePath = "/v1/base/graphql"

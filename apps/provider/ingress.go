@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	transportpeer "github.com/hanzoai/cloud/client/transport"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	transportpeer "hanzo.ai/cloud/client/transport"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // ingress.go is the chat-ingress client between the platform adapters and the

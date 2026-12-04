@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
 	"golang.org/x/crypto/chacha20poly1305"
 )
 

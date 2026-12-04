@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Mount wires Hanzo Domains onto the unified cloud binary as /v1/domain/*:
@@ -82,7 +82,7 @@ func buildState(b cloud.Base) (state, error) {
 // comments into zipdoc_gen.go, which is the only way prose reaches the published
 // registry — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	g := app.Group("/v1/domain")
 	// These ops mount AFTER commerce, whose /v1 error filter flattens a PROPAGATED

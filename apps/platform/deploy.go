@@ -28,8 +28,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // deployReq is what to deploy. Commit and Tag carry `url:"-"` because the URL

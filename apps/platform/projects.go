@@ -21,12 +21,12 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 
-	iamclient "github.com/hanzoai/cloud/apps/iam"
-	model "github.com/hanzoai/iam/pkg/model"
-	iamstore "github.com/hanzoai/iam/pkg/store"
+	iamclient "hanzo.ai/cloud/apps/iam"
+	model "hanzo.ai/iam/pkg/model"
+	iamstore "hanzo.ai/iam/pkg/store"
 )
 
 // iamStore runs an in-process IAM project-store call against db (the embedded IAM's

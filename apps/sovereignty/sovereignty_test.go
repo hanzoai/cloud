@@ -16,7 +16,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func TestFullNetworkExitUnderTotalHanzoBlackout(t *testing.T) {

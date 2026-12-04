@@ -28,8 +28,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // embedApps are the apps this route resolves and the in-app landing path each

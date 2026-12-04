@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // THE TWO PEOPLE THE OLD SINGLE CLOCK GOT WRONG, as a test.

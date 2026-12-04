@@ -5,12 +5,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk"
-	cloudiam "github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/network"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/network"
 )
 
 // devLocalCreditFloorCents ensures a fresh local dev deployment

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hanzoai/ai/controllers"
+	"hanzo.ai/ai/controllers"
 	"gopkg.in/yaml.v3"
 )
 

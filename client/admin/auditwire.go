@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // PlaneRecord is a trail record as it crosses the plane: to the trail on an append,

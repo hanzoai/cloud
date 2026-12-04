@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // mintIAM is a stand-in IAM bootstrap endpoint. It asserts the request shape the

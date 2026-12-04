@@ -17,12 +17,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 const (

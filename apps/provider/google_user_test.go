@@ -14,10 +14,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/audit"
+	"zap-proto.io/zip"
 )
 
 // google_user_test.go drives a person's own Google end to end against a Google

@@ -30,11 +30,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/botauth"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/sdk/botauth"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/outbound"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // service is the client used to reach the crawl SERVICE, and it deliberately does

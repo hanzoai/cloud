@@ -17,8 +17,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/namespace"
 	"github.com/jackc/pgx/v5"
 	luxlog "github.com/luxfi/log"
 )

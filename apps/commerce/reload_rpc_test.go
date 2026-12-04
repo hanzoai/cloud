@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"testing"
 
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/zap-proto/zip"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/util/test/ae"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // A plan's reload is held to the bounds every reload rule is: an amount from $5 to

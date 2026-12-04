@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // gitlab_projects.go answers the question the GitLab connector was built to

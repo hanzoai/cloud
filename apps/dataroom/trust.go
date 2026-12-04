@@ -47,12 +47,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	notifypeer "github.com/hanzoai/cloud/client/notify"
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	notifypeer "hanzo.ai/cloud/client/notify"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"zap-proto.io/zip"
 )
 
 // grantDays is how long a grant lasts when the approver does not say. Two weeks

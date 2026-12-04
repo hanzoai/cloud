@@ -30,8 +30,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/brand"
+	"zap-proto.io/zip"
 )
 
 //go:embed term/page.html

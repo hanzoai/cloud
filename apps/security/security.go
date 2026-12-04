@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/security/detect"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/security/detect"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // meterKind is the commerce meter key for a scan (product=security). One scan =
@@ -104,7 +104,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // zipdoc_gen.go, which is the only way prose reaches the published registry — Go
 // drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	g := app.Group("/v1/security")
 	// cloud.DenyEnvelope BEFORE the leaves, because fiber runs middleware in

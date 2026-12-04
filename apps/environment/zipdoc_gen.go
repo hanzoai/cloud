@@ -3,17 +3,17 @@
 package environment
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/environment DELETE /v1/environment/:repo", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/environment DELETE /v1/environment/:repo", zip.Doc{
 		Description: "Forgets one codebase's environment, and its secrets with it.\n\nLater runs on the codebase start bare. Each secret's value is removed from KMS\nfirst; one that will not go stops the forget, so no value outlives the record\nthat names it. Org admin only.",
 		Fields: map[string]string{
 			"envRef.repo": "Repo is the repository's name in the caller's org — a name, never owner/name.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/environment DELETE /v1/environment/:repo/secrets/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/environment DELETE /v1/environment/:repo/secrets/:name", zip.Doc{
 		Description: "Removes one secret from a codebase.\n\nThe value is removed from KMS, then the name from the environment; later runs\nno longer export it. Removing a name that is not set is a 404. Org admin only.",
 		Fields: map[string]string{
 			"Environment.install":   "Install is the shell a run executes in its fresh checkout before the agent\nstarts, from the repository root. Empty installs nothing.",
@@ -32,7 +32,7 @@ func init() {
 			"envSecretRef.repo":     "Repo is the repository's name in the caller's org.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/environment GET /v1/environment", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/environment GET /v1/environment", zip.Doc{
 		Description: "Lists every codebase in your org that has an environment.\n\nAn environment is what a coding run does to its checkout before its agent\nstarts: the install script, the start command and the secrets it exports.\nSecret values are never answered — only which names are set. A codebase with\nnothing saved and nothing proposed is not listed.",
 		Fields: map[string]string{
 			"Environment.install":   "Install is the shell a run executes in its fresh checkout before the agent\nstarts, from the repository root. Empty installs nothing.",
@@ -50,7 +50,7 @@ func init() {
 			"envList.data":          "Data is one entry per codebase that has an environment, by name.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/environment GET /v1/environment/:repo", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/environment GET /v1/environment/:repo", zip.Doc{
 		Description: "Reads one codebase's environment.\n\nA codebase with none answers 200 with state `none` and empty scripts, so a\nsurface can always draw the editor. `proposed` means a setup run's answer is\nwaiting in `proposal`; nothing in it runs until it is saved.",
 		Fields: map[string]string{
 			"Environment.install":   "Install is the shell a run executes in its fresh checkout before the agent\nstarts, from the repository root. Empty installs nothing.",
@@ -68,7 +68,7 @@ func init() {
 			"envRef.repo":           "Repo is the repository's name in the caller's org — a name, never owner/name.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/environment POST /environment/prepare", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/environment POST /environment/prepare", zip.Doc{
 		Description: "Answers what a sandbox run on a codebase carries of its environment:\nthe install script, the start command, and each secret's name with the KMS ref\nits value lives at. A setup run is answered the secrets and none of the scripts,\nbecause finding the scripts is its work. A codebase with no environment answers\nempty, and the run starts bare.\n\nIt answers refs and never values. The run reads each value from KMS itself, at\nthe moment of use and acting for its own org, which is the one authority KMS\nopens a tenant's value to — so a ref handed out here names nothing the run\ncould not already read.",
 		Fields: map[string]string{
 			"Codebase.repo":    "Repo is the repository's name in the caller's org.",
@@ -78,7 +78,7 @@ func init() {
 			"Prepared.start":   "Start is left running in the background after the install.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/environment POST /environment/suggest", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/environment POST /environment/suggest", zip.Doc{
 		Description: "Keeps a setup run's answer as its codebase's proposal, beside whatever\nis saved, and answers the proposal as kept. What does not hold is dropped rather\nthan refused — a secret name the run could not export, a script over its cap —\nbecause the answer is an agent's reading of a repository, and the part of it\nthat holds is still worth a person's review.",
 		Fields: map[string]string{
 			"Suggestion.note":    "Note is what the agent found and checked, in its own words.",
@@ -87,7 +87,7 @@ func init() {
 			"Suggestion.session": "Session is the setup run that answered.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/environment PUT /v1/environment/:repo", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/environment PUT /v1/environment/:repo", zip.Doc{
 		Description: "Saves one codebase's install and start scripts.\n\nEvery later sandbox run on this codebase runs the install script in its fresh\ncheckout before the agent starts, and leaves the start command running in the\nbackground. Saving clears any pending proposal: saving is the review. Secrets\nare set one at a time on their own address and are left as they are. Org admin\nonly.",
 		Fields: map[string]string{
 			"Environment.install":   "Install is the shell a run executes in its fresh checkout before the agent\nstarts, from the repository root. Empty installs nothing.",
@@ -107,7 +107,7 @@ func init() {
 			"envSave.start":         "Start is left running in the background after the install. Empty starts\nnothing.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/environment PUT /v1/environment/:repo/secrets/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/environment PUT /v1/environment/:repo/secrets/:name", zip.Doc{
 		Description: "Sets one secret on a codebase.\n\nThe value is sealed in KMS and exported to every later sandbox run on this\ncodebase under its name, a setup run included. It is blinded out of every\nstream the run publishes, and no route answers it back. Setting a name that is\nalready set replaces its value. Org admin only.",
 		Fields: map[string]string{
 			"Environment.install":   "Install is the shell a run executes in its fresh checkout before the agent\nstarts, from the repository root. Empty installs nothing.",

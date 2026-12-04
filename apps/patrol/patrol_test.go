@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The users every test signs as. Each one holds exactly the role its name says,

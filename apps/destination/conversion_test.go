@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/commerce/infra"
 	psembed "github.com/hanzoai/pubsub/embed"
 )
 

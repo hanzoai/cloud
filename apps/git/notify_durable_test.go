@@ -3,7 +3,7 @@ package git
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The idempotency key is the correctness crux of durable delivery: ExecuteWorkflow

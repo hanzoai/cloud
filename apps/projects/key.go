@@ -37,8 +37,8 @@ import (
 	"encoding/base64"
 	"errors"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/sdk"
 )
 
 // mintKey returns a fresh publishable ingest key.

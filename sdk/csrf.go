@@ -5,7 +5,7 @@ package cloud
 import (
 	"context"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The anti-forgery control, where the thing it reads lives.

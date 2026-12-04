@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 )
 
 // stubRegisterCloud fails every namespace-ensure with the given status, and answers

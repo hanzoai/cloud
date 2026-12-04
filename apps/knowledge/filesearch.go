@@ -12,14 +12,14 @@ import (
 	"sync"
 	"time"
 
-	lexical "github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/apps/search/rank"
-	"github.com/hanzoai/cloud/internal/vec"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	lexical "hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/apps/search/rank"
+	"hanzo.ai/cloud/internal/vec"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // filesearch.go reads the three layers back, the way a reader works through a

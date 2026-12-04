@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"zap-proto.io/zip"
 )
 
 // streamable is an external MCP server double speaking the Streamable HTTP

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/host"
-	cloud "github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/host"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // TestAPaidReadAsksForStanding holds price.go's exception to its promise. An entry

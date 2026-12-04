@@ -6,7 +6,7 @@ import (
 	// with constructors, not a string with a validator, because the string form
 	// IS the path: a name a validator lets through late has already been written
 	// to disk and shipped to the object store by then.
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 )
 
 // orgns.go is the ONE place cloud turns a validated principal into the NAME of

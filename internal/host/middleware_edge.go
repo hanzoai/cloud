@@ -36,18 +36,18 @@ package host
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/ai/address"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/ai/address"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ─────────────────────────────────────────────────────────────────────────────

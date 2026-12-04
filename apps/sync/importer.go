@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	projectpeer "github.com/hanzoai/cloud/client/project"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	projectpeer "hanzo.ai/cloud/client/project"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 )
 
 // importer.go implements the cloud.GitImporter and cloud.GitMirrorController

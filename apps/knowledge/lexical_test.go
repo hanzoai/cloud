@@ -5,13 +5,13 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	lexical "github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/framework"
+	lexical "hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestLexicalRow: the row carries the identity the legs fuse on, the text it is

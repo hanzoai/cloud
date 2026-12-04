@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/basetest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/basetest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fakePlane stands in for marketing's suppression list and the CRM, and records

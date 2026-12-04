@@ -17,8 +17,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // boardQuery selects and shapes one read of the ranked board. Every field rides the

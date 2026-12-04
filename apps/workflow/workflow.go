@@ -8,13 +8,13 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/cron"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	tasksauth "github.com/hanzoai/tasks/pkg/auth"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/cron"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	tasksauth "hanzo.ai/tasks/pkg/auth"
+	tasks "hanzo.ai/tasks/pkg/tasks"
+	"zap-proto.io/zip"
 )
 
 // subtree is where the engine answers, and it is named ONCE: httpMux registers
@@ -126,7 +126,7 @@ func init() {
 // comment says it is a named handler so zipdoc can lift it — published a summary
 // and nothing else.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Mount adapts the shared engine's HTTP surface onto app. It creates NO engine —
 // the ONE engine lives in cloud.EmbeddedTasks (durable.go).

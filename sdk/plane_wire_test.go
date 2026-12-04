@@ -4,10 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"zap-proto.io/zip"
 )
 
 // A peer that is THIS process is reached without a wire.

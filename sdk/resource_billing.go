@@ -39,10 +39,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/account"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // DefaultResourceFeeCents is the fallback flat provision/create fee (in cents)

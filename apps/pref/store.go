@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 	// locus.Open is the ONE opener: with CLOUD_SQL_DSN set the database is a schema
 	// on hanzo-sql, and otherwise it is born encrypted under the key cek derives from
 	// the process master and the system namespace, with the single-connection cap
 	// already applied.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 )
 
 // The prefs STORE is the durable half of the per-USER preference plane: one JSON

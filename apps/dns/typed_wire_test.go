@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 	luxlog "github.com/luxfi/log"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // This file makes the DNS head's untyped-ness a MEASURED fact rather than a

@@ -31,14 +31,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/workflow"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/orm/tenant"
-	tasksauth "github.com/hanzoai/tasks/pkg/auth"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/orm/tenant"
+	tasksauth "hanzo.ai/tasks/pkg/auth"
+	tasks "hanzo.ai/tasks/pkg/tasks"
+	"zap-proto.io/zip"
 )
 
 // The render lane.

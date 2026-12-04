@@ -8,16 +8,16 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/auto"
-	"github.com/hanzoai/cloud/apps/company"
-	"github.com/hanzoai/cloud/apps/content"
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/auto"
+	"hanzo.ai/cloud/apps/company"
+	"hanzo.ai/cloud/apps/content"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // drivehome_e2e_test.go is the DRIVE-IT-HOME proof: a cross-subsystem harness that

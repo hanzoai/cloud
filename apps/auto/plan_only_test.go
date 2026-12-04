@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // wantPlanOnly is what a plan run's summary begins with.

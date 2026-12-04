@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // Site hosting — product:hosting — is billed for what a site holds, never for

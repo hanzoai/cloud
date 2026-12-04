@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 )
 
 // rawIndex reads every (key, org) of the index as the database holds it, past the store.

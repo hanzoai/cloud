@@ -32,18 +32,18 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	iamclient "github.com/hanzoai/cloud/apps/iam"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	model "github.com/hanzoai/iam/pkg/model"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/namespace"
+	iamclient "hanzo.ai/cloud/apps/iam"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	model "hanzo.ai/iam/pkg/model"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"hanzo.ai/namespace"
 )
 
 // Operator App CRs carry two labels this plane READS (never writes): clients/platform

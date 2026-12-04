@@ -18,10 +18,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // iamAddr is what the identity store answers about each subject, keyed by the

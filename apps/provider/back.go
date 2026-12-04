@@ -19,8 +19,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
 )
 
 // maxBack bounds a return address. A page address is short; a longer one is

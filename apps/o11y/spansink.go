@@ -60,12 +60,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/o11y/pkg/types/llmobstypes"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/o11y/pkg/types/llmobstypes"
 )
 
 const (

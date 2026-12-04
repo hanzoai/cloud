@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 	luxlog "github.com/luxfi/log"
 )
 

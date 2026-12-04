@@ -10,23 +10,23 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/internal/escrow"
-	"github.com/hanzoai/cloud/internal/remote"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/internal/escrow"
+	"hanzo.ai/cloud/internal/remote"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/tenure"
 
 	// locus.Open is the ONE opener: on hanzo-sql (CLOUD_SQL_DSN) a schema, otherwise
 	// the SQLite file this subsystem renders from the system namespace, opened under
 	// the key cek derives for that name and capped to a single connection.
-	"github.com/hanzoai/cloud/sdk/locus"
-	tenant "github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	tenant "hanzo.ai/namespace"
 
 	// github.com/hanzoai/sqlite is the ONE Hanzo SQLite driver: it registers
 	// the "sqlite" database/sql name under both build tags. Importing modernc
 	// directly instead would double-register "sqlite" under CGO and panic at
 	// init. Blank import registers the driver.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // errConflict is returned by CreateProject when (org,slug) already exists;

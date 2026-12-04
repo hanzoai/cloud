@@ -37,13 +37,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	aictl "github.com/hanzoai/ai/controllers"
-	aiobject "github.com/hanzoai/ai/object"
+	"hanzo.ai/account"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	aictl "hanzo.ai/ai/controllers"
+	aiobject "hanzo.ai/ai/object"
 )
 
 // vendorFast reports whether a request body asks for a vendor's own faster lane:

@@ -50,11 +50,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/types"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/types"
+	"zap-proto.io/zip"
 )
 
 // adminPrefix is the address. A constant because cmd/zipdoc resolves a typed op's

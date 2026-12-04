@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // sessions_rpc.go carries the login-manager teardown across a PROCESS boundary.

@@ -18,15 +18,15 @@ import (
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
 
 	openai "github.com/hanzoai/go-openai"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 func TestPublishableKey(t *testing.T) {

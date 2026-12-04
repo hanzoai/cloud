@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func visit(t *testing.T, app *zip.App, extra map[string]string) (int, string) {

@@ -30,7 +30,7 @@ ENV GOTOOLCHAIN=auto \
     GOWORK=off \
     GOPROXY=https://proxy.golang.org,direct \
     GOSUMDB=sum.golang.org \
-    GONOSUMDB=github.com/luxfi/*,github.com/zap-proto/*,github.com/hanzoai/*,github.com/hanzozt/* \
+    GONOSUMDB=github.com/luxfi/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/* \
     GOFLAGS=-mod=readonly \
     CGO_ENABLED=0
 
@@ -66,7 +66,7 @@ RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
     fi; \
     GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -buildvcs=false \
       -tags "sqlite_fts5 sqlite_math_functions" \
-      -ldflags="-s -w -X github.com/hanzoai/cloud/sdk/env.version=${VERSION} -X github.com/hanzoai/cloud/sdk/env.revision=${REVISION}" \
+      -ldflags="-s -w -X hanzo.ai/cloud/sdk/env.version=${VERSION} -X hanzo.ai/cloud/sdk/env.revision=${REVISION}" \
       -o /cloud ./cmd/cloud; \
     touch -h -d @0 /cloud /meta/kmsfetch /meta/smoke /meta/etc/passwd /meta/etc/group /core-layer/core /links-layer/*; \
     [ ! -f /ext-layer/ext ] || touch -d @0 /ext-layer/ext; \

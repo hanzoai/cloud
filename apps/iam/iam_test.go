@@ -9,11 +9,11 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/iam/pkg/model"
-	"github.com/hanzoai/iam/pkg/store"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/iam/pkg/model"
+	"hanzo.ai/iam/pkg/store"
 )
 
 // TestPrefixesCoverAuthCritical guards that the fail-closed prefix set never loses an

@@ -7,8 +7,8 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/sdk"
 )
 
 // serviceWithEdge builds the smallest service this report needs: health reads

@@ -19,23 +19,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/apps/wallet"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	protocol "github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/apps/wallet"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
+	protocol "hanzo.ai/commerce/payment/x402"
 	"github.com/luxfi/crypto"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // ── harness ───────────────────────────────────────────────────────────────────

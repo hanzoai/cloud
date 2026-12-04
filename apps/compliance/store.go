@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/idv"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
-	_ "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/idv"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
+	_ "hanzo.ai/sqlite"
 )
 
 // errNotFound is returned when a record does not exist for the org. Handlers map it

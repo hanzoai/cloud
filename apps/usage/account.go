@@ -6,12 +6,12 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/types"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/types"
+	"zap-proto.io/zip"
 )
 
 // account.go is the ACCOUNT-USAGE HTTP layer: the collector's record endpoint and

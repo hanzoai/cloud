@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/framework"
+	"hanzo.ai/cloud/apps/framework"
 )
 
 // refused_test.go proves what a route does when a write it depends on is turned

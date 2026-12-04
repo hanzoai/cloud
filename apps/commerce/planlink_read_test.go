@@ -10,11 +10,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/commerce/billing/paywall"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	"hanzo.ai/commerce/billing/paywall"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // planOf records a paid go plan held by subject in org, and answers its subscription id.

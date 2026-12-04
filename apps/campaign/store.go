@@ -12,12 +12,12 @@ import (
 	// schema on hanzo-sql; without, the database is born encrypted under the key cek
 	// derives from the process master and the system namespace, and comes back with
 	// the single-connection cap already applied.
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 
 	// The ONE "sqlite" driver.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // Sentinel errors. Handlers map these to HTTP status codes:

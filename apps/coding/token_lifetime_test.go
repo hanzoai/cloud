@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // TestParentCompletionRevokesOnlyParentTokenWhileChildKeepsRunning proves that

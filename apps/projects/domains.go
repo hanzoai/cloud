@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/fqdn"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/fqdn"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // Hostname syntax, canonical form, the challenge name, the token and the

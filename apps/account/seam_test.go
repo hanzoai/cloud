@@ -34,9 +34,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
-	zap "github.com/zap-proto/go"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	zap "zap-proto.io/go"
+	"zap-proto.io/zip"
 )
 
 // the identity headers a signed-in tab arrives with, plus the ambient cookie

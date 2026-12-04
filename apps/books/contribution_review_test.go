@@ -9,9 +9,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // Review finding 1. Commerce sends only its newest page, so a voucher posted before

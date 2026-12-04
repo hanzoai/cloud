@@ -29,14 +29,14 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	aiobject "github.com/hanzoai/ai/object"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	aiobject "hanzo.ai/ai/object"
 )
 
 // rated is an app as the ai process composes one: the per-minute limit first, the

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // Held is the question: which sessions have a run executing in you?

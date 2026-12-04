@@ -8,15 +8,15 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	codepeer "github.com/hanzoai/cloud/client/code"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/tasks/pkg/sdk/temporal"
-	"github.com/hanzoai/tasks/pkg/sdk/workflow"
+	"hanzo.ai/cloud/client"
+	codepeer "hanzo.ai/cloud/client/code"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/account"
+	"hanzo.ai/tasks/pkg/sdk/temporal"
+	"hanzo.ai/tasks/pkg/sdk/workflow"
 )
 
 // index_on_push.go folds a repo's code into the code-intelligence index whenever a

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
+	"zap-proto.io/zip"
 )
 
 // subscriptions.go is the control plane for the two git-lifecycle reactors'

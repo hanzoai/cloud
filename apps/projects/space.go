@@ -9,10 +9,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/base"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/base"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // submissions is the ONE collection every project's Base data space carries for

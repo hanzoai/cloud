@@ -19,8 +19,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,12 +31,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ── the two peers ────────────────────────────────────────────────────────────

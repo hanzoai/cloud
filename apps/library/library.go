@@ -9,10 +9,10 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/locus"
+	"zap-proto.io/zip"
 )
 
 // service is the Library's state.
@@ -71,7 +71,7 @@ func Shutdown(_ context.Context) error {
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into
 // zipdoc_gen.go, the only way that prose reaches the published document.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes is the one place the surface is wired.
 func routes(app cloud.Router, s *service) {

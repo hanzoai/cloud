@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/hanzoai/cloud/internal/pin"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/pin"
+	"zap-proto.io/zip"
 )
 
 // SetPluginsLock overrides the embedded plugins.lock content used by the light

@@ -34,7 +34,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // proofIn names what to prove. With neither, the whole org's log is folded.

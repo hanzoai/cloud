@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
+	"hanzo.ai/orm"
 	luxlog "github.com/luxfi/log"
 )
 

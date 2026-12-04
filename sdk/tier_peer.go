@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // tierCallTimeout bounds the ask. Every reader treats a tier it could not read as

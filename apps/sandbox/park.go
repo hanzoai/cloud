@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/activation"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/activation"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // park.go is how a sandbox stops costing compute without ending.

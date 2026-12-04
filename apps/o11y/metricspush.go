@@ -53,16 +53,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	dto "github.com/prometheus/client_model/go"
 
-	"github.com/hanzoai/o11y/pkg/datastoremetrics"
-	"github.com/hanzoai/o11y/pkg/telemetrystore"
-	"github.com/hanzoai/o11y/pkg/zapmetricreceiver"
+	"hanzo.ai/o11y/pkg/datastoremetrics"
+	"hanzo.ai/o11y/pkg/telemetrystore"
+	"hanzo.ai/o11y/pkg/zapmetricreceiver"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/internal/host"
+	"hanzo.ai/cloud/internal/host"
 )
 
 const (

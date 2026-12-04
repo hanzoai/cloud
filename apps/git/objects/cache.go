@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 	"golang.org/x/sync/singleflight"
 )
 

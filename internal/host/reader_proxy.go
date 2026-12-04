@@ -39,7 +39,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"io"
 	"net"
 	"net/http"

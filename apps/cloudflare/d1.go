@@ -12,7 +12,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // d1Path is the upstream account-scoped D1 base (singular "database", per the CF API).

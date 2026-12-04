@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk"
 )
 
 // maxSyncDocs bounds a single sync so a huge account can't blow up the per-org

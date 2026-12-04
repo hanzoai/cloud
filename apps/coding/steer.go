@@ -40,10 +40,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	toolpeer "github.com/hanzoai/cloud/client/tool"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	toolpeer "hanzo.ai/cloud/client/tool"
+	"zap-proto.io/zip"
 )
 
 // errFollowed is how a run redirected by a new instruction is stopped. It is a

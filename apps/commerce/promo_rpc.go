@@ -19,12 +19,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/commerce/api/promo"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // promoOps binds the two ops to the audit trail the promo write is recorded on.

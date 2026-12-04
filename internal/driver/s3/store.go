@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	hs3 "github.com/hanzos3/go"
 )
 

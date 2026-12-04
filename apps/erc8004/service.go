@@ -8,7 +8,7 @@ import (
 	"net/http"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Service composes the ERC-8004 IdentityRegistry, EnforcementGate, and ReputationRegistry

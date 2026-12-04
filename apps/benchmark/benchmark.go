@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // Benchmark is one canonical, versioned public test. `Native` marks harness support
@@ -273,7 +273,7 @@ func loadAttempts(dir string) []attempt {
 // zipdoc lifts the doc comments into zipdoc_gen.go, which is the only way prose
 // reaches the published registry: Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	o := ops{s: s}
 

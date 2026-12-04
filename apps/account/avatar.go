@@ -43,10 +43,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/internal/magic"
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/magic"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // maxAvatarSize caps one upload. A profile photo is small by nature; this is

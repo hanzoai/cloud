@@ -30,9 +30,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"zap-proto.io/zip"
 )
 
 // administers reports that the caller is an admin of the org the call acts in,

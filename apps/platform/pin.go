@@ -57,10 +57,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/internal/cluster"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk"
 )
 
 const (

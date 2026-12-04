@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // hit is an ordered search-result row: the JSON body preserves this field order,

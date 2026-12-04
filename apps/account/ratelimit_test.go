@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // spend drives requests carrying these headers through capped on rl, and answers the

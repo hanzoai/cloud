@@ -7,19 +7,19 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/cek"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/cek"
 
 	// devmaster keys this test binary: cek opens nothing without a master, and a
 	// process with no KMS mints its own. It says so ONCE for the package, which is
 	// why it sits in the file every test here reaches through rather than in the
 	// one that happened to be written first — this import lived in a file that was
 	// deleted, and every test in the package failed to open a database.
-	"github.com/hanzoai/cloud/money"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/money"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"hanzo.ai/namespace"
 )
 
 // testMaster is the data-plane master a test deployment is given (cloud.Deps.MasterKey).

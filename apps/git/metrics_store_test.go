@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/namespace"
 )
 
 func metricsFor(t *testing.T, open sqltest.Open) *metricsStore {

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // internalFaults are undecided errors — a handler returned a plain Go error, so

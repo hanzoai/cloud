@@ -53,7 +53,7 @@ import (
 	"cmp"
 	"crypto/tls"
 	"errors"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"net"
 	"os"
 	"strings"
@@ -61,12 +61,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 	"github.com/hanzoai/ha"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // shardHopHeader marks a request that a peer already forwarded once. If an owner

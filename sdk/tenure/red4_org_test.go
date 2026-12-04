@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // P2: two pods, KV down past a heartbeat, so each pod's live set is itself alone

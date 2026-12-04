@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	tasks "hanzo.ai/tasks/pkg/tasks"
+	"zap-proto.io/zip"
 )
 
 // The durable engine is per-PROCESS. Each app embeds its own over its own data

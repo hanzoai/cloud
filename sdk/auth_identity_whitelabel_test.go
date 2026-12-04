@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/brand"
 )
 
 // TestValidate_FailSecureOnEmptyTrustSet proves I2: a validator that trusts no provider REJECTS an otherwise-valid, correctly signed token — the axis

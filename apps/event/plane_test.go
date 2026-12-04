@@ -18,8 +18,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/commerce/infra"
 	"github.com/hanzoai/pubsub-go/jetstream"
 	luxlog "github.com/luxfi/log"
 )

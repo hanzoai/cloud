@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // probed registers an op that takes In and answers the request id it was handed, and

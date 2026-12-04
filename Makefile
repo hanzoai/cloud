@@ -48,7 +48,7 @@ endif
 
 VERSION         ?= $(shell git describe --tags --always --dirty 2>/dev/null)
 REVISION        ?= $(shell git describe --always --abbrev=40 --match='' --dirty 2>/dev/null)
-STAMP            = -X github.com/hanzoai/cloud/sdk/env.version=$(VERSION) -X github.com/hanzoai/cloud/sdk/env.revision=$(REVISION)
+STAMP            = -X hanzo.ai/cloud/sdk/env.version=$(VERSION) -X hanzo.ai/cloud/sdk/env.revision=$(REVISION)
 
 CGO_ENABLED     ?= 0
 TAGS            := $(if $(filter 1,$(CGO_ENABLED)),libsqlite3 sqlite_fts5 sqlite_math_functions,sqlite_fts5 sqlite_math_functions)
@@ -258,7 +258,7 @@ local-image: $(LOCAL_RUNTIME) $(LOCAL_PACK) ## Build THIS checkout as a zstd OCI
 	    echo "$(APPS)" | tr ' ' '\n' | grep -qx "$(APP)" || { echo "no app named $(APP) — check 'make plugin'" >&2; exit 1; }; \
 	    rm -f $(LOCAL_TREE_STAMP); \
 	    echo ">> fast local build: cloud + $(APP)"; \
-	    $(LOCAL_GO) -ldflags="$(LDFLAGS) -X github.com/hanzoai/cloud/sdk/env.version=$(LOCAL_VERSION) -X github.com/hanzoai/cloud/sdk/env.revision=$(REVISION)" -o $(LOCAL_BIN)/cloud ./cmd/cloud; \
+	    $(LOCAL_GO) -ldflags="$(LDFLAGS) -X hanzo.ai/cloud/sdk/env.version=$(LOCAL_VERSION) -X hanzo.ai/cloud/sdk/env.revision=$(REVISION)" -o $(LOCAL_BIN)/cloud ./cmd/cloud; \
 	    rm -f "$(LOCAL_BIN)/$(APP)"; \
 	    $(LOCAL_GO) -ldflags="$(LDFLAGS)" -o $(LOCAL_BIN)/ ./plugin/$(APP); \
 	    ref="$$($(LOCAL_PACK) -base $(LOCAL_RUNTIME) -bin $(LOCAL_BIN) -out $(LOCAL_IMAGE) -name $(LOCAL_NAME) -version $(LOCAL_VERSION) -revision $(REVISION))"; \
@@ -278,7 +278,7 @@ local-image: $(LOCAL_RUNTIME) $(LOCAL_PACK) ## Build THIS checkout as a zstd OCI
 	    exit 0; \
 	  fi; \
 	  rm -rf "$(LOCAL_BIN)" && mkdir -p "$(LOCAL_BIN)"; \
-	  $(LOCAL_GO) -ldflags="$(LDFLAGS) -X github.com/hanzoai/cloud/sdk/env.version=$(LOCAL_VERSION) -X github.com/hanzoai/cloud/sdk/env.revision=$(REVISION)" -o $(LOCAL_BIN)/cloud ./cmd/cloud; \
+	  $(LOCAL_GO) -ldflags="$(LDFLAGS) -X hanzo.ai/cloud/sdk/env.version=$(LOCAL_VERSION) -X hanzo.ai/cloud/sdk/env.revision=$(REVISION)" -o $(LOCAL_BIN)/cloud ./cmd/cloud; \
 	  $(LOCAL_GO) -ldflags="$(LDFLAGS)" -o $(LOCAL_BIN)/ ./cmd/kmsfetch ./plugin/smoke; \
 	  $(GO) run ./cmd/fleet -group core -goos linux -goarch "$(LOCAL_ARCH)" -cgo 0 -tags "$(TAGS)" -ldflags="$(LDFLAGS)" -o "$(LOCAL_BIN)/core" -links "$(LOCAL_BIN)"; \
 	  if [ "$(FLEET)" = "full" ]; then \

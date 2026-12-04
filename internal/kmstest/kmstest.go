@@ -7,9 +7,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 // Mem holds secrets by ref.

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/outbound"
 )
 
 // coreProvider is the built-in connector: control-flow + generic I/O steps that need

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/mint"
+	"zap-proto.io/zip"
 )
 
 // ---- store-level: tree linking, seq, tenant isolation ----

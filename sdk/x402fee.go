@@ -37,7 +37,7 @@ import (
 	"net/http"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // FeeStep is what one ask of the payment rail is for.

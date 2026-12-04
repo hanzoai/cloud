@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	accountclient "github.com/hanzoai/cloud/apps/account"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commercemid "github.com/hanzoai/commerce/middleware"
-	"github.com/hanzoai/commerce/middleware/iammiddleware"
+	accountclient "hanzo.ai/cloud/apps/account"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commercemid "hanzo.ai/commerce/middleware"
+	"hanzo.ai/commerce/middleware/iammiddleware"
 )
 
 // The saved-card address, /v1/billing/methods, moved from cloud's billing app —

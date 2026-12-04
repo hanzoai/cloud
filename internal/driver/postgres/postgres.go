@@ -35,10 +35,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/namespace"
 )
 
 // The SDK's dialect tells the engines apart by driver, and links no server driver

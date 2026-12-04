@@ -35,14 +35,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/activation"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/activation"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Spec is what a lease asks for.

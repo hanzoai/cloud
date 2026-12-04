@@ -3,7 +3,7 @@ package coding
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // A RUN STARTED ON A PROJECT says so on its session, so the project's own list

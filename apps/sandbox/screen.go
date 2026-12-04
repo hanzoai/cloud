@@ -32,7 +32,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // rfb is where a desktop's VNC server listens inside its own pod, and it is

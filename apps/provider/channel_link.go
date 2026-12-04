@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // channel_link.go is the SHARED hanzo.ai OIDC leg of the account-link flow, reused

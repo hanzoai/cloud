@@ -38,8 +38,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // maxBlobBytes caps a single file-view response; a larger blob returns truncated=true

@@ -54,10 +54,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op and each In/Out FIELD into
@@ -65,7 +65,7 @@ import (
 // the MCP tool description and the CLI help — Go drops comments at compile time.
 // Run by `make -C apps/esign describe` and by the Dockerfile before every build.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops binds the service to the typed esign ops. A TypedHandler takes no service
 // parameter, so the service arrives as a RECEIVER and every op is a method value

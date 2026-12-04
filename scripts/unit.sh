@@ -20,7 +20,7 @@ if [ "$shard" -lt 1 ] || [ "$shard" -gt "$count" ]; then
 	exit 2
 fi
 
-export GOPRIVATE='github.com/hanzoai/*,github.com/hanzo-inc/*,github.com/zap-proto/*' GONOPROXY=none GOPROXY='https://proxy.golang.org|direct' GOWORK=off CGO_ENABLED=1
+export GOPRIVATE='github.com/hanzoai/*,hanzo.ai/*,github.com/hanzo-inc/*,github.com/zap-proto/*,zap-proto.io/*' GONOPROXY=none GOPROXY='https://proxy.golang.org|direct' GOWORK=off CGO_ENABLED=1
 export GOCACHE=${GOCACHE:-/var/tmp/hanzo-go/build} GOMODCACHE=${GOMODCACHE:-/var/tmp/hanzo-go/mod}
 mkdir -p "$GOCACHE" "$GOMODCACHE"
 # The anti-forgery key every process that verifies the console token must hold; a

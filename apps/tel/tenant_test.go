@@ -16,7 +16,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -27,17 +27,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/iam/pkg/model"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	iamserver "github.com/hanzoai/iam/server"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/iam/pkg/model"
+	iamstore "hanzo.ai/iam/pkg/store"
+	iamserver "hanzo.ai/iam/server"
+	"hanzo.ai/orm"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // Two tenants, each holding one number, one call and one message.

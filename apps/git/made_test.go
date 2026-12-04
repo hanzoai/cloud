@@ -15,9 +15,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // shelfForge holds acme/site on the forge, readable by the machine and by no

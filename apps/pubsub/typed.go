@@ -51,20 +51,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/driver/pubsub/stream"
-	"github.com/hanzoai/cloud/sdk/bus"
+	"hanzo.ai/cloud/internal/driver/pubsub/stream"
+	"hanzo.ai/cloud/sdk/bus"
 )
 
 // zipdoc lifts the doc comment off each typed op and each In/Out field into
 // zipdoc_gen.go — the ONLY way this prose reaches the published document and
 // the MCP tool list (Go drops comments at compile time). Run by `make describe`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops binds the endpoint to the typed ops. A TypedHandler is
 // func(context.Context, *In) (*Out, error) — no parameter for the service — so

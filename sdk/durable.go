@@ -19,15 +19,15 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	tasksauth "github.com/hanzoai/tasks/pkg/auth"
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	tasksauth "hanzo.ai/tasks/pkg/auth"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 )
 
 // durableGatedZAPPort is the CLUSTER-reachable, identity-gated ZAP port the embedded

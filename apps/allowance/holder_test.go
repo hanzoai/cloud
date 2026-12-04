@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // heldService is the allowance where hanzo/ann is on a paid plan (pro) and the org

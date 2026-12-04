@@ -41,7 +41,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // safeHTTPTimeout bounds each product-API call. Deploy/propose fold in a

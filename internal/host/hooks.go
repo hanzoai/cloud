@@ -3,8 +3,8 @@ package host
 import (
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // The host answers the framework's questions: its program, the process that serves

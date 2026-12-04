@@ -52,10 +52,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/commerce/infra"
 	"github.com/hanzoai/pubsub-go/jetstream"
 	luxlog "github.com/luxfi/log"
 )

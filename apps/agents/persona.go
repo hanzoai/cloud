@@ -50,7 +50,7 @@ import (
 
 	house "github.com/hanzoai/personas"
 
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // persona is one built-in agent definition. Name is the handle a row is filed

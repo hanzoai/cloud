@@ -6,11 +6,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/orm/query"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/orm/query"
 )
 
 // Moving the space roster into IAM.

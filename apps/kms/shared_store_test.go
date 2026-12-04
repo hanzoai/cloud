@@ -3,7 +3,7 @@ package kms
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 // requireSharedStore skips a test that needs two handles on ONE store file to see

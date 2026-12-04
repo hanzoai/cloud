@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/basetest"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/basetest"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // The CRM's writes go to a real base app over the plane: the records meet the

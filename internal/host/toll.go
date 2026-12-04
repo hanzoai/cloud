@@ -72,12 +72,12 @@ package host
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/sdk/geo"
-	cloudiam "github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/geo"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/meter"
+	"zap-proto.io/zip"
 )
 
 // Toll returns the op-invoke authorizer: the money question, asked once about the

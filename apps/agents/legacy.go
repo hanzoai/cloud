@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 )
 
 // legacy.go carries the pre-split registry forward. Until this change every

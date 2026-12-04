@@ -25,7 +25,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 type replyKey struct{}

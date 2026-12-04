@@ -32,14 +32,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/commerce/infra"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/o11y/pkg/modules/sentry"
-	"github.com/hanzoai/o11y/pkg/types/errortrackingtypes"
+	"hanzo.ai/o11y/pkg/modules/sentry"
+	"hanzo.ai/o11y/pkg/types/errortrackingtypes"
 )
 
 const (

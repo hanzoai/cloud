@@ -20,7 +20,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/meter"
 	luxlog "github.com/luxfi/log"
 )
 

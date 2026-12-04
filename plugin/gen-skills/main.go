@@ -14,10 +14,10 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/mcp"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/mcp"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // schemaID is the Agent Skills Discovery index schema the catalogue conforms to

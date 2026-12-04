@@ -30,11 +30,11 @@ import (
 	"context"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
+	"hanzo.ai/namespace"
 )
 
 // The cadence this pass runs on is not its own: it shares one loop with the reaper

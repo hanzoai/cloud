@@ -1,8 +1,8 @@
 package team
 
 import (
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // supportRefused is every account RPC verb a support session (an IAM

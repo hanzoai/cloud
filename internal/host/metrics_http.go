@@ -33,7 +33,7 @@ import (
 // bucket). Cardinality is bounded by real orgs × products, the same envelope the
 // eval per-org limiter reasons about.
 
-const meterName = "github.com/hanzoai/cloud"
+const meterName = "hanzo.ai/cloud"
 
 var (
 	instrumentsOnce sync.Once

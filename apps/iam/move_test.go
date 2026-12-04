@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/iam/pkg/model"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/iam/pkg/model"
+	"hanzo.ai/orm"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // stubSQL stands an in-memory store in for hanzoai/sql, or an error for a server

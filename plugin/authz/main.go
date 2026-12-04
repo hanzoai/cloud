@@ -5,15 +5,15 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	luxlog "github.com/luxfi/log"
 
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/authz/serve"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/authz/serve"
 )
 
 // The PROSE for authz's three routes, declared HERE for the same reason the Mount

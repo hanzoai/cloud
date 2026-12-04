@@ -12,9 +12,9 @@ import (
 	"cmp"
 	"context"
 
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/sdk"
 )
 
 // mountCredits registers the credit reads. Called from routes.

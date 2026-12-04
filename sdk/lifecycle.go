@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // GitPushEvent describes a push that just landed on the embedded git server: the

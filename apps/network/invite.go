@@ -40,10 +40,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/spec"
-	addr "github.com/hanzoai/ai/address"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/spec"
+	addr "hanzo.ai/ai/address"
+	"zap-proto.io/zip"
 )
 
 const (

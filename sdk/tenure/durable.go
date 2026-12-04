@@ -67,8 +67,8 @@ import (
 	"time"
 
 	"github.com/hanzoai/ha"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/namespace"
+	"hanzo.ai/vfs/replica"
 )
 
 // Durability is the per-deployment, org-agnostic durable-store factory: the shared

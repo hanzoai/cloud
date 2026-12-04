@@ -8,8 +8,8 @@ import (
 	"crypto/sha256"
 	"fmt"
 
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
 )
 
 // Cipher seals one database's snapshot at rest, so the object in S3 is

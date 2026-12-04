@@ -25,9 +25,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/cluster"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/plane"
 	"golang.org/x/oauth2"
 )
 

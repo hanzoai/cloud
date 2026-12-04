@@ -12,9 +12,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/webui"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/webui"
+	"zap-proto.io/zip"
 )
 
 // consoleBundle is the console this host mounts under test: the SPA shell and

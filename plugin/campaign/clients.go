@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/ad"
-	"github.com/hanzoai/cloud/apps/campaign"
-	"github.com/hanzoai/cloud/apps/experiment"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/ad"
+	"hanzo.ai/cloud/apps/campaign"
+	"hanzo.ai/cloud/apps/experiment"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // The cross-subsystem clients campaign owns, wired in ITS OWN composition root.

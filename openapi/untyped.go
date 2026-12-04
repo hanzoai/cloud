@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // THE TWIN RATCHET: the undispatchable remainder may shrink and may not grow.

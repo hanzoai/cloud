@@ -6,8 +6,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // Entitled publishes the enablement read on the plane, answering from holds.

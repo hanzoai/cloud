@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // splitReleaseImage splits a full image ref into (repository, tag) and enforces

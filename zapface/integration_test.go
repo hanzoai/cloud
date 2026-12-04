@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	zap "github.com/zap-proto/go"
-	zaprpc "github.com/zap-proto/go/rpc"
+	zap "zap-proto.io/go"
+	zaprpc "zap-proto.io/go/rpc"
 
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // startZapApp boots a zip app that mounts a /v1 surface (exactly

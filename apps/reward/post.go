@@ -31,11 +31,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/orm"
-	"github.com/hanzoai/reward/catalog"
+	"hanzo.ai/authz"
+	"hanzo.ai/orm"
+	"hanzo.ai/reward/catalog"
 
-	"github.com/hanzoai/cloud/apps/reward/social"
+	"hanzo.ai/cloud/apps/reward/social"
 )
 
 // postKind is the post's kind in the store, beside the engine's.

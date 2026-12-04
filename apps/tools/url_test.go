@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/outbound"
 )
 
 func TestAServersURLCarriesNoCredential(t *testing.T) {

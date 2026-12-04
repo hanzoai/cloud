@@ -3,7 +3,7 @@ package reference
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/botauth"
+	"hanzo.ai/cloud/sdk/botauth"
 )
 
 // TestDownloadsAreSigned pins the transport every publisher download leaves

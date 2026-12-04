@@ -5,8 +5,8 @@ package tool
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // App is the peer's name, which is also the socket it answers on. It is the

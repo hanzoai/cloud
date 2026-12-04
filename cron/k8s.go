@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/sdk"
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/sdk"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 	luxlog "github.com/luxfi/log"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"

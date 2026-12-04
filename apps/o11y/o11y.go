@@ -8,15 +8,15 @@ import (
 	"path"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
-	module "github.com/hanzoai/o11y"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
+	module "hanzo.ai/o11y"
+	"zap-proto.io/zip"
 )
 
 // The prose for the operations this package serves but does not OWN the shape of:

@@ -206,7 +206,7 @@ var tokenPrimitives = []string{
 	"github.com/lestrrat-go/jwx",
 	"github.com/go-jose/go-jose",
 	"gopkg.in/square/go-jose",
-	"github.com/hanzoai/cloud/apps/team/token",
+	"hanzo.ai/cloud/apps/team/token",
 }
 
 // callsHS256 reports whether path CALLS identity.hs256 — the HS256 arm reached

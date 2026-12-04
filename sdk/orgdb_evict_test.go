@@ -24,10 +24,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	sqlitedrv "github.com/hanzoai/sqlite"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tenure"
+	sqlitedrv "hanzo.ai/sqlite"
+	"hanzo.ai/vfs/replica"
 )
 
 // TestEvictionLosesNoAckedWrite is the property, in the shape rollingupgrade_test

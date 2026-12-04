@@ -11,14 +11,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/planetest"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // The routes this file pins were raw fiber handlers and are now typed ops. A

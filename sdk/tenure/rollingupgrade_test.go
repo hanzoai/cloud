@@ -34,7 +34,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // sharedSet is the converged live membership every pod reads — the atomic snapshot the

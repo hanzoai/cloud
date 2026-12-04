@@ -3,7 +3,7 @@ package ledger_test
 import (
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // Example shows the ONE way a non-LLM product opts into pay-for-everything:

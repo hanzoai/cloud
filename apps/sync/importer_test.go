@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/gitcred"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/gitcred"
+	"hanzo.ai/cloud/sdk"
 )
 
 // importer_test.go proves the client around the advance: which repository, which

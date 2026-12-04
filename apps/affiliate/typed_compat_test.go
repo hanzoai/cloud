@@ -16,7 +16,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // keysOf returns a body's top-level JSON keys, sorted.

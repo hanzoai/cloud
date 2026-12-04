@@ -10,10 +10,10 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/orm/tenant"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm/tenant"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // The kinds a template, a flow or a run may make.

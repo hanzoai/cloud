@@ -3,7 +3,7 @@ package cloud
 import (
 	"context"
 
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
 )
 
 // Callbacks the ai module makes back into the host. Declared here, installed by

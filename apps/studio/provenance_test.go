@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 func TestAnEditedPictureSaysWhatMadeIt(t *testing.T) {

@@ -31,26 +31,26 @@ package s3
 
 import (
 	"context"
-	s3driver "github.com/hanzoai/cloud/internal/driver/s3"
-	"github.com/hanzoai/cloud/sdk/object"
+	s3driver "hanzo.ai/cloud/internal/driver/s3"
+	"hanzo.ai/cloud/sdk/object"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/fare"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/internal/fare"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 	s3 "github.com/hanzos3/go"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op and off every In/Out field into
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops is the typed-op receiver. A TypedHandler takes no service parameter, and a
 // bound METHOD is the only form cmd/zipdoc can lift prose from — a closure

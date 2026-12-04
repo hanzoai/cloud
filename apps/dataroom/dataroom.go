@@ -16,14 +16,14 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/internal/magic"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/internal/magic"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
 	dataroombundle "github.com/hanzoai/dataroom"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // maxBody caps a JSON request body (document BYTES use the separate upload path).
@@ -135,7 +135,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time. Run by `make describe`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes wires the /v1/dataroom/* route table → bundle route names, in TWO planes
 // over one dispatch.

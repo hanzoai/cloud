@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // schedule.go — when an automation runs, said the way a person says it.

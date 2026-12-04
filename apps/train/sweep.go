@@ -33,10 +33,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/account"
+	"hanzo.ai/namespace"
 )
 
 // storageFloorMicros is $0.02 per GB-month: the object storage price the catalog

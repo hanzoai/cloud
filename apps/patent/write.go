@@ -15,7 +15,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ideaVersions appends conception entries and returns how many NEW versions

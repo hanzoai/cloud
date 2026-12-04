@@ -11,11 +11,11 @@ import (
 
 	psembed "github.com/hanzoai/pubsub/embed"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/driver/pubsub/stream"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/driver/pubsub/stream"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // onBus starts an embedded plane and a ledger with $1 in acme's wallet.

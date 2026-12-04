@@ -12,15 +12,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/git/forgeimport"
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/forge"
-	_ "github.com/hanzoai/cloud/internal/driver/postgres"
-	_ "github.com/hanzoai/cloud/internal/driver/s3"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/git/forgeimport"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/forge"
+	_ "hanzo.ai/cloud/internal/driver/postgres"
+	_ "hanzo.ai/cloud/internal/driver/s3"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
 )
 
 func main() {

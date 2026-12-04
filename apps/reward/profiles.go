@@ -15,13 +15,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/orm"
-	"github.com/hanzoai/reward/claim"
-	"github.com/hanzoai/reward/engine"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm"
+	"hanzo.ai/reward/claim"
+	"hanzo.ai/reward/engine"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 const (

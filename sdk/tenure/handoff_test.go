@@ -31,7 +31,7 @@ import (
 	"testing"
 
 	"github.com/hanzoai/ha"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // pod models one replica: a local per-org SQLite, a fenced ship path and a fencer,

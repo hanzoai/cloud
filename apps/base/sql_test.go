@@ -17,14 +17,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/base/core"
-	"github.com/hanzoai/base/tools/filesystem"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/base/core"
+	"hanzo.ai/base/tools/filesystem"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func newApp() *zip.App { return zip.New(zip.Config{Logger: luxlog.New("test")}) }

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/knowledge/lexical"
-	"github.com/hanzoai/cloud/apps/knowledge/vault"
+	"hanzo.ai/cloud/apps/knowledge/lexical"
+	"hanzo.ai/cloud/apps/knowledge/vault"
 )
 
 // export mirrors the .enex root. Only the fields the KB import needs are decoded;

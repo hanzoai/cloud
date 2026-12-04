@@ -15,10 +15,10 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	// The SQLite driver the host would register: a test host opens a real file.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // testDeps is a host in miniature: the caller is whoever the identity headers name

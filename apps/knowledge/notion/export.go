@@ -18,8 +18,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/knowledge/lexical"
-	"github.com/hanzoai/cloud/apps/knowledge/vault"
+	"hanzo.ai/cloud/apps/knowledge/lexical"
+	"hanzo.ai/cloud/apps/knowledge/vault"
 )
 
 // notionID matches the 32-hex id Notion appends to every exported file/folder name

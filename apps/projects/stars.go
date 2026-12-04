@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/dialect"
+	"zap-proto.io/zip"
 )
 
 // Starring — the one per-PERSON fact in a store that is otherwise per-org.

@@ -13,7 +13,7 @@ import (
 	"github.com/luxfi/crypto"
 	luxlog "github.com/luxfi/log"
 
-	protocol "github.com/hanzoai/commerce/payment/x402"
+	protocol "hanzo.ai/commerce/payment/x402"
 )
 
 // Reasons with no entry in the specification: it has no word for "you have not

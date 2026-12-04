@@ -46,10 +46,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
 	kmsstore "github.com/luxfi/kms/pkg/store"
 )
 

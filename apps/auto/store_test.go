@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
 )
 
 // TestStoreOrgIsolation is the load-bearing tenant-isolation test: two orgs write

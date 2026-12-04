@@ -25,9 +25,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 	"golang.org/x/sync/errgroup"
 )
 

@@ -7,15 +7,15 @@ package principals
 
 import (
 	"encoding/json"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/principal"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/tax"
+	"hanzo.ai/cloud/apps/tax"
 )
 
 const (

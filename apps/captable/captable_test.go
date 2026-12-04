@@ -8,12 +8,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
 	hcaptable "github.com/hanzoai/captable"
-	"github.com/hanzoai/cek"
+	"hanzo.ai/cek"
 )
 
 // TestFullLifecycle drives the REAL embedded captable bundle against a REAL

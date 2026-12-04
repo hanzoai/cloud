@@ -12,7 +12,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // Provenance is what made a Library item, as the Library keeps and reads it.

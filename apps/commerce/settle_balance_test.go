@@ -15,16 +15,16 @@ package commerce
 import (
 	"context"
 	"encoding/json"
-	"github.com/hanzoai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/billing/creditledger"
 	"net/http"
 	"testing"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
 )
 
 // seeded funds the fixtures' wallet before the top-up, so the balance after it is

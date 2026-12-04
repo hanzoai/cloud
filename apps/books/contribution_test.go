@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 func ingestAll(t *testing.T, st *store, cost costSource, txns ...commerceTxn) {

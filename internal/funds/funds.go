@@ -18,7 +18,7 @@ import (
 	"encoding/json"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // Subject is the channel on the coord bus the event is told on.

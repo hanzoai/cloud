@@ -22,7 +22,7 @@
 set -euo pipefail
 
 if [ "${1:-}" = "--self-test" ]; then
-  export GOPRIVATE="${GOPRIVATE:-github.com/hanzoai/*,github.com/hanzo-inc/*,github.com/zap-proto/*,zap-proto.io/*}"
+  export GOPRIVATE="${GOPRIVATE:-github.com/hanzoai/*,hanzo.ai/*,github.com/hanzo-inc/*,github.com/zap-proto/*,zap-proto.io/*}"
   export GONOPROXY="${GONOPROXY:-none}"
   export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
   export GOWORK=off CGO_ENABLED=1
@@ -30,13 +30,13 @@ if [ "${1:-}" = "--self-test" ]; then
   tags="sqlite_fts5 sqlite_math_functions"
   go test -race -short -count=1 -timeout 10m -tags "$tags" \
     -run 'TestCryptoOptionsRichMetadataAndMinimumEnforcement|TestADepositIsMintedOnlyForAnAcceptedAsset|TestAShutRailIsUnavailableNotRefused' \
-    github.com/hanzoai/cloud/apps/billing
+    hanzo.ai/cloud/apps/billing
   go test -race -short -count=1 -timeout 10m -tags "$tags" \
     -run 'TestWeb3WalletLoginSameOrgPKCEAndDomainBinding' \
-    github.com/hanzoai/cloud/apps/iam
+    hanzo.ai/cloud/apps/iam
   go test -race -short -count=1 -timeout 15m -tags "$tags" \
     -run 'TestFullCommercialLifecycleReleaseGate|TestConfirmedCryptoDepositIsSpendableCash|TestNativeCryptoNeverConflatesStripeAndFailsClosed|TestDepositSettlementIdempotencyReplayAndValidation|TestFeeInclusivePlanQuoteAndExpiredIntentAndCollisionHealing|TestStalledWatcherDetectionAndProcessorCancellationClassification' \
-    github.com/hanzoai/cloud/apps/commerce
+    hanzo.ai/cloud/apps/commerce
   echo "::notice::pay_smoke --self-test: all 8 commercial lifecycle stages + race gates passed"
   exit 0
 fi

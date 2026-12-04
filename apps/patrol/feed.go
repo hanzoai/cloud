@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
+	"zap-proto.io/zip"
 )
 
 // feed.go carries a change in the picture from the write that made it to every

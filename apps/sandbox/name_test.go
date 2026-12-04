@@ -3,7 +3,7 @@ package sandbox
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // Every class a lease can take reads as words on the bill, for its lease, its hours

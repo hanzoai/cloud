@@ -5,11 +5,11 @@ package account
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/account DELETE /v1/account/keys/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account DELETE /v1/account/keys/:id", zip.Doc{
 		Description: "Revokes exactly one API key, by id. Every other key keeps working.\nThe key stays listed as revoked, with who revoked it and when, and can never be\nused again. IAM refuses it at once; cloud caches a resolved key for up to 60\nseconds, so a request inside that window may still be served.\n\nA member revokes their own keys; an org admin revokes any of the org's, and\nrevoking someone else's is recorded on the audit trail.",
 		Fields: map[string]string{
 			"apiKey.budget":   "Budget is what the key may spend on models, in cents. Absent means no cap.",
@@ -32,7 +32,7 @@ func init() {
 			"keyRef.id":       "ID is the key to act on, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account GET /v1/account/appearance", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account GET /v1/account/appearance", zip.Doc{
 		Description: "Returns the signed-in caller's own appearance preference — text\nsize, density and accent — read from their IAM account so it is the same on\nevery device and every Hanzo surface. An unset preference is an empty object.\n\nA transient IAM read failure reports the empty preference rather than a 5xx, so\na surface applies its published default and never error-toasts on load — the\nsame fail-soft the key read uses.",
 		Fields: map[string]string{
 			"appearance.accent":  "Accent is the one hue — a CSS colour token (a hex, or a bounded functional\ncolour like rgb()/oklch()). Anything else is dropped rather than stored.",
@@ -40,17 +40,17 @@ func init() {
 			"appearance.type":    "Type is the text-size multiplier, clamped to the ramp window [0.85, 1.4].\nAbsent (0) leaves the published default.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account GET /v1/account/avatar/:org/:user/:digest", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account GET /v1/account/avatar/:org/:user/:digest", zip.Doc{
 		Description: "Streams a stored photo. No credentials — see the file header.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account GET /v1/account/csrf", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account GET /v1/account/csrf", zip.Doc{
 		Description: "Mints the anti-forgery token a browser echoes as X-CSRF-Token on\nevery change it asks for. The token is bound to the caller's validated identity\nand expires, so one minted for one identity cannot authorize a change as another.\n\nIt is answered no-store, so it is never cached by a shared proxy. This is the\nsame-origin endpoint the embedded console reads — the Same-Origin Policy is what\nstops a cross-site page from reading the response and forging a change.",
 		Fields: map[string]string{
 			"csrfResp.csrfToken": "Token is the value to send back in the X-CSRF-Token header. It is bound to the\ncaller's identity, so it authorizes changes as them and as nobody else.",
 			"csrfResp.expiresIn": "ExpiresIn is the token's lifetime in seconds. Fetch a new one when it lapses;\na change with an expired token is refused.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account GET /v1/account/embed", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account GET /v1/account/embed", zip.Doc{
 		Description: "Reports whether one of this brand's shared embedded apps (cms, erp,\nhelp) may be framed by the caller and is actually running, so a console module\ncan choose between the embed and the provision panel.\n\nIt answers two questions the browser cannot answer for itself. ENTITLEMENT is\nserver-authoritative: each app is a single shared per-BRAND instance, so only a\nmember of the owning brand org — or a SuperAdmin — is given the embed URL; every\nother caller gets phase \"not-entitled\" and no URL. REACHABILITY is a probe of\nthat origin, which a cross-origin page cannot read for itself.\n\nThe probed host is always <app>.<this deployment's own brand domain>: no part of\nit comes from the request, so this can never be steered into probing an\narbitrary origin.",
 		Fields: map[string]string{
 			"embedStatusReq.app":        "App is the embedded app to report on: cms (Content Studio), erp or help.",
@@ -63,7 +63,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"app":"cms"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account GET /v1/account/keys", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account GET /v1/account/keys", zip.Doc{
 		Description: "Returns the API keys the caller may see, newest first: their own, or\nevery key the org holds when the caller administers it. Each is its own\ncredential with its own name, prefix, status, expiry and limit. Revoked keys\nstay listed. No secret material comes back; a publishable key, which is public\nby construction, carries its full value.",
 		Fields: map[string]string{
 			"apiKey.budget":   "Budget is what the key may spend on models, in cents. Absent means no cap.",
@@ -86,7 +86,7 @@ func init() {
 			"keyBudget.total": "Total is over the key's whole life.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account PATCH /v1/account/keys/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account PATCH /v1/account/keys/:id", zip.Doc{
 		Description: "Changes one key's name, permissions, budget, rate or expiry. The secret\nis not reissued: the key in your deployment keeps working, under its new\npolicy. Only the person the key belongs to may edit it, and a revoked key\ncannot be edited.",
 		Fields: map[string]string{
 			"apiKey.budget":   "Budget is what the key may spend on models, in cents. Absent means no cap.",
@@ -115,7 +115,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"staging","limit":["read:*"],"budget":{"month":5000,"total":0},"rate":60}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account POST /v1/account/appearance", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account POST /v1/account/appearance", zip.Doc{
 		Description: "Stores the caller's appearance preference on their IAM account,\npreserving every other field of the row. The accent is validated as a real\ncolour token before it is stored; an unset or invalid axis is dropped rather\nthan stored.",
 		Fields: map[string]string{
 			"appearance.accent":  "Accent is the one hue — a CSS colour token (a hex, or a bounded functional\ncolour like rgb()/oklch()). Anything else is dropped rather than stored.",
@@ -124,10 +124,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"type":1.15,"density":"compact","accent":"#8b5cf6"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account POST /v1/account/avatar", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account POST /v1/account/avatar", zip.Doc{
 		Description: "Stores the upload and records its URL on the caller's IAM user row.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account POST /v1/account/keys", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account POST /v1/account/keys", zip.Doc{
 		Description: "Creates a NEW API key and returns its secret ONCE. It never revokes\nor changes any other key: every key the caller already holds keeps working.\nThe key is filed in the org the caller acts in and names them as its creator.\n\nAn org holds at most 1,000 live keys; past that the create is refused until one\nis revoked.",
 		Fields: map[string]string{
 			"apiKey.budget":   "Budget is what the key may spend on models, in cents. Absent means no cap.",
@@ -156,7 +156,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"production","type":"secret","budget":{"month":5000,"total":0},"rate":600}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/account POST /v1/account/orgs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/account POST /v1/account/orgs", zip.Doc{
 		Description: "Creates an organization and makes the caller its owner.\n\nThe caller's own account is not touched: who they are, the org their account\nlives in and how they sign in are the same before and after. The new org is a\nseparate organization they belong to by membership, carried in the signed\n`orgs` claim of their next token, and reached by selecting it (X-Org-Id, the\norg switcher). Teammates join it the same way. The org starts at a zero\nbalance, and its default API key is minted for the creator and returned once.\n\nMoving the creator into the org instead re-keyed their identity to\n\"<org>/<name>\", and sign-in, which resolves an address in the signup org,\nthen found nobody: the person was offered a second account for their own\naddress.",
 		Fields: map[string]string{
 			"onboardReq.name":          "Name is the organization's display name. Ignored when personal is true, which\nderives the name from the caller's own username instead.",

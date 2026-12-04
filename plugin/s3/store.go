@@ -32,8 +32,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/hanzoai/s3/s3/command"
-	util_http "github.com/hanzoai/s3/s3/util/http"
+	"hanzo.ai/s3/s3/command"
+	util_http "hanzo.ai/s3/s3/util/http"
 )
 
 // startStore brings the object store up inside this process, at the address

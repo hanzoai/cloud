@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/projects"
-	"github.com/hanzoai/cloud/apps/template"
+	"hanzo.ai/cloud/apps/projects"
+	"hanzo.ai/cloud/apps/template"
 )
 
 // TestOriginSeparatesTheNouns is the bug this field exists for: a curated

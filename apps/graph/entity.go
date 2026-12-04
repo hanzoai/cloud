@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // graphEntityIn asks for the complete resolved state of one entity.

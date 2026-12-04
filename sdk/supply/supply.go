@@ -54,9 +54,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/env"
+	"zap-proto.io/zip"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -368,7 +368,7 @@ func orgOf(org string) string {
 }
 
 // meterName scopes this package's instruments.
-const meterName = "github.com/hanzoai/cloud/sdk/supply"
+const meterName = "hanzo.ai/cloud/sdk/supply"
 
 var (
 	instOnce  sync.Once

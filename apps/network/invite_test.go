@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // codeShape is an invite code as issued: HNZ- and ten characters of Crockford base32

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 const loopThread = "f151fde8-4389-4d18-a3f7-f1196089f478"

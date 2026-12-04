@@ -3,7 +3,7 @@ package flags
 import (
 	"strconv"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // The canonical PLATFORM launch switches — the runtime knobs the SuperAdmin flips from

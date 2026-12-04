@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // spend asks n requests of person acting in org and answers the last standing.

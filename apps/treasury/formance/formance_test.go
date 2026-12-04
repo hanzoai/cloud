@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/apps/treasury/ledger"
 )
 
 // memPolicy is an in-memory ledger.SharePolicyStore for the adapter tests.

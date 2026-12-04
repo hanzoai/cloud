@@ -72,11 +72,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	flagsplane "github.com/hanzoai/cloud/client/flag"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	flagsplane "hanzo.ai/cloud/client/flag"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"zap-proto.io/zip"
 )
 
 // sandboxRunner is the Runner over apps/sandbox.

@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"io"
 	"net"
 	"net/http"
@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // errAlreadyExists is returned by a Provisioner when the backend reports the

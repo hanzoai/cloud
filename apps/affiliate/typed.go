@@ -23,13 +23,13 @@ package affiliate
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // zipdoc lifts the doc comment off each typed op into zipdoc_gen.go — the only
 // way that prose reaches the published document, the MCP tool list and the CLI.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops carries the mounted service into the typed handlers, exactly as the raw
 // handlers reached it through cloud.Handle.

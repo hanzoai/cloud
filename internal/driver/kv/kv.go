@@ -11,7 +11,7 @@ import (
 
 	kvc "github.com/hanzokv/go/v9"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // callTimeout bounds one question to the KV.

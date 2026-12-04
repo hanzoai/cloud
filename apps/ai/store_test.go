@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/dbx"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/dbx"
+	"hanzo.ai/namespace"
 
-	aiobject "github.com/hanzoai/ai/object"
+	aiobject "hanzo.ai/ai/object"
 )
 
 // ai's store opens on either engine as the one ai syncs its tables into, twice over

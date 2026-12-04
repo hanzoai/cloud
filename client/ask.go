@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/plane"
 	"github.com/valyala/fasthttp"
-	zaphttp "github.com/zap-proto/http"
-	zapmcp "github.com/zap-proto/mcp"
-	"github.com/zap-proto/zip"
+	zaphttp "zap-proto.io/http"
+	zapmcp "zap-proto.io/mcp"
+	"zap-proto.io/zip"
 )
 
 // At resolves one app to the ENDPOINT it answers on — the address, and the path

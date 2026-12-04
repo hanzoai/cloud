@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/cloud/apps/knowledge"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/knowledge"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
 )
 
 // Standalone entry for the knowledge app.

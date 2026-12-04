@@ -33,7 +33,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/brand"
 )
 
 // originRE finds every absolute https origin in a text artifact. Minified JS

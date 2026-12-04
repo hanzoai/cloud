@@ -36,8 +36,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/blueprint"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/blueprint"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The PUBLISHED formulas. Fixed literals, not strings assembled from the constants

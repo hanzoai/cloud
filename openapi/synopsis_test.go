@@ -13,7 +13,7 @@ package openapi
 // that could not name it would have to match its prose instead.
 
 import (
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -34,7 +34,7 @@ func tree(t *testing.T, app, pkg string, files map[string]string) string {
 			t.Fatal(err)
 		}
 	}
-	main := "package main\n\nimport _ \"github.com/hanzoai/cloud/apps/" + pkg + "\"\n"
+	main := "package main\n\nimport _ \"hanzo.ai/cloud/apps/" + pkg + "\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -123,9 +123,9 @@ func mount(t *testing.T, app string, imports ...string) string {
 func TestSynopsisReadsASubsystemInAnotherModule(t *testing.T) {
 	dir := mount(t, "authz",
 		"github.com/luxfi/log",
-		"github.com/hanzoai/authz/serve",
-		"github.com/hanzoai/cloud/sdk",
-		"github.com/hanzoai/cloud/openapi",
+		"hanzo.ai/authz/serve",
+		"hanzo.ai/cloud/sdk",
+		"hanzo.ai/cloud/openapi",
 	)
 	if got := Synopsis(dir); !strings.HasPrefix(got, "Package serve is ") {
 		t.Errorf("Synopsis = %q, want the package doc of github.com/hanzoai/authz/serve", got)
@@ -140,7 +140,7 @@ func TestSynopsisReadsAnAppBuiltFromTheOpenSourceModule(t *testing.T) {
 	if got := Synopsis(dir); !strings.HasPrefix(got, "Package blueprint is ") {
 		t.Errorf("Synopsis = %q, want the package doc of github.com/hanzoai/cloud/apps/blueprint", got)
 	}
-	if got := Synopsis(mount(t, "metrics", "github.com/hanzoai/cloud", "github.com/hanzoai/cloud/sdk")); got != "" {
+	if got := Synopsis(mount(t, "metrics", "hanzo.ai/cloud", "hanzo.ai/cloud/sdk")); got != "" {
 		t.Errorf("Synopsis of the module root = %q, want \"\"", got)
 	}
 }
@@ -154,8 +154,8 @@ func TestSynopsisReadsAnAppBuiltFromTheOpenSourceModule(t *testing.T) {
 func TestSynopsisTakesTheImportThatDocumentsItself(t *testing.T) {
 	dir := mount(t, "authz",
 		"github.com/luxfi/log",
-		"github.com/hanzoai/cloud/sdk",
-		"github.com/hanzoai/authz/serve",
+		"hanzo.ai/cloud/sdk",
+		"hanzo.ai/authz/serve",
 	)
 	if got := Synopsis(dir); !strings.HasPrefix(got, "Package serve is ") {
 		t.Errorf("Synopsis = %q, want the package doc of github.com/hanzoai/authz/serve", got)
@@ -167,7 +167,7 @@ func TestSynopsisTakesTheImportThatDocumentsItself(t *testing.T) {
 // is — and cloud's package doc, which is the FLEET's identity, must not be
 // published as one product's.
 func TestSynopsisIsEmptyForAnAppThatMountsTheHost(t *testing.T) {
-	if got := Synopsis(mount(t, "metrics", "github.com/hanzoai/cloud/sdk")); got != "" {
+	if got := Synopsis(mount(t, "metrics", "hanzo.ai/cloud/sdk")); got != "" {
 		t.Errorf("Synopsis = %q, want \"\"", got)
 	}
 }

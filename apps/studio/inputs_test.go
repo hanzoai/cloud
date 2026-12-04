@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 var gifBytes = []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;")

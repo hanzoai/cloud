@@ -20,8 +20,8 @@ import (
 	"gopkg.in/yaml.v3"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
 )
 
 // sources are the repositories a pin is read from, as owner/name. An Application

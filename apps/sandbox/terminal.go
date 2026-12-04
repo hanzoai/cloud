@@ -57,8 +57,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/wsx"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/wsx"
 
 	"k8s.io/client-go/tools/remotecommand"
 )

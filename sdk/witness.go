@@ -1,8 +1,8 @@
 package cloud
 
 import (
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/audit"
+	"zap-proto.io/zip"
 )
 
 // Witness installs rec on app as every program serving requests carries it, and

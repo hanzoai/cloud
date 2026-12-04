@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/cloud/apps/graph"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/graph"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // Standalone entry for the graph app.

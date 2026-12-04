@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
 )
 
 // report.go is the INBOUND half of this plane. Send pushes conversions OUT to a

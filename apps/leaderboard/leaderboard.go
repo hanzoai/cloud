@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // Datastore clients. In production these are cloud's one warehouse connection;
@@ -66,7 +66,7 @@ func Shutdown(_ context.Context) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document,
 // the MCP tool list and the generated SDK — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the surface.
 //

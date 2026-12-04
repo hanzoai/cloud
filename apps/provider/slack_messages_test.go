@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func slackMessageApp(t *testing.T, handle http.HandlerFunc) *zip.App {

@@ -23,15 +23,15 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/tenure"
 
 	// locus.Open is the ONE opener: on hanzo-sql a schema, otherwise a SQLite file
 	// born encrypted under the key cek derives from the process master and the
 	// system namespace, with the single-connection cap already applied.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	_ "github.com/hanzoai/sqlite" // registers the "sqlite" database/sql driver
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	_ "hanzo.ai/sqlite" // registers the "sqlite" database/sql driver
 )
 
 var errNotFound = errors.New("leaderboard: not found")

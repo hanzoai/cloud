@@ -3,9 +3,9 @@ package amqp
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func testDeps() cloud.Deps { return cloud.Deps{} }

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Spec is what a job asks for (HIP-1333 §3). A client's create reads its

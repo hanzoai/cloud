@@ -5,11 +5,11 @@ package benchmark
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark GET /v1/benchmark/catalog", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark GET /v1/benchmark/catalog", zip.Doc{
 		Description: "Is the canonical benchmarks this arena reads — the id, title, axis, item\ncount, upstream source and direction of each, with native marking the ones the\nstandardized harness runs today. The first 14 are the public set every major\nprovider reports; the next 4 are the tests coding agents are judged on —\nDeepSWE, Terminal-Bench 4.0, SWE-Atlas QnA and SWE-Bench Pro v2 — published as\nclaims; the rest are the Decision Suite, scored by Kai's own harness and\npublished as claims citing the research run each number came from.\n\ndirection is \"higher\" or \"lower\": which way a score improves, and so which way\nthe leaderboard orders its rows. Every score is a percentage; a latency is a\nfact about serving and lives in the research plane's runs, not here.\n\nThese ids are the vocabulary the rest of the surface takes: a run and a claim\nname them, and the leaderboard and compare read them from ?benchmark=. The\ncatalog is deployment-wide and identical for every caller — there is no tenant\nin it.",
 		Fields: map[string]string{
 			"Benchmark.axis":         "what capability it measures",
@@ -23,7 +23,7 @@ func init() {
 			"benchmarkCatalog.total": "Total is how many rows Data holds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark GET /v1/benchmark/claims", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark GET /v1/benchmark/claims", zip.Doc{
 		Description: "Lists the effective claims the caller may read, each labelled with the\norg that made it and the user who recorded it.\n\nAnyone reads the public claims. A signed-in caller also reads its own org's\nprivate ones. No caller reads another org's private claims — a SuperAdmin\nacting in that org included, since acting in an org is not membership of it.\nRows under org \"admin\" are the platform's own curated readings: the compiled\nseed and any correction a SuperAdmin wrote.\n\nEffective values only. The history of a key lives in the append-only file and\nis not what this op is for; a list that returned every superseded row would\nmake the common question the hard one.",
 		Fields: map[string]string{
 			"ClaimRow.at":         "At is when a stored row was recorded. Zero for a seed row.",
@@ -50,7 +50,7 @@ func init() {
 			"claimsOut.total":     "Total is how many rows Data holds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark GET /v1/benchmark/compare", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark GET /v1/benchmark/compare", zip.Doc{
 		Description: "Is the ONLY valid arm-vs-arm test: it pairs the two models on the items\nBOTH completed, and answers rescue and damage counts with an exact-McNemar p.\n\nPairing is what prevents the subset artifact — comparing one model's easy subset\nagainst another's full run — so n_common, not either arm's own coverage, is the\nnumber to read this by.\n\nBoth a and b are required. The benchmark defaults to gpqa_diamond.",
 		Fields: map[string]string{
 			"compareQuery.a":          "A is the first model id. It is required.",
@@ -68,7 +68,7 @@ func init() {
 			"pairing.rescue_b_over_a": "RescueBOverA is how many items B got right and A got wrong.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark GET /v1/benchmark/history", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark GET /v1/benchmark/history", zip.Doc{
 		Description: "Returns each model's measured score per run over time, oldest first,\nwith the change between runs.\n\nThis is the counterweight to a leaderboard: the board shows the latest run\nbecause that is what \"how good is it\" means, and a single latest number cannot\ndistinguish a model that has always been strong from one that just improved,\nor from one that regressed after a provider changed something. Both matter for\nrouting, and only one of them is visible on a board.\n\nRuns with no id — attempts recorded before runs existed — group under the\nempty run, which is honestly what they are: one undated measurement.",
 		Fields: map[string]string{
 			"ModelHistory.model":   "Model is the system these runs measured.",
@@ -86,7 +86,7 @@ func init() {
 			"historyOut.total":     "Total is how many models Data holds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark GET /v1/benchmark/leaderboard", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark GET /v1/benchmark/leaderboard", zip.Doc{
 		Description: "Answers one row per model for the benchmark named — what our own\nharness measured, beside what the vendor claims, and the gap between them.\n\nThe gap is the point of the arena; provider-reported claims have run materially\nhot against one standardized harness.\n\nThe two planes are NEVER blended, and that is the rule to read the rows by: a\nmodel we have measured but no vendor has claimed for shows published null, a\nmodel with only a claim shows measured null, and gap exists only where both do.\n\nPublished, Claims, Spread and Mean read the platform's own public claims (org\n\"admin\") and nothing else, whoever asks. Other orgs' claims are at\n/v1/benchmark/claims, labelled, and reach this board only when a SuperAdmin\npublishes them: writing under org admin, or promoting an org's public claims\nwith POST /v1/benchmark/claims/promote, which keeps the org they came from in\nthe row's from.\n\nRows are best first. A benchmark whose score improves downward — a false-alarm\nrate, a share of answers that moved — is ordered lowest first, and the answer\nsays which with direction.\n\nn is coverage and is not decoration: two measured numbers taken over different\nitem counts are not comparable, so read the row's n before reading its accuracy.",
 		Fields: map[string]string{
 			"LeaderRow.ciHigh":         "CIHigh is the upper bound of that interval. Wilson rather than the normal\napproximation because the normal one produces bounds past 100 exactly where\nbenchmark scores live — at 194/198 that is the top of the board, not a\ncorner case.",
@@ -111,7 +111,7 @@ func init() {
 			"leaderboard.rows":         "Rows is one per model, best first in Direction: measured rows by their\nmeasurement, then claim-only rows by their published score, ties by model.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark GET /v1/benchmark/presets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark GET /v1/benchmark/presets", zip.Doc{
 		Description: "Are the router blends available to compose from — a named set of model\narms, the rank they escalate through and the panel width that bounds fan-out —\neach named for the model layer as enso-<name>.\n\nThe first row is the reference blend: a worked example written in models we\nname, published as an example of the FORM. It is deliberately not the\ncomposition of a Hanzo-served tier — the tier name exists to abstract that — so\nfork it and swap arms by what the leaderboard measures on your own tasks rather\nthan reading it as a disclosure.\n\nThe rows after it are the caller's org's stored blends, by name, the latest\nversion of each. Anyone reads the reference; only a member of the org reads the\norg's own, and a SuperAdmin acting in an org it does not belong to reads what a\nstranger reads.",
 		Fields: map[string]string{
 			"Preset.arms":     "the blend — model ids from the arena",
@@ -125,7 +125,7 @@ func init() {
 			"presetList.data": "Data is the reference blend, then the caller's org's stored blends by name.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark POST /v1/benchmark/attempts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark POST /v1/benchmark/attempts", zip.Doc{
 		Description: "Stores the per-item rows of a published run, so the board's\nmeasured column, history and compare read the items behind a number the\nplatform already publishes.\n\nOnly a SuperAdmin acting in org admin may import; anyone else is refused 403,\nand the refusal is audited.\n\nThe rows are FOR A CLAIM: the platform must publish a claim for the model on\nthe benchmark whose source names the run (a research run URL whose id is run),\nand the rows must score that claim to within 0.05 points, or the import is\nrefused 422 saying which. A run is imported once (409 after), every item id is\nunique and carries an answer, and a lower-is-better benchmark is refused 422:\nits score is a rate the board does not read as accuracy.\n\nThe trail takes the import's intent, naming the run and its counts, before the\nfirst row lands.",
 		Fields: map[string]string{
 			"Item.answer":         "Answer is what the model answered, as the harness extracted it. Required:\nan item with no answer was not attempted.",
@@ -146,7 +146,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"benchmark":"gpqa_diamond","model":"enso","run":"enso.gpqa_diamond-test-frontier-enso","data":[{"item":"rec0","correct":true,"answer":"B"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark POST /v1/benchmark/claims", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark POST /v1/benchmark/claims", zip.Doc{
 		Description: "Records claims for the caller's org: one to correct a number, many to\nimport a leaderboard. Any signed-in caller may write; a caller with no verified\nprincipal is refused 401.\n\nThe org and the author are the verified caller's. Nothing in the body names\neither, and a body that tries is not read. Claims are private to that org unless\nvisibility is \"public\". Writing as org \"admin\" curates the leaderboard, so it\ntakes a SuperAdmin; anyone else acting there is refused 403, and the refusal is\naudited.\n\nEvery row must carry a Source, because a claim without its citation is a\nnumber nobody can check, and a benchmark id from /catalog, because an unknown\nid would sit in the store invisible to every read. A row names its benchmark,\nmodel, provider and protocol in at most 128 characters each, cites a source of\nat most 2048 bytes, and scores a percentage from 0 to 100; a row outside that is\nrejected by number.\n\nA request carries at most 500 rows in at most 1 MiB (413 past either), and an\norg writes at most 2000 rows per UTC day (429 past that, and nothing from the\nrequest is written).\n\nThe trail takes the call's intent, naming every row, BEFORE the first row\nlands; a trail that cannot take it answers 503 and nothing is written. A second\nrecord then names which rows were stored and which failed.\n\nWrites are append-only, so this never destroys the value it replaces. A\nvendor restating a score leaves both rows on disk, which is how the restating\nitself becomes visible.",
 		Fields: map[string]string{
 			"Claim.benchmark":         "Benchmark is the canonical test id the claim is about, from /catalog.",
@@ -165,7 +165,7 @@ func init() {
 			"putClaimsOut.visibility": "Visibility is who may read them.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark POST /v1/benchmark/claims/promote", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark POST /v1/benchmark/claims/promote", zip.Doc{
 		Description: "Publishes an org's public claims onto the leaderboard: each one that\nmatches is copied, as it stands, into the platform's own claims, with the org it\ncame from kept in from.\n\nPublication is a SuperAdmin act. The board is the platform's reading, so an\norg's claim — public or not — never reaches it on its own; this is how one\ndoes, on purpose and on the record. Only a SuperAdmin acting in org admin may\ncall it. Anyone else is refused 403, a SuperAdmin acting in another org\nincluded, and the refusal is audited.\n\nIt reads only the org's PUBLIC claims, the same rows anyone reads at\n/v1/benchmark/claims?org=; a private claim is not the platform's to publish. The\ncopy keeps the benchmark, provider, model, score, protocol and source, so the\npublished number is the filed number and the citation still names the run it\ncame from. A claim already published exactly as it stands is counted unchanged\nand written again never, so promoting twice is free; one the org has restated\nsince is published at its new value.\n\nThe org's daily write bound applies to the platform's rows, and the trail\ntakes the call's intent, naming every row, before the first lands.",
 		Fields: map[string]string{
 			"ClaimRow.at":          "At is when a stored row was recorded. Zero for a seed row.",
@@ -195,7 +195,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"org":"hanzo","benchmark":"gpqa_diamond"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark POST /v1/benchmark/presets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark POST /v1/benchmark/presets", zip.Doc{
 		Description: "Stores a router blend for the caller's org — its name, its arms, the\nrank they escalate through and the panel fan-out width — and answers with the\nstored blend and the enso-<name> it would be resolved under.\n\nStoring is not serving: the model layer resolves no stored preset, and the\nanswer's note says so.\n\nAny signed-in caller may compose; a caller with no verified principal is refused\n401. Owner, At and By are the server's, whatever the body says, so a blend is\nnever stored as another org's. Posting a name the org already holds replaces\nthat blend; an org holds at most 100 names and stores at most 500 versions per\nUTC day (429 past that).\n\nDefaults fill the shape rather than refusing it: an omitted rank becomes the arms\nin declared order and a panel below 1 becomes 1. A blend with no name or no arms\nis a 400. A name is the part after enso-: 1 to 64 lowercase letters, digits and\ninner hyphens, never one of Hanzo's own tiers (auto, flash, pro, ultra, free,\nembed) and never beginning with enso-, or it is a 422. So is a blend of more\nthan 32 arms, an arm named twice or past 128 characters, a rank naming an arm\nthe blend does not declare, a panel wider than the rank, or a note past 1024\ncharacters.",
 		Fields: map[string]string{
 			"Preset.arms":            "the blend — model ids from the arena",
@@ -212,7 +212,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"research","arms":["enso-ultra","zen5-pro"],"panel":2}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/benchmark POST /v1/benchmark/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/benchmark POST /v1/benchmark/runs", zip.Doc{
 		Description: "Answers what the arena already holds for a model on each benchmark asked\nabout, and spends nothing.\n\nFor a benchmark the store holds attempts for, the answer is the model's latest\nrun — its id, when it was recorded, its accuracy and how many items it covered\n— served from the attempts already recorded. A measurement held is never run\nagain from here.\n\nFor a benchmark it holds none for, nothing is queued, because this arena has\nno executor: the answer says so and names the harness that measures the\nbenchmark, or, where none here does, the import a published run's items take.\nThere is no flag to force a run, because nothing here would act on it.\n\nAny signed-in caller may ask; a caller with no verified principal is refused\n401. The answer names the caller's verified org and user — nothing in the\nbody names either — and stores nothing.\n\nValidation is up front and total — a request with no model is a 400, one with\nno benchmarks is a 400, and any benchmark id outside the catalog is a 422\nnaming exactly which ids were unknown.",
 		Fields: map[string]string{
 			"RunPoint.at":           "At is when the run was recorded.",

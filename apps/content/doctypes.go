@@ -3,7 +3,7 @@ package content
 import (
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/framework"
+	"hanzo.ai/cloud/apps/framework"
 )
 
 // Module is the framework module tag every marketing DocType carries. The console's

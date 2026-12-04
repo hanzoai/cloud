@@ -2,11 +2,11 @@ package zapface
 
 import (
 	luxlog "github.com/luxfi/log"
-	zaprpc "github.com/zap-proto/go/rpc"
+	zaprpc "zap-proto.io/go/rpc"
 
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/wsx"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/wsx"
 )
 
 // Options configure the ZAP WebSocket face.

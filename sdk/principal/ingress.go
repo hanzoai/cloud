@@ -1,8 +1,8 @@
 package principal
 
 import (
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // HeaderUserBrand carries WHICH BRAND'S IAM vouched for the principal, resolved

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/contract"
+	"hanzo.ai/cloud/contract"
 )
 
 func TestNormalizeRepoURL(t *testing.T) {

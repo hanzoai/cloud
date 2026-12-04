@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	lexical "github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/apps/framework"
+	lexical "hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // lexical.go — the lexical leg of knowledge, in the ONE index store

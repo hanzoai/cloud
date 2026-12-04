@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 func TestRed731AnInterpreterRunIsNotHeldToACredentialItNeverSpends(t *testing.T) {

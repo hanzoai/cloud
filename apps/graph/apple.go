@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/sqlite"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/sqlite"
+	"zap-proto.io/zip"
 )
 
 // graphAppleTriple is one row of stable_graph or expired_stable_graph in

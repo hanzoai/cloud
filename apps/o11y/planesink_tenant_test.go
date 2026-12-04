@@ -8,9 +8,9 @@ package o11y
 import (
 	"testing"
 
-	zapreceiver "github.com/hanzoai/o11y/pkg/zapreceiver"
+	zapreceiver "hanzo.ai/o11y/pkg/zapreceiver"
 
-	"github.com/hanzoai/o11y/pkg/types/llmobstypes"
+	"hanzo.ai/o11y/pkg/types/llmobstypes"
 )
 
 // The tenant a row carries in its ORG COLUMN and the tenant it carries in its

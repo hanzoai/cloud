@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	tasks "hanzo.ai/tasks/pkg/tasks"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // testEngine spins a throwaway in-process durable engine (temp store, its own unix

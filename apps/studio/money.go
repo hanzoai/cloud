@@ -31,11 +31,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/orm/tenant"
+	"hanzo.ai/account"
+	"hanzo.ai/orm/tenant"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // payerRec is who pays for a run, as stored on it.

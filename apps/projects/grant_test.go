@@ -2,7 +2,7 @@ package projects
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"strings"
 	"testing"
 	"time"

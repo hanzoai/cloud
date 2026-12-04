@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/edge"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/role"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/edge"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/role"
 )
 
 // Config is the cloud binary's startup configuration. Drives which

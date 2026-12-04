@@ -12,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/orm/tenant"
+	"hanzo.ai/orm/tenant"
 
 	// The one PostgreSQL driver, registered as "pgx" — the one orm/tenant speaks.
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // AdminEnv names the hanzo-sql administrator's DSN.

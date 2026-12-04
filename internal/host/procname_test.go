@@ -3,8 +3,8 @@ package host
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
-	cloud "github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/manifest"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // TestProcNameIsTheRoutedApp pins what a program calls itself when it carries a

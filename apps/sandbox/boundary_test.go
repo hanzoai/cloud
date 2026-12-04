@@ -3,8 +3,8 @@ package sandbox
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/boundary"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/boundary"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // TestTheTableIsTheClosedSet pins the scheduler's table against the shared

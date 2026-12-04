@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/fault"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/fault"
 )
 
 func attr(in *client.EventIn, name string) string {

@@ -43,17 +43,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/fault"
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/fault"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
 
 // meterName matches the process meter so cron's series sit beside cloud's own.
-const meterName = "github.com/hanzoai/cloud"
+const meterName = "hanzo.ai/cloud"
 
 // scheduleSource is the engine view the gauges read. It is set once cron is
 // live; until then the callbacks observe nothing, which is correct — a process

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // state is the subsystem's own data: the per-org registry stores (shared by the CRUD
@@ -72,7 +72,7 @@ func Shutdown(_ context.Context) error {
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/webhooks openapi`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the /v1/webhook CRUD surface as TYPED ops: one registry
 // entry each, which is what the OpenAPI operation, the MCP tool, the CLI command

@@ -15,13 +15,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/apps/research"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/apps/research"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // evidenceKind is the research discriminator A/B analysis rows carry — a sibling of
@@ -150,7 +150,7 @@ func Shutdown() error {
 // zipdoc_gen.go, which is the only way prose reaches the published registry: Go
 // drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 func routes(app cloud.Router, s *cloud.Service[*state]) {
 	o := ops{s: s}
 

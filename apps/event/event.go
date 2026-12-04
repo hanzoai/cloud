@@ -70,10 +70,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 	"go.opentelemetry.io/otel"
 
 	// attr, not attribute: this package already has an attribute() — the function that
@@ -515,7 +515,7 @@ var (
 // log line is what names the tenant and endpoint to whoever the alert wakes.
 func observeDropped(c *zip.Ctx, org, source string, unattributable, unroutable int) {
 	dropOnce.Do(func() {
-		dropCounter, _ = otel.Meter("github.com/hanzoai/cloud/apps/event").Int64Counter("hanzo_ingest_dropped_total",
+		dropCounter, _ = otel.Meter("hanzo.ai/cloud/apps/event").Int64Counter("hanzo_ingest_dropped_total",
 			metric.WithDescription("Events an ingest endpoint received and did not land, by tenant, endpoint origin and reason."))
 	})
 	for _, d := range []struct {

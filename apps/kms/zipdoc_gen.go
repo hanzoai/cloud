@@ -5,11 +5,11 @@ package kms
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/kms DELETE /v1/kms/secrets/+", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms DELETE /v1/kms/secrets/+", zip.Doc{
 		Description: "Removes one secret from your org.\n\nForgets one secret belonging to the caller's own org and confirms the name and\nenvironment that were removed. Deleting a secret that is not there is a 404,\nnot a silent success, so a caller can tell a real deletion from a typo.\n\n`secret` is the coordinate beneath the caller's org root, subpath and name\ntogether, and over HTTP it is the trailing path itself. `env` selects the\nenvironment and falls back to the default when omitted. The org comes from the\nvalidated claim, never from the request.\n\nA delete is a WRITE to the grant rule, like the put: destroying a secret is as\nconsequential as replacing it, and a credential distributed to READ one must\nnot be able to remove it. It opens only for SuperAdmin holding an access\ntoken, audited, or for a holder a declared WRITE grant covers. Fail-closed\nadmission, in order: a validated member, well-formed org, master key present,\nwell-formed address, then the grant — 401/403, 400, 503, 400 and 403, all\ndecided before any record is touched.\n\nA value this deployment seals on the org's behalf is removed by the app that\nholds it, and never here for membership or org admin, whatever the grant\ndeclaration says about enforcement: deleting a wallet's signing key or an MCP\nserver's credential destroys what the app acts with.",
 		Fields: map[string]string{
 			"kmsRef.env":         "Env selects the environment to resolve the secret in. It is part of the\nstorage key, so one name in two environments is two secrets. OMITTED means\nthe `default` environment — where a WRITE refuses to default, because a\nmisplaced write strands a value no reader looks for, a read or a delete\naimed at the wrong environment simply answers 404 and the caller learns.",
@@ -20,7 +20,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"secret":"ci/deploy/token","env":"prod"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms GET /v1/kms/config", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms GET /v1/kms/config", zip.Doc{
 		Description: "Returns the runtime configuration for the KMS console.\n\nWhat the console needs before anyone has signed in: the brand, the OIDC issuer\nit authenticates against, the API base for this subsystem and the path of the\nlogin exchange.\n\nPublic on purpose, and it holds nothing sensitive — it is deliberately kept\nunder this subsystem's own namespace rather than under an admin prefix, so a\ngateway that admin-gates the admin routes cannot break the console's\nlegitimate pre-login fetch.",
 		Fields: map[string]string{
 			"kmsConfig.apiBase":   "APIBase is this subsystem's own prefix, `/v1/kms`.",
@@ -29,7 +29,7 @@ func init() {
 			"kmsConfig.loginPath": "LoginPath is the credential exchange's address.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms GET /v1/kms/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms GET /v1/kms/health", zip.Doc{
 		Description: "Reports whether this broker can actually serve secrets.\n\nA real readiness probe, not a liveness stub: 200 only when the store is open\nAND a master key is configured, with `signing` reporting whether signing keys\nare set up too. Anything less answers 503 with `ready:false` and the reason —\nno in-process store, or no master key — which are exactly the two states in\nwhich the secret operations refuse.\n\nNot token-gated, because the platform must be able to probe it without a\ncredential. It reports the broker's configuration state only; no secret, no\nkey material and no tenant name appears in it.",
 		Fields: map[string]string{
 			"kmsHealth.audit":     "Audit is the state of the audit trail every access is recorded to: `ok`,\n`failing` when it did not take the last record, or `absent` when this\nprocess has none. Every access is refused in the last two. Absent from the\nanswer when there is no in-process client to audit.",
@@ -43,7 +43,7 @@ func init() {
 			"kmsHealth.status":    "Status is `ok` or `degraded`, the one-word form of Ready.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms GET /v1/kms/secrets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms GET /v1/kms/secrets", zip.Doc{
 		Description: "Lists the secrets your org holds, without their values.\n\nReturns the METADATA of the caller's own secrets: each one's name, path,\nenvironment and sealing scheme. No value and no ciphertext is included — this\noperation exists to enumerate what is held, and reading a value is a separate,\nper-secret call.\n\nScoped to the caller's own org and nothing else, structurally: there is no org\nin the path, the store root is derived from the validated org claim, and a\ncaller therefore has no way to name another tenant's namespace. `path` narrows\nto a subpath and `env` selects the environment; both are also accepted under\nthe operator's spellings, `secretPath` and `environment`. An omitted `env`\nmeans every environment and an omitted `path` means the whole org, because a\ndefault here reported a populated store as empty.\n\nWho sees what: a SuperAdmin holding an access token (audited) sees every name,\nand so does an admin of the org holding their own access token, outside the\nbrand and platform orgs, whose stores are the platform's. Any other caller sees\nonly the names a declared grant lets it read or write, and is refused with a 403\nwhen none of its grants lies inside the subtree asked about. Membership alone\nshows nothing.\n\nAdmission is fail-closed and in order: a validated member, an org that is a\nDNS-1123 label, a store holding a master key, well-formed input, then who may\nlist — 403, 400, 503, 400 and 403 respectively, all decided before any record\nis touched.",
 		Fields: map[string]string{
 			"SecretMeta.env":      "Env is the environment the secret belongs to. It is part of the storage\nkey, so the same name in two environments is two secrets.",
@@ -59,7 +59,7 @@ func init() {
 			"kmsSecrets.total":    "Total is how many descriptors this listing carries.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms GET /v1/kms/secrets/+", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms GET /v1/kms/secrets/+", zip.Doc{
 		Description: "Reads one secret's value from your org.\n\nOpens one sealed secret belonging to the caller's own org and returns its\nvalue, with the name and environment it was resolved under. This is the\nbroker's purpose, and the response body is the ONLY place the value appears —\nit is not logged, and it is never carried in an error.\n\n`secret` is the coordinate beneath the caller's org root, subpath and name\ntogether, and over HTTP it is the trailing path itself. `env` selects the\nenvironment and falls back to the default when omitted. A secret that is not\nthere is a plain 404 that names nothing about the store.\n\nScoped to the caller's own org and nothing else: there is no org in the\naddress, so another tenant's secret is not merely refused, it is unnameable.\nWithin that org the value opens only for SuperAdmin holding an access token,\naudited, or for a holder a declared READ grant covers at this exact path, key\nand environment; membership and org admin alone open nothing. Admission is\nfail-closed and in order — a validated member, an org that is a DNS-1123\nlabel, a store holding a master key, a well-formed address, then the grant —\n401/403, 400, 503, 400 and 403, all decided before any record is touched, so\na refused caller learns nothing about whether the secret exists.\n\nA value this deployment seals on the org's behalf — an MCP server's\ncredential, a repository's environment secret, a connected account's token —\nis read by the app that sealed it, and never opens here for membership or org\nadmin, whatever the grant declaration says about enforcement. A deployed\napp's or a validator's own folder also opens for the org's KMS-sync identity,\nwhich projects it into the org's namespace.",
 		Fields: map[string]string{
 			"kmsRef.env":      "Env selects the environment to resolve the secret in. It is part of the\nstorage key, so one name in two environments is two secrets. OMITTED means\nthe `default` environment — where a WRITE refuses to default, because a\nmisplaced write strands a value no reader looks for, a read or a delete\naimed at the wrong environment simply answers 404 and the caller learns.",
@@ -70,19 +70,19 @@ func init() {
 		},
 		Example: json.RawMessage(`{"secret":"ci/deploy/token","env":"prod"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms POST /kms/delete", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms POST /kms/delete", zip.Doc{
 		Description: "Delete forgets one secret. It is here for the same reason put is: exactly one\nprocess holds the store, so an app that custodies a credential on a customer's\nbehalf must be able to REMOVE it when that customer disconnects — otherwise\ndisconnecting leaves the material behind and the connection row is the only\nthing that goes.\n\nIt widens no boundary. The surface is deliberately narrow because material\nLEAVING is the risk, and delete moves nothing outward; a caller that can put can\nalready overwrite a secret into uselessness, so this adds no destructive power\neither. The same ref rule as every other op applies, so a tenant's material is\nremovable only by a call acting for that tenant.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms POST /kms/get", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms POST /kms/get", zip.Doc{
 		Description: "Opens one sealed secret and returns its value to the calling process. This\nop exists because exactly one process holds the store, so every other app has to\nask it for material it needs; the value travels back over the internal socket\nonly, and appears in no log line and in no error.\n\nThe ref decides the authority. A ref naming a tenant is served only to a call\nacting for that same tenant, so an app holding one org's context cannot read\nanother's. A ref naming no tenant is the deployment's own material and is served\nonly to the custodian — this process and the plugins it hosts, which the\nkernel names in this PID namespace — because every other pod on the node, and\nevery process outside this one's namespace, has no standing on this plane.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms POST /kms/put", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms POST /kms/put", zip.Doc{
 		Description: "Seals one secret into the store under the given ref, replacing whatever was\nthere. The reply is EMPTY on purpose — a write confirms by not failing, and\nechoing the value back would put it on the wire a second time for no reader.\n\nThe same ref rule as the read governs the write: a ref naming a tenant is\naccepted only from a call acting for that tenant, so one org's context can never\nplant material in another's namespace.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms POST /kms/sign", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms POST /kms/sign", zip.Doc{
 		Description: "Returns a signature over the submitted payload, produced by the key the ref\nnames. The KEY ITSELF NEVER LEAVES this process — that is the whole point of the\nop: a caller that needs something signed sends the payload rather than fetching\nthe key, so signing material has one custodian and no copies.\n\nThe value field carries the payload on the way in and the signature on the way\nout; it is never a key. The same ref rule as the read applies, so a tenant's key\nsigns only for a call acting for that tenant.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms POST /v1/kms/auth/login", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms POST /v1/kms/auth/login", zip.Doc{
 		Description: "Exchanges a machine credential for an IAM bearer token.\n\nTakes a tenant's machine credential — a client id and client secret — and\nreturns an owner-scoped IAM access token with its lifetime, which is the\nbearer the caller then carries on the org-scoped secret operations.\n\nIt is deliberately public and unauthenticated, because it IS the credential\nexchange and runs before any principal exists. That makes it the one route in\nthis subsystem rate-limited PER SOURCE IP, keyed on the real TCP peer rather\nthan on any caller-supplied header, and body-capped in the same place.\n\nThe submitted secret is never logged and never echoed, and failures collapse\nto one clean status with no upstream detail: 401 when the credential does not\nauthenticate, 502 when the identity provider is unreachable, 503 when no\nissuer is configured. That is on purpose — a richer error would be a validity\noracle for guessed credentials.",
 		Fields: map[string]string{
 			"kmsLogin.clientId":     "ClientID is the machine identity's id, as IAM issued it.",
@@ -93,7 +93,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"clientId":"kms-operator","clientSecret":"…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/kms POST /v1/kms/secrets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/kms POST /v1/kms/secrets", zip.Doc{
 		Description: "Stores or replaces one secret in your org.\n\nUpserts one secret under the caller's own org. The value is sealed before it\nis written — a fresh per-secret data key, itself wrapped by the master key —\nso plaintext never reaches disk. The receipt confirms the name and environment\nthat were written and does not echo the value.\n\n`env` is REQUIRED on a write and has no default, which is the rule most easily\ngot wrong here: reads and deletes still fall back to the default environment\nfor older callers, but a write must not, because the environment is part of\nthe storage key. A silently defaulted write lands in a bucket the readers that\nresolve project, environment and path never look in, and the stale value keeps\nbeing served — so the write fails loudly instead.\n\n`name` is required, `path` is an optional subpath beneath the org root, and\nthe org is taken from the validated claim rather than the body. A `path` that\nstarts with `/orgs/` is refused with a 400 that names where it would have\nlanded: the root is already `/orgs/<org>`, so `/orgs/hanzo` written in org\nadmin is stored at `/orgs/admin/orgs/hanzo`, which no reader of org hanzo\nlooks in. The org is chosen with the credential (the CLI's `--as`).\n\nOpens only for SuperAdmin holding an access token, audited, or for a holder\na declared WRITE grant covers at this exact path, key and environment. Org\nadmin confers nothing here. Fail-closed admission, in order: a validated\nmember, well-formed org, master key present, well-formed input, then the\ngrant — 401/403, 400, 503, 400 and 403, all decided before any record is\ntouched.\n\nA value this deployment seals on the org's behalf — an MCP server's\ncredential, a wallet's signing key, a delivery provider's token — is written\nby the app that holds it, through that app's own operation, and is never\nreplaced here for membership or org admin, whatever the grant declaration\nsays about enforcement.",
 		Fields: map[string]string{
 			"kmsPut.env":       "Env is the environment to write under. REQUIRED, with no default: it is\npart of the storage key, so a silently defaulted write lands in a bucket\nthe readers that resolve project, environment and path never look in, and\nthe stale value keeps being served.",

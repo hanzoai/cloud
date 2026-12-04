@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/piece"
+	"hanzo.ai/cloud/piece"
 )
 
 //go:embed catalog.json

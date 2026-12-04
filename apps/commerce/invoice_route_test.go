@@ -11,7 +11,7 @@ package commerce
 import (
 	"context"
 	"encoding/json"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,16 +21,16 @@ import (
 	"testing"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commercesecrets "github.com/hanzoai/commerce/secrets"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commercesecrets "hanzo.ai/commerce/secrets"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/account"
-	"github.com/hanzoai/cloud/apps/billing"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/account"
+	"hanzo.ai/cloud/apps/billing"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // stood stands commerce's invoice ops on commerce's socket, as its own process

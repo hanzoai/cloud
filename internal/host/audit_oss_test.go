@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	adminpeer "github.com/hanzoai/cloud/client/admin"
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	adminpeer "hanzo.ai/cloud/client/admin"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"zap-proto.io/zip"
 )
 
 func TestHoldsTrail_OSSAuditHoldsWhenAdminAbsent(t *testing.T) {

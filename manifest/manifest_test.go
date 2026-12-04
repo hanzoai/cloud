@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The host mounts every app in Apps onto ONE router at boot. Anything wrong with

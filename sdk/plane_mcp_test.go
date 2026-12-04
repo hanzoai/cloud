@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 	"github.com/valyala/fasthttp"
-	zaphttp "github.com/zap-proto/http"
-	"github.com/zap-proto/zip"
+	zaphttp "zap-proto.io/http"
+	"zap-proto.io/zip"
 )
 
 // frames posts one body to a plane socket's MCP endpoint over the transport the

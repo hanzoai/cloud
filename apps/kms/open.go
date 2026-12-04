@@ -3,7 +3,7 @@ package kms
 import (
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // The routes a caller reaches with no credential: the probe, the console's runtime config, and the login that exchanges a client credential for a token.

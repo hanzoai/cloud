@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/migratetest"
+	"hanzo.ai/cloud/internal/migratetest"
 )
 
 // legacyAgentsDDL is the agents table BEFORE the bot-lifecycle columns

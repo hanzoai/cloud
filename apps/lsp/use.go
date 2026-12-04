@@ -24,7 +24,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // state is the subsystem: the shared Base plus the one daemon client. It holds

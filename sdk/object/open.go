@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // Driver is what a deployment's object store registers into this package. The host

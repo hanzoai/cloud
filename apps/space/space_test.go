@@ -12,7 +12,7 @@ package space
 
 import (
 	"encoding/json"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"net/http"
 	"net/url"
 	"slices"

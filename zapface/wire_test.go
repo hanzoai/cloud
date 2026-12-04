@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	zap "github.com/zap-proto/go"
-	zaprpc "github.com/zap-proto/go/rpc"
+	zap "zap-proto.io/go"
+	zaprpc "zap-proto.io/go/rpc"
 )
 
 // buildClientRequestBytes reproduces, byte-for-byte, what console's

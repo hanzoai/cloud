@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // untypedByDesign is the CLOSED list of bot operations that are NOT typed ops, each

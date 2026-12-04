@@ -28,13 +28,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/client"
-	flagsplane "github.com/hanzoai/cloud/client/flag"
+	"hanzo.ai/cloud/client"
+	flagsplane "hanzo.ai/cloud/client/flag"
 )
 
 // registryState is admission's process-wide launch state: the platform-tenant
@@ -387,7 +387,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Shutdown closes the launch registry's per-org store handles.
 func Shutdown() error {

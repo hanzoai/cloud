@@ -5,8 +5,8 @@ package limits
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // A class saved unbounded (flags.Unbounded, -1) is included without limit: the

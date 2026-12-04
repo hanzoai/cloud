@@ -12,11 +12,11 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/fleet"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/fleet"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // state is visor's own data; the shared deps (logger, brand) live in the embedded
@@ -67,7 +67,7 @@ func scope(ctx context.Context) (*zip.Ctx, string, error) {
 	return c, org, nil
 }
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Mount wires the compute surface onto app per HIP-0106. visor is a "complex" mount
 // (it keeps a "compute"-provider meter and a fleet-scoped sub-logger that both need

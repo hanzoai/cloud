@@ -3,7 +3,7 @@ package cloud_test
 import (
 	"testing"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // A non-empty Enable is an allowlist: it names exactly what mounts, and every

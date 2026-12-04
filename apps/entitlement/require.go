@@ -21,8 +21,8 @@ package entitlement
 // @hanzo/plans, resolved by commerce.CheckEntitlement.
 
 import (
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/internal/host"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/internal/host"
 )
 
 // appProducts is the canonical set of console "app" products the unified paywall

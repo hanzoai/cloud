@@ -17,11 +17,11 @@ import (
 	"strings"
 	"time"
 
-	cloudiam "github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/iam/pkg/model"
-	"github.com/hanzoai/iam/pkg/schema"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/orm"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/iam/pkg/model"
+	"hanzo.ai/iam/pkg/schema"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
 	luxlog "github.com/luxfi/log"
 )
 

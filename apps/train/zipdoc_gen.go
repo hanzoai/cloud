@@ -5,14 +5,14 @@ package train
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/train DELETE /v1/capabilities/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train DELETE /v1/capabilities/:name", zip.Doc{
 		Description: "Deletes a capability and its versions; their artifacts go\nwith the org's retention. Refused 409 installed while a version is in the set:\ndisable it first.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train DELETE /v1/train/artifacts/:sha256", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train DELETE /v1/train/artifacts/:sha256", zip.Doc{
 		Description: "Deletes one of the org's objects — an upload or a job's\noutput — from the store: every artifact naming it then reads deleted, and its\nstorage is no longer billed. A published object is 409 published, and one a\njob that has not ended reads or produced is 409 in_use. Another org's sha256\nis not found, exactly as an unknown one is.",
 		Fields: map[string]string{
 			"deletedOut.deleted": "Deleted is true.",
@@ -20,13 +20,13 @@ func init() {
 			"shaIn.sha256":       "SHA256 names the object, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train DELETE /v1/train/clients/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train DELETE /v1/train/clients/:id", zip.Doc{
 		Description: "Drops one of the org's clients and frees its memory on the engine.",
 		Fields: map[string]string{
 			"clientIn.id": "ID names the client.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/capabilities", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/capabilities", zip.Doc{
 		Description: "Answers the org's capabilities by name, each with its state,\nits latest and installed versions, and what the installed one did live.",
 		Fields: map[string]string{
 			"Capability.corrections": "Corrections are the corrections it is taught from.",
@@ -51,7 +51,7 @@ func init() {
 			"Version.sha256":         "SHA256 is its artifact's: the tar the decision service installs.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/capabilities/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/capabilities/:name", zip.Doc{
 		Description: "Answers one capability: its versions with their evaluations,\nnewest first, and what its installed version did live.",
 		Fields: map[string]string{
 			"Capability.corrections": "Corrections are the corrections it is taught from.",
@@ -76,22 +76,22 @@ func init() {
 			"Version.sha256":         "SHA256 is its artifact's: the tar the decision service installs.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/capabilities/:name/weights", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/capabilities/:name/weights", zip.Doc{
 		Description: "Answers a capability's .tar weights (base64) and shared\nrepresentation metadata for its installed or newest passing version, so the\norg can export or open-source its trained adapter.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/capabilities/capture", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/capabilities/capture", zip.Doc{
 		Description: "Answers whether the org's Kai decisions keep their states for its\ncapabilities to learn from. Off until the org turns it on or files its first\ncorrection.",
 		Fields: map[string]string{
 			"Capture.retention_days": "RetentionDays is how long a decision's states are kept unless a correction\nnames it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/capabilities/corrections", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/capabilities/corrections", zip.Doc{
 		Description: "Answers every correction of the org's decisions, newest first,\neach captured (it can teach) or missing (its decision was made with capture\noff), and the questions they ask, each counted: what a capability is made from.",
 		Fields: map[string]string{
 			"correctionsIn.question": "Question keeps one question's corrections.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/artifacts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/artifacts", zip.Doc{
 		Description: "Answers the org's objects — its uploads and its jobs'\noutputs, one per sha256 — with what produced each, whether it is published and\nwhen retention deletes it.",
 		Fields: map[string]string{
 			"Object.expires":   "Expires is when retention deletes it unless published, unix seconds; absent\nwhile it is published, pending, or retention keeps everything.",
@@ -107,7 +107,7 @@ func init() {
 			"objectsOut.data":  "Data is the org's objects, newest first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/artifacts/:sha256", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/artifacts/:sha256", zip.Doc{
 		Description: "Answers one of the org's objects, as the list does, with an\naddress that fetches its bytes for ten minutes once it is stored: how an\nexecutor reads an `artifact:<sha256>` dataset its job names, and how the org\ndownloads what it uploaded. Another org's sha256 is not found, exactly as an\nunknown one is.",
 		Fields: map[string]string{
 			"Object.expires":   "Expires is when retention deletes it unless published, unix seconds; absent\nwhile it is published, pending, or retention keeps everything.",
@@ -123,19 +123,19 @@ func init() {
 			"shaIn.sha256":     "SHA256 names the object, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/clients", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/clients", zip.Doc{
 		Description: "Answers the org's live clients as the engine reports them. A\nclient the engine no longer holds is dropped.",
 		Fields: map[string]string{
 			"clientList.clients": "Clients are the org's live clients, as the engine reports them.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/clients/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/clients/:id", zip.Doc{
 		Description: "Answers one of the org's clients with its loss history.",
 		Fields: map[string]string{
 			"clientIn.id": "ID names the client.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/jobs", zip.Doc{
 		Description: "Answers the org's jobs, newest first, narrowed by ?status=.",
 		Fields: map[string]string{
 			"Adaptation.alpha":         "Alpha is an adapter's scale.",
@@ -216,7 +216,7 @@ func init() {
 			"listIn.status":            "Status narrows to one status.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/jobs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/jobs/:id", zip.Doc{
 		Description: "Answers one job: what it asked for, its status and tasks, its\nartifacts, its result and verdict, and whether it was published. A job of\nanother org is not found, exactly as an unknown id is.",
 		Fields: map[string]string{
 			"Adaptation.alpha":         "Alpha is an adapter's scale.",
@@ -295,7 +295,7 @@ func init() {
 			"idIn.id":                  "ID names the job.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/jobs/:id/artifacts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/jobs/:id/artifacts", zip.Doc{
 		Description: "Answers a job's artifacts — checkpoint, capability, lora,\nbasis or merged, each named by the SHA-256 of its bytes — with a download\naddress that lives ten minutes for each one stored. One deleted, by the org or\nby retention, reads deleted and has none.",
 		Fields: map[string]string{
 			"Download.expires":  "Expires is when URL stops working, unix seconds.",
@@ -312,7 +312,7 @@ func init() {
 			"idIn.id":           "ID names the job.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/jobs/:id/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/jobs/:id/events", zip.Doc{
 		Description: "Answers a job's events after a cursor — status changes, the\ncoordinator's address, metrics, log lines, artifacts and the result — waiting up\nto `wait` seconds for the first new one, so a caller following a run holds one\nrequest at a time.",
 		Fields: map[string]string{
 			"event.at":         "At is when it was recorded, unix seconds.",
@@ -327,7 +327,7 @@ func init() {
 			"eventsOut.status": "Status is the job's status as of this answer.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/jobs/:id/metrics", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/jobs/:id/metrics", zip.Doc{
 		Description: "Answers a job's metric series — loss, throughput and each\nvalidation suite's numbers as the executor reported them — one per name, each\npoint [step, value, unix seconds].",
 		Fields: map[string]string{
 			"idIn.id":         "ID names the job.",
@@ -336,7 +336,7 @@ func init() {
 			"series.points":   "Points are [step, value, at] in step order.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/models", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/models", zip.Doc{
 		Description: "Answers each base the caller can train today, in one shape:\nthe base, the methods it trains by (adaptations), where it runs (runs: Hanzo's\ndevices or the org's machines) with what one device-second costs there in\nnano-USD, then the resources that run it (nouns), its executor and devices, and\nthe protections, objective terms, outputs and dataset schemes it takes. Bases\nare ordered by name, a base's runs by place, then price. A create is validated\nagainst the same rows, and a noun the caller cannot start is not listed: the\nengine's clients are a SuperAdmin's.",
 		Fields: map[string]string{
 			"Family.adaptations": "Adaptations are the methods it trains by: a create's adaptation.mode.",
@@ -355,7 +355,7 @@ func init() {
 			"catalog.data":       "Data is every base the caller can train, each with its methods, where it\nruns and what a device-second costs there.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/policies/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/policies/:name", zip.Doc{
 		Description: "Answers the Enso policy registry: what the Enso catalog serves now,\neach paid tier's route and price and whether the promoted version leads it; the\nupstreams the tiers route to; every version, newest first, with the tiers it\nsets and whether it can be promoted on the catalog as it serves; every\npromotion and rollback; and what each rollback would serve and change.\nSuperAdmin only. A catalog that cannot be read is said in serving.error, and\nevery version reads unservable for it.",
 		Fields: map[string]string{
 			"PolicyBoard.history":       "History is every promotion and rollback, newest first.",
@@ -403,14 +403,14 @@ func init() {
 			"policyIn.name":             "Name is the policy: enso.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/policies/:name/diff", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/policies/:name/diff", zip.Doc{
 		Description: "Answers what changed from one version to another: the answers each\nwas tuned on, the arms each knows, and per benchmark its pool, its best single\narm, and each tier's cascade, budget and scores on new questions (held out) and\nthe sealed set (lockbox). SuperAdmin only.",
 		Fields: map[string]string{
 			"policyDiffIn.from": "From is the version compared from: the promoted one when absent, else the\none before To; 0 when there is none, every part of To then new.",
 			"policyDiffIn.to":   "To is the version compared to: the newest when absent.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/policies/:name/versions/:version", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/policies/:name/versions/:version", zip.Doc{
 		Description: "Answers one version: its file, the tiers it sets, whether it can\nbe promoted on the catalog as it serves and why not, each route promoting it\nwould change, the catalog lines that would change, the digest of the catalog it\nwould send (which a promotion names), and why the price guard would refuse the\nresult, if it would. Nothing is applied. SuperAdmin only.",
 		Fields: map[string]string{
 			"PolicyVersion.benches":  "Benches are the benchmarks it was tuned on.",
@@ -426,7 +426,7 @@ func init() {
 			"PolicyVersion.tiers":    "Tiers are the routes it sets: each tier's arm and the upstream it names.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train GET /v1/train/published", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train GET /v1/train/published", zip.Doc{
 		Description: "Answers every org's published capabilities —\norg, name, artifact sha256, base sha256, form (head or full), route and when —\neach with a download address that lives ten minutes: what the decision service\npolls to install them. `revision` names the list; a poll that sends the\nrevision it holds is answered `changed: false` and no capabilities while it is\ncurrent, so polling costs a read of the records and signs nothing. It reads\nevery org, so it takes the platform credential (SuperAdmin) and answers anyone\nelse 403. An org whose store cannot be read, or that this process holds and\ndoes not own, fails the answer (503) rather than being left out, because a list\nmissing an org reads as that org's capabilities unpublished.",
 		Fields: map[string]string{
 			"Install.base_sha256":    "BaseSHA256 is the base's weights' SHA-256 it applies to.",
@@ -448,28 +448,28 @@ func init() {
 			"publishedOut.revision":  "Revision names this list: it moves when a capability is published,\nreplaced or moved to another name, and at nothing else.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /train/capabilities", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /train/capabilities", zip.Doc{
 		Description: "Answers the caller org's published capabilities as the decision service reads\nthem on each of the org's decisions (X-Org-Capabilities): a JSON array by name,\neach its name, artifact sha256, base sha256, form and route; \"[]\" when the org\nhas published none. The org is the caller's, from the plane, so one org never\nreads another's.",
 		Fields: map[string]string{
 			"Capabilities.set": "Set is the X-Org-Capabilities value: a JSON array, by name, each\n{name, sha256, base_sha256, form, route}; \"[]\" when the org has published none.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /train/capability/install", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /train/capability/install", zip.Doc{
 		Description: "Installs or uninstalls a shared Kai capability from the\nmarketplace into the caller's org's published set.",
 		Fields: map[string]string{
 			"CapabilityInstallIn.ref": "Ref is CapabilityResource(source, sha256).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /train/capability/owned", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /train/capability/owned", zip.Doc{
 		Description: "Answers whether the caller's org owns a publishable Kai\ncapability of the given name, with its artifact hashes, shared representation,\nroute and verified evaluation summary.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /train/capability/weights", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /train/capability/weights", zip.Doc{
 		Description: "Reads a published Kai capability's .tar weights for\nopen-source download on the marketplace.",
 		Fields: map[string]string{
 			"CapabilityWeightsIn.ref": "Ref is CapabilityResource(source, sha256).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /train/capture", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /train/capture", zip.Doc{
 		Description: "Keeps one decision's states for the caller's org, when the org\ncaptures: the object first, then its rows, so a row never names bytes that are\nnot kept. It also watches the org's installed capabilities: one installed over\nanother base than the capture's is dropped from the set (needs_validation),\nand one that fired is active.",
 		Fields: map[string]string{
 			"CaptureIn.decision": "Decision is the decision's id.",
@@ -478,8 +478,8 @@ func init() {
 			"CaptureIn.states":   "States is Kai's `capture` object.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /train/capturing", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /train/correct", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /train/capturing", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/train POST /train/correct", zip.Doc{
 		Description: "Files a correction of one question of one of the caller's org's\ndecisions: the right answer, which must be one of the question's options and\nnot what Kai answered. A decision Kai captured is checked against its capture;\none made with capture off is kept as filed, missing its state, and cannot teach.\nThe org's first correction turns capture on, so its next decisions can.",
 		Fields: map[string]string{
 			"CorrectIn.answer":   "Answer is the right option label; a score's level may be named by its\nindex.",
@@ -491,7 +491,7 @@ func init() {
 			"Correction.state":   "State is captured when the decision's state is held and the correction can\nteach, missing when the decision was made with capture off.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /train/corrections", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /train/corrections", zip.Doc{
 		Description: "Answers one of the org's decisions' corrections.",
 		Fields: map[string]string{
 			"Captured.answered":     "Answered is the label the caller was answered: the org's capability's when\none answered, else Kai's own.",
@@ -500,10 +500,10 @@ func init() {
 			"Corrections.questions": "Questions are the decision's captured questions, by key; none when it was\nmade with capture off.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /train/uncorrect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /train/uncorrect", zip.Doc{
 		Description: "Deletes one correction. A capability already taught from it keeps\nits versions; the next lesson no longer reads it.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/capabilities", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/capabilities", zip.Doc{
 		Description: "Makes a capability in draft from captured corrections of one\nquestion — or cold-start from labeled (state, answer) examples of Question,\nencoded once over Kai's shared representation — which becomes the route it\nwill be installed behind. When Train is true, it immediately runs a CPU lesson\nand returns the evaluated or publishable capability. Refused: a name taken by\nanother capability or by a published job's output (409 name_taken),\ncorrections of two questions or not captured (400), and a question another of\nthe org's capabilities answers (409 route_conflict).",
 		Fields: map[string]string{
 			"Capability.corrections": "Corrections are the corrections it is taught from.",
@@ -537,7 +537,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"refund-intent","corrections":["cor_0123456789abcdef"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/capabilities/:name/disable", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/capabilities/:name/disable", zip.Doc{
 		Description: "Takes a capability's installed version out of the org's\npublished set: its questions are answered by base Kai, bit for bit, from the\nnext decision. Its versions stay, and any one that passed can be published\nagain.",
 		Fields: map[string]string{
 			"Capability.corrections": "Corrections are the corrections it is taught from.",
@@ -562,7 +562,7 @@ func init() {
 			"Version.sha256":         "SHA256 is its artifact's: the tar the decision service installs.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/capabilities/:name/publish", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/capabilities/:name/publish", zip.Doc{
 		Description: "Installs a version in the org's published set, where ai\nattaches it to the org's decisions: the version's evaluation must have passed,\nand it must have been taught over the base Kai serves now. Refused 409:\nnot_publishable (no passing version, or that one did not pass),\nneeds_validation (Kai's base moved since it was taught: train again),\nroute_conflict (a published job answers its question).",
 		Fields: map[string]string{
 			"Capability.corrections": "Corrections are the corrections it is taught from.",
@@ -588,7 +588,7 @@ func init() {
 			"publishCapIn.version":   "Version is the version to install; the newest that passed when absent.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/capabilities/:name/rollback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/capabilities/:name/rollback", zip.Doc{
 		Description: "Puts the version installed before the installed one back\nin the org's published set: exactly that version's artifact, nothing retrained.\nRefused 409 no_previous when none was installed before it, and\nneeds_validation when that one was taught over another base than Kai serves.",
 		Fields: map[string]string{
 			"Capability.corrections": "Corrections are the corrections it is taught from.",
@@ -613,7 +613,7 @@ func init() {
 			"Version.sha256":         "SHA256 is its artifact's: the tar the decision service installs.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/capabilities/:name/train", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/capabilities/:name/train", zip.Doc{
 		Description: "Teaches a capability a new version from its corrections, on\nthe CPU over the states its org's decisions captured: no row is encoded again.\nWhen Examples are provided, they are encoded once over Kai's shared\nrepresentation and any new mistakes are added to its corrections before the\nlesson runs. The smallest correction that passes evaluation is kept\n(calibration, then a head, then a boost and veto pair); its evaluation, held\nout against base Kai, says what it repaired and damaged, how often it fires,\nthat every other answer is base Kai's bit for bit, and what it costs. A\nversion that passed is publishable; one that did not is evaluated, with the\ngate's reasons. An installed capability keeps serving its installed version\nuntil a new one is published.",
 		Fields: map[string]string{
 			"Capability.corrections": "Corrections are the corrections it is taught from.",
@@ -644,7 +644,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"corrections":["cor_0123456789abcdef","cor_fedcba9876543210"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/artifacts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/artifacts", zip.Doc{
 		Description: "Records rows the org is about to upload, named by the\nSHA-256 of their bytes, and answers the same grant an executor's artifact\ngets: a presigned PUT S3 accepts only with that checksum and length, encrypted\nunder the org's key — a PUT per 64 MiB part over 64 MiB — or stored: true when\nthe org already holds those bytes. A job names them as `dataset.uri`\n`artifact:<sha256>`, and its create reads the upload back before it is\naccepted. Storage is billed by the GB-month while the org keeps them, so an\nupload is refused 402/503 when the uploader's wallet cannot pay a month of\nkeeping these bytes with what it already keeps in the org and what the org has\npending.",
 		Fields: map[string]string{
 			"part.headers":       "Headers must be sent verbatim; the signature covers them.",
@@ -667,7 +667,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"kind":"dataset","name":"tickets","sha256":"…","size":1048576}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/clients", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/clients", zip.Doc{
 		Description: "Loads base_model on the engine with a LoRA adapter and answers\nthe client, loading; poll it until ready. The wire is the engine's own\ncreate → forward_backward → optim_step → sample → save_weights loop, so a loop\nwritten against the engine runs here with only the path changed. The\ncapability fields are validated as a job's are: adaptation is lora, protect is\nrefused, and kai is not a client base. A client holds a model in the memory every\norg's inference shares, so only a SuperAdmin creates one until the engine isolates\norgs. An org holds at most TRAIN_CLIENTS live clients and the engine at most\nTRAIN_ENGINE_CLIENTS across every org; past that the answer is 503 engine_full.",
 		Fields: map[string]string{
 			"Adaptation.alpha":           "Alpha is an adapter's scale.",
@@ -695,7 +695,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"base_model":"HuggingFaceTB/SmolLM2-135M","lora_config":{"rank":16,"alpha":32}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/clients/:id/forward_backward", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/clients/:id/forward_backward", zip.Doc{
 		Description: "Accumulates the gradients of a batch on the client.",
 		Fields: map[string]string{
 			"forwardIn.data": "Data are the examples: {prompt, completion} text, or tokenized datums.",
@@ -703,14 +703,14 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tc-…","data":[{"prompt":"2+2=","completion":"4"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/clients/:id/optim_step", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/clients/:id/optim_step", zip.Doc{
 		Description: "Applies the optimizer to the accumulated gradients.",
 		Fields: map[string]string{
 			"optimIn.adam_params": "AdamParams are the optimizer's parameters for this step.",
 			"optimIn.id":          "ID names the client.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/clients/:id/sample", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/clients/:id/sample", zip.Doc{
 		Description: "Decodes from the client's current weights.",
 		Fields: map[string]string{
 			"sampleIn.id":              "ID names the client.",
@@ -720,7 +720,7 @@ func init() {
 			"sampleIn.tokens":          "Tokens is a tokenized prompt.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/clients/:id/save_weights", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/clients/:id/save_weights", zip.Doc{
 		Description: "Writes the client's adapter on the engine.",
 		Fields: map[string]string{
 			"Output.kind":   "Kind is checkpoint, lora, capability, basis or merged.",
@@ -730,7 +730,7 @@ func init() {
 			"saveIn.output": "Output is lora, the one kind a client writes.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/jobs", zip.Doc{
 		Description: "Creates a job that teaches base_model one capability: the data,\nthe objective, how the trained parameters are represented (adaptation), what they\nmust not damage and by how much (protect), where it runs and how far\n(resources), the suites it is judged on (evaluation) and what it produces\n(output). It is validated in one order — shape, base, the agreement of the\nartifacts it names, then each choice against what that base runs today — and\nthe first failure is the answer: a 400 problem carrying `code`, and `supported`\nwhen a choice is not run for that base. A dataset the org uploaded\n(`artifact:<sha256>`) is read back here if it has not been. A job that names\nthe org's machines is queued for them; one that names none is queued for\nHanzo's executor, charged to the caller's wallet by the device-second inside its\nbudget, which it must name, and is refused 402 when that wallet cannot hold its\nfirst window on its own. An org has at most 64 jobs that have not ended (409\njob_limit). auto is resolved here and `adaptation.chose` says to what and why.",
 		Fields: map[string]string{
 			"Adaptation.alpha":         "Alpha is an adapter's scale.",
@@ -809,7 +809,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"base_model":"kai","revision":"a7","dataset":{"uri":"stage:a11"},"adaptation":{"mode":"full"},"protect":{"suites":["typed_decisions"],"projection":{"strength":0.5},"distillation":true,"budget":{"accuracy":0.02,"ece":0.03}},"resources":{"machines":["dgx"],"steps":2000},"evaluation":{"suites":["labels"]},"output":{"kind":"capability","name":"open-labels"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/jobs/:id/artifacts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/jobs/:id/artifacts", zip.Doc{
 		Description: "Records an output its executor is about to store, named by\nthe SHA-256 of its bytes, and answers a presigned PUT for exactly that object\nunder the org's prefix — S3 accepts it only with the checksum and encrypts it\nunder the org's key — or, over 64 MiB, a presigned PUT per 64 MiB part, or\nstored: true when the org already holds those bytes. The executor then reports\nan artifact event naming it, and the object is read back, those bytes and\nsealed under the org's key, before it counts as stored.",
 		Fields: map[string]string{
 			"part.headers":       "Headers must be sent verbatim; the signature covers them.",
@@ -836,7 +836,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_0123456789abcdef","task":"tsk_0123456789abcdef","lease":"trl_…","kind":"capability","name":"open-labels","sha256":"…","size":1048576}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/jobs/:id/cancel", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/jobs/:id/cancel", zip.Doc{
 		Description: "Stops a job that has not ended. Its executors learn it on their\nnext report and stop their trainers; a job that already ended is a 409.",
 		Fields: map[string]string{
 			"Adaptation.alpha":         "Alpha is an adapter's scale.",
@@ -915,7 +915,7 @@ func init() {
 			"idIn.id":                  "ID names the job.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/jobs/:id/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/jobs/:id/events", zip.Doc{
 		Description: "ReportTrainTask is an executor's report for the task it holds: status changes,\nthe lead's coordinator address, metrics, log lines, stored artifacts and, last,\nthe lead's result. It must carry the task's lease; a report under any other is\n409 lease_lost and the executor stops. A report with no events is a heartbeat,\ndue at least every `report` seconds the claim answered — a task silent for the\nlease's life is lost, and a lost lead fails its job. Each report meters the\ntask by the clock: its devices times the seconds since it was claimed, no more\nthan is held, charged to the job's payer for a job Hanzo runs. The answer says\nhow many device-seconds are held now. When the next window cannot be held and\nwhat is held runs low, the job ends stopped and the answer says cancel: kill\nthe trainer and report nothing more. Once the job has ended a report records\nnothing and answers the job's status; cancel says it was cancelled or stopped.",
 		Fields: map[string]string{
 			"reportIn.events":  "Events are the task's new events, in order.",
@@ -929,7 +929,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_0123456789abcdef","task":"tsk_0123456789abcdef","lease":"trl_…","events":[{"type":"metric","name":"nll","step":100,"value":0.66}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/jobs/:id/publish", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/jobs/:id/publish", zip.Doc{
 		Description: "Publishes a job's output under a name. Only a succeeded job's\noutput is publishable; a rejected one broke its regression budget and needs\nforce, which the record keeps. The output must be stored. A capability is\npublished with its route — the question keys it answers and, per key, the\nexact question (`{\"type\": \"choice\"|\"score\"|\"noul\", \"labels\": [...]}`) — the\nbase SHA-256 its result names, and its form: head for a readout, full for\nevery other adaptation. A route that claims a question another of the org's\npublished capabilities claims is 409 route_conflict. A name the org already\npublished moves to this job. A head's tar is copied first to the serving store,\nthe models bucket's capabilities/<org>/<sha256>, where the decision service\nfetches it; ai attaches the org's published capabilities to its decisions.",
 		Fields: map[string]string{
 			"Adaptation.alpha":         "Alpha is an adapter's scale.",
@@ -1016,7 +1016,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_0123456789abcdef","name":"triage","route":{"keys":["topic"],"options":{"topic":{"type":"choice","labels":["billing","bug","other"]}}}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/jobs/claim", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/jobs/claim", zip.Doc{
 		Description: "ClaimTrainTask is an executor's long poll for work: it names the machine it\nruns on, its devices and what its build runs, and is answered, within 25\nseconds, one task it can run — a job's lead first; a join once its lead has\nsaid where it coordinates — or 204. The answer carries the task's lease, once,\nwhich every report for the task must carry; the device-seconds held for it;\nand how often it must report. An executor acting as a principal of an org\nclaims that org's tasks placed on its machine and can claim no other org's. A\nplatform claim (SuperAdmin alone) is Hanzo's executor: it is answered a task of\nany org's job that names no machines, its first window held against the job's\npayer first, and the claim is put on the platform's audit trail.",
 		Fields: map[string]string{
 			"Adaptation.alpha":         "Alpha is an adapter's scale.",
@@ -1115,7 +1115,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"machine":"dgx","bases":["kai"],"devices":["cuda"],"supports":{"adaptations":["full","readout"],"protect":["projection","distillation"],"terms":["pairwise_margin","hard_margin","consistency"],"outputs":["capability","checkpoint"]}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/policies/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/policies/:name", zip.Doc{
 		Description: "Makes a draft version from an enso.policy/1 file the engine's tuner\nwrote: validated (its schema, the answers it names, every benchmark's tiers and\nscores), kept canonical and pinned by the sha256 of those bytes. Nothing serves\nuntil it is promoted. Refused 400 naming every problem with the file, 409 exists\nwhen a version already holds the same file, 503 when the act cannot be audited.\nSuperAdmin only.",
 		Fields: map[string]string{
 			"PolicyVersion.benches":   "Benches are the benchmarks it was tuned on.",
@@ -1134,7 +1134,7 @@ func init() {
 			"createPolicyIn.note":     "Note is why, kept with the version.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/policies/:name/promote", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/policies/:name/promote", zip.Doc{
 		Description: "Serves a version: each of its tiers' arms is put first on that\ntier's route in the Enso catalog, the rest of each route kept behind it in the\norder it had before any policy, and the engine serves the result at once. The\nversion must be servable on the catalog as it serves (each tier asks one arm,\nthe same on every benchmark, whose upstream is on that paid tier's route), the\nprice guard must take the result, and the catalog it sends must be the one\nreviewed (next). A promoted version a new release of the catalog stands over can\nbe promoted again. Refused 409: moved (another version serves than base),\npromoted (it serves already), not_servable (with every reason), changed (the\ncatalog moved since it was reviewed); 404 for a version that is not there, 503\nwhen the catalog cannot be read or the act cannot be audited, 502 when the\ncatalog would not take it, and 500 when it took it and ai or this registry did\nnot record it. SuperAdmin only.",
 		Fields: map[string]string{
 			"PolicyBoard.history":       "History is every promotion and rollback, newest first.",
@@ -1186,7 +1186,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"version":2,"base":1,"next":"4f1c…","note":"held out 92.1% at $3.10 per 1k on flash"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train POST /v1/train/policies/:name/rollback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train POST /v1/train/policies/:name/rollback", zip.Doc{
 		Description: "Serves the version promoted before the one that serves, compiled\nagain onto the catalog as it serves; a tier only the one rolled back set goes\nback to the order its route had before any policy. Past the first promotion, or\nwith origin, every tier a policy set goes back to that order. Only order moves:\nevery rung is the catalog's own as it serves. Refused 409: moved,\nnothing_promoted, not_servable (the version before can no longer be served: roll\nback with origin), changed; 503, 502 and 500 as a promotion is. SuperAdmin only.",
 		Fields: map[string]string{
 			"PolicyBoard.history":       "History is every promotion and rollback, newest first.",
@@ -1237,7 +1237,7 @@ func init() {
 			"rollbackPolicyIn.origin":   "Origin rolls straight back to the catalog's own routes, past every version.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/train PUT /v1/capabilities/capture", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/train PUT /v1/capabilities/capture", zip.Doc{
 		Description: "Turns capture on or off for the org's Kai decisions from the next\none. Off keeps what was captured until its retention ends.",
 		Fields: map[string]string{
 			"Capture.retention_days": "RetentionDays is how long a decision's states are kept unless a correction\nnames it.",

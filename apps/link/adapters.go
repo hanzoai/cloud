@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	agentspeer "github.com/hanzoai/cloud/client/agent"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	agentspeer "hanzo.ai/cloud/client/agent"
 )
 
 // adapters.go binds the Sessions client to the agents in-process control plane

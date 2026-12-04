@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/account"
+	"hanzo.ai/cloud/sdk/iam"
 )
 
 // TierAllows reports whether payer is on the Unlimited plan, whose runs and leases

@@ -5,66 +5,66 @@ package studio
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/studio DELETE /v1/studio/brands/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio DELETE /v1/studio/brands/:id", zip.Doc{
 		Description: "Deletes one of your brands.",
 		Fields: map[string]string{
 			"ref.id": "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio DELETE /v1/studio/documents/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio DELETE /v1/studio/documents/:id", zip.Doc{
 		Description: "Deletes one of your documents.",
 		Fields: map[string]string{
 			"ref.id": "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio DELETE /v1/studio/flows/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio DELETE /v1/studio/flows/:id", zip.Doc{
 		Description: "Deletes one of your flows.",
 		Fields: map[string]string{
 			"ref.id": "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio DELETE /v1/studio/templates/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio DELETE /v1/studio/templates/:id", zip.Doc{
 		Description: "Deletes one of your templates.",
 		Fields: map[string]string{
 			"ref.id": "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio DELETE /v1/studio/threads/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio DELETE /v1/studio/threads/:id", zip.Doc{
 		Description: "Deletes one of your threads. Its runs and their files stay.",
 		Fields: map[string]string{
 			"ref.id": "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/brands", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/brands", zip.Doc{
 		Description: "Lists the brands you may read — palettes and type systems as design tokens.",
 		Fields: map[string]string{
 			"pageIn.cursor": "Cursor is the previous page's next.",
 			"pageIn.limit":  "Limit is how many rows one page holds, 1 to 100 (default 50).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/brands/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/brands/:id", zip.Doc{
 		Description: "Reads one brand you may read.",
 		Fields: map[string]string{
 			"ref.id": "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/documents", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/documents", zip.Doc{
 		Description: "Lists the documents and decks you may read, most recently changed first.",
 		Fields: map[string]string{
 			"documentsIn.kind": "Kind is doc or deck.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/documents/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/documents/:id", zip.Doc{
 		Description: "Reads one document you may read.",
 		Fields: map[string]string{
 			"ref.id": "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/flows", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/flows", zip.Doc{
 		Description: "Lists the flows you may read, most recently changed first.",
 		Fields: map[string]string{
 			"Graph.steps":   "Steps are the graph's steps, 1 to 64 of them.",
@@ -77,7 +77,7 @@ func init() {
 			"pageIn.limit":  "Limit is how many rows one page holds, 1 to 100 (default 50).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/flows/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/flows/:id", zip.Doc{
 		Description: "Reads one flow you may read.",
 		Fields: map[string]string{
 			"Graph.steps": "Steps are the graph's steps, 1 to 64 of them.",
@@ -89,7 +89,7 @@ func init() {
 			"ref.id":      "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/gpus", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/gpus", zip.Doc{
 		Description: "Lists the GPUs your org has linked with `hanzo link` that can take a\nstudio.render step, each with whether it is free now. With none online, a\nstudio.render step waits in the queue.",
 		Fields: map[string]string{
 			"Gpu.name":      "Name is the device, as its worker reports it.",
@@ -100,7 +100,7 @@ func init() {
 			"pageIn.limit":  "Limit is how many rows one page holds, 1 to 100 (default 50).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/runs", zip.Doc{
 		Description: "Lists the runs you may read — your own and those your org shares — newest\nfirst. Filter by kind or status.",
 		Fields: map[string]string{
 			"Graph.steps":        "Steps are the graph's steps, 1 to 64 of them.",
@@ -126,7 +126,7 @@ func init() {
 			"runsIn.status":      "Status keeps only runs at this status.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/runs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/runs/:id", zip.Doc{
 		Description: "Reads one run: its graph, its input, every step's state, the assets it made\nand what it cost. A run you may not read answers 404.",
 		Fields: map[string]string{
 			"Graph.steps":        "Steps are the graph's steps, 1 to 64 of them.",
@@ -152,10 +152,10 @@ func init() {
 			"ref.id":             "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/runs/:id/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/runs/:id/events", zip.Doc{
 		Description: "Streams one run. UNTYPED: the answer is a stream that outlives the\nhandler, where a typed op answers one value.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/runs/:id/versions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/runs/:id/versions", zip.Doc{
 		Description: "Lists every version of a creation you may read — the runs in this run's\nlineage — oldest (version 1) first.",
 		Fields: map[string]string{
 			"Graph.steps":        "Steps are the graph's steps, 1 to 64 of them.",
@@ -181,7 +181,7 @@ func init() {
 			"ref.id":             "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/templates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/templates", zip.Doc{
 		Description: "Lists templates: the public catalog (org empty) first, then your org's own\nthat you may read. Filter by kind. A cursor pages your org's templates.",
 		Fields: map[string]string{
 			"Graph.steps":      "Steps are the graph's steps, 1 to 64 of them.",
@@ -195,7 +195,7 @@ func init() {
 			"templatesIn.kind": "Kind keeps only templates that make this: image, poster, document, slides,\ntype, model, ad, video, film, voice, music or other.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/templates/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/templates/:id", zip.Doc{
 		Description: "Reads one template: a catalog slug or one of your org's templates you may read.",
 		Fields: map[string]string{
 			"Graph.steps":      "Steps are the graph's steps, 1 to 64 of them.",
@@ -209,27 +209,27 @@ func init() {
 			"ref.id":           "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/threads", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/threads", zip.Doc{
 		Description: "Lists your chat threads, most recent first.",
 		Fields: map[string]string{
 			"pageIn.cursor": "Cursor is the previous page's next.",
 			"pageIn.limit":  "Limit is how many rows one page holds, 1 to 100 (default 50).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio GET /v1/studio/threads/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio GET /v1/studio/threads/:id", zip.Doc{
 		Description: "Reads one of your threads and its messages, oldest first.",
 		Fields: map[string]string{
 			"Message.runs": "Runs are the runs this message started.",
 			"ref.id":       "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio PATCH /v1/studio/brands/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio PATCH /v1/studio/brands/:id", zip.Doc{
 		Description: "Changes one of your brands; absent fields stay as they are.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio PATCH /v1/studio/documents/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio PATCH /v1/studio/documents/:id", zip.Doc{
 		Description: "Changes one of your documents; absent fields stay as they are.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio PATCH /v1/studio/flows/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio PATCH /v1/studio/flows/:id", zip.Doc{
 		Description: "Changes one of your flows; absent fields stay as they are.",
 		Fields: map[string]string{
 			"Graph.steps": "Steps are the graph's steps, 1 to 64 of them.",
@@ -240,7 +240,7 @@ func init() {
 			"Spec.with":   "With are the op's parameters. Values may reference other steps.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio PATCH /v1/studio/runs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio PATCH /v1/studio/runs/:id", zip.Doc{
 		Description: "Renames or shares one of your runs. Sharing a run lets every member of your\norg read it; its files are Library items, shared from the Library.",
 		Fields: map[string]string{
 			"Graph.steps":        "Steps are the graph's steps, 1 to 64 of them.",
@@ -265,7 +265,7 @@ func init() {
 			"Step.status":        "Status is pending, queued, running, succeeded, failed, canceled or skipped.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio PATCH /v1/studio/templates/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio PATCH /v1/studio/templates/:id", zip.Doc{
 		Description: "Changes one of your templates; absent fields stay as they are. Catalog\ntemplates cannot be changed.",
 		Fields: map[string]string{
 			"Graph.steps":      "Steps are the graph's steps, 1 to 64 of them.",
@@ -278,21 +278,21 @@ func init() {
 			"Template.preview": "Preview is an asset id or https URL of a still that shows what it makes.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/brands", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/brands", zip.Doc{
 		Description: "Saves a brand: its tokens in the W3C design-token format (color, font, type,\nspace, radius groups) and up to 16 logo items. A run started with it reads the\ntokens as brand.*.",
 		Example:     json.RawMessage(`{"name":"Acme","tokens":{"color":{"primary":{"$value":"#ff5a1f","$type":"color"}}}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/chat", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/chat", zip.Doc{
 		Description: "Runs one turn. UNTYPED: the answer is a stream.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/documents", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/documents", zip.Doc{
 		Description: "Writes a document (kind doc, its IR blocks) or a deck (kind deck, its slides).\nRender it with a run: template document or slides, input.document its id.",
 		Fields: map[string]string{
 			"DocumentWrite.kind": "Kind is doc or deck.",
 		},
 		Example: json.RawMessage(`{"kind":"deck","title":"Q3 review","ir":{"slides":[{"layout":"title","title":"Q3 review"}]}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/estimate", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/estimate", zip.Doc{
 		Description: "Prices a run without starting it: the estimate POST /v1/studio/runs would\nreserve, step by step. Nothing is reserved and nothing runs.",
 		Fields: map[string]string{
 			"Graph.steps":        "Steps are the graph's steps, 1 to 64 of them.",
@@ -308,7 +308,7 @@ func init() {
 			"Spec.with":          "With are the op's parameters. Values may reference other steps.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/flows", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/flows", zip.Doc{
 		Description: "Saves a graph as a flow of yours. Start it with POST /v1/studio/runs {\"flow\": id}.",
 		Fields: map[string]string{
 			"Graph.steps": "Steps are the graph's steps, 1 to 64 of them.",
@@ -319,10 +319,10 @@ func init() {
 			"Spec.with":   "With are the op's parameters. Values may reference other steps.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/render/*", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/render/*", zip.Doc{
 		Description: "Serves the render lane to its workers: register the namespace, claim, and\nthe three verbs on a claimed job — heartbeat, complete, fail. It is the engine's\nown activity surface, entered in process for the lane's shard; every other path\nis 404 and any other caller 403.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/runs", zip.Doc{
 		Description: "Starts a run: name exactly one of template, flow or graph, with the input its\ninputs schema asks for. The run is checked, priced and its estimate reserved\nagainst your org's wallet, then queued; the answer is the run at queued. Follow\nit on GET /v1/studio/runs/{id}/events.\n\nparent makes this run the next version of that run: it takes the parent's graph\nand input, overlaid by what this request states. Send Idempotency-Key to make a\nretried request start one run, not two. 402 when the wallet cannot cover the\nestimate; 422 when the graph or input does not validate.",
 		Fields: map[string]string{
 			"Graph.steps":        "Steps are the graph's steps, 1 to 64 of them.",
@@ -353,7 +353,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"template":"image","input":{"prompt":"a lighthouse at dawn, risograph"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/runs/:id/cancel", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/runs/:id/cancel", zip.Doc{
 		Description: "Cancels one of your runs: a step in flight is told to stop, nothing new\nstarts, and the reservation settles to what finished steps cost. Cancelling a\nrun that already ended answers it unchanged.",
 		Fields: map[string]string{
 			"Graph.steps":        "Steps are the graph's steps, 1 to 64 of them.",
@@ -379,7 +379,7 @@ func init() {
 			"ref.id":             "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/runs/:id/retry", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/runs/:id/retry", zip.Doc{
 		Description: "Resumes one of your runs that failed or was cancelled: the steps that did not\nsucceed run again in the same run, and the steps that did keep their outputs\nand are neither run nor charged again. What is left to run is reserved first\n(402 when it cannot be); 409 while the run is still going or once it succeeded.",
 		Fields: map[string]string{
 			"Graph.steps":        "Steps are the graph's steps, 1 to 64 of them.",
@@ -405,7 +405,7 @@ func init() {
 			"ref.id":             "ID is the resource's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/studio POST /v1/studio/templates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/studio POST /v1/studio/templates", zip.Doc{
 		Description: "Saves a template to your org: a graph and the inputs schema its runs are\nstarted with. It is yours until you share it.",
 		Fields: map[string]string{
 			"Graph.steps":      "Steps are the graph's steps, 1 to 64 of them.",

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// sdk/ is the tree that becomes the public module github.com/hanzoai/cloud, so
+// sdk/ is the tree that becomes the public module hanzo.ai/cloud, so
 // what its code may import is what that module can reach: itself and public
 // modules. Never an app, never internal/..., never a private github.com/hanzo-inc
 // module, and never a production driver: an SDK package names an interface and
@@ -27,7 +27,7 @@ import (
 // "<pkg>_test <import>" for a test that leans on this repository's test kits
 // (the PostgreSQL leg of a store test runs against sqltest here).
 const (
-	module = "github.com/hanzoai/cloud/"
+	module = "hanzo.ai/cloud/"
 	ledger = "exceptions.txt"
 )
 

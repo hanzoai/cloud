@@ -16,17 +16,17 @@ package commerce
 import (
 	"context"
 	"errors"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"io"
 	"os"
 	"path/filepath"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/base/tools/filesystem"
-	cstore "github.com/hanzoai/commerce/store"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/base/tools/filesystem"
+	cstore "hanzo.ai/commerce/store"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
 )
 

@@ -5,11 +5,11 @@ package reward
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/reward GET /v1/admin/reward/posts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward GET /v1/admin/reward/posts", zip.Doc{
 		Description: "Lists the posts of every member, newest first, optionally of one status, so staff\ncan find one to look at again. SuperAdmin only.",
 		Fields: map[string]string{
 			"Check.author_match":  "AuthorMatch is whether the author is the member's linked identity: yes, no\nor unknown.",
@@ -26,7 +26,7 @@ func init() {
 			"postView.week":       "Week is the ISO week the post was published in; a post in a later week can\nearn again.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward GET /v1/reward/me/posts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward GET /v1/reward/me/posts", zip.Doc{
 		Description: "Lists your posts, newest first, each with its status and every look at it. Pending\nposts are not points; the count of them is beside the list.",
 		Fields: map[string]string{
 			"Check.author_match": "AuthorMatch is whether the author is the member's linked identity: yes, no\nor unknown.",
@@ -42,7 +42,7 @@ func init() {
 			"postView.week":      "Week is the ISO week the post was published in; a post in a later week can\nearn again.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward GET /v1/reward/rules", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward GET /v1/reward/rules", zip.Doc{
 		Description: "Lists what the rewards program pays for: every active rule of every active\nprogram, grouped by pillar (use, share, community, contribute, expert), each with\nwhat has to happen, the points, the badge or credit it awards, how often one person\ncan earn it and whether staff verify each claim first. Public: it needs no\ncredential, and it is the program's own list, so nothing else promises a reward.",
 		Fields: map[string]string{
 			"publicRule.badge":       "Badge is the badge the rule awards, when it awards one.",
@@ -54,7 +54,7 @@ func init() {
 			"publicRule.review":      "Review is whether staff verify each claim of the rule before it awards\nanything.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /reward/event", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /reward/event", zip.Doc{
 		Description: "States one event another process saw, as the catalog lists it. The engine\nrefuses what is not exactly an event of the catalog, and a refusal is the\ncaller's bug, answered 400. Only the platform asks.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"RewardEventIn.evidence": "Evidence is where an event on another site took place and what was checked\nthere, for an event whose type asks for it.",
@@ -66,7 +66,7 @@ func init() {
 			"RewardEventOut.claims":  "Claims is how many claims the event made for staff.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /reward/github", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /reward/github", zip.Doc{
 		Description: "Takes one GitHub webhook delivery, as the provider app verified it, and\nstates what it earns to the rules engine. A delivery that earns nothing is\nanswered with the reason, never failed, so GitHub is not asked to retry it.\nOnly the platform asks.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"GitHubDelivery.body":     "Body is the delivery's JSON body, verbatim.",
@@ -76,7 +76,7 @@ func init() {
 			"GitHubTold.reason":       "Reason is why it stated none, when it stated none.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /reward/levels", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /reward/levels", zip.Doc{
 		Description: "Answers the program's level table: each level's number, its band and the\nlifetime points it begins at, lowest first. It names no person and no balance. Only\nthe platform asks.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"RewardLevel.band":  "Band is the named run of levels it belongs to; the level's own name where the\ntable gives it no band.",
@@ -84,7 +84,7 @@ func init() {
 			"RewardLevel.level": "Level is the level's number.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /reward/people", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /reward/people", zip.Doc{
 		Description: "Answers, for each subject named whose reward profile is public, the\nprofile as the public sees it — level, points, badges and the claims awarded under\neach pillar — and the records an expert is scored from: every badge held, the\nmerged pull requests and completed bounties awarded by repository, and the\nlifetime tokens and requests on each model family asked for. A subject whose\nprofile is private, was never made or is unknown is left out, and the answer does\nnot say which. It names no email, org or redeemable balance. Only the platform asks.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"RewardContribution.event":   "Event is github.pr.merged or bounty.completed.",
@@ -98,7 +98,7 @@ func init() {
 			"RewardPerson.usage":         "Usage totals the subject's lifetime tokens and requests for each family asked.\nA family the subject never used is absent; the whole list is empty when the\nwarehouse could not be read.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /v1/admin/reward/legacy", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /v1/admin/reward/legacy", zip.Doc{
 		Description: "Writes what members earned before the program from the platform's own records,\nonce: tokens at 100,000 per point, referred signups, referred orgs with spend,\nverified stars and follows, and bounty awards, each by the one score every board\nshares. The points count toward lifetime points, levels and rank and are never\nredeemable. It is idempotent per person and source, and the trail names who ran\nit. SuperAdmin only.",
 		Fields: map[string]string{
 			"legacyOut.by":       "By is who ran it, as the trail names them.",
@@ -107,7 +107,7 @@ func init() {
 			"legacyOut.subjects": "Subjects is how many people it credited, Entries how many rows it wrote that\nwere new, and Points their sum.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /v1/admin/reward/posts/:id/recheck", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /v1/admin/reward/posts/:id/recheck", zip.Doc{
 		Description: "Looks at any member's post now, with the same checks as the daily look, and adds\nthe look to its history. A removed post that is back up and carries the member's\nlink is held again and its week starts over. SuperAdmin only.",
 		Fields: map[string]string{
 			"Check.author_match": "AuthorMatch is whether the author is the member's linked identity: yes, no\nor unknown.",
@@ -123,7 +123,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"post:9f8c1d2e"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /v1/reward/me/github/badge", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /v1/reward/me/github/badge", zip.Doc{
 		Description: "Verifies against GitHub's API that a project of yours carries a Hanzo badge image\nin its README, and puts one claim to staff for each kind it carries: your live\nprofile badge, your rank badge, or the Built with Hanzo badge. The project must be\npublic, not a fork, and owned by the GitHub account you linked at sign-in. Each kind\nis counted once for the project, so asking again claims nothing twice. Asked at most\nten times an hour.",
 		Fields: map[string]string{
 			"badgeIn.repo":     "Repo is the project as owner/name on GitHub.",
@@ -133,7 +133,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"repo":"you/your-project"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /v1/reward/me/github/check", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /v1/reward/me/github/check", zip.Doc{
 		Description: "Reads the stars, follows and forks of the GitHub account you linked at sign-in,\nfrom GitHub's API, and puts to staff each that is a repository or account of ours,\nonce each. Asked at most twice an hour.",
 		Fields: map[string]string{
 			"checkOut.login": "Login is the GitHub account the caller linked.",
@@ -141,7 +141,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /v1/reward/me/posts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /v1/reward/me/posts", zip.Doc{
 		Description: "Takes the address of a post of yours, reads it from its network, and holds it for\na week if it is public, is yours, and carries your own referral link. A held post\nis not points: it is looked at every day, and one found gone, private or without\nyour link is removed and earns nothing. One still up after seven days is put to\nstaff, who decide it. Pasting a post again answers the first.",
 		Fields: map[string]string{
 			"Check.author_match": "AuthorMatch is whether the author is the member's linked identity: yes, no\nor unknown.",
@@ -159,7 +159,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"url":"https://bsky.app/profile/you.bsky.social/post/3k..."}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /v1/reward/me/posts/:id/recheck", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /v1/reward/me/posts/:id/recheck", zip.Doc{
 		Description: "Looks at one of your pending or removed posts now, with the same checks as the\ndaily look, and adds the look to its history. A removed post that is back up and\ncarries your link is held again and its week starts over. Asked at most ten times\nan hour.",
 		Fields: map[string]string{
 			"Check.author_match": "AuthorMatch is whether the author is the member's linked identity: yes, no\nor unknown.",
@@ -175,7 +175,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"post:9f8c1d2e"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/reward POST /v1/reward/me/posts/scan", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/reward POST /v1/reward/me/posts/scan", zip.Doc{
 		Description: "Reads your recent public posts on Bluesky, Mastodon, Reddit, Hacker News or DEV by the\nhandle you give, and holds each that carries your own referral link, as pasting\nit would. Every other network is pasted as an address: X, Medium and Hashnode are read when\npasted, and LinkedIn, TikTok, YouTube, Threads, Instagram and Facebook cannot be read\nwithout your sign-in there, so staff decide those by hand. Asked at most three times an hour.",
 		Fields: map[string]string{
 			"Check.author_match": "AuthorMatch is whether the author is the member's linked identity: yes, no\nor unknown.",

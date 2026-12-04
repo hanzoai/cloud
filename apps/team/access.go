@@ -25,9 +25,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // Space roles, as IAM files them on a space membership.

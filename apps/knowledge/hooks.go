@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/client"
-	knowledgepeer "github.com/hanzoai/cloud/client/knowledge"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/client"
+	knowledgepeer "hanzo.ai/cloud/client/knowledge"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // hooks.go is the client between the framework DocType lifecycle and the ONE vector

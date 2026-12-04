@@ -12,10 +12,10 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Server exposes a Node's P2P discovery, DHT, routing, and sovereignty control
 // surface over both github.com/zap-proto/zip typed operations and standard-library

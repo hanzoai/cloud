@@ -18,13 +18,13 @@ import (
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // ── harness ─────────────────────────────────────────────────────────────────────

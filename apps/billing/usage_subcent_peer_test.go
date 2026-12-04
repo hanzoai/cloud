@@ -29,9 +29,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/finance"
+	"zap-proto.io/zip"
 )
 
 // subCentCommerce serves the commerce plane socket and answers the usage op with a

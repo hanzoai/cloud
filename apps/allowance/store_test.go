@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 func testStore(t *testing.T) *Store {

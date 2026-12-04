@@ -1,9 +1,9 @@
 package git
 
 import (
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // packBlobs is where the objects store keeps pack bytes: the deployment's object store

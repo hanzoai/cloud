@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/hanzoai/cloud/contract"
+	"hanzo.ai/cloud/contract"
 	"github.com/spf13/cobra"
 )
 

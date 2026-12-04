@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // RED729B-F1 (LOW, liveness): the deposit hook is told at Deposit, which the PR calls "the one place a

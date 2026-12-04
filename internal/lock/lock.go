@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // Keyed holds one mutex per key while anyone holds or waits for it. The zero

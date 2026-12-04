@@ -42,14 +42,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/outbound"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/outbound"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	cloudiam "github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 const (

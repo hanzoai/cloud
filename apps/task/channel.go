@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // settled reports that a status ENDS the work rather than positioning it.

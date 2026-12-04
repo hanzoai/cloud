@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/tools"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/apps/tools"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // toolProvider makes the board callable BY AN AGENT, so a conversation about

@@ -16,7 +16,7 @@ package client
 // of the CALLER's own relationship, and is answered only with what that payee
 // granted the caller.
 
-import "github.com/hanzoai/cloud/sdk/iam"
+import "hanzo.ai/cloud/sdk/iam"
 
 const (
 	// CompanyEntity reads the caller's legal entity: the formation, and each

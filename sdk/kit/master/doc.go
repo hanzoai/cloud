@@ -7,7 +7,7 @@
 //
 // Importing this package for its side effect is how a test binary says that:
 //
-//	import _ "github.com/hanzoai/cloud/sdk/kit/master"
+//	import _ "hanzo.ai/cloud/sdk/kit/master"
 //
 // It is stated once here rather than in a TestMain per package, because it is
 // one fact about test binaries and not seventy independent decisions.

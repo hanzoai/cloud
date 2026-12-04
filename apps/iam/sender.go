@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/plane"
-	iamserver "github.com/hanzoai/iam/server"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/plane"
+	iamserver "hanzo.ai/iam/server"
 	luxlog "github.com/luxfi/log"
 )
 

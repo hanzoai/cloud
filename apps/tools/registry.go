@@ -8,7 +8,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // Sentinel dispatch outcomes. The HTTP layer maps these to status codes: a

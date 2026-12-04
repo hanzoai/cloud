@@ -10,7 +10,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/object"
-	"github.com/hanzoai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/apps/git/objects"
 )
 
 // walk.go — which objects a fetch is owed.

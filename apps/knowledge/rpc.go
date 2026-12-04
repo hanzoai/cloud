@@ -4,11 +4,11 @@ import (
 	"context"
 	"slices"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // rpc.go publishes sync on the internal plane, for the process that holds no

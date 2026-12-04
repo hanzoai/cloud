@@ -18,13 +18,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	trainpeer "github.com/hanzoai/cloud/client/train"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	trainpeer "hanzo.ai/cloud/client/train"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
+	aiobject "hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // mountCorrections registers a decision's corrections beside the decision.

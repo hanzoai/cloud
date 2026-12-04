@@ -3,11 +3,11 @@
 package crawl
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/crawl POST /v1/crawl", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/crawl POST /v1/crawl", zip.Doc{
 		Description: "Reads one URL and answers with the page as markdown.\n\nIt fetches a single URL from inside the cluster and answers with the address it\nactually landed on, the document's title, its content rendered to MARKDOWN, and\nwhatever the page said about itself. One URL per call: batching would make the\nanswer a partial-failure envelope every caller then has to unpack.\n\nA PAGE THAT COULD NOT BE FETCHED IS A NORMAL ANSWER, not a fault. An\nunreachable host, a refused address and a content type that is not a document\nall answer 200 with `success:false` and the reason in `error`, because the\ncaller sent a well-formed ask and gets a well-formed answer. Non-2xx is reserved\nfor a caller problem — 400 with the same body when there is no url, 401 for a\nbad key, 503 when the surface is unconfigured — so error handling can trust the\nstatus. Check `success` before reading `data`.\n\nAdmission is either a validated principal or the shared service key, presented\nas X-API-Key or a Bearer; neither is refused, and an unset key fails closed\nrather than opening the fetcher to the private network. Pages are archived under\nthe scope of the VERIFIED principal and NEVER a scope named in the body, so a\nURL already read under that scope is answered from the archive without touching\nthe network; a service caller has no org and its pages land in the shared\ncorpus.\n\nThe URL is caller-supplied and dialled from INSIDE the cluster, which makes this\na request-forgery primitive by construction. Only http and https are accepted,\nand every address actually dialled must be public unicast — loopback,\nlink-local, private and multicast are refused. The check lives in the DIALER\nrather than on the hostname, because resolving a name to validate it and then\nletting the transport resolve it again is a gap DNS rebinding walks straight\nthrough; redirects re-enter the same dialer.",
 		Fields: map[string]string{
 			"crawlDocument.markdown": "Markdown is the page's content, extracted and rendered to markdown. This is\nthe field to read.",
@@ -20,7 +20,7 @@ func init() {
 			"crawlResult.success":    "Success is whether the page was fetched and read. FALSE with an Error is a\ncomplete answer, not a fault — check this before reading Data.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/crawl POST /v1/crawl/render", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/crawl POST /v1/crawl/render", zip.Doc{
 		Description: "Answers one URL as a browser draws it: its screenshot, its DOM, its text\nand its links.\n\nIt is the second half of read_page. read_page fetches and answers markdown,\nescalating to a browser only for a page too thin to read; this always draws,\nand costs a render each time (CRAWL_FEE_CENTS), debited only when the browser\nanswered with a picture.\n\nA PAGE THAT COULD NOT BE DRAWN IS A NORMAL ANSWER, as it is there. A refused\naddress, an unreachable host, a browser that could not draw it and a caller who\ncannot cover the render all answer 200 with `success:false` and the reason in\n`error`. Non-2xx is reserved for a caller problem: 400 with the same body when\nthere is no url, 401 when the caller has no validated principal. Check\n`success` before reading `data`.\n\nThe URL is caller-supplied and reached from INSIDE the cluster, so the\nprotections are read_page's: only http and https, every address the guarded\nclient dials public unicast and every redirect hop judged, the first host judged\nagain before the browser is asked, and the browser's pod bounded by its egress\npolicy. Nothing is kept: a drawn page is not archived.",
 		Fields: map[string]string{
 			"renderDocument.cut":        "Cut is true when the DOM was cut at that size.",
@@ -39,7 +39,7 @@ func init() {
 			"renderResult.success":      "Success is whether the page was drawn. FALSE with an Error is a complete\nanswer, not a fault — check this before reading Data.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/crawl POST /v1/crawl/sign", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/crawl POST /v1/crawl/sign", zip.Doc{
 		Description: "Answers the Signature-Agent, Signature-Input and Signature headers for\none request to the named authority, good for five minutes; a redirect is a new\nrequest. 403 for any caller not on the list, 400 for an authority that is not a\nhost and optional port, 503 when no signing key can be read.",
 		Fields: map[string]string{
 			"agentSignRequest.authority":    "Authority is where the request goes: its host and, optionally, its port\n(RFC 9421 @authority), e.g. `example.com` or `example.com:8443`. No scheme,\npath or userinfo: nothing of the request but its host reaches this op.",

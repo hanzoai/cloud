@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	cloud "hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // TestIAMEmbedBehindMiddlewareChain locks the auth-critical contract for the

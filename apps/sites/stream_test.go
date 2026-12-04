@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/object"
+	"zap-proto.io/zip"
 )
 
 // store is an object store double with the behaviours the edge has to be right about:

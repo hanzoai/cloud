@@ -3,11 +3,11 @@
 package allowance
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/allowance GET /v1/allowance", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/allowance GET /v1/allowance", zip.Doc{
 		Description: "Answers what the CALLER has left of their plan's free-call allowance in the window\nthat holds them, and the instant that window reopens.\n\nThis is the number a product shows beside the composer — \"2 of 3 left\" —\nand the moment to offer a plan is when it reaches zero. It READS: asking does not\nspend, so a page that polls it costs the caller nothing. A Free person's window is\na session that opens at their first call after the last one ended and runs five\nhours; while none runs, resets is 0 and the next call opens one.\n\nA bounded caller is POOLED: the Free plan is limited usage from one pool every\nfree user shares — the platform's vendor accounts for free models — so the answer\nsays so (pooled) and carries that pool's standing: available, busy or exhausted,\nand when it refills. The pool is read from the process that spends it and is\nabsent when that process does not answer, never guessed. A paid plan is not\npooled and carries no pool: its usage is metered in money.\n\nThe subject is the caller's own, resolved from the verified credential, and can\nnever be named in the request — so this is a mirror, not a lookup of someone else.\nAn unauthenticated caller is refused: there is no allowance without someone to\nhold it.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Allowance.limit":  "calls the plan allows in Window; 0 = unbounded",
@@ -23,7 +23,7 @@ func init() {
 			"Pool.state":       "State is \"available\" (every account takes free requests), \"busy\" (some\naccount is at its vendor limit, or all are and one is back within a minute)\nor \"exhausted\" (none is until Resets).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/allowance POST /allowance/give", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/allowance POST /allowance/give", zip.Doc{
 		Description: "Gives back the unit a take counted for a call that was admitted and then not\nserved — an upstream that failed, a refusal after admission — so only served calls\nspend the allowance, and answers the standing after it. The unit returns to the\nwindows the call was counted in — the hour and day at At, the session that opened\nat Start, the take's own answer — never below zero.\n\nThe same scope as a take: the org is the caller's and the count is addressed by\nthe subject the gate resolved, so a caller can give back only its own.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Allowance.limit":     "calls the plan allows in Window; 0 = unbounded",
@@ -44,7 +44,7 @@ func init() {
 			"Pool.state":          "State is \"available\" (every account takes free requests), \"busy\" (some\naccount is at its vendor limit, or all are and one is back within a minute)\nor \"exhausted\" (none is until Resets).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/allowance POST /allowance/read", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/allowance POST /allowance/read", zip.Doc{
 		Description: "Answers what a subject has left of their plan's free-call allowance in the window\nthat holds them, without counting anything: the tier the ceiling came from, the\nceiling, the count, whether the next call would be refused, and when that window\nreopens.\n\nThe ORG is the CALLER'S — the gateway's assertion — and can never be named in the\ninput. With the payer it selects the CEILING: the payer's plan and balance. The\ncount itself is addressed by subject (see Store), so what keeps one caller out of\nanother's count is the subject the gate resolved from a verified credential, and\nthe plane's own boundary: this answers on a unix socket inside the pod and has no\naddress on the edge.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Allowance.limit":     "calls the plan allows in Window; 0 = unbounded",
@@ -65,7 +65,7 @@ func init() {
 			"Pool.state":          "State is \"available\" (every account takes free requests), \"busy\" (some\naccount is at its vendor limit, or all are and one is back within a minute)\nor \"exhausted\" (none is until Resets).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/allowance POST /allowance/take", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/allowance POST /allowance/take", zip.Doc{
 		Description: "Admits ONE free call against a subject's plan allowance in the window that holds\nthem, counting it as it is admitted, and answers what stands after it: the tier the\nceiling came from, the ceiling, the count, whether this call was refused, and when\nthat window reopens. A Free person's first call after their last session ended\nopens a new one, five hours long, at its own instant.\n\nA CALL IS COUNTED WHEN IT IS ADMITTED. The gate asks this before it reaches any\nupstream, so calls in flight cannot all take the last unit; a call that is then not\nserved gives its unit back (allowance_give). On the sandbox meter the unit is a\nlease, counted as the lease is admitted, because the pod is held from that moment\non.\n\nThe count is one step on the KV across every window, so two calls arriving\ntogether cannot both take the last unit. A subject already at the ceiling is\nanswered spent=true with their count unchanged — refusals are not usage.\n\nThe ORG is the CALLER'S — the gateway's assertion — and can never be named in the\ninput; with the payer it selects the ceiling. The count is addressed by subject, so\nwhat keeps one caller out of another's count is the subject the gate resolved from\na verified credential, and the plane's own boundary.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Allowance.limit":     "calls the plan allows in Window; 0 = unbounded",

@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/kms"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/kms"
 )
 
 type pairs []string

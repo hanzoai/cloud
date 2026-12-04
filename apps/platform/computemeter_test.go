@@ -5,11 +5,11 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/blueprint"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/apps/blueprint"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // meterHarness is a real SQLite-backed store plus a capturing emit, so the compute

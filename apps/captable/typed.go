@@ -61,9 +61,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // ops binds the service to the typed cap-table ops. A TypedHandler takes no

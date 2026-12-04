@@ -10,9 +10,9 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // crawlRequest is the /v1/crawl body. One URL per call: batching would make the
@@ -104,7 +104,7 @@ type crawlDocument struct {
 // below publishes a summary with no description — openapi.Complete accepts
 // either, so the gap is invisible to every gate and visible in every SDK.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Path is the address this API is called on, spelled once so the registration,
 // the admission middleware and the prose cannot disagree.

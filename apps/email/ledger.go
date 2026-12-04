@@ -34,10 +34,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	basepeer "github.com/hanzoai/cloud/client/base"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	basepeer "hanzo.ai/cloud/client/base"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // The collections, by name.

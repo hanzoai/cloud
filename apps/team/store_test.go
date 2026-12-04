@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // TestSegTraversalGuard is the fix for Red's LOW #3: seg() must neutralize the

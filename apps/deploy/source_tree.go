@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 

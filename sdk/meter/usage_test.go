@@ -3,8 +3,8 @@ package meter
 import (
 	"testing"
 
-	"github.com/hanzoai/decimal"
-	hz "github.com/hanzoai/money"
+	"hanzo.ai/decimal"
+	hz "hanzo.ai/money"
 )
 
 var credit = hz.Currency{Code: "USD", Decimals: 18, Symbol: "$", Numeric: "840", Name: "US Dollar credit"}

@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/namespace"
-	o11yrt "github.com/hanzoai/o11y/pkg/o11y"
-	"github.com/hanzoai/sqlite"
+	"hanzo.ai/namespace"
+	o11yrt "hanzo.ai/o11y/pkg/o11y"
+	"hanzo.ai/sqlite"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // With no hanzo-sql named the runtime keeps its sqlite file and nothing is opened here.

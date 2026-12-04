@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // watermarks is a store's compare-and-set on a row's runtime watermark, in memory.

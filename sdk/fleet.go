@@ -10,7 +10,7 @@ package cloud
 // process with no fleet.
 
 import (
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/locus"
 	"sync/atomic"
 )
 

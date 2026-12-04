@@ -5,10 +5,10 @@ package commerce
 import (
 	"testing"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commercesubscription "github.com/hanzoai/commerce/models/subscription"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commercesubscription "hanzo.ai/commerce/models/subscription"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // A team's seat types cross the plane both ways: what a buyer asks for reaches the

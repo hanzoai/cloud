@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/namespace"
 
-	_ "github.com/hanzoai/sqlite" // registers "sqlite" under both build tags
+	_ "hanzo.ai/sqlite" // registers "sqlite" under both build tags
 )
 
 var wrote = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)

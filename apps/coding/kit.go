@@ -22,10 +22,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	toolpeer "github.com/hanzoai/cloud/client/tool"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	toolpeer "hanzo.ai/cloud/client/tool"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // Kit is what one sandbox run carries of its org's tools.

@@ -10,15 +10,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/secret"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/client"
-	agentspeer "github.com/hanzoai/cloud/client/agent"
-	iampeer "github.com/hanzoai/cloud/client/iam"
-	transportpeer "github.com/hanzoai/cloud/client/transport"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/client"
+	agentspeer "hanzo.ai/cloud/client/agent"
+	iampeer "hanzo.ai/cloud/client/iam"
+	transportpeer "hanzo.ai/cloud/client/transport"
+	"hanzo.ai/cloud/sdk"
 )
 
 // channel.go is the ONE ChatBridge core: the platform-agnostic @hanzo entry point

@@ -13,14 +13,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/iam/pkg/model"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/iam/pkg/model"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
 
 	// The store is keyed now, so this test binary needs a master before it opens
 	// one. devmaster mints a per-process key; production inherits the real one
 	// from the environment (master.go), sealed in KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // seedIdentity writes one user into the identity store at path, the way IAM's own

@@ -26,11 +26,11 @@ import (
 	"strings"
 	"unicode"
 
-	contract "github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	contract "hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 // Route is which questions a published capability answers.

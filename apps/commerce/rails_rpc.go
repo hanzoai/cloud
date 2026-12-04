@@ -26,13 +26,13 @@ import (
 	"net/http"
 	"strings"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/billing/gateway"
-	"github.com/hanzoai/commerce/payment/x402"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/billing/gateway"
+	"hanzo.ai/commerce/payment/x402"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeRails publishes the crypto and wire ops. Mount calls it.

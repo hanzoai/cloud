@@ -56,8 +56,8 @@ import (
 	"github.com/hanzozt/sdk-golang/zt"
 	"golang.org/x/oauth2"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
 )
 
 // ztSuffix marks a host as a fabric service name rather than a DNS name.

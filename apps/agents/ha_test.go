@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/twopod"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/twopod"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
 )
 

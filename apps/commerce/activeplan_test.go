@@ -5,7 +5,7 @@ package commerce
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/subscription"
 )
 
 // liveStatus decides whether a subscription grants PAID ACCESS, and it is two

@@ -17,8 +17,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/iam/pkg/schema"
+	"hanzo.ai/authz"
+	"hanzo.ai/iam/pkg/schema"
 )
 
 const (

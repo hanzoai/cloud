@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	model "github.com/hanzoai/iam/pkg/model"
+	model "hanzo.ai/iam/pkg/model"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/watch"

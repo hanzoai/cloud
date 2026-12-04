@@ -28,9 +28,9 @@ import (
 	"github.com/valyala/fasthttp"
 	"zap-proto.io/go/rpc"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/wsx"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/wsx"
 )
 
 const (

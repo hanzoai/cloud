@@ -4,9 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/authztest"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/authztest"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // TestAuthorizationContract holds iam's routes and tools to the shared

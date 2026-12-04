@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 // MaxOrgLen bounds the org key. The org is the validated IAM owner claim — a

@@ -25,7 +25,7 @@ package label
 import (
 	"time"
 
-	"github.com/hanzoai/cloud/claim"
+	"hanzo.ai/cloud/claim"
 )
 
 // Window is the observation a caller is resolving under, and it is the whole of

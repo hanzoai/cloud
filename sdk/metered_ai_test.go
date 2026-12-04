@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client/commerce"
+	"hanzo.ai/cloud/client/commerce"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // nanosPerToken is what the stub transports below price a token at, prompt and

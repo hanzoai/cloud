@@ -1,7 +1,7 @@
 package treasury
 
 import (
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // Storage-driver selection for the treasury ledger-of-record. Decomplected into ONE

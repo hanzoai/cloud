@@ -3,7 +3,7 @@ package provisioning
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // The lifted copy must answer identically, or two orgs can fold onto one bucket.

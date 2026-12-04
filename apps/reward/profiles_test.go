@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/reward/catalog"
-	"github.com/hanzoai/reward/profile"
+	"hanzo.ai/authz"
+	"hanzo.ai/reward/catalog"
+	"hanzo.ai/reward/profile"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // person makes sub a member with a profile, public or not.

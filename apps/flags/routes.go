@@ -16,9 +16,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op — and off each field of its In
@@ -27,7 +27,7 @@ import (
 // prose reaches the published document, the MCP tool list and the generated
 // SDKs. Run by `make -C apps/flags generate` (a prerequisite of build).
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops carries the subsystem's state onto every typed op. A typed handler takes a
 // context and its decoded In and nothing else, so the state rides on the receiver.

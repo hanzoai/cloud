@@ -34,10 +34,10 @@ import (
 	"testing"
 	"time"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	commercesecrets "github.com/hanzoai/commerce/secrets"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	commercesecrets "hanzo.ai/commerce/secrets"
 )
 
 // kmsSecrets is where the deployment serves KMS's API.

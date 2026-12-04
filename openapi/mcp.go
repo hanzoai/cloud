@@ -19,9 +19,9 @@ package openapi
 import (
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk/mcp"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/mcp"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // MCPRequest is one JSON-RPC 2.0 request as the MCP server reads it. Method is

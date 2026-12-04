@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	protocol "github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/cloud/client"
+	protocol "hanzo.ai/commerce/payment/x402"
 )
 
 // signPayment signs req with key over the given window and nonce: exactly what a

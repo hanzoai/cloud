@@ -29,8 +29,8 @@ test:
     run: |
       set -euo pipefail
       export GOWORK=off CGO_ENABLED=0
-      leak=$(go list -deps ./cmd/cloud | grep -E '^github.com/hanzoai/cloud/(apps|clients)' \
-        | grep -vE '^github.com/hanzoai/cloud/apps/sites$' || true)
+      leak=$(go list -deps ./cmd/cloud | grep -E '^hanzo.ai/cloud/(apps|clients)' \
+        | grep -vE '^hanzo.ai/cloud/apps/sites$' || true)
       if [ -n "$leak" ]; then
         echo "::error::cmd/cloud links subsystem code: $leak"
         exit 1

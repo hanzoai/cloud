@@ -21,8 +21,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk/activation"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/activation"
+	"zap-proto.io/zip"
 	"go.opentelemetry.io/otel/attribute"
 )
 

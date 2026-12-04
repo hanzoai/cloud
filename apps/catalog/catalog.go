@@ -1,6 +1,6 @@
 package catalog
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 import (
 	"context"
@@ -12,19 +12,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/apps/projects"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/apps/projects"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 
 	// The GENERATED client for the index peer — the one typed way to call it, with
 	// the app name, the op and the In/Out pair already fixed to each other. Aliased
 	// because the app package this file also imports is the SAME word: one is the
 	// index in this process, the other is how to reach it in another.
-	indexpeer "github.com/hanzoai/cloud/client/index"
-	projectspeer "github.com/hanzoai/cloud/client/project"
-	"github.com/zap-proto/zip"
+	indexpeer "hanzo.ai/cloud/client/index"
+	projectspeer "hanzo.ai/cloud/client/project"
+	"zap-proto.io/zip"
 )
 
 const (

@@ -26,7 +26,7 @@ import (
 // import fails here, and so does a line whose import is gone, so the ledger is
 // always exactly the work left.
 const (
-	module = "github.com/hanzoai/cloud/"
+	module = "hanzo.ai/cloud/"
 	ledger = "exceptions.txt"
 )
 

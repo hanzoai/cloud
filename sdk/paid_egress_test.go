@@ -235,7 +235,7 @@ var capacity = map[string]string{
 	// A peer reached over the plane BY NAME has no address literal; the import of
 	// its typed client is the literal. client/auto's one op runs a connector
 	// action in auto's runtime.
-	"github.com/hanzoai/cloud/client/auto": "auto's runtime over the plane — a connector action run per call",
+	"hanzo.ai/cloud/client/auto": "auto's runtime over the plane — a connector action run per call",
 	// The ring has no address literal to match: its nodes arrive entirely through
 	// this env, so the ENV NAME is the marker. Same evidence, one step earlier.
 	"CLOUD_WALLETS_MPC_ADDR": "the MPC ring — a CGGMP21 round, and a Safe deploy is on-chain gas",
@@ -284,7 +284,7 @@ var freeOfVendor = map[string]string{
 	// cure: it prices the whole surface, and the surface is storage, search and
 	// connectors that really are free. Only the piece run and the render cost, and
 	// each already carries its own price.
-	"framework:github.com/hanzoai/cloud/client/auto": "knowledge reserves the connector run's fee in afford() before auto's runtime is asked, and debits it in charge()",
+	"framework:hanzo.ai/cloud/client/auto": "knowledge reserves the connector run's fee in afford() before auto's runtime is asked, and debits it in charge()",
 	"provider:studio:8188":                             "content is the sole meter for a studio render: the org is gated before the GPU compute and 402d when short",
 
 	// NOT A VENDOR. apps/kms's newAttest asks the cluster API who is on the
@@ -374,8 +374,8 @@ var freeOfVendor = map[string]string{
 	// The knowledge symbols these two use are the vector READ leg (Semantic →
 	// index().searchDoc). The connector run is reachable only from syncConnector,
 	// which knowledge.routes registers and only knowledge.Use calls.
-	"search:github.com/hanzoai/cloud/client/auto": "uses knowledge.Semantic, the vector read; syncConnector is not mounted here",
-	"team:github.com/hanzoai/cloud/client/auto":   "reaches knowledge through search.ForOrg's read leg only",
+	"search:hanzo.ai/cloud/client/auto": "uses knowledge.Semantic, the vector read; syncConnector is not mounted here",
+	"team:hanzo.ai/cloud/client/auto":   "reaches knowledge through search.ForOrg's read leg only",
 
 	// Both reach apps/wallets only for the payee LOOKUP (ResolvePaymentTarget /
 	// Mounted) — x402 directly, marketplace through x402. A lookup resolves an

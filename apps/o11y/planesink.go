@@ -71,15 +71,15 @@ import (
 	"time"
 
 	ds "github.com/hanzo-ds/go"
-	"github.com/hanzoai/o11y/pkg/types/llmobstypes"
-	zaplogreceiver "github.com/hanzoai/o11y/pkg/zaplogreceiver"
-	zapreceiver "github.com/hanzoai/o11y/pkg/zapreceiver"
+	"hanzo.ai/o11y/pkg/types/llmobstypes"
+	zaplogreceiver "hanzo.ai/o11y/pkg/zaplogreceiver"
+	zapreceiver "hanzo.ai/o11y/pkg/zapreceiver"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The plane tables this sink appends to, and the exact column lists it states.

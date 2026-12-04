@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 func mustFunds(t *testing.T, f *ledgerFinance, org, subject string, cash, credit int64) {

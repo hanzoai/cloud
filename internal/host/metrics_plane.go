@@ -16,14 +16,14 @@ package host
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"maps"
 	"runtime/debug"
 	"runtime/metrics"
 	"slices"
 	"sync"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"

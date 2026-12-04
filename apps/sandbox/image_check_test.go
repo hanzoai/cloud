@@ -6,7 +6,7 @@ package sandbox
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 func TestCheckImageRefusesAnotherOrgsNamespaceOnOurRegistry(t *testing.T) {

@@ -6,12 +6,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/orm/pgtest"
+	"hanzo.ai/orm/pgtest"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // pg is a throwaway PostgreSQL for the suite, or nil with why when this machine

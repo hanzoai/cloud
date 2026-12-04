@@ -49,7 +49,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
 	"gopkg.in/yaml.v3"
 )

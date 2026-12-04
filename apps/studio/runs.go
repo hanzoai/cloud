@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/orm/tenant"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm/tenant"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // idemTTL is how long an Idempotency-Key names the run it started.

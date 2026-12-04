@@ -3,9 +3,9 @@ package manifest_test
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/driver/postgres"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/internal/driver/postgres"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // The manifest cannot import the driver (the driver reads the manifest's list of

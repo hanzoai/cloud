@@ -19,7 +19,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // graphTurn is one utterance in a conversation.
