@@ -117,6 +117,15 @@ func newGzipFetchTransport(base http.RoundTripper) *gzipFetchTransport {
 		c := tr.Clone()
 		c.ForceAttemptHTTP2 = false
 		c.TLSNextProto = make(map[string]func(authority string, c *tls.Conn) http.RoundTripper)
+		if c.TLSClientConfig != nil {
+			c.TLSClientConfig = c.TLSClientConfig.Clone()
+		} else {
+			c.TLSClientConfig = &tls.Config{}
+		}
+		// Force ALPN to HTTP/1.1 only; tr.Clone() preserves NextProtos=["h2","http/1.1"]
+		// after net/http upgrades base to HTTP/2, which otherwise makes TLS negotiate h2
+		// while TLSNextProto={} tries to parse h2 SETTINGS frames as HTTP/1.1.
+		c.TLSClientConfig.NextProtos = []string{"http/1.1"}
 		c.DisableCompression = true
 		if c.ResponseHeaderTimeout == 0 {
 			c.ResponseHeaderTimeout = 60 * time.Second

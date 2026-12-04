@@ -53,6 +53,11 @@ func (a App) Locked(f pin.File) (zip.Plugin, bool) {
 			dir = run
 		}
 	}
+	if dir != "" {
+		// A fresh PVC mounted at CLOUD_DATA_DIR shadows the image rootfs and
+		// lacks the plugins subdir; ensure it exists before zip calls MkdirTemp.
+		_ = os.MkdirAll(dir, 0o700)
+	}
 	return zip.Plugin{
 		Name:      a.Name,
 		URL:       b.URL,
