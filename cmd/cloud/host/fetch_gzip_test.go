@@ -353,3 +353,48 @@ func TestDefaultHTTPTransportUnwrapsGzipWrapper(t *testing.T) {
 		t.Fatal("defaultHTTPTransport did not unwrap underlying *http.Transport")
 	}
 }
+
+func TestGzipFetchTransport_ForcesHTTP11ALPNOverH2Server(t *testing.T) {
+	payload := []byte("alpn-http11-verified-payload")
+	var gzBuf bytes.Buffer
+	gw := gzip.NewWriter(&gzBuf)
+	_, _ = gw.Write(payload)
+	_ = gw.Close()
+	gzBytes := gzBuf.Bytes()
+
+	var gotProto string
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotProto = r.Proto
+		w.Header().Set("Content-Type", "application/gzip")
+		_, _ = w.Write(gzBytes)
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+
+	// Simulate an http.DefaultTransport whose TLSClientConfig already advertises h2.
+	base := srv.Client().Transport.(*http.Transport).Clone()
+	base.TLSClientConfig = base.TLSClientConfig.Clone()
+	base.TLSClientConfig.NextProtos = []string{"h2", "http/1.1"}
+	base.ForceAttemptHTTP2 = true
+
+	rt := newGzipFetchTransport(base)
+	rt.tempDir = t.TempDir()
+	client := &http.Client{Transport: rt}
+
+	resp, err := client.Get(srv.URL + "/ext-linux-arm64.gz")
+	if err != nil {
+		t.Fatalf("GET .gz over h2-capable TLS server failed: %v", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if !bytes.Equal(body, payload) {
+		t.Fatalf("body = %q, want %q", body, payload)
+	}
+	if gotProto != "HTTP/1.1" {
+		t.Fatalf("negotiated proto = %q, want HTTP/1.1", gotProto)
+	}
+}

@@ -3,6 +3,8 @@
 package manifest
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -104,5 +106,26 @@ func TestPinned_SetsCloudPluginEnvAndPersistentCacheDir(t *testing.T) {
 	}
 	if !foundEnv {
 		t.Fatalf("Env = %v, want CLOUD_PLUGIN=books", p.Env)
+	}
+}
+
+func TestPinned_CreatesMissingPluginCacheDir(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("CLOUD_DATA_DIR", data)
+	t.Setenv("CLOUD_PLUGIN_CACHE_DIR", "")
+	p, ok := App{Name: "books"}.Locked(lockFor(t, "books", here()))
+	if !ok {
+		t.Fatal("expected books to resolve from lock")
+	}
+	want := filepath.Join(data, "plugins")
+	if p.Dir != want {
+		t.Fatalf("Dir = %q, want %q", p.Dir, want)
+	}
+	info, err := os.Stat(want)
+	if err != nil {
+		t.Fatalf("expected Locked to create %q: %v", want, err)
+	}
+	if !info.IsDir() {
+		t.Fatalf("%q is not a directory", want)
 	}
 }
