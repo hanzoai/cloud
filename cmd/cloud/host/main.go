@@ -162,6 +162,7 @@ func run(addr, zapAddr string) (runErr error) {
 	if haRole.IsReader() {
 		return serveReaderEdge(addr)
 	}
+	installGzipFetchTransport()
 	// THE SHARED RUNTIME DIR, before anything dials a child. The host reaches its
 	// children on their plane sockets — the console read and the site edge below,
 	// the start endpoint (wake.go) — and each resolves zip.SocketPath when it dials.

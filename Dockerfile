@@ -80,6 +80,7 @@ RUN set -eu; \
       ca-certificates-bundle tzdata git tini alpine-release; \
     mkdir -p /rootfs/var/lib/cloud/run /rootfs/var/lib/cloud/plugins; \
     chown -R 65532:65532 /rootfs/var/lib/cloud; \
+    test -s /rootfs/etc/ssl/certs/ca-certificates.crt; \
     test -x /rootfs/sbin/tini; \
     test -x /rootfs/usr/bin/git; \
     test -s /rootfs/etc/os-release; \
@@ -101,7 +102,7 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     CLOUD_LISTEN=:8080 \
     CLOUD_DATA_DIR=/var/lib/cloud \
     ZIP_RUNTIME_DIR=/var/lib/cloud/run \
-    GOGC=30
+    GOGC=20
 COPY --link --from=shimmed /rootfs/ /
 
 # ── release image (`docker build .`) ───────────────────────────────────────────
@@ -115,7 +116,7 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     CLOUD_LISTEN=:8080 \
     CLOUD_DATA_DIR=/var/lib/cloud \
     ZIP_RUNTIME_DIR=/var/lib/cloud/run \
-    GOGC=30
+    GOGC=20
 
 COPY --link --from=rootfs /rootfs/ /
 COPY --link --from=build /meta/ /

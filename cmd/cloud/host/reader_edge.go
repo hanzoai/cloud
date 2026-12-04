@@ -158,7 +158,7 @@ type readerEdgeRetryTransport struct {
 }
 
 func newReaderEdgeRetryTransport(budget time.Duration) *readerEdgeRetryTransport {
-	base := http.DefaultTransport.(*http.Transport).Clone()
+	base := defaultHTTPTransport().Clone()
 	base.DialContext = (&net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	return &readerEdgeRetryTransport{base: base, budget: budget, maxReplayBody: readerEdgeMaxReplayBody}
 }

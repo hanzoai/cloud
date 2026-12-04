@@ -78,7 +78,28 @@ func TestGenerateRewritesPackageAndMain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(mainBytes), `CLOUD_PLUGIN`) || !strings.Contains(string(mainBytes), `"alpha": p_alpha.Main`) {
+	if !strings.Contains(string(mainBytes), `CLOUD_PLUGIN`) ||
+		!strings.Contains(string(mainBytes), `"alpha": p_alpha.Main`) ||
+		!strings.Contains(string(mainBytes), `runtime.GC()`) ||
+		!strings.Contains(string(mainBytes), `debug.FreeOSMemory()`) {
 		t.Fatalf("unexpected dispatcher:\n%s", mainBytes)
+	}
+}
+
+func TestWriteLinksAlwaysUsesBasenameTarget(t *testing.T) {
+	root := t.TempDir()
+	out := filepath.Join(root, "core-layer", "core")
+	linksDir := filepath.Join(root, "links-layer")
+	if err := writeLinks(linksDir, out, []string{"iam", "ai"}); err != nil {
+		t.Fatalf("writeLinks: %v", err)
+	}
+	for _, app := range []string{"iam", "ai"} {
+		got, err := os.Readlink(filepath.Join(linksDir, app))
+		if err != nil {
+			t.Fatalf("Readlink(%s): %v", app, err)
+		}
+		if got != filepath.Base(out) {
+			t.Fatalf("symlink %s target = %q, want %q", app, got, filepath.Base(out))
+		}
 	}
 }

@@ -239,6 +239,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 
 %s
 )
@@ -249,18 +251,19 @@ var dispatch = map[string]func(){
 
 func main() {
 	name := filepath.Base(os.Args[0])
-	if fn, ok := dispatch[name]; ok {
-		fn()
-		return
-	}
-	if env := os.Getenv("CLOUD_PLUGIN"); env != "" {
-		if fn, ok := dispatch[env]; ok {
-			fn()
-			return
+	fn, ok := dispatch[name]
+	if !ok {
+		if env := os.Getenv("CLOUD_PLUGIN"); env != "" {
+			fn, ok = dispatch[env]
 		}
 	}
-	fmt.Fprintf(os.Stderr, "fleet: unknown plugin %%q (CLOUD_PLUGIN=%%q)\n", name, os.Getenv("CLOUD_PLUGIN"))
-	os.Exit(2)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "fleet: unknown plugin %%q (CLOUD_PLUGIN=%%q)\n", name, os.Getenv("CLOUD_PLUGIN"))
+		os.Exit(2)
+	}
+	runtime.GC()
+	debug.FreeOSMemory()
+	fn()
 }
 `, strings.Join(imports, "\n"), strings.Join(entries, "\n"))
 
@@ -394,28 +397,9 @@ func main() {
 	}
 
 	if *linksDir != "" {
-		ld, err := filepath.Abs(*linksDir)
-		if err != nil {
+		if err := writeLinks(*linksDir, outAbs, apps); err != nil {
 			fmt.Fprintf(os.Stderr, "fleet: %v\n", err)
 			os.Exit(1)
-		}
-		if err := os.MkdirAll(ld, 0o755); err != nil {
-			fmt.Fprintf(os.Stderr, "fleet: %v\n", err)
-			os.Exit(1)
-		}
-		target := filepath.Base(outAbs)
-		if filepath.Dir(outAbs) != ld {
-			if rel, err := filepath.Rel(ld, outAbs); err == nil {
-				target = rel
-			}
-		}
-		for _, app := range apps {
-			linkPath := filepath.Join(ld, app)
-			_ = os.Remove(linkPath)
-			if err := os.Symlink(target, linkPath); err != nil {
-				fmt.Fprintf(os.Stderr, "fleet: symlink %s -> %s: %v\n", linkPath, target, err)
-				os.Exit(1)
-			}
 		}
 	}
 
@@ -435,4 +419,27 @@ func main() {
 	}
 	fmt.Fprintf(os.Stderr, ">> fleet(%s): %d apps -> %s (%s/%s, %.1f MiB, sha256:%s)\n",
 		*group, len(apps), outAbs, platOS, platArch, float64(fi.Size())/1048576, sum)
+}
+
+// writeLinks writes sibling symlinks <app> -> filepath.Base(outBin) inside
+// linksDir. It deliberately uses the basename even when linksDir !=
+// filepath.Dir(outBin) because OCI layer staging puts binaries and symlinks
+// into separate build directories that are later overlaid together at "/".
+func writeLinks(linksDir, outBin string, apps []string) error {
+	ld, err := filepath.Abs(linksDir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(ld, 0o755); err != nil {
+		return err
+	}
+	target := filepath.Base(outBin)
+	for _, app := range apps {
+		linkPath := filepath.Join(ld, app)
+		_ = os.Remove(linkPath)
+		if err := os.Symlink(target, linkPath); err != nil {
+			return fmt.Errorf("symlink %s -> %s: %w", linkPath, target, err)
+		}
+	}
+	return nil
 }
