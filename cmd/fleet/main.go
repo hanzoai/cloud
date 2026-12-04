@@ -31,7 +31,7 @@ import (
 
 // defaultCoreApps are the non-eager subsystems included alongside every
 // Eager: true app in `-group core` so local dev (IAM, AI, Base, Flags, Events,
-// Audit, Flow, Knowledge, Search, Code, Billing, Commerce, Account, Team) boots
+// Audit, Flow, Knowledge, Sandbox, Search, Code, Billing, Commerce, Account, Team) boots
 // 100% offline with zero network fetch after pulling the slim image.
 var defaultCoreApps = []string{
 	"account",
@@ -46,6 +46,7 @@ var defaultCoreApps = []string{
 	"flow",
 	"iam",
 	"knowledge",
+	"sandbox",
 	"search",
 	"team",
 }
