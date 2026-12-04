@@ -1697,3 +1697,135 @@ func TestCollabStoreLinkIdempotency(t *testing.T) {
 		}
 	})
 }
+
+// ── Scenario 7: PR/MR CI/CD Status Summary Comments across all 3 forges ──────
+
+func TestCollab3WayPRCISummaryCommentsZeroLoop(t *testing.T) {
+	h := setupThreeWay(t, kindCollab)
+	ctx := context.Background()
+	const sha = "abc987654321fedcba001122"
+
+	// 1. Open PR on Forge -> mirrored to GitHub PR #1 and GitLab MR !1.
+	h.forge.seedPR("Add CI summary comment", "Tracks checks across forges.", "feat/ci-summary", "main", sha, "forge_dev")
+	if _, err := cloud.Sync(ctx, cloud.SyncEvent{
+		Kind: kindCollab, Provider: provForge, Org: "acme",
+		Locator: "https://forge.hanzo.ai/acme/widgets", Actor: "forge_dev",
+	}); err != nil {
+		t.Fatalf("sync PR: %v", err)
+	}
+	if len(h.gh.prs) != 1 || len(h.gl.mrs) != 1 {
+		t.Fatalf("expected 1 PR/MR on each forge, got gh=%d gl=%d", len(h.gh.prs), len(h.gl.mrs))
+	}
+	// No statuses yet -> no CI summary comments posted prematurely.
+	if len(h.gh.issueComments[1]) != 0 || len(h.forge.comments[1]) != 0 || len(h.gl.discussions[1]) != 0 {
+		t.Fatalf("expected 0 comments before CI statuses exist, got gh=%d forge=%d gl=%d",
+			len(h.gh.issueComments[1]), len(h.forge.comments[1]), len(h.gl.discussions[1]))
+	}
+
+	// 2. Emit CI statuses from ALL THREE forges on the open PR head SHA.
+	h.forge.seedStatus(sha, "hanzo/ci", "pending", "Building binary", "https://forge.hanzo.ai/acme/widgets/actions/runs/42")
+	h.gh.seedStatus(sha, "github/unit", "failure", "2 tests failed", "https://github.com/acme/widgets/actions/runs/99")
+	h.gl.seedStatus(sha, "gitlab-ci/lint", "running", "Running golangci-lint", "https://gitlab.com/acme/widgets/-/pipelines/77")
+
+	for _, prov := range []string{provForge, provGitHub, provGitLab} {
+		if _, err := cloud.Sync(ctx, cloud.SyncEvent{
+			Kind: kindCollab, Provider: prov, Org: "acme", Ref: "status", After: sha, Actor: "ci-bot",
+		}); err != nil {
+			t.Fatalf("sync initial statuses (%s): %v", prov, err)
+		}
+	}
+
+	// Verify EXACTLY ONE CI summary comment exists on each of GitHub, Forge, and GitLab.
+	if len(h.gh.issueComments[1]) != 1 {
+		t.Fatalf("github PR want exactly 1 CI summary comment, got %d", len(h.gh.issueComments[1]))
+	}
+	if len(h.forge.comments[1]) != 1 {
+		t.Fatalf("forge PR want exactly 1 CI summary comment, got %d", len(h.forge.comments[1]))
+	}
+	if len(h.gl.discussions[1]) != 1 || len(h.gl.discussions[1][0].Notes) != 1 {
+		t.Fatalf("gitlab MR want exactly 1 CI summary discussion note, got %+v", h.gl.discussions[1])
+	}
+
+	checkSummary := func(platform, body string, wantSubstrings ...string) {
+		t.Helper()
+		for _, sub := range wantSubstrings {
+			if !strings.Contains(body, sub) {
+				t.Fatalf("%s CI summary missing %q:\n%s", platform, sub, body)
+			}
+		}
+		if strings.Contains(body, "**@sync-bot**") {
+			t.Fatalf("%s CI summary was wrongly cross-mirrored as user comment:\n%s", platform, body)
+		}
+	}
+
+	commonInitial := []string{
+		"### CI/CD Status (`abc987654321`)",
+		"| `hanzo/ci` | Hanzo Forge | ⏳ pending | Building binary | [logs](https://forge.hanzo.ai/acme/widgets/actions/runs/42) |",
+		"| `github/unit` | GitHub | ❌ failure | 2 tests failed | [logs](https://github.com/acme/widgets/actions/runs/99) |",
+		"[logs](https://gitlab.com/acme/widgets/-/pipelines/77)",
+		"<!-- hanzo-sync:ci-summary:acme/widgets#1 -->",
+	}
+	checkSummary("GitHub", h.gh.issueComments[1][0].Body, append(commonInitial, "⏳ pending | Running golangci-lint")...)
+	checkSummary("Forge", h.forge.comments[1][0].Body, append(commonInitial, "⏳ pending | Running golangci-lint")...)
+	checkSummary("GitLab", h.gl.discussions[1][0].Notes[0].Body, append(commonInitial, "⏳ running | Running golangci-lint")...)
+
+	// 3. Transition all 3 CI checks to success -> MUST update the SAME single comment IN PLACE on all 3 forges!
+	h.forge.seedStatus(sha, "hanzo/ci", "success", "Build green", "https://forge.hanzo.ai/acme/widgets/actions/runs/42")
+	h.gh.seedStatus(sha, "github/unit", "success", "All 142 tests passed", "https://github.com/acme/widgets/actions/runs/99")
+	h.gl.seedStatus(sha, "gitlab-ci/lint", "success", "Zero lint issues", "https://gitlab.com/acme/widgets/-/pipelines/77")
+
+	for _, prov := range []string{provForge, provGitHub, provGitLab} {
+		if _, err := cloud.Sync(ctx, cloud.SyncEvent{
+			Kind: kindCollab, Provider: prov, Org: "acme", Ref: "status", After: sha, Actor: "ci-bot",
+		}); err != nil {
+			t.Fatalf("sync green statuses (%s): %v", prov, err)
+		}
+	}
+
+	if len(h.gh.issueComments[1]) != 1 || len(h.forge.comments[1]) != 1 || len(h.gl.discussions[1]) != 1 || len(h.gl.discussions[1][0].Notes) != 1 {
+		t.Fatalf("status update duplicated CI summary comments: gh=%d forge=%d gl=%+v",
+			len(h.gh.issueComments[1]), len(h.forge.comments[1]), h.gl.discussions[1])
+	}
+	if h.gh.counts().commentCreates != 1 || h.gh.counts().commentUpdates < 1 {
+		t.Fatalf("github expected 1 create + in-place update, got %+v", h.gh.counts())
+	}
+	if h.forge.counts().commentCreates != 1 || h.forge.counts().commentUpdates < 1 {
+		t.Fatalf("forge expected 1 create + in-place update, got %+v", h.forge.counts())
+	}
+	if h.gl.counts().commentCreates != 1 || h.gl.counts().commentUpdates < 1 {
+		t.Fatalf("gitlab expected 1 create + in-place update, got %+v", h.gl.counts())
+	}
+
+	commonGreen := []string{
+		"| `hanzo/ci` | Hanzo Forge | ✅ success | Build green | [logs](https://forge.hanzo.ai/acme/widgets/actions/runs/42) |",
+		"| `github/unit` | GitHub | ✅ success | All 142 tests passed | [logs](https://github.com/acme/widgets/actions/runs/99) |",
+		"| `gitlab-ci/lint` | GitLab | ✅ success | Zero lint issues | [logs](https://gitlab.com/acme/widgets/-/pipelines/77) |",
+		"<!-- hanzo-sync:ci-summary:acme/widgets#1 -->",
+	}
+	checkSummary("GitHub", h.gh.issueComments[1][0].Body, commonGreen...)
+	checkSummary("Forge", h.forge.comments[1][0].Body, commonGreen...)
+	checkSummary("GitLab", h.gl.discussions[1][0].Notes[0].Body, commonGreen...)
+
+	// 4. Repeat reconciles 3x from all 3 forges -> ZERO extra writes, ZERO duplicates, ZERO loops!
+	beforeGH := h.gh.counts().total()
+	beforeFG := h.forge.counts().total()
+	beforeGL := h.gl.counts().total()
+
+	for i := 0; i < 3; i++ {
+		for _, prov := range []string{provGitHub, provForge, provGitLab} {
+			r, err := cloud.Sync(ctx, cloud.SyncEvent{
+				Kind: kindCollab, Provider: prov, Org: "acme", After: sha, Manual: true,
+			})
+			if err != nil {
+				t.Fatalf("repeat CI summary reconcile %d (%s): %v", i, prov, err)
+			}
+			if r.Ran != 0 {
+				t.Fatalf("repeat CI summary reconcile %d (%s) must be no-op, got %+v", i, prov, r)
+			}
+		}
+	}
+	if h.gh.counts().total() != beforeGH || h.forge.counts().total() != beforeFG || h.gl.counts().total() != beforeGL {
+		t.Fatalf("echo writes occurred after CI summary convergence: gh=%+v forge=%+v gl=%+v",
+			h.gh.counts(), h.forge.counts(), h.gl.counts())
+	}
+}
