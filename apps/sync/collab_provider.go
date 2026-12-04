@@ -35,6 +35,8 @@ const (
 	provenanceSuffix = " -->"
 	threadPrefix     = "<!-- hanzo-sync:thread="
 	threadSuffix     = " -->"
+	ciSummaryPrefix  = "<!-- hanzo-sync:ci-summary:"
+	ciSummarySuffix  = " -->"
 )
 
 // collabFactoryMu guards collabFactoryOverride for isolated tests; nil in
@@ -424,6 +426,11 @@ func reconcileCollab(ctx context.Context, sy Sync, ev Event, statusOnly bool) (b
 			}
 			changed = changed || ch
 		}
+		ch, err := syncPRCISummaries(ctx, st, sy.ID, epSrc, epTgt, now)
+		if err != nil {
+			return changed, err
+		}
+		changed = changed || ch
 	}
 
 	return changed, nil
@@ -656,6 +663,9 @@ func syncParentComments(ctx context.Context, st *store, syncID, parentKind, srcP
 
 	changed := false
 	for _, cm := range srcComments {
+		if isCISummaryComment(cm.Body) {
+			continue // CI summary comments are rendered per-forge by syncPRCISummaries
+		}
 		h := commentHash(cm)
 		orig, hasProv := parseProvenance(cm.Body)
 		if !hasProv {
@@ -916,4 +926,260 @@ func upsertBiCommentLink(ctx context.Context, st *store, syncID, srcProv, srcKey
 		DstProvider: srcProv, DstID: srcRawID,
 		ContentHash: hash, UpdatedAt: now,
 	})
+}
+
+// ── PR/MR CI/CD Status Summary Comments ──────────────────────────────────────
+
+func isCISummaryComment(body string) bool {
+	return strings.Contains(body, ciSummaryPrefix)
+}
+
+func formatCISummaryMarker(prKey string) string {
+	return ciSummaryPrefix + prKey + ciSummarySuffix
+}
+
+func ciStateIcon(state string) string {
+	switch normalizeCIState(state) {
+	case "success":
+		return "✅"
+	case "failure", "error", "canceled":
+		return "❌"
+	default:
+		return "⏳"
+	}
+}
+
+func escapeMarkdownCell(s string) string {
+	s = strings.ReplaceAll(strings.TrimSpace(s), "|", `\|`)
+	s = strings.ReplaceAll(s, "\n", " ")
+	return s
+}
+
+type ciSummaryRow struct {
+	originProv  string
+	baseCtx     string
+	state       string
+	description string
+	targetURL   string
+	native      bool
+}
+
+// renderCISummaryComment produces one deterministic Markdown status table for
+// an open PR/MR head SHA across all 3 forges, ending with the idempotent
+// <!-- hanzo-sync:ci-summary:<pr-key> --> marker.
+func renderCISummaryComment(prKey, sha, epProv string, statuses []collabStatus) string {
+	dedup := make(map[string]ciSummaryRow, len(statuses))
+	for _, st := range statuses {
+		if strings.TrimSpace(st.Context) == "" {
+			continue
+		}
+		baseCtx, originProv, tagged := parseSyncStatusContext(st.Context)
+		if !tagged {
+			originProv = epProv
+		}
+		key := originProv + "\x00" + baseCtx
+		row := ciSummaryRow{
+			originProv:  originProv,
+			baseCtx:     baseCtx,
+			state:       normalizeCIState(st.State),
+			description: strings.TrimSpace(st.Description),
+			targetURL:   strings.TrimSpace(st.TargetURL),
+			native:      !tagged,
+		}
+		if prev, exists := dedup[key]; !exists || (row.native && !prev.native) {
+			dedup[key] = row
+		}
+	}
+	rows := make([]ciSummaryRow, 0, len(dedup))
+	for _, r := range dedup {
+		rows = append(rows, r)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].originProv != rows[j].originProv {
+			return rows[i].originProv < rows[j].originProv
+		}
+		return rows[i].baseCtx < rows[j].baseCtx
+	})
+
+	shortSHA := sha
+	if len(shortSHA) > 12 {
+		shortSHA = shortSHA[:12]
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "### CI/CD Status (`%s`)\n\n", shortSHA)
+	b.WriteString("| Check | Source | State | Details | Logs |\n")
+	b.WriteString("|---|---|---|---|---|\n")
+	for _, r := range rows {
+		desc := "—"
+		if r.description != "" {
+			desc = escapeMarkdownCell(r.description)
+		}
+		logs := "—"
+		if r.targetURL != "" {
+			logs = fmt.Sprintf("[logs](%s)", r.targetURL)
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %s %s | %s | %s |\n",
+			escapeMarkdownCell(r.baseCtx),
+			collabProviderLabel(r.originProv),
+			ciStateIcon(r.state),
+			r.state,
+			desc,
+			logs,
+		)
+	}
+	b.WriteString("\n")
+	b.WriteString(formatCISummaryMarker(prKey))
+	return b.String()
+}
+
+// syncPRCISummaries upserts ONE idempotent CI/CD status summary comment on each
+// open PR/MR across both endpoints whenever commit statuses exist on its head
+// SHA. Comments are keyed by <!-- hanzo-sync:ci-summary:<pr-key> --> and
+// content_hash in collab_link so status transitions update in place and never
+// duplicate or echo-loop across GitHub, GitLab, and Forge.
+func syncPRCISummaries(ctx context.Context, st *store, syncID string, epSrc, epTgt collabEndpoint, now int64) (bool, error) {
+	srcPRs, err := epSrc.client.ListPRs(ctx, epSrc.repo)
+	if err != nil {
+		return false, fmt.Errorf("list %s PRs for ci summary: %w", epSrc.prov, err)
+	}
+	tgtPRs, err := epTgt.client.ListPRs(ctx, epTgt.repo)
+	if err != nil {
+		return false, fmt.Errorf("list %s PRs for ci summary: %w", epTgt.prov, err)
+	}
+
+	srcByID := make(map[string]*collabPR, len(srcPRs))
+	for i := range srcPRs {
+		srcByID[srcPRs[i].ID] = &srcPRs[i]
+	}
+	tgtByID := make(map[string]*collabPR, len(tgtPRs))
+	for i := range tgtPRs {
+		tgtByID[tgtPRs[i].ID] = &tgtPRs[i]
+	}
+
+	// Cross-populate missing HeadSHA across linked PR/MR pairs so mirrored PRs
+	// whose branch SHA wasn't echoed back still receive the CI status summary.
+	if links, err := st.ListCollabLinks(ctx, syncID, "pr", epSrc.prov, epTgt.prov); err == nil {
+		for _, l := range links {
+			sp, okS := srcByID[l.SrcID]
+			tp, okT := tgtByID[l.DstID]
+			if okS && okT {
+				if sp.HeadSHA == "" && tp.HeadSHA != "" {
+					sp.HeadSHA = tp.HeadSHA
+				} else if tp.HeadSHA == "" && sp.HeadSHA != "" {
+					tp.HeadSHA = sp.HeadSHA
+				}
+			}
+		}
+	}
+
+	type epPRs struct {
+		ep  collabEndpoint
+		prs []collabPR
+	}
+	changed := false
+	for _, group := range []epPRs{{epSrc, srcPRs}, {epTgt, tgtPRs}} {
+		ep := group.ep
+		for _, pr := range group.prs {
+			if normalizePRState(pr.State, false) != "open" || strings.TrimSpace(pr.HeadSHA) == "" {
+				continue
+			}
+			statuses, err := ep.client.ListCommitStatuses(ctx, ep.repo, pr.HeadSHA)
+			if err != nil {
+				return changed, fmt.Errorf("list %s statuses for PR %s (%s): %w", ep.prov, pr.ID, pr.HeadSHA, err)
+			}
+			if len(statuses) == 0 {
+				continue
+			}
+
+			prKey := ep.repo.Slug() + "#" + pr.ID
+			marker := formatCISummaryMarker(prKey)
+			body := renderCISummaryComment(prKey, pr.HeadSHA, ep.prov, statuses)
+			wantHash := sha256Fields(body)
+
+			link, found, err := st.GetCollabLink(ctx, syncID, "ci_summary", ep.prov, pr.ID, ep.prov)
+			if err != nil {
+				return changed, err
+			}
+			if found && link.ContentHash == wantHash {
+				continue // already up-to-date — zero API calls
+			}
+
+			comments, err := ep.client.ListComments(ctx, ep.repo, "pr", pr.ID)
+			if err != nil {
+				return changed, fmt.Errorf("list %s PR %s comments for ci summary: %w", ep.prov, pr.ID, err)
+			}
+			var existing *collabComment
+			for i := range comments {
+				if strings.Contains(comments[i].Body, marker) {
+					existing = &comments[i]
+					break
+				}
+			}
+
+			if existing != nil {
+				if sha256Fields(existing.Body) == wantHash {
+					// Another sync sharing this hub endpoint already updated the comment:
+					// bind our collab_link to it with zero API writes.
+					if err := st.UpsertCollabLink(ctx, CollabLink{
+						SyncID: syncID, Kind: "ci_summary",
+						SrcProvider: ep.prov, SrcID: pr.ID,
+						DstProvider: ep.prov, DstID: existing.ID,
+						ContentHash: wantHash, UpdatedAt: now,
+					}); err != nil {
+						return changed, err
+					}
+					continue
+				}
+				if err := ep.client.UpdateComment(ctx, ep.repo, "pr", pr.ID, existing.ID, body); err != nil {
+					return changed, fmt.Errorf("update %s PR %s ci summary %s: %w", ep.prov, pr.ID, existing.ID, err)
+				}
+				if err := st.UpsertCollabLink(ctx, CollabLink{
+					SyncID: syncID, Kind: "ci_summary",
+					SrcProvider: ep.prov, SrcID: pr.ID,
+					DstProvider: ep.prov, DstID: existing.ID,
+					ContentHash: wantHash, UpdatedAt: now,
+				}); err != nil {
+					return changed, err
+				}
+				changed = true
+				continue
+			}
+
+			if found && link.DstID != "" {
+				if err := ep.client.UpdateComment(ctx, ep.repo, "pr", pr.ID, link.DstID, body); err != nil {
+					return changed, fmt.Errorf("update %s PR %s ci summary %s: %w", ep.prov, pr.ID, link.DstID, err)
+				}
+				if err := st.UpsertCollabLink(ctx, CollabLink{
+					SyncID: syncID, Kind: "ci_summary",
+					SrcProvider: ep.prov, SrcID: pr.ID,
+					DstProvider: ep.prov, DstID: link.DstID,
+					ContentHash: wantHash, UpdatedAt: now,
+				}); err != nil {
+					return changed, err
+				}
+				changed = true
+				continue
+			}
+
+			created, err := ep.client.CreateComment(ctx, ep.repo, collabComment{
+				ParentKind: "pr",
+				ParentID:   pr.ID,
+				Body:       body,
+			})
+			if err != nil {
+				return changed, fmt.Errorf("create %s PR %s ci summary: %w", ep.prov, pr.ID, err)
+			}
+			if err := st.UpsertCollabLink(ctx, CollabLink{
+				SyncID: syncID, Kind: "ci_summary",
+				SrcProvider: ep.prov, SrcID: pr.ID,
+				DstProvider: ep.prov, DstID: created.ID,
+				ContentHash: wantHash, UpdatedAt: now,
+			}); err != nil {
+				return changed, err
+			}
+			changed = true
+		}
+	}
+	return changed, nil
 }
