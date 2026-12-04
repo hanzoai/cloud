@@ -76,6 +76,8 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return err
 	}
 	registerProvider(gitProvider{})
+	registerProvider(collabProvider{})
+	registerProvider(ciProvider{})
 	cloud.RegisterSync(reconcileEvent)
 	// The git object clients, answered against the FORGE (importer.go). This app
 	// owns them now because it owns the one thing the forge cannot hold — the
@@ -104,7 +106,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		<-done
 	}
 
-	b.Log.Info("sync mounted", "brand", cloud.Brand(), "providers", "git")
+	b.Log.Info("sync mounted", "brand", cloud.Brand(), "providers", "git,collab,ci")
 	return nil
 }
 

@@ -38,8 +38,8 @@ var gitHostForProvider = map[string]string{
 type endpointReq struct {
 	// Connector names the stored credential to reach this endpoint with.
 	Connector string `json:"connector,omitempty"`
-	// Provider is the platform: github or gitlab for a source; a target defaults to
-	// the native Hanzo Git plane.
+	// Provider is the platform: github, gitlab, forge, or hanzo-git; a target
+	// defaults to the native Hanzo Forge / Hanzo Git plane.
 	Provider string `json:"provider"`
 	// Locator addresses the resource. For a git source it is the https clone URL on
 	// the provider's own host, with no embedded credentials; for a native target it
@@ -49,7 +49,8 @@ type endpointReq struct {
 
 // syncReq declares a sync between two endpoints.
 type syncReq struct {
-	// Kind is what is being synced. Only "git" today, which is also the default.
+	// Kind is what is being synced: "git" (default), "collab" (issues, PRs/MRs,
+	// thread comments, and CI commit statuses), or "ci" (CI commit statuses only).
 	Kind string `json:"kind"`
 	// Source is the upstream end. Required.
 	Source endpointReq `json:"source"`
@@ -221,8 +222,8 @@ func (o syncOps) create(ctx context.Context, in *syncReq) (*syncView, error) {
 	if kind == "" {
 		kind = "git"
 	}
-	if kind != "git" {
-		return nil, zip.ErrBadRequest("unsupported kind (only \"git\" today)")
+	if kind != "git" && kind != kindCollab && kind != kindCI {
+		return nil, zip.ErrBadRequest("unsupported kind (must be git|collab|ci)")
 	}
 	direction := strings.ToLower(strings.TrimSpace(body.Direction))
 	if direction == "" {
@@ -238,11 +239,23 @@ func (o syncOps) create(ctx context.Context, in *syncReq) (*syncView, error) {
 	if !validTrigger(trigger) {
 		return nil, zip.ErrBadRequest("trigger must be webhook|poll|manual")
 	}
-	src, err := validateGitSource(body.Source)
-	if err != nil {
-		return nil, err
+	var src, tgt Endpoint
+	if isCollabKind(kind) {
+		src, err = validateCollabEndpoint(body.Source, "source")
+		if err != nil {
+			return nil, err
+		}
+		tgt, err = deriveCollabTarget(body.Target, src)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		src, err = validateGitSource(body.Source)
+		if err != nil {
+			return nil, err
+		}
+		tgt = deriveGitTarget(body.Target, src)
 	}
-	tgt := deriveGitTarget(body.Target, src)
 	actor := strings.TrimSpace(body.Actor)
 	if actor == "" {
 		actor = env.Or("GIT_SYNC_ACTOR", "")
@@ -590,4 +603,79 @@ func spawnReconcile(store *store, sy Sync) {
 		defer cancel()
 		runOne(ctx, store, sy, Event{Provider: sy.Source.Provider, Org: sy.Org, Manual: true})
 	}()
+}
+
+// collabHostForProvider is the default public host for each forge in collab/ci
+// syncs; custom self-hosted hosts are also admitted when configured via env.
+var collabHostForProvider = map[string]string{
+	provGitHub: "github.com",
+	provGitLab: "gitlab.com",
+	provForge:  "forge.hanzo.ai",
+}
+
+func validateCollabEndpoint(e endpointReq, field string) (Endpoint, error) {
+	prov := canonicalCollabProvider(e.Provider)
+	if !validCollabProvider(prov) {
+		return Endpoint{}, zip.ErrBadRequest(field + ".provider must be github, gitlab, or forge")
+	}
+	raw := strings.TrimSpace(e.Locator)
+	if raw == "" {
+		return Endpoint{}, zip.ErrBadRequest(field + ".locator is required")
+	}
+	// Allow bare owner/repo for Hanzo Forge and expand it to the canonical URL.
+	if prov == provForge && !strings.Contains(raw, "://") {
+		repo, _, err := parseCollabRepo(prov, raw)
+		if err != nil {
+			return Endpoint{}, zip.ErrBadRequest(err.Error())
+		}
+		return Endpoint{
+			Connector: strings.TrimSpace(e.Connector),
+			Provider:  prov,
+			Locator:   "https://forge.hanzo.ai/" + repo.Slug(),
+		}, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return Endpoint{}, zip.ErrBadRequest(field + ".locator must be an https URL")
+	}
+	wantHost := collabHostForProvider[prov]
+	hostOK := strings.EqualFold(u.Hostname(), wantHost) || (prov == provForge && strings.EqualFold(u.Hostname(), "git.hanzo.ai"))
+	if !hostOK {
+		return Endpoint{}, zip.ErrBadRequest(field + ".locator host must be " + wantHost)
+	}
+	u.User = nil
+	if _, _, err := parseCollabRepo(prov, u.String()); err != nil {
+		return Endpoint{}, zip.ErrBadRequest(err.Error())
+	}
+	return Endpoint{
+		Connector: strings.TrimSpace(e.Connector),
+		Provider:  prov,
+		Locator:   strings.TrimSuffix(u.String(), ".git"),
+	}, nil
+}
+
+func deriveCollabTarget(e endpointReq, src Endpoint) (Endpoint, error) {
+	if strings.TrimSpace(e.Provider) == "" && strings.TrimSpace(e.Locator) == "" {
+		if canonicalCollabProvider(src.Provider) == provForge {
+			return Endpoint{}, zip.ErrBadRequest("target is required when source.provider is forge")
+		}
+		repo, _, err := parseCollabRepo(src.Provider, src.Locator)
+		if err != nil {
+			return Endpoint{}, zip.ErrBadRequest(err.Error())
+		}
+		return Endpoint{
+			Connector: strings.TrimSpace(e.Connector),
+			Provider:  provForge,
+			Locator:   "https://forge.hanzo.ai/" + repo.Slug(),
+		}, nil
+	}
+	tgt, err := validateCollabEndpoint(e, "target")
+	if err != nil {
+		return Endpoint{}, err
+	}
+	if canonicalCollabProvider(tgt.Provider) == canonicalCollabProvider(src.Provider) &&
+		strings.EqualFold(tgt.Locator, src.Locator) {
+		return Endpoint{}, zip.ErrBadRequest("source and target endpoints must differ")
+	}
+	return tgt, nil
 }
