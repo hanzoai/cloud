@@ -76,7 +76,7 @@ func init() {
 		Fields: map[string]string{
 			"endpointReq.connector":  "Connector names the stored credential to reach this endpoint with.",
 			"endpointReq.locator":    "Locator addresses the resource. For a git source it is the https clone URL on\nthe provider's own host, with no embedded credentials; for a native target it\nis the repository name.",
-			"endpointReq.provider":   "Provider is the platform: github or gitlab for a source; a target defaults to\nthe native Hanzo Git plane.",
+			"endpointReq.provider":   "Provider is the platform: github, gitlab, forge, or hanzo-git; a target\ndefaults to the native Hanzo Forge / Hanzo Git plane.",
 			"endpointView.connector": "Connector names a connected account from the org's connector registry, when the\nendpoint reaches its provider through one. Absent means the locator stands on\nits own; the pair below is always sufficient either way.",
 			"endpointView.locator":   "Locator addresses the thing INSIDE that provider, in the provider's own terms —\nan https clone URL for a hosted forge, a bare repository name for hanzo-git. It\nnever carries a credential.",
 			"endpointView.provider":  "Provider is the concrete integration: \"github\", \"gitlab\" or \"hanzo-git\".",
@@ -173,7 +173,7 @@ func init() {
 		Fields: map[string]string{
 			"endpointReq.connector":  "Connector names the stored credential to reach this endpoint with.",
 			"endpointReq.locator":    "Locator addresses the resource. For a git source it is the https clone URL on\nthe provider's own host, with no embedded credentials; for a native target it\nis the repository name.",
-			"endpointReq.provider":   "Provider is the platform: github or gitlab for a source; a target defaults to\nthe native Hanzo Git plane.",
+			"endpointReq.provider":   "Provider is the platform: github, gitlab, forge, or hanzo-git; a target\ndefaults to the native Hanzo Forge / Hanzo Git plane.",
 			"endpointView.connector": "Connector names a connected account from the org's connector registry, when the\nendpoint reaches its provider through one. Absent means the locator stands on\nits own; the pair below is always sufficient either way.",
 			"endpointView.locator":   "Locator addresses the thing INSIDE that provider, in the provider's own terms —\nan https clone URL for a hosted forge, a bare repository name for hanzo-git. It\nnever carries a credential.",
 			"endpointView.provider":  "Provider is the concrete integration: \"github\", \"gitlab\" or \"hanzo-git\".",
@@ -186,7 +186,7 @@ func init() {
 			"nativeView.url":         "URL is the repository's page on the forge.",
 			"syncReq.actor":          "Actor is the identity the sync writes as, used as the loop guard so its own\nwrites do not re-trigger it. Defaults to the deployment's GIT_SYNC_ACTOR.",
 			"syncReq.direction":      "Direction is both (the default), pull, push or off.",
-			"syncReq.kind":           "Kind is what is being synced. Only \"git\" today, which is also the default.",
+			"syncReq.kind":           "Kind is what is being synced: \"git\" (default), \"collab\" (issues, PRs/MRs,\nthread comments, and CI commit statuses), or \"ci\" (CI commit statuses only).",
 			"syncReq.run":            "Run reconciles once immediately after the upsert, in the background.",
 			"syncReq.source":         "Source is the upstream end. Required.",
 			"syncReq.target":         "Target is the downstream end. Optional for git: a native repository named\nafter the source is derived when it is omitted.",
