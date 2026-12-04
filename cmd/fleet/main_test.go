@@ -49,6 +49,11 @@ func TestSelectAppsCoreAndExtPartitionAllSpawned(t *testing.T) {
 			t.Errorf("app %q appears in both core and ext", c)
 		}
 	}
+	for _, required := range []string{"agent", "sandbox"} {
+		if !slices.Contains(core, required) {
+			t.Errorf("agentic coding runtime app %q must be in core group", required)
+		}
+	}
 }
 
 func TestGenerateRewritesPackageAndMain(t *testing.T) {
