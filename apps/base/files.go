@@ -23,14 +23,14 @@ package base
 import (
 	"context"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"os"
 	"path/filepath"
 	"time"
 
-	"github.com/hanzoai/base/tools/filesystem"
+	"hanzo.ai/base/tools/filesystem"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // storageDir is where a Base keeps uploaded files when it is given no filesystem

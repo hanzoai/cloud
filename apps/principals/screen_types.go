@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/iam"
 )
 
 // Constants matching published sanctions list identifiers and entry shapes.

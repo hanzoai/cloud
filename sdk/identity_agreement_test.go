@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // CLOUD'S ORG SWITCH IS THE LEAF'S.

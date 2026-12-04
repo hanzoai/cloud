@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // store.go is the universal sync service's own storage: one database per org (the

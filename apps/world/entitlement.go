@@ -46,7 +46,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/plan"
+	"hanzo.ai/cloud/sdk/plan"
 )
 
 // WorldLimits is the resolved World plan contract for one caller: the enforcement

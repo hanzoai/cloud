@@ -15,7 +15,7 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 )
 
 // shimJS is the in-process ActivePieces framework, embedded so the runtime is

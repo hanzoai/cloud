@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // IdentityForTest hands an external test package the identity boundary as it runs,

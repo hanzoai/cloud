@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // RepoRE is the repo-name rule every endpoint validates against, mirroring the git

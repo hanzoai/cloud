@@ -52,11 +52,11 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	referralpeer "github.com/hanzoai/cloud/client/referral"
-	rewardpeer "github.com/hanzoai/cloud/client/reward"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	referralpeer "hanzo.ai/cloud/client/referral"
+	rewardpeer "hanzo.ai/cloud/client/reward"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 const (

@@ -17,9 +17,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/iam/pkg/schema"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/iam/pkg/schema"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 const (

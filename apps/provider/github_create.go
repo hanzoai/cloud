@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	gitpeer "github.com/hanzoai/cloud/client/git"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	gitpeer "hanzo.ai/cloud/client/git"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // linkGitMirror declares an outbound mirror target on a Hanzo Git repository

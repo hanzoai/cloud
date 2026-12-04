@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // EXACTLY-ONCE UNDER CONTENTION, on the wallet-scoped key the backfill repairs to.

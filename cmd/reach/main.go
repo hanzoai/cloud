@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/text"
 	"gopkg.in/yaml.v3"
 )
 

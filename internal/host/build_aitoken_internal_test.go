@@ -3,7 +3,7 @@ package host
 import (
 	"testing"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // TestAIM2MTokenURL pins the split-horizon resolution order for the agent-runner

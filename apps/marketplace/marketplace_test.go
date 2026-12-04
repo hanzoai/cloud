@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/tools"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/apps/tools"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
 )
 
 // TestInstallActivates: marketplace "install" IS the tool-plane activation write —

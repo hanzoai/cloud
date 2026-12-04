@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // sessions_stop.go is the login-manager tie-in: the in-process action a link

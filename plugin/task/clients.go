@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/apps/task"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/task"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // The agent-PR endpoint, published on the internal plane.

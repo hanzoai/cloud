@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/kmstest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/authz"
 )
 
 // The Postiz secrets live under orgs/admin/…. Social is a plugin, so deps.KMS is

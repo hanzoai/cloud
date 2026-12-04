@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // Sep divides the key's two halves. Brand ids are a closed set and none contains

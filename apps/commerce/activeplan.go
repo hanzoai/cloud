@@ -24,9 +24,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/plan"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/subscription"
+	"hanzo.ai/cloud/sdk/plan"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/subscription"
 )
 
 // ActivePaidPlan reports whether org `orgID` holds a LIVE PAID Hanzo plan — the paywall's

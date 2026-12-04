@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/sdk/principal"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // Smart-HTTP git protocol (git v1/v2, the widely-supported baseline). Three

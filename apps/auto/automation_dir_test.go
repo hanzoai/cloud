@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // A targeted automation carries its granted folder into the Dev run it starts.

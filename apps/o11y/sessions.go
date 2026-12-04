@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // The relay answers with whatever the runtime wrote, which is why this stays

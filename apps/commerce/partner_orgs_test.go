@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/commerce/models/organization"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/commerce/models/organization"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 
-	"github.com/hanzoai/cloud/apps/commerce"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/commerce"
+	"hanzo.ai/cloud/client"
 )
 
 func TestOurOrgsPayLikeCustomersE2E(t *testing.T) {

@@ -37,12 +37,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/yamldoc"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/webui"
+	"hanzo.ai/cloud/internal/yamldoc"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/webui"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	"sigs.k8s.io/yaml"
 )
 

@@ -116,7 +116,7 @@ var foreignEndpoints = map[string]string{
 func TestNoSecondMCPEndpointInSource(t *testing.T) {
 	// A ROUTE path, which is what an MCP server needs and what this gate hunts: it
 	// starts at the root and ends at /mcp. The leading slash is load-bearing —
-	// without it the pattern also matched `"github.com/zap-proto/mcp"`, and an import
+	// without it the pattern also matched `"zap-proto.io/mcp"`, and an import
 	// of the PROTOCOL is the opposite of a rival MCP server: webui's terminal handler
 	// imports it precisely so it can hand a frame to zip's existing MCP server
 	// instead of writing an envelope of its own.

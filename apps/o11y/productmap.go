@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 )
 
 // productmap is the ONE server-side table that resolves a client-supplied

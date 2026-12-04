@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
+	"zap-proto.io/zip"
 )
 
 // ask is req with the person's address, which an automation keeps for its notice.

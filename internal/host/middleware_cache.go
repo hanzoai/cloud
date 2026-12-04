@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"zap-proto.io/zip"
 )
 
 // credentialHeaders are the request headers that carry a caller's identity

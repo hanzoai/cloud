@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/client"
-	agentpeer "github.com/hanzoai/cloud/client/agent"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/client"
+	agentpeer "hanzo.ai/cloud/client/agent"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // task is what a run is told beside the issue's own words.

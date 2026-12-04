@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/hanzoai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/apps/git/objects"
 )
 
 // Config is an importer's wiring. Everything it reaches is a value handed in, so a run

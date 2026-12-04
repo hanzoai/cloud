@@ -20,8 +20,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 var attemptSuffix = regexp.MustCompile(`#[0-9]+$`)

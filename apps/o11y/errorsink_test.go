@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/o11y/pkg/types/errortrackingtypes"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/o11y/pkg/types/errortrackingtypes"
 	luxlog "github.com/luxfi/log"
 )
 

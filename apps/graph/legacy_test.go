@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	_ "github.com/hanzoai/sqlite" // registers "sqlite" under both build tags
+	_ "hanzo.ai/sqlite" // registers "sqlite" under both build tags
 )
 
 // oldShape is a graph file as it stood before statements could end and before the

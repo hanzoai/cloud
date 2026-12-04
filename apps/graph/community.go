@@ -36,7 +36,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // edgeMax is the ceiling on the edge assertions one partition reads. It bounds

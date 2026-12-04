@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // A draw is a payment the wallet must cover in full: a plan period paid from

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // A RELAY is one route standing for a whole API, and reading the router alone

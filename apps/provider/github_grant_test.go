@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // mintAnswer is GitHub's answer to a scoped token request; asked records each

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/namespace"
 )
 
 // MaxObject is the largest object, uncompressed, a push may carry. Reading a push

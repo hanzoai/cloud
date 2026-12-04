@@ -12,13 +12,13 @@ import (
 	// schema on hanzo-sql; without, a database born encrypted under the key cek
 	// derives from the process master and the system namespace, with the
 	// single-connection cap already applied.
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 
 	// github.com/hanzoai/sqlite is the ONE Hanzo SQLite driver (registers the
 	// "sqlite" name under both build tags).
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 var errNotFound = errors.New("link: not found")

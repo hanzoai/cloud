@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/fqdn"
+	"hanzo.ai/cloud/sdk/fqdn"
 	luxlog "github.com/luxfi/log"
 )
 

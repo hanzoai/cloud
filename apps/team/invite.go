@@ -35,11 +35,11 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/authz"
-	model "github.com/hanzoai/iam/pkg/model"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/authz"
+	model "hanzo.ai/iam/pkg/model"
 )
 
 // iamMaxInviteBody bounds an IAM response read — get-user / add-membership /

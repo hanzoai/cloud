@@ -9,12 +9,12 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hanzoai/cloud/client"
-	financeclient "github.com/hanzoai/cloud/finance"
-	credit "github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	financeclient "hanzo.ai/cloud/finance"
+	credit "hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"zap-proto.io/zip"
 )
 
 // The prepaid GATE and the debit, published on the internal plane for the same

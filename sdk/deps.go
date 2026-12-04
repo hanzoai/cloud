@@ -2,17 +2,17 @@ package cloud
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 	"os"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/meter"
 	"github.com/hanzoai/ha"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/tenure"
 )
 
 // Deps is the shared dependency surface passed to every subsystem's

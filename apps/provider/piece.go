@@ -13,12 +13,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/client"
-	peer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/piece"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	peer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/piece"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // piece.go makes every piece in the catalog (package piece) a connector.

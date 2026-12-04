@@ -34,9 +34,9 @@ import (
 	"time"
 
 	"github.com/go-git/go-git/v5/plumbing/format/packfile"
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 	"golang.org/x/crypto/ssh"
 )
 

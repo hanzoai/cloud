@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // content.go mounts the marketing content-loop control-plane at /v1/content/*. CRUD,
@@ -91,7 +91,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // the MCP tool list and the generated SDK — Go drops comments at compile time.
 // Run by `make describe` and by this app's own `make -C apps/content openapi`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the /v1/content/* surface. Static segments (lifecycle/board/
 // channels/generate/publish) never collide with the parameterised transition route

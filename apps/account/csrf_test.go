@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // req drives one request with arbitrary headers through the mounted app.

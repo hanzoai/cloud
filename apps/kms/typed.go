@@ -39,7 +39,7 @@ package kms
 // second directive elsewhere would link and run the generator twice for one
 // identical result.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 import (
 	"cmp"
@@ -50,12 +50,12 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // ops binds the service to the typed KMS ops. A TypedHandler takes no service

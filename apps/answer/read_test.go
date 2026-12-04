@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	crawlpkg "github.com/hanzoai/cloud/apps/crawl"
+	crawlpkg "hanzo.ai/cloud/apps/crawl"
 	luxlog "github.com/luxfi/log"
 )
 

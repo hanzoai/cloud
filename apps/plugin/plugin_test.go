@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/manifest"
+	"zap-proto.io/zip"
 )
 
 // TestRoutes_LandInTheTypedRegistry is the point of typing these ops at all: the

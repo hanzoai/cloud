@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/coord"
+	"zap-proto.io/zip"
 )
 
 // sessionsAre makes the sessions app answer with these runs to the person they are

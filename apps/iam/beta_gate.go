@@ -6,10 +6,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	flagplane "github.com/hanzoai/cloud/client/flag"
-	iamserver "github.com/hanzoai/iam/server"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	flagplane "hanzo.ai/cloud/client/flag"
+	iamserver "hanzo.ai/iam/server"
+	"zap-proto.io/zip"
 )
 
 // The beta flag source IAM cannot reach on its own.

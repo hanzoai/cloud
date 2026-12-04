@@ -25,10 +25,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 )
 
 // The words a status may carry. They are the forge's own, so a client written for

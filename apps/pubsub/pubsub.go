@@ -12,10 +12,10 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/internal/driver/pubsub"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/internal/driver/pubsub"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/env"
 	psembed "github.com/hanzoai/pubsub/embed"
 )
 

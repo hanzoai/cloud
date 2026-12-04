@@ -40,10 +40,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	settings "github.com/hanzoai/cloud/client/settings"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/client"
+	settings "hanzo.ai/cloud/client/settings"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // product is this app's key in the settings store, spelled once.

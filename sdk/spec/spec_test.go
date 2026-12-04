@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The product axis must be mechanical — first segment after /v1/, no judgment.

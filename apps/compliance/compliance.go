@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/mint"
 
-	"github.com/hanzoai/cloud/idv"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/idv"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // maxBody bounds a compliance request body — records are small structured values.
@@ -97,7 +97,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // and the MCP tool list — Go drops comments at compile time. Run by `make -C
 // apps/compliance openapi` and by the per-app build chain.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // The prose for the ONE operation on this surface zipdoc cannot reach. Every
 // other route is a typed op whose doc comment is lifted; the webhook stays an

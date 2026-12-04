@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/botauth"
+	"hanzo.ai/cloud/sdk/botauth"
 )
 
 // UPSTREAM FETCHERS — the Go port of the world edge functions:

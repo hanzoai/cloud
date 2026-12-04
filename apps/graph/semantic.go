@@ -36,7 +36,7 @@ import (
 	"time"
 
 	"github.com/hanzoai/semantic"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ── the stages ───────────────────────────────────────────────────────────────

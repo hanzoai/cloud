@@ -12,14 +12,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 const (
@@ -130,7 +130,7 @@ func Owns(ctx context.Context, org, subject, id string) error {
 // zipdoc lifts each typed op's doc comment into zipdoc_gen.go, the only way that
 // prose reaches the published document and the tool list.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 func routes(app cloud.Router, s *service) {
 	deviceRoutes(app, s)

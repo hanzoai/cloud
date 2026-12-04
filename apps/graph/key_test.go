@@ -11,8 +11,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"zap-proto.io/zip"
 )
 
 // The two spellings of one name. Each pair is canonically equivalent and

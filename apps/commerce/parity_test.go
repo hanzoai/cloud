@@ -28,10 +28,10 @@ import (
 	"testing"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/payment/processor"
-	squareprovider "github.com/hanzoai/commerce/payment/providers/square"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/payment/processor"
+	squareprovider "hanzo.ai/commerce/payment/providers/square"
+	"zap-proto.io/zip"
 )
 
 const parityURL = "https://api.test.example/v1/commerce/webhooks/square"

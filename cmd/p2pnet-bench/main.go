@@ -27,7 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/p2pnet"
+	"hanzo.ai/cloud/apps/p2pnet"
 )
 
 const (
@@ -1615,11 +1615,11 @@ func renderDossierREADME(rep BenchmarkReport) string {
 	fmt.Fprintf(&b, "**Protocol Version**: `%s` | **License**: `Apache-2.0 OR MIT` | **Host Dependencies**: `0` (`TestAppsImportNothingOfTheirHost` passes; `go.mod`/`go.sum` untouched)\n\n", rep.ProtocolVersion)
 
 	fmt.Fprintf(&b, "## 1. Protocol Architecture & Clean-Room Design\n\n")
-	fmt.Fprintf(&b, "`apps/p2pnet` replaces mandatory centralized peer registration with an independently operable, cryptographically authenticated P2P discovery and model-routing mesh modeled on `rust-libp2p` (MIT) principles using pure Go stdlib networking + `github.com/zap-proto/zip`:\n\n")
+	fmt.Fprintf(&b, "`apps/p2pnet` replaces mandatory centralized peer registration with an independently operable, cryptographically authenticated P2P discovery and model-routing mesh modeled on `rust-libp2p` (MIT) principles using pure Go stdlib networking + `zap-proto.io/zip`:\n\n")
 	fmt.Fprintf(&b, "- **Self-Certifying Ed25519 Peer Identities ([`identity.go`](../../apps/p2pnet/identity.go))**: Base58BTC SHA2-256 multihash `PeerID`s derived from libp2p protobuf Ed25519 key envelopes, signed `PeerRecord` envelopes with monotonic sequence numbers, TTL expiry, and anti-replay nonces, plus mutual-TLS 1.3 Ed25519 X.509 peer authentication.\n")
 	fmt.Fprintf(&b, "- **Authenticated Capability Announcements ([`announce.go`](../../apps/p2pnet/announce.go))**: Domain-separated Ed25519-signed `CapabilityAnnouncement` payloads advertising multiaddr endpoints, circuit-relay paths, hosted AI models, GPU/VRAM metadata, pricing, sequence numbers, nonces, and TTLs. Fail-closed validation rejects forged signatures, tampered fields, expired TTLs, sequence rollbacks, replay nonces, PeerID-to-pubkey mismatches, future clock skew, and unprobed Sybil floods.\n")
 	fmt.Fprintf(&b, "- **XOR-Metric Kademlia DHT, Gossip & Circuit-Relay NAT Traversal ([`dht.go`](../../apps/p2pnet/dht.go), [`transport.go`](../../apps/p2pnet/transport.go), [`router.go`](../../apps/p2pnet/router.go))**: 256 k-bucket XOR routing table with iterative `FindNode`, `FindProviders(model)`, `PutAnnouncement`, anti-entropy `GossipRound`, real loopback mutual-TLS 1.3 TCP streams, signed UDP/QUIC-ready datagram probes, and zero-registry circuit-relay v2 forwarding (`NATRelayed` providers automatically migrate across surviving relays when intermediate relays fail).\n")
-	fmt.Fprintf(&b, "- **Sovereignty & Dual-Surface HTTP Control API ([`sovereignty.go`](../../apps/p2pnet/sovereignty.go), [`http.go`](../../apps/p2pnet/http.go))**: Ed25519-signed `MeshExportBundle` snapshots support offline verification and zero-Hanzo cold-start node forking (`HanzoCalls = 0`), exposed identically over `github.com/zap-proto/zip` (`Mount`) and standard-library `net/http` (`Handler`) under `/v1/p2p/*`.\n\n")
+	fmt.Fprintf(&b, "- **Sovereignty & Dual-Surface HTTP Control API ([`sovereignty.go`](../../apps/p2pnet/sovereignty.go), [`http.go`](../../apps/p2pnet/http.go))**: Ed25519-signed `MeshExportBundle` snapshots support offline verification and zero-Hanzo cold-start node forking (`HanzoCalls = 0`), exposed identically over `zap-proto.io/zip` (`Mount`) and standard-library `net/http` (`Handler`) under `/v1/p2p/*`.\n\n")
 
 	fmt.Fprintf(&b, "## 2. Threat Model & Explicit Verification Boundaries\n\n")
 	fmt.Fprintf(&b, "Per HIP-1350 proof-hygiene rules, cryptographic peer signatures, live network probes, and hardware TEE attestations are strictly separated:\n\n")

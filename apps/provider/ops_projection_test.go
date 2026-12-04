@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // typedOps is every route registered with zip.<Verb>(zapp, …) in routes(). A route

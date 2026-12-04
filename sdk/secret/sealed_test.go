@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // leaseOn is the lease the fleet uses, on coordinator c.

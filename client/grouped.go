@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ONE TOOL PER SUBSYSTEM, with the operation as an argument.

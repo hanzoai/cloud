@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/object"
+	"zap-proto.io/zip"
 )
 
 // call is one question the store was asked. It keeps the SHAPE of the request the

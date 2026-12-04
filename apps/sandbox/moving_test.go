@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/internal/twopod"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/twopod"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
 )
 

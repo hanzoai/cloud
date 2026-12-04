@@ -32,14 +32,14 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/hanzoai/cloud/apps/provisioning"
-	"github.com/hanzoai/cloud/apps/s3"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/s3/s3/iam/integration"
-	"github.com/hanzoai/s3/s3/iam/policy"
-	"github.com/hanzoai/s3/s3/s3api"
+	"hanzo.ai/cloud/apps/provisioning"
+	"hanzo.ai/cloud/apps/s3"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/authz"
+	"hanzo.ai/s3/s3/iam/integration"
+	"hanzo.ai/s3/s3/iam/policy"
+	"hanzo.ai/s3/s3/s3api"
 	luxlog "github.com/luxfi/log"
 )
 

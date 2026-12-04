@@ -18,8 +18,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/commerce/billing/creditledger"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/commerce/billing/creditledger"
 )
 
 const (

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/base/core"
-	"github.com/hanzoai/base/tools/search"
-	"github.com/hanzoai/dbx"
+	"hanzo.ai/base/core"
+	"hanzo.ai/base/tools/search"
+	"hanzo.ai/dbx"
 )
 
 // The ledger is read at millions of rows, so every read it makes is held to its

@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/kit"
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/sdk/kit"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 )
 
 // embedEngine starts an embedded tasks engine on its own unix socket.

@@ -9,10 +9,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/orm/tenant"
+	"hanzo.ai/orm/tenant"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 )
 
 // Engine is a server a store can live on instead of its SQLite file. The SDK runs

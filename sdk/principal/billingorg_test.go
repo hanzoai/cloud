@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // resolve runs BillingOrg inside a real request carrying the given minted

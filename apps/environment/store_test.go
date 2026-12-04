@@ -7,9 +7,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/namespace"
 )
 
 func testStore(t *testing.T, open sqltest.Open) *Store {

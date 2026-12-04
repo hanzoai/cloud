@@ -12,10 +12,10 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/sdk"
 )
 
 // testAccountID is a valid 32-hex Cloudflare account id the stub discovers.

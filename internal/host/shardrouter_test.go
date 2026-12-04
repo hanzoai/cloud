@@ -28,13 +28,13 @@ import (
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/coord"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"github.com/hanzoai/ha"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func testLog() luxlog.Logger { return luxlog.New("shardtest") }

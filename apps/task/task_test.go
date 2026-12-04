@@ -5,14 +5,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	"github.com/hanzoai/cloud/internal/sqltest"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/internal/sqltest"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 func newTestStore(t *testing.T) *Store {

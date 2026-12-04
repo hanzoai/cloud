@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // maxAnswerChunk caps a single streamed text delta (runes) when the AI plane

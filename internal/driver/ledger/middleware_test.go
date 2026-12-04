@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/account"
 )
 
 // commerceStub is the whole money peer for a middleware test: it serves the balance READ

@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // gated is an app as the model process composes one: the gate over /v1, then a

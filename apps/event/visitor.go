@@ -10,9 +10,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/internal/consent"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk/geo"
+	"zap-proto.io/zip"
 	"go.opentelemetry.io/otel"
 	attr "go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -191,7 +191,7 @@ var (
 // observeLocal counts the events dropped as local. A counter, never a row.
 func observeLocal(n int) {
 	localOnce.Do(func() {
-		localCounter, _ = otel.Meter("github.com/hanzoai/cloud/apps/event").Int64Counter("hanzo_ingest_local_dropped_total",
+		localCounter, _ = otel.Meter("hanzo.ai/cloud/apps/event").Int64Counter("hanzo_ingest_local_dropped_total",
 			metric.WithDescription("Events dropped at ingest because the page was on the sender's own machine."))
 	})
 	if localCounter != nil {
@@ -207,7 +207,7 @@ var (
 // observeWithheld counts the events not kept because their purpose was not granted.
 func observeWithheld(n int) {
 	withheldOnce.Do(func() {
-		withheldCounter, _ = otel.Meter("github.com/hanzoai/cloud/apps/event").Int64Counter("hanzo_ingest_consent_withheld_total",
+		withheldCounter, _ = otel.Meter("hanzo.ai/cloud/apps/event").Int64Counter("hanzo_ingest_consent_withheld_total",
 			metric.WithDescription("Events not kept at ingest because the visitor had not granted analytics."))
 	})
 	if withheldCounter != nil {

@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/commerce"
-	commercemod "github.com/hanzoai/commerce"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/billing/grant"
-	"github.com/hanzoai/commerce/datastore"
-	commerceplan "github.com/hanzoai/commerce/models/plan"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/cloud/apps/commerce"
+	commercemod "hanzo.ai/commerce"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/billing/grant"
+	"hanzo.ai/commerce/datastore"
+	commerceplan "hanzo.ai/commerce/models/plan"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 )
 
 // plansOnce mounts the @hanzo/plans goja vocabulary exactly once for the package —

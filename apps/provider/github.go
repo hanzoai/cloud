@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // GitHub is a GitHub *App* provider on the SAME registry as Slack/Google/GitLab.

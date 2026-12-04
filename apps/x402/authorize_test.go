@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	protocol "github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	protocol "hanzo.ai/commerce/payment/x402"
 )
 
 // A payment agreed before it is made: checked against its resource's terms and

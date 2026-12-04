@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // The property that makes a grant safe is that it only ever NARROWS, and the

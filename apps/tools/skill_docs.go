@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	skillspeer "github.com/hanzoai/cloud/client/skills"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	skillspeer "hanzo.ai/cloud/client/skills"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // skill_docs.go — the documents of the skills an agent names.

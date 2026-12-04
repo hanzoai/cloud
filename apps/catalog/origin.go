@@ -45,8 +45,8 @@ package catalog
 import (
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/projects"
-	"github.com/hanzoai/cloud/apps/template"
+	"hanzo.ai/cloud/apps/projects"
+	"hanzo.ai/cloud/apps/template"
 )
 
 // The four origins. A row always has exactly one: "nobody said" is the state

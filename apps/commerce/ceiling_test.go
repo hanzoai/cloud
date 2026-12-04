@@ -3,9 +3,9 @@ package commerce
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/organization"
 
-	"github.com/hanzoai/cloud/sdk/network"
+	"hanzo.ai/cloud/sdk/network"
 )
 
 // Every org is held at test off mainnet, and mainnet has no cap.

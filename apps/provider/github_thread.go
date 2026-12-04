@@ -24,15 +24,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	agentspeer "github.com/hanzoai/cloud/client/agent"
-	toolpeer "github.com/hanzoai/cloud/client/tool"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/plane"
-	ansi "github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	agentspeer "hanzo.ai/cloud/client/agent"
+	toolpeer "hanzo.ai/cloud/client/tool"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/plane"
+	ansi "hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 )
 
 const (

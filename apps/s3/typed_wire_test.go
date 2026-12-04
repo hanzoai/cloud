@@ -14,15 +14,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/account"
-	"github.com/hanzoai/cloud/apps/s3"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/apps/account"
+	"hanzo.ai/cloud/apps/s3"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/spec"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // untypedByDesign is the CLOSED list of object-storage operations that are NOT

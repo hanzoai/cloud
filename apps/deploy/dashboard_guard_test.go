@@ -9,7 +9,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestDeployRoutesRequireAdmin (RED LOW-2): every mounted /v1/deploy route EXCEPT

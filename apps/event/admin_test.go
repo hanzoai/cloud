@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/s2"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 var superHdr = map[string]string{"X-User-Id": "u-z", "X-User-Name": "z", "X-Org-Id": "admin", "X-User-Owner": "admin", "X-User-IsAdmin": "true"}

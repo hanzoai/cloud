@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // sandboxes is the sandbox.running value of a sheet, and where it came from.

@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 var superHdr = map[string]string{"X-User-IsAdmin": "true"}

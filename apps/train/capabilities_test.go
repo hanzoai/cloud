@@ -14,10 +14,10 @@ import (
 	"sync"
 	"testing"
 
-	contract "github.com/hanzoai/cloud/client"
-	peer "github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/zap-proto/zip"
+	contract "hanzo.ai/cloud/client"
+	peer "hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"zap-proto.io/zip"
 )
 
 // The representation Kai's states are read by, and the one a later Kai serves; and

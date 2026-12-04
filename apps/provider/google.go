@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // Google is an OAuth2 provider on the SAME registry as Slack/GitHub. It custodies a

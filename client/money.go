@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/hanzoai/money"
+	"hanzo.ai/money"
 )
 
 // The ONE conversion between an amount in memory and an amount on the wire.

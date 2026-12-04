@@ -13,10 +13,10 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 func TestPayPalOrderTopupAndSubscribeCarryProviderToCommerce(t *testing.T) {

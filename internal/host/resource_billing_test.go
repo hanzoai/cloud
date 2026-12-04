@@ -17,10 +17,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	cloud "github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // recCommerce is the money peer for these tests: it answers the balance READ over HTTP

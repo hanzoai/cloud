@@ -3,24 +3,27 @@
 package dev
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/dev DELETE /v1/dev/sessions/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/dev DELETE /v1/dev/sessions/:id", zip.Doc{
 		Description: "Gives the cell back (or releases a linked-desktop dispatch lease). The disk is\nkept; a lease ends, a person's work does not. A cell or lease already gone is already\nended.",
 		Fields: map[string]string{
 			"endSessionIn.id":    "ID is the session, from POST /v1/dev/sessions.",
 			"endSessionIn.lease": "Lease is the dispatch lease to release when ending a linked-desktop session.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/dev GET /v1/dev/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/dev GET /v1/dev/health", zip.Doc{
 		Description: "Answers that the service is mounted.",
 		Fields: map[string]string{
 			"healthOut.status": "Status is \"ok\".",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/dev POST /v1/dev/sessions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/dev GET /v1/dev/zap/:id", zip.Doc{
+		Description: "Upgrades GET /v1/dev/zap/:id to a binary WebSocket carrying ZAP RPC\nenvelopes. Origin is unrestricted because browsers authenticate with an IAM\nbearer in the first ZAP envelope (same model as crossOrigin in zap.go).",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/dev POST /v1/dev/sessions", zip.Doc{
 		Description: "Leases the caller's cell (or resolves a linked desktop when execution.via\nis \"desktop\"), or resumes it, and starts Dev in it.\n\nThe cell the project already holds is found by asking the sandbox who has it;\nleasing over it would be refused, because a project's disk attaches to one cell.\nA lease the sandbox refuses — quota, no node — is the answer, untouched. A desktop\ndispatch refusal is likewise returned untouched with no fallback.",
 		Fields: map[string]string{
 			"Execution.account":   "Account is the provider account id when Via is \"key\".",
@@ -40,14 +43,14 @@ func init() {
 			"sessionIn.thread":    "Thread keeps a separate cell for this thread. Empty is the caller's own cell.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/dev POST /v1/dev/sessions/:id/interrupt", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/dev POST /v1/dev/sessions/:id/interrupt", zip.Doc{
 		Description: "Stops the commands running in a session's cell and keeps the cell and\nthe session.",
 		Fields: map[string]string{
 			"Stopped.stopped": "Stopped counts the commands that were still running and were interrupted.\nZero says the sandbox was idle, not that the stop failed — see above.",
 			"endIn.id":        "ID is the session, from POST /v1/dev/sessions.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/dev POST /v1/dev/sessions/:id/resume", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/dev POST /v1/dev/sessions/:id/resume", zip.Doc{
 		Description: "Brings a suspended session back.",
 		Fields: map[string]string{
 			"Execution.account":  "Account is the provider account id when Via is \"key\".",
@@ -65,7 +68,7 @@ func init() {
 			"endIn.id":           "ID is the session, from POST /v1/dev/sessions.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/dev POST /v1/dev/sessions/:id/suspend", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/dev POST /v1/dev/sessions/:id/suspend", zip.Doc{
 		Description: "Puts a session away: its cell is given back, its disk and its work stay, and\nit takes no turn until resumed.",
 		Fields: map[string]string{
 			"endIn.id": "ID is the session, from POST /v1/dev/sessions.",

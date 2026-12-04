@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/internal/vec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/vec"
+	"zap-proto.io/zip"
 )
 
 // space_test.go proves the org's vector index keeps ONE space (internal/vec): a

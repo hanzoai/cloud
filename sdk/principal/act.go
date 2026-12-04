@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Act is the operator behind an IAM impersonation token: a SuperAdmin signed in AS

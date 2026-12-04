@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/kms"
+	"zap-proto.io/zip"
 )
 
 // marketingOAuthProviders is every ORG OAuth connector this change adds. AdminOnly,

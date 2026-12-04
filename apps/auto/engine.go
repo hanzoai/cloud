@@ -9,12 +9,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/sdk"
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	"github.com/hanzoai/tasks/pkg/sdk/temporal"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
-	"github.com/hanzoai/tasks/pkg/sdk/workflow"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/sdk"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	"hanzo.ai/tasks/pkg/sdk/temporal"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
+	"hanzo.ai/tasks/pkg/sdk/workflow"
 )
 
 // Durable execution on the ONE shared in-process hanzoai/tasks engine

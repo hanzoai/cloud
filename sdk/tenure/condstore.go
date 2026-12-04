@@ -29,8 +29,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/vfs/replica"
 )
 
 // Conditional is a replica.ConditionalStore over one bucket of an object store.

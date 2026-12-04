@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/money"
 )
 
 // A cap scoped to one service measures that service's spend; an org-wide cap

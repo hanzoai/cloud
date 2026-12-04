@@ -23,12 +23,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into
@@ -36,7 +36,7 @@ import (
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/reference openapi` and by the Dockerfile before every build.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 const (
 	// parentPrefix and leaf compose the ONE address this app answers on,

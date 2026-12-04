@@ -67,13 +67,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	referralpeer "github.com/hanzoai/cloud/client/referral"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	referralpeer "hanzo.ai/cloud/client/referral"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 const (

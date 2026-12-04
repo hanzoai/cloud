@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
+	"zap-proto.io/zip"
 )
 
 // isValidDeviceKind reports whether kind names a supported personal device class.

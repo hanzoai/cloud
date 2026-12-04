@@ -4,13 +4,13 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/apps/sites/cloudflare"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/apps/sites/cloudflare"
 )
 
 // edgeOrg is the org whose Cloudflare connection fronts the SITE PLANE. It is our

@@ -26,9 +26,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 	"github.com/hanzoai/ha"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
 )
 

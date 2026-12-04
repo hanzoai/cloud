@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 var testCfg = zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true}

@@ -42,8 +42,8 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 // gate answers the review evidence for cur, or the refusal that stops it.

@@ -33,8 +33,8 @@ package o11y
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // o11yPrefix is the subtree this package's cloud-native routes live under — the
@@ -55,7 +55,7 @@ const productPrefix = o11yPrefix + "/product"
 // and the MCP tool list — Go drops comments at compile time. Run by `make -C
 // apps/o11y openapi` and by the Dockerfile's `go generate -run zipdoc ./...`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // callerValidated is principal.Validated for a typed op — "is there a verified
 // principal at all", which is WEAKER than tenantOf (that one also requires an

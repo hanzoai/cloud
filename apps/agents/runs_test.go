@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/runs"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/internal/runs"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // THREE PODS, ONE SESSION. A stop lands on the pod that took the request, a sweep on

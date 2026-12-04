@@ -46,12 +46,12 @@ import (
 // shortcut: apps/commerce and apps/gateway are packages of this module, and no
 // package outside it can import back into it. A path into either therefore lies
 // entirely inside this module.
-const modulePath = "github.com/hanzoai/cloud/"
+const modulePath = "hanzo.ai/cloud/"
 
 // the two apps whose co-residence the client's safety currently rests on.
 const (
-	scorerApp = "github.com/hanzoai/cloud/apps/commerce"
-	gateApp   = "github.com/hanzoai/cloud/apps/gateway"
+	scorerApp = "hanzo.ai/cloud/apps/commerce"
+	gateApp   = "hanzo.ai/cloud/apps/gateway"
 )
 
 func TestComposition_NoRootLinksBothTheScorerAndTheAbuseGate(t *testing.T) {

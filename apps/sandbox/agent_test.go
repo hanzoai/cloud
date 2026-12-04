@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 // fakeModel is a model that answers each round with the next reply it was given, and

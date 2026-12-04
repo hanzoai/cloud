@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/team/token"
-	"github.com/hanzoai/cloud/client"
-	teampeer "github.com/hanzoai/cloud/client/team"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/apps/team/token"
+	"hanzo.ai/cloud/client"
+	teampeer "hanzo.ai/cloud/client/team"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 const verdictAccount = "550e8400-e29b-41d4-a716-446655440000"

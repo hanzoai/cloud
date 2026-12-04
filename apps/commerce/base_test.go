@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
-	cstore "github.com/hanzoai/commerce/store"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
+	cstore "hanzo.ai/commerce/store"
 )
 
 // A Base the module opened on files is moved to two schemas of hanzo-sql once, every

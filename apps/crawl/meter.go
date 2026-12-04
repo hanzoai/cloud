@@ -28,8 +28,8 @@ import (
 	"context"
 	"sync/atomic"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // feeEnv is the operator knob for what one render costs: CRAWL_FEE_CENTS_RENDER,

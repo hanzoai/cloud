@@ -3,8 +3,8 @@ package sites
 import (
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // The ONE resolution of the site-edge configuration.

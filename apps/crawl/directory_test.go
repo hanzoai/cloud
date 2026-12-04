@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/botauth"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/botauth"
+	"zap-proto.io/zip"
 )
 
 // keyStore is the deployment's key set held in memory, as KMS holds it.

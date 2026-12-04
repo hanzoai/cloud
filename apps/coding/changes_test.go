@@ -11,9 +11,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/kit"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // A PULL REQUEST THE FORGE DOES NOT HOLD IS STILL THE RUN'S: its session names it,

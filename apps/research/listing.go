@@ -15,7 +15,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // pageMax is the most runs one page carries, and pageDefault how many a query

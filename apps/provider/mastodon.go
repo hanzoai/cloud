@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 )
 
 const mastodonProvider = "mastodon"

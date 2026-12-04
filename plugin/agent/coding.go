@@ -48,14 +48,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/apps/coding"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // trailOf is the audit trail a parked run's tries are written to: the request path's recorder,
@@ -81,7 +81,7 @@ func trailOf(a *audit.Recorder) coding.Trail {
 // code. This is the surface a chat turn uses to start a run, so a guess here is
 // a run spent on the wrong thing.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // mountAgents is the process's Use:  the agents subsystem, then the coding
 // endpoint that rides in the same process. Composition, not a second plugin —

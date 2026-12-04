@@ -18,19 +18,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositledger"
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	commercensctx "github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/billing/depositledger"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	commercensctx "hanzo.ai/commerce/util/nscontext"
 	luxlog "github.com/luxfi/log"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 const (

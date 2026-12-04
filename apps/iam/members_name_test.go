@@ -6,8 +6,8 @@ import (
 	"context"
 	"testing"
 
-	iamschema "github.com/hanzoai/iam/pkg/schema"
-	"github.com/hanzoai/orm"
+	iamschema "hanzo.ai/iam/pkg/schema"
+	"hanzo.ai/orm"
 )
 
 // A roster names a person by the display name IAM holds, else by the handle they

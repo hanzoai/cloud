@@ -15,13 +15,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/plugin"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/plugin"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // slack_command.go is Slack's reading of the ONE command registry — the fifth

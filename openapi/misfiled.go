@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // THE ADDRESS IS THE OWNER'S NAME, and this file is the ratchet that makes it so.

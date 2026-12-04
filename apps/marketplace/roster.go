@@ -25,9 +25,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // Sorts are the orders an expert read takes, newest by default.

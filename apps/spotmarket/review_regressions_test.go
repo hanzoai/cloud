@@ -16,7 +16,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Regression test for Finding 1: Bind buyer orders, order clearing, lease

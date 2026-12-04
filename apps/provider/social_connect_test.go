@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // A person adds a Bluesky account from the app, posts to it, adds a second, ends

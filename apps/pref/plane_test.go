@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // The plane op reads the document of the person on the call — the same

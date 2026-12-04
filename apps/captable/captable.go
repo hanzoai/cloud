@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
 	hcaptable "github.com/hanzoai/captable"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // maxBody caps a request body. Cap-table payloads are small structured records;
@@ -69,7 +69,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time. Run by `make describe`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes wires the /v1/captable/* route table → bundle route names, in TWO
 // planes over one dispatch.

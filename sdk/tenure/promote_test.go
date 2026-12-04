@@ -19,8 +19,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/vfs/replica"
 )
 
 // liveView is a MUTABLE membership view — the client a rolling-upgrade change flows

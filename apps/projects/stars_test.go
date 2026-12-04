@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	tenant "github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	tenant "hanzo.ai/namespace"
 )
 
 // starStore builds a Store over a database holding only the stars schema, on

@@ -19,9 +19,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"zap-proto.io/zip"
 )
 
 func newApp(t *testing.T, deploymentBrand string) *zip.App {

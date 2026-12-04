@@ -13,9 +13,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ── ported request structs (mirror platform pkg/platform/src/services/cloudflare.ts) ──

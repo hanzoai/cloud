@@ -9,10 +9,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/fault"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/fault"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // A live agent-session is a running invocation — a cloud agent run, a bot loop,

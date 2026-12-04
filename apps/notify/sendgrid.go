@@ -1,7 +1,7 @@
 package notify
 
 import (
-	"github.com/hanzoai/cloud/apps/email"
+	"hanzo.ai/cloud/apps/email"
 	ntypes "github.com/hanzoai/notify/pkg/types"
 )
 

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // The provider events: one record each however often they arrive, the message they

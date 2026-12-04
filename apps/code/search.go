@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/search/rank"
-	"github.com/hanzoai/cloud/internal/vec"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/apps/search/rank"
+	"hanzo.ai/cloud/internal/vec"
+	"hanzo.ai/account"
 )
 
 // Span is one ranked result — the unit both /search and /context return. For

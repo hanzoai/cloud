@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // iamOrgServer answers keys/principal for sk-alice, filed in acme, whose holder

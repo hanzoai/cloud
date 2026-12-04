@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The callers the engine surface is asked about, as the identity boundary mints

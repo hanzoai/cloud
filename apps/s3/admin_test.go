@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provisioning"
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/provisioning"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // admin_test.go holds who administers an org's buckets, asked through the real

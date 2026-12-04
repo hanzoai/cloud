@@ -32,10 +32,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/commerce/agentic/ucp"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/commerce/agentic/ucp"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ucpFile is the file CLOUD_UCP_CONFIG names. Every field is required unless it says

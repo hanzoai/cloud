@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/kms"
+	"hanzo.ai/cloud/apps/kms"
 )
 
 // TikTok Login Kit names the app client_key on the consent URL. client_id is

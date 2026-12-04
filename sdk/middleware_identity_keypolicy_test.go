@@ -21,11 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/principal"
 	"github.com/valyala/fasthttp"
 	"github.com/valyala/fasthttp/fasthttputil"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // iamPolicyServer answers keys/principal per presented key: a live key resolves

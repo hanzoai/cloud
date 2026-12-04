@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/client"
-	eventpeer "github.com/hanzoai/cloud/client/event"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/client"
+	eventpeer "hanzo.ai/cloud/client/event"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // fanout.go forwards one org's events to that org's enabled destinations. For

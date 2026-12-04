@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	toolpeer "github.com/hanzoai/cloud/client/tool"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	toolpeer "hanzo.ai/cloud/client/tool"
+	"hanzo.ai/cloud/sdk"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )

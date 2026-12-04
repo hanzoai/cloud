@@ -3,7 +3,7 @@ package release
 import (
 	"context"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"io"
 	"io/fs"
 	"strings"
@@ -15,7 +15,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/sites"
+	"hanzo.ai/cloud/apps/sites"
 )
 
 // Source is a live fs.FS over one site's active release.

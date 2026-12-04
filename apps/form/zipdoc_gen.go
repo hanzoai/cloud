@@ -5,17 +5,20 @@ package form
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/form GET /v1/admin/form/settings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/form GET /v1/admin/form/settings", zip.Doc{
 		Description: "Reads the platform's settings of forms: every field type with whether forms may\nask it and its bound, the limits every form and submission is held to (fields,\nhidden values, body bytes, submissions per address per window, webhooks), the\nsinks a new form takes when it names none, and the days a response is kept.\n`saved` is false when nothing is stored and the defaults are in force.\n\nSuperAdmin only. 503 when the settings store does not answer.",
 		Fields: map[string]string{
 			"CRM.company":           "Company is the ref of the field whose answer is the person's company.",
+			"CRM.consent":           "Consent is the ref of the yes_no field that is the respondent's consent to\nbe contacted. Its answer reaches the CRM exactly as given; unanswered, the\nCRM is told nothing.",
 			"CRM.email":             "Email is the ref of the field whose answer is the person's address.\nEmpty, the first email field is. A signed-in respondent is always the\naddress their account holds.",
+			"CRM.intake":            "Intake files each completed response on arrival as a person plus an\nopportunity, instead of only on an existing person's timeline. It needs a\nclaimed identity and an address or phone to know the person by.",
 			"CRM.list":              "List is the CRM list the person joins, by name (a subscribe form's\nmailing list). Empty joins none.",
 			"CRM.name":              "Name is the ref of the field whose answer is the person's name.",
+			"CRM.phone":             "Phone is the ref of the phone field whose answer is the person's phone.",
 			"FormSettings.saved":    "Saved is false when nothing is stored and the defaults are in force.",
 			"FormSettings.settings": "Settings are the settings in force.",
 			"Forward.email":         "Email is the address. Required.",
@@ -43,13 +46,16 @@ func init() {
 			"Welcome.subject":       "Subject is the mail's subject. At most 200 characters.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/form PUT /v1/admin/form/settings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/form PUT /v1/admin/form/settings", zip.Doc{
 		Description: "Replaces the platform's settings of forms whole and answers them as stored.\nEvery field type is listed once, enabled or not, each bound inside what the\nstore holds; every limit is inside its range; the default sinks name no field.\nA type turned off stays answerable on the forms that already ask it, and is\nrefused on a form that adds it. The forms service reads the change within 30\nseconds.\n\nSuperAdmin only. 400 names every problem at once; 503 when the settings store\ndoes not take the change.\n\nA limit the document leaves out, forward and welcome among them, is the\ndefault.",
 		Fields: map[string]string{
 			"CRM.company":           "Company is the ref of the field whose answer is the person's company.",
+			"CRM.consent":           "Consent is the ref of the yes_no field that is the respondent's consent to\nbe contacted. Its answer reaches the CRM exactly as given; unanswered, the\nCRM is told nothing.",
 			"CRM.email":             "Email is the ref of the field whose answer is the person's address.\nEmpty, the first email field is. A signed-in respondent is always the\naddress their account holds.",
+			"CRM.intake":            "Intake files each completed response on arrival as a person plus an\nopportunity, instead of only on an existing person's timeline. It needs a\nclaimed identity and an address or phone to know the person by.",
 			"CRM.list":              "List is the CRM list the person joins, by name (a subscribe form's\nmailing list). Empty joins none.",
 			"CRM.name":              "Name is the ref of the field whose answer is the person's name.",
+			"CRM.phone":             "Phone is the ref of the phone field whose answer is the person's phone.",
 			"FormSettings.saved":    "Saved is false when nothing is stored and the defaults are in force.",
 			"FormSettings.settings": "Settings are the settings in force.",
 			"Forward.email":         "Email is the address. Required.",

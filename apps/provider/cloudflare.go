@@ -30,8 +30,8 @@ import (
 	"strings"
 	"time"
 
-	cf "github.com/hanzoai/cloud/internal/cloudflare"
-	"github.com/hanzoai/cloud/sdk/env"
+	cf "hanzo.ai/cloud/internal/cloudflare"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 const (

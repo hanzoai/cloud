@@ -39,16 +39,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	agentpeer "github.com/hanzoai/cloud/client/agent"
-	taxpeer "github.com/hanzoai/cloud/client/tax"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	agentpeer "hanzo.ai/cloud/client/agent"
+	taxpeer "hanzo.ai/cloud/client/tax"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // A statement's status is readable by whoever holds it.

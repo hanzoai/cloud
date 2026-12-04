@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/tools"
+	"hanzo.ai/cloud/apps/tools"
 )
 
 // functionToolProvider registers an org's user functions into the unified tool

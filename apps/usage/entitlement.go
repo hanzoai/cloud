@@ -55,7 +55,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/plan"
+	"hanzo.ai/cloud/sdk/plan"
 )
 
 // AnalyticsAccess is the resolved analytics entitlement for one caller. Datastore

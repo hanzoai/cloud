@@ -10,7 +10,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fakeResolver records the slugs it is asked to resolve so a test can assert that

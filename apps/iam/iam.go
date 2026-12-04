@@ -8,7 +8,7 @@ package iam
 // it holds — the roster (roster_rpc.go), an org's projects (projects_rpc.go) and
 // a caller's waitlist state (approval_rpc.go).
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 import (
 	"context"
@@ -20,17 +20,17 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cek"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	iamserver "github.com/hanzoai/iam/server"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cek"
+	iamstore "hanzo.ai/iam/pkg/store"
+	iamserver "hanzo.ai/iam/server"
+	"hanzo.ai/namespace"
+	"hanzo.ai/orm"
 )
 
 // Prefixes are the canonical absolute prefixes the IAM identity surface owns — this

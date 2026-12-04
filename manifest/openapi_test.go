@@ -11,7 +11,7 @@ package manifest
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/openapi"
+	"hanzo.ai/cloud/openapi"
 )
 
 // TestNoAppClaimsAHostEndpoint: no manifest row may claim a host endpoint exactly.

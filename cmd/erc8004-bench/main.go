@@ -20,9 +20,9 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/erc8004"
+	"hanzo.ai/cloud/apps/erc8004"
 )
 
 // BenchmarkReport is the structured JSON artifact written to research/hip-1350-erc8004/results.json.

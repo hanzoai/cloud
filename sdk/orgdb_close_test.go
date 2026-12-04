@@ -15,8 +15,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
 )
 
 // TestOrgStoreCloseAllIsTerminal proves a closed store STAYS closed: the one

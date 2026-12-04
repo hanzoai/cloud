@@ -18,7 +18,7 @@ import (
 
 // The module this repo IS. Its packages are the ones app-contract already checks
 // from source, and the ones every app links, so they are not part of the witness.
-const mainModule = "github.com/hanzoai/cloud"
+const mainModule = "hanzo.ai/cloud"
 
 // Where the roots live, and what makes one an app: plugin/<app> is the app's
 // main package and plugin/<app>/openapi.json is the document it projects. An app
@@ -45,7 +45,7 @@ var listEnv = []string{
 	"GOARCH=amd64",
 	"CGO_ENABLED=0",
 	"GOWORK=off",
-	"GOPRIVATE=github.com/hanzoai/*,github.com/hanzo-inc/*,github.com/zap-proto/*,zap-proto.io/*",
+	"GOPRIVATE=github.com/hanzoai/*,hanzo.ai/*,github.com/hanzo-inc/*,github.com/zap-proto/*,zap-proto.io/*",
 }
 
 // pkg is the slice of `go list` output this needs: who a package is, where its

@@ -21,10 +21,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/billing/creditledger"
+	"hanzo.ai/commerce/billing/creditledger"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
 )
 
 // recorder is a finance client that answers plausibly and remembers exactly what it

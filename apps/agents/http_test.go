@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // deadline is how long an app.Test call waits, and it is generous deliberately.

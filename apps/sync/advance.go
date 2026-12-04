@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // advance.go moves ONE ref from one git host to another, and refuses to move it

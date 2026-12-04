@@ -11,11 +11,11 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk/mcp"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
-	zapmcp "github.com/zap-proto/mcp"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/mcp"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
+	zapmcp "zap-proto.io/mcp"
+	"zap-proto.io/zip"
 )
 
 // peer.go — the internal plane: one app calling another, over ZAP on a unix

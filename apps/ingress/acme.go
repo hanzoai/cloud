@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
 	"golang.org/x/crypto/acme/autocert"
 )
 

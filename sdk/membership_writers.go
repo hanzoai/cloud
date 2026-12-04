@@ -3,8 +3,8 @@ package cloud
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/tenure"
 )
 
 // MembershipSource resolves the writer-membership Source the durability fencer and

@@ -30,7 +30,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // refMax bounds a clientRef and a key: a handle the caller makes up, not a document.

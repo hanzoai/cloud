@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	aipeer "github.com/hanzoai/cloud/client/ai"
-	"github.com/hanzoai/cloud/internal/cluster"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	aipeer "hanzo.ai/cloud/client/ai"
+	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk"
 )
 
 // served.go — what the public run listing serves of a run.

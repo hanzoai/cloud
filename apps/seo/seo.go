@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/cluster"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // The KMS coordinates of the DataForSEO account, in the flat-ref grammar

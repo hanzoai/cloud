@@ -16,16 +16,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/secret"
 
-	"github.com/hanzoai/cloud/client"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // pinFixture mirrors the real charts/app/values/hanzo/cloud.yaml shape: a top-level

@@ -3,8 +3,8 @@ package transport
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // registry.go is the closed transport registry — the connected chat transports

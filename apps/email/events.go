@@ -26,10 +26,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	eventpeer "github.com/hanzoai/cloud/client/event"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	eventpeer "hanzo.ai/cloud/client/event"
+	"hanzo.ai/cloud/sdk/plane"
 	"golang.org/x/sync/errgroup"
 )
 

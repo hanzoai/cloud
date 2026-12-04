@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // Holder is the account whose plan a call by person ("<home org>/<name>") in org may

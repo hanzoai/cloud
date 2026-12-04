@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // schema is one table. `names` is the bit that makes an edge an edge, the first

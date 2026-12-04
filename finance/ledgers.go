@@ -31,8 +31,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger/sqlstore"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/treasury/ledger/sqlstore"
+	"hanzo.ai/namespace"
 )
 
 // The two books an org has, and they are two FILES rather than a column.

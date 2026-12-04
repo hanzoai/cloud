@@ -11,7 +11,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // maxPurgeFiles is Cloudflare's documented per-request URL cap for a files purge.

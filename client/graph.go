@@ -40,11 +40,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // UseGraph serves the surface schema at path: GET renders it, POST runs a request

@@ -5,9 +5,9 @@ package affiliate
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
 )
 
 // A store whose affiliate_referrals table predates the referrer_org column must

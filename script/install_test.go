@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/cloud/piece/catalog"
+	"hanzo.ai/cloud/piece/catalog"
 )
 
 // TestMain installs the generated catalog's programs, as a composition root

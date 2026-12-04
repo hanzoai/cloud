@@ -11,9 +11,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"zap-proto.io/zip"
 )
 
 // delivery is the slice of GitHub's payloads triage reads: an issue, a pull request,

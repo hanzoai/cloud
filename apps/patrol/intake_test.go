@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"zap-proto.io/zip"
 )
 
 // intake_test.go is the activation door. A centre's own reference identifies an

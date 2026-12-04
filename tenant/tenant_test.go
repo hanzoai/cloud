@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/brand"
 )
 
 // TestMintRefusesEveryUnkeyableInput enumerates the whole refusal surface. Each

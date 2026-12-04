@@ -3,11 +3,11 @@
 package email
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/email GET /v1/email", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email GET /v1/email", zip.Doc{
 		Description: "Reads a page of the org's ledger, newest first: every message sent\nthrough POST /v1/email, and every message SES or SendGrid told of by its events,\nsent from anywhere on the org's account. It narrows by status, provider, a range\nof send time (since, until) and one recipient, and pages by cursor: pass the\nanswer's next to read the page after.\n\nGET /v1/email",
 		Fields: map[string]string{
 			"ListMessagesInput.cursor":      "Cursor is the next of the page before; empty is the newest page.",
@@ -41,7 +41,7 @@ func init() {
 			"MessageRecord.unsubscribed_at": "UnsubscribedAt is when its recipient unsubscribed from it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email GET /v1/email/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email GET /v1/email/:id", zip.Doc{
 		Description: "Reads one message of the org's ledger, sent through this API or told of\nby its provider, with what became of it.\n\nGET /v1/email/:id",
 		Fields: map[string]string{
 			"GetMessageInput.id":            "ID is our id for the message (msg_…).",
@@ -67,7 +67,7 @@ func init() {
 			"MessageRecord.unsubscribed_at": "UnsubscribedAt is when its recipient unsubscribed from it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email GET /v1/email/sendgrid/status", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email GET /v1/email/sendgrid/status", zip.Doc{
 		Description: "Reports the org's SendGrid configuration: whether it holds the\ncredentials a send needs, the account's credits as SendGrid answers them, what\nthe org's ledger counted sent by SendGrid in the last 24 hours, and the DNS\nrecords of the sending domain.\n\nGET /v1/email/sendgrid/status",
 		Fields: map[string]string{
 			"SESDNSRecord.host":                                "Host is the DNS record host or subdomain name.",
@@ -95,7 +95,7 @@ func init() {
 			"SendGridStatusResult.separate_from_twilio_notify": "SeparateFromTwilioNotify confirms that SendGrid outreach uses its own dedicated API key, sender identity, and IP pool distinct from standard Twilio transactional notifications.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email GET /v1/email/ses/status", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email GET /v1/email/ses/status", zip.Doc{
 		Description: "Reports the org's Amazon SES configuration: whether it holds the\ncredentials a send needs, the account's limits as SES answers them (sandbox,\nsending enabled, 24-hour quota, rate, sent in the last 24 hours), what the org's\nledger counted sent by SES in the last 24 hours, and the DNS records of the\nsending domain.\n\nGET /v1/email/ses/status",
 		Fields: map[string]string{
 			"SESDNSRecord.host":                           "Host is the DNS record host or subdomain name.",
@@ -124,7 +124,7 @@ func init() {
 			"SESStatusResult.sent_last_24_hours":          "SentLast24Hours is what the org's ledger counts sent by SES in the last 24\nhours: through POST /v1/email, and every message SES's events told of.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email GET /v1/email/stats", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email GET /v1/email/stats", zip.Doc{
 		Description: "Counts the org's mail over a range: sent, delivered, opened, clicked,\nbounced, complained and unsubscribed, each a count of messages, in all, by\nprovider, by campaign and by day or hour (UTC). Mail sent around this API, from\nthe org's own tools on its SES or SendGrid account, is counted from the\nproviders' events like mail sent through it.\n\nGET /v1/email/stats",
 		Fields: map[string]string{
 			"Part.name":           "Name is the provider (ses, sendgrid) or the campaign.",
@@ -154,7 +154,7 @@ func init() {
 			"Tally.unsubscribed":  "Unsubscribed is messages whose recipient unsubscribed at the provider.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email POST /email/send", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email POST /email/send", zip.Doc{
 		Description: "Sends one letter for the org it names through POST /v1/email's own\ncore, and answers the message's id as its delivery events name it, or why the\nsuppression list held the recipient. A letter for a marketing list carries that\nlist's one-click unsubscribe link. The sender's name rides the from address\n(\"Name <address>\"), and a reply address the Reply-To header.",
 		Fields: map[string]string{
 			"EmailLetter.from":     "the sender's address; empty is the provider's default for the org",
@@ -172,7 +172,7 @@ func init() {
 			"EmailPosted.refused":  "why the suppression list held the recipient; nothing was sent",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email POST /v1/email", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email POST /v1/email", zip.Doc{
 		Description: "Sends commercial email from the org through SES or SendGrid: one\nmessage per recipient, each carrying its own signed unsubscribe link in the\nfooter and in List-Unsubscribe and List-Unsubscribe-Post (RFC 8058), and every\nhttp(s) link tagged with utm_source=email, utm_medium=<provider>,\nutm_campaign=<campaign>, utm_content=link<n> and from=<message id>, each only\nwhere the link does not carry it already. Every recipient is first asked of the\none suppression check (marketing_clearance): an address the org's list holds,\nwhose company unsubscribed, or that the platform blocks is not sent to, and is\nanswered in refused with status 422 and the reason; when every recipient is\nrefused the request is 422. A list that cannot answer sends nothing (503).\n\nThe rail is the provider the request pins (ses or sendgrid), else the org's\ndefault (PUT /v1/email/provider), else SES, else SendGrid, whichever the org\nholds credentials for; anything else is 400. Every message is kept in the org's\nledger (GET /v1/email), counted (GET /v1/email/stats), stated on the event\nstream as email_sent, and put on the CRM record of the person the org holds for\nthe address. The same idempotency key and recipient send once. Transactional\nmail (a code, a receipt) is not this route's: it goes by /v1/notify, which no\nopt-out stops.\n\nPOST /v1/email",
 		Fields: map[string]string{
 			"Dispatch.messages":                "Messages is one message per recipient that was sent, each with its own\nunsubscribe link; a message the provider refused is here with status failed.",
@@ -215,7 +215,7 @@ func init() {
 			"SendMessageInput.to":              "To lists destination recipient addresses. Each gets a message of its own.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email POST /v1/email/verify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email POST /v1/email/verify", zip.Doc{
 		Description: "Evaluates an email address using explicitly selected, composable checks.\n\nA signed-in caller only: the SMTP check connects to the address's mail server\nfrom ours, so an anonymous caller could probe mailboxes and get our addresses\nblocked. Each caller may run 120 checks an hour and 20 of them SMTP probes, and\nthe deployment 6,000 and 400; past either is 429.\n\nPOST /v1/email/verify",
 		Fields: map[string]string{
 			"ClassificationCheck.disposable":    "Disposable reports whether the domain belongs to a temporary or throwaway provider.",
@@ -257,13 +257,13 @@ func init() {
 			"VerificationResult.suggestions":    "Suggestions lists potential corrections when requested.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email POST /v1/email/webhooks/sendgrid", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email POST /v1/email/webhooks/sendgrid", zip.Doc{
 		Description: "Receives SendGrid's Signed Event Webhook: the delivery is an\narray of events, signed (ECDSA P-256, SHA-256) over its timestamp header\nfollowed by the body, under the public key the organization holds\n(the webhook-public-key credential). A delivery signed more than ten minutes\nfrom now is refused, so a captured one cannot be replayed.\n\nPOST /v1/email/webhooks/sendgrid?org=<org>",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email POST /v1/email/webhooks/ses", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email POST /v1/email/webhooks/ses", zip.Doc{
 		Description: "Receives Amazon SES events as an SNS HTTPS subscription delivers\nthem. The organization is named in the address (?org=) and holds the SNS topic\nits events arrive on (the sns-topic-arn credential): a message is accepted when\nit is signed by SNS, is from that topic, and its certificate comes from that\ntopic's region. A subscription confirmation is completed the same way and\nrecords nothing.\n\nPOST /v1/email/webhooks/ses?org=<org>",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/email PUT /v1/email/provider", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/email PUT /v1/email/provider", zip.Doc{
 		Description: "Sets the provider the org's mail leaves by when a send pins none:\nses or sendgrid. With none set it is SES, else SendGrid, whichever the org holds\ncredentials for; a send that pins one goes by it. Org admin only, and on the\naudit trail (email.provider.set) before it takes effect.\n\nPUT /v1/email/provider",
 		Fields: map[string]string{
 			"Choice.provider": "Provider is ses or sendgrid.",

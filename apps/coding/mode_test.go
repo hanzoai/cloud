@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
 )
 
 // planned is the plan the harness prints, as dev exec prints its final message.

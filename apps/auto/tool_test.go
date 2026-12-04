@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/tools"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/tools"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // This subsystem serves NO tool endpoint of its own. Every connector action

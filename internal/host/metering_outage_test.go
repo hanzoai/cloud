@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/account"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/account"
 	luxlog "github.com/luxfi/log"
 )
 

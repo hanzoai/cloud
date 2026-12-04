@@ -24,10 +24,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/event"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/base/core"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/event"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/base/core"
 	luxlog "github.com/luxfi/log"
 )
 

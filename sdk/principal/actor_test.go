@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // actorOf drives Actor through a real request with the headers a gateway mints,

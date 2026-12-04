@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/hanzoai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/provider"
 
-	"github.com/hanzoai/cloud/apps/tools"
+	"hanzo.ai/cloud/apps/tools"
 )
 
 // connectorToolProvider registers every connector action into the unified tool

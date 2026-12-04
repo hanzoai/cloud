@@ -22,8 +22,8 @@ package compliance
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // feeEnv is the operator knob: CLOUD_COMPLIANCE_FEE_CENTS_INQUIRY, or

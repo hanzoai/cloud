@@ -32,14 +32,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/o11y/pkg/prober"
+	"hanzo.ai/o11y/pkg/prober"
 	"github.com/luxfi/metric"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // fleetTargets is the ONE registry of where a Hanzo service answers, and both

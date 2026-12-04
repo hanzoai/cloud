@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	settingspeer "github.com/hanzoai/cloud/client/settings"
-	"github.com/hanzoai/cloud/sdk"
-	forms "github.com/hanzoai/form"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	settingspeer "hanzo.ai/cloud/client/settings"
+	"hanzo.ai/cloud/sdk"
+	forms "hanzo.ai/form"
+	"zap-proto.io/zip"
 )
 
 // adminPrefix is the address. A constant because cmd/zipdoc resolves a typed op's

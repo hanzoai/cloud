@@ -18,19 +18,19 @@ import (
 	"testing"
 	"time"
 
-	commercemod "github.com/hanzoai/commerce"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/models/pendingintent"
-	"github.com/hanzoai/commerce/payment/processor"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/zap-proto/zip"
+	commercemod "hanzo.ai/commerce"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/models/pendingintent"
+	"hanzo.ai/commerce/payment/processor"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/network"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/network"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // agented is commerce co-resident with the finance ledger behind it, the agent ops

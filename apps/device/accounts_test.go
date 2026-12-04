@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // fakeKMS is an in-memory secret store that records every call in order, so a test

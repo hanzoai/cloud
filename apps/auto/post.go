@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	iampeer "github.com/hanzoai/cloud/client/iam"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/tasks/pkg/sdk/temporal"
-	"github.com/hanzoai/tasks/pkg/sdk/workflow"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	iampeer "hanzo.ai/cloud/client/iam"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/tasks/pkg/sdk/temporal"
+	"hanzo.ai/tasks/pkg/sdk/workflow"
+	"zap-proto.io/zip"
 )
 
 // post.go — the post step: an automation publishes what its agent wrote to the

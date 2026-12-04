@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/infer"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/infer"
+	aiobject "hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // A streamed completion is bought as ai_chat buys one, for the stated caller with

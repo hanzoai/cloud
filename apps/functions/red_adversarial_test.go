@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // TestRed_OrgKeyExactIsolation is the REGRESSION GUARD for Red HIGH-1 (was

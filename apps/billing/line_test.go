@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
 )
 
 type lineView struct {

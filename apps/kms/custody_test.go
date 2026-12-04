@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // custodyDoc is production's shape: measuring, with one grant that reaches into

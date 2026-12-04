@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // namespacesIn pages and sorts the namespace list. Every field is optional and

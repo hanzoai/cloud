@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/ai/address"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/ai/address"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // A MEASUREMENT, NOT A FIX. It answers one question and writes down the answer:

@@ -34,8 +34,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/openapi"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/openapi"
 )
 
 // endpoints is every In type this plane accepts — the closed set its router registers.

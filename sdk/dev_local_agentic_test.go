@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 func TestTierAllows_DevBootstrapOnlyNonProd(t *testing.T) {

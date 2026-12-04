@@ -33,10 +33,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"zap-proto.io/zip"
 )
 
 // errAnswered refuses a message a turn can no longer take: its run has answered,

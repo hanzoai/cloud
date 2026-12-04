@@ -19,8 +19,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/vfs/replica"
 )
 
 // crashImage copies a live store's files — database, -wal, -shm and mark — into a

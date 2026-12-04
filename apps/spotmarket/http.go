@@ -14,10 +14,10 @@ import (
 
 	"github.com/luxfi/crypto/secp256k1"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 const maxPrincipalLen = 128
 

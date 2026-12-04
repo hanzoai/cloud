@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/hanzoai/orm/tenant"
+	"hanzo.ai/orm/tenant"
 )
 
 // AdminEnv names the server administrator's URL. A deployment that names it keeps

@@ -27,8 +27,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/o11y/pkg/zapmetricreceiver"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/o11y/pkg/zapmetricreceiver"
 )
 
 //go:fix inline

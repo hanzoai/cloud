@@ -8,8 +8,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	s3driver "github.com/hanzoai/cloud/internal/driver/s3"
-	"github.com/hanzoai/cloud/sdk/object"
+	s3driver "hanzo.ai/cloud/internal/driver/s3"
+	"hanzo.ai/cloud/sdk/object"
 	"io"
 	"net/http"
 	"net/url"
@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 	s3 "github.com/hanzos3/go"
 	"github.com/hanzos3/go/pkg/encrypt"
 )

@@ -9,12 +9,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	api "github.com/hanzoai/cloud/client"
-	basepeer "github.com/hanzoai/cloud/client/base"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	api "hanzo.ai/cloud/client"
+	basepeer "hanzo.ai/cloud/client/base"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // TestAFailingBaseIsAskedAtTheCallersRateAndNoMore: while the brand's Base refuses the

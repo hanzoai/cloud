@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/crm"
+	"hanzo.ai/cloud/apps/crm"
 )
 
 // inbound.go — a reply the org's SES receipt rule took in, filed on its person.

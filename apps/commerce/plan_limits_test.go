@@ -17,13 +17,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/account"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
 )
 
 // served is the limiter over this process's commerce ops: the rung and row the

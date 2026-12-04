@@ -11,7 +11,7 @@ package host
 import (
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 func (d *debits) emit(_ string, u meter.Usage) {

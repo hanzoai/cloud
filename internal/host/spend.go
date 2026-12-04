@@ -40,12 +40,12 @@ package host
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"strings"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/account"
 )
 
 // creditUnit is the asset the prepaid wallet is denominated in. One asset ships

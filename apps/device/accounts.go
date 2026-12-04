@@ -12,12 +12,12 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 const (

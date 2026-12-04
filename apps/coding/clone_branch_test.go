@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // makeBareRemote creates a bare git repository whose HEAD points to defaultBranch.

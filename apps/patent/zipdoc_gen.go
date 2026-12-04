@@ -5,11 +5,11 @@ package patent
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/patent GET /v1/patent/approvals", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent GET /v1/patent/approvals", zip.Doc{
 		Description: "Returns the decision trail — each person's current word on\neach disclosure. ?disclosure= narrows to one document.",
 		Fields: map[string]string{
 			"PatentApproval.authored_by":   "AuthoredBy is the validated principal who decided. The same rule as\neverywhere here: it comes from the credential, never the body, so one\nperson cannot record a decision on another's behalf.",
@@ -30,7 +30,7 @@ func init() {
 			"approvalsOut.total":           "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent GET /v1/patent/disclosures", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent GET /v1/patent/disclosures", zip.Doc{
 		Description: "Returns the canonical disclosures, each carrying its\ncurrent approvals.",
 		Fields: map[string]string{
 			"PatentApproval.authored_by":          "AuthoredBy is the validated principal who decided. The same rule as\neverywhere here: it comes from the credential, never the body, so one\nperson cannot record a decision on another's behalf.",
@@ -71,7 +71,7 @@ func init() {
 			"discsOut.total":                      "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent GET /v1/patent/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent GET /v1/patent/health", zip.Doc{
 		Description: "Reports what this deployment actually guarantees about the\nrecords it keeps, in honest states. Anchored and durable are the two that\nchange what a record is worth, and an unwired one reads as unwired rather than\nas a green light.",
 		Fields: map[string]string{
 			"patentHealth.anchored":               "Anchored is whether record roots are committed outside this platform.\nFalse is the common case and the important one: without it the chain\nproves order WITHIN the platform's own honesty and nothing beyond it.",
@@ -81,7 +81,7 @@ func init() {
 			"patentHealth.stamped_by":             "ServerClockSays is what stamps a record: always \"server\", because no\nclient-supplied timestamp is read anywhere in this package.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent GET /v1/patent/ideas", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent GET /v1/patent/ideas", zip.Doc{
 		Description: "Returns the caller org's canonical conception entries, oldest\nappended first, which is the order the log says they were thought. ?id= narrows\nto one, ?kind= to one kind, ?project= to one project.",
 		Fields: map[string]string{
 			"PatentIdea.alternatives":          "Alternatives are the routes considered and rejected, each with its reason.",
@@ -114,7 +114,7 @@ func init() {
 			"ideasOut.total":                   "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent GET /v1/patent/implementations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent GET /v1/patent/implementations", zip.Doc{
 		Description: "Returns the canonical implementation records with\ntheir citations. ?idea= is the query the record exists to answer: which\nartifacts rest on this one conception entry.",
 		Fields: map[string]string{
 			"PatentImplementation.artifact_sha256": "ArtifactSHA256 is the digest of the recorded artifact — a diff, a file, a\nbuild — when the caller has one and wants it addressed by content.",
@@ -144,7 +144,7 @@ func init() {
 			"implsOut.total":                       "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent GET /v1/patent/proof", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent GET /v1/patent/proof", zip.Doc{
 		Description: "Folds the caller's record set and answers the ordering question\nover it.\n\n?disclosure= proves one document's set, ?idea= proves one entry and everything\nciting it, and neither proves the whole org. The answer is computed per request\nand writes nothing.",
 		Fields: map[string]string{
 			"PatentAnchor.at":                 "At is when the commitment was made, RFC3339, when there is one.",
@@ -186,7 +186,7 @@ func init() {
 			"proofIn.project":                 "Project narrows inside the org; empty reads the caller's scope.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent GET /v1/patent/timeline", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent GET /v1/patent/timeline", zip.Doc{
 		Description: "Returns every retained version of one entry, in append\norder. ?id= names it and ?kind= says which log; a retraction is shown as the\nwithdrawal it is rather than hidden.",
 		Fields: map[string]string{
 			"PatentTimeline.found":             "Found is false when no version of that id exists in this org.",
@@ -207,7 +207,7 @@ func init() {
 			"timelineIn.project":               "Project narrows inside the org; empty is the caller's own scope.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent POST /v1/patent/approvals", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent POST /v1/patent/approvals", zip.Doc{
 		Description: "Appends one person's decision about one disclosure. The\napprover is the validated principal and nothing else, so no caller records a\nsign-off on someone else's behalf — which is the only way this field would be\nworth reading.",
 		Fields: map[string]string{
 			"PatentApproval.authored_by":   "AuthoredBy is the validated principal who decided. The same rule as\neverywhere here: it comes from the credential, never the body, so one\nperson cannot record a decision on another's behalf.",
@@ -229,7 +229,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"approvals":[{"disclosure_id":"router-v2","role":"cto","decision":"approved","comment":"research log reviewed, the mechanism is ours"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent POST /v1/patent/disclosures", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent POST /v1/patent/disclosures", zip.Doc{
 		Description: "Appends the assembled document and the record ids it\nrests on. The document is a rendering of what the log already holds, and its\ncitations are what let a reader check it instead of taking it.",
 		Fields: map[string]string{
 			"PatentApproval.authored_by":          "AuthoredBy is the validated principal who decided. The same rule as\neverywhere here: it comes from the credential, never the body, so one\nperson cannot record a decision on another's behalf.",
@@ -269,7 +269,7 @@ func init() {
 			"patentWriteOut.recorded":             "Recorded is how many new versions this call appended.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent POST /v1/patent/grants", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent POST /v1/patent/grants", zip.Doc{
 		Description: "Makes the decision a recording never implied: whether an\nidea, implementation or disclosure stays private to its author's project, opens\nto the org, or goes public. Publication of a conception entry is a\ndisclosure under 35 U.S.C. §102 in every jurisdiction that reads it that way,\nso it is always a separate call and never a side effect of writing one down.",
 		Fields: map[string]string{
 			"grantIn.id":             "ID is the record's stable id.",
@@ -279,7 +279,7 @@ func init() {
 			"patentGrantOut.updated": "Updated is how many records the grant moved to the visibility asked for.\nIt counts every RETAINED version of the target, so it is at least one.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent POST /v1/patent/ideas", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent POST /v1/patent/ideas", zip.Doc{
 		Description: "Appends conception entries. A write states the idea and\nnothing else: the project, the author, the clock, the append order and the\ncontent digest are all the server's, and a correction appends a version rather\nthan editing the entry — which is the property that makes any of it usable as\nevidence at all.",
 		Fields: map[string]string{
 			"PatentIdea.alternatives":          "Alternatives are the routes considered and rejected, each with its reason.",
@@ -312,7 +312,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"ideas":[{"id":"route-by-queue-depth","kind":"mechanism","statement":"..."}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patent POST /v1/patent/implementations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patent POST /v1/patent/implementations", zip.Doc{
 		Description: "Appends the machine's half of the record, and the\nidea citation is the load-bearing field: it is what lets a reader see that the\nconception came first. An entry citing no idea is refused rather than filed.",
 		Fields: map[string]string{
 			"PatentImplementation.artifact_sha256": "ArtifactSHA256 is the digest of the recorded artifact — a diff, a file, a\nbuild — when the caller has one and wants it addressed by content.",

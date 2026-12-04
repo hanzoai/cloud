@@ -13,8 +13,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 func TestHarnessThreadCrashAndRolloutClassifiers(t *testing.T) {

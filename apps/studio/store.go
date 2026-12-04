@@ -26,9 +26,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/hanzoai/orm/tenant"
+	"hanzo.ai/orm/tenant"
 
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // orgKey parks the org a statement acts for. Unexported, so only this package can

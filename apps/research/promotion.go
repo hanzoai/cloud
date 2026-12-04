@@ -65,10 +65,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 const kindPromotion = "research-promotion"

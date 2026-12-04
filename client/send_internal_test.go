@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 func servingProbe(t *testing.T, name string) *zip.App {

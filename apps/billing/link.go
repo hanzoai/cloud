@@ -16,18 +16,18 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/account"
+	"hanzo.ai/authz"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/geo"
-	iamsdk "github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/geo"
+	iamsdk "hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // mountLink registers the plan-link family. Called from routes.

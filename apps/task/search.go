@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // issueSearch is what a person or an agent asks. Every field narrows; none is

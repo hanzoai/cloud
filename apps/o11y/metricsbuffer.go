@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/o11y/pkg/zapmetricreceiver"
+	"hanzo.ai/o11y/pkg/zapmetricreceiver"
 )
 
 // metricBuffer coalesces incoming metric batches so the datastore takes a

@@ -37,10 +37,10 @@ package platform
 import (
 	"context"
 
-	iampeer "github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
-	model "github.com/hanzoai/iam/pkg/model"
+	iampeer "hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
+	model "hanzo.ai/iam/pkg/model"
 )
 
 // newProjectStore selects the canonical project source: the in-process store

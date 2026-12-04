@@ -72,7 +72,7 @@ import (
 
 	kv "github.com/hanzokv/go/v9"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Errors a caller is expected to handle.

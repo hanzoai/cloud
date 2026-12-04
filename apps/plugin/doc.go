@@ -28,5 +28,5 @@
 // trail BEFORE it is reported as done. A deployment with no audit store refuses
 // to mutate at all, the same way a credit grant does.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 package plugin

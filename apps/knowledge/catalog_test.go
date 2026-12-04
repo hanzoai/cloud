@@ -2,14 +2,14 @@ package knowledge
 
 import (
 	"encoding/json"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // TestCatalog_ListsNativeAndScripted proves the ONE catalog surface returns BOTH the

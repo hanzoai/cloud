@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/coding"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/coding"
+	"zap-proto.io/zip"
 )
 
 // relayed is one request relayFor was asked.

@@ -1,9 +1,9 @@
 package host
 
 import (
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 )
 
 // The host knows the fleet: every process that links this package answers the

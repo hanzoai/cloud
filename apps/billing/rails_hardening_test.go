@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 func TestCryptoOptionsRichMetadataAndMinimumEnforcement(t *testing.T) {

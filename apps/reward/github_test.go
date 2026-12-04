@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/reward/catalog"
+	"hanzo.ai/reward/catalog"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // github is a fake GitHub: JSON answers by exact path, a status for the rest, and

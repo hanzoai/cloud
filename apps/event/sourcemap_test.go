@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/object"
+	"zap-proto.io/zip"
 )
 
 // ── a map, built the way a bundler writes one ───────────────────────────────

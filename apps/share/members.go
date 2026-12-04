@@ -8,9 +8,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/sdk"
 )
 
 func memberOfOrg(parent context.Context, org string, subjects []string) bool {

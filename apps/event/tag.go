@@ -43,8 +43,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 //go:embed tag.js

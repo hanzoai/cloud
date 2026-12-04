@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/tenant"
+	"hanzo.ai/cloud/tenant"
 )
 
 // TestTheMirrorSortKeyKeepsCorrections is the finding that changed the table.

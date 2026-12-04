@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/account"
 )
 
 // meteredOver is a meter wired to a fake ledger that answers every balance with

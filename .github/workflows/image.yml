@@ -55,7 +55,7 @@ jobs:
           GOWORK: "off"
           GOPROXY: https://proxy.golang.org,direct
           GOSUMDB: sum.golang.org
-          GONOSUMDB: github.com/luxfi/*,github.com/zap-proto/*,github.com/hanzoai/*,github.com/hanzozt/*
+          GONOSUMDB: github.com/luxfi/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/*
           GOFLAGS: -mod=readonly
           CGO_ENABLED: "0"
         run: |
@@ -70,7 +70,7 @@ jobs:
           GOWORK: "off"
           GOPROXY: https://proxy.golang.org,direct
           GOSUMDB: sum.golang.org
-          GONOSUMDB: github.com/luxfi/*,github.com/zap-proto/*,github.com/hanzoai/*,github.com/hanzozt/*
+          GONOSUMDB: github.com/luxfi/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/*
           CLOUD_KMS_MASTER_KEY_REF: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
           CONSOLE_CSRF_KEY: "ZGV2LWNzcmYta2V5LWZvci10ZXN0cy1vbmx5LTAwMDA="
         run: |
@@ -120,7 +120,7 @@ jobs:
           GOWORK: "off"
           GOPROXY: https://proxy.golang.org,direct
           GOSUMDB: sum.golang.org
-          GONOSUMDB: github.com/luxfi/*,github.com/zap-proto/*,github.com/hanzoai/*,github.com/hanzozt/*
+          GONOSUMDB: github.com/luxfi/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/*
           GOFLAGS: -mod=readonly
           CGO_ENABLED: "0"
         run: |
@@ -165,7 +165,7 @@ jobs:
           # 4. Light host router /cloud (TOP layer — only layer stamped with VERSION/REVISION)
           GOOS=linux GOARCH="${ARCH}" go build -trimpath -buildvcs=false \
             -tags "sqlite_fts5 sqlite_math_functions" \
-            -ldflags="-s -w -X github.com/hanzoai/cloud/sdk/env.version=${VERSION} -X github.com/hanzoai/cloud/sdk/env.revision=${GITHUB_SHA}" \
+            -ldflags="-s -w -X hanzo.ai/cloud/sdk/env.version=${VERSION} -X hanzo.ai/cloud/sdk/env.revision=${GITHUB_SHA}" \
             -o "${BASE_OUT}/host/cloud" ./cmd/cloud
 
           chmod 0755 "${BASE_OUT}/meta/kmsfetch" "${BASE_OUT}/meta/smoke" \

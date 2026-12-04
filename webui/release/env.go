@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // Config names the site whose active release IS the console, and how often to

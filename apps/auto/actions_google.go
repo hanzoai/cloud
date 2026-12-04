@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/provider"
 )
 
 // Google connector (Drive + Sheets). Its Name is the clients/integrations provider

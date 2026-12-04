@@ -39,13 +39,13 @@ package client
 import (
 	"encoding/json"
 	"errors"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/iam"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The op names. A caller and a callee that spell a name differently fail at the

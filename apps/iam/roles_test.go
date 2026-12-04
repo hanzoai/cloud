@@ -10,11 +10,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	iamschema "github.com/hanzoai/iam/pkg/schema"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	iamschema "hanzo.ai/iam/pkg/schema"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 // The roles op is asked with the token's subject, a UUID, and answers from grants

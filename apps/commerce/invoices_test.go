@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	commercemod "github.com/hanzoai/commerce"
+	commercemod "hanzo.ai/commerce"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The invoice ops exist to be CALLED BY AN AGENT, and an agent can only call what

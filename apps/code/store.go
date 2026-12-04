@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/vec"
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/internal/vec"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // Store is one org's code index over a single database: a SQLite file

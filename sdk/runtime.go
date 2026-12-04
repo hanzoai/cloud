@@ -30,7 +30,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // RuntimeProduct and RuntimeMeter address this price in commerce's meter authority

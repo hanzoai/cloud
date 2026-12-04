@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/tax"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/tax"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // claims is an Issuer that remembers what it put on chain.

@@ -3,7 +3,7 @@ package cloudflare
 import (
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // APIBase is the API v4 root, overridable so a test can point at its own server.

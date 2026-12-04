@@ -38,13 +38,13 @@ import (
 	"strings"
 	"time"
 
-	baseapp "github.com/hanzoai/base"
-	"github.com/hanzoai/namespace"
+	baseapp "hanzo.ai/base"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // The two subsystems a Base's databases are stored as, and the files they are on

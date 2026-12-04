@@ -13,7 +13,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	kvc "github.com/hanzokv/go/v9"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // root is a pod's root process over the KV at url.

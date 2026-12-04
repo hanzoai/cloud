@@ -24,13 +24,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/account"
-	s3driver "github.com/hanzoai/cloud/internal/driver/s3"
-	"github.com/hanzoai/cloud/internal/fare"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/account"
+	s3driver "hanzo.ai/cloud/internal/driver/s3"
+	"hanzo.ai/cloud/internal/fare"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"zap-proto.io/zip"
 )
 
 // billServer is a minimal commerce double: a fixed balance + records the

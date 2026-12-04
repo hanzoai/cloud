@@ -21,14 +21,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // caller is one identity a test presents.

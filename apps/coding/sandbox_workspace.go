@@ -6,7 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 	"maps"
 	"path"
 	"slices"

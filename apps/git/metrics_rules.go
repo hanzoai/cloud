@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // metrics_rules.go — what a figure of the estate's open source adoption may be,

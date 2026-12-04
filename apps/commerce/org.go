@@ -15,12 +15,12 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // resolveOrgMu serializes commerceorg.Resolve across distinct org names so

@@ -69,17 +69,17 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	riskpeer "github.com/hanzoai/cloud/client/risk"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	riskpeer "hanzo.ai/cloud/client/risk"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // installRiskScorer publishes the ONE scorer to package cloud's client. Mount calls

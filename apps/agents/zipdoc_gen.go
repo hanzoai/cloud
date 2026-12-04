@@ -5,24 +5,24 @@ package agents
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/agents DELETE /v1/agent/:ref", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents DELETE /v1/agent/:ref", zip.Doc{
 		Description: "Removes an agent and every run recorded against it. Answers 204.",
 		Fields: map[string]string{
 			"agentRef.ref": "Ref is the agent's public id (the agent_… handle create and list return) or\nits org-unique name, from the path. Either resolves the same agent.",
 		},
 		Example: json.RawMessage(`{"ref":"helper"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents DELETE /v1/agent/groups/:ref", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents DELETE /v1/agent/groups/:ref", zip.Doc{
 		Description: "Deletes a Bot Group and unassigns its member bots without\ndeleting the bots themselves. Answers 204.",
 		Fields: map[string]string{
 			"groupRef.ref": "Ref is the group's public grp_... id or its org-unique name.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents DELETE /v1/agent/sessions/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents DELETE /v1/agent/sessions/:id", zip.Doc{
 		Description: "Stops a session if it is still live, settles any unbilled\nruntime, and removes the session, its subagent subtree, and their recorded\nevents from the caller org's registry.\n\nOnly the session's owner — or, in a customer org for non-private sessions, an\norg admin or SuperAdmin — may delete it; another member's session, a\ncross-tenant id, and an unknown id all answer 404.",
 		Fields: map[string]string{
 			"sessionDeleted.deleted": "Deleted is true once the session and its events have been removed.",
@@ -31,7 +31,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"sess_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents DELETE /v1/agent/targets/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents DELETE /v1/agent/targets/:id", zip.Doc{
 		Description: "Deregisters one machine. Only its owner, or an org admin, may\nremove it; an unknown id, a cross-org id and a machine owned by someone else\nall answer the same not-found, so a probe learns nothing about what exists.",
 		Fields: map[string]string{
 			"targetDeleted.deleted": "Deleted is true when the target was removed.",
@@ -40,7 +40,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tgt_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents DELETE /v1/agent/targets/:id/folders", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents DELETE /v1/agent/targets/:id/folders", zip.Doc{
 		Description: "Ends a folder's grant on this machine. Only the machine's owner\nmay revoke, from the machine or the web. The machine reads its folders on\nevery heartbeat and drops this one, and a queued run in it is refused when\nthe machine claims it. A folder with no active grant is 404.",
 		Fields: map[string]string{
 			"folderIn.folder":       "Folder is an absolute path on the machine, as its own file system spells\nit. It is kept lexically clean, and a path with a `..` segment or that is\nnot absolute is refused.",
@@ -50,7 +50,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tgt_1","folder":"/home/me/site"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent", zip.Doc{
 		Description: "Returns every agent defined in the caller's org, each with the\nnumber of runs recorded against it. A retired built-in is left out.",
 		Fields: map[string]string{
 			"agentList.agents":             "Agents is the org's agents, each carrying its recorded run count.",
@@ -82,7 +82,7 @@ func init() {
 			"agentView.updatedAt":          "UpdatedAt is the last time any field above was written, same format. It moves\non an update to the DEFINITION and never on a run, so a busy agent nobody has\nedited keeps an old one.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/:ref", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/:ref", zip.Doc{
 		Description: "Returns one agent with its system prompt and the caller's own 20 most\nrecent runs of it: a run's input and output are its person's.\nThe ref is the agent's public id or its org-unique name — a created agent is\nimmediately gettable by whatever create handed back.",
 		Fields: map[string]string{
 			"agentDetail.instructions":      "Instructions is the agent's system prompt, verbatim, up to 32 KiB. It is the\none field the list read withholds, because it is the agent's whole behaviour\nand a page of them would be a page of prompts.",
@@ -132,7 +132,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"ref":"helper"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/:ref/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/:ref/runs", zip.Doc{
 		Description: "Returns the caller's own runs of one agent, newest first — each\nrun's input, its output or its error, and how long it took. A run is the\nperson's who asked for it, so another member's runs are not listed, nor an\norg admin's view of them; a run no person asked for (a schedule) is listed to a\nSuperAdmin alone. Every row is a run that actually happened.",
 		Fields: map[string]string{
 			"agentRunView.actor":            "Actor is the \"org/sub\" identity the run was executed and billed AS. Empty\nmeans there was no PERSON — a schedule or a service token — which is a\ndifferent fact from \"we do not know\", and the difference is what an audit\nasks about.",
@@ -156,7 +156,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"ref":"helper","limit":20}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/:ref/runs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/:ref/runs/:id", zip.Doc{
 		Description: "Returns one recorded run of a specific agent, scoped to the caller's\nown runs (the same visibility rule ListAgentRuns uses). Poll this after starting\nan async run with POST /v1/agent/{ref}/run {\"async\": true}.",
 		Fields: map[string]string{
 			"agentRunRef.id":                "ID is the run's handle (\"run_...\"), from the path.",
@@ -179,7 +179,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"ref":"helper","id":"run_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/:ref/spend", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/:ref/spend", zip.Doc{
 		Description: "Answers what one of your org's agents has spent, in integer micro-USD.\n\nIt answers the agent's budget — `cap_micro_usd` per `period`,\n`max_task_micro_usd` per run — with what the current period has consumed,\nwhat remains, and `by_component`: the spend attributed to `model` (every\ncompletion the agent bought), `computer` (the runtime it was resident for)\nand `tool`. A component with no spend is absent, not zero. Every amount is an\ninteger number of micro-USD (1,000,000 = $1); 11902000 is $11.902. Pass\n`by=component` to ask for the breakdown by name — it is the one grouping, and\nthe default.",
 		Fields: map[string]string{
 			"spendQuery.by":                 "By groups the answer: \"component\" is the only grouping today.",
@@ -194,7 +194,7 @@ func init() {
 			"spendView.remaining_micro_usd": "RemainingMicroUSD is what the cap still allows this period, in micro-USD.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/activity", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/activity", zip.Doc{
 		Description: "Serves the recent-activity feed. Events are REAL: each of the\ncaller's own recorded runs is an invoked (ok) or failed (error) event; each of\nthe org's agents' create/update timestamps are created/updated events. Merged, newest first,\ncapped. Nothing is invented — an org with no agents and no runs gets [].",
 		Fields: map[string]string{
 			"activityFeed.activity": "Activity is the merged run/create/update events, newest first, capped at 50.",
@@ -205,7 +205,7 @@ func init() {
 			"activityView.message":  "Message is the line to render, already bounded: \"Invoked <model>\" for a run\nthat worked, the run's own error truncated to 200 characters for one that did\nnot (or \"Run failed\" when it said nothing), and a fixed phrase for the two\nagent events. Nothing here is invented — every event is a row that exists.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/briefs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/briefs", zip.Doc{
 		Description: "Returns every durable research brief recorded in the caller's\norganization, newest first.",
 		Fields: map[string]string{
 			"BriefAttribution.agentId":      "AgentID is the contributing agent's stable ID.",
@@ -256,7 +256,7 @@ func init() {
 			"briefList.briefs":              "Briefs are the organization's durable research briefs, newest first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/briefs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/briefs/:id", zip.Doc{
 		Description: "Returns one durable research brief and all of its specialist child\ntasks, citations, unsupported claims, open questions, and attribution records.",
 		Fields: map[string]string{
 			"BriefAttribution.agentId":      "AgentID is the contributing agent's stable ID.",
@@ -307,7 +307,7 @@ func init() {
 			"briefRef.id":                   "ID is the brief handle (`brief_...`) from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/builds", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/builds", zip.Doc{
 		Description: "Returns the public index of every published build, most recently\nupdated first, so a gallery can link straight to the story behind each product.\nPUBLIC, no tenancy: publishing is the author's act, and only published root\nsessions appear here.",
 		Fields: map[string]string{
 			"buildList.builds":       "Builds is every published build, most recently updated first.",
@@ -324,7 +324,7 @@ func init() {
 			"buildsQuery.limit":      "Limit caps the page. Absent, zero or over 500 reads as 100.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/builds/:org/:project", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/builds/:org/:project", zip.Doc{
 		Description: "Returns the readable build of one product: the agent session that\nproduced it, turn by turn — the prompts, the reasoning, the commits each turn\nproduced — plus the exact `git log` that re-derives every commit binding from\ngit itself, so nothing here has to be taken on trust.\n\nPUBLIC, no tenancy: it answers only for a session its author explicitly\npublished, which is what makes it safe to be anonymous. An unpublished session\nis invisible here no matter who asks; its owner reads it through the org-scoped\n/v1/agent/sessions routes, which need a validated principal.",
 		Fields: map[string]string{
 			"buildRef.org":        "Org is the org that published the build, from the path.",
@@ -351,7 +351,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"org":"hanzo","project":"landing"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/groups", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/groups", zip.Doc{
 		Description: "Returns every Bot Group defined in the caller's org, ordered\nfrom Layer 1 downward.",
 		Fields: map[string]string{
 			"groupList.groups":              "Groups is the org's Bot Groups ordered by layer ascending, then name.",
@@ -379,7 +379,7 @@ func init() {
 			"groupWeight.weight":            "Weight is the non-negative voting multiplier assigned to this member (1.0 is\nstandard parity).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/groups/:ref", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/groups/:ref", zip.Doc{
 		Description: "Returns one Bot Group by its public grp_... id or org-unique\nname.",
 		Fields: map[string]string{
 			"groupPolicy.alpha":             "Alpha is the supermajority quorum fraction in (0, 1] required for a round to\nlock on a candidate proposal (defaults to 0.67, i.e. 2/3, for quasar).",
@@ -407,7 +407,7 @@ func init() {
 			"groupWeight.weight":            "Weight is the non-negative voting multiplier assigned to this member (1.0 is\nstandard parity).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/metrics", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/metrics", zip.Doc{
 		Description: "Serves the invocations-over-time histogram for the Agents\ndashboard, over the caller's own runs. Every point is a REAL count of recorded\nruns in that time bucket —\none series line per agent that ran in the window. The Resource Usage rollup is\nall-null because this store meters no CPU/memory/storage/cost; the console\nrenders those as \"—\" rather than a fabricated figure. No runs => empty series\n(an honest \"not connected / no activity yet\"), never a synthesized trend.",
 		Fields: map[string]string{
 			"metricsQuery.range":           "Range is the window to bucket: 24H, 7D or 30D. Anything else reads as 30D.",
@@ -425,7 +425,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"range":"7D"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/proposals", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/proposals", zip.Doc{
 		Description: "Returns the organization's nightly role candidate proposals,\noptionally filtered by venture slug or decision status.",
 		Fields: map[string]string{
 			"RoleProposal.agentId":            "AgentID is the created agent's handle (`agent_...`) once the proposal has been approved; empty when pending or rejected.",
@@ -453,7 +453,7 @@ func init() {
 			"proposalList.proposals":          "Proposals are the matching role candidate proposals, newest first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/roster/templates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/roster/templates", zip.Doc{
 		Description: "Returns the seven canonical studio functions and the shared,\nversioned role templates that ventures reuse.",
 		Fields: map[string]string{
 			"RoleTemplate.cap_micro_usd":      "CapMicroUSD is the default period budget cap in integer micro-USD.",
@@ -480,7 +480,7 @@ func init() {
 			"rosterTemplatesOut.version":      "Version is the current studio template catalog version string.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/runs", zip.Doc{
 		Description: "Returns the caller's own agent runs across EVERY agent of the org,\nnewest first — what ran, on which model, how long it took, and why it failed.\nA run is the person's who asked for it: another member's never appears, and a\nrun no person asked for (a schedule) appears to a SuperAdmin alone.\n\nIt is the feed the per-agent history could not be: an operator asking \"what is\nthis tenant's agent plane doing\" does not start out knowing an agent ref, and\nanswering by listing the agents and then paging each one's history is N+1 round\ntrips to reconstruct one ordering the database already has (RunsSince, ordered\nby created_at over the org index).\n\nThe org is the CALLER's, resolved from identity by tenantStore — never a\nparameter. There is deliberately no org field on orgRunsQuery to forge: run\nhistory is the tenant's own record, and the only tenant this can answer for is\nthe one asking.",
 		Fields: map[string]string{
 			"agentRunView.actor":            "Actor is the \"org/sub\" identity the run was executed and billed AS. Empty\nmeans there was no PERSON — a schedule or a service token — which is a\ndifferent fact from \"we do not know\", and the difference is what an audit\nasks about.",
@@ -504,7 +504,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"limit":20,"status":"error"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/runs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/runs/:id", zip.Doc{
 		Description: "Returns one recorded agent run by id in the caller's org, scoped to\nthe caller's own runs. Poll this after starting an async run with\nPOST /v1/agent/{ref}/run {\"async\": true}.",
 		Fields: map[string]string{
 			"agentRunView.actor":            "Actor is the \"org/sub\" identity the run was executed and billed AS. Empty\nmeans there was no PERSON — a schedule or a service token — which is a\ndifferent fact from \"we do not know\", and the difference is what an audit\nasks about.",
@@ -526,7 +526,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"run_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/sessions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/sessions", zip.Doc{
 		Description: "Returns the caller org's live sessions, newest first — each with\nits event count, its direct-child count and a one-line preview of its latest\nevent. With no filter it returns ROOT sessions only, so a dashboard shows one\nrow per flow rather than one per subagent; ?root= or ?parent= descends.",
 		Fields: map[string]string{
 			"lastEventView.actor":         "Actor is who produced the turn, defaulted to the calling principal when the\nwriter named nobody.",
@@ -592,7 +592,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"status":"running","limit":20}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/sessions/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/sessions/:id", zip.Doc{
 		Description: "Returns one session with its direct child sessions and a page of\nits events, oldest of those first (50 from the tail by default, up to `limit`\nup to 1000, or forward from `after` with a `next` cursor). The children are\nthose the caller may see, by the rule the session itself is read by: a\nmember's own, and every one for an admin of the org. In a held org, where\nself-serve signups land beside the platform's staff, a session is its\nperson's alone.",
 		Fields: map[string]string{
 			"eventView.actor":             "Actor is who produced the turn. A write that names nobody takes the calling\nprincipal, so this is rarely empty in practice.",
@@ -661,7 +661,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"sess_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/sessions/:id/control", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/sessions/:id/control", zip.Doc{
 		Description: "Returns the steering commands (pause/resume/stop/message)\nrecorded against the caller's own session that are newer than the cursor,\noldest first, with the cursor to poll from next. It is how a locally started\n`hanzo code` session — which is not task-backed, so nothing forwards its\ncommands to an execution engine — consumes what the dashboard posted. Read-only\nand bounded at 200 per poll, so a steady poll is cheap and an applied command is\nnever redelivered.",
 		Fields: map[string]string{
 			"controlCommandView.command": "Command is what was asked, from a closed four: pause, resume, stop, message.\nIt is an INTENT — the poller decides what to do about it, and the session's\nstatus changes only when the poller reports back that it did.",
@@ -675,7 +675,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"sess_1","after":12}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/sessions/:id/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/sessions/:id/events", zip.Doc{
 		Description: "Reads a session's log in order, a page at a time: everything after the seq a\nreader last saw, so a poll resumes exactly where it stopped. It is how to see\nwhat a run did and why it ended — each model turn, tool call, status and log\nline, as the run wrote them. A run whose process went away is ended first,\nwith its reason as the last event.",
 		Fields: map[string]string{
 			"eventList.events":    "Events is the page, in seq order.",
@@ -693,7 +693,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"sess_1","after":0,"limit":100}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/sessions/:id/progress", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/sessions/:id/progress", zip.Doc{
 		Description: "Returns how far along one run is: the share of its goal that\nis done, whether it is running, blocked or finished, and a line saying what it\nis doing right now.\n\nIt is a MODEL ESTIMATE read off the run's own transcript, not a measurement —\n`estimated` says so on every answer, and a run whose progress cannot be told\nreports phase \"unknown\" with no percentage rather than a zero it does not\nmean. A session that has already finished answers from its own status instead,\nand is marked not estimated.\n\nThe list and detail reads carry the same value; this address is the one that\nWAITS. Where the stored estimate has gone stale it is remade before answering,\nso a human deciding whether to step into a run gets a current reading rather\nthan the last poll's — which costs one small completion, charged to the same\nwallet the session already names, at most once every thirty seconds per run.",
 		Fields: map[string]string{
 			"sessionProgress.activity":  "Activity is the one line saying what the run is doing right now (\"running\nthe reaper's tests\"), up to 120 characters, in the model's words. Empty\nwhen nothing has estimated it yet.",
@@ -705,7 +705,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"sess_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/sessions/:id/tree", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/sessions/:id/tree", zip.Doc{
 		Description: "Returns the subagent-flow graph rooted at this session: the session,\nits children, their children, each node carrying its own event count. One\nindexed read pulls the whole flow (every node of a flow shares a root id), so\nthe shape is assembled in memory rather than by walking the store per node. It\nholds the sessions the caller may see — a member's own, every one for an admin\nof the org — and a session they may not see is absent with all beneath it.",
 		Fields: map[string]string{
 			"lastEventView.actor":         "Actor is who produced the turn, defaulted to the calling principal when the\nwriter named nobody.",
@@ -764,10 +764,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"sess_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/sessions/stream", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/sessions/stream", zip.Doc{
 		Description: "Is GET /v1/agent/sessions/stream — a Server-Sent Events feed of\nlive session + event updates for the caller's org. Optional ?root=<id> scopes\nthe feed to one subagent tree. Org-scoped (fail-closed): a subscriber only ever\nreceives its own tenant's updates because the bus filters on org. And within\nthe org it receives what it may see, by the rule GET /v1/agent/sessions/{id}\nanswers by: a member the sessions they opened, an org admin or a SuperAdmin the\norg's — so another member's transcript does not arrive here frame by frame when\nit would be a 404 read whole.\n\nThis handler streams over BOTH the plain HTTP listener and the ZAP machine\ntransport with no transport-specific code (zip SendStreamWriter is transport-\nagnostic). Everything the stream loop needs is captured BEFORE SendStreamWriter\nso the loop never touches the request Ctx after the handler returns (fasthttp\nrecycles it) — client-gone is detected by a flush error, bounded by a 25s\nheartbeat.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/targets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/targets", zip.Doc{
 		Description: "Returns every machine registered to the caller's org, newest\nfirst, each with its live session load. In a held org, where self-serve\nsignups land beside the platform's staff, it is only the caller's own.",
 		Fields: map[string]string{
 			"GPU.memory":                  "VRAM bytes, 0 = unknown",
@@ -826,7 +826,7 @@ func init() {
 			"targetView.updatedAt":        "UpdatedAt is the last write to the row, same format — which for a beating\nmachine is its last heartbeat, since a heartbeat IS a write.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/targets/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/targets/:id", zip.Doc{
 		Description: "Returns one registered machine, with its live session load.",
 		Fields: map[string]string{
 			"GPU.memory":                  "VRAM bytes, 0 = unknown",
@@ -886,7 +886,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tgt_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents GET /v1/agent/targets/:id/folders", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents GET /v1/agent/targets/:id/folders", zip.Doc{
 		Description: "Returns the folders of this machine the web may start runs in:\nthe picker's choices. Anyone who can see the machine may read them.",
 		Fields: map[string]string{
 			"folderList.folders":   "Folders are the folders the web may start runs in on this machine, oldest\ngrant first.",
@@ -897,7 +897,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tgt_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents PATCH /v1/agent/:ref", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents PATCH /v1/agent/:ref", zip.Doc{
 		Description: "Changes an agent in place. Every field is optional; a field the\nrequest omits keeps its stored value. The resulting mode+schedule are\nre-validated together, so a partial update can never leave a long-running\nagent without the cron the scheduler needs to fire it, and a transition INTO\nlong-running counts against the per-org cap on scheduled agents.",
 		Fields: map[string]string{
 			"agentView.avatar":                 "Avatar is an image the agent is drawn as — a link to one, or the bytes\ninline as a data URL, up to 96 KiB. Emoji is the one glyph a caller picked\nwhen they had no image. At most one is ever set; neither means the agent is\ndrawn as its initial, the same way a person with no photo is. Both are\niam/pkg/schema's Mark, so a face means the same thing on an agent as it\ndoes on a person or an org.\nAvatar is the agent's picture: an image URL, or the image itself inline as a\ndata URL up to 96 KiB. Empty when the agent has no image.",
@@ -948,7 +948,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"ref":"helper","instructions":"be terse and cite sources"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents PATCH /v1/agent/groups/:ref", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents PATCH /v1/agent/groups/:ref", zip.Doc{
 		Description: "Updates a Bot Group's members, hierarchy layer, parent group,\nor coordination policy in place.",
 		Fields: map[string]string{
 			"groupPolicy.alpha":             "Alpha is the supermajority quorum fraction in (0, 1] required for a round to\nlock on a candidate proposal (defaults to 0.67, i.e. 2/3, for quasar).",
@@ -981,7 +981,7 @@ func init() {
 			"updateGroupIn.ref":             "Ref is the group's public grp_... id or org-unique name from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents PATCH /v1/agent/sessions/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents PATCH /v1/agent/sessions/:id", zip.Doc{
 		Description: "Updates a session's surface-owned truth: its status, its title,\nthe run-target it is dispatched to, and the product it built plus whether that\nbuild's story is public. A FINISHED session stays finished — reopening a\ndone/error run would fabricate liveness — and publishing is refused unless the\nsession names the project it built, because the public build route is keyed on\n(org, project).",
 		Fields: map[string]string{
 			"lastEventView.actor":         "Actor is who produced the turn, defaulted to the calling principal when the\nwriter named nobody.",
@@ -1046,7 +1046,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"sess_1","status":"done"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents PATCH /v1/agent/targets/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents PATCH /v1/agent/targets/:id", zip.Doc{
 		Description: "Updates one machine in place. Every field is optional; a field the\nrequest omits is left alone. A metrics patch IS a heartbeat — the server stamps\nits own clock, so a client can neither forge nor backdate staleness.",
 		Fields: map[string]string{
 			"GPU.memory":                     "VRAM bytes, 0 = unknown",
@@ -1115,7 +1115,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tgt_1","status":"draining"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /agents/lineage", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /agents/lineage", zip.Doc{
 		Description: "Answers one of the caller's agents and every agent above it,\nnearest first.\n\nThe org is the caller's and never an argument — client.LineageIn names the\nagent, and the agent is resolved in the caller's own file — so an agent of\nanother org is not found here, and neither is any ancestor that is not in the\ncaller's org. An ancestor deleted since the agent was spawned is answered by id\nwith no name: the lineage is a fact about how the agent came to exist, and a\nlater delete does not rewrite it.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AgentBrief.id":     "ID is the agent id — the ref a run names and the value a member id derives\nfrom, so it must be stable across a reconcile.",
@@ -1124,7 +1124,7 @@ func init() {
 			"AgentBrief.status": "Status is the registry status VERBATIM, never a boolean. The caller decides\nwhat counts as live: apps/team reads empty/active/ready as a live member and\nanything else as one that keeps its authorship and drops out of the roster,\nand folding that judgement into a bool here would move the policy to the\nwrong side of the wire.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /agents/questions/answer", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /agents/questions/answer", zip.Doc{
 		Description: "Answers a question for the person a surface names — a press\non one of its options, or what they said in its thread.\n\nThe org is the caller's plane identity, and the question has to be the named\nperson's own: anyone else's answers 403, so a surface can say whose it is.",
 		Fields: map[string]string{
 			"AnswerIn.by":       "By is the platform's id for the person who answered, named on the question.",
@@ -1139,7 +1139,7 @@ func init() {
 			"Reply.user":        "User is the platform's id for the person the conversation is with — whose\nrun it is. A run's buttons name them to anyone else who presses one; it is\nnever what decides who may (that is the chat identity).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /agents/roster", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /agents/roster", zip.Doc{
 		Description: "Answers the caller's own agents.\n\nThe org is the caller's plane identity and NEVER an argument — client.RosterIn\nhas no fields at all, so a cross-tenant read is unrepresentable here rather\nthan merely refused. That is the opposite choice from planeRunOnBehalf, which\ndoes take an org, and the difference is the direction of the act: that op\nSPENDS the named org's own balance under its own agent and reads nothing\nacross tenants, while this one ENUMERATES rows and is exactly the shape a\nstated org would leak.\n\nAnonymous is refused rather than defaulted: a roster read arriving with no\nprincipal must fail, not pick a tenant.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AgentBrief.id":     "ID is the agent id — the ref a run names and the value a member id derives\nfrom, so it must be stable across a reconcile.",
@@ -1148,7 +1148,7 @@ func init() {
 			"AgentBrief.status": "Status is the registry status VERBATIM, never a boolean. The caller decides\nwhat counts as live: apps/team reads empty/active/ready as a live member and\nanything else as one that keeps its authorship and drops out of the roster,\nand folding that judgement into a bool here would move the policy to the\nwrong side of the wire.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /agents/run-on-behalf", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /agents/run-on-behalf", zip.Doc{
 		Description: "Answers a bridge's turn.\n\nUnlike the session ops, the org travels IN the request rather than being taken\nfrom the caller's plane identity: the tenant here is the one that connected the\nSlack workspace, resolved by the bridge from the signed team_id, and the bridge\nplugin's own identity is not it. That is safe because this op only SPENDS the\nnamed org's own balance under its own agent — it reads nothing across tenants —\nand because the subject must be a link the bridge already proved.\n\nAn empty subject is refused rather than defaulted. A turn that lost its caller\nmust not run AS THE ORG: that would bill the tenant for an unattributable act\nand hand an unlinked user the org's agent.",
 		Fields: map[string]string{
 			"Origin.account":        "Account is the workspace the channel is in — on Slack the team id — lowercased,\nas the channels envelope holds it.",
@@ -1172,7 +1172,7 @@ func init() {
 			"Turn.sender":           "Sender is the platform user id, and Self marks the assistant's own turns so a\nreader can tell a question from its answer without parsing either.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /agents/sessions/control", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /agents/sessions/control", zip.Doc{
 		Description: "Steers one session for the person a surface names — the\nsame four commands the HTTP API takes, applied the same way (apply).\n\nThe org is the caller's plane identity and never an argument, and the session\nhas to be the named person's own: a chat surface resolves who is speaking from\nthe platform's signed identity, and this is where that answer meets the row.\nAnyone else's session answers 403, so a surface can say whose it is.",
 		Fields: map[string]string{
 			"Origin.account":           "Account is the workspace the channel is in — on Slack the team id — lowercased,\nas the channels envelope holds it.",
@@ -1191,7 +1191,7 @@ func init() {
 			"SessionControlled.was":    "Was is the session's status when the command reached it. A surface that\nstopped a paused run learns from it that no live run is left to say so.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /agents/sessions/count", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /agents/sessions/count", zip.Doc{
 		Description: "Answers the active-session count the device view shows,\nunder the same tenancy and actor rules as the stop above.",
 		Fields: map[string]string{
 			"SessionMatchIn.host":      "Host/Provider/Account narrow WITHIN the actor's own sessions; empty is any.",
@@ -1199,7 +1199,7 @@ func init() {
 			"SessionMatchIn.subject":   "Subject is the revoking user, unqualified. The answering side qualifies it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /agents/sessions/stop", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /agents/sessions/stop", zip.Doc{
 		Description: "Tears down every live session of the CALLER's org matching\nthe revoking subject, and reports how many it stopped.\n\nThe org is the caller's plane identity and never the argument — plane\n.SessionMatchIn has no org field, deliberately, because this op STOPS things\nand a caller able to state the org could stop a co-tenant's work. Anonymous is\nrefused rather than defaulted: a teardown arriving with no principal must\nfail, not pick a tenant.\n\nThe actor is built HERE, from the org the plane proved and the subject the\ncaller names, so the HIGH-1 actor scoping (a revoke stops only that user's own\nsessions) is enforced by the side that owns the store rather than trusted from\nthe wire.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"SessionMatchIn.host":      "Host/Provider/Account narrow WITHIN the actor's own sessions; empty is any.",
@@ -1207,7 +1207,7 @@ func init() {
 			"SessionMatchIn.subject":   "Subject is the revoking user, unqualified. The answering side qualifies it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /agents/turns/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /agents/turns/events", zip.Doc{
 		Description: "Answers what a turn has said after in.After, waiting up to\nturnWait for something new. The org is the caller's.",
 		Fields: map[string]string{
 			"TurnEvents.error":   "Error is why a failed turn failed.",
@@ -1219,7 +1219,7 @@ func init() {
 			"TurnPark.resumeAt":  "ResumeAt is when the authority that refused the run says it may be asked again,\nunix seconds, and 0 when none names a time: the run then goes on when credits are\nadded, or when a person presses Continue.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /agents/turns/start", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /agents/turns/start", zip.Doc{
 		Description: "Starts a bridge's turn and answers with its session.\n\nThe org that pays is the one the wire proved, never the argument. The run\ndetaches from this request and has to state its org again, so it states the\none the caller was authenticated as; an argument naming another is refused.",
 		Fields: map[string]string{
 			"Origin.account":        "Account is the workspace the channel is in — on Slack the team id — lowercased,\nas the channels envelope holds it.",
@@ -1242,7 +1242,7 @@ func init() {
 			"Turn.sender":           "Sender is the platform user id, and Self marks the assistant's own turns so a\nreader can tell a question from its answer without parsing either.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent", zip.Doc{
 		Description: "Defines an agent in the caller's org: a model, a system prompt\n(instructions) and a set of tool names. The name must be unique in the org and\nmatch ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$. An omitted model takes the\ndeployment's configured default; a named one is checked against the gateway's\nserved catalog, so a model this deployment never serves is refused here rather\nthan failing at run time. A long-running agent must carry a 5-field cron\nschedule (the scheduler would otherwise never fire it) and counts against a\nper-org cap on scheduled agents. An agent spawned by another names it as its\nparent; the parent must be an agent of the caller's org, and the new agent\ncarries its whole lineage.",
 		Fields: map[string]string{
 			"agentView.avatar":                 "Avatar is an image the agent is drawn as — a link to one, or the bytes\ninline as a data URL, up to 96 KiB. Emoji is the one glyph a caller picked\nwhen they had no image. At most one is ever set; neither means the agent is\ndrawn as its initial, the same way a person with no photo is. Both are\niam/pkg/schema's Mark, so a face means the same thing on an agent as it\ndoes on a person or an org.\nAvatar is the agent's picture: an image URL, or the image itself inline as a\ndata URL up to 96 KiB. Empty when the agent has no image.",
@@ -1294,13 +1294,13 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"helper","model":"enso-flash","instructions":"be terse"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/:ref/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/:ref/run", zip.Doc{
 		Description: "Executes the agent: it composes the agent's instructions with the caller\ninput and runs a real chat completion via the in-process AI client, then\nrecords the run. Every returned run reflects an execution that actually\nhappened — an inference failure is recorded and returned as an error run, not\nhidden and not fabricated.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/a2a", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/a2a", zip.Doc{
 		Description: "Answers one JSON-RPC request.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/bootstrap", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/bootstrap", zip.Doc{
 		Description: "Ensures the caller's org has its single Primary Bot\n(default name \"hanzo\", Layer 0, full cloud & computer-use tools) and returns\nit. Calling bootstrap repeatedly is idempotent: once an org has a Primary Bot,\nthat bot is returned unchanged without creating a second primary.",
 		Fields: map[string]string{
 			"agentView.avatar":             "Avatar is an image the agent is drawn as — a link to one, or the bytes\ninline as a data URL, up to 96 KiB. Emoji is the one glyph a caller picked\nwhen they had no image. At most one is ever set; neither means the agent is\ndrawn as its initial, the same way a person with no photo is. Both are\niam/pkg/schema's Mark, so a face means the same thing on an agent as it\ndoes on a person or an org.\nAvatar is the agent's picture: an image URL, or the image itself inline as a\ndata URL up to 96 KiB. Empty when the agent has no image.",
@@ -1336,7 +1336,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"hanzo"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/briefs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/briefs", zip.Doc{
 		Description: "Assigns a research brief to a venture lead, dispatches durable\nchild tasks to the designated specialist agents, attributes each specialist's\ncited findings and unsupported-claim flags, and runs the lead synthesis once\nall specialist tasks complete. If any specialist fails, completed specialist\nwork is preserved on the brief (`partial_failure`) so `POST /v1/agent/briefs/:id/rerun`\nre-executes only the failed specialist task.",
 		Fields: map[string]string{
 			"BriefAttribution.agentId":      "AgentID is the contributing agent's stable ID.",
@@ -1392,7 +1392,7 @@ func init() {
 			"submitBriefIn.venture":         "Venture is the venture slug this brief belongs to.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/briefs/:id/rerun", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/briefs/:id/rerun", zip.Doc{
 		Description: "RerunBrief re-executes only the failed or pending specialist child tasks on a\nbrief without re-running or duplicating specialists that already succeeded,\nthen runs the lead synthesis once all specialist tasks are complete.",
 		Fields: map[string]string{
 			"BriefAttribution.agentId":      "AgentID is the contributing agent's stable ID.",
@@ -1443,7 +1443,7 @@ func init() {
 			"briefRef.id":                   "ID is the brief handle (`brief_...`) from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/groups", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/groups", zip.Doc{
 		Description: "Defines a multi-bot coordination group at a hierarchy layer\nunder Primary Bot \"hanzo\" (or nested under a parent group) with a leader, Lux\nQuasar consensus, or voting policy.",
 		Fields: map[string]string{
 			"createGroupIn.description":     "Description explains what work this group handles for parent coordinators.",
@@ -1477,7 +1477,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"core-eng","layer":1,"policy":{"kind":"quasar","quasarProfile":"aurora"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/groups/:ref/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/groups/:ref/run", zip.Doc{
 		Description: "Executes a prompt across a Bot Group using its configured\ncoordination policy (leader delegation, Lux Quasar consensus with SHA3-384\ncSHAKE256 finality certificates, majority, weighted, unanimous, kai, or\ncustom) and returns the finalized response along with every member's vote.",
 		Fields: map[string]string{
 			"groupVoteView.agent":             "Agent is the member bot's org-unique name.",
@@ -1514,7 +1514,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"ref":"core-eng","input":"Audit the auth service rollout plan"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/proposals/:id/decide", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/proposals/:id/decide", zip.Doc{
 		Description: "Approves or rejects a proposed role candidate. Approving a\nproposal creates the specialist agent under its reporting line once (and is\nidempotent on repeated approval); rejecting records the rejection without\ncreating an agent.",
 		Fields: map[string]string{
 			"RoleProposal.agentId":            "AgentID is the created agent's handle (`agent_...`) once the proposal has been approved; empty when pending or rejected.",
@@ -1542,7 +1542,7 @@ func init() {
 			"decideProposalIn.reason":         "Reason is an optional operator note explaining the approval or rejection.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/proposals/review", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/proposals/review", zip.Doc{
 		Description: "Runs the scheduled review of repeated failures, missing\nexpertise, and human review effort across the organization's runs, briefs,\nand observed coverage gaps, producing role candidate proposals with concrete\nexamples, a micro-USD cost estimate, and a reporting line.",
 		Fields: map[string]string{
 			"RoleGapInput.estimatedMicroUsd":     "EstimatedMicroUSD is the estimated period cost for the proposed role in integer micro-USD.",
@@ -1581,7 +1581,7 @@ func init() {
 			"reviewProposalsOut.proposals":       "Proposals are the active role candidate proposals resulting from the review.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/roster", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/roster", zip.Doc{
 		Description: "Turns an approved organization chart into agent definitions in the\ncaller's organization, resolving manager reporting lines (`parent` and\n`lineage`) and shared role templates with explicit versions. Applying the same\nroster again (or resuming an interrupted launch) updates existing roles in\nplace without duplicating agents or budgets.",
 		Fields: map[string]string{
 			"RoleSpec.cap_micro_usd":         "CapMicroUSD is the period budget cap in integer micro-USD; defaults to the template's cap when omitted.",
@@ -1637,7 +1637,7 @@ func init() {
 			"applyRosterOut.venture":         "Venture is the venture slug the roster was applied for.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/sessions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/sessions", zip.Doc{
 		Description: "Opens a live agent session in the caller's org — the row every\nsurface (the CLI's outer agent, hanzo.bot, the console, chat) hangs its\nactivity off. A session with a parentSessionId becomes a subagent of that\nsession and inherits its root, so one flow is one tree; without one it is\nitself a root. Registering with a terminal status records a session that has\nalready finished.",
 		Fields: map[string]string{
 			"lastEventView.actor":          "Actor is who produced the turn, defaulted to the calling principal when the\nwriter named nobody.",
@@ -1710,7 +1710,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"agent":"hanzo-dev","title":"ship the landing page","host":"gpu-01"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/sessions/:id/answer", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/sessions/:id/answer", zip.Doc{
 		Description: "Answers a question a session's run asked its person — a coding\nrun's harness, or a turn of the app's conversation asking whether a coding run\nmay start — from the page the session is read on. The run waiting on it goes on\nwith the answer. Only the person the question is for may answer, once: a\nquestion already answered or closed answers 409, and one this session did not\nask answers 404.",
 		Fields: map[string]string{
 			"answerIn.chosen":     "Chosen says Text is one of the options the question offered.",
@@ -1721,7 +1721,7 @@ func init() {
 			"answerView.text":     "Text is what it was answered with.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/sessions/:id/budget", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/sessions/:id/budget", zip.Doc{
 		Description: "Sets, raises, or removes a session's cap.\n\n  - a replacement must be strictly greater than what the session has consumed\n  - removal is one-way: a session whose cap was removed cannot take one again,\n    and a session created without one cannot be given one\n  - raising or removing the cap resumes work that paused at it",
 		Fields: map[string]string{
 			"sessionBudgetIn.budget_micro_usd":     "BudgetMicroUSD is the new cap, or null to remove the cap for good.",
@@ -1733,7 +1733,7 @@ func init() {
 			"sessionBudgetView.status":             "Status is the session's state: running, paused at its cap, or done.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/sessions/:id/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/sessions/:id/events", zip.Doc{
 		Description: "Records one turn of a session's transcript and answers 201 with it.\n\nA `progress` turn additionally MOVES THE SESSION'S PROGRESS, marked as the run's\nown word rather than an estimate, and pushes the updated session onto the live\nstream — so a board's bar follows the run without polling and without a second\nwrite path. See progress.go.\n\nTHE TURN IS SCANNED BEFORE IT IS STORED. The same engine the code-security\nsurface runs reads the payload at this boundary, and a credential in it refuses\nthe append with 422 rather than redacting it — a redacted transcript is one\nthat still had the secret in it once, and this way the author learns which\nvalue to rotate. The refusal carries every finding: the rule, the severity, the\nline, a MASKED preview and the fingerprint. The secret is never in the answer.\n\nA TURN THAT NAMES ITSELF IS STORED ONCE. With a `requestId`, a repeat of the\nappend (a client retrying after a 5xx or a timeout) answers 201 with the turn\nthe first request stored and changes nothing: no second turn, no second frame\non the stream, no second move of progress. The same id with another kind, actor\nor payload is another request under a reused id, refused 422.",
 		Fields: map[string]string{
 			"eventIn.actor":       "Actor is who produced the turn. Empty takes the validated caller, which is\nwhat an agent writing its own transcript wants; naming one is for a surface\nrecording on somebody else's behalf.",
@@ -1750,7 +1750,7 @@ func init() {
 			"eventView.sessionId": "SessionID is the session this turn belongs to. Carried on every event so a\nstream frame stands alone — a subscriber watching a whole tree gets turns from\nseveral sessions down one connection.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/sessions/:id/message", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/sessions/:id/message", zip.Doc{
 		Description: "Sends a steering message to a running session — the endpoint a\nhuman or another agent interrupts through. It requires a `message` or a\n`payload`; the other three commands do not.\n\nA chat turn's run READS it: the message is handed to the model as the person's\nnext words at its next step, and a message that arrives while the model is\nwriting its answer gets a step of its own before the answer stands. A turn that\nhas already answered takes no more and answers 409 — what is said after an\nanswer is a new turn.",
 		Fields: map[string]string{
 			"controlIn.id":            "ID is the session to steer, from the path.",
@@ -1769,7 +1769,7 @@ func init() {
 			"eventView.sessionId":     "SessionID is the session this turn belongs to. Carried on every event so a\nstream frame stands alone — a subscriber watching a whole tree gets turns from\nseveral sessions down one connection.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/sessions/:id/pause", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/sessions/:id/pause", zip.Doc{
 		Description: "Asks a running session to pause. Recorded durably, and forwarded\nto the durable-execution engine when the session is task-backed.\n\nA chat turn's run is paused where it runs: it stops, the session stays live as\n`paused`, and its sandbox is PARKED — the pod stops and every file stays, with\nnothing billed for compute — until a resume picks it up.",
 		Fields: map[string]string{
 			"controlIn.id":            "ID is the session to steer, from the path.",
@@ -1788,7 +1788,7 @@ func init() {
 			"eventView.sessionId":     "SessionID is the session this turn belongs to. Carried on every event so a\nstream frame stands alone — a subscriber watching a whole tree gets turns from\nseveral sessions down one connection.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/sessions/:id/resume", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/sessions/:id/resume", zip.Doc{
 		Description: "Asks a paused session to continue, on the same terms as a pause.\n\nA chat turn that was paused or STOPPED runs again: the same session, in the same\nsandbox with every file it had written, told `message` next (\"Continue where you\nleft off.\" when there is none). Only the person whose turn it was may resume\nit, since the agent runs as them.",
 		Fields: map[string]string{
 			"controlIn.id":            "ID is the session to steer, from the path.",
@@ -1807,7 +1807,7 @@ func init() {
 			"eventView.sessionId":     "SessionID is the session this turn belongs to. Carried on every event so a\nstream frame stands alone — a subscriber watching a whole tree gets turns from\nseveral sessions down one connection.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/sessions/:id/stop", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/sessions/:id/stop", zip.Doc{
 		Description: "Ends a running session. `message` is recorded as the cancellation\nreason, which is what a later reader of the transcript sees.\n\nSTOPPING IS NOT DELETING: the session, its transcript and anything it produced\nstay readable. A session that has already finished is 409 rather than a second\nstop.",
 		Fields: map[string]string{
 			"controlIn.id":            "ID is the session to steer, from the path.",
@@ -1826,7 +1826,7 @@ func init() {
 			"eventView.sessionId":     "SessionID is the session this turn belongs to. Carried on every event so a\nstream frame stands alone — a subscriber watching a whole tree gets turns from\nseveral sessions down one connection.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/sessions/:id/wait", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/sessions/:id/wait", zip.Doc{
 		Description: "Waits for a session to reach a terminal status (done, error, or\nstopped) or until timeoutSeconds elapses (default 50s, max 55s), then returns\nthe session's status, final summary, latest assistant message, and any error.\nUse this after create_agent_coding instead of tight polling loops.",
 		Fields: map[string]string{
 			"sessionWaitOut.branch":        "Branch is the git branch the session wrote, when applicable.",
@@ -1845,7 +1845,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"sess_1","timeoutSeconds":50}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/targets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/targets", zip.Doc{
 		Description: "Registers a machine as an agent target, or re-links one that is\nalready registered. Re-linking is idempotent and keyed on org+host+owner, so a\nmachine that reconnects refreshes its own row rather than piling up duplicates;\nit answers 200, while a first registration answers 201.",
 		Fields: map[string]string{
 			"GPU.memory":                  "VRAM bytes, 0 = unknown",
@@ -1913,7 +1913,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"label":"workshop","kind":"gpu","host":"gpu-01"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/targets/:id/claim", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/targets/:id/claim", zip.Doc{
 		Description: "ClaimRoutedRun is the machine's long poll for work: it authenticates the\ndaemon, stamps the liveness the dispatch gate reads (the poll IS the proof a\nrunner is listening), and waits up to 25 seconds for the next run addressed to\nTHIS machine. It answers the run when one arrives and 204 with no body when the\nwindow elapses, on which the daemon re-polls immediately.\n\nTWO independent proofs are required and both fail closed to the same 403: the\ncaller must own this machine (or be an org admin) AND present its claim key in\nX-Target-Key. A run offered to one machine is unreachable from another's claim.",
 		Fields: map[string]string{
 			"routedRunOut.base":           "Base is the branch to start FROM. Empty means the repository's default —\nresolve it on the machine, since the machine is the one holding the clone.",
@@ -1936,7 +1936,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tgt_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/targets/:id/folders", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/targets/:id/folders", zip.Doc{
 		Description: "Lets runs started from the web work in one folder of this\nmachine and every folder under it. Only the machine's owner may grant, from\nthe machine itself (the desktop or `hanzo link grant`); another member gets\n403. Granting a folder already granted answers that grant with 200; a new one\nanswers 201.",
 		Fields: map[string]string{
 			"folderIn.folder":      "Folder is an absolute path on the machine, as its own file system spells\nit. It is kept lexically clean, and a path with a `..` segment or that is\nnot absolute is refused.",
@@ -1947,7 +1947,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tgt_1","folder":"/home/me/site"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/targets/:id/key", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/targets/:id/key", zip.Doc{
 		Description: "Mints (or rotates) the claim key a `hanzo code --serve`\ndaemon presents to claim work for this machine, and returns it ONCE: only its\nSHA-256 hash is stored. Rotating supersedes any prior daemon, so only the\nmachine's owner — or an org admin — may call it; every other caller gets the\nsame not-found an unknown id gets, and learns nothing about what exists.",
 		Fields: map[string]string{
 			"claimKeyOut.claimKey": "ClaimKey is the capability itself. It is returned ONCE and never again — only\nits SHA-256 hash is stored — so a daemon that loses it mints a new one.",
@@ -1956,7 +1956,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tgt_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/targets/:id/runs/:runId/report", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/targets/:id/runs/:runId/report", zip.Doc{
 		Description: "Completes a claimed run: it delivers the terminal result to the\nrun's durable owner, which is what lets that workflow finish. Scoped to (org,\ntarget, run) and claim-key authenticated, so a machine can only ever report a\nrun it legitimately holds. Idempotent — a report for an unknown or\nalready-finished run answers delivered:false rather than failing, because the\nsession's terminal state was already set by the machine's own stream.",
 		Fields: map[string]string{
 			"reportOut.delivered":   "Delivered is true when a waiting durable owner received this result. False\nmeans there was none to deliver to — an unknown or already-finished run — which\nis a clean no-op, not an error.",
@@ -1971,7 +1971,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"tgt_1","runId":"run_1","ok":true,"changed":true,"branch":"hanzo/fix"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/agents POST /v1/agent/turns", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/agents POST /v1/agent/turns", zip.Doc{
 		Description: "Says one thing in the app's conversation and starts the turn that\nanswers it. It answers at once with the conversation and the turn's run; the\nturn itself is read from the session (GET /v1/agent/sessions/{id}, and its\n?root= stream): the person's words, what the agent is doing, the coding runs it\nstarts, a question it asks, and its answer.\n\nWith no `session` it starts a conversation. With one it continues that\nconversation in the same session, under a new run, once its last turn has\nanswered: 409 while a turn is still answering — what is said then is that\nturn's next input (POST /v1/agent/sessions/{id}/message). A conversation is its\nperson's alone: anyone else's answers as absent, and a SuperAdmin acting in an\norg that is not their own holds none there (their sandbox and builds would be\npaid by that org).\n\nNothing is leased to answer: a turn that only talks uses no sandbox. Code is\nworked on by a coding run — `dev`, with its own tools — which leases the\nconversation's sandbox on the first build; a later one works on the\nconversation's repository and carries on its last run, in that run's sandbox\nand on its branch.",
 		Fields: map[string]string{
 			"talkIn.base":                  "Base is the branch the conversation's coding runs start from, kept as Repo\nis. Empty is the repository's default.",

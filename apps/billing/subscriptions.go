@@ -12,10 +12,10 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // mountSubscriptions registers the subscription family. Called from routes.

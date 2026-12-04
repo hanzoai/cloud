@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func doWithAuth(t *testing.T, app *zip.App, method, path, user, org, bearer, body string) (int, string) {

@@ -23,8 +23,8 @@ package meet
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // feeEnv is the operator knob for what one seat costs: MEET_FEE_CENTS_SEAT, or

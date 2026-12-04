@@ -5,13 +5,13 @@ package principals
 // rule decided it.
 
 import (
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/principal"
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/tax"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/tax"
+	"hanzo.ai/cloud/client"
 )
 
 // base is a payment that clears: two verified orgs, screened clear, the payer

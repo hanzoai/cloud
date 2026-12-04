@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/planetest"
 )
 
 // zrokAt is a controller whose login answers status, with a token on 200.

@@ -18,14 +18,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/webui/release"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/webui/release"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // A client holding a stream open does not decide when the host exits, and the

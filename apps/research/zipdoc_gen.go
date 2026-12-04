@@ -5,11 +5,11 @@ package research
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/actions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/actions", zip.Doc{
 		Description: "Answers the org's actions, newest first, each in its latest\nstate with its hash. ?decision=, ?status= and ?id= narrow it. Actions are never\npublic.",
 		Fields: map[string]string{
 			"Action.action":       "Action is the DDT Action, verbatim: id, decisionId, status, verdict, rule,\ndescription. Its id is required; its status, when present, must be DRAFT;\nand it carries no authorizedBy or authorizedAt, which are the server's.\nAuthorizing writes AUTHORIZED into it.",
@@ -29,7 +29,7 @@ func init() {
 			"actionsOut.total":    "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/artifacts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/artifacts", zip.Doc{
 		Description: "Returns the caller org's research-diary feed newest-first —\nthe snapshots and reports tied to its runs, as metadata and content addresses;\nthe bytes themselves are fetched by hash. ?run= narrows to one run, ?project=\nto one project (default the caller's project scope), and ?since= to a unix second.",
 		Fields: map[string]string{
 			"ResearchArtifact.artifact_id":       "ArtifactID is an optional producer-assigned logical identifier for the artifact\n(e.g. \"manifest-v1\" or \"rotten-tomatoes-predictions\").",
@@ -58,10 +58,10 @@ func init() {
 			"artifactsOut.total":                 "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/artifacts/:sha256", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/artifacts/:sha256", zip.Doc{
 		Description: "Serves one artifact's stored bytes, hash-addressed by :sha256 and\norg-scoped — the retrieval side of hash-addressing (the board fetches a snapshot by\nits content hash).\n\nIt is the ONE route on this surface that is not a typed op, and it cannot be one:\nit answers the artifact's RAW BYTES under the artifact's own Content-Type\n(image/png for a snapshot, application/octet-stream otherwise). A typed op\nserialises a Go value as application/json and has no vocabulary for a binary body,\nso typing this would change what every caller receives — a wire break, not a\ndescription. Its errors therefore stay in-band, as the rest of this file's did.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/benchmarks", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/benchmarks", zip.Doc{
 		Description: "Returns the caller org's benchmark definitions — what\neach task is, which dataset it draws on under which licence, the splits it\ndeclares and the metric its authors score it by. ?id= narrows to one, which is\nhow one definition is read; ?project= narrows to one project.",
 		Fields: map[string]string{
 			"ResearchBenchmark.canonical": "Canonical is DERIVED on read, never stored: a version is canonical when\nit is the latest-appended non-retracted version of its id. A listing\nreturns only canonical versions, so it is true on every row it answers\nwith.",
@@ -88,7 +88,7 @@ func init() {
 			"benchmarksOut.total":         "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/candidates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/candidates", zip.Doc{
 		Description: "Returns the org's canonical EvolutionCandidates,\nnewest sequence number first.",
 		Fields: map[string]string{
 			"AttributionShare.principal":           "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -142,7 +142,7 @@ func init() {
 			"candidatesOut.total":                  "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/candidates/frontier", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/candidates/frontier", zip.Doc{
 		Description: "Computes the multi-objective non-dominated Pareto\nfrontier over active EvolutionCandidates with zero safety violations\n(HIP-1401 §4.1), maximizing verified_success and robustness while minimizing\ncost_per_success_usd and latency_p50_ms.",
 		Fields: map[string]string{
 			"AttributionShare.principal":           "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -196,7 +196,7 @@ func init() {
 			"candidatesOut.total":                  "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/claims", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/claims", zip.Doc{
 		Description: "Returns the org's canonical ResearchClaims newest-first.",
 		Fields: map[string]string{
 			"AttributionShare.principal":     "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -242,7 +242,7 @@ func init() {
 			"claimsOut.total":                "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/commitments", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/commitments", zip.Doc{
 		Description: "Answers the org's commitments, newest first. ?decision=\nnarrows to one decision. Commitments are never public.",
 		Fields: map[string]string{
 			"Commitment.by":             "By is the person who committed. The server's.",
@@ -258,7 +258,7 @@ func init() {
 			"commitmentsOut.total":      "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/compare", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/compare", zip.Doc{
 		Description: "Reads two runs side by side and states FIRST the reasons\nthey may not be compared — a different benchmark, a different split, different\ndataset bytes, or either run not established as complete. It then names every\nconfiguration field they disagree about, and only then the per-metric change\nover what both of them actually measured, with whether the reported intervals\noverlap.\n\nThis is the operation the record exists to serve. Putting two numbers next to\neach other is already the claim that they are numbers of the same thing, and\nthat claim is what goes wrong: a delta between a run frozen at one commit and\na run frozen at another, or between a finished run and a checkpoint, is a\ndifference in something other than the system under test. The answer here\ncannot be read without seeing which.",
 		Fields: map[string]string{
 			"Comparison.a":          "A is the first run, canonical version, as a read returns it.",
@@ -322,7 +322,7 @@ func init() {
 			"compareIn.project":     "Project locates both runs. Empty takes the caller's project scope; both\nruns are read from the same project, because two runs in different\nprojects were not filed as the same body of work.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/decisions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/decisions", zip.Doc{
 		Description: "Answers every version of the org's decisions, newest first, each\nwith its ordinal and the version it supersedes. ?decision= narrows to one DDT\ndecision and ?id= to one version. A caller with no org of its own reads the\ndecisions the org ?org= names granted public, and the 404 an unserved address\ngets until that org has granted one.",
 		Fields: map[string]string{
 			"Charter.criteria":     "Criteria are what the options are judged by.",
@@ -353,7 +353,7 @@ func init() {
 			"decisionsOut.total":   "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/evaluations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/evaluations", zip.Doc{
 		Description: "Answers the org's evaluations, newest first, the latest filing\nof each Evaluation Run. ?decision= narrows to one DDT decision, and ?id= reads\none filing, whether or not a later filing of its run replaced it. A caller with\nno org of its own reads the evaluations the org ?org= names granted public, and\nthe 404 an unserved address gets until that org has granted one.",
 		Fields: map[string]string{
 			"Dependency.hash":                 "Hash is the version the record read, lowercase hex. Empty when the record\nnames the uri and no version of it.",
@@ -381,7 +381,7 @@ func init() {
 			"evaluationsOut.total":            "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/evidence", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/evidence", zip.Doc{
 		Description: "Answers one uri's versions, newest first (?uri=), or every uri's\nnewest version, without content. A caller with no org of its own reads the\nevidence the org ?org= names granted public, and the 404 an unserved address\ngets until that org has granted some; a version filed after a grant is private\nuntil it is granted too.",
 		Fields: map[string]string{
 			"Evidence.by":         "By is the user who filed this version. The server's.",
@@ -405,7 +405,7 @@ func init() {
 			"evidenceOut.total":   "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/evidence/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/evidence/:id", zip.Doc{
 		Description: "Answers one version of a piece of evidence by its record id, with\nits content.",
 		Fields: map[string]string{
 			"Evidence.by":         "By is the user who filed this version. The server's.",
@@ -426,7 +426,7 @@ func init() {
 			"idIn.ID":             "ID is the record id.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/evidence/dependents", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/evidence/dependents", zip.Doc{
 		Description: "Answers the decisions and evaluations whose depends names a\nuri (?hash= narrows to those that read that version), each with the hash it\nread and stale: true when that hash is not the uri's newest version. A\ndecision names a uri without a version unless its DDT record gives one, so it\nis never stale by hash; its evaluations are.",
 		Fields: map[string]string{
 			"Dependent.decisionId":      "DecisionID is the DDT decision it belongs to.",
@@ -441,7 +441,7 @@ func init() {
 			"dependentsOut.uri":         "URI is the evidence asked about.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/experiments", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/experiments", zip.Doc{
 		Description: "Returns the caller org's CANONICAL experiments — the deterministic\ndeduped view over the versioned history. With no ?project= it reads the org's\nwhole set across projects (the ops board's cross-project view, since a project is\na sub-scope of the one tenant); ?project= narrows to one, ?kind= to one\ndiscriminator, and ?tag= to one label.",
 		Fields: map[string]string{
 			"Experiment.canonical":    "Canonical is DERIVED on read, never stored and never taken from an upload:\na version is canonical when it is the latest-appended non-retracted version\nof its stable id. The listing returns only canonical versions, so it is\ntrue on every row it answers with.",
@@ -478,7 +478,7 @@ func init() {
 			"listIn.tag":              "Tag narrows to experiments carrying this canonicalized tag string.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/experiments/:id/versions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/experiments/:id/versions", zip.Doc{
 		Description: "Returns every retained version of an experiment stable id\naddressed via URL-escaped `:id` in `/v1/research/experiments/:id/versions`,\nordered ascending by server `seq`.",
 		Fields: map[string]string{
 			"ExperimentVersion.canonical":    "Canonical is true on the single latest non-retracted version of the stable id and false otherwise.",
@@ -500,7 +500,7 @@ func init() {
 			"versionsPathIn.project":         "Project narrows lookup to one project; empty resolves the unique holding project or caller scope.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/experiments/versions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/experiments/versions", zip.Doc{
 		Description: "Returns every retained version of an experiment stable id\n(`?id=<stable_id>`), ordered ascending by server `seq` so anyone can audit that a\n`planning` or `running` pre-registration preceded its `complete` measurement.",
 		Fields: map[string]string{
 			"ExperimentVersion.canonical":    "Canonical is true on the single latest non-retracted version of the stable id and false otherwise.",
@@ -522,7 +522,7 @@ func init() {
 			"versionsQueryIn.project":        "Project narrows lookup to one project; empty resolves the unique holding project or caller scope.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/hypotheses", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/hypotheses", zip.Doc{
 		Description: "Returns the org's pre-registered HypothesisRecords newest-first,\neach carrying its server-assigned sequence number so confirmatory run ordering\nis auditable.",
 		Fields: map[string]string{
 			"HypothesisBudget.max_compute_seconds": "MaxComputeSeconds is the maximum wall-clock or sandbox compute budget in\nseconds permitted for one confirmatory execution; 0 leaves duration unbounded.",
@@ -543,7 +543,7 @@ func init() {
 			"hypothesesOut.total":                  "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/papers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/papers", zip.Doc{
 		Description: "Returns the caller org's papers and the runs each cites.\n?id= narrows to one, ?study= to the papers reporting one study, and ?cites= to\nthe papers resting on one run — which is how a correction finds everything it\ninvalidates.",
 		Fields: map[string]string{
 			"Paper.authors":    "Authors are its authors, in the order they are credited.",
@@ -567,7 +567,7 @@ func init() {
 			"papersOut.total":  "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/projects", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/projects", zip.Doc{
 		Description: "Returns every research project in the caller's org with its\nreal totals — canonical and retained side by side — which is the ops board's\n\"every project + real totals\" view.",
 		Fields: map[string]string{
 			"ProjectSummary.attempts":             "Attempts counts the CANONICAL answered attempts, one per (benchmark, item,\nmodel).",
@@ -583,7 +583,7 @@ func init() {
 			"projectsOut.total":                   "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/promotions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/promotions", zip.Doc{
 		Description: "Lists the org's promotion and rollback receipts, newest\nfirst.",
 		Fields: map[string]string{
 			"PromotionReceipt.act":              "Act is promote or rollback.",
@@ -613,7 +613,7 @@ func init() {
 			"promotionsOut.total":               "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/regressions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/regressions", zip.Doc{
 		Description: "Returns the org's canonical HIP-1404 RegressionRecords\nnewest-first.",
 		Fields: map[string]string{
 			"RegressionRecord.created_at":        "CreatedAt is the RFC 3339 UTC timestamp when the regression was first captured.",
@@ -635,7 +635,7 @@ func init() {
 			"regressionsOut.total":               "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/runs", zip.Doc{
 		Description: "Returns the caller org's recorded executions with their\nderived completion. ?id= narrows to one, which is how a single run is read;\n?benchmark=, ?system=, ?study=, ?since= and ?until= narrow the rest; and\n?completion=partial is the query this record was built to answer — which runs\nwere reported before they finished.\n\n?key= is the read a harness makes before it spends: every run carries `key`,\nthe sha256 of what decides its number (benchmark, split, system, version, k,\ntemperature, max_tokens, embedder, reader and the four digests), and a\ncomplete run under the key it is about to measure is a measurement already\nheld. With ?completion=complete beside it the answer is empty or the hit.\n\nEvery listing also answers how much of itself is recorded: `completion` counts\nthe matched runs by the four completion values, and `gaps` names each field\nsome matched run leaves unstated with how many leave it unstated. Both are\ncomputed over the runs the filter matched, so narrowing the listing narrows\nthe account of it.\n\n?id= and ?benchmark= each take a comma-separated list, any of which a run may\nmatch. ?category= and ?metric= narrow each run's measures to the slices and\nquantities named, and drop no run. ?view=summary serves each run with what a\npage draws and nothing a harness re-runs it from. The listing comes in pages\nof ?limit= runs (1 to 200, 100 when it names none) in its order, project then\nid: `total` counts every matched run, and `next`, passed back as ?cursor= with\nthe same query, reads the page after; the last page carries none.\n\nA caller with no org of its own, no credential at all, reads the runs the org\n`?org=` names granted public (POST /v1/research/grants) and no others. Until\nthat org has published a run the answer is the 404 an address nobody serves\ngets, so the read tells nobody which orgs use research; after, a private run is\nabsent from the listing exactly as a run never recorded is. That read serves an\nEnso or Zen run without its version, notes, prompt, embedder or reader, an\nenso.* benchmark's runs without notes, and no run of the base models those\nfamilies and Kai are built from; its `key` is derived over what it serves. The\norg's own read is the full record.",
 		Fields: map[string]string{
 			"Census.complete":         "Complete: the run says it answered every question it set out to and says\nwhen it ended.",
@@ -736,7 +736,7 @@ func init() {
 			"runsSummary.total":       "Total is how many runs the query matched, across every page.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/standard", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/standard", zip.Doc{
 		Description: "Returns the HIP-1400 component conformance manifest for\nthe research, evolution, evidence, and XP plane.",
 		Fields: map[string]string{
 			"ImplementedHIP.hip":                "HIP is the four-digit zero-padded HIP identifier (for example \"1401\").",
@@ -749,7 +749,7 @@ func init() {
 			"StandardManifest.version":          "Version is this component's semantic release version.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/studies", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/studies", zip.Doc{
 		Description: "Returns the caller org's studies — the question each set\nof runs was run to answer and what it found. ?id= narrows to one.",
 		Fields: map[string]string{
 			"ImprovementMetric.category":          "Category is the measure's category, exactly as recorded in the run.",
@@ -777,7 +777,7 @@ func init() {
 			"studiesOut.total":                    "Total is len(data).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/summary", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/summary", zip.Doc{
 		Description: "Returns the caller org overview summary — counts of experiments,\nevidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown,\nand recent verdicts. Org-scoped from the validated principal; ?project= narrows to one project.",
 		Fields: map[string]string{
 			"RecentVerdict.id":                       "ID is the experiment stable identifier (<kind>:<subject>:<task> by convention).",
@@ -812,7 +812,7 @@ func init() {
 			"summaryIn.project":                      "Project narrows the summary to one project inside the caller org. Empty aggregates the whole org.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/totals", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/totals", zip.Doc{
 		Description: "Returns the caller org's headline aggregate plus a per-kind\nbreakdown — the observatory's poll target. Canonical and retained counts travel\ntogether, so a deduped view never reads as loss. ?project= narrows to one project.",
 		Fields: map[string]string{
 			"KindTotal.cost_usd":                  "CostUSD is US DOLLARS (not cents) summed over those same runs.",
@@ -831,7 +831,7 @@ func init() {
 			"totalsIn.project":                    "Project narrows the aggregate to one project. Empty aggregates the whole org.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research GET /v1/research/xp", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research GET /v1/research/xp", zip.Doc{
 		Description: "GetResearchXP computes the deterministic, non-transferable Hanzo XP read\nprojection (HIP-1402) from canonical qualified EvolutionCandidates and\nindependently replicated confirmatory ResearchClaims. Unqualified proposals,\nexploratory runs, and unreplicated claims yield strictly zero XP, and any\nretracted claim or candidate emits a compensating negative projection that\nreverses the credit to net zero.",
 		Fields: map[string]string{
 			"XPBalance.domains":          "Domains maps each active skill domain (harness, engine, model, sandbox,\nscience, spec) to its net verified integer XP.",
@@ -856,7 +856,7 @@ func init() {
 			"xpOut.rule_version":         "RuleVersion is the semantic version of the deterministic projection rules (\"1.0.0\").",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /research/evidence/record", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /research/evidence/record", zip.Doc{
 		Description: "Is Record across the peer plane: the tenant always comes from\nthe authenticated context. It accepts observations, never probe endpoints.",
 		Fields: map[string]string{
 			"ResearchEvidenceIn.experiments":    "Experiments is the array of research Experiment records, without endpoints.",
@@ -864,7 +864,7 @@ func init() {
 			"ResearchEvidenceRecorded.recorded": "Recorded is the number of newly appended evidence versions.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/actions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/actions", zip.Doc{
 		Description: "Files a DDT Action as a DRAFT, with who it is assigned to. Anyone\nmay: Kai, an agent, a person. The DDT Action's own status, when it has one, is\nDRAFT, and it carries no authorizedBy or authorizedAt (422); an action is\nauthorized by a person, never filed so. Filing it again\nwith other content or another assignee files its next state, with a new hash;\nan action a person has authorized is not replaced by a draft (409).",
 		Fields: map[string]string{
 			"Action.action":       "Action is the DDT Action, verbatim: id, decisionId, status, verdict, rule,\ndescription. Its id is required; its status, when present, must be DRAFT;\nand it carries no authorizedBy or authorizedAt, which are the server's.\nAuthorizing writes AUTHORIZED into it.",
@@ -880,7 +880,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"action":{"id":"RUN_KAI_08B02A2DE43C89D7/anchor","decisionId":"DEC-SPH-0412","status":"DRAFT","verdict":"ask","rule":"kai.anchor","description":"Does the charter favor one option before the options were measured?"},"assignee":"ada@army.mil"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/actions/:id/authorize", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/actions/:id/authorize", zip.Doc{
 		Description: "Moves an action to AUTHORIZED, the state the person read: the\nrequest names that state's hash, and an action that has changed since — refiled\nby an agent, or authorized by someone else — is refused 409. The read and the\nwrite are one transaction, so of two people authorizing one draft at once one\nis answered and the other refused 409. It writes AUTHORIZED into the stored DDT\nAction and stamps the person who authorized it and when. Only a person signed\nin with their own token, in their own org, may: an API key, an application or\nan agent acting for someone is refused 403. The draft it replaces is kept.",
 		Fields: map[string]string{
 			"Action.action":       "Action is the DDT Action, verbatim: id, decisionId, status, verdict, rule,\ndescription. Its id is required; its status, when present, must be DRAFT;\nand it carries no authorizedBy or authorizedAt, which are the server's.\nAuthorizing writes AUTHORIZED into it.",
@@ -898,7 +898,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"hash":"5b0e1f0c2a8d4e6f9a1b3c5d7e9f1a2b5b0e1f0c2a8d4e6f9a1b3c5d7e9f1a2b"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/artifacts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/artifacts", zip.Doc{
 		Description: "Records one research-diary artifact — a board snapshot,\nreport, manifest, harness, evidence, or result — CONTENT-ADDRESSED inside the trust\nboundary. The caller submits the bytes as base64 `content`; the SERVER hashes them\nand THAT hash is the identity and the ref, so the address can never be poisoned by\na client-asserted one. Client-supplied `sha256` or `content_sha256`, if present,\nmust match the bytes (422 otherwise). Empty `kind` defaults to `report`. Re-posting\nthe same bytes is a no-op that reports created=false.",
 		Fields: map[string]string{
 			"ResearchArtifact.artifact_id":       "ArtifactID is an optional producer-assigned logical identifier for the artifact\n(e.g. \"manifest-v1\" or \"rotten-tomatoes-predictions\").",
@@ -933,7 +933,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"kind":"snapshot","content":"iVBORw0KGgo=","run_id":"benchmark:zen-1:mmlu"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/benchmarks", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/benchmarks", zip.Doc{
 		Description: "Records benchmark definitions — the TASK a run is\nmeasured against, with its dataset, that dataset's licence and origin, its\ndeclared splits, its official metric and how to cite it. A definition is\nindependent of anyone's run and is recorded on its own: re-sending identical\ncontent appends nothing, and changing any of it appends a new version beside\nthe old one rather than replacing it.",
 		Fields: map[string]string{
 			"ResearchBenchmark.canonical": "Canonical is DERIVED on read, never stored: a version is canonical when\nit is the latest-appended non-retracted version of its id. A listing\nreturns only canonical versions, so it is true on every row it answers\nwith.",
@@ -961,7 +961,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"benchmarks":[{"id":"locomo","title":"LoCoMo","dataset":"snap-research/locomo","license":"CC BY-NC 4.0","metric":"f1"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/candidates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/candidates", zip.Doc{
 		Description: "Records a new EvolutionCandidate node in the\nevolutionary lineage DAG (HIP-1401 §§1–2). Mutations outside the five\npermitted surfaces (such as sandbox isolation, audit hashing, or evaluation\ngates) are deterministically rejected 422. Every new candidate enters as\nproposed and requires independent qualification to earn XP or promote.",
 		Fields: map[string]string{
 			"AttributionShare.principal":           "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -1010,7 +1010,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"parent_ids":["root"],"spec_version":"1.0.0","mutation_surface":"engine.strategy","artifact_digest":"sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","diff_ref":"sha256:deadbeef","gate_ref":"swe-bench-verified@1.2.0"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/candidates/:id/promote", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/candidates/:id/promote", zip.Doc{
 		Description: "Promotes a qualified candidate to what its surface\nruns. Only an org admin signed in as themselves may, never the candidate's\nproposer or a contributor, and only for the state they read (hash, the\ncandidate's content_hash). The study reviews of the runs its evidence_refs\nname must all be improved under the study's current ImprovementPolicy. The\ncandidate promoted on the same surface is retired and becomes the rollback\ntarget. A receipt is appended.",
 		Fields: map[string]string{
 			"AttributionShare.principal":           "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -1061,7 +1061,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"hash":"3f2a9c0e5b7d1f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/candidates/:id/qualify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/candidates/:id/qualify", zip.Doc{
 		Description: "Records independent holdout qualification for an\nEvolutionCandidate of the caller's project (HIP-1401 §5). The qualifier MUST\nshare no identity with whoever filed it, its proposer or contributors, safety\nMUST equal 1.0 (zero violations), and parent_ids[0] is pinned as\nrollback_target. A promoted candidate is not qualified again.",
 		Fields: map[string]string{
 			"AttributionShare.principal":           "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -1115,7 +1115,7 @@ func init() {
 			"qualifyCandidateIn.signature":         "Signature is the qualifier's optional cryptographic signature over candidate_id.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/candidates/:id/retract", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/candidates/:id/retract", zip.Doc{
 		Description: "Files CounterEvidence retracting a proposed or\nqualified EvolutionCandidate of the caller's project, reversing any derived\nXP (HIP-1401 §5.2 & HIP-1402 §3). Only its filer or an org admin signed in as\nthemselves may, and the retraction is attested by its caller. A promoted\ncandidate is rolled back first.",
 		Fields: map[string]string{
 			"AttributionShare.principal":           "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -1167,7 +1167,7 @@ func init() {
 			"retractIn.summary":                    "Summary explains concisely why the prior claim or candidate is retracted.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/candidates/:id/rollback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/candidates/:id/rollback", zip.Doc{
 		Description: "Rolls a promoted candidate back: it is retired, and\nits rollback_target is promoted again when that is a retired, qualified\ncandidate of the project. Only an org admin signed in as themselves may, for\nthe state they read. A receipt is appended.",
 		Fields: map[string]string{
 			"AttributionShare.principal":           "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -1218,7 +1218,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"hash":"3f2a9c0e5b7d1f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/claims", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/claims", zip.Doc{
 		Description: "Records a scientific claim backed by a completed Run\n(HIP-1403 §1.2 & §3). A confirmatory claim MUST reference an existing\nHypothesisRecord whose sequence number strictly precedes the supporting Run's\nsequence number, and begins in the unreplicated state.",
 		Fields: map[string]string{
 			"AttributionShare.principal":     "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -1259,7 +1259,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"hypothesis_id":"sha256:...","run_id":"swe-verified-cand-1","mode":"confirmatory","metric":"pass@1","effect_size":0.042}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/claims/:id/replicate", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/claims/:id/replicate", zip.Doc{
 		Description: "Verifies an unreplicated confirmatory ResearchClaim\nusing an independent completed Run (HIP-1403 §3.1). Self-replication by the\nproposer or any listed contributor is refused 403, and exploratory claims\ncannot be replicated into confirmatory truth.",
 		Fields: map[string]string{
 			"AttributionShare.principal":     "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -1305,7 +1305,7 @@ func init() {
 			"replicateClaimIn.value":         "Value is the optional replication measurement when the run's measures array\nomits the named metric.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/claims/:id/retract", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/claims/:id/retract", zip.Doc{
 		Description: "Files CounterEvidence against a ResearchClaim, marking it\nretracted while preserving the full historical version chain and reversing any\nderived science XP (HIP-1403 §4.2 & HIP-1402 §3).",
 		Fields: map[string]string{
 			"AttributionShare.principal":     "Principal is the contributing human or agent identity (did:hanzo:... or user id).",
@@ -1349,7 +1349,7 @@ func init() {
 			"retractIn.summary":              "Summary explains concisely why the prior claim or candidate is retracted.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/commitments", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/commitments", zip.Doc{
 		Description: "Commit records a person's commitment of a decision to an option, resting on\nan evaluation filing when one is named; the server records that filing's hash,\nand the filing stays readable by its id whatever is filed after it. Only a\nperson signed in with their own token, in their own org, may: an API key, an\napplication or an agent acting for someone is refused 403, as DDT's\nagentPermissions.mayNotCreate DecisionCommitment says. The decision must be\nfiled, and a named evaluation filed for it.",
 		Fields: map[string]string{
 			"Commitment.by":             "By is the person who committed. The server's.",
@@ -1363,7 +1363,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"decisionId":"DEC-SPH-0412","evaluationId":"eval_5b0e1f0c2a8d4e6f9a1b3c5d7e9f1a2b","selection":"A2","note":"Battery-only meets silent watch with the lowest sustainment burden."}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/decisions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/decisions", zip.Doc{
 		Description: "Files a DDT-1.0 Decision record, with its charter and the program\nbound from it when there are. The server checks the record's schemaVersion and\nid, and derives depends from every evidence uri it names. Content that is the\ndecision id's newest version answers that version; any other content files its\nnext version, which names the one it supersedes — a revert to an older\nversion's content too, decided in one transaction against the newest, as\nevidence versions are. A version that changes\nthe filed record's lifecycleState, its agentPermissions, or a member its\nagentPermissions.mayNotChange names is a person's to file: an API key, an\napplication or an agent is refused 403, as DDT's agentPermissions say.",
 		Fields: map[string]string{
 			"Charter.criteria":    "Criteria are what the options are judged by.",
@@ -1390,7 +1390,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"decision":{"id":"DEC-SPH-0412","schemaVersion":"DDT-1.0","lifecycleState":"IN_ANALYSIS","evidence":["techdata://sph/tsb/22"]},"charter":{"question":"Which auxiliary power source?"},"program":{"id":"apu.select","version":1,"hash":"0b0e88445da82d8e86cd5d40f243fbfa981be4f486f9769789c102d9955d8baf"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/evaluations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/evaluations", zip.Doc{
 		Description: "Files a DDT Evaluation Run with the Decision Package Kai\nproduced. The server checks that the run has an id; with a package, that the\npackage's hash is its content hash as Kai computes it (every member but hash\nand trace), that the run's outputs.hash is that hash, so the package filed is\nthe one Kai sealed, that the run's inputs, when sent, are what the package\nread, and that the run's outputs.readiness states the package's verdict. A run\nis bound to one package: a run id beginning RUN_KAI_ is Kai's name for its\npackage's hash, and a filing naming another package hash under a run id already\nfiled is refused 409 — a new package is a new run. It lifts the recommendation\nas Kai's DDT export does: the package's selection, ranking and flips, and\nreadiness, its verdict on the policy outputs.readiness names; depends is every\nuri the package read (the run's inputs without one), with the hash it read. The\nsame run filed with the same content is the evaluation filed; with other\ncontent it is another evaluation, and the earlier one is kept and readable by\nits id.",
 		Fields: map[string]string{
 			"Dependency.hash":                 "Hash is the version the record read, lowercase hex. Empty when the record\nnames the uri and no version of it.",
@@ -1414,7 +1414,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"evaluationRun":{"id":"RUN_KAI_08B02A2DE43C89D7","decisionId":"DEC-SPH-0412","inputs":{"techdata://sph/tsb/22":"sha256:31513dddf264c7a242a5e1e32979a6e6d293cc9c579d3f21a4bd42e527a907ab"},"outputs":{"hash":"sha256:08b02a2de43c89d728db50d8db720e04d618259c1ac926e78a38e7fc6abc9e43"}}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/evidence", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/evidence", zip.Doc{
 		Description: "Files one version of a piece of evidence with its content. The\nserver hashes the content over its canonical JSON and keeps it in the\nhash-addressed blob store; a hash sent beside it must agree, and evidence\nwithout content is refused. Content whose hash is the uri's newest is that\nversion, answered as it stands; any other content is the uri's next version —\na revert to an older version's content too — and the decisions and evaluations\nresting on the version it replaces are named on the bus as research.reconsider.\nThe answer is the version, with its ordinal for the uri and its content.",
 		Fields: map[string]string{
 			"Evidence.by":         "By is the user who filed this version. The server's.",
@@ -1435,7 +1435,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"uri":"techdata://sph/tsb/22","kind":"document","source":{"system":"techdata","revision":"A"},"content":{"bulletin":"TSB-22","endurance_h":8.1}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/evidence/sysml", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/evidence/sysml", zip.Doc{
 		Description: "FileSysML files a SysML v2 model's elements as evidence, in one write. Each\nelement that is not a relationship becomes one `element` record, uri\nsysml://<project>@<commit>#<@id>, hashed over its canonical JSON, the element\nitself its content. A Satisfy, Verify, Derive, Refine or Dependency\nrelationship becomes a link on its source element's record (satisfies,\nverifies, derives, refines, dependsOn) to its target's uri; other\nrelationships file nothing. The project may not hold `@` or `#` and the commit\nis lowercase hex, so a uri names one element of one import. Every element that\nchanged publishes, together, one research.reconsider. The answer is the\nrecords filed, without content.",
 		Fields: map[string]string{
 			"Evidence.by":         "By is the user who filed this version. The server's.",
@@ -1461,7 +1461,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"project":"ltv","commit":"c0ffee","elements":[{"@id":"e1","@type":"RequirementUsage","declaredName":"payload"},{"@id":"e2","@type":"PartUsage","declaredName":"diesel"},{"@id":"r1","@type":"SatisfyRequirementUsage","source":[{"@id":"e2"}],"target":[{"@id":"e1"}]}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/experiments", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/experiments", zip.Doc{
 		Description: "Appends one batch of experiment and attempt versions to the\ncaller org's evidence store, idempotently by content, then rolls it up to the\nanalytics plane best-effort. The project is the SERVER's value and visibility is\nforced private — an upload grants no training or publication right, which is a\nseparate call. A run carrying a BYO endpoint is SSRF-checked before the store is\ntouched. The answer carries BOTH the canonical (deduped) and retained (full\nhistory) counts, so a caller sees the versioned truth rather than a dedup that\nreads as loss.",
 		Fields: map[string]string{
 			"Attempt.answer":                  "Answer is what the model answered, after the harness extracted it from the\nraw generation.",
@@ -1516,7 +1516,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"experiments":[{"id":"benchmark:zen-1:mmlu","kind":"benchmark","subject":"zen-1","metric":"accuracy","value":0.81,"ts":1750000000}],"attempts":[]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/grants", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/grants", zip.Doc{
 		Description: "Records the SEPARATE authorization an upload never\nimplies: a record's visibility (private, org or public) and, for a run, its\ntraining and commons-publication consent. Address a run by its stable id or an\nartifact by its sha256; an artifact grant sets visibility only. The ORG is the\ntenant boundary and comes from the validated principal, so a caller can only ever\ngrant within its own org; `project` locates WHICH record inside it and defaults to\nthe caller's project scope. Granting a decision, an evaluation or evidence (the\ndecision thread's kinds) is a person's act: any caller that is not a person\nsigned in as themselves, in their own org, is refused 403.",
 		Fields: map[string]string{
 			"GrantRequest.id":          "ID addresses an experiment (run) by its stable id — or a decision by its\nDDT id, an evaluation by its Evaluation Run id, evidence by its uri, which\ntake visibility only and are not narrowed by project. The grant lands on\nEVERY retained version of that id, because the decision is about the record\nand not about one version of it.",
@@ -1530,7 +1530,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"benchmark:zen-1:mmlu","visibility":"public","trainable":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/hypotheses", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/hypotheses", zip.Doc{
 		Description: "RegisterHypothesis pre-registers one falsifiable HypothesisRecord (HIP-1403 §1)\nbefore confirmatory runs begin. Re-submitting identical hypothesis content is\nidempotent and preserves the original sequence number and timestamp.",
 		Fields: map[string]string{
 			"HypothesisBudget.max_compute_seconds": "MaxComputeSeconds is the maximum wall-clock or sandbox compute budget in\nseconds permitted for one confirmatory execution; 0 leaves duration unbounded.",
@@ -1548,7 +1548,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"statement":"Tree-search verification raises SWE-bench Verified pass@1 by >= 3.0% at <= $0.80/task.","null_hypothesis":"Pass@1 lift is < 3.0% or cost exceeds $0.80/task.","gate_ref":"swe-bench-verified","dataset_refs":["sha256:4a8b1f"],"budget":{"max_compute_seconds":3600,"max_cost_usd":50}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/papers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/papers", zip.Doc{
 		Description: "Records writing that CITES runs. The edge points one way:\na paper names the run ids its claims rest on, and no run record is altered by\nbeing cited — so a paper's numbers can be checked against the completion of\nthe executions they came from.",
 		Fields: map[string]string{
 			"Paper.authors":         "Authors are its authors, in the order they are credited.",
@@ -1571,7 +1571,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"papers":[{"id":"hip-1145","title":"Research — The Experiment Record","status":"published","cites":["locomo-all-context-k20-enso-flash"]}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/regressions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/regressions", zip.Doc{
 		Description: "Captures or advances a HIP-1404 error-to-fix\nregression record. Supplying gate_test_ref advances status to gated; supplying\na qualified fix_candidate_ref advances status to fixed.",
 		Fields: map[string]string{
 			"RegressionRecord.created_at":        "CreatedAt is the RFC 3339 UTC timestamp when the regression was first captured.",
@@ -1590,7 +1590,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"source_kind":"conformance_failure","error_signature":"hip-1403:posthoc-claim","summary":"Harness attempted confirmatory claim before hypothesis registration","gate_test_ref":"gate://research/posthoc_test"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/runs", zip.Doc{
 		Description: "Records executions: what ran, against which task and split,\nunder which configuration, frozen at which commit, over which dataset bytes,\nwith the numbers it produced and — the field the rest is in service of —\nwhether it reached the end of the questions it set out to answer.\n\nCompletion is DERIVED from `questions`, `answered` and `ended`, never taken\nfrom the body. A record that omits a count leaves completion `unknown` rather\nthan reading as finished, which is the whole difference between this and a\nharness checkpoint published as a result. Consent is forced private: recording\na run grants no training or publication right, which is a separate call.",
 		Fields: map[string]string{
 			"Measure.category":      "Category is the slice of the run's items this number covers: all, dev,\ntest, multi-hop, mh_32k. \"all\" is the whole run.",
@@ -1641,7 +1641,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"runs":[{"id":"locomo-all-context-k20-enso-flash","benchmark":"locomo","split":"all","system":"enso-flash","questions":282,"answered":282,"ended":"2026-09-10T21:24:01Z"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/research POST /v1/research/studies", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/research POST /v1/research/studies", zip.Doc{
 		Description: "Records the questions runs were run to answer, and the\nfindings they reached. A study is what keeps a run from being read as a\nstandalone score.",
 		Fields: map[string]string{
 			"ImprovementMetric.category":          "Category is the measure's category, exactly as recorded in the run.",

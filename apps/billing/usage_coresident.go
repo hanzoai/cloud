@@ -21,10 +21,10 @@ import (
 	"fmt"
 	"time"
 
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
 )
 
 // coResidentUsage builds the customer usage envelope from cloud's OWN finance ledger

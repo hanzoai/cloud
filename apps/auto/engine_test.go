@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/outbound"
 
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
 )
 
 // probe is a TEST-ONLY connector (registered only in _test builds) whose record

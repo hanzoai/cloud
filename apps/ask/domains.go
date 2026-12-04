@@ -32,9 +32,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	financepeer "github.com/hanzoai/cloud/client/finance"
-	projectspeer "github.com/hanzoai/cloud/client/project"
+	"hanzo.ai/cloud/client"
+	financepeer "hanzo.ai/cloud/client/finance"
+	projectspeer "hanzo.ai/cloud/client/project"
 )
 
 // domain is one grounded peer behind the advisor: the name the answer is tagged

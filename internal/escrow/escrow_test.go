@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/internal/kmstest"
 )
 
 // A secret is kept at the org's own path and the column gets that path behind the mark;

@@ -34,9 +34,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // actor names who decided, for the record a grant leaves. It is the validated user,

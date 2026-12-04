@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/sites"
+	"hanzo.ai/cloud/apps/sites"
 )
 
 // siteResolver adapts the projects Store to the sites.Resolver contract, so the

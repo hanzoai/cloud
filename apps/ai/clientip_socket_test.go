@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/ai/address"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/ai/address"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // THE TOPOLOGY THAT SHIPS: a HOST and a CHILD with a socket between them.

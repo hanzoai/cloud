@@ -23,7 +23,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // reserved is what the envelope writes over its members. A domain key with one of

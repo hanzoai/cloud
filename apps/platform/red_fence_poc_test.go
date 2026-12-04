@@ -27,9 +27,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/k8s"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/k8s"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"

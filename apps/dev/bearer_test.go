@@ -11,8 +11,8 @@ import (
 
 	"zap-proto.io/go/transport/quic"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/planetest"
 )
 
 // bearers records the Bearer each lease carried over the plane.

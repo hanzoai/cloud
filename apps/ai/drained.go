@@ -20,10 +20,10 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/supply"
-	aiobject "github.com/hanzoai/ai/object"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/supply"
+	aiobject "hanzo.ai/ai/object"
 )
 
 // drained puts a drained account where a SuperAdmin sees it: a row on the audit

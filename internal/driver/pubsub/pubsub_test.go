@@ -13,8 +13,8 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/nats-io/nats-server/v2/server"
 
-	_ "github.com/hanzoai/cloud/internal/driver/kv"
-	"github.com/hanzoai/cloud/sdk/coord"
+	_ "hanzo.ai/cloud/internal/driver/kv"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // ackWindow is the window coord gives the listeners of a question to say so.

@@ -7,14 +7,14 @@ import (
 	"sync"
 	"time"
 
-	rewardmod "github.com/hanzoai/reward"
+	rewardmod "hanzo.ai/reward"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Intervals of the feeders' loops.
 const (

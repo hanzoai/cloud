@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
 )
 

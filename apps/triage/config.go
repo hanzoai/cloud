@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/event"
+	"hanzo.ai/cloud/apps/event"
 )
 
 // Config is everything an owner sets in admin. The zero value does nothing: no

@@ -5,14 +5,14 @@ package websearch
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/websearch ALL /v1/websearch/search", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/websearch ALL /v1/websearch/search", zip.Doc{
 		Description: "Both arms are ONE handler and one context. There is no net/http adaptor\nhere any more, and the re-attachment that used to sit in this leaf went\nwith it: c.Context() IS the context cloud.Bridge parked the validated\ncaller in, so the payer the paid engines bill is resolved by construction\nrather than by handing a rebuilt request back its own context. The adaptor\noverwrote it with the transport's, which is why a search arriving here\nonce reached metaSearch with no principal and no ledger.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/websearch DELETE /v1/websearch/engines/:name/key", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/websearch DELETE /v1/websearch/engines/:name/key", zip.Doc{
 		Description: "Removes an engine's API key from KMS.\n\nSearches stop using the key at once. Removing a key that is not held answers\nthe same as removing one that is. 409 when the saved setting would be left with\nno engine that can answer — enable bing or ddg first.\n\nSuperAdmin only. 404 for an engine that does not exist, 400 for one that takes\nno key, 503 when the settings store or KMS cannot answer.",
 		Fields: map[string]string{
 			"searchEngineKeyed.keyed": "Keyed is whether a key is now held.",
@@ -20,7 +20,7 @@ func init() {
 			"searchEngineRef.name":    "Name is the engine, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/websearch GET /v1/websearch/engines", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/websearch GET /v1/websearch/engines", zip.Doc{
 		Description: "Lists every engine web search can run and how the platform runs it.\n\nFor each engine: whether it is enabled and its place in the run order, whether\nit takes an API key and whether it needs one, whether the platform holds that\nkey (`keyed` — the key itself is never returned), whether it answers from this\ncluster as things stand (`available`), the option values it is asked with and\nthe options it supports with their bounds. Enabled engines come first, in the\norder they run.\n\n`saved` is false when no setting is stored, and the engines shown enabled are\nthen the default: Mojeek alone when its key is held, otherwise bing, ddg and\nMojeek — Mojeek's keyless page does not answer from this cluster on its own.\n\nSuperAdmin only. 503 when the settings store or KMS cannot answer: a board\nthat guessed would show an operator a configuration nobody saved.",
 		Fields: map[string]string{
 			"searchEngine.acceptsKey":      "AcceptsKey is whether the engine takes an API key at all.",
@@ -44,7 +44,7 @@ func init() {
 			"searchEngines.saved":          "Saved is whether a setting is stored. False means the default is in\nforce: Mojeek alone when its key is held, else bing, ddg and Mojeek.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/websearch POST /v1/websearch", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/websearch POST /v1/websearch", zip.Doc{
 		Description: "Searches the live web and answers with ranked results.\n\nThis is the fleet's path to what is happening RIGHT NOW — today's weather, an\noutage, a release that postdates any model's training. `q` is the query and\n`language` narrows it to a locale. The answer is `{query, number_of_results,\nresults:[{url, title, content, engine}]}`, where `content` is the ENGINE's\nsnippet and not the page: read a page with POST /v1/crawl.\n\nIt is served in-process by a Go meta-search over the engines the platform\nenables (GET /v1/websearch/engines): Mojeek's API by default when the platform\nholds its key, otherwise the keyless engines that answer from this cluster. The\nenabled engines run concurrently and their hits are merged, deduplicated by\nnormalised URL (host and path, trailing slash and fragment dropped, query kept,\nso distinct queries stay distinct results) and capped at 30. Hits that several\nengines agree on rank first; ties keep a stable order.\n\nIt fails SOFT on the engines. One that errors, times out or is served a\nbot-challenge page contributes zero results and never fails the call, so an\nempty `results` is a real answer — nothing was found — and not an outage. The\narray is always present, never null.\n\nTwo refusals in the order they have to be asked, both in the PREAMBLE. A typed\nop is also an MCP tool, a call-plane operation, a graph field and a CLI\ncommand, and every one of those invokes it with no route and therefore no\nmiddleware — so what admits a caller here is asked where every caller reaches\nit rather than in a middleware only one of them passes through.\n\nA VALIDATED PRINCIPAL IS REQUIRED, and there is no tenant beyond that: the\nresults are public web pages, identical for every caller, so nothing here is\nscoped and nothing here can leak across orgs.\n\nTHEN THE ANTI-FORGERY TOKEN, immediately before the money, because that is\nwhat it is about. This search is the SAME bought meta-search the compat\nendpoint runs — the engines cost, and account.Shared/meter.go bills the\ncaller's ledger for the answer — so a page the caller never visited must not\nbe able to spend for them by sending their browser here with a cookie they\nalready hold. Nothing leaks; the answer is unreadable cross-origin. What\nmoves is money.\n\nIt is account's control, the one every operation in this estate asks, and it\nis a no-op the moment a caller PRESENTS a credential (Bearer, gateway, API\nkey) — which is every service and console caller here — so it costs a CLI, an\nagent and an API client nothing. Only the ambient-cookie path is asked for the\nechoed token. The raw /v1/websearch/search route asks the same control on its\ngroup (see Mount), so the two addresses of one search are admitted alike.",
 		Fields: map[string]string{
 			"webEngine.name":                     "Name is the engine, matching the `engine` stamped on each result.",
@@ -62,7 +62,7 @@ func init() {
 			"webSearchResults.results":           "Results are the merged hits, deduplicated by normalised URL and capped at\n30. Always an array and never null: no hits is an ANSWER, not a fault.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/websearch PUT /v1/websearch/engines", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/websearch PUT /v1/websearch/engines", zip.Doc{
 		Description: "Replaces the platform's web search engine setting and answers the result.\n\n`enabled` lists the engines searches run, in order — at least one, each a\nregistered engine named once, and at least one that is available (needs no key\nhere, or its key is held). `options` gives each engine's values by name; an\nengine or a field left out takes its default, because the setting replaces the\nstored one whole. A count must lie within the engine's bounds, a language is a\ntag like `en` or `en-US`, a region a two-letter country code, and an option the\nengine does not support is refused.\n\nSuperAdmin only. 400 names every problem with the setting at once; 503 when\nthe settings store or KMS cannot answer. The answer is the engine list as it\nnow stands, so the caller sees the effect without a second read.",
 		Fields: map[string]string{
 			"searchEngine.acceptsKey":      "AcceptsKey is whether the engine takes an API key at all.",
@@ -89,7 +89,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"enabled":["mojeek"],"options":{"mojeek":{"count":30,"language":"en","region":"GB"}}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/websearch PUT /v1/websearch/engines/:name/key", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/websearch PUT /v1/websearch/engines/:name/key", zip.Doc{
 		Description: "Seals an engine's API key in KMS, replacing any key held.\n\nThe key is the platform's: it lives in KMS under the platform org admin at\n/websearch/<ENGINE>_KEY (env prod), every search reads it from there at the\nmoment it runs, and no\noperation returns, logs or echoes it — the answer says only that a key is now\nheld. Only an engine that takes a key accepts one (mojeek, brave).\n\nSuperAdmin only. 404 for an engine that does not exist, 400 for one that takes\nno key or a key that is empty, longer than 4096 bytes or holds whitespace or\ncontrol characters, 503 when KMS cannot take it.",
 		Fields: map[string]string{
 			"searchEngineKey.key":     "Key is the API key. Sealed in KMS and never returned, logged or echoed.\nNever read from the query string.",

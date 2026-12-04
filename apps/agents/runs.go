@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/runs"
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/internal/runs"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // runs.go — the runs executing on THIS pod, and the other pods' view of them.

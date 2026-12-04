@@ -3,14 +3,14 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 	"io"
 	"time"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 )
 
 // The SDK keeps every store on its own SQLite and learns of a server only through an

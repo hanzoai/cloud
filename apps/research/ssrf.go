@@ -17,7 +17,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 )
 
 // ssrfSafe reports whether rawURL is a safe BYO endpoint to record: an https URL whose

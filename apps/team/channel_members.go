@@ -18,9 +18,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // dmMax bounds a direct message's size. A conversation between more people than

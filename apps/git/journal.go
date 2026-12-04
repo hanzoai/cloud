@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/contract"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/contract"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/namespace"
 	"gopkg.in/yaml.v3"
 )
 

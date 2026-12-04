@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // crossAppClaims builds a token the way IAM really mints one: `owner` (and the

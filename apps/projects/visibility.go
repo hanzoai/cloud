@@ -9,15 +9,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	gitpeer "github.com/hanzoai/cloud/client/git"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/internal/runs"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	gitpeer "hanzo.ai/cloud/client/git"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/internal/runs"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
+	"zap-proto.io/zip"
 )
 
 // visibility.go — who can SEE a project, and who decides.

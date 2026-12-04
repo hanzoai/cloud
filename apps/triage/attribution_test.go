@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
+	"hanzo.ai/cloud/apps/event"
 )
 
 // A FAULT'S CRASH SITE IS READ OFF ITS STACK: the platform's own frame nearest the

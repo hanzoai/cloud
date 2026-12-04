@@ -28,8 +28,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/manifest"
+	"zap-proto.io/zip"
 )
 
 // TestMain pins the four media types the table names. mime.TypeByExtension reads

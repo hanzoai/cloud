@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/middleware"
+	"hanzo.ai/cloud/sdk/brand"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/middleware"
 )
 
 // TestProductionHeaders_WiredWithBrandRegistry proves the serve.go wiring end to

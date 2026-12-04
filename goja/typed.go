@@ -37,7 +37,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Scalar is ONE JSON value carried from the caller to the bundle unchanged — the

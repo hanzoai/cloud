@@ -21,13 +21,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/o11y/pkg/types/alertmanagertypes"
+	"hanzo.ai/o11y/pkg/types/alertmanagertypes"
 	amalert "github.com/prometheus/alertmanager/api/v2/restapi/operations/alert"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // exposeFiring publishes the platform's firing alerts on the internal plane. Use calls

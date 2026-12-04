@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 func intPtr(v int) *int { return &v }

@@ -5,11 +5,11 @@ package principals
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/principals GET /v1/principal", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals GET /v1/principal", zip.Doc{
 		Description: "Returns the caller's org as an economic principal, composed from the apps that\nown each fact: its legal entity and founders' identity verification (company),\nthe W-9 or W-8 it certified (tax), its wallets (wallet), the agents that answer\nto it — spawned ones with the agent that spawned them — (agents), its screening\nagainst the OFAC, UN, EU and UK sanctions lists and the embargoed jurisdictions,\nrun now, and what it still lacks to pay and be paid. The read changes nothing:\na possible match it finds is recorded for a platform reviewer when a payment to\nor from the org is cleared.\n\nAny member reads it. The detail behind a verdict — founders' names and\nstatuses, masked tax numbers, treaty claims, sanctions matches — is answered to\nthe org's admins only. An owning app this deployment does not run is named in\nsources as absent rather than read as empty.",
 		Fields: map[string]string{
 			"AgentBrief.id":       "ID is the agent id — the ref a run names and the value a member id derives\nfrom, so it must be stable across a reconcile.",
@@ -94,7 +94,7 @@ func init() {
 			"WalletBrief.agent":   "Agent is the agent the wallet is scoped to, when it is one agent's.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals GET /v1/principal/agents/:ref", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals GET /v1/principal/agents/:ref", zip.Doc{
 		Description: "Attests which principal one of the caller's agents answers to: the org, the\nchain of agents that spawned it, and the same signed with the platform's key as\na JWS (EdDSA) a verifier checks offline against GET /v1/principal/keys. Any\nmember of the agent's org.\n\nAn agent of another org is not found. A spawned agent answers to its parent's\norg, which is its own: a parent is resolved only in the org the agent is created\nin. The statement is valid for 24 hours.",
 		Fields: map[string]string{
 			"AgentBrief.id":         "ID is the agent id — the ref a run names and the value a member id derives\nfrom, so it must be stable across a reconcile.",
@@ -110,7 +110,7 @@ func init() {
 			"agentRef.ref":          "Ref is the agent's id or its name in the caller's org.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals GET /v1/principal/clearance", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals GET /v1/principal/clearance", zip.Doc{
 		Description: "Lists the caller org's clearances, newest first, 200 at most; a payee narrows\nthem. Any member of the paying org.",
 		Fields: map[string]string{
 			"Clearance.amount":                 "Amount is the gross amount, U.S. dollars.",
@@ -162,7 +162,7 @@ func init() {
 			"clearancesIn.payee":               "Payee narrows to one payee.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals GET /v1/principal/clearance/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals GET /v1/principal/clearance/:id", zip.Doc{
 		Description: "Reads one of the caller org's clearances, as it was decided. Any member of the\npaying org; another org's clearance is not found.",
 		Fields: map[string]string{
 			"Clearance.amount":                 "Amount is the gross amount, U.S. dollars.",
@@ -214,7 +214,7 @@ func init() {
 			"clearanceRef.id":                  "ID is the clearance, \"clr_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals GET /v1/principal/keys", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals GET /v1/principal/keys", zip.Doc{
 		Description: "Publishes the keys attestations are signed with, as a JSON Web Key Set (RFC\n7517; Ed25519 keys as RFC 8037 writes them). Open to anyone: a verifier\nverifying an agent's statement fetches this once and verifies offline.\n\nA key a rotation retired stays here and signs nothing, so a statement signed\nbefore the rotation verifies until it expires.",
 		Fields: map[string]string{
 			"JWK.alg": "Alg is EdDSA.",
@@ -225,7 +225,7 @@ func init() {
 			"JWK.x":   "X is the public key, base64url without padding.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals GET /v1/principal/matches", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals GET /v1/principal/matches", zip.Doc{
 		Description: "Lists sanctions matches across every org, oldest first — the platform's review\nqueue. SuperAdmin only: a match names an org the platform screened, and the\norg it names is not the one to decide it.\n\nA match is one org against one designation or embargoed jurisdiction, with\nevery name, address or country of the org that brought them close. Open\nmatches are the ones no payment to or from their org clears past until a\nreviewer decides them; a match is recorded when a payment to or from its org is\ncleared.",
 		Fields: map[string]string{
 			"Hit.kind":         "Kind is name (matched fuzzily), address (matched exactly) or jurisdiction.",
@@ -247,7 +247,7 @@ func init() {
 			"matchesIn.status": "Status is open, cleared or confirmed; open when omitted. \"all\" lists every\nmatch.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals GET /v1/principal/statements/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals GET /v1/principal/statements/:id", zip.Doc{
 		Description: "Reads whether one statement the platform signed about an agent still stands:\nlive, expired, or revoked and when. Open to anyone — a verifier holding a\nTaxPrincipalCredential checks it here after checking its signature offline\nagainst GET /v1/principal/keys. The answer names nothing the statement itself\ndoes not.",
 		Fields: map[string]string{
 			"Statement.agent":   "Agent is the agent it is about.",
@@ -263,7 +263,7 @@ func init() {
 			"statementRef.id":   "ID is the statement's jti, as its JWS carries it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals POST /principal/clear", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals POST /principal/clear", zip.Doc{
 		Description: "Decides whether the caller may pay a payee, before the payment, and records the\ndecision exactly as POST /v1/principal/clearance does — the same facts, rules,\nbounds and trail — answering the verdict a payer that must act on it needs:\ncleared with what the payee nets on the rail, needs_form when the payee must\nfurnish its W-9 or W-8 first and nothing else stands in the way, or blocked.\nThe category is the economic event's word for what is bought; the rules decide\nwhat it is for tax.",
 		Fields: map[string]string{
 			"ClearIn.again":     "Again is the clearance this one asks again: a payment already agreed on it,\ncleared once more before its money moves, as a job's funding and release ask\nagain of the clearance its quote was given. It must be the payer's own, to the\nsame payee. The payer's hourly bound counts payments, so an ask again counts\nagainst the payment it repeats — at most twelve an hour — and not the payer.",
@@ -279,16 +279,16 @@ func init() {
 			"Cleared.withheld":  "Withheld is what the payer keeps back and deposits itself, U.S. dollars.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals POST /principal/intent", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals POST /principal/intent", zip.Doc{
 		Description: "Answers whether the caller's org has asked, within the last 90 days, for a\nclearance to pay a payee on which the caller was itself identity-verified and\nscreened clear — the evidence apps/tax accepts, beside a payment already made,\nthat the caller is that payee's payer and may ask for its tax form before the\nfirst payment. A clearance an unverified or unscreened payer asked for is not:\nit could not have paid.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals POST /principal/public", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals POST /principal/public", zip.Doc{
 		Description: "Answers, for each org named, whether its tax form is certified and valid — what\nits agents' TaxPrincipalCredentials rest on, and what a shop shows beside a\nseller, and all it shows: no form, number, country or agent. It is read off the\nform and not off the statements, so a seller with no agents yet is documented\nas surely as one with many. It needs no org on the call, because the answer is\nthe one a holder of any of the org's statements can already read at GET\n/v1/principal/statements/{id}.",
 		Fields: map[string]string{
 			"Public.documented": "Documented is true while the org's tax form is certified and valid — what\neach of its agents' TaxPrincipalCredential rests on, whether or not it has\nagents yet. It names no form, number or country.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals POST /principal/standing", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals POST /principal/standing", zip.Doc{
 		Description: "Answers the caller's org as a principal, as far as the org may see about itself:\nits founders' identity verification, its own screening status and the reason in\nwords — never a match or a list entry — and the statements signed for its\nagents. The read changes nothing.",
 		Fields: map[string]string{
 			"Standing.entity":     "Entity is the org's legal entity's formation stage — \"company\" once formed —\nor empty when the org began none.",
@@ -308,10 +308,10 @@ func init() {
 			"Statement.status":    "Status is live, expired or revoked.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals POST /principal/statements", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals POST /principal/statements", zip.Doc{
 		Description: "Brings the statements signed for the caller's agents in line with the tax form\nthe caller certified: one TaxPrincipalCredential for each agent while the form\nis certified and valid, none once it is not, and a new one for every agent when\nthe form is signed again. Tax asks for it when a certification completes or a\nform is rewritten; the facts are read from tax and agents, never from the call.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals POST /v1/principal/clearance", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals POST /v1/principal/clearance", zip.Doc{
 		Description: "Decides whether the caller's org may pay another org, BEFORE the payment: what\nmust happen first, what must be withheld and why, what must be reported, by\nwhom and when, and how the payment may settle net of withholding. Any member of\nthe paying org; the decision is recorded and on the audit trail in one\ntransaction.\n\nThe rules, each cited on the answer: payer's and payee's founders identity-verified\n(Hanzo policy); payer and payee screened clear of the OFAC, UN, EU and UK lists\nand the embargoed jurisdictions — a confirmed match blocks, a possible one waits\non a Hanzo platform reviewer, and lists that are not loaded and fresh clear\nnobody; the payee's status is what the form the payee granted the payer says,\nand until it grants one the payee furnishes it; a U.S. payee with no TIN on\nfile owes its W-9, and paid without one 24% backup withholding applies (IRC\n§3406); a foreign payee on a valid W-8BEN or W-8BEN-E is withheld on at 30% on\nU.S.-source income (IRC §1441, §1442), reduced by a treaty rate the form\nclaims; a service performed outside the United States is foreign-source and\nnot withheld on; Form 1099 by the payer for a reportable U.S. payee at the\nyear's threshold, Forms 1042-S and 1042 for U.S.-source income to a foreign\nperson, and platform-operator reports (EU DAC7, UK, Canada, Australia) where\nthe payer is the payee's platform. Every filer named is an org, never Hanzo.\n\nNothing of the payee is answered but what the payer must know to act: that the\npayment clears, what the payee must furnish, or that it cannot clear and the\npayer should contact support — never why, and never the payee's status before\nthe payee grants its form. A payer asks about at most 50 new payees a day and\n120 payments an hour.",
 		Fields: map[string]string{
 			"Clearance.amount":                 "Amount is the gross amount, U.S. dollars.",
@@ -369,7 +369,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"payee":"globex","amount":"5000.00","category":"services","performed":"DE"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals POST /v1/principal/keys", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals POST /v1/principal/keys", zip.Doc{
 		Description: "Rotates the attestation signing key: a new Ed25519 key is generated, sealed in\nKMS beside the others, and signs every statement from now on; every earlier key\nis retired — still published, its private half destroyed. SuperAdmin only, on\nthe audit trail before the new set is written, and followed on the trail by a\ncorrection if the write does not take. One rotation runs at a time, and one\nthat finds the set rotated under it since it read it is refused (409). The\nfirst call provisions the deployment's first key.",
 		Fields: map[string]string{
 			"JWK.alg": "Alg is EdDSA.",
@@ -380,7 +380,7 @@ func init() {
 			"JWK.x":   "X is the public key, base64url without padding.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/principals POST /v1/principal/matches/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/principals POST /v1/principal/matches/:id", zip.Doc{
 		Description: "Decides one sanctions match, as a Hanzo platform reviewer. SuperAdmin only —\nan admin of the org the match names is refused, because that would be the org\ndeciding its own case — and the decision is written and put on the audit trail\nin one transaction: a decision the trail does not take is not made.\n\ncleared records a namesake: the org's names resemble a designated person's and\nthe other identifiers show a different one. It covers the hits the reviewer\nread, and a later name close to the same person reopens it. confirmed records\nthe designated person itself, and blocks every payment to or from the org\nwhatever it is later called. A decision may be changed only by another\ndecision, with its own note.",
 		Fields: map[string]string{
 			"Hit.kind":          "Kind is name (matched fuzzily), address (matched exactly) or jurisdiction.",

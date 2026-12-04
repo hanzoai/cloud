@@ -20,15 +20,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/tax"
-	"github.com/hanzoai/cloud/client"
-	taxpeer "github.com/hanzoai/cloud/client/tax"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/tax"
+	"hanzo.ai/cloud/client"
+	taxpeer "hanzo.ai/cloud/client/tax"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // clearIn is a payment the caller means to make.

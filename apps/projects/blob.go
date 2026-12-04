@@ -12,9 +12,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // Deploy artifact guards. A builder one-click deploy ships a small tar(.gz) of

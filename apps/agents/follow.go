@@ -31,7 +31,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // followWait bounds how long a turn waits for the runs it started. A run can take

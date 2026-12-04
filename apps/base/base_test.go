@@ -15,13 +15,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/ai/address"
-	baseapp "github.com/hanzoai/base"
-	"github.com/hanzoai/base/core"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/ai/address"
+	baseapp "hanzo.ai/base"
+	"hanzo.ai/base/core"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // mountApp boots the base subsystem (embed ON) into a bare zip.App — no

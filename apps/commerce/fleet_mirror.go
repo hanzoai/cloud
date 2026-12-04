@@ -25,12 +25,12 @@ import (
 	"sync"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/models/organization"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/models/organization"
 
-	"github.com/hanzoai/cloud/client"
-	cloudds "github.com/hanzoai/cloud/datastore"
-	financeclient "github.com/hanzoai/cloud/finance"
+	"hanzo.ai/cloud/client"
+	cloudds "hanzo.ai/cloud/datastore"
+	financeclient "hanzo.ai/cloud/finance"
 )
 
 const (

@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/pin"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/internal/pin"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 // release is one built release of the scratch plugin.

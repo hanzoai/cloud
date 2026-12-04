@@ -10,11 +10,11 @@ import (
 	"sync"
 	"testing"
 
-	lexical "github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/zap-proto/zip"
+	lexical "hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/infer"
+	"zap-proto.io/zip"
 )
 
 // opsLog is a Markdown log about 2.3 segments long. Its first fact is in the

@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // PersonID is the CRM person an address is: one person per address, however many

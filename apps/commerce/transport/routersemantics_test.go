@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestRouterSemantics establishes, by PROBE rather than by reading the router, the three

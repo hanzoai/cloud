@@ -29,12 +29,12 @@ import (
 	"strings"
 	"time"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	ordermodel "github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/zap-proto/zip"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	ordermodel "hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/organization"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 const (

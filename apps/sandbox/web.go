@@ -48,13 +48,13 @@ import (
 	"time"
 
 	"github.com/fasthttp/websocket"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/wsx"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/wsx"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/preview"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/preview"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 const (

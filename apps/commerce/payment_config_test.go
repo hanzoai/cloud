@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
+	"hanzo.ai/cloud/client"
+	commercebilling "hanzo.ai/commerce/api/billing"
 )
 
 // The browser picks its card form from `stripe` and `cards`. A plane that drops

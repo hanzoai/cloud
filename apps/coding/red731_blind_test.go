@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 func TestRed731ATurnAfterARenewalIsBlindedAgainstTheTokenItIsFed(t *testing.T) {

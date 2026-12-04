@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
-	cf "github.com/hanzoai/cloud/internal/cloudflare"
+	cf "hanzo.ai/cloud/internal/cloudflare"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/cloud/sdk/supply"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/supply"
+	"zap-proto.io/zip"
 )
 
 const (
@@ -104,7 +104,7 @@ type ops struct{ s *cloud.Service[state] }
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time. Run by `make describe`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the first-class /v1/cloudflare surface. Every route runs through
 // authClient (validated-org gate + fail-closed per-org token) FIRST — reads require

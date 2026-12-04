@@ -20,8 +20,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/format/index"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/storage"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/namespace"
 )
 
 func store(t *testing.T, open sqltest.Open) *Store {

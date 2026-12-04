@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // collab_adapters.go implements ONE minimal collabClient interface across all three

@@ -20,14 +20,14 @@ import (
 	"context"
 	"net/http"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/checkout"
-	"github.com/hanzoai/commerce/models/organization"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/checkout"
+	"hanzo.ai/commerce/models/organization"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeAgent publishes the headless purchase ops. Mount calls it.

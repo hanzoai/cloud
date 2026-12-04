@@ -23,8 +23,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hanzoai/cloud/claim"
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/claim"
+	"hanzo.ai/cloud/sdk/dialect"
 	"golang.org/x/text/unicode/norm"
 )
 

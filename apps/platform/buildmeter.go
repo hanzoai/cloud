@@ -9,9 +9,9 @@ package platform
 // via the shared cloud.Meter, exactly once per completed build.
 
 import (
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/account"
 )
 
 // buildMinuteFeeEnvPrefix is the operator knob for the per-build-minute rate, in

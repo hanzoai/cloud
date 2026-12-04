@@ -24,7 +24,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // salesforceInstanceSuffixes are the domains a real Salesforce instance_url ends

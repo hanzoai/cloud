@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/iam"
 )
 
 // Deps is the DEPENDENCY surface: the things a subsystem cannot obtain for

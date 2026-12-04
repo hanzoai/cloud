@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commercetypes "github.com/hanzoai/commerce/types"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commercetypes "hanzo.ai/commerce/types"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeOverrides publishes what staff change on a customer's plan by hand beside

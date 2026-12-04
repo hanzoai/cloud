@@ -25,8 +25,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
 )
 
 const (

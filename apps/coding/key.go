@@ -66,10 +66,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/iam"
 	"golang.org/x/oauth2"
 )
 

@@ -28,11 +28,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/retry"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/retry"
+	"zap-proto.io/zip"
 )
 
 // githubAPI is GitHub's REST root. A var so a test can stand in for it; never

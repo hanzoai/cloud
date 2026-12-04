@@ -51,10 +51,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // editBudget bounds how many edits one run spends. A run emits a line per step

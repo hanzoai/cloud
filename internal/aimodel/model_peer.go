@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/settings"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/settings"
 	luxlog "github.com/luxfi/log"
 )
 

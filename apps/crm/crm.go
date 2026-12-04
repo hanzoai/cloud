@@ -5,8 +5,8 @@ import (
 	"encoding/hex"
 	"net/url"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
 )
 
 // Module is the CRM's product: the entitlement an org holds the CRM by (the beta,

@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/network"
+	"hanzo.ai/cloud/sdk/network"
 )
 
 // A DEPLOYMENT THAT DECLARES NOTHING IS PRODUCTION.

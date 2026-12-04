@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func TestDelegationScope(t *testing.T) {

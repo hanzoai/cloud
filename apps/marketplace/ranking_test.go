@@ -19,14 +19,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/orm"
-	rewardmod "github.com/hanzoai/reward"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm"
+	rewardmod "hanzo.ai/reward"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // ── the stand-in for the rewards program ─────────────────────────────────────

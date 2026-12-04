@@ -5,17 +5,17 @@ package billing
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/billing DELETE /v1/billing/alerts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing DELETE /v1/billing/alerts/:id", zip.Doc{
 		Description: "Removes one of the caller's spend caps and answers 204.\n\nRemoving a cap RAISES what the org may spend, so it takes the same authority\nsetting one does. The caps that remain still bind: this drops one, never the\nwhole policy.",
 		Fields: map[string]string{
 			"alertRef.id": "ID is the cap to remove, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing DELETE /v1/billing/link", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing DELETE /v1/billing/link", zip.Doc{
 		Description: "Stops using a linked plan.\n\nWithout a query it ends the link of the org you act in: an owner or admin of the org\nmay, and so may the person who holds the account the plan is lent from. With\n`from=<account>` it ends the link that account's plan is lent through, from whatever\norg you act in — so someone removed from the borrowing org can still take their plan\nback — and `from` must be one of your own `plans`. Ending a link frees the plan to be\nlent again. Answers 404 when nothing is linked and 403 when it is not yours to end. It\nis on the audit trail.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"LendablePlan.from":       "From is the account that holds it.",
@@ -35,7 +35,7 @@ func init() {
 			"PlanLinkState.plans":     "Plans is every live paid plan the CALLER holds, always an array.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing DELETE /v1/billing/methods/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing DELETE /v1/billing/methods/:id", zip.Doc{
 		Description: "Removes one card or account the caller has saved.\n\nIt detaches only the CALLER'S own — the wallet this request bills from,\nresolved server-side — so an id belonging to another customer of the same org\nis not something this operation can reach. The org's cards are removed only\nby an admin of the org or the platform; a member is refused with 403 and told\nto ask an admin. A platform or service caller\ndetaches on the subject's behalf, and that authority is decided HERE, where the\ncredential is, and travels as a value: authority decided twice is authority\nthat eventually disagrees with itself.\n\nThe card is vaulted at the processor, so what goes is our token for it.",
 		Fields: map[string]string{
 			"Detachment.deleted": "Deleted is whether the method was actually removed. False with no error\nmeans it was already gone, which is a successful detach rather than a\nfailure — a retry must not be an error.",
@@ -43,7 +43,7 @@ func init() {
 			"methodRef.id":       "ID is the saved method to detach, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing DELETE /v1/billing/portal/methods/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing DELETE /v1/billing/portal/methods/:id", zip.Doc{
 		Description: "Removes one card or account the caller has saved, at the\naddress a hosted checkout reaches it by. One set of rows, two spellings: a card\ndetached at either is gone from both, because there is one store behind them.",
 		Fields: map[string]string{
 			"Detachment.deleted": "Deleted is whether the method was actually removed. False with no error\nmeans it was already gone, which is a successful detach rather than a\nfailure — a retry must not be an error.",
@@ -51,22 +51,22 @@ func init() {
 			"methodRef.id":       "ID is the saved method to detach, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/accounts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/accounts", zip.Doc{
 		Description: "Answers the caller's billing accounts: the org itself, its currency, when it\nwas opened, and the caller's own standing in it.\n\nThe standing is the caller's, resolved from the validated principal here and\nsent to the store rather than looked up there — the membership roster is IAM's\nand commerce keeps none, so a callee that answered \"what role is this\" would\nbe inventing it. An anonymous read gets the account with no role rather than\nan implied membership.\n\nScoped to the caller's own org, which is the whole tenancy story: there is no\norg field on the wire and none on the input.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"BillingAccount.role": "Role is the caller's standing. Absent when nobody was named, so an\nanonymous read returns an account rather than an implied membership.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/accounts/:id/members", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/accounts/:id/members", zip.Doc{
 		Description: "Answers one billing account's roster.\n\ncommerce stores no roster — that is IAM's — so the only member it can name is\nthe caller, and that is what comes back. What it does enforce is that the\naccount named in the path is the caller's own: a foreign id is 403, not an\nempty list, because \"no members\" and \"not your account\" are different answers.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"accountRef.id": "ID is the billing account id, which for this store is the org's own id.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/alerts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/alerts", zip.Doc{
 		Description: "Lists this org's spend caps: the ceiling, its scope, whether it enforces, and\nhow much of it has been spent this period.\n\n`periodSpentCents`, `over` and `warn` are ABSENT rather than zero when the\nspend could not be read, because \"nothing spent\" and \"spend unknown\" are\ndifferent answers and a customer acting on the first when the second is true\nwould be reading a ceiling that is not there. The policy row is reported\neither way.\n\nThe period is the UTC calendar month and `resetsAt` is when the count starts\nagain, so a surface can say \"resets on\" without a second call.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/alerts/authorize", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/alerts/authorize", zip.Doc{
 		Description: "Answers whether one proposed spend fits inside this org's caps.\n\nIt is the per-request verdict the metering edge consumes before every priced\ncall, and its caller is a SERVICE rather than a person: the platform, stating\nthe org over the plane, with no user behind it. So this admits that principal\nwhere the CRUD beside it does not.\n\nEvery covering row is evaluated, most-restrictive-wins, and the tightest one\nis what `capCents`, `spentCents` and `reason` describe. Soft rows never deny;\nnor does a project-scoped enforcing row whose project axis the caller could\nnot establish — `pv=1` is how a caller states that it did, and an unproven\nclaim must not be able to refuse traffic.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"capQuery.amount":  "Amount is the proposed spend in cents.",
@@ -75,7 +75,7 @@ func init() {
 			"capQuery.service": "Service narrows it to one service's caps. Empty is every service.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/balance", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/balance", zip.Doc{
 		Description: "Answers the spendable prepaid balance of the wallet this caller bills from — the same\nwallet the AI prepaid gate reads before admitting a paid request, the edge meter\ndebits, and a top-up or admin grant credits.\n\nThe wallet is an ADDRESS, not an org: `account` echoes the key resolved within the\nledger — the org's shared pool for a tenant org, a personal account for a member of\nthe shared signup org.\n\n`balance`, `holds` and `available` are whole USD cents, floored from the ledger's\nexact 18-decimal value. `cash`, `line` and `credit` say where `available` came from,\nand add up to it; `prepaid` is `cash` plus `line`.\n\nScoped to the caller's own org from the validated IAM principal (401 without one).\nA balance that cannot be read is 502, never 0: unknown is not broke.",
 		Fields: map[string]string{
 			"commerceBalance.account":     "Account echoes the server-resolved billing subject within the org's ledger.",
@@ -90,10 +90,10 @@ func init() {
 			"commerceBalance.prepaid":     "Prepaid is Cash plus Line in whole USD cents — what pays for third-party model makers.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/catalog", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/catalog", zip.Doc{
 		Description: "Answers the public catalog, for the org the caller acts in when it has one.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/checkouts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/checkouts/:id", zip.Doc{
 		Description: "Answers where one of the caller's own checkouts stands: open, pending, complete or\nfailed, with the next step while it waits on the buyer and the order once it is\ncomplete. A checkout waiting on a stablecoin deposit is completed here once the deposit\nhas been credited. A checkout that is not the caller's is 404.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AgentCheckout.currency":      "Currency is the currency it sells in.",
@@ -150,16 +150,16 @@ func init() {
 			"checkoutView.links":          "Links are the paths of this checkout: `self` reads it, `complete` pays it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/credit-balance", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/credit-balance", zip.Doc{
 		Description: "Answers what the caller can spend right now, one entry per currency.\n\nOnly ACTIVE grants count: a voided, exhausted or lapsed grant contributes\nnothing, which is why this number can be smaller than the grant list suggests\nand why the two reads exist separately. It is credit, not prepaid balance —\n/v1/billing/balance is the wallet, and the two are added by the gate, never by\na reader.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/credit-balance/breakdown", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/credit-balance/breakdown", zip.Doc{
 		Description: "Answers that same spendable credit split by grant tag, with the earliest\nexpiry under each and the total across all of them.\n\nThe split is the point: it is how trial credit is told apart from bought\ncredit, which is what a surface asks before it decides whether to spend any.\nAn unregistered address answers 404 and a caller reads that as \"no credit\", so\nthis being served is the difference between a customer with a trial grant\nbeing offered their trial and being told they have none.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/credits", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/credits", zip.Doc{
 		Description: "Lists the caller's credit grants — every one of them, spent and lapsed and\nvoided included.\n\nThat is deliberate and it is what makes the list useful: a grant list is a\nLEDGER, and one that hid its spent rows could not be reconciled against a\nburn-down. What is spendable right now is the sibling read, /v1/billing/\ncredit-balance, and the two are different questions.\n\nScoped to the caller's own wallet, resolved server-side.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/crypto/deposit/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/crypto/deposit/:id", zip.Doc{
 		Description: "Reads one of the caller's own deposit intents back — pending, confirming, or\nsucceeded.\n\nstatus is pending until a transfer to the address is seen, confirming while\nthe chain buries it (confirmations counts up to requiredConfirmations), and\nsucceeded once it is credited: creditedCents is then in the caller's balance\nas cash (GET /v1/billing/balance, cash). The answer is the same shape the mint\nreturned, terms and instructions included, so polling it is all an agent needs.\n\nAn intent belonging to another payer answers 404, exactly as an id that names\nnothing, so a guessed id cannot confirm that somebody else's deposit exists.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"CryptoDeposit.addressTag":            "AddressTag is the destination tag the payment must carry, on a chain whose\naddress is shared. Absent where the address alone names the payer.",
@@ -188,7 +188,7 @@ func init() {
 			"depositRef.id":                       "ID is the deposit intent id.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/crypto/deposits", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/crypto/deposits", zip.Doc{
 		Description: "Lists the caller's recent crypto deposit intents, newest first.\n\nScoped to the validated caller's org and billing identity, so pending,\nconfirming, and settled deposits appear immediately on the billing invoices\nscreen before settlement emits an invoice PDF.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"CryptoDeposit.addressTag":            "AddressTag is the destination tag the payment must carry, on a chain whose\naddress is shared. Absent where the address alone names the payer.",
@@ -217,16 +217,16 @@ func init() {
 			"cryptoDepositsIn.limit":              "Limit caps the number of recent deposit intents returned (default 20, max 100).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/crypto/gateway", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/crypto/gateway", zip.Doc{
 		Description: "Answers the terms to sign a USDC top-up against, for an agent or a person\npaying from a wallet: the treasury to pay, the networks and USDC contracts,\nthe EIP-712 domain and types, the limits, and a nonce issued to the caller.\n\nSign TransferWithAuthorization {from, to: payTo, value, validAfter,\nvalidBefore, nonce} under one network's domain, then POST it here with the\nsalt. The nonce is the caller's own: a payment signed against it credits the\ncaller and cannot be presented by anyone else.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/crypto/gateway/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/crypto/gateway/:id", zip.Doc{
 		Description: "Reads one of the caller's own USDC top-ups back: pending, accepted (credited\nor deferred), settled, failed or refused.\n\nA payment belonging to another payer answers 404, exactly as an id that names\nnothing, so a guessed id cannot confirm somebody else's payment exists.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"gatewayRef.id": "ID is the top-up's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/crypto/options", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/crypto/options", zip.Doc{
 		Description: "Answers which chains and tokens the crypto rail accepts — what an asset picker\nrenders — and the pairs themselves in assets: a chain and a token each on offer\nare not a pair on offer.\n\nIt is the intersection of two live facts rather than a configured list: an\nasset appears only if something is WATCHING it and the custody processor\nsupports it. An address nobody watches credits nobody, so offering one would\ntake a customer's money and lose it. A rail with nothing armed answers 503,\nnot an empty menu — \"no rail\" and \"no assets\" are different, and only one of\nthem means try again later.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"CryptoOptions.assets":          "Assets is every (chain, token) pair the deposit-address rail accepts.\nChains and Tokens are its two axes: a chain and a token each on offer are\nnot a pair on offer, so a picker that crosses them can name an asset the\nrail will refuse.",
@@ -243,10 +243,10 @@ func init() {
 			"CryptoPair.token":              "Token is the asset on that chain, as a deposit names it (\"usdc\").",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/discovery", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/discovery", zip.Doc{
 		Description: "Answers where the purchase surface is and what it speaks: its version, the paths of its\nparts, the checkout's verbs in order, the payment types a checkout completes with, and\nhow a subscription is renewed by an agent.\n\nPUBLIC. A caller with no credential is served, and one shared copy serves every\nanonymous reader.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/invoices", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/invoices", zip.Doc{
 		Description: "Lists the caller's invoices, newest first, with the count beside them.\n\nIt is scoped to the caller's own billing subject — the wallet this request\nbills from, resolved server-side — so a query cannot widen it to another\ncustomer of the same org. An org with no invoices is an empty list, not a\nrefusal.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"BillingInvoice.clientRef":    "ClientRef is the caller's own reference stored on the invoice, if any.\nAppended after DiscountName for the ZAP wire.",
@@ -256,7 +256,7 @@ func init() {
 			"InvoicesIn.clientRef":        "ClientRef narrows the listing to invoices raised under this caller\nreference within the org. Appended last for ZAP wire.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/invoices/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/invoices/:id", zip.Doc{
 		Description: "Reads one invoice out of the caller's org.\n\nThe org scopes the read by construction — the store is namespaced to it — so an\nid belonging to another tenant is not found rather than found and then filtered.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Invoice.amountDueCents":       "AmountDueCents is what remains collectible.",
@@ -298,23 +298,23 @@ func init() {
 			"PriceQuote.usdCents":          "UsdCents is the credit the payment buys, exactly.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/invoices/:id/pdf", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/invoices/:id/pdf", zip.Doc{
 		Description: "Serves the rendered invoice as an attachment.\n\nIt is a RAW handler where its five siblings are typed, and the reason is the\nbody: a PDF is bytes with a filename, not a JSON value, so there is no shape\nto declare and the two headers are the contract. The bytes themselves cross\nthe plane fine — the render is a pure function of the invoice, bounded by one\npage — which is what lets the download keep its address instead of following\nthe renderer into another capability's root.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/invoices/hosted/:link", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/invoices/hosted/:link", zip.Doc{
 		Description: "Is the order invoice a link shows, read on the brand of the host\nit is asked on: a link read on another brand's host is a miss.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/invoices/hosted/:link/pdf", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/invoices/hosted/:link/pdf", zip.Doc{
 		Description: "Is the order invoice a link shows, as a PDF to print or save.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/ledger", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/ledger", zip.Doc{
 		Description: "Answers the org's own postings inside `range=`, each as a signed\nentry: a DEPOSIT CREDITS the wallet (positive, account `credits:<org>`), a\nHOLD sets money aside for a payment agreed and not yet made (negative, account\n`held:<org>`) and its return gives it back (positive), and every other posting\nDEBITS it (negative, account `usage:<org>`), described by its notes or its\ntags. The sign is the posting's own meaning, read through ONE\nvocabulary shared with the ledger that wrote it — a reader with its own\nspelling for `deposit` rendered a customer's grant as a charge.\n\nThis is the closest projection of the truth. The org's double-entry postings\nare the source of record — balanced, only ever appended, one file per org —\nand this lane is that list, wider than either half of it: the deposits are the\ngrants /v1/billing/credits lists and the debits are the spend /v1/billing/usage\nrolls up. It answers 503 where this deployment runs no ledger, rather than\nreporting an empty wallet.\n\nA row whose timestamp will not parse is KEPT rather than dropped — a malformed\ndate must show up in a money list, not vanish from it. `balanceCents` is\nomitted: these are MOVEMENTS, and the standing balance is /v1/billing/balance.\n\nCents are ROUNDED from the ledger's exact 18-decimal USD. Scoped to the\ncaller's own org, where the org's ledger file is the tenant boundary; 401\nwithout a validated principal.",
 		Fields: map[string]string{
 			"window.range": "Range is the window: 24h, 7d, 30d or 90d. Anything else — including\nabsent — is 30d, so a typo silently widens the window to a month rather\nthan failing.",
 		},
 		Example: json.RawMessage(`{"range":"30d"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/link", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/link", zip.Doc{
 		Description: "Answers the plan the org you act in borrows, and the plans you could lend it.\n\n`link` is the plan this org uses, omitted when it uses none; `live` is false once the\nplan it was lent from has lapsed, and the link then confers nothing. Any member of the\norg may read it. `plans` is every live paid plan YOU hold — your own wallet in the\nshared signup org and each org you own — whoever else is in the org, with `org` naming\nthe org one is already lent to. `canLink` and `canUnlink` say what you may do from\nhere, by the rules the writes enforce: link a plan if you are an owner or admin of an\norg that may borrow, holds no live paid plan of its own and borrows none; end the link\nif you are an owner or admin of the org or hold the plan it is lent from.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"LendablePlan.from":       "From is the account that holds it.",
@@ -334,7 +334,7 @@ func init() {
 			"PlanLinkState.plans":     "Plans is every live paid plan the CALLER holds, always an array.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/orders/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/orders/:id", zip.Doc{
 		Description: "Confirms a completed checkout: the order, what it cost, what the wallet was credited or\nthe subscription it opened, and for a subscription what is left on the token it renews on.\nA checkout that is not complete has no order yet (404), and one that is not the caller's\nis 404.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AgentOrder.checkoutId":       "CheckoutID is the checkout it confirms.",
@@ -357,13 +357,13 @@ func init() {
 			"checkoutRef.id":              "ID is the checkout, as the open call answered it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/payouts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/payouts", zip.Doc{
 		Description: "Answers the org's outbound payouts, newest first — amount, destination,\nstatus, and the failure reason where one applies.\n\nA payout is ORG-scoped rather than subject-scoped, so there is nothing to pin\nbeyond the tenant the caller already is, and no query can widen it.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/plans", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/plans", zip.Doc{
 		Description: "Answers the public plan catalog of the brand the host resolves to.\n\nRaw rather than typed, for the reason the saved cards are: the body is the\nstore's rendered document and is forwarded whole.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/quote", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/quote", zip.Doc{
 		Description: "Answers the price of what the caller is about to buy.",
 		Fields: map[string]string{
 			"PriceQuote.amount":            "Amount is the price in the currency's minor unit; render Amount/10^Decimals.",
@@ -392,20 +392,20 @@ func init() {
 			"quoteQuery.usdCents":          "UsdCents asks for an amount of credit when no plan is named.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/recharge", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/recharge", zip.Doc{
 		Description: "Reads the auto-reload rule of the wallet the caller pays from — the org's own\naccount, or a person's wallet in the signup org: top that balance up by\n`amountCents` whenever it falls below `thresholdCents`, charging that payer's card\non file off-session, at most `perDay` times in a UTC day (0 is no daily limit,\nwhich the payer's plan sets). It is the same setting every prepaid AI account\ncalls auto-reload.\n\nAn org that has never set one reads as disabled with zeroes rather than as an\nerror — \"no rule\" answers the question — and `stored` is how a caller tells\nnever-configured from deliberately-off.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AutoRecharge.perDay": "PerDay is the most times the sweep reloads the balance in one UTC day.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/settings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/settings", zip.Doc{
 		Description: "Answers the PUBLIC half of this org's processor configuration — the ids a\nbrowser needs to tokenize a card, and the environment it must tokenize\nagainst.\n\nIt carries no secret: an application id is published to every checkout page by\ndesign. What matters is that it names the SAME processor account the charge\nwill be made on, because a card vaulted against one account and charged\nagainst another is a card that saves and then cannot be used.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"PaymentConfig.paypal": "PayPal is the public PayPal REST v2 posture alongside Square (or in place\nof Square in countries Square does not serve). Appended last for ZAP wire.",
 			"PaymentConfig.stripe": "Stripe is the public Stripe.js posture, and Cards says per currency whose\ncard form takes it (\"square\" or \"stripe\"). A browser reads these two to pick\nthe form; without them it cannot tell Stripe is the processor. Appended last\nfor ZAP wire.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/subscriptions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/subscriptions", zip.Doc{
 		Description: "Lists the plans the caller may see, with the count beside them.\n\nAn admin of the org, and the platform, see every plan the org holds, and may\nnarrow to one wallet with `userId`. A member sees the plans of the wallet they\npay from — the org's own for a member of a pooled org, their own in the shared\nsignup org — and never another member's; the card a plan renews on is left off\na row the member cannot change. A query cannot widen any of it to another\ncustomer's org. An org on nothing is an empty list, not a refusal — being on no\nplan is an answer.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Subscription.assigned":             "Assigned is which member holds which seat type, as the org's admin set it.",
@@ -453,7 +453,7 @@ func init() {
 			"Subscriptions.count":               "Count is the row count beside the rows, which is the shape this address\nhas always answered with.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/tier", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/tier", zip.Doc{
 		Description: "Answers which tier the caller is on, what it allows, and what is left to spend.\n\n`effectiveAvailable` is the ONLY figure to compare against zero. The others are\nits parts — prepaid money, granted credits and the daily term are three sources\nof one spend, not three balances to add up a second time.\n\nA tier that cannot be READ is an error, never Free. The router in front of the\nmodels maps any non-2xx to Free, so answering Free from a question nobody could\nanswer would pin every paying customer to the most restrictive row with nothing\nanywhere to find.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Tier.plan":                  "Plan is the catalog rung the subject is served as (\"\" with no plan). A tier\nis a class of rungs; a bound that differs within one class keys on this.",
@@ -463,7 +463,7 @@ func init() {
 			"TierLimits.unlimitedAgents": "UnlimitedAgents reports that MaxAgents 0 means \"no ceiling\" rather than\n\"no agents\" — the reading a bare zero cannot carry.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/topup/intent/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/topup/intent/:id", zip.Doc{
 		Description: "Says where one of the caller's own payments stands.",
 		Fields: map[string]string{
 			"TopupIntentState.credited":       "Credited says the wallet holds the money.",
@@ -473,7 +473,7 @@ func init() {
 			"intentRef.id":                    "ID is the payment, as the open call answered it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/transactions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/transactions", zip.Doc{
 		Description: "Answers one page of the caller's own ledger, newest first: what moved, how\nmuch, when, and what it was tagged with.\n\n`count` is the size of the WHOLE history rather than of the page, which is how\na reader knows there is more to ask for, and `user` echoes the wallet the page\nwas read for — the same subject the spend gate debits, so a customer can see\nwhich account answered rather than guessing from their own token.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"ledgerPage.currency": "Currency filters to one currency. Empty reads every currency.",
@@ -481,13 +481,13 @@ func init() {
 			"ledgerPage.offset":   "Offset is how far into the history the page starts.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/transactions/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/transactions/:id", zip.Doc{
 		Description: "Reads one ledger entry by its id.\n\nIt is the MEMBER of the collection beside it rather than a second way to ask —\nthe same rows GET /v1/billing/transactions lists, addressed one at a time. A\ntop-up receipt is read here, because a receipt IS a ledger entry: the id this\ntakes is the `transactionId` a top-up hands back.\n\nThe read is narrower than the list: commerce's core loads the row and refuses\nanything that is not a deposit, so a row that exists but is not a top-up\nanswers 404. That asymmetry is stated rather than closed, because widening a\nmoney read to make two shapes match is not a change worth making for symmetry.\n\nThe books are the caller's own and cannot be named, so a guessed id misses\nrather than reaching another tenant's ledger.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/usage", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/usage", zip.Doc{
 		Description: "→ commerce GET /v1/billing/usage: the RAW per-request ledger the console's\nper-product Metrics + AI Metrics pages parse (one row per billed call). start/end\npass through for a server window (the console also filters client-side).\n\nBeyond the verbatim ledger it ENRICHES + optionally REDUCES the response — the ONE\nplace the product/agent cost dimensions the console renders are made real:\n  - Each row's metadata gets a canonical `product` (and `agent` when known) derived\n    from what commerce persists (provider/model), so the console's per-product\n    breakdown POPULATES from the SAME charged ledger (commerce has no product field\n    yet; productOf in usage.go is the read-side adapter).\n  - `?product=<id>` filters to ONE product server-side (was silently ignored).\n  - `?groupBy=product` returns a per-product rollup {product,requests,amountCents}.\n\nOn any parse failure it returns commerce's body VERBATIM — enrichment must never\nlose or corrupt the real ledger.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/usage/accounts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/usage/accounts", zip.Doc{
 		Description: "Answers per-account totals for the linked provider accounts the\ngateway ROUTED this caller's traffic through — requests, prompt and completion\ntokens, recorded cost — plus their honest sum.\n\nThis is the one read in the billing namespace scoped to the PERSON, not the\norg. Rows are keyed on (validated org, validated user), so a caller sees the\naccounts THEY linked and never a colleague's, even inside one org — everything\nelse under /v1/billing is org-wide. Neither key is ever read from the request\nbody or the query.\n\nIt is a ROUTING counter, not the money ledger. `costCents` is 0 for an account\nbilled by its own subscription, where the plan pays the provider directly, so\nthese totals do not reconcile against what the org was charged.\n/v1/billing/usage is the charged ledger.\n\n401 without a validated principal. Where the linked-account plane is not\nresident the answer is an honest 501 — never an empty breakdown, which would\nread as no usage.",
 		Fields: map[string]string{
 			"AccountsTotal.accounts":         "Accounts is how many linked accounts the total folds.",
@@ -511,16 +511,16 @@ func init() {
 			"accounts.total":                 "Total is the honest sum across the rows.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/usage/rollup", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/usage/rollup", zip.Doc{
 		Description: "Answers the caller's month: what their plan includes, what has been consumed\nagainst it, and the wallet beside it.\n\nThe two blocks are SEPARATE monies and are never added. One is usage a plan\ngranted; the other is prepaid credit bought with a card. Their sum is not a\nnumber anyone holds, and a reader that formed it would be inventing a balance.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing GET /v1/billing/wire", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/wire", zip.Doc{
 		Description: "Answers where to send a wire top-up: the receiving bank details, with the\ncaller's own payment reference.\n\nThe account is the SERVING BRAND'S — resolved from the host the customer is\npaying on, so paying on one brand never shows another's bank — and the\nreference carries the caller's billing key, which is how an arriving wire\nnames who it credits. Nothing mints here; a receipt is settled by an operator\nonce the bank confirms it.\n\nIt is all-or-nothing: no configured account is 503 rather than a partial form,\nbecause nobody can wire to three fields out of five.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing PATCH /v1/billing/alerts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing PATCH /v1/billing/alerts/:id", zip.Doc{
 		Description: "Changes one spend cap: raise or lower the ceiling, flip enforcement, retune\nthe rate limit.\n\nOnly the fields the body carries move. Every mutable field is optional, and an\nabsent one is PRESERVED rather than reset — so a change that flips enforcement\ncannot silently wipe the threshold it enforces.\n\nA cap belonging to another org is a 404, not a 403: a guessed id must not\nbecome an oracle for what anyone else holds.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing PATCH /v1/billing/checkouts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing PATCH /v1/billing/checkouts/:id", zip.Doc{
 		Description: "Replaces the item of one of the caller's checkouts that is still open, or failed, and\nprices it again. A checkout that is pending or complete can no longer be changed (409).\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AgentCheckout.currency":      "Currency is the currency it sells in.",
@@ -578,10 +578,10 @@ func init() {
 			"checkoutView.links":          "Links are the paths of this checkout: `self` reads it, `complete` pays it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/alerts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/alerts", zip.Doc{
 		Description: "Opens a spend cap on the caller's own org.\n\nAt least one limit must mean something: a threshold above zero (a spend cap)\nor a requests-per-minute above zero (a rate limit). A row that bounds neither\nis refused rather than stored, because a ceiling nothing measures against is a\nceiling a customer believes in and does not have.\n\nThe cap is keyed on the caller's own billing subject, resolved server-side —\nthe SAME key the verdict looks it up under, which is what makes enforcement\nbind rather than merely record.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/checkouts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/checkouts", zip.Doc{
 		Description: "Opens a checkout for exactly one item, USD credit (`kind: \"credit\"`, `usdCents`) or a\nplan's first period (`kind: \"plan\"`, `plan`, `interval`), and answers it priced as the\nsale prices it. Nothing is charged: a checkout is paid by completing it.\n\nThe checkout is the caller's own, and only the caller reads, changes or pays it.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AgentCheckout.currency":      "Currency is the currency it sells in.",
@@ -638,7 +638,7 @@ func init() {
 			"checkoutView.links":          "Links are the paths of this checkout: `self` reads it, `complete` pays it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/checkouts/:id/complete", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/checkouts/:id/complete", zip.Doc{
 		Description: "Pays one of the caller's checkouts with a shared payment token the buyer granted the\nagent (`{\"payment\":{\"type\":\"shared_payment_token\",\"token\":\"spt_...\"}}`) or with a\nstablecoin deposit (`{\"payment\":{\"type\":\"stablecoin\",\"network\":\"base\"}}`), and answers\nthe checkout under the status the attempt earned.\n\n200 is complete, with the order. 202 waits on the buyer, and `next` says what to do: send\nthe deposit, or take the bank's step. A refusal is 402 for a payment that was declined and\n400, 404, 409, 422 or 429 for the rest, always with `error.code` to branch on.\n\nThe `Idempotency-Key` header is required. It binds the charge to this checkout, the buyer\nand the key, so completing twice is one purchase; the same key answers the same order, and\nanother key on a checkout already paid is 409.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AgentCheckout.currency":      "Currency is the currency it sells in.",
@@ -699,7 +699,7 @@ func init() {
 			"completeIn.payment":          "Payment is how the checkout is paid.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/crypto/deposit", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/crypto/deposit", zip.Doc{
 		Description: "Issues a deposit address the caller can send crypto to, on the asset they ask\nfor.\n\nThe address credits the CALLER'S own wallet and nobody else's: the payer is\nthe validated principal, never a body value. Asking again reuses the caller's\nopen intent rather than minting a second address, so a refresh cannot spray\nkey generations — and a payer who sent to the address they saw earlier is\nstill credited.\n\nNo balance moves here. The chain watcher credits on real confirmations, so\nwhat comes back is an address, a status and the terms: the minimum that\ncredits, any fee, the confirmations required, and one line of instructions.\nOnce the transfer is that deep the deposit is credited as cash to the caller's\nbalance (GET /v1/billing/balance, cash) and its status is succeeded.\n\nThe asset is checked against GET /v1/billing/crypto/options before anything is\nminted. A chain, a token or a pair the rail does not accept is 400, and the\nanswer lists the accepted chains, tokens and assets. A deposit rail with\nnothing watched is 503 — nothing sent now can be credited, and the Gateway\nrail or a card is the way to pay until it reopens.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"CryptoDeposit.addressTag":            "AddressTag is the destination tag the payment must carry, on a chain whose\naddress is shared. Absent where the address alone names the payer.",
@@ -731,7 +731,7 @@ func init() {
 			"cryptoAsset.token":                   "Token is the asset on that chain, one of the options' tokens. Empty takes the\nrail's default.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/crypto/gateway", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/crypto/gateway", zip.Doc{
 		Description: "Takes a signed USDC payment from the caller's Circle Gateway balance to the\ntreasury, and answers what became of it.\n\naccepted: Circle Gateway LOCKED the USDC and the caller is credited — or,\nonce the caller holds $1,000 of credit Gateway has not confirmed, credited\nwhen Gateway confirms this payment (deferred). pending: the outcome is not\nknown yet; read it back or present the same payment again — it resolves to\none credit either way. A refusal is 4xx with Gateway's reason\n(insufficient_balance, invalid_signature, …) or ours (nonce_not_issued,\nrecipient_mismatch, amount_below_minimum, …); 503 means the rail is shut.\n\nWho is credited is the caller, never a body value: the payer is resolved\nserver-side, and the payment's own nonce must be the one issued to it.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"signedPayment.authorization": "Authorization is the EIP-3009 TransferWithAuthorization as signed: every\nfield a string, addresses and nonce 0x hex, value in USDC base units.",
@@ -740,7 +740,7 @@ func init() {
 			"signedPayment.signature":     "Signature is the 65-byte EIP-712 signature, 0x hex.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/invoices", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/invoices", zip.Doc{
 		Description: "Raises a DRAFT invoice against a customer in the caller's own org. It is the\norg admin's act; a member is refused 403.\n\nThe invoice is not collectible yet: a draft exists so it can be read and\ncorrected, and issueInvoice is the separate act that turns it into a demand for\npayment. The subtotal and amount due are computed from the lines, so there is\nno total to send and none to get wrong.\n\nThe billing org is the caller's, taken from the validated principal, so an\ninvoice can only ever be raised on the caller's own books.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Invoice.amountDueCents":       "AmountDueCents is what remains collectible.",
@@ -786,7 +786,7 @@ func init() {
 			"RaiseIn.userId":               "UserID identifies the customer being billed, within the caller's own org.\nRequired — an invoice with no addressee is not an invoice.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/invoices/:id/agent-token", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/invoices/:id/agent-token", zip.Doc{
 		Description: "Pays one of the caller's past-due renewals with a fresh shared payment token. The token\nbecomes the subscription's payment method when it carries a recurring interval that\ncovers the renewal, and the invoice is charged on it now.\n\n200 is paid. 402 is declined, with `error.code` to branch on, and the subscription keeps\nthe method it had. An invoice that is not the caller's is 404.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AgentError.code":              "Code is the refusal, such as token_over_limit or authentication_required.",
@@ -833,7 +833,7 @@ func init() {
 			"tokenIn.token":                "Token is the shared payment token (spt_...) the buyer granted.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/invoices/:id/collect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/invoices/:id/collect", zip.Doc{
 		Description: "Collects an issued invoice: credit grants first, then prepaid balance, then the\ncard on file — the same waterfall the dunning workflow runs. It spends the\nnamed customer's money, so it is the org admin's act; a member is refused 403.\n\nA DECLINE IS NOT AN ERROR. It answers with paid=false, a reason, and the\ninvoice still open, because a declined collection is a normal business outcome\nthat must remain retryable — and because sealing it as a failure would wedge\ndunning behind a replayed decline. Only a successful collection is sealed, so a\nretry of a paid invoice replays the receipt instead of charging again.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Collected.balanceUsedCents":   "BalanceUsedCents is how much was covered by prepaid balance.",
@@ -882,7 +882,7 @@ func init() {
 			"PriceQuote.usdCents":          "UsdCents is the credit the payment buys, exactly.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/invoices/:id/issue", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/invoices/:id/issue", zip.Doc{
 		Description: "Issues a draft invoice: moves it to OPEN, assigns its number, and makes it\ncollectible. It is the org admin's act; a member is refused 403.\n\nOnly a draft can be issued. An invoice already open, paid or void is refused\nwith the state machine's own reason rather than being silently re-issued, which\nwould mint a second number for one debt.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Invoice.amountDueCents":       "AmountDueCents is what remains collectible.",
@@ -924,7 +924,7 @@ func init() {
 			"PriceQuote.usdCents":          "UsdCents is the credit the payment buys, exactly.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/invoices/:id/pay", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/invoices/:id/pay", zip.Doc{
 		Description: "Pays an open invoice with the buyer present. A paid or declined payment answers 200\nwith the invoice and, for a decline, the reason. A card the bank asks to\nauthenticate answers 402 with what the buyer finishes (code, id, clientSecret,\npublishableKey, quote, message). Paying twice is one payment.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AuthenticationStep.clientSecret":   "ClientSecret finishes it in the browser.",
@@ -976,7 +976,7 @@ func init() {
 			"PriceQuote.usdCents":               "UsdCents is the credit the payment buys, exactly.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/invoices/:id/void", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/invoices/:id/void", zip.Doc{
 		Description: "Voids a draft or issued invoice — the cancel. It is the org admin's act; a\nmember is refused 403.\n\nA paid invoice cannot be voided: money has moved, and the correction for that\nis a refund, not an erasure. The state machine refuses it and that refusal is\nthe answer.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Invoice.amountDueCents":       "AmountDueCents is what remains collectible.",
@@ -1018,10 +1018,10 @@ func init() {
 			"PriceQuote.usdCents":          "UsdCents is the credit the payment buys, exactly.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/mode", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/mode", zip.Doc{
 		Description: "Moves this org between sandbox money and real money.\n\nIt decides whether a charge hits a real card, so it is the one posture change\nthat is not self-service: the platform bar, never an org owner, because an org\nthat could put itself in test mode could take priced work for free.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/paypal/order", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/paypal/order", zip.Doc{
 		Description: "Opens a server-priced PayPal REST v2 order for either a\nbounded credit top-up (intent CAPTURE) or a plan purchase's first period\n(intent AUTHORIZE).\n\nNo balance or subscription row is minted here: the browser hands the returned\n`orderId` to the PayPal Smart Buttons SDK for buyer approval, then settles\nthe payment through POST /v1/billing/topup/token or\nPOST /v1/billing/subscribe/card with `provider: \"paypal\"`.",
 		Fields: map[string]string{
 			"SaleLine.planId":            "PlanID is the seat type, e.g. \"team-premium\".",
@@ -1038,7 +1038,7 @@ func init() {
 			"paypalOrderIn.storeId":      "StoreID scopes the plan catalog when set.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/recharge/run-all", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/recharge/run-all", zip.Doc{
 		Description: "Sweeps every org's auto-recharge and answers what it did.\n\nPLATFORM AUTHORITY ONLY. It charges saved cards across every tenant, so an org\nowner reaching it could sweep-charge the estate; a caller without it is\nrefused before anything is charged.\n\nThe answer explains a sweep that charged nobody as readily as one that\ncharged: it names how many orgs were considered and how many needed charging,\nwith a row each.",
 		Fields: map[string]string{
 			"Recharge.charged": "Charged is how many of them were actually charged. It is at most Orgs, and\nthe difference is orgs whose balance was already above their threshold.",
@@ -1046,7 +1046,7 @@ func init() {
 			"Recharge.results": "Results is one row per org considered, so a sweep that charged nobody is\nstill explainable. Never null.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/route", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/route", zip.Doc{
 		Description: "Answers which processor takes the caller's new checkout.",
 		Fields: map[string]string{
 			"PriceQuote.amount":            "Amount is the price in the currency's minor unit; render Amount/10^Decimals.",
@@ -1090,13 +1090,13 @@ func init() {
 			"routeIn.method":               "Method is how the buyer chose to pay, when they have (card, cash_app, pix, ...).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/subscribe/card", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/subscribe/card", zip.Doc{
 		Description: "Buys a plan.\n\nIt answers TWO shapes and keeps them apart, which is why it is raw: a fresh\nsale is 201 with the receipt, and an identical retry is 200 carrying the first\nsale's sealed body verbatim. Re-rendering that body would hand a retrying\nclient different bytes for the same completed act.\n\nEvery answer but a replay is put on the audit trail (saleAudit): the sale, or the\nrefusal, whether this endpoint or commerce refused it.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/subscribe/invoice", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/subscribe/invoice", zip.Doc{
 		Description: "Orders a plan by invoice for the organization chosen with\nX-Org-Id, by one of its admins: the gate a card sale has (CSRF, an opened org,\nsteward), less the card. The invoice is mailed to the buyer's address; nothing\nstarts until it is paid.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/subscriptions/:id/agent-token", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/subscriptions/:id/agent-token", zip.Doc{
 		Description: "Replaces the token one of the caller's subscriptions renews on with a fresh one that\ncovers the next renewal, before the renewal is attempted, and answers what is left on it.\n\n200 is accepted. 402 is declined, with `error.code` to branch on, and the subscription\nkeeps the token it had. A subscription that is not the caller's is 404.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AgentError.code":             "Code is the refusal, such as token_over_limit or authentication_required.",
@@ -1114,7 +1114,7 @@ func init() {
 			"tokenIn.token":               "Token is the shared payment token (spt_...) the buyer granted.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/subscriptions/:id/cancel", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/subscriptions/:id/cancel", zip.Doc{
 		Description: "Ends a subscription.\n\nIt cancels at the END OF THE PAID PERIOD by default, because a customer who\ncancels has already paid for the period they are in and taking it away is\ntaking money for nothing. `atPeriodEnd: false` ends it at once, which is the\ncaller asking for that.\n\nThe org's plan is its admins' to end, and the platform's in support mode. A\nmember is refused with 403 and told to ask an admin; a member billed from a\nwallet of their own may end that wallet's plan. Every one is on the audit\ntrail, the operator named when it is the platform acting inside the org.\n\nA subscription from another org, or held by a wallet the caller may not\nchange, is not found rather than refused, so an id cannot be probed for\nexistence.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Subscription.assigned":             "Assigned is which member holds which seat type, as the org's admin set it.",
@@ -1163,7 +1163,7 @@ func init() {
 			"subscriptionAct.id":                "ID is the subscription, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/subscriptions/:id/reactivate", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/subscriptions/:id/reactivate", zip.Doc{
 		Description: "Puts a canceled subscription back on its plan.\n\nWhat asks for this is usually a recovered payment method or a support tool\nrather than a browser, which is most of the argument for it having an address\nat all. The engine decides whether the move is legal; a row it will not\nreactivate comes back with its own reason.\n\nResuming the org's plan commits its card to the next renewal, so it takes the\nauthority ending it does: an admin of the org or the platform, or a member for\na wallet of their own. A member is refused with 403 and told to ask an admin.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Subscription.assigned":             "Assigned is which member holds which seat type, as the org's admin set it.",
@@ -1212,7 +1212,7 @@ func init() {
 			"subscriptionAct.id":                "ID is the subscription, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/subscriptions/:id/resize", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/subscriptions/:id/resize", zip.Doc{
 		Description: "Changes a team's seats: how many standard and premium seats its next period\nopens at.\n\n`quantity` is the subscription's own seat type, 0 to keep it, and `lines` each\nother seat type: `{\"lines\":[{\"planId\":\"team-premium\",\"quantity\":1}]}` adds a\npremium seat to a team bought with standard ones. The renewal that opens the\nnext period charges the seats asked for, and the period in hand keeps the ones\nit was paid for, so nothing is charged now. A team is at least 2 seats and at\nmost 100 across every seat type; past either, or naming a plan that is not a\nseat type of the team, is 400 and nothing changes.\n\nThe team's seats are its admins' to change, and the platform's. A member is\nrefused with 403 and told to ask an admin. A subscription from another org, or\nheld by a wallet the caller may not change, is not found.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"SaleLine.planId":                   "PlanID is the seat type, e.g. \"team-premium\".",
@@ -1263,7 +1263,7 @@ func init() {
 			"resize.quantity":                   "Quantity is the seats of the subscription's own seat type; 0 keeps them.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/topup", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/topup", zip.Doc{
 		Description: "Charges a card the caller already saved and credits the\nbalance. Same receipt and the same retry safety as the token endpoint; the only\ndifference is which card, so a caller topping up from a saved method never\nre-enters one.\n\nThe org's card on file is charged only by an admin of the org or the platform;\na member is refused with 403 and told to ask an admin. A member billed from a\nwallet of their own charges that wallet's card. An org selected with X-Org-Id that\nthe sign-in does not list is 409, and nothing is charged.",
 		Fields: map[string]string{
 			"Charged.balanceCents":    "BalanceCents is the subject's balance AFTER the charge settled, in cents, read\nfrom the ledger GET /v1/billing/balance reads, so a caller does not have to\nre-read to show the new number. It is absent when that ledger could not say.",
@@ -1279,7 +1279,7 @@ func init() {
 			"topupIn.sourceId":        "SourceID is a single-use card token from the payment form, for the token\nendpoint. It is vaulted as part of the charge, so a caller never holds card\nnumbers and this service never sees one.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/topup/crypto", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/topup/crypto", zip.Doc{
 		Description: "Opens a stablecoin deposit for a top-up of the caller's own wallet and answers where to\nsend it, per network. Nothing is credited by this call: the wallet gets the dollars only\nwhen the deposit is confirmed on chain and the payment reported succeeded, once. Refused\nunless the account can take stablecoins now.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"CryptoTopup.addresses":     "Addresses are where to send it, per network.",
@@ -1297,7 +1297,7 @@ func init() {
 			"cryptoTopupIn.network":     "Network is the network to deposit on; the first the account takes when absent.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/topup/intent", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/topup/intent", zip.Doc{
 		Description: "Opens the caller's Stripe checkout for a top-up.",
 		Fields: map[string]string{
 			"PriceQuote.amount":             "Amount is the price in the currency's minor unit; render Amount/10^Decimals.",
@@ -1334,14 +1334,14 @@ func init() {
 			"topupIntentIn.planId":          "Optional plan fields when paying a plan's first period via bank transfer (ACH).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/topup/intent/:id/cancel", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/topup/intent/:id/cancel", zip.Doc{
 		Description: "Ends one of the caller's own payments that is not yet confirmed.",
 		Fields: map[string]string{
 			"TopupIntentCancelled.state": "State is canceled.",
 			"intentRef.id":               "ID is the payment, as the open call answered it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/topup/token", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/topup/token", zip.Doc{
 		Description: "Charges a single-use card token and credits the caller's\nbalance.\n\nThe token comes from the payment form and is vaulted as part of the charge, so\nno card number reaches this service and none is stored here. The receipt names\nthe ledger entry, the new balance, and the PROCESSOR's own reference — which is\nthe only field that proves money moved at the gateway rather than only in our\nledger.\n\nRetry-safe on X-Idempotency-Key: the same key settles one charge and returns\nthe first receipt. An org selected with X-Org-Id that the sign-in does not list\nis 409, and nothing is charged.",
 		Fields: map[string]string{
 			"Charged.balanceCents":    "BalanceCents is the subject's balance AFTER the charge settled, in cents, read\nfrom the ledger GET /v1/billing/balance reads, so a caller does not have to\nre-read to show the new number. It is absent when that ledger could not say.",
@@ -1357,7 +1357,7 @@ func init() {
 			"topupIn.sourceId":        "SourceID is a single-use card token from the payment form, for the token\nendpoint. It is vaulted as part of the charge, so a caller never holds card\nnumbers and this service never sees one.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/usage", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/usage", zip.Doc{
 		Description: "Debits one act an application metered to the org it acts for, and\nanswers the receipt.\n\nThe caller is an application acting as itself — an IAM client_credentials\ntoken — and the org is the one that token acts in: the application's own, or\none that granted it membership, selected with X-Org-Id and named again in\n`org`. A person, an API key, an unauthenticated caller, and a body naming an\norg the token does not act in are all refused before anything is debited.\n\nThe debit lands in the same ledger every other meter writes, in the wallet GET\n/v1/billing/balance reports for the same caller. It is exactly-once on `id`: a\nretry answers the same receipt, and the same id for a different amount is 409.\nRecording does not gate — the work already happened — so a caller that must\nrefuse unfunded work asks GET /v1/billing/balance and GET\n/v1/billing/alerts/authorize first.",
 		Fields: map[string]string{
 			"usageReceipt.account": "Account is the wallet the debit drew from, the same key GET\n/v1/billing/balance reports for this caller.",
@@ -1372,7 +1372,7 @@ func init() {
 			"usageReport.service":  "Service scopes the debit for spend caps and attributes it to a product, as\na lowercase slug. Empty takes the reporting application's name.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing POST /v1/billing/wire/reconcile", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing POST /v1/billing/wire/reconcile", zip.Doc{
 		Description: "Credits the wallet that holds a wire's reference with the cents the bank received, once.\nA reference nobody was given credits nothing (404), a repeat posts nothing and answers\n`credited: false`, and a repeat for another amount is 409.\n\nSuperAdmin only. Every reconcile is on the audit trail as wire.reconciled, naming who\nattested the receipt, and recorded by commerce as a billing event.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"WireCredit.amountCents":        "AmountCents is what the bank received.",
@@ -1384,7 +1384,7 @@ func init() {
 			"wireReconcileIn.reference":     "Reference is the reference the payer was shown beside the bank details (WIRE-...).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing PUT /v1/billing/link", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing PUT /v1/billing/link", zip.Doc{
 		Description: "Uses a plan you hold on the org you act in.\n\nThe whole org is covered by it, and one plan is lent to at most one org. You must be\nan owner or admin of the org, and `from` must be one of your own `plans`: your own\nwallet in the shared signup org, or an org you own. The org keeps its own wallet and\nits own included allowance; a plan lent to it is never its to cancel. Refusals: 403\nwhen you are not an owner or admin; 400 `no_plan_to_link` when `from` is not a live\npaid plan you hold; 400 `org_cannot_link` for the shared signup org, a held or reserved\norg, or the plan's own org; 409 `org_has_plan` when the org already holds a live paid\nplan of its own; 409 `plan_already_linked` when the plan is lent to another org; 409\n`org_already_linked` when the org already uses one. It is on the audit trail.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"LendablePlan.from":       "From is the account that holds it.",
@@ -1405,13 +1405,13 @@ func init() {
 			"linkBody.from":           "From is the account to lend, as `plans` lists it: \"<org>/<name>\" for your own\nwallet, \"<org>\" for an org you own.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing PUT /v1/billing/recharge", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing PUT /v1/billing/recharge", zip.Doc{
 		Description: "Sets the auto-reload rule of the wallet the caller pays from, and answers with the\nrule as stored.\n\nThe org's own account's rule is its admins' to change, and the platform's; a\nmember billed from a wallet of their own (a person in the signup org) changes that\nwallet's rule and no other (403 otherwise, with the plain sentence \"Only an admin\nof <org> can change its auto-reload. Ask an admin to do it.\"): the sweep charges\nthe payer's default card with nobody there.\n\nENABLING REQUIRES A CARD ON FILE (400), because the sweep charges off-session:\na rule naming no chargeable method is a promise the schedule cannot keep. The\namount is a top-up's own range, $5 to $5,000, and the balance it reloads below\nis $0 to $5,000; a value outside either is refused the same way, the range in\nthe sentence. The sweep reloads at most `perDay` times in a UTC day.\n\nThe rule is the payer's OWN. The org and the wallet come from the validated\nprincipal and the body names neither, so there is no field a write could be\nsteered through onto another payer's schedule.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"AutoRecharge.perDay": "PerDay is the most times the sweep reloads the balance in one UTC day.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/billing PUT /v1/billing/subscriptions/:id/seats", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/billing PUT /v1/billing/subscriptions/:id/seats", zip.Doc{
 		Description: "Assigns a team's seats: which member holds a standard seat and which a premium\none, replacing what was assigned.\n\nA seat type is given no more members than the seats of it paid for — the fewer\nof the period in hand's and the next one's — and a member holds one seat; past\neither the request is 400 and nothing changes. Which member holds a seat moves\nno money and bounds no usage: a team's usage is all of its seats' together.\n\nThe team's seats are its admins' to assign, and the platform's. A member is\nrefused with 403 and told to ask an admin. A subscription from another org, or\nheld by a wallet the caller may not change, is not found.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Subscription.assigned":             "Assigned is which member holds which seat type, as the org's admin set it.",

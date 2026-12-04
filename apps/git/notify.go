@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/hanzoai/tasks/pkg/sdk/temporal"
-	"github.com/hanzoai/tasks/pkg/sdk/workflow"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/text"
+	"hanzo.ai/tasks/pkg/sdk/temporal"
+	"hanzo.ai/tasks/pkg/sdk/workflow"
 )
 
 // notify.go is the Slack-notify git-lifecycle subscriber: on a push landing or a

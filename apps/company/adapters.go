@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/apps/captable"
-	"github.com/hanzoai/cloud/apps/dataroom"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/apps/captable"
+	"hanzo.ai/cloud/apps/dataroom"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // adapters.go wires the company provider interfaces to the REAL sibling subsystems

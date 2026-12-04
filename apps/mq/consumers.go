@@ -13,11 +13,11 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 	"github.com/nats-io/nats.go/jetstream"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // consumers carries the broker client onto the consumer ops.

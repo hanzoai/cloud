@@ -58,10 +58,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/commerce/infra"
 	"github.com/hanzoai/pubsub-go/jetstream"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // EventStream is the JetStream stream every signal lands on, and EventSubjects is the

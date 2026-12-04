@@ -32,10 +32,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/apps/treasury/ledger/sqlstore"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/apps/treasury/ledger/sqlstore"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // Funds is one wallet's money by source. Every part is >= 0.

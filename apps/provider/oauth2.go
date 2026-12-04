@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/appcred"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/iam/pkg/pkce"
+	"hanzo.ai/cloud/internal/appcred"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/iam/pkg/pkce"
 )
 
 // The authorization-code flow, written ONCE.

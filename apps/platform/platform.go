@@ -16,19 +16,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/k8s"
+	"hanzo.ai/cloud/k8s"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/internal/lock"
-	"github.com/hanzoai/cloud/internal/remote"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/fqdn"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/internal/remote"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/fqdn"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 // slugRE constrains a project/app slug to a DNS/identifier-safe token. It is the

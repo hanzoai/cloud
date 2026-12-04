@@ -7,16 +7,16 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/planetest"
 
 	"github.com/google/uuid"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/team/token"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	model "github.com/hanzoai/iam/pkg/model"
-	"github.com/hanzoai/orm/query"
+	"hanzo.ai/cloud/apps/team/token"
+	"hanzo.ai/cloud/internal/sqltest"
+	model "hanzo.ai/iam/pkg/model"
+	"hanzo.ai/orm/query"
 )
 
 // newTestApp registers a standalone api's account routes on a fresh app with no

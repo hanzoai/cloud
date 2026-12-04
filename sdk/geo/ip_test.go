@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/address"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/address"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // ourProxies is the deployment shape these tests reason about: private space is

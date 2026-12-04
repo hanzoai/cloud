@@ -11,7 +11,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // ChatRequest mirrors the AI subsystem's chat-completion request. Payer is who

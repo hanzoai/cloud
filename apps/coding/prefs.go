@@ -19,9 +19,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	prefpeer "github.com/hanzoai/cloud/client/pref"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	prefpeer "hanzo.ai/cloud/client/pref"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // Preferred is what one person set for their runs.

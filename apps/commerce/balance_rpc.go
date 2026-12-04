@@ -6,12 +6,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/client"
-	financeclient "github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	financeclient "hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // The prepaid ledger is a per-org SQLite store with ONE writer, so exactly one

@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk"
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
+	"hanzo.ai/cloud/sdk"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
 )
 
 // reactor.go is the ONE durable client every git-lifecycle reactor rides.

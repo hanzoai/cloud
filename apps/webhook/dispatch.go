@@ -45,15 +45,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/text"
+	"hanzo.ai/outbound"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/commerce/events"
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/commerce/events"
+	"hanzo.ai/commerce/infra"
 	luxlog "github.com/luxfi/log"
 )
 

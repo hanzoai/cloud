@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"zap-proto.io/zip"
 )
 
 // dangling_test.go asks what happens to a row that names a document somebody

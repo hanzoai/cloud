@@ -2,8 +2,8 @@ package code
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/account"
 	"testing"
 )
 

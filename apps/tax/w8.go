@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/iam"
 )
 
 // Certificate is which form a profile is: the W-9 a U.S. person certifies, or the

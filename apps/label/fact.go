@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/claim"
+	"hanzo.ai/cloud/claim"
 )
 
 // Disposition is what somebody concluded. The three values are the AML engine's

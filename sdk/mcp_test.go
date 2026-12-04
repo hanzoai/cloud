@@ -30,8 +30,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/manifest"
+	"zap-proto.io/zip"
 )
 
 // seen is what a typed op resolves about its caller: the tenant it would scope a

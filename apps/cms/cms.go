@@ -1,6 +1,6 @@
 package cms
 
-import "github.com/hanzoai/cloud/apps/framework"
+import "hanzo.ai/cloud/apps/framework"
 
 // Module is the framework module tag every CMS DocType carries. The console's CMS
 // surface is the generic DocType renderer scoped to this module.

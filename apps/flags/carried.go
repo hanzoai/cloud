@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // The one migration of the usage policy from compiled defaults to saved values.

@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	zaplogreceiver "github.com/hanzoai/o11y/pkg/zaplogreceiver"
-	zapreceiver "github.com/hanzoai/o11y/pkg/zapreceiver"
+	zaplogreceiver "hanzo.ai/o11y/pkg/zaplogreceiver"
+	zapreceiver "hanzo.ai/o11y/pkg/zapreceiver"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/sdk/resource"

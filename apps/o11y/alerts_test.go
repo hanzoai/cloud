@@ -24,7 +24,7 @@ import (
 	"testing"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // alertsApp builds the receiver exactly as mountAlerts registers it, so the

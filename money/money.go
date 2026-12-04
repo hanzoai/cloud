@@ -5,8 +5,8 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/hanzoai/decimal"
-	hz "github.com/hanzoai/money"
+	"hanzo.ai/decimal"
+	hz "hanzo.ai/money"
 )
 
 // Decimals is the fixed-point scale of the credit unit: 18 (the EVM/ERC-20 unit). The

@@ -45,10 +45,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/appcred"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/appcred"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/iam/pkg/pkce"
+	"hanzo.ai/iam/pkg/pkce"
 )
 
 const xProvider = "x"

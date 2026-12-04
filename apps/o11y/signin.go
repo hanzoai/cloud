@@ -3,7 +3,7 @@ package o11y
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // mountSigninOutcome answers GET /v1/o11y/login — the address the module sends a

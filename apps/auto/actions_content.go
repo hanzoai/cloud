@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/provider"
 
-	"github.com/hanzoai/cloud/apps/content"
+	"hanzo.ai/cloud/apps/content"
 )
 
 // connector_content.go registers the "content" connector: the marketing content loop

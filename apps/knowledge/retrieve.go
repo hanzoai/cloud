@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	lexical "github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/apps/search/rank"
+	"hanzo.ai/cloud/apps/framework"
+	lexical "hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/apps/search/rank"
 	luxlog "github.com/luxfi/log"
 )
 

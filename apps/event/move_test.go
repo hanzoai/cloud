@@ -30,8 +30,8 @@ import (
 	"strings"
 	"testing"
 
-	planeops "github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	planeops "hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // fakeMove substitutes the warehouse for one test: the count the store would answer

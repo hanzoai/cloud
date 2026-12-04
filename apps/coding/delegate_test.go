@@ -20,10 +20,10 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
 )
 
 const theMachine = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhZG1pbi9oYW56by1jbG91ZCJ9.MACHINE"

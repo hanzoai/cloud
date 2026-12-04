@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	agentspeer "github.com/hanzoai/cloud/client/agent"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	agentspeer "hanzo.ai/cloud/client/agent"
+	"hanzo.ai/cloud/sdk"
 )
 
 // botsBridge holds the transactor + account stores the bots routes read/write.

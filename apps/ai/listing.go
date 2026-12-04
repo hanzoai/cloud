@@ -17,12 +17,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	flagsplane "github.com/hanzoai/cloud/client/flag"
-	"github.com/hanzoai/cloud/internal/cluster"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/bus"
-	aiobject "github.com/hanzoai/ai/object"
+	"hanzo.ai/cloud/apps/flags"
+	flagsplane "hanzo.ai/cloud/client/flag"
+	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
+	aiobject "hanzo.ai/ai/object"
 )
 
 // listingTitle is what each kind of change reads as on the feed.

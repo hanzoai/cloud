@@ -24,7 +24,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // recorded reads the harness's own POST body.

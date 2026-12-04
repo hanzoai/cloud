@@ -6,7 +6,7 @@ import "os"
 // it was linked from.
 //
 // ONE BINARY CARRIES THE STAMP — the host, cmd/cloud. The linker writes both
-// values into it (-X github.com/hanzoai/cloud/sdk/env.version and .revision)
+// values into it (-X hanzo.ai/cloud/sdk/env.version and .revision)
 // and into nothing else, the host publishes them to every process it starts
 // (ExportBuild), and a plugin reads them back out of its environment.
 //
@@ -30,8 +30,8 @@ const (
 
 // version and revision are written by the linker, into the host alone:
 //
-//	-ldflags "-X github.com/hanzoai/cloud/sdk/env.version=<tag>
-//	          -X github.com/hanzoai/cloud/sdk/env.revision=<40-hex>"
+//	-ldflags "-X hanzo.ai/cloud/sdk/env.version=<tag>
+//	          -X hanzo.ai/cloud/sdk/env.revision=<40-hex>"
 //
 // The image proves the stamp landed by grepping /cloud's linked bytes, because
 // `-X` naming a path or symbol the linker cannot resolve is not an error — it is

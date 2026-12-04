@@ -4,17 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/planetest"
+	"zap-proto.io/zip"
 )
 
 // cast is the fixture every surface test drives: one space in org acme with an

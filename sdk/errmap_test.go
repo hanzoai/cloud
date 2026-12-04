@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/fault"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/supply"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/fault"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/supply"
+	"zap-proto.io/zip"
 )
 
 // newErrApp serves ONE route that returns err — the propagating handler.

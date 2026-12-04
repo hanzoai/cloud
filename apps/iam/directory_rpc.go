@@ -6,13 +6,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/iam/pkg/model"
-	iamschema "github.com/hanzoai/iam/pkg/schema"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/authz"
+	"hanzo.ai/iam/pkg/model"
+	iamschema "hanzo.ai/iam/pkg/schema"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 // exposeDirectory publishes the directory read. Mount calls it.

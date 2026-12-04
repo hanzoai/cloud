@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // pricedAI answers like the plane does: the completion, and the price the model API

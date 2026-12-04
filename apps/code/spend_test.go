@@ -18,10 +18,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/account"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/account"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // visit drives a GET the way a cross-site page can: the cookie the browser already

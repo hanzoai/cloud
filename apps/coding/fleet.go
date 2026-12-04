@@ -27,10 +27,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // fleet is the flights of one pod, and its place among the pods.

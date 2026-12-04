@@ -3,7 +3,7 @@ package zapface
 import (
 	"encoding/json"
 
-	zap "github.com/zap-proto/go"
+	zap "zap-proto.io/go"
 )
 
 // ZapRequest inner-struct layout — mirrors console transport.ts (zapRequestOff

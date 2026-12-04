@@ -24,8 +24,8 @@ import (
 	"strings"
 
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/md"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/md"
+	"zap-proto.io/zip"
 )
 
 // Negotiation returns the response-path middleware. Register it ONCE at

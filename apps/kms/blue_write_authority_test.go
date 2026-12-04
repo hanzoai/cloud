@@ -28,10 +28,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // mutate performs a write or a delete as the bearer of token and reports the status.

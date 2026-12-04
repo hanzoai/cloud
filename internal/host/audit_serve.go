@@ -20,13 +20,13 @@ import (
 	"strings"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 
-	adminpeer "github.com/hanzoai/cloud/client/admin"
-	"github.com/hanzoai/cloud/internal/driver/datastore"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/plane"
+	adminpeer "hanzo.ai/cloud/client/admin"
+	"hanzo.ai/cloud/internal/driver/datastore"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/plane"
 	luxlog "github.com/luxfi/log"
 )
 

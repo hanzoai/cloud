@@ -18,8 +18,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/outbound"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/outbound"
+	"zap-proto.io/zip"
 )
 
 const (

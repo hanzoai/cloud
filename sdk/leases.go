@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/vfs/replica"
 )
 
 // LeaseStore is the object store as coord's loop leases ask it: the same register,

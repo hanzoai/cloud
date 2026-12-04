@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // google.go is the import bridge: it reads an org's Google Drive folder and Google

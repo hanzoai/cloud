@@ -5,35 +5,35 @@ package social
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/social DELETE /v1/channel/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social DELETE /v1/channel/:id", zip.Doc{
 		Description: "Disconnects a social channel from the caller's organization and purges its sealed token from KMS.",
 		Fields: map[string]string{
 			"channelRef.id": "ID is the channel identifier from the URL path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social DELETE /v1/post/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social DELETE /v1/post/:id", zip.Doc{
 		Description: "Removes one social post record from the caller's organization.",
 		Fields: map[string]string{
 			"postRef.id": "ID is the post identifier from the URL path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social DELETE /v1/social/accounts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social DELETE /v1/social/accounts/:id", zip.Doc{
 		Description: "Removes one connected account from the org and answers 204 with no\nbody; an id that is not there is 404.\n\nIt removes the account record only. Posts that already published through it keep\ntheir published state and their recorded external ids — this does not retract\nanything from the network.",
 		Fields: map[string]string{
 			"rowRef.id": "ID is the account or post to act on, taken from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social DELETE /v1/social/posts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social DELETE /v1/social/posts/:id", zip.Doc{
 		Description: "Removes one post from the org and answers 204 with no body; an id that\nis not there is 404.\n\nIt deletes the record here only. A post that has already published is not\nretracted from the network by deleting it.",
 		Fields: map[string]string{
 			"rowRef.id": "ID is the account or post to act on, taken from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/channel", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/channel", zip.Doc{
 		Description: "Returns the caller organization's connected and registered social channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Antje%20Worring`).",
 		Fields: map[string]string{
 			"channelItem.createdAt":      "CreatedAt is when the channel was recorded, in unix seconds.",
@@ -56,7 +56,7 @@ func init() {
 			"channelListFilter.provider": "Provider keeps only channels on the named network (for example \"x\" or \"linkedin\"). Omit for all networks.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/channel/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/channel/:id", zip.Doc{
 		Description: "Returns one connected social channel by id for the caller's organization.",
 		Fields: map[string]string{
 			"channelItem.createdAt":     "CreatedAt is when the channel was recorded, in unix seconds.",
@@ -76,7 +76,7 @@ func init() {
 			"channelRef.id":             "ID is the channel identifier from the URL path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/channel/:id/analytics", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/channel/:id/analytics", zip.Doc{
 		Description: "Returns post delivery counts and upstream engagement metrics for one social channel.",
 		Fields: map[string]string{
 			"channelAnalyticsIn.days":       "Days is the lookback window in days (7, 30, or 90; defaults to 7).",
@@ -97,7 +97,7 @@ func init() {
 			"channelAnalyticsTick.total":    "Total is the metric value recorded for Date.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/channel/groups", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/channel/groups", zip.Doc{
 		Description: "Lists the employee and brand channel groups configured across the caller\norganization's channels (such as executive profiles and brand accounts) with channel counts.",
 		Fields: map[string]string{
 			"channelGroupItem.channels": "Channels is the number of channels assigned to this group.",
@@ -106,7 +106,7 @@ func init() {
 			"channelGroupList.data":     "Data holds all non-empty channel groups in the caller's org.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/channel/providers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/channel/providers", zip.Doc{
 		Description: "Lists every supported social and publishing network along with whether\nOAuth application credentials are ready on this deployment or sealed for the org.",
 		Fields: map[string]string{
 			"channelProviderItem.credentialsConfigured": "CredentialsConfigured is true when OAuth app credentials are configured for the deployment or sealed by the org, or when the network uses direct credentials.",
@@ -115,7 +115,7 @@ func init() {
 			"channelProviderList.data":                  "Data holds readiness entries for all supported social and publishing networks.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/post", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/post", zip.Doc{
 		Description: "Returns the caller organization's social posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
 		Fields: map[string]string{
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
@@ -142,7 +142,7 @@ func init() {
 			"postListFilter.status":          "Status keeps only posts in one state (draft, scheduled, published, failed, or mirrored).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/post/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/post/:id", zip.Doc{
 		Description: "Returns one social post by id for the caller's organization.",
 		Fields: map[string]string{
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
@@ -164,7 +164,7 @@ func init() {
 			"postRef.id":                     "ID is the post identifier from the URL path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/post/:id/analytics", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/post/:id/analytics", zip.Doc{
 		Description: "Returns delivery status, release URL, and upstream engagement metrics for one post.",
 		Fields: map[string]string{
 			"postAnalyticsMetric.data":    "Data holds the dated points for the metric.",
@@ -182,7 +182,7 @@ func init() {
 			"postRef.id":                  "ID is the post identifier from the URL path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/social/accounts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/social/accounts", zip.Doc{
 		Description: "Returns the org's connected accounts — each one's id, network,\nhandle, status and timestamps, most-recently-updated first.\n\nAn account's provider access token is NEVER included in any response on this\nsurface. Only the publisher reads it.",
 		Fields: map[string]string{
 			"accountFilter.limit":         "Limit bounds the page, defaulting to 200 and capped at 1000. It is a string\nrather than an integer on purpose: the route parses it with a leading trim\nand falls back to the default on anything it cannot read, so `?limit=%2050`\nis a page of fifty today. An integer field would refuse the space and read\nan unparseable value as zero, which is a different page.",
@@ -204,7 +204,7 @@ func init() {
 			"socialAccounts.data":         "Data is the accounts, most-recently-updated first, bounded by the limit.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/social/accounts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/social/accounts/:id", zip.Doc{
 		Description: "Returns one of the org's connected accounts by id — its network,\nhandle, status and timestamps — or 404. The provider access token is not part of\nthe response.",
 		Fields: map[string]string{
 			"rowRef.id":                   "ID is the account or post to act on, taken from the path.",
@@ -224,7 +224,7 @@ func init() {
 			"socialAccount.updatedAt":     "UpdatedAt is when the account row last changed, as a unix timestamp in\nseconds. The listing is ordered by it, newest first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/social/credentials", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/social/credentials", zip.Doc{
 		Description: "Lists the apps this org has sealed. The secret is not included.",
 		Fields: map[string]string{
 			"orgApp.clientId":  "ClientID is the public app id, in the clear. The screen masks it.",
@@ -234,7 +234,7 @@ func init() {
 			"orgApps.data":     "Data is Apps again, so a client that reads either envelope sees the list.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/social/posts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/social/posts", zip.Doc{
 		Description: "Returns the org's posts — content, channel, status, scheduled time,\nmedia and timestamps — most-recently-updated first.",
 		Fields: map[string]string{
 			"postFilter.limit":                 "Limit bounds the page, defaulting to 200 and capped at 1000. A string for\nthe same reason accountFilter.Limit is.",
@@ -258,7 +258,7 @@ func init() {
 			"socialPosts.data":                 "Data is the posts, most-recently-updated first, bounded by the limit.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/social/posts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/social/posts/:id", zip.Doc{
 		Description: "Returns one of the org's posts by id, with its current status, scheduled\ntime, media and — once it has published — the account and external id it published\nunder. 404 when there is no such post for this org.",
 		Fields: map[string]string{
 			"rowRef.id":                        "ID is the account or post to act on, taken from the path.",
@@ -280,7 +280,7 @@ func init() {
 			"socialPost.updatedAt":             "UpdatedAt is when the post row last changed, as a unix timestamp in seconds.\nThe listing is ordered by it, newest first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/social/providers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/social/providers", zip.Doc{
 		Description: "Reports each supported network's publish-readiness: whether this\ndeployment holds the OAuth application credentials for it and, when it does not,\nexactly which environment variables are missing.\n\nThis is a live read of the deployment's own configuration, not a static list of\nnetworks — it answers \"can I connect this today\", which is what a connect\naffordance and a pre-cutover checklist both need. It says nothing about whether\nthe caller has connected an account; that is the accounts listing.",
 		Fields: map[string]string{
 			"socialProvider.credentialsConfigured": "CredentialsConfigured is whether this deployment holds every OAuth\napplication credential the network needs. It is a statement about the\nDEPLOYMENT, not about the caller: a connected account also needs its own\naccess token before a post can go out.",
@@ -289,7 +289,7 @@ func init() {
 			"socialProviders.data":                 "Data is one row per supported network, in the product's fixed order: x,\nfacebook, instagram, linkedin, tiktok, youtube, threads.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social GET /v1/social/summary", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/social/summary", zip.Doc{
 		Description: "Returns four counts for the caller's org: total posts, how many are\nscheduled, how many have published, and how many accounts are connected. It is\nthe dashboard roll-up, computed over the org's own rows in one read.",
 		Fields: map[string]string{
 			"socialSummary.accounts":  "Accounts is how many accounts the org has connected, in any status.",
@@ -298,33 +298,33 @@ func init() {
 			"socialSummary.scheduled": "Scheduled is how many of them are waiting for their scheduled time.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/channels/analytics", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/channels/connect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/channels/analytics", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/channels/connect", zip.Doc{
 		Fields: map[string]string{
 			"Field.name":  "Name is the field's name.",
 			"Field.value": "Value is the field's value, verbatim.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/channels/delete", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/channels/get", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/channels/group", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/channels/groups", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/channels/list", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/channels/providers", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/channels/update", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/posts/analytics", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/posts/create", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/channels/delete", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/channels/get", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/channels/group", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/channels/groups", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/channels/list", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/channels/providers", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/channels/update", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/posts/analytics", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/posts/create", zip.Doc{
 		Fields: map[string]string{
 			"PlanePostCreateIn.idempotencyKey": "IdempotencyKey makes the create safe to repeat: a second create with the\nsame key in the same org returns the post the first one made and sends\nnothing. Each target of a fan-out is keyed apart (key, channel, account).",
 			"PlanePostCreateOut.existing":      "Existing names the posts an earlier create with the same IdempotencyKey\nalready made. They are returned as they stand and were not sent again.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/posts/delete", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/posts/get", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/posts/list", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/posts/publish", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/posts/update", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/targets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/posts/delete", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/posts/get", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/posts/list", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/posts/publish", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/posts/update", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/targets", zip.Doc{
 		Description: "Upserts the account the consent named. The same platform id\nupdates the row the org already has. A different id is a new account.",
 		Fields: map[string]string{
 			"SocialTargetIn.externalId": "ExternalID is the platform id the token is sealed under.",
@@ -333,7 +333,7 @@ func init() {
 			"SocialTargetOut.id":        "ID is the social account id.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /social/targets/forget", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /social/targets/forget", zip.Doc{
 		Description: "Removes the account a disconnect ended. Forgetting one that is not\nlisted is not an error: the outcome asked for is that it is gone.",
 		Fields: map[string]string{
 			"SocialTargetIn.externalId": "ExternalID is the platform id the token is sealed under.",
@@ -342,7 +342,7 @@ func init() {
 			"SocialTargetOut.id":        "ID is the social account id.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /v1/channel/connect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /v1/channel/connect", zip.Doc{
 		Description: "Initiates a 3-legged OAuth flow (returning `authorizeUrl`) or immediately seals\nand connects a credentialed social channel into Hanzo KMS, optionally assigning it to\nan employee or brand group (`group`).",
 		Fields: map[string]string{
 			"channelConnectIn.accountId":     "AccountID is the network-side identifier or handle paired with Credential when required (for example Bluesky handle or Mastodon server).",
@@ -373,7 +373,7 @@ func init() {
 			"channelItem.updatedAt":          "UpdatedAt is when the channel row was last updated, in unix seconds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /v1/post", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /v1/post", zip.Doc{
 		Description: "Stores a new draft, scheduled post, or immediate publish (`status: \"now\"`),\nsupporting single-network, multi-network (`channels`), specific channel ID (`accountId` / `accountIds`),\nand employee/brand group (`group`) fanout.",
 		Fields: map[string]string{
 			"postCreateIn.accountId":         "AccountID targets one specific connected channel ID (for example a personal executive X account rather than every X account in the org).",
@@ -419,7 +419,7 @@ func init() {
 			"postItem.updatedAt":             "UpdatedAt is when the post was last updated, in unix seconds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /v1/post/:id/publish", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /v1/post/:id/publish", zip.Doc{
 		Description: "Immediately publishes a draft, scheduled, or failed post to its target channel(s)\nand returns the updated post record with its external post ID or failure reason.",
 		Fields: map[string]string{
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
@@ -441,7 +441,7 @@ func init() {
 			"postRef.id":                     "ID is the post identifier from the URL path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /v1/social/accounts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /v1/social/accounts", zip.Doc{
 		Description: "Records a social account for the org and answers 201 with the\nstored row, including the generated id later calls address it by.",
 		Fields: map[string]string{
 			"socialAccount.createdAt":     "CreatedAt is when the account was connected, as a unix timestamp in seconds.",
@@ -463,10 +463,10 @@ func init() {
 			"socialAccountBody.status":    "Status is the connection lifecycle: connected, disconnected or error.\nOmitted means connected. Only a connected account is a publish target.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /v1/social/ingest/postiz/:ingestToken", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /v1/social/ingest/postiz/:ingestToken", zip.Doc{
 		Description: "Adapts ingestPostiz to a zip handler: it reads the bearer-free\npath token, decodes the body, and delegates. It runs outside Bridge auth because\nthe token IS the credential — no org, no bearer, nothing to validate upstream.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /v1/social/posts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /v1/social/posts", zip.Doc{
 		Description: "Stores a post for the org and answers 201 with the stored row.\n\nA post created as scheduled for a time that has already passed is published\nIMMEDIATELY, and the row returned carries that outcome — this is the one behaviour\na reader would otherwise miss. A future-scheduled post is left for the scheduler,\nand a draft is left alone. Publishing never fails the creation: the post is stored\neither way, and a publish that could not run leaves the row for the scheduler to\nretry.",
 		Fields: map[string]string{
 			"socialPost.accountId":             "AccountID / ExternalID / Error are server-managed publish results, set only by\nthe publish path (never by a client update): the account a post was published\nthrough, the provider's returned external post id (for reconciliation), and the\nlast failure reason. Empty until a publish attempt lands.\nAccountID is the connected account the post went out through. Absent until\na publish succeeds.",
@@ -493,7 +493,7 @@ func init() {
 			"socialPostBody.status":            "Status is draft or scheduled. Omitted means draft. Every later state —\nsubmitted, published, failed, rejected — is the provider's answer and is never\nsettable here, and neither is the transient publishing claim that stops two\npublishers double-posting the same row.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social POST /v1/social/posts/:id/publish", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social POST /v1/social/posts/:id/publish", zip.Doc{
 		Description: "Publishes the post immediately to the connected accounts on its channel\nand answers with the updated row, carrying the account and external id it\npublished under.\n\nIt is IDEMPOTENT: a post that has already published, or that another caller is\npublishing right now, comes back unchanged rather than being posted twice. That\nclaim is taken before any network call, which is what makes a double submit safe.\n\nThe two failure shapes differ on purpose. Having no connected account for the\nchannel is the caller's to fix, so it is recorded ON the post as failed with the\nreason and answers normally. A deployment that lacks the network's own credentials\ncannot publish for anyone, so that is a 503 naming exactly what is missing.",
 		Fields: map[string]string{
 			"rowRef.id":                        "ID is the account or post to act on, taken from the path.",
@@ -515,7 +515,7 @@ func init() {
 			"socialPost.updatedAt":             "UpdatedAt is when the post row last changed, as a unix timestamp in seconds.\nThe listing is ordered by it, newest first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social PUT /v1/channel/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social PUT /v1/channel/:id", zip.Doc{
 		Description: "Modifies a social channel's display metadata, status, group, or disabled flag.",
 		Fields: map[string]string{
 			"channelItem.createdAt":     "CreatedAt is when the channel was recorded, in unix seconds.",
@@ -541,7 +541,7 @@ func init() {
 			"channelUpdateIn.status":    "Status updates the lifecycle state (connected, disconnected, or error).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social PUT /v1/channel/:id/group", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social PUT /v1/channel/:id/group", zip.Doc{
 		Description: "Assigns a channel to an employee or brand group (or clears the group when empty),\nkeeping /v1/channel and post.hanzo.ai sidebar groups synchronized.",
 		Fields: map[string]string{
 			"channelItem.createdAt":     "CreatedAt is when the channel was recorded, in unix seconds.",
@@ -561,7 +561,7 @@ func init() {
 			"channelSetGroupIn.group":   "Group is the employee or brand group name to assign (for example \"Antje Worring\" or \"Hanzo AI\"). Pass an empty string to clear the group.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social PUT /v1/post/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social PUT /v1/post/:id", zip.Doc{
 		Description: "Replaces one social post's content, target channel, schedule, status, and media.",
 		Fields: map[string]string{
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
@@ -588,7 +588,7 @@ func init() {
 			"postUpdateIn.status":            "Status is the post lifecycle state (draft, scheduled, published, or failed; defaults to draft).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social PUT /v1/social/accounts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social PUT /v1/social/accounts/:id", zip.Doc{
 		Description: "Replaces the account's network, handle and status with what the\nbody carries, and answers with the stored row.\n\nThis is a REPLACEMENT, not a merge, which is the rule most easily got wrong: a\nfield the body omits is written as its default, so leaving out the handle blanks\nit and leaving out the status resets it to connected. Send the whole record. The\nsame vocabularies as create apply, and an unknown network or status is refused\nrather than coerced.",
 		Fields: map[string]string{
 			"socialAccount.createdAt":     "CreatedAt is when the account was connected, as a unix timestamp in seconds.",
@@ -610,7 +610,7 @@ func init() {
 			"socialAccountWrite.status":   "Status is the connection lifecycle: connected, disconnected or error.\nOmitting it RESETS the account to connected.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social PUT /v1/social/credentials", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social PUT /v1/social/credentials", zip.Doc{
 		Description: "Seals the apps in the body. A network left out is unchanged.\n\nPass a JSON object with an \"apps\" array of provider credentials. Empty\nclientId clears the app; omitting clientSecret preserves the sealed secret.",
 		Fields: map[string]string{
 			"orgApp.clientId":          "ClientID is the public app id, in the clear. The screen masks it.",
@@ -625,7 +625,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"apps":[{"provider":"facebook","clientId":"1234567890","clientSecret":"fb_secret"},{"provider":"instagram","clientId":"1234567890","clientSecret":"ig_secret"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/social PUT /v1/social/posts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/social PUT /v1/social/posts/:id", zip.Doc{
 		Description: "Replaces the post's content, channel, status, scheduled time and media\nwith what the body carries, and answers with the stored row.\n\nA REPLACEMENT, not a merge: an omitted field is written as its default, so\nomitting media clears it and omitting the status resets the post to draft.\n`content` is required on every update. Unlike create, this never triggers a\npublish — moving a post's scheduled time into the past here leaves it for the\nscheduler; publish now is its own operation.",
 		Fields: map[string]string{
 			"socialPost.accountId":             "AccountID / ExternalID / Error are server-managed publish results, set only by\nthe publish path (never by a client update): the account a post was published\nthrough, the provider's returned external post id (for reconciliation), and the\nlast failure reason. Empty until a publish attempt lands.\nAccountID is the connected account the post went out through. Absent until\na publish succeeds.",

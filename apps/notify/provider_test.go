@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 	ntypes "github.com/hanzoai/notify/pkg/types"
 )
 
