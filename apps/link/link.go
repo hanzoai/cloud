@@ -21,6 +21,14 @@ const (
 	StatusRevoked = "revoked"
 )
 
+// Share scopes — who in the caller's org may view an active link (HIP-1350
+// 2026-12-04 opt-in team intelligence sharing). Default is always private.
+const (
+	SharePrivate = "private"
+	ShareTeam    = "team"
+	ShareOrg     = "org"
+)
+
 // Billing modes — the value a Link and a route candidate carry so "how does this
 // account's usage bill" is explicit, never inferred at the charge site.
 const (
@@ -56,10 +64,11 @@ type Link struct {
 	Provider string // matches @hanzo/usage providerRegistry id (claude|codex|hanzo|openai|…)
 	Account  string // the subscription/account id or label (e.g. an account email)
 	Plan     string // the plan name from the provider identity (e.g. "Claude Max"); display only
-	Kind     string // subscription | apikey
-	Status   string // linked | revoked
-	LastSeen int64  // unix; bumped on every usage report
-	Usage    string // JSON of the latest Usage projection ("" until first report)
+	Kind       string // subscription | apikey
+	Status     string // linked | revoked
+	ShareScope string // private (default) | team | org
+	LastSeen   int64  // unix; bumped on every usage report
+	Usage      string // JSON of the latest Usage projection ("" until first report)
 
 	CreatedAt int64
 	UpdatedAt int64
@@ -85,6 +94,20 @@ type Usage struct {
 
 // validKind reports whether k is a known link kind.
 func validKind(k string) bool { return k == KindSubscription || k == KindAPIKey }
+
+// validShareScope reports whether s is an allowed link share scope.
+func validShareScope(s string) bool {
+	return s == SharePrivate || s == ShareTeam || s == ShareOrg
+}
+
+// normalizeShareScope lowercases s and defaults empty to SharePrivate.
+func normalizeShareScope(s string) string {
+	s = strings.ToLower(trim(s))
+	if s == "" {
+		return SharePrivate
+	}
+	return s
+}
 
 // BillingMode returns how an account of this kind bills its usage: a subscription
 // bills the user's plan (no commerce charge), everything else bills via commerce.

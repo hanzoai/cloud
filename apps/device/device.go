@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
@@ -32,12 +33,14 @@ const (
 	// skew is how far a heartbeat's signed `at` may sit from the server clock.
 	skew = 5 * time.Minute
 
-	maxName    = 128
-	maxText    = 64
-	maxZap     = 512
-	maxProv    = 32
-	maxPlan    = 64
-	appSubject = "app:"
+	maxName      = 128
+	maxText      = 64
+	maxZap       = 512
+	maxProv      = 32
+	maxPlan      = 64
+	maxModels    = 128
+	maxModelName = 128
+	appSubject   = "app:"
 )
 
 type state struct {
@@ -150,12 +153,14 @@ func machineRoutes(app cloud.Router, s *service) {
 	ma.Use(cloud.Bridge())
 	ma.Get("", o.accounts)
 	ma.Post("", o.createAccount, zip.WithStatus(http.StatusCreated))
+	ma.Patch("/:id/share", o.shareAccount)
 	ma.Delete("/:id", o.deleteAccount)
 
 	m.Post("", o.link)
 	m.Get("", o.listMachines)
 	m.Get("/usage", o.usage)
 	m.Get("/:id", o.getMachine)
+	m.Patch("/:id/share", o.shareDevice)
 	m.Delete("/:id", o.revoke)
 	m.Post("/:id/heartbeat", o.heartbeat)
 	m.Post("/:id/dispatch", o.dispatch)
@@ -175,12 +180,14 @@ func sourceRoutes(app cloud.Router, s *service) {
 	a.Use(cloud.Bridge())
 	a.Get("", o.accounts)
 	a.Post("", o.createAccount, zip.WithStatus(http.StatusCreated))
+	a.Patch("/:id/share", o.shareAccount)
 	a.Delete("/:id", o.deleteAccount)
 
 	g.Post("", o.link)
 	g.Get("", o.list)
 	g.Get("/usage", o.usage)
 	g.Get("/:id", o.get)
+	g.Patch("/:id/share", o.shareDevice)
 	g.Delete("/:id", o.revoke)
 	g.Post("/:id/heartbeat", o.heartbeat)
 	g.Post("/:id/dispatch", o.dispatch)
@@ -249,11 +256,11 @@ func whoReq(c *zip.Ctx) (org, subject string, err error) {
 // SourceProvider is the state of one provider instance on a source. It is state
 // only: there is no token, email or key field.
 type SourceProvider struct {
-	// Provider is the provider's catalog name, for example `claude`.
+	// Provider is the provider's catalog name, for example `claude` or `ollama`.
 	Provider string `json:"provider"`
-	// Instance names this login or key on the source, for example `claude-1`.
+	// Instance names this login, key, or local AI engine on the source, for example `claude-1` or `ollama-local`.
 	Instance string `json:"instance"`
-	// Kind is `login` (a subscription session that stays on the source) or `key`.
+	// Kind is `login` (a subscription session that stays on the source), `key`, or `local_ai` (a local private AI engine).
 	Kind string `json:"kind"`
 	// State is `ready`, `needs_login` or `limited`.
 	State string `json:"state"`
@@ -262,6 +269,10 @@ type SourceProvider struct {
 	// Shared is the person's local choice to offer this login to their other surfaces
 	// (default off). It is reported, never decided here.
 	Shared bool `json:"shared"`
+	// Models lists optional local or advertised model IDs exposed by this provider instance (at most 128).
+	Models []string `json:"models,omitempty"`
+	// ShareScope optionally overrides the device's share_scope for this provider (`private`, `devices`, `team`, `org`); empty inherits from the device.
+	ShareScope string `json:"share_scope,omitempty"`
 }
 
 // Source is one linked Hanzo Dev install.
@@ -287,6 +298,8 @@ type Source struct {
 	// Zap is the source's reachable ZAP endpoint. Absent when it has none, in
 	// which case it is registered and not routable.
 	Zap string `json:"zap,omitempty"`
+	// ShareScope controls opt-in sharing visibility (`private`, `devices`, `team`, `org`). Omitted when `private`.
+	ShareScope string `json:"share_scope,omitempty"`
 	// Providers is the provider state from the last heartbeat.
 	Providers []SourceProvider `json:"providers"`
 }
@@ -307,10 +320,22 @@ func stamp(unix int64) string {
 }
 
 func (o ops) view(r row) Source {
+	return o.viewFor(r, r.Subject)
+}
+
+// viewFor projects a stored source row for callerSubject. When callerSubject is
+// not the owner, only team-shared providers are exposed (never unshared logins).
+func (o ops) viewFor(r row, callerSubject string) Source {
+	owned := r.Subject == callerSubject
+	scope := normalizeShareScope(r.ShareScope)
+	wireScope := ""
+	if scope != sharePrivate {
+		wireScope = scope
+	}
 	d := Source{
 		ID: r.ID, Kind: r.Kind, Name: r.Name, OS: r.OS, Arch: r.Arch, Version: r.Version,
 		LastSeen: stamp(r.LastSeen), LinkedAt: stamp(r.LinkedAt), Zap: r.Zap,
-		Providers: []SourceProvider{}, State: "offline",
+		ShareScope: wireScope, Providers: []SourceProvider{}, State: "offline",
 	}
 	switch {
 	case r.RevokedAt != 0:
@@ -319,7 +344,23 @@ func (o ops) view(r row) Source {
 		d.State = "online"
 	}
 	for _, p := range r.Providers {
-		d.Providers = append(d.Providers, SourceProvider{p.Provider, p.Instance, p.Kind, p.State, p.Plan, p.Shared})
+		if !owned && !isProviderTeamShared(r.ShareScope, p) {
+			continue
+		}
+		var models []string
+		if len(p.Models) > 0 {
+			models = append([]string(nil), p.Models...)
+		}
+		d.Providers = append(d.Providers, SourceProvider{
+			Provider:   p.Provider,
+			Instance:   p.Instance,
+			Kind:       p.Kind,
+			State:      p.State,
+			Plan:       p.Plan,
+			Shared:     p.Shared,
+			Models:     models,
+			ShareScope: p.ShareScope,
+		})
 	}
 	return d
 }
@@ -611,8 +652,8 @@ func providerState(ps []SourceProvider) ([]prov, error) {
 		if err := text("plan", p.Plan, maxPlan, false); err != nil {
 			return nil, err
 		}
-		if p.Kind != "login" && p.Kind != "key" {
-			return nil, zip.ErrBadRequest("provider kind must be login or key")
+		if p.Kind != "login" && p.Kind != "key" && p.Kind != "local_ai" {
+			return nil, zip.ErrBadRequest("provider kind must be login, key, or local_ai")
 		}
 		if p.State != "ready" && p.State != "needs_login" && p.State != "limited" {
 			return nil, zip.ErrBadRequest("provider state must be ready, needs_login or limited")
@@ -621,7 +662,39 @@ func providerState(ps []SourceProvider) ([]prov, error) {
 			return nil, zip.ErrBadRequest("provider instance repeated")
 		}
 		seen[p.Instance] = true
-		out = append(out, prov{p.Provider, p.Instance, p.Kind, p.State, p.Plan, p.Shared})
+		scope := strings.ToLower(strings.TrimSpace(p.ShareScope))
+		if scope != "" && !isValidShareScope(scope) {
+			return nil, zip.ErrBadRequest("provider share_scope must be private, devices, team, or org")
+		}
+		var models []string
+		if len(p.Models) > maxModels {
+			return nil, zip.ErrBadRequest("too many models on provider")
+		}
+		if len(p.Models) > 0 {
+			models = make([]string, 0, len(p.Models))
+			seenModel := make(map[string]struct{}, len(p.Models))
+			for _, m := range p.Models {
+				m = strings.TrimSpace(m)
+				if m == "" || len(m) > maxModelName || strings.IndexFunc(m, unicode.IsControl) >= 0 {
+					return nil, zip.ErrBadRequest("model name must be 1..128 non-control characters")
+				}
+				if _, dup := seenModel[m]; dup {
+					continue
+				}
+				seenModel[m] = struct{}{}
+				models = append(models, m)
+			}
+		}
+		out = append(out, prov{
+			Provider:   p.Provider,
+			Instance:   p.Instance,
+			Kind:       p.Kind,
+			State:      p.State,
+			Plan:       p.Plan,
+			Shared:     p.Shared,
+			Models:     models,
+			ShareScope: scope,
+		})
 	}
 	return out, nil
 }

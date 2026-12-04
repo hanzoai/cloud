@@ -107,16 +107,18 @@ func refuse(status int, code, msg string) *zip.HTTPError {
 	return &zip.HTTPError{Status: status, Code: code, Msg: msg}
 }
 
-// DispatchSource looks up where a session may run on one of the caller's own linked
-// desktops and takes the lease for it; it is the lookup the /v1/dev execution field
-// calls, and frames then flow from the browser to the desktop, not through cloud. It
-// grants only when the caller owns the source (another person's is 404, with no
-// admin or SuperAdmin path), the source is not revoked, is a desktop with a ZAP
-// endpoint and a heartbeat in the last 90 seconds, the login instance is `ready`
-// and shared, the provider's classes include `desktop`, and no live lease holds the
-// instance (one run per login at a time, 15 minutes). Every grant and refusal is
-// audited. A refusal carries `code`: revoked (410), class (403), no_endpoint,
-// offline, not_ready, not_shared, busy (409).
+// DispatchSource looks up where a session may run on a linked device and takes
+// the exclusive lease for it; it is the lookup the /v1/dev execution field calls,
+// and frames then flow to the device, not through cloud. It grants when:
+//   - the caller owns the device (desktop login with `desktop` class, or desktop/cli
+//     `local_ai` engine with `local_ai` class), OR
+//   - the caller is a validated member of the SAME org and the owner explicitly
+//     shared the device and provider with the `team` or `org`.
+//
+// Cross-org callers and non-owners targeting `private`, `devices`, or revoked
+// devices answer 404 (fail-closed). Every grant and refusal is audited with both
+// caller subject and device owner. A refusal carries `code`: revoked (410),
+// class (403), no_endpoint, offline, not_ready, not_shared (409/403), busy (409).
 //
 // Example: {"id": "src_0123456789abcdef0123456789abcdef", "provider": "claude", "instance": "claude-1"}
 func (o ops) dispatch(ctx context.Context, in *SourceDispatch) (*SourceRoute, error) {
@@ -128,49 +130,75 @@ func (o ops) dispatch(ctx context.Context, in *SourceDispatch) (*SourceRoute, er
 }
 
 // dispatchFor enforces the dispatch policy and takes a lease for subject on sto.
-// Both the public POST /v1/sources/:id/dispatch endpoint and the internal plane
-// SourcesDispatch op call it so every caller obeys the exact same rules and audit.
+// Both the public POST /v1/devices/:id/dispatch (and /v1/sources/:id/dispatch)
+// endpoints and the internal plane SourcesDispatch op call it so every caller
+// obeys the exact same rules and audit.
 func (o ops) dispatchFor(ctx context.Context, sto *Store, subject string, in *SourceDispatch) (*SourceRoute, error) {
+	owned := true
 	r, err := sto.Get(ctx, subject, in.ID)
 	if errors.Is(err, errNotFound) {
-		if strings.HasPrefix(in.ID, "tgt_") {
-			return nil, zip.ErrNotFound("source not found: this takes a source id (src_…), not a machine target; to run work on a linked machine call create_agent_coding with targetId and dir")
+		r, err = sto.GetTeamShared(ctx, in.ID)
+		if errors.Is(err, errNotFound) {
+			if strings.HasPrefix(in.ID, "tgt_") {
+				return nil, zip.ErrNotFound("source not found: this takes a source id (src_…), not a machine target; to run work on a linked machine call create_agent_coding with targetId and dir")
+			}
+			return nil, zip.ErrNotFound("source not found")
 		}
-		return nil, zip.ErrNotFound("source not found")
+		owned = false
 	}
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
 	}
 	provider, instance := in.Provider, in.Instance
-	var login *prov
+	var matched *prov
+	isDispatchableKind := func(k string) bool { return k == "login" || k == "local_ai" }
 	if instance == "" && provider != "" {
 		// HIP-1350 allows execution {via:"desktop", desktop:"<id>", provider:"<instance id>"}.
 		for i := range r.Providers {
-			if p := r.Providers[i]; p.Instance == provider && p.Kind == "login" {
-				login = &r.Providers[i]
+			if p := r.Providers[i]; p.Instance == provider && isDispatchableKind(p.Kind) {
+				matched = &r.Providers[i]
 				provider, instance = p.Provider, p.Instance
 				break
 			}
 		}
-		if login == nil {
+		if matched == nil {
+			for i := range r.Providers {
+				if p := r.Providers[i]; p.Provider == provider && isDispatchableKind(p.Kind) {
+					matched = &r.Providers[i]
+					provider, instance = p.Provider, p.Instance
+					break
+				}
+			}
+		}
+		if matched == nil {
 			instance = provider
 		}
 	} else {
 		for i := range r.Providers {
-			if p := r.Providers[i]; p.Instance == instance && p.Provider == provider && p.Kind == "login" {
-				login = &r.Providers[i]
+			if p := r.Providers[i]; p.Instance == instance && p.Provider == provider && isDispatchableKind(p.Kind) {
+				matched = &r.Providers[i]
+				break
 			}
 		}
 	}
+	providerKind := "login"
+	if matched != nil {
+		providerKind = matched.Kind
+	} else if localAIProviders[provider] {
+		providerKind = "local_ai"
+	}
 	now := o.s.State.now()
 	deny := func(e *zip.HTTPError) (*SourceRoute, error) {
-		o.recordWith(ctx, "source.dispatch", r.ID, "deny", e.Code, map[string]string{"provider": provider, "instance": instance})
+		o.recordWith(ctx, "source.dispatch", r.ID, "deny", e.Code, map[string]string{
+			"provider": provider, "instance": instance, "caller": subject, "owner": r.Subject,
+		})
 		return nil, e
 	}
 	if r.RevokedAt != 0 {
 		return deny(refuse(http.StatusGone, "revoked", "source revoked"))
 	}
-	if r.Kind != "desktop" || !has(classes(provider, "login", r.Kind), classDesktop) {
+	cs := classes(provider, providerKind, r.Kind)
+	if !has(cs, classDesktop) && !has(cs, classLocalAI) {
 		return deny(refuse(http.StatusForbidden, "class", "this provider cannot be run remotely from this source"))
 	}
 	switch {
@@ -178,10 +206,17 @@ func (o ops) dispatchFor(ctx context.Context, sto *Store, subject string, in *So
 		return deny(refuse(http.StatusConflict, "no_endpoint", "this source has no ZAP endpoint"))
 	case r.LastSeen == 0 || now.Sub(time.Unix(r.LastSeen, 0)) > online:
 		return deny(refuse(http.StatusConflict, "offline", "this source is offline"))
-	case login == nil || login.State != "ready":
+	case matched == nil || matched.State != "ready":
 		return deny(refuse(http.StatusConflict, "not_ready", "this login is not ready on the source"))
-	case !login.Shared:
-		return deny(refuse(http.StatusConflict, "not_shared", "sharing is off for this login on the source"))
+	}
+	if owned {
+		if matched.Kind != "local_ai" && !matched.Shared && !isTeamShareScope(matched.ShareScope) && matched.ShareScope != shareDevices {
+			return deny(refuse(http.StatusConflict, "not_shared", "sharing is off for this login on the source"))
+		}
+	} else {
+		if !isTeamShareScope(r.ShareScope) || !isProviderTeamShared(r.ShareScope, *matched) {
+			return deny(refuse(http.StatusForbidden, "not_shared", "this provider is not shared with the team"))
+		}
 	}
 	lease, exp, err := sto.Lease(ctx, subject, r.ID, instance, now)
 	if errors.Is(err, errBusy) {
@@ -190,7 +225,9 @@ func (o ops) dispatchFor(ctx context.Context, sto *Store, subject string, in *So
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
 	}
-	o.recordWith(ctx, "source.dispatch", r.ID, "success", "", map[string]string{"provider": provider, "instance": instance, "lease": lease})
+	o.recordWith(ctx, "source.dispatch", r.ID, "success", "", map[string]string{
+		"provider": provider, "instance": instance, "lease": lease, "caller": subject, "owner": r.Subject,
+	})
 	return &SourceRoute{Zap: r.Zap, Provider: provider, Instance: instance, Lease: lease, Expires: exp.UTC().Format(time.RFC3339)}, nil
 }
 
