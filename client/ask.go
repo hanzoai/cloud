@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"strings"
 	"sync"
 
 	"hanzo.ai/cloud/manifest"
@@ -172,6 +174,22 @@ func hop(name, path string, req *fasthttp.Request, do func(*fasthttp.Request, *f
 	}
 	if err := do(r, resp); err != nil {
 		return Answer{App: name, Err: fmt.Errorf("%s: %w", name, err)}
+	}
+	// A remote peer mounted as a cloud host answers POST /mcp with a 308
+	// signpost to /v1/mcp (client/mcp.go signpost). Follow at most one relative
+	// path redirect on the SAME transport (never cross-host, never on ZAP
+	// framed plane hops) so POST method, headers, and JSON-RPC body arrive at
+	// the peer's live MCP endpoint.
+	if !frames && resp.StatusCode() == http.StatusPermanentRedirect {
+		loc := strings.TrimSpace(string(resp.Header.Peek("Location")))
+		if strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") && loc != path {
+			r.URI().SetPath(loc)
+			resp.Reset()
+			if err := do(r, resp); err != nil {
+				return Answer{App: name, Err: fmt.Errorf("%s: %w", name, err)}
+			}
+			path = loc
+		}
 	}
 	if code := resp.StatusCode(); code < 200 || code > 299 {
 		return Answer{App: name, Err: fmt.Errorf("%s answered %d for %s", name, code, path)}

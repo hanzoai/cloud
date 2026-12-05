@@ -16,6 +16,7 @@ import (
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
 	"zap-proto.io/zip"
 )
 
@@ -55,6 +56,7 @@ type state struct {
 	store *Store
 	audit *audit.Recorder
 	bill  *cloud.Meter
+	kms   secret.Store
 }
 
 // mounted is the process-wide handle so Shutdown can flush the store (mirrors
@@ -83,6 +85,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			store: store,
 			audit: deps.Audit,
 			bill:  cloud.NewMeter(deps, meterKind),
+			kms:   deps.KMS,
 		},
 	}
 	mounted = s
@@ -117,6 +120,11 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 
 	g.Get("/health", o.health)
 	g.Get("/rules", o.listRules)
+	g.Get("/pgp/public-key", o.pgpPublicKey)
+	g.Post("/pgp/decrypt", o.pgpDecrypt)
+	g.Post("/pgp/sign", o.pgpSign)
+	g.Post("/pgp/encrypt", o.pgpEncrypt)
+	g.Post("/pgp/verify", o.pgpVerify)
 	g.Post("/scans", o.submitScan, zip.WithStatus(http.StatusCreated))
 	g.Get("/scans", o.listScans)
 	g.Get("/findings", o.listFindings)
