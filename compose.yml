@@ -1,0 +1,24 @@
+services:
+  cloud:
+    image: ${HANZO_CLOUD_IMAGE:-ghcr.io/hanzoai/cloud-oss:main}
+    container_name: hanzo-cloud
+    restart: unless-stopped
+    user: "65532:65532"
+    ports:
+      - "${CLOUD_PORT:-8080}:8080"
+    environment:
+      CLOUD_LISTEN: ${CLOUD_LISTEN:-:8080}
+      CLOUD_DATA_DIR: /var/lib/cloud
+      ZIP_RUNTIME_DIR: /var/lib/cloud/run
+    volumes:
+      - cloud-data:/var/lib/cloud
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0 >/dev/null 2>&1 || curl -fsS http://127.0.0 >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  cloud-data:
+    driver: local
