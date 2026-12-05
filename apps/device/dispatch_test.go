@@ -14,8 +14,8 @@ import (
 func TestHeartbeatMessageIsByteExact(t *testing.T) {
 	b := &SourceBeat{At: "2026-11-20T10:00:00Z", Version: "1.8.4", Zap: "https://mac.example/zap", Busy: 0,
 		Providers: []SourceProvider{
-			{"claude", "claude-1", "login", "ready", "max", true},
-			{"openai", "key-1", "key", "limited", "", false},
+			{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max", Shared: true},
+			{Provider: "openai", Instance: "key-1", Kind: "key", State: "limited"},
 		}}
 	want := "hanzo-source-heartbeat/1\n" +
 		"src_0123456789abcdef0123456789abcdef\n" +
@@ -43,7 +43,7 @@ func newReady(t *testing.T) *ready {
 	d := newDevice(t)
 	id := r.link("alice", "acme", d)
 	x := &ready{r: r, d: d, id: id, pth: "/v1/sources/" + id}
-	x.beat(t, []SourceProvider{{"claude", "claude-1", "login", "ready", "max", true}})
+	x.beat(t, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max", Shared: true}})
 	return x
 }
 
@@ -96,12 +96,12 @@ func TestDispatchGrantsAndLeases(t *testing.T) {
 		}
 		// A lease lapses by itself after 15 minutes. Beats keep the source online.
 		x.r.now = x.r.now.Add(14 * time.Minute)
-		x.beat(t, []SourceProvider{{"claude", "claude-1", "login", "ready", "max", true}})
+		x.beat(t, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max", Shared: true}})
 		if code, body := x.dispatch("alice", "acme", "claude", "claude-1"); code != 409 || codeOf(body) != "busy" {
 			t.Errorf("before expiry: %d %s", code, body)
 		}
 		x.r.now = x.r.now.Add(time.Minute + time.Second)
-		x.beat(t, []SourceProvider{{"claude", "claude-1", "login", "ready", "max", true}})
+		x.beat(t, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max", Shared: true}})
 		if code, body := x.dispatch("alice", "acme", "claude", "claude-1"); code != 200 {
 			t.Errorf("after expiry: %d %s", code, body)
 		}
@@ -112,7 +112,7 @@ func TestDispatchRefusals(t *testing.T) {
 	sqlite(t, func(t *testing.T) {
 		x := newReady(t)
 		login := func(provider, state string, shared bool) []SourceProvider {
-			return []SourceProvider{{provider, provider + "-1", "login", state, "", shared}}
+			return []SourceProvider{{Provider: provider, Instance: provider + "-1", Kind: "login", State: state, Shared: shared}}
 		}
 		step := func() { x.r.now = x.r.now.Add(11 * time.Second) }
 
@@ -177,7 +177,7 @@ func TestDispatchRefusals(t *testing.T) {
 		_, body := x.r.as("POST", "/v1/sources", "alice", "acme", m)
 		var l SourceLinked
 		_ = json.Unmarshal([]byte(body), &l)
-		b := d2.beat(l.ID, x.r.now, []SourceProvider{{"claude", "claude-1", "login", "ready", "", true}})
+		b := d2.beat(l.ID, x.r.now, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Shared: true}})
 		b.Zap = ""
 		b.Sig = base64.RawURLEncoding.EncodeToString(ed25519.Sign(d2.priv, beatMessage(l.ID, b)))
 		x.r.as("POST", "/v1/sources/"+l.ID+"/heartbeat", "alice", "acme", b)
@@ -193,7 +193,7 @@ func TestDispatchRefusals(t *testing.T) {
 		_, body = x.r.as("POST", "/v1/sources", "alice", "acme", bm)
 		var bl SourceLinked
 		_ = json.Unmarshal([]byte(body), &bl)
-		x.r.as("POST", "/v1/sources/"+bl.ID+"/heartbeat", "alice", "acme", bd.beat(bl.ID, x.r.now, []SourceProvider{{"claude", "claude-1", "login", "ready", "", true}}))
+		x.r.as("POST", "/v1/sources/"+bl.ID+"/heartbeat", "alice", "acme", bd.beat(bl.ID, x.r.now, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Shared: true}}))
 		code, body = x.r.as("POST", "/v1/sources/"+bl.ID+"/dispatch", "alice", "acme", map[string]string{"provider": "claude", "instance": "claude-1"})
 		if code != 403 || codeOf(body) != "class" {
 			t.Errorf("browser: %d %s", code, body)

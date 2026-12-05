@@ -52,6 +52,12 @@ type Device struct {
 	LinkedAt string `json:"linked_at"`
 	// Zap is the device's reachable ZAP endpoint, when routable over Hanzo ZAP.
 	Zap string `json:"zap,omitempty"`
+	// ShareScope controls opt-in visibility and dispatch sharing: `private` (default, owner only), `devices`, `team`, or `org`.
+	ShareScope string `json:"share_scope,omitempty"`
+	// Owned is true when the signed-in caller owns this device and false for org-shared team devices.
+	Owned bool `json:"owned"`
+	// OwnerLabel is a safe non-secret display handle identifying the teammate who owns a shared device.
+	OwnerLabel string `json:"owner_label,omitempty"`
 	// Providers is the optional provider state reported by the device (state only, never secrets).
 	Providers []SourceProvider `json:"providers,omitempty"`
 }
@@ -91,6 +97,16 @@ type DeviceQuery struct {
 	Kind string `json:"-" url:"kind"`
 	// State filters by availability: `online`, `offline`, or empty for all active devices.
 	State string `json:"-" url:"state"`
+	// Scope selects visibility: empty or `mine` returns only the caller's own devices; `team` or `all` also includes active org-shared devices (`share_scope` in `team`, `org`).
+	Scope string `json:"-" url:"scope"`
+}
+
+// DeviceShare updates the opt-in sharing scope of a linked device.
+type DeviceShare struct {
+	// ID is the device identifier, from the path.
+	ID string `json:"id"`
+	// ShareScope is the new sharing scope: `private`, `devices`, `team`, or `org`.
+	ShareScope string `json:"share_scope"`
 }
 
 // DeviceList is the caller's linked personal devices.
@@ -149,6 +165,7 @@ func deviceRoutes(app cloud.Router, s *service) {
 	d.Get("", o.listDevices)
 	d.Get("/usage", o.usage)
 	d.Get("/:id", o.getDevice)
+	d.Patch("/:id/share", o.shareDevice)
 	d.Delete("/:id", o.revokeDevice)
 	d.Post("/:id/heartbeat", o.heartbeat)
 	d.Post("/:id/dispatch", o.dispatch)
@@ -157,20 +174,29 @@ func deviceRoutes(app cloud.Router, s *service) {
 	d.Raw(http.MethodGet, "/:id/zap", o.zapWS)
 }
 
-func sourceToDevice(s Source) Device {
+func (o ops) deviceView(r row, callerSubject string) Device {
+	s := o.viewFor(r, callerSubject)
+	owned := r.Subject == callerSubject
+	ownerLbl := ""
+	if !owned {
+		ownerLbl = ownerLabel(r.Subject)
+	}
 	return Device{
-		ID:        s.ID,
-		Kind:      s.Kind,
-		Name:      s.Name,
-		OS:        s.OS,
-		Arch:      s.Arch,
-		Version:   s.Version,
-		State:     s.State,
-		Routable:  s.State == "online" && strings.TrimSpace(s.Zap) != "",
-		LastSeen:  s.LastSeen,
-		LinkedAt:  s.LinkedAt,
-		Zap:       s.Zap,
-		Providers: s.Providers,
+		ID:         s.ID,
+		Kind:       s.Kind,
+		Name:       s.Name,
+		OS:         s.OS,
+		Arch:       s.Arch,
+		Version:    s.Version,
+		State:      s.State,
+		Routable:   s.State == "online" && strings.TrimSpace(s.Zap) != "",
+		LastSeen:   s.LastSeen,
+		LinkedAt:   s.LinkedAt,
+		Zap:        s.Zap,
+		ShareScope: normalizeShareScope(r.ShareScope),
+		Owned:      owned,
+		OwnerLabel: ownerLbl,
+		Providers:  s.Providers,
 	}
 }
 
@@ -223,29 +249,42 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 	return &DeviceLinked{ID: r.ID, Interval: interval, Level: level}, nil
 }
 
-// ListDevices returns all active linked personal devices belonging to the
-// signed-in person (desktops, phones, tablets, browsers, and CLIs), newest
-// heartbeat first. Does not include cloud compute VMs or provider API keys.
+// ListDevices returns active linked personal devices for the signed-in person
+// (desktops, phones, tablets, browsers, and CLIs), newest heartbeat first.
+// With `scope=team` or `scope=all`, it also includes non-revoked devices in the
+// same org whose `share_scope` is `team` or `org` (filtering out unshared
+// providers). Does not include cloud compute VMs or provider API keys.
 func (o ops) listDevices(ctx context.Context, in *DeviceQuery) (*DeviceList, error) {
 	sto, _, subject, err := o.store(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := sto.List(ctx, subject)
+
+	kindFilter := ""
+	stateFilter := ""
+	scopeFilter := ""
+	if in != nil {
+		kindFilter = strings.ToLower(strings.TrimSpace(in.Kind))
+		stateFilter = strings.ToLower(strings.TrimSpace(in.State))
+		scopeFilter = strings.ToLower(strings.TrimSpace(in.Scope))
+	}
+
+	var rows []row
+	switch scopeFilter {
+	case "", "mine":
+		rows, err = sto.List(ctx, subject)
+	case "team", "all":
+		rows, err = sto.ListTeam(ctx, subject)
+	default:
+		return nil, zip.ErrBadRequest("scope must be mine, team, or all")
+	}
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
 	}
 
-	kindFilter := ""
-	stateFilter := ""
-	if in != nil {
-		kindFilter = strings.ToLower(strings.TrimSpace(in.Kind))
-		stateFilter = strings.ToLower(strings.TrimSpace(in.State))
-	}
-
 	out := &DeviceList{Devices: []Device{}}
 	for _, r := range rows {
-		dev := sourceToDevice(o.view(r))
+		dev := o.deviceView(r, subject)
 		if kindFilter != "" && kindFilter != "all" && !strings.EqualFold(dev.Kind, kindFilter) {
 			continue
 		}
@@ -261,9 +300,10 @@ func (o ops) listDevices(ctx context.Context, in *DeviceQuery) (*DeviceList, err
 	return out, nil
 }
 
-// GetDevice returns one of the signed-in person's own linked devices, including
-// a revoked one whose state reads `revoked`. Another person's id and an unknown
-// id answer the same 404.
+// GetDevice returns one of the signed-in person's own linked devices (including
+// a revoked one whose state reads `revoked`), or an active same-org device that
+// its owner shared with the team/org. Another person's private or revoked device
+// and an unknown id answer the same 404.
 func (o ops) getDevice(ctx context.Context, in *DeviceRef) (*Device, error) {
 	sto, _, subject, err := o.store(ctx)
 	if err != nil {
@@ -271,12 +311,43 @@ func (o ops) getDevice(ctx context.Context, in *DeviceRef) (*Device, error) {
 	}
 	r, err := sto.Get(ctx, subject, in.ID)
 	if errors.Is(err, errNotFound) {
+		r, err = sto.GetTeamShared(ctx, in.ID)
+	}
+	if errors.Is(err, errNotFound) {
 		return nil, zip.ErrNotFound("device not found")
 	}
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
 	}
-	dev := sourceToDevice(o.view(r))
+	dev := o.deviceView(r, subject)
+	return &dev, nil
+}
+
+// ShareDevice sets the opt-in sharing scope (`private`, `devices`, `team`, or `org`)
+// of one of the signed-in person's own active devices. Strictly owner-only: another
+// person's device answers 404. Audited.
+//
+// Example: {"id": "dev_0123456789abcdef0123456789abcdef", "share_scope": "team"}
+func (o ops) shareDevice(ctx context.Context, in *DeviceShare) (*Device, error) {
+	sto, _, subject, err := o.store(ctx)
+	if err != nil {
+		return nil, err
+	}
+	scope := strings.ToLower(strings.TrimSpace(in.ShareScope))
+	if !isValidShareScope(scope) {
+		return nil, zip.ErrBadRequest("share_scope must be private, devices, team, or org")
+	}
+	r, err := sto.SetShareScope(ctx, subject, in.ID, scope)
+	switch {
+	case errors.Is(err, errNotFound):
+		return nil, zip.ErrNotFound("device not found")
+	case errors.Is(err, errRevoked):
+		return nil, zip.Errorf(http.StatusGone, "device revoked")
+	case err != nil:
+		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
+	}
+	o.recordWith(ctx, "device.share", r.ID, "success", "", map[string]string{"share_scope": r.ShareScope})
+	dev := o.deviceView(r, subject)
 	return &dev, nil
 }
 

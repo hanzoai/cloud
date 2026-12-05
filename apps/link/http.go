@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"hanzo.ai/cloud/sdk/text"
@@ -139,6 +140,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	g.Get("/devices/:machine", o.deviceDetail)
 	g.Post("/devices/:machine/revoke", o.revokeDevice)
 	g.Get("/:id", o.getLink)
+	g.Patch("/:id/share", o.shareLink)
 	g.Delete("/:id", o.revokeLink)
 
 	log.Info("link mounted", "brand", cloud.Brand())
@@ -197,6 +199,10 @@ type linkView struct {
 	Billing string `json:"billing"`
 	// Status is linked or revoked. Revoked rows are retained for history.
 	Status string `json:"status"`
+	// ShareScope controls opt-in visibility within the org: `private` (default, owner only), `team`, or `org`.
+	ShareScope string `json:"share_scope,omitempty"`
+	// Owned is true when the signed-in caller owns this link, and false for org-shared teammate links.
+	Owned bool `json:"owned"`
 	// LastSeen is when the account last reported, RFC 3339 UTC.
 	LastSeen string `json:"lastSeen,omitempty"`
 	// Usage is the last good usage snapshot, clamped and re-serialized to known
@@ -228,6 +234,10 @@ type deviceView struct {
 }
 
 func toLinkView(l Link) linkView {
+	return toLinkViewFor(l, l.User)
+}
+
+func toLinkViewFor(l Link, callerUser string) linkView {
 	var u json.RawMessage
 	if l.Usage != "" {
 		u = json.RawMessage(l.Usage)
@@ -235,7 +245,8 @@ func toLinkView(l Link) linkView {
 	return linkView{
 		ID: l.ID, User: l.User, Machine: l.Machine, Host: l.Host, OS: l.OS,
 		Provider: l.Provider, Account: l.Account, Plan: l.Plan, Kind: l.Kind,
-		Billing: BillingMode(l.Kind), Status: l.Status, LastSeen: text.Unix(l.LastSeen),
+		Billing: BillingMode(l.Kind), Status: l.Status, ShareScope: normalizeShareScope(l.ShareScope),
+		Owned: l.User == callerUser, LastSeen: text.Unix(l.LastSeen),
 		Usage: u, CreatedAt: text.Unix(l.CreatedAt), UpdatedAt: text.Unix(l.UpdatedAt),
 	}
 }
@@ -243,22 +254,31 @@ func toLinkView(l Link) linkView {
 // devicesOf folds a user's links into the per-machine device projection, newest
 // device first. A device's labels come from its most-recently-seen account.
 func devicesOf(links []Link) []deviceView {
+	return devicesOfFor(links, "")
+}
+
+func devicesOfFor(links []Link, callerUser string) []deviceView {
 	order := make([]string, 0)
-	byMachine := map[string]*deviceView{}
+	byKey := map[string]*deviceView{}
 	for _, l := range links {
-		d, ok := byMachine[l.Machine]
+		key := l.User + "\x00" + l.Machine
+		d, ok := byKey[key]
 		if !ok {
 			d = &deviceView{Machine: l.Machine, Host: l.Host, OS: l.OS, LastSeen: text.Unix(l.LastSeen)}
-			byMachine[l.Machine] = d
-			order = append(order, l.Machine)
+			byKey[key] = d
+			order = append(order, key)
+		}
+		owner := callerUser
+		if owner == "" {
+			owner = l.User
 		}
 		// links arrive newest-first, so the first account seen carries the freshest
 		// device labels; keep them.
-		d.Accounts = append(d.Accounts, toLinkView(l))
+		d.Accounts = append(d.Accounts, toLinkViewFor(l, owner))
 	}
 	out := make([]deviceView, 0, len(order))
-	for _, m := range order {
-		out = append(out, *byMachine[m])
+	for _, k := range order {
+		out = append(out, *byKey[k])
 	}
 	return out
 }
@@ -289,6 +309,8 @@ type enrollReq struct {
 	// Usage is an optional usage snapshot, clamped and re-serialized to known
 	// fields; omitting it keeps the last good one.
 	Usage json.RawMessage `json:"usage"`
+	// ShareScope optionally sets who in the org may view this link: `private` (default), `team`, or `org`. Omitting it defaults to `private` on first register and preserves the existing scope on heartbeat updates.
+	ShareScope string `json:"share_scope,omitempty"`
 }
 
 // UpsertLink registers a signed-in AI provider account on a machine.
@@ -326,6 +348,10 @@ func (o ops) upsertLink(ctx context.Context, in *enrollReq) (*linkView, error) {
 	if !validKind(kind) {
 		return nil, zip.ErrBadRequest("kind must be subscription or apikey")
 	}
+	shareScope := strings.ToLower(trim(in.ShareScope))
+	if shareScope != "" && !validShareScope(shareScope) {
+		return nil, zip.ErrBadRequest("share_scope must be private, team, or org")
+	}
 	usageJSON, err := normalizeUsage(in.Usage)
 	if err != nil {
 		return nil, err
@@ -335,14 +361,14 @@ func (o ops) upsertLink(ctx context.Context, in *enrollReq) (*linkView, error) {
 	l := Link{
 		ID: id, Org: org, User: user, Machine: machine, Host: trim(in.Host), OS: trim(in.OS),
 		Provider: provider, Account: trim(in.Account), Plan: trim(in.Plan),
-		Kind: kind, Status: StatusLinked, LastSeen: now, Usage: usageJSON,
+		Kind: kind, Status: StatusLinked, ShareScope: shareScope, LastSeen: now, Usage: usageJSON,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	stored, err := o.s.State.store.Upsert(ctx, l)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "persist: %v", err)
 	}
-	v := toLinkView(stored)
+	v := toLinkViewFor(stored, user)
 	return &v, nil
 }
 
@@ -381,29 +407,48 @@ type linkList struct {
 	Links []linkView `json:"links"`
 }
 
+// linkListQuery optionally filters GET /v1/link by visibility scope.
+type linkListQuery struct {
+	// Scope selects visibility: empty or `mine` returns only the caller's own links; `team` or `all` also includes active (`status='linked'`) links in the same org whose `share_scope` is `team` or `org`.
+	Scope string `json:"-" url:"scope"`
+}
+
 // ListLinks lists your linked accounts and the devices they sit on.
 //
 // It answers the caller's own links plus a devices projection of the same rows
-// folded per machine — the cross-machine "AI Providers / Accounts" view. A
-// device is a projection, not a stored entity: its labels come from its
-// most-recently-seen account, so there is no device to create and none to
-// garbage-collect. Revoked links are INCLUDED rather than dropped, because a
+// folded per machine — the cross-machine "AI Providers / Accounts" view. With
+// `scope=team` or `scope=all`, it also includes active (`status='linked'`) links
+// in the same org whose `share_scope` is `team` or `org`, marking `owned: false`
+// on teammates' links. Private links of teammates and links from other orgs are
+// never returned. Revoked own links are INCLUDED rather than dropped, because a
 // logged-out account keeps its usage history and audit trail. Scoped to the
 // caller: a validated principal and a non-empty org, else 403.
-func (o ops) listLinks(ctx context.Context, _ *noIn) (*linkList, error) {
+func (o ops) listLinks(ctx context.Context, in *linkListQuery) (*linkList, error) {
 	org, user, err := scope(ctx)
 	if err != nil {
 		return nil, err
 	}
-	links, err := o.s.State.store.List(ctx, org, user)
+	sc := ""
+	if in != nil {
+		sc = strings.ToLower(trim(in.Scope))
+	}
+	var links []Link
+	switch sc {
+	case "", "mine":
+		links, err = o.s.State.store.List(ctx, org, user)
+	case "team", "all":
+		links, err = o.s.State.store.ListTeam(ctx, org, user)
+	default:
+		return nil, zip.ErrBadRequest("scope must be mine, team, or all")
+	}
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "list: %v", err)
 	}
 	views := make([]linkView, 0, len(links))
 	for _, l := range links {
-		views = append(views, toLinkView(l))
+		views = append(views, toLinkViewFor(l, user))
 	}
-	return &linkList{Links: views, Devices: devicesOf(links)}, nil
+	return &linkList{Links: views, Devices: devicesOfFor(links, user)}, nil
 }
 
 // noIn is the input of an op that takes nothing off the request: the whole read is
@@ -415,6 +460,40 @@ type linkRef struct {
 	// ID is the link to act on, from the path. It is scoped to the caller, so
 	// another user's or org's id is a 404.
 	ID string `json:"id"`
+}
+
+// shareLinkReq updates the opt-in sharing scope of one of the caller's own links.
+type shareLinkReq struct {
+	// ID is the link to update, from the path. Scoped to the caller, so another
+	// user's or org's id is a 404.
+	ID string `json:"id"`
+	// ShareScope is the new sharing scope: `private`, `team`, or `org`.
+	ShareScope string `json:"share_scope"`
+}
+
+// ShareLink updates the opt-in sharing scope (`private`, `team`, or `org`) of
+// one of the caller's own linked accounts.
+//
+// Strictly owner-only: another user's or another org's id answers 404 so cross-scope
+// probes cannot confirm existence. Sharing is opt-in and defaults to `private`.
+func (o ops) shareLink(ctx context.Context, in *shareLinkReq) (*linkView, error) {
+	org, user, err := scope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sc := strings.ToLower(trim(in.ShareScope))
+	if !validShareScope(sc) {
+		return nil, zip.ErrBadRequest("share_scope must be private, team, or org")
+	}
+	l, found, err := o.s.State.store.SetShareScope(ctx, org, user, trim(in.ID), sc, time.Now().Unix())
+	if err != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "share: %v", err)
+	}
+	if !found {
+		return nil, zip.ErrNotFound("link not found")
+	}
+	v := toLinkViewFor(l, user)
+	return &v, nil
 }
 
 // machineRef addresses ONE machine by its stable identifier.

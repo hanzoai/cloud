@@ -223,12 +223,12 @@ func TestLoginsAreDerivedAndReadOnly(t *testing.T) {
 		r := mount(t)
 		d := newDevice(t)
 		id := r.link("alice", "acme", d)
-		beat := d.beat(id, t0, []SourceProvider{{"claude", "claude-1", "login", "ready", "max", false}, {"anthropic", "key-1", "key", "ready", "", false}})
+		beat := d.beat(id, t0, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max"}, {Provider: "anthropic", Instance: "key-1", Kind: "key", State: "ready"}})
 		if code, body := r.as("POST", "/v1/sources/"+id+"/heartbeat", "alice", "acme", beat); code != 200 {
 			t.Fatalf("beat: %d %s", code, body)
 		}
 		_, list := r.as("GET", "/v1/sources/accounts", "alice", "acme", nil)
-		want := `{"accounts":[{"id":"` + id + `:claude-1","provider":"claude","kind":"login","label":"claude-1","created":"2026-11-20T10:00:00Z","classes":["local","desktop"],"sourceId":"` + id + `","instance":"claude-1","state":"ready","plan":"max","shared":false}]}`
+		want := `{"accounts":[{"id":"` + id + `:claude-1","provider":"claude","kind":"login","label":"claude-1","created":"2026-11-20T10:00:00Z","classes":["local","desktop"],"sourceId":"` + id + `","instance":"claude-1","state":"ready","plan":"max","shared":false,"share_scope":"private","owned":true}]}`
 		if list != want {
 			t.Errorf("logins\n got %s\nwant %s", list, want)
 		}

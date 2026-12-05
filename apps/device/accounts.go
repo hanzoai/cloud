@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/secret"
@@ -42,9 +42,14 @@ type account struct {
 	KeyRef      string
 	Fingerprint string
 	CreatedAt   int64
+	ShareScope  string
 }
 
 func (s *Store) putAccount(ctx context.Context, owner string, a account) error {
+	a.ShareScope = normalizeShareScope(a.ShareScope)
+	if err := dialect.Text(owner, a.Subject, a.ID, a.Provider, a.Label, a.KeyRef, a.Fingerprint, a.ShareScope); err != nil {
+		return fmt.Errorf("account: %w", err)
+	}
 	tx, err := s.d.BeginWrite(ctx, s.db)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
@@ -58,8 +63,8 @@ func (s *Store) putAccount(ctx context.Context, owner string, a account) error {
 		return errAccountCap
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO provider_accounts (owner, subject, id, provider, label, key_ref, fingerprint, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-		owner, a.Subject, a.ID, a.Provider, a.Label, a.KeyRef, a.Fingerprint, a.CreatedAt); err != nil {
+		`INSERT INTO provider_accounts (owner, subject, id, provider, label, key_ref, fingerprint, created_at, share_scope) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+		owner, a.Subject, a.ID, a.Provider, a.Label, a.KeyRef, a.Fingerprint, a.CreatedAt, a.ShareScope); err != nil {
 		return fmt.Errorf("insert: %w", err)
 	}
 	return tx.Commit()
@@ -67,17 +72,31 @@ func (s *Store) putAccount(ctx context.Context, owner string, a account) error {
 
 func (s *Store) accounts(ctx context.Context, subject string) ([]account, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, subject, provider, label, key_ref, fingerprint, created_at FROM provider_accounts WHERE subject=$1 ORDER BY created_at, id`, subject)
+		`SELECT id, subject, provider, label, key_ref, fingerprint, created_at, share_scope FROM provider_accounts WHERE subject=$1 ORDER BY created_at, id`, subject)
 	if err != nil {
 		return nil, fmt.Errorf("accounts: %w", err)
 	}
+	return readAccounts(rows)
+}
+
+func (s *Store) accountsTeam(ctx context.Context, subject string) ([]account, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, subject, provider, label, key_ref, fingerprint, created_at, share_scope FROM provider_accounts WHERE subject=$1 OR share_scope IN ('team', 'org') ORDER BY created_at, id`, subject)
+	if err != nil {
+		return nil, fmt.Errorf("accounts team: %w", err)
+	}
+	return readAccounts(rows)
+}
+
+func readAccounts(rows *sql.Rows) ([]account, error) {
 	defer rows.Close()
 	var out []account
 	for rows.Next() {
 		var a account
-		if err := rows.Scan(&a.ID, &a.Subject, &a.Provider, &a.Label, &a.KeyRef, &a.Fingerprint, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.Subject, &a.Provider, &a.Label, &a.KeyRef, &a.Fingerprint, &a.CreatedAt, &a.ShareScope); err != nil {
 			return nil, fmt.Errorf("accounts: %w", err)
 		}
+		a.ShareScope = normalizeShareScope(a.ShareScope)
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -86,14 +105,44 @@ func (s *Store) accounts(ctx context.Context, subject string) ([]account, error)
 func (s *Store) account(ctx context.Context, subject, id string) (account, error) {
 	var a account
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, subject, provider, label, key_ref, fingerprint, created_at FROM provider_accounts WHERE subject=$1 AND id=$2`, subject, id).
-		Scan(&a.ID, &a.Subject, &a.Provider, &a.Label, &a.KeyRef, &a.Fingerprint, &a.CreatedAt)
+		`SELECT id, subject, provider, label, key_ref, fingerprint, created_at, share_scope FROM provider_accounts WHERE subject=$1 AND id=$2`, subject, id).
+		Scan(&a.ID, &a.Subject, &a.Provider, &a.Label, &a.KeyRef, &a.Fingerprint, &a.CreatedAt, &a.ShareScope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return account{}, errNotFound
 	}
 	if err != nil {
 		return account{}, fmt.Errorf("account: %w", err)
 	}
+	a.ShareScope = normalizeShareScope(a.ShareScope)
+	return a, nil
+}
+
+func (s *Store) setAccountShareScope(ctx context.Context, subject, id, scope string) (account, error) {
+	if err := dialect.Text(subject, id, scope); err != nil {
+		return account{}, fmt.Errorf("account: %w", err)
+	}
+	tx, err := s.d.BeginWrite(ctx, s.db)
+	if err != nil {
+		return account{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var a account
+	err = tx.QueryRowContext(ctx,
+		`SELECT id, subject, provider, label, key_ref, fingerprint, created_at, share_scope FROM provider_accounts WHERE subject=$1 AND id=$2`, subject, id).
+		Scan(&a.ID, &a.Subject, &a.Provider, &a.Label, &a.KeyRef, &a.Fingerprint, &a.CreatedAt, &a.ShareScope)
+	if errors.Is(err, sql.ErrNoRows) {
+		return account{}, errNotFound
+	}
+	if err != nil {
+		return account{}, fmt.Errorf("account: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE provider_accounts SET share_scope=$1 WHERE subject=$2 AND id=$3`, scope, subject, id); err != nil {
+		return account{}, fmt.Errorf("share account: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return account{}, fmt.Errorf("commit: %w", err)
+	}
+	a.ShareScope = scope
 	return a, nil
 }
 
@@ -119,39 +168,53 @@ func kmsCtx(ctx context.Context, org string) (context.Context, context.CancelFun
 	return context.WithTimeout(plane.For(ctx, org), kmsWait)
 }
 
-// Account is one provider account: a key the person sealed into KMS, or a login a
-// source reported. No field carries a value.
+// Account is one provider account: a key the person sealed into KMS, or a login
+// or local AI engine a source reported. No field carries a value.
 type Account struct {
 	// ID is the account id. A login's is `<source id>:<instance>`.
 	ID string `json:"id"`
-	// Provider is the provider's catalog name, for example `anthropic`.
+	// Provider is the provider's catalog name, for example `anthropic` or `ollama`.
 	Provider string `json:"provider"`
-	// Kind is `key` or `login`.
+	// Kind is `key`, `login`, or `local_ai`.
 	Kind string `json:"kind"`
-	// Label is the name the person gave a key, or the instance of a login.
+	// Label is the name the person gave a key, or the instance of a login/local engine.
 	Label string `json:"label"`
 	// Fingerprint is the first 8 hex digits of sha256 of a key's value. Keys only.
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// Created is when the key was sealed, or the login's source was linked, RFC 3339 UTC.
 	Created string `json:"created"`
-	// Classes are where it may run: `key`, `desktop` and `local`, from the provider
-	// policy. A browser source's logins are `local` only.
+	// Classes are where it may run: `key`, `desktop`, `local_ai`, and `local`, from
+	// the provider policy. A browser source's logins are `local` only.
 	Classes []string `json:"classes"`
-	// SourceID is the source that reported a login. Logins only.
+	// SourceID is the source that reported a login or local AI engine.
 	SourceID string `json:"sourceId,omitempty"`
-	// Instance is the login's instance id on that source. Logins only.
+	// Instance is the instance id on that source.
 	Instance string `json:"instance,omitempty"`
-	// State is a login's `ready`, `needs_login` or `limited`. Logins only.
+	// State is `ready`, `needs_login` or `limited`. Source-reported accounts only.
 	State string `json:"state,omitempty"`
 	// Plan is a login's plan label. Logins only.
 	Plan string `json:"plan,omitempty"`
-	// Shared is whether the person offered this login to their other surfaces. Logins only.
+	// Shared is whether the person offered this login to their other surfaces. Source-reported accounts only.
 	Shared *bool `json:"shared,omitempty"`
+	// Models lists local or advertised model IDs when reported by the source.
+	Models []string `json:"models,omitempty"`
+	// ShareScope controls opt-in sharing visibility: `private` (default), `devices`, `team`, or `org`.
+	ShareScope string `json:"share_scope,omitempty"`
+	// Owned is true when the signed-in caller owns this account, and false for org-shared accounts.
+	Owned bool `json:"owned"`
+	// OwnerLabel is a safe non-secret display handle identifying the teammate who owns a shared account.
+	OwnerLabel string `json:"owner_label,omitempty"`
+}
+
+// AccountQuery optionally filters GET /v1/machines/accounts and GET /v1/sources/accounts.
+type AccountQuery struct {
+	// Scope selects visibility: empty or `mine` returns only the caller's own accounts; `team` or `all` also includes org-shared accounts (`share_scope` in `team`, `org`).
+	Scope string `json:"-" url:"scope"`
 }
 
 // AccountList is the caller's provider accounts.
 type AccountList struct {
-	// Accounts are the caller's keys, then the logins their sources report.
+	// Accounts are the caller's keys, then the logins their sources report (plus org-shared team accounts when `scope=team`).
 	Accounts []Account `json:"accounts"`
 }
 
@@ -166,6 +229,16 @@ type AccountNew struct {
 	Label string `json:"label"`
 	// Value is the key. It is sealed into KMS and appears in no response, log or audit.
 	Value string `json:"value"`
+	// ShareScope optionally sets sharing visibility: `private` (default), `devices`, `team`, or `org`.
+	ShareScope string `json:"share_scope,omitempty"`
+}
+
+// AccountShare updates the opt-in sharing scope of a KMS-sealed provider API key account.
+type AccountShare struct {
+	// ID is the account identifier, from the path.
+	ID string `json:"id"`
+	// ShareScope is the new sharing scope: `private`, `devices`, `team`, or `org`.
+	ShareScope string `json:"share_scope"`
 }
 
 // AccountRef addresses one provider account.
@@ -182,41 +255,103 @@ type AccountDeleted struct {
 	Deleted bool `json:"deleted"`
 }
 
-func (o ops) accountView(a account) Account {
-	return Account{ID: a.ID, Provider: a.Provider, Kind: "key", Label: a.Label, Fingerprint: a.Fingerprint,
-		Created: stamp(a.CreatedAt), Classes: classes(a.Provider, "key", "")}
+func (o ops) accountViewFor(a account, callerSubject string) Account {
+	owned := a.Subject == callerSubject
+	ownerLbl := ""
+	if !owned {
+		ownerLbl = ownerLabel(a.Subject)
+	}
+	return Account{
+		ID:          a.ID,
+		Provider:    a.Provider,
+		Kind:        "key",
+		Label:       a.Label,
+		Fingerprint: a.Fingerprint,
+		Created:     stamp(a.CreatedAt),
+		Classes:     classes(a.Provider, "key", ""),
+		ShareScope:  normalizeShareScope(a.ShareScope),
+		Owned:       owned,
+		OwnerLabel:  ownerLbl,
+	}
 }
 
-// ListAccounts returns the signed-in person's own provider accounts with the route
-// class each may run under: the keys they sealed into KMS, and the logins their
-// linked sources report. A key shows a label and fingerprint, never its value. A
-// login is read-only here and disappears when its source stops reporting it.
-func (o ops) accounts(ctx context.Context, _ *cloud.Unit) (*AccountList, error) {
+// ListAccounts returns provider accounts with the route class each may run under:
+// keys sealed into KMS, and logins/local AI engines reported by linked sources.
+// With `scope=team` or `scope=all`, it also includes same-org accounts explicitly
+// shared with the team/org (`owned: false`), never returning any secret values.
+func (o ops) accounts(ctx context.Context, in *AccountQuery) (*AccountList, error) {
 	sto, _, subject, err := o.store(ctx)
 	if err != nil {
 		return nil, err
 	}
-	keys, err := sto.accounts(ctx, subject)
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+	scopeFilter := ""
+	if in != nil {
+		scopeFilter = strings.ToLower(strings.TrimSpace(in.Scope))
 	}
-	srcs, err := sto.List(ctx, subject)
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+	var keys []account
+	var srcs []row
+	switch scopeFilter {
+	case "", "mine":
+		keys, err = sto.accounts(ctx, subject)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		}
+		srcs, err = sto.List(ctx, subject)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		}
+	case "team", "all":
+		keys, err = sto.accountsTeam(ctx, subject)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		}
+		srcs, err = sto.ListTeam(ctx, subject)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		}
+	default:
+		return nil, zip.ErrBadRequest("scope must be mine, team, or all")
 	}
+
 	out := &AccountList{Accounts: []Account{}}
 	for _, k := range keys {
-		out.Accounts = append(out.Accounts, o.accountView(k))
+		out.Accounts = append(out.Accounts, o.accountViewFor(k, subject))
 	}
 	for _, r := range srcs {
+		owned := r.Subject == subject
+		ownerLbl := ""
+		if !owned {
+			ownerLbl = ownerLabel(r.Subject)
+		}
 		for _, p := range r.Providers {
-			if p.Kind != "login" {
+			if p.Kind != "login" && p.Kind != "local_ai" {
+				continue
+			}
+			if !owned && !isProviderTeamShared(r.ShareScope, p) {
 				continue
 			}
 			sh := p.Shared
-			out.Accounts = append(out.Accounts, Account{ID: r.ID + ":" + p.Instance, Provider: p.Provider, Kind: "login",
-				Label: p.Instance, Created: stamp(r.LinkedAt), Classes: classes(p.Provider, "login", r.Kind),
-				SourceID: r.ID, Instance: p.Instance, State: p.State, Plan: p.Plan, Shared: &sh})
+			var models []string
+			if len(p.Models) > 0 {
+				models = append([]string(nil), p.Models...)
+			}
+			out.Accounts = append(out.Accounts, Account{
+				ID:         r.ID + ":" + p.Instance,
+				Provider:   p.Provider,
+				Kind:       p.Kind,
+				Label:      p.Instance,
+				Created:    stamp(r.LinkedAt),
+				Classes:    classes(p.Provider, p.Kind, r.Kind),
+				SourceID:   r.ID,
+				Instance:   p.Instance,
+				State:      p.State,
+				Plan:       p.Plan,
+				Shared:     &sh,
+				Models:     models,
+				ShareScope: effectiveProviderShareScope(r.ShareScope, p),
+				Owned:      owned,
+				OwnerLabel: ownerLbl,
+			})
 		}
 	}
 	return out, nil
@@ -248,6 +383,13 @@ func (o ops) createAccount(ctx context.Context, in *AccountNew) (*Account, error
 	if in.Value == "" || len(in.Value) > maxValue || strings.IndexFunc(in.Value, unicode.IsControl) >= 0 {
 		return nil, zip.ErrBadRequest("value is required, up to 4096 characters, no control characters")
 	}
+	shareScope := sharePrivate
+	if s := strings.ToLower(strings.TrimSpace(in.ShareScope)); s != "" {
+		if !isValidShareScope(s) {
+			return nil, zip.ErrBadRequest("share_scope must be private, devices, team, or org")
+		}
+		shareScope = s
+	}
 	if o.s.State.kms == nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "no KMS is configured, so a key cannot be kept")
 	}
@@ -265,8 +407,10 @@ func (o ops) createAccount(ctx context.Context, in *AccountNew) (*Account, error
 	if err != nil {
 		return nil, zip.Errorf(http.StatusBadGateway, "KMS did not keep the key")
 	}
-	a := account{ID: id, Subject: subject, Provider: in.Provider, Label: label, KeyRef: "kms://" + path,
-		Fingerprint: hex.EncodeToString(sum[:])[:8], CreatedAt: o.s.State.now().Unix()}
+	a := account{
+		ID: id, Subject: subject, Provider: in.Provider, Label: label, KeyRef: "kms://" + path,
+		Fingerprint: hex.EncodeToString(sum[:])[:8], CreatedAt: o.s.State.now().Unix(), ShareScope: shareScope,
+	}
 	if err := sto.putAccount(ctx, org, a); err != nil {
 		o.forget(ctx, org, path)
 		if errors.Is(err, errAccountCap) {
@@ -275,7 +419,36 @@ func (o ops) createAccount(ctx context.Context, in *AccountNew) (*Account, error
 		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
 	}
 	o.record(ctx, "provider.account.create", id)
-	v := o.accountView(a)
+	v := o.accountViewFor(a, subject)
+	return &v, nil
+}
+
+// ShareAccount updates the opt-in sharing scope (`private`, `devices`, `team`, or
+// `org`) of one of the signed-in person's own KMS-sealed API key accounts. Strictly
+// owner-only: another person's account answers 404. Never exposes key values. Audited.
+//
+// Example: {"id": "acct_0123456789abcdef0123456789abcdef", "share_scope": "team"}
+func (o ops) shareAccount(ctx context.Context, in *AccountShare) (*Account, error) {
+	sto, _, subject, err := o.store(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if strings.Contains(in.ID, ":") {
+		return nil, zip.ErrBadRequest("a source login's sharing is controlled on its device")
+	}
+	scope := strings.ToLower(strings.TrimSpace(in.ShareScope))
+	if !isValidShareScope(scope) {
+		return nil, zip.ErrBadRequest("share_scope must be private, devices, team, or org")
+	}
+	a, err := sto.setAccountShareScope(ctx, subject, in.ID, scope)
+	if errors.Is(err, errNotFound) {
+		return nil, zip.ErrNotFound("account not found")
+	}
+	if err != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+	}
+	o.recordWith(ctx, "provider.account.share", a.ID, "success", "", map[string]string{"share_scope": a.ShareScope})
+	v := o.accountViewFor(a, subject)
 	return &v, nil
 }
 

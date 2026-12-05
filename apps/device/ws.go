@@ -20,6 +20,7 @@ package device
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -204,12 +205,32 @@ func (o ops) checkOwnership(ctx context.Context, org, subject, id string) error 
 
 func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *deviceHub) {
 	done := make(chan struct{})
-	defer close(done)
+	var (
+		wmu    sync.Mutex
+		closed bool
+		host   *attachedHost
+		peer   *attachedHost
+		ch     uint32
+	)
+	defer func() {
+		wmu.Lock()
+		closed = true
+		wmu.Unlock()
+		close(done)
+		if peer != nil {
+			peer.leave(ch)
+		}
+		if host != nil {
+			hub.detach(id, host)
+		}
+	}()
 
-	var wmu sync.Mutex
 	writeBin := func(payload []byte) error {
 		wmu.Lock()
 		defer wmu.Unlock()
+		if closed {
+			return errors.New("ws closed")
+		}
 		_ = conn.SetWriteDeadline(time.Now().Add(wsDeviceWriteTimeout))
 		return conn.WriteMessage(wsx.BinaryMessage, payload)
 	}
@@ -232,6 +253,10 @@ func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *de
 				return
 			case <-ticker.C:
 				wmu.Lock()
+				if closed {
+					wmu.Unlock()
+					return
+				}
 				err := conn.WriteControl(wsx.PingMessage, nil, time.Now().Add(wsDeviceWriteTimeout))
 				wmu.Unlock()
 				if err != nil {
@@ -241,12 +266,6 @@ func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *de
 			}
 		}
 	}()
-
-	var (
-		host *attachedHost
-		peer *attachedHost
-		ch   uint32
-	)
 
 	for {
 		typ, env, err := conn.ReadMessage()
@@ -283,7 +302,6 @@ func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *de
 				h := &attachedHost{who: who, push: pushFn, promise: call.PromiseID}
 				hub.attach(id, h)
 				host = h
-				go func() { <-done; hub.detach(id, h) }()
 				if err := writeBin(rpc.BuildResponse(http.StatusOK, call.PromiseID, nil)); err != nil {
 					return
 				}
@@ -305,7 +323,6 @@ func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *de
 			}
 			peer = h
 			ch = cID
-			go func() { <-done; h.leave(cID) }()
 		}
 
 		if host != nil {

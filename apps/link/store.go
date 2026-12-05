@@ -63,11 +63,24 @@ func openStore(dir string) (*Store, error) {
 func (s *Store) migrate() error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := dialect.Of(s.db).Migrate(ctx, s.db, func(tx *sql.Tx) error {
+	d := dialect.Of(s.db)
+	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, linksDDL); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, routedDDL)
+		if _, err := tx.ExecContext(ctx, routedDDL); err != nil {
+			return err
+		}
+		has, err := d.HasColumn(ctx, tx, "links", "share_scope")
+		if err != nil {
+			return err
+		}
+		if !has {
+			if _, err := tx.ExecContext(ctx, `ALTER TABLE links ADD COLUMN share_scope TEXT NOT NULL DEFAULT 'private'`); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ix_links_team ON links(org, share_scope, status)`)
 		return err
 	}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
@@ -77,21 +90,22 @@ func (s *Store) migrate() error {
 
 const linksDDL = `
 CREATE TABLE IF NOT EXISTS links (
-  id         TEXT PRIMARY KEY,
-  org        TEXT NOT NULL,
-  subject    TEXT NOT NULL,
-  machine    TEXT NOT NULL,
-  host       TEXT NOT NULL DEFAULT '',
-  os         TEXT NOT NULL DEFAULT '',
-  provider   TEXT NOT NULL,
-  account    TEXT NOT NULL DEFAULT '',
-  plan       TEXT NOT NULL DEFAULT '',
-  kind       TEXT NOT NULL DEFAULT 'subscription',
-  status     TEXT NOT NULL DEFAULT 'linked',
-  last_seen  BIGINT NOT NULL DEFAULT 0,
-  usage      TEXT NOT NULL DEFAULT '',
-  created_at BIGINT NOT NULL,
-  updated_at BIGINT NOT NULL
+  id          TEXT PRIMARY KEY,
+  org         TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  machine     TEXT NOT NULL,
+  host        TEXT NOT NULL DEFAULT '',
+  os          TEXT NOT NULL DEFAULT '',
+  provider    TEXT NOT NULL,
+  account     TEXT NOT NULL DEFAULT '',
+  plan        TEXT NOT NULL DEFAULT '',
+  kind        TEXT NOT NULL DEFAULT 'subscription',
+  status      TEXT NOT NULL DEFAULT 'linked',
+  last_seen   BIGINT NOT NULL DEFAULT 0,
+  usage       TEXT NOT NULL DEFAULT '',
+  created_at  BIGINT NOT NULL,
+  updated_at  BIGINT NOT NULL,
+  share_scope TEXT NOT NULL DEFAULT 'private'
 );
 -- One Link per (tenant, owner, device, provider, account): the identity a
 -- collector upserts against, so a re-report updates in place instead of duping.
@@ -105,12 +119,13 @@ CREATE INDEX IF NOT EXISTS ix_links_device ON links(org, subject, machine);
 
 func (s *Store) Close() error { return s.db.Close() }
 
-const linkCols = `id,org,subject,machine,host,os,provider,account,plan,kind,status,last_seen,usage,created_at,updated_at`
+const linkCols = `id,org,subject,machine,host,os,provider,account,plan,kind,status,last_seen,usage,created_at,updated_at,share_scope`
 
 func scanLink(sc interface{ Scan(...any) error }) (Link, error) {
 	var x Link
 	err := sc.Scan(&x.ID, &x.Org, &x.User, &x.Machine, &x.Host, &x.OS, &x.Provider,
-		&x.Account, &x.Plan, &x.Kind, &x.Status, &x.LastSeen, &x.Usage, &x.CreatedAt, &x.UpdatedAt)
+		&x.Account, &x.Plan, &x.Kind, &x.Status, &x.LastSeen, &x.Usage, &x.CreatedAt, &x.UpdatedAt, &x.ShareScope)
+	x.ShareScope = normalizeShareScope(x.ShareScope)
 	return x, err
 }
 
@@ -120,17 +135,18 @@ func scanLink(sc interface{ Scan(...any) error }) (Link, error) {
 // re-activating a revoked account (status→linked), and replacing the usage
 // snapshot ONLY when a fresh one is supplied (an empty usage on a heartbeat keeps
 // the last good snapshot, mirroring @hanzo/usage's keep-stale-over-flapping rule).
+// An empty ShareScope defaults to 'private' on insert and preserves the existing
+// share_scope on conflict; an explicit ShareScope updates it.
 // It returns the stored row (with its authoritative id, which on a repeat is the
 // original, not x.ID). Org+subject are part of the identity, so a caller can only
 // ever write within their OWN (org, subject) scope.
 func (s *Store) Upsert(ctx context.Context, x Link) (Link, error) {
-	if err := dialect.Text(x.ID, x.Org, x.User, x.Machine, x.Host, x.OS, x.Provider, x.Account, x.Plan, x.Kind, x.Status, x.Usage); err != nil {
+	explicitScope := trim(x.ShareScope)
+	insertScope := normalizeShareScope(explicitScope)
+	if err := dialect.Text(x.ID, x.Org, x.User, x.Machine, x.Host, x.OS, x.Provider, x.Account, x.Plan, x.Kind, x.Status, x.Usage, insertScope); err != nil {
 		return Link{}, fmt.Errorf("upsert link: %w", err)
 	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO links (`+linkCols+`)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-		 ON CONFLICT(org, subject, machine, provider, account) DO UPDATE SET
+	updateClause := `
 		   host=excluded.host,
 		   os=excluded.os,
 		   plan=excluded.plan,
@@ -138,9 +154,17 @@ func (s *Store) Upsert(ctx context.Context, x Link) (Link, error) {
 		   status='linked',
 		   last_seen=excluded.last_seen,
 		   usage=CASE WHEN excluded.usage<>'' THEN excluded.usage ELSE links.usage END,
-		   updated_at=excluded.updated_at`,
+		   updated_at=excluded.updated_at`
+	if explicitScope != "" {
+		updateClause += `,
+		   share_scope=excluded.share_scope`
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO links (`+linkCols+`)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+		 ON CONFLICT(org, subject, machine, provider, account) DO UPDATE SET`+updateClause,
 		x.ID, x.Org, x.User, x.Machine, x.Host, x.OS, x.Provider, x.Account, x.Plan,
-		x.Kind, x.Status, x.LastSeen, x.Usage, x.CreatedAt, x.UpdatedAt)
+		x.Kind, x.Status, x.LastSeen, x.Usage, x.CreatedAt, x.UpdatedAt, insertScope)
 	if err != nil {
 		return Link{}, fmt.Errorf("upsert link: %w", err)
 	}
@@ -187,6 +211,42 @@ func (s *Store) List(ctx context.Context, org, subject string) ([]Link, error) {
 	return s.query(ctx,
 		`SELECT `+linkCols+` FROM links WHERE org=$1 AND subject=$2 ORDER BY updated_at DESC, id ASC`,
 		org, subject)
+}
+
+// ListTeam returns every Link the (org, subject) owns PLUS active (status='linked')
+// links in the SAME org whose share_scope is 'team' or 'org', most-recently-updated
+// first. Private links of teammates and links from other orgs are never returned.
+func (s *Store) ListTeam(ctx context.Context, org, subject string) ([]Link, error) {
+	return s.query(ctx,
+		`SELECT `+linkCols+` FROM links WHERE org=$1 AND (subject=$2 OR (status=$3 AND share_scope IN ('team', 'org'))) ORDER BY updated_at DESC, id ASC`,
+		org, subject, StatusLinked)
+}
+
+// SetShareScope updates the opt-in sharing scope of one Link owned by (org, subject).
+// Another user's or org's id returns ok=false (never a cross-scope write).
+func (s *Store) SetShareScope(ctx context.Context, org, subject, id, shareScope string, now int64) (Link, bool, error) {
+	if err := dialect.Text(org, subject, id, shareScope); err != nil {
+		return Link{}, false, fmt.Errorf("share link: %w", err)
+	}
+	x, err := s.Get(ctx, org, subject, id)
+	if errors.Is(err, errNotFound) {
+		return Link{}, false, nil
+	}
+	if err != nil {
+		return Link{}, false, err
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE links SET share_scope=$1, updated_at=$2 WHERE org=$3 AND subject=$4 AND id=$5`,
+		shareScope, now, org, subject, id)
+	if err != nil {
+		return Link{}, false, fmt.Errorf("share link: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Link{}, false, nil
+	}
+	x.ShareScope = shareScope
+	x.UpdatedAt = now
+	return x, true, nil
 }
 
 // ListDevice returns the accounts on one machine within the caller's scope,

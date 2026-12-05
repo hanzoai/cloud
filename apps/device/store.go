@@ -3,6 +3,7 @@ package device
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -46,30 +47,33 @@ const (
 
 // row is one linked install. Key is its public device key.
 type row struct {
-	ID        string
-	Kind      string // desktop | browser; fixed at link
-	Subject   string
-	Name      string
-	OS        string
-	Arch      string
-	Version   string
-	Key       string
-	Zap       string
-	LastSeen  int64 // unix seconds of the last accepted heartbeat; 0 = never
-	BeatAt    int64 // the `at` of the last accepted heartbeat, unix seconds
-	LinkedAt  int64
-	RevokedAt int64 // 0 = active
-	Providers []prov
+	ID         string
+	Kind       string // desktop | mobile | tablet | browser | cli; fixed at link
+	Subject    string
+	Name       string
+	OS         string
+	Arch       string
+	Version    string
+	Key        string
+	Zap        string
+	LastSeen   int64 // unix seconds of the last accepted heartbeat; 0 = never
+	BeatAt     int64 // the `at` of the last accepted heartbeat, unix seconds
+	LinkedAt   int64
+	RevokedAt  int64  // 0 = active
+	ShareScope string // private | devices | team | org; default private
+	Providers  []prov
 }
 
 // prov is the reported state of one provider instance on a source.
 type prov struct {
-	Provider string
-	Instance string
-	Kind     string
-	State    string
-	Plan     string
-	Shared   bool
+	Provider   string
+	Instance   string
+	Kind       string
+	State      string
+	Plan       string
+	Shared     bool
+	Models     []string
+	ShareScope string
 }
 
 // beat is what a heartbeat changes.
@@ -87,30 +91,33 @@ func openStore(db *sql.DB) (*Store, error) {
 	err := s.d.Migrate(ctx, db, func(tx *sql.Tx) error {
 		for _, ddl := range []string{`
 CREATE TABLE IF NOT EXISTS sources (
-  owner      TEXT NOT NULL,
-  subject    TEXT NOT NULL,
-  kind       TEXT NOT NULL,
-  id         TEXT NOT NULL PRIMARY KEY,
-  name       TEXT NOT NULL,
-  os         TEXT NOT NULL,
-  arch       TEXT NOT NULL,
-  version    TEXT NOT NULL,
-  key        TEXT NOT NULL,
-  zap        TEXT NOT NULL DEFAULT '',
-  last_seen  BIGINT NOT NULL DEFAULT 0,
-  beat_at    BIGINT NOT NULL DEFAULT 0,
-  linked_at  BIGINT NOT NULL,
-  revoked_at BIGINT NOT NULL DEFAULT 0
+  owner       TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  id          TEXT NOT NULL PRIMARY KEY,
+  name        TEXT NOT NULL,
+  os          TEXT NOT NULL,
+  arch        TEXT NOT NULL,
+  version     TEXT NOT NULL,
+  key         TEXT NOT NULL,
+  zap         TEXT NOT NULL DEFAULT '',
+  last_seen   BIGINT NOT NULL DEFAULT 0,
+  beat_at     BIGINT NOT NULL DEFAULT 0,
+  linked_at   BIGINT NOT NULL,
+  revoked_at  BIGINT NOT NULL DEFAULT 0,
+  share_scope TEXT NOT NULL DEFAULT 'private'
 )`, `
 CREATE INDEX IF NOT EXISTS ix_sources_subject ON sources(subject, last_seen)`, `
 CREATE TABLE IF NOT EXISTS source_providers (
-  id       TEXT NOT NULL,
-  provider TEXT NOT NULL,
-  instance TEXT NOT NULL,
-  kind     TEXT NOT NULL,
-  state    TEXT NOT NULL,
-  plan     TEXT NOT NULL DEFAULT '',
-  shared   BIGINT NOT NULL DEFAULT 0,
+  id          TEXT NOT NULL,
+  provider    TEXT NOT NULL,
+  instance    TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  state       TEXT NOT NULL,
+  plan        TEXT NOT NULL DEFAULT '',
+  shared      BIGINT NOT NULL DEFAULT 0,
+  models_json TEXT NOT NULL DEFAULT '[]',
+  share_scope TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (id, instance)
 )`, `
 CREATE TABLE IF NOT EXISTS source_cost (
@@ -151,31 +158,35 @@ CREATE TABLE IF NOT EXISTS provider_accounts (
   label       TEXT NOT NULL,
   key_ref     TEXT NOT NULL,
   fingerprint TEXT NOT NULL,
-  created_at  BIGINT NOT NULL
+  created_at  BIGINT NOT NULL,
+  share_scope TEXT NOT NULL DEFAULT 'private'
 )`, `
 CREATE INDEX IF NOT EXISTS ix_provider_accounts_subject ON provider_accounts(subject, created_at)`} {
 			if _, err := tx.ExecContext(ctx, ddl); err != nil {
 				return err
 			}
 		}
-		has, err := s.d.HasColumn(ctx, tx, "sources", "usage_at")
-		if err != nil {
-			return err
-		}
-		if !has {
-			if _, err = tx.ExecContext(ctx, `ALTER TABLE sources ADD COLUMN usage_at BIGINT NOT NULL DEFAULT 0`); err != nil {
+		for _, m := range []struct {
+			table, col, ddl string
+		}{
+			{"sources", "usage_at", `ALTER TABLE sources ADD COLUMN usage_at BIGINT NOT NULL DEFAULT 0`},
+			{"sources", "share_scope", `ALTER TABLE sources ADD COLUMN share_scope TEXT NOT NULL DEFAULT 'private'`},
+			{"source_providers", "shared", `ALTER TABLE source_providers ADD COLUMN shared BIGINT NOT NULL DEFAULT 0`},
+			{"source_providers", "models_json", `ALTER TABLE source_providers ADD COLUMN models_json TEXT NOT NULL DEFAULT '[]'`},
+			{"source_providers", "share_scope", `ALTER TABLE source_providers ADD COLUMN share_scope TEXT NOT NULL DEFAULT ''`},
+			{"provider_accounts", "share_scope", `ALTER TABLE provider_accounts ADD COLUMN share_scope TEXT NOT NULL DEFAULT 'private'`},
+		} {
+			has, err := s.d.HasColumn(ctx, tx, m.table, m.col)
+			if err != nil {
 				return err
 			}
+			if !has {
+				if _, err = tx.ExecContext(ctx, m.ddl); err != nil {
+					return err
+				}
+			}
 		}
-		// A store made before shared logins has source_providers without shared.
-		has, err = s.d.HasColumn(ctx, tx, "source_providers", "shared")
-		if err != nil {
-			return err
-		}
-		if !has {
-			_, err = tx.ExecContext(ctx, `ALTER TABLE source_providers ADD COLUMN shared BIGINT NOT NULL DEFAULT 0`)
-		}
-		return err
+		return nil
 	})
 	if err != nil {
 		_ = db.Close()
@@ -187,14 +198,15 @@ CREATE INDEX IF NOT EXISTS ix_provider_accounts_subject ON provider_accounts(sub
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 
-const cols = `id, subject, kind, name, os, arch, version, key, zap, last_seen, beat_at, linked_at, revoked_at`
+const cols = `id, subject, kind, name, os, arch, version, key, zap, last_seen, beat_at, linked_at, revoked_at, share_scope`
 
 type scanner interface{ Scan(...any) error }
 
 func scan(r scanner) (row, error) {
 	var d row
 	err := r.Scan(&d.ID, &d.Subject, &d.Kind, &d.Name, &d.OS, &d.Arch, &d.Version, &d.Key, &d.Zap,
-		&d.LastSeen, &d.BeatAt, &d.LinkedAt, &d.RevokedAt)
+		&d.LastSeen, &d.BeatAt, &d.LinkedAt, &d.RevokedAt, &d.ShareScope)
+	d.ShareScope = normalizeShareScope(d.ShareScope)
 	return d, err
 }
 
@@ -205,7 +217,7 @@ type query interface {
 // providers fills d.Providers from q.
 func providers(ctx context.Context, q query, d *row) error {
 	rows, err := q.QueryContext(ctx,
-		`SELECT provider, instance, kind, state, plan, shared FROM source_providers WHERE id=$1 ORDER BY instance`, d.ID)
+		`SELECT provider, instance, kind, state, plan, shared, models_json, share_scope FROM source_providers WHERE id=$1 ORDER BY instance`, d.ID)
 	if err != nil {
 		return fmt.Errorf("providers: %w", err)
 	}
@@ -214,10 +226,17 @@ func providers(ctx context.Context, q query, d *row) error {
 	for rows.Next() {
 		var p prov
 		var shared int64
-		if err := rows.Scan(&p.Provider, &p.Instance, &p.Kind, &p.State, &p.Plan, &shared); err != nil {
+		var modelsJSON string
+		if err := rows.Scan(&p.Provider, &p.Instance, &p.Kind, &p.State, &p.Plan, &shared, &modelsJSON, &p.ShareScope); err != nil {
 			return fmt.Errorf("providers: %w", err)
 		}
 		p.Shared = shared != 0
+		if modelsJSON != "" && modelsJSON != "[]" {
+			var ms []string
+			if err := json.Unmarshal([]byte(modelsJSON), &ms); err == nil && len(ms) > 0 {
+				p.Models = ms
+			}
+		}
 		d.Providers = append(d.Providers, p)
 	}
 	return rows.Err()
@@ -277,10 +296,11 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 		return row{}, false, errLinkRate
 	}
 	d.ID, d.LinkedAt = id, now.Unix()
+	d.ShareScope = normalizeShareScope(d.ShareScope)
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO sources (owner, subject, kind, id, name, os, arch, version, key, zap, linked_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		owner, d.Subject, d.Kind, d.ID, d.Name, d.OS, d.Arch, d.Version, d.Key, d.Zap, d.LinkedAt); err != nil {
+		`INSERT INTO sources (owner, subject, kind, id, name, os, arch, version, key, zap, linked_at, share_scope)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		owner, d.Subject, d.Kind, d.ID, d.Name, d.OS, d.Arch, d.Version, d.Key, d.Zap, d.LinkedAt, d.ShareScope); err != nil {
 		return row{}, false, fmt.Errorf("insert: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -296,6 +316,21 @@ func (s *Store) List(ctx context.Context, subject string) ([]row, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
 	}
+	return s.readRows(ctx, rows)
+}
+
+// ListTeam returns the subject's own active sources PLUS non-revoked sources in
+// this org store whose share_scope is 'team' or 'org', newest heartbeat first.
+func (s *Store) ListTeam(ctx context.Context, subject string) ([]row, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+cols+` FROM sources WHERE revoked_at=0 AND (subject=$1 OR share_scope IN ('team', 'org')) ORDER BY last_seen DESC, linked_at DESC, id`, subject)
+	if err != nil {
+		return nil, fmt.Errorf("list team: %w", err)
+	}
+	return s.readRows(ctx, rows)
+}
+
+func (s *Store) readRows(ctx context.Context, rows *sql.Rows) ([]row, error) {
 	var out []row
 	for rows.Next() {
 		d, err := scan(rows)
@@ -332,6 +367,58 @@ func (s *Store) Get(ctx context.Context, subject, id string) (row, error) {
 	if err := providers(ctx, s.db, &d); err != nil {
 		return row{}, err
 	}
+	return d, nil
+}
+
+// GetTeamShared returns a non-revoked source in this org store that has been
+// explicitly shared with the team or org (`share_scope IN ('team', 'org')`).
+// Private, devices-only, revoked, or absent sources all return errNotFound.
+func (s *Store) GetTeamShared(ctx context.Context, id string) (row, error) {
+	d, err := scan(s.db.QueryRowContext(ctx,
+		`SELECT `+cols+` FROM sources WHERE id=$1 AND revoked_at=0 AND share_scope IN ('team', 'org')`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return row{}, errNotFound
+	}
+	if err != nil {
+		return row{}, fmt.Errorf("get team: %w", err)
+	}
+	if err := providers(ctx, s.db, &d); err != nil {
+		return row{}, err
+	}
+	return d, nil
+}
+
+// SetShareScope updates the sharing scope of a source owned by subject.
+// Another person's source is errNotFound; a revoked source is errRevoked.
+func (s *Store) SetShareScope(ctx context.Context, subject, id, scope string) (row, error) {
+	if err := dialect.Text(subject, id, scope); err != nil {
+		return row{}, fmt.Errorf("source: %w", err)
+	}
+	tx, err := s.d.BeginWrite(ctx, s.db)
+	if err != nil {
+		return row{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	d, err := scan(tx.QueryRowContext(ctx, `SELECT `+cols+` FROM sources WHERE subject=$1 AND id=$2`, subject, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return row{}, errNotFound
+	}
+	if err != nil {
+		return row{}, fmt.Errorf("get: %w", err)
+	}
+	if d.RevokedAt != 0 {
+		return row{}, errRevoked
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE sources SET share_scope=$1 WHERE id=$2 AND subject=$3`, scope, id, subject); err != nil {
+		return row{}, fmt.Errorf("share: %w", err)
+	}
+	if err := providers(ctx, tx, &d); err != nil {
+		return row{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return row{}, fmt.Errorf("commit: %w", err)
+	}
+	d.ShareScope = scope
 	return d, nil
 }
 
@@ -405,12 +492,20 @@ func (s *Store) Beat(ctx context.Context, subject, id string, b beat, now time.T
 		return fmt.Errorf("beat: %w", err)
 	}
 	for _, p := range b.Providers {
-		if err := dialect.Text(p.Provider, p.Instance, p.Kind, p.State, p.Plan); err != nil {
+		modelsJSON := "[]"
+		if len(p.Models) > 0 {
+			mb, err := json.Marshal(p.Models)
+			if err != nil {
+				return fmt.Errorf("source: models: %w", err)
+			}
+			modelsJSON = string(mb)
+		}
+		if err := dialect.Text(p.Provider, p.Instance, p.Kind, p.State, p.Plan, modelsJSON, p.ShareScope); err != nil {
 			return fmt.Errorf("source: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO source_providers (id, provider, instance, kind, state, plan, shared) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-			id, p.Provider, p.Instance, p.Kind, p.State, p.Plan, bit(p.Shared)); err != nil {
+			`INSERT INTO source_providers (id, provider, instance, kind, state, plan, shared, models_json, share_scope) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+			id, p.Provider, p.Instance, p.Kind, p.State, p.Plan, bit(p.Shared), modelsJSON, p.ShareScope); err != nil {
 			return fmt.Errorf("beat: %w", err)
 		}
 	}

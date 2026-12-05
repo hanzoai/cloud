@@ -22,7 +22,7 @@ type Machine struct {
 	ID string `json:"id"`
 	// Kind classifies the machine: `desktop`, `browser`, `cloud_compute`, `gpu`, `byo`, or `bot`.
 	Kind string `json:"kind"`
-	// Origin distinguishes where the machine lives: `linked` (personal device), `cloud` (managed cloud compute), or `byo` (fleet worker).
+	// Origin distinguishes where the machine lives: `linked` (personal device), `team` (org-shared teammate device), `cloud` (managed cloud compute), or `byo` (fleet worker).
 	Origin string `json:"origin"`
 	// Name is the human-readable label for this machine.
 	Name string `json:"name"`
@@ -62,11 +62,17 @@ type Machine struct {
 	PrivateIP string `json:"private_ip,omitempty"`
 	// Agent names the cloud Agent bound to this machine, if any.
 	Agent string `json:"agent,omitempty"`
+	// ShareScope controls sharing visibility for linked/team machines (`private`, `devices`, `team`, `org`).
+	ShareScope string `json:"share_scope,omitempty"`
+	// Owned is true when the signed-in caller owns this linked machine, and false for team-shared or org compute machines.
+	Owned bool `json:"owned"`
+	// OwnerLabel is a safe non-secret display handle identifying the teammate who owns a team-shared machine.
+	OwnerLabel string `json:"owner_label,omitempty"`
 }
 
 // MachineQuery optionally filters GET /v1/machines.
 type MachineQuery struct {
-	// Kind filters by machine class: `desktop`, `browser`, `cloud`, `cloud_compute`, `gpu`, `byo`, `bot`, or empty for all.
+	// Kind filters by machine class: `desktop`, `browser`, `team`, `cloud`, `cloud_compute`, `gpu`, `byo`, `bot`, or empty for all.
 	Kind string `json:"-" url:"kind"`
 }
 
@@ -95,22 +101,33 @@ func defaultFetchCompute(ctx context.Context, org, subject string) ([]client.Com
 	return out.Machines, nil
 }
 
-func sourceToMachine(s Source) Machine {
+func (o ops) machineFromRow(r row, callerSubject string) Machine {
+	s := o.viewFor(r, callerSubject)
+	owned := r.Subject == callerSubject
+	origin := "linked"
+	ownerLbl := ""
+	if !owned {
+		origin = "team"
+		ownerLbl = ownerLabel(r.Subject)
+	}
 	return Machine{
-		ID:        s.ID,
-		Kind:      s.Kind,
-		Origin:    "linked",
-		Name:      s.Name,
-		OS:        s.OS,
-		Arch:      s.Arch,
-		Version:   s.Version,
-		State:     s.State,
-		LastSeen:  s.LastSeen,
-		LinkedAt:  s.LinkedAt,
-		Zap:       s.Zap,
-		Providers: s.Providers,
-		Provider:  "local",
-		Region:    "local",
+		ID:         s.ID,
+		Kind:       s.Kind,
+		Origin:     origin,
+		Name:       s.Name,
+		OS:         s.OS,
+		Arch:       s.Arch,
+		Version:    s.Version,
+		State:      s.State,
+		LastSeen:   s.LastSeen,
+		LinkedAt:   s.LinkedAt,
+		Zap:        s.Zap,
+		Providers:  s.Providers,
+		Provider:   "local",
+		Region:     "local",
+		ShareScope: normalizeShareScope(r.ShareScope),
+		Owned:      owned,
+		OwnerLabel: ownerLbl,
 	}
 }
 
@@ -175,14 +192,15 @@ func matchesMachineFilter(m Machine, filter string) bool {
 }
 
 // ListMachines returns EVERY machine available to the caller in one unified view:
-// the signed-in person's linked desktops/devices (HIP-1350) PLUS the org's cloud
-// compute instances, GPU nodes, and BYO fleet workers.
+// the signed-in person's linked desktops/devices (HIP-1350), org-shared team
+// devices (`origin: "team"`), PLUS the org's cloud compute instances, GPU nodes,
+// and BYO fleet workers.
 func (o ops) listMachines(ctx context.Context, in *MachineQuery) (*MachineList, error) {
 	sto, org, subject, err := o.store(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := sto.List(ctx, subject)
+	rows, err := sto.ListTeam(ctx, subject)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "machines: %v", err)
 	}
@@ -197,9 +215,10 @@ func (o ops) listMachines(ctx context.Context, in *MachineQuery) (*MachineList, 
 	seenLinked := make(map[string]struct{}, 2*len(rows))
 
 	for _, r := range rows {
-		sv := o.view(r)
-		sources = append(sources, sv)
-		m := sourceToMachine(sv)
+		m := o.machineFromRow(r, subject)
+		if r.Subject == subject {
+			sources = append(sources, o.view(r))
+		}
 		seenLinked["id:"+strings.ToLower(m.ID)] = struct{}{}
 		if m.Name != "" {
 			seenLinked["name:"+strings.ToLower(m.Name)] = struct{}{}
@@ -210,7 +229,7 @@ func (o ops) listMachines(ctx context.Context, in *MachineQuery) (*MachineList, 
 	}
 
 	// Best-effort fold of cloud compute + BYO fleet machines from apps/compute.
-	if o.s.State.compute != nil && !isValidDeviceKind(filter) && filter != "linked" && filter != "local" {
+	if o.s.State.compute != nil && !isValidDeviceKind(filter) && filter != "linked" && filter != "local" && filter != "team" {
 		if cms, err := o.s.State.compute(ctx, org, subject); err != nil {
 			o.s.Log.Debug("machines: compute plane unavailable; returning linked machines only", "org", org, "err", err)
 		} else {
@@ -236,14 +255,21 @@ func (o ops) listMachines(ctx context.Context, in *MachineQuery) (*MachineList, 
 }
 
 // GetMachine returns one machine by id: checks the caller's linked machines first,
-// then falls back to the org's cloud compute & BYO fleet machines.
+// then same-org team-shared devices, then falls back to the org's cloud compute
+// & BYO fleet machines.
 func (o ops) getMachine(ctx context.Context, in *SourceRef) (*Machine, error) {
 	sto, org, subject, err := o.store(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if r, err := sto.Get(ctx, subject, in.ID); err == nil {
-		m := sourceToMachine(o.view(r))
+		m := o.machineFromRow(r, subject)
+		return &m, nil
+	} else if err != errNotFound {
+		return nil, zip.Errorf(http.StatusInternalServerError, "machines: %v", err)
+	}
+	if r, err := sto.GetTeamShared(ctx, in.ID); err == nil {
+		m := o.machineFromRow(r, subject)
 		return &m, nil
 	} else if err != errNotFound {
 		return nil, zip.Errorf(http.StatusInternalServerError, "machines: %v", err)
