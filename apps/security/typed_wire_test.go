@@ -52,8 +52,8 @@ func opsUnderTest(t *testing.T) (served map[string]bool, typed map[string]string
 func TestEveryRouteIsTypedOrNamed(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		served, typed, _ := opsUnderTest(t)
-		if len(served) != 7 {
-			t.Errorf("security serves %d operations, expected 7 — update this gate deliberately", len(served))
+		if len(served) != 12 {
+			t.Errorf("security serves %d operations, expected 12 — update this gate deliberately", len(served))
 		}
 
 		var untyped []string

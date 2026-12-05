@@ -53,6 +53,15 @@ func init() {
 			"ruleset.status": "Status is \"ok\" whenever the findings store opened.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/security GET /v1/security/pgp/public-key", zip.Doc{
+		Description: "Returns the caller organization's ASCII-armored OpenPGP public\nkey, key ID, fingerprint, and user IDs derived from its KMS-custodied key.\nPrivate key material is never unlocked or returned.",
+		Fields: map[string]string{
+			"pgpPublicKeyView.fingerprint": "Fingerprint is the 40-character uppercase hex primary key fingerprint.",
+			"pgpPublicKeyView.keyId":       "KeyID is the 16-character uppercase hex primary key ID.",
+			"pgpPublicKeyView.publicKey":   "PublicKey is the ASCII-armored OpenPGP public key block.",
+			"pgpPublicKeyView.uids":        "UIDs lists the user IDs bound to the primary key.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/security GET /v1/security/rules", zip.Doc{
 		Description: "Is the secret-detection catalog the engine scans with.\n\nIt returns every rule a scan can fire — the id, name and severity a finding\ncites — so a caller can render or triage results without hard-coding the\ncatalog. It is the same for everyone and discloses nothing tenant-specific, so\nit carries no org scope.",
 		Fields: map[string]string{
@@ -106,6 +115,54 @@ func init() {
 			"scanView.low":            "Low is how many findings rank low.",
 			"scanView.medium":         "Medium is how many findings rank medium.",
 			"scanView.project":        "Project is the sub-scope the scan was filed under.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/pgp/decrypt", zip.Doc{
+		Description: "Decrypts an ASCII-armored OpenPGP message using the organization's\nKMS-sealed security key inside the server process, so private key material\nnever leaves KMS/cloud or enters an agent prompt.\n\nRequires org admin, SuperAdmin, or org machine-client authority (such as\nhanzo-grok-bot or hanzo-cyber-security). Every call is recorded in the\norganization's audit trail without storing plaintext or ciphertext.",
+		Fields: map[string]string{
+			"pgpDecryptReq.ciphertext":         "Ciphertext is the ASCII-armored OpenPGP message block (at most 2 MiB).",
+			"pgpDecryptReq.signerPublicKey":    "SignerPublicKey is an optional ASCII-armored public key used to verify an\nembedded signature on the decrypted message.",
+			"pgpDecryptView.fingerprint":       "Fingerprint is the 40-character hex fingerprint of the organization key.",
+			"pgpDecryptView.keyId":             "KeyID is the 16-character hex ID of the organization key that decrypted it.",
+			"pgpDecryptView.plaintext":         "Plaintext is the decrypted UTF-8 message body.",
+			"pgpDecryptView.signed":            "Signed reports whether the decrypted message carried an embedded signature.",
+			"pgpDecryptView.signerFingerprint": "SignerFingerprint is the uppercase hex fingerprint of the verified signer,\nomitted when the message was unsigned or unverified.",
+			"pgpDecryptView.verified":          "Verified reports whether the embedded signature verified against a known\npublic key (the supplied SignerPublicKey or the org's own public key).",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/pgp/encrypt", zip.Doc{
+		Description: "Encrypts plaintext to a recipient's ASCII-armored OpenPGP public\nkey (or the caller organization's own public key when RecipientPublicKey is\nomitted), optionally embedding a signature from the organization's KMS key.",
+		Fields: map[string]string{
+			"pgpEncryptReq.plaintext":          "Plaintext is the message body to encrypt (at most 2 MiB).",
+			"pgpEncryptReq.recipientPublicKey": "RecipientPublicKey is the recipient's ASCII-armored OpenPGP public key.\nOmit it to encrypt to the caller organization's own security key.",
+			"pgpEncryptReq.sign":               "Sign embeds a signature from the caller organization's KMS key when true\n(requires org admin, SuperAdmin, or org machine-client authority).",
+			"pgpEncryptView.ciphertext":        "Ciphertext is the ASCII-armored encrypted OpenPGP message block.",
+			"pgpEncryptView.recipientKeyIds":   "RecipientKeyIDs lists the 16-character hex key IDs the message was encrypted to.",
+			"pgpEncryptView.signed":            "Signed reports whether the encrypted payload carries an org signature.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/pgp/sign", zip.Doc{
+		Description: "Signs a message with the organization's KMS-sealed security key\ninside the server process, returning either a clearsigned block (default) or an\nASCII-armored detached signature.\n\nRequires org admin, SuperAdmin, or org machine-client authority. Every\nsignature is recorded in the audit trail.",
+		Fields: map[string]string{
+			"pgpSignReq.detached":       "Detached produces an ASCII-armored detached signature when true, or a\nclearsigned message block when false (default).",
+			"pgpSignReq.message":        "Message is the plaintext content to sign (at most 2 MiB).",
+			"pgpSignView.detached":      "Detached mirrors whether SignedMessage is a detached signature block.",
+			"pgpSignView.fingerprint":   "Fingerprint is the 40-character hex fingerprint of the signing key.",
+			"pgpSignView.keyId":         "KeyID is the 16-character hex ID of the signing key.",
+			"pgpSignView.signedMessage": "SignedMessage is the ASCII-armored clearsigned message or detached signature.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/pgp/verify", zip.Doc{
+		Description: "Verifies either an ASCII-armored clearsigned message or a plaintext\nmessage paired with a detached ASCII-armored signature against a supplied\npublic key or the caller organization's own KMS key.",
+		Fields: map[string]string{
+			"pgpVerifyReq.message":            "Message is either a full ASCII-armored clearsigned block (when Signature is\nempty) or the original plaintext body (when Signature is provided).",
+			"pgpVerifyReq.publicKey":          "PublicKey is an optional ASCII-armored public key to verify against. Omit\nit to verify against the caller organization's own security key.",
+			"pgpVerifyReq.signature":          "Signature is an optional ASCII-armored detached signature block.",
+			"pgpVerifyView.plaintext":         "Plaintext is the canonical signed text extracted from a clearsigned block.",
+			"pgpVerifyView.reason":            "Reason describes why verification failed when Valid is false.",
+			"pgpVerifyView.signerFingerprint": "SignerFingerprint is the 40-character hex fingerprint of the verified signer.",
+			"pgpVerifyView.signerKeyId":       "SignerKeyID is the 16-character hex key ID of the verified signer.",
+			"pgpVerifyView.valid":             "Valid is true only when the cryptographic signature verified against the\ntrusted public key.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/scans", zip.Doc{
