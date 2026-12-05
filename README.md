@@ -89,6 +89,9 @@ curl 127.0.0.1:8080/v1                  # the capabilities this process serves
 curl 127.0.0.1:8080/v1/openapi.json     # every route this process serves
 ```
 
+### Multi-Arch OCI & Compose Verification
+The `compose.yml` configuration has been verified for multi-architecture (`amd64` and `arm64`) deployments using `ghcr.io/hanzoai/cloud-oss:main`. Persistent volumes mounted at `/v1/base` correctly survive container restarts (`docker compose restart`), and robust healthchecks are configured to ensure clean startup.
+
 ### Listeners
 
 | env | default | serves |
