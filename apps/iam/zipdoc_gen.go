@@ -7,6 +7,16 @@ import (
 )
 
 func init() {
+	zip.Describe("hanzo.ai/cloud/apps/iam GET /v1/iam/health", zip.Doc{
+		Description: "Reports whether this replica holds a live identity store and can\nanswer IAM requests. Returns 200 when ready and 503 iam_no_store otherwise so\nprobes never route live auth traffic to a storeless replica.",
+		Fields: map[string]string{
+			"iamHealthOut.code":    "Code is `iam_no_store` when no identity store is open.",
+			"iamHealthOut.error":   "Error states why the identity store is unavailable; absent when ready.",
+			"iamHealthOut.ready":   "Ready is whether identity requests will be served rather than refused 503.",
+			"iamHealthOut.service": "Service names the subsystem answering, `iam`.",
+			"iamHealthOut.status":  "Status is `ok` when the identity store is live and `degraded` otherwise.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/iam GET /v1/iam/stats", zip.Doc{
 		Description: "Answers with live aggregate counts of active Hanzo IAM users and\norganizations. Results are cached in-process for 5 minutes and carry public\nedge Cache-Control headers. When the identity store is unavailable, it fails\nclosed with HTTP 503 rather than returning zeroes.",
 		Fields: map[string]string{

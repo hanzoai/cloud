@@ -30,11 +30,12 @@ func main() {
 		return
 	}
 	if err := cloud.Listen([]cloud.Plugin{{
-		Name:     "iam",
-		Price:    cloud.Free,
-		Use:      iam.Use,
-		Shutdown: cloud.CtxShutdown(iam.Shutdown),
-		Prefixes: manifest.PrefixesFor("iam"),
+		Name:       "iam",
+		Price:      cloud.Free,
+		OwnsHealth: true,
+		Use:        iam.Use,
+		Shutdown:   cloud.CtxShutdown(iam.Shutdown),
+		Prefixes:   manifest.PrefixesFor("iam"),
 	}}, []string{"iam"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

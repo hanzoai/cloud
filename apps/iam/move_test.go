@@ -20,13 +20,18 @@ import (
 func stubSQL(t *testing.T, db orm.DB, err error) {
 	t.Helper()
 	was := openSQL
+	wasDelays := openSQLRetryDelays
+	openSQLRetryDelays = nil
 	openSQL = func(string, string) (orm.DB, error) {
 		if err != nil {
 			return nil, err
 		}
 		return noClose{db}, nil
 	}
-	t.Cleanup(func() { openSQL = was })
+	t.Cleanup(func() {
+		openSQL = was
+		openSQLRetryDelays = wasDelays
+	})
 }
 
 // noClose keeps the stand-in open across the boots a test runs.
