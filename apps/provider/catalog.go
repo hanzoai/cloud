@@ -261,14 +261,15 @@ func identifyTikTok(ctx context.Context, token string) (identity, error) {
 			User struct {
 				OpenID string `json:"open_id"`
 				Name   string `json:"display_name"`
-				User   string `json:"username"`
 			} `json:"user"`
 		} `json:"data"`
 	}
-	if err := getJSON(ctx, "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username", token, &u); err != nil {
+	// user.info.basic covers these fields only; username needs user.info.profile,
+	// and asking for it is refused (TestTikTokIdentityAsksOnlyForBasicFields).
+	if err := getJSON(ctx, tiktokAPI+"/v2/user/info/?fields=open_id,display_name", token, &u); err != nil {
 		return identity{}, err
 	}
-	return identity{ExternalID: u.Data.User.OpenID, Label: firstNonEmpty(u.Data.User.User, u.Data.User.Name)}, nil
+	return identity{ExternalID: u.Data.User.OpenID, Label: u.Data.User.Name}, nil
 }
 
 func identifyThreads(ctx context.Context, token string) (identity, error) {
