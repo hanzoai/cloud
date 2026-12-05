@@ -30,7 +30,7 @@ func init() {
 	register(&Provider{
 		ID:           "google",
 		Name:         "Google",
-		Description:  "Connect Google Drive & Sheets to import documents and cap tables.",
+		Description:  "Connect Google Drive & Sheets to read, upload, share datarooms, and manage spreadsheets.",
 		Category:     "Productivity",
 		Scopes:       googleScopes,
 		RedirectPath: callbackPath("google"),
@@ -39,6 +39,7 @@ func init() {
 		Creds:        googleCreds,
 		Authorize:    googleAuthorize,
 		Exchange:     googleExchange,
+		Refresh:      googleUserRefresh,
 		Revoke:       googleRevoke,
 	})
 }
@@ -57,13 +58,13 @@ var (
 	googleUserinfoURL = "https://www.googleapis.com/oauth2/v2/userinfo"
 )
 
-// googleScopes is the requested scope set: Drive read (document import),
-// Spreadsheets read+write (cap-table import + the connector's append_row), and
-// openid/email for the connection's account label.
+// googleScopes is the requested scope set: full Drive read+write (import, folder
+// creation, dataroom upload, sharing), Spreadsheets read+write (cap-table import +
+// append_row), and openid/email for the connection's account label.
 var googleScopes = []string{
 	"openid",
 	"email",
-	"https://www.googleapis.com/auth/drive.readonly",
+	"https://www.googleapis.com/auth/drive",
 	"https://www.googleapis.com/auth/spreadsheets",
 }
 
@@ -138,11 +139,16 @@ func googleExchange(ctx context.Context, creds OAuthConfig, redirectURI, code st
 		tokens[refreshSecret] = r.RefreshToken
 	}
 	externalID, label := googleAccount(ctx, r.AccessToken)
+	var expiresAt int64
+	if r.ExpiresIn > 0 {
+		expiresAt = time.Now().Add(time.Duration(r.ExpiresIn) * time.Second).Unix()
+	}
 	return &ExchangeResult{
 		Tokens:       tokens,
 		ExternalID:   externalID,
 		AccountLabel: label,
 		Scopes:       strings.Fields(r.Scope),
+		ExpiresAt:    expiresAt,
 	}, nil
 }
 
