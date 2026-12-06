@@ -76,7 +76,7 @@ func inferenceResource(method, path string) (string, bool) {
 	if method != http.MethodPost {
 		return "", false
 	}
-	switch strings.ToLower(strings.TrimRight(path, "/")) {
+	switch strings.ToLower(strings.TrimRight(compatPath(path), "/")) {
 	case "/v1/responses":
 		return client.ResponsesCall.Resource(), true
 	case "/v1/chat/completions":

@@ -24,10 +24,11 @@ import (
 )
 
 // DialectOf is the dialect of a model route the gate holds, false for any other
-// path. path is the route's normalized spelling.
+// path. path is the route's normalized spelling (both canonical /v1/ai/* and
+// external-protocol /v1/* forms).
 func DialectOf(path string) (Dialect, bool) {
 	switch strings.ToLower(strings.TrimRight(path, "/")) {
-	case "/v1/chat/completions", "/v1/responses":
+	case "/v1/ai/chat/completions", "/v1/ai/responses", "/v1/chat/completions", "/v1/responses":
 		return OpenAI, true
 	case "/v1/messages":
 		return Anthropic, true

@@ -119,7 +119,7 @@ var member = map[string]string{
 // as "do not gate". Pricing at zero therefore silently un-AUTHORIZED the path. If
 // these two ever agree again, the leak is back.
 func TestBillableIsNotPrice(t *testing.T) {
-	for _, path := range []string{"/v1/chat/completions", "/v1/messages", "/v1/ai/chat", "/v1/ml/train"} {
+	for _, path := range []string{"/v1/ai/chat/completions", "/v1/ai/messages", "/v1/ai/decisions", "/v1/chat/completions", "/v1/messages", "/v1/ai/chat", "/v1/ml/train"} {
 		if priced := cloud.DefaultPrice(http.MethodPost, path); priced != 0 {
 			t.Fatalf("%s: DefaultPrice = %d, want 0 (the subsystem self-meters)", path, priced)
 		}
@@ -135,7 +135,15 @@ func TestBillable(t *testing.T) {
 		want         bool
 		why          string
 	}{
-		// The free-inference hole: every path a paid upstream serves.
+		// Canonical /v1/ai/* inference & decisions surface.
+		{"POST", "/v1/ai/chat/completions", true, "canonical chat completions"},
+		{"POST", "/v1/ai/messages", true, "canonical Anthropic messages"},
+		{"POST", "/v1/ai/completions", true, "canonical completions"},
+		{"POST", "/v1/ai/embeddings", true, "canonical embeddings"},
+		{"POST", "/v1/ai/responses", true, "canonical responses"},
+		{"POST", "/v1/ai/decisions", true, "canonical decisions"},
+		{"GET", "/v1/ai/models", false, "canonical model catalog discovery is free"},
+		// The free-inference hole: explicit external-protocol compat surface.
 		{"POST", "/v1/chat/completions", true, "the default chat surface"},
 		{"POST", "/v1/messages", true, "the Anthropic-shaped surface zen also claims"},
 		{"POST", "/v1/completions", true, "legacy completions"},

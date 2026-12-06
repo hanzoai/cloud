@@ -65,7 +65,10 @@ func rated(t *testing.T, lim *limits.Limiter, trail *audit.Recorder) (*zip.App, 
 		}
 		return c.Bytes(http.StatusOK, []byte(completion))
 	}
-	for _, p := range []string{"/v1/chat/completions", "/v1/decisions", "/v1/embeddings", "/v1/chat/public", "/v1/audio/transcriptions/public"} {
+	for _, p := range []string{
+		"/v1/ai/chat/completions", "/v1/ai/decisions", "/v1/ai/embeddings", "/v1/ai/chat/public", "/v1/ai/audio/transcriptions/public",
+		"/v1/chat/completions", "/v1/decisions", "/v1/embeddings", "/v1/chat/public", "/v1/audio/transcriptions/public",
+	} {
 		app.Raw(http.MethodPost, p, answer)
 	}
 	return app, served

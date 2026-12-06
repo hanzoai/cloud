@@ -31,7 +31,17 @@ import "testing"
 // every SDK caller got nothing, and no alarm fired, because from outside the
 // deployment looked healthy. One narrowed prefix took down inference invisibly.
 func TestInferenceSurfaceIsRoutable(t *testing.T) {
+	// Canonical first-party /v1/ai/* inference & decisions surface AND
+	// explicit external-protocol compatibility routes must both reach ai.
 	for _, p := range []string{
+		"/v1/ai/chat/completions",
+		"/v1/ai/chat",
+		"/v1/ai/completions",
+		"/v1/ai/messages",
+		"/v1/ai/models",
+		"/v1/ai/responses",
+		"/v1/ai/decisions",
+		"/v1/ai/embeddings",
 		"/v1/chat/completions",
 		"/v1/chat",
 		"/v1/completions",
@@ -43,6 +53,9 @@ func TestInferenceSurfaceIsRoutable(t *testing.T) {
 	} {
 		if !claims("ai", p) {
 			t.Errorf("ai does not claim %s — it drops out of the /v1 chain and nothing serves the path", p)
+		}
+		if got := OwnerOf(p); got != "ai" {
+			t.Errorf("OwnerOf(%q) = %q, want \"ai\"", p, got)
 		}
 	}
 }

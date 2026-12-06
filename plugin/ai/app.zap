@@ -176,6 +176,48 @@ interface ai {
     # and with its outcome (ai.limits.rate), the setting before and after; a trail that
     # does not take the attempt refuses the change (503), and nothing moves.
     aiSetRateLimit(req: aiRateIn) returns (rep: aiRate)
+    # Alias for POST /v1/frame/generations: generates a layered Hyperframe graphic
+    # composite (strictly text-free diffusion background plus pixel-perfect
+    # @hanzo/font typography and HTML/UI layers). Prefer POST /v1/frame/generations
+    # to create composites and POST /v1/frame/edits for ~15ms zero-diffusion layer
+    # edits. For layered HyperFrames motion/video compositions (MP4/WebM), use
+    # POST /v1/studio/runs with render.composition, video.edit, or video.generate.
+    # prompt is required: a request without one is a 400 and no model is asked.
+    compatAiFrame(req: aiFrameIn) returns (rep: aiFrameOut)
+    # Edits an existing Hyperframe composite or its layer stack (POST /v1/frame/edits):
+    # pass background_b64 and layers (or headline, layout, theme, terminal, instruction,
+    # or layer_patches) to redesign text, reposition panels, swap themes (light, glass,
+    # dark), or add custom card/HTML layers in ~15ms with zero diffusion cost; or set
+    # edit_background=true (with qwen-image-edit or iro) to redo the visual background
+    # while keeping all typography and UI layers intact. background_b64 or layers is
+    # required, plus something to change: a request without them is a 400 and no model
+    # is asked.
+    compatAiFrameEdit(req: aiFrameIn) returns (rep: aiFrameOut)
+    # Generates a Hyperframe graphic composite (POST /v1/frame/generations): strips
+    # all copy and text triggers from the diffusion prompt so the image model (iro,
+    # qwen-image, z-image-turbo, flux-3) renders a strictly text-free background,
+    # auto-detects the dark hardware/terminal surface bounding box, and layers
+    # pixel-perfect @hanzo/font (Zen + Zen Mono) typography and interactive HTML/UI
+    # elements on top. Returns the composited PNG (b64_json), the clean diffusion
+    # background (background_b64), self-contained Hyperframe HTML (html), and the
+    # editable layers stack (layers). prompt is required: a request without one is a
+    # 400 and no model is asked.
+    compatAiFrameGenerate(req: aiFrameIn) returns (rep: aiFrameOut)
+    # Files a correction of one question of one of the org's Kai
+    # decisions: the right answer, which must be one of that question's options and
+    # not what Kai answered, and why. A decision Kai captured can teach a capability
+    # of its question (/v1/capabilities); one made with capture off is kept with
+    # state missing and cannot. The org's first correction turns capture on, so its
+    # next decisions can teach. Refused: 409 not_wrong when the answer is Kai's own,
+    # 409 corrected when the question already has a correction, 404 when the
+    # decision captured no such question.
+    compatDecisionsCorrect(req: CorrectIn) returns (rep: Correction)
+    # Answers one of the org's decisions' corrections, each
+    # captured (it can teach) or missing (the decision was made with capture off).
+    compatDecisionsCorrections(req: DecisionIn) returns (rep: Corrections)
+    # Deletes one correction of one of the org's decisions.
+    # A capability already taught from it keeps its versions.
+    compatDecisionsUncorrect(req: UncorrectIn)
     # Files a correction of one question of one of the org's Kai
     # decisions: the right answer, which must be one of that question's options and
     # not what Kai answered, and why. A decision Kai captured can teach a capability
@@ -194,14 +236,15 @@ interface ai {
 }
 
 # ---------------------------------------------------------------------
-# 10 op(s) here. What follows is what this schema does not carry.
+# 16 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (5) — the op is absent; the field has no wire form:
+# blocked (6) — the op is absent; the field has no wire form:
 #   aiDecide  aiDecideIn.Questions  map[string]jsontext.Value  (map)
 #   aiLimits  aiLimits.Classes  map[string]*ai.aiClass  (map)
 #   aiLimits  aiLimits.Entitlements  map[string]*ai.aiEntitlement  (map)
 #   aiLimits  aiLimits.Pays  map[string]string  (map)
 #   aiModels  aiModels.Models  []ai.aiModel  (no wire form)
+#   aiResetLimits  aiLimits  ai.aiLimits  (reaches one)
 #
 # opaque (12) — crosses, arrives without its name:
 #   Corrections.Data  client.Correction (list element)

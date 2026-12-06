@@ -714,3 +714,44 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		}
 	}
 }
+
+// TestConfinedCanonicalAISurface verifies confined ai:inference delegated tokens
+// admit canonical /v1/ai/* inference & read-only /v1/ai/models routes while
+// still blocking mutations and non-inference surfaces (KMS, IAM, connections,
+// model access requests).
+func TestConfinedCanonicalAISurface(t *testing.T) {
+	allowed := [][2]string{
+		{http.MethodPost, "/v1/ai/chat/completions"},
+		{http.MethodPost, "/v1/ai/responses"},
+		{http.MethodPost, "/v1/ai/messages/count_tokens"},
+		{http.MethodPost, "/v1/ai/decisions"},
+		{http.MethodGet, "/v1/ai/models"},
+		{http.MethodGet, "/v1/ai/models/vendors/openrouter"},
+		{http.MethodHead, "/v1/ai/models"},
+		// Explicit external-protocol compatibility adapter parity
+		{http.MethodPost, "/v1/chat/completions"},
+		{http.MethodPost, "/v1/messages"},
+		{http.MethodGet, "/v1/models"},
+	}
+	for _, tc := range allowed {
+		if err := inferenceOnly(tc[1], tc[0]); err != nil {
+			t.Errorf("inferenceOnly(%s %s) = %v, want nil", tc[0], tc[1], err)
+		}
+	}
+
+	denied := [][2]string{
+		{http.MethodPost, "/v1/ai/messages"}, // CRUD AddMessage resource, not Anthropic inference
+		{http.MethodPost, "/v1/ai/models/zen5/access"},
+		{http.MethodGet, "/v1/ai/connections"},
+		{http.MethodPost, "/v1/ai/connections"},
+		{http.MethodGet, "/v1/kms/secrets"},
+		{http.MethodGet, "/v1/iam/users"},
+		{http.MethodGet, "/v1/platform/health"},
+		{http.MethodGet, "/v1/node"},
+	}
+	for _, tc := range denied {
+		if err := inferenceOnly(tc[1], tc[0]); err == nil {
+			t.Errorf("inferenceOnly(%s %s) = nil, want 403", tc[0], tc[1])
+		}
+	}
+}

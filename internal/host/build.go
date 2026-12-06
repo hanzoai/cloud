@@ -170,6 +170,7 @@ func buildDeps(cfg *cloud.Config) cloud.Deps {
 // An operator's cache_paths on the admin row replaces this map whole (edge
 // merge), so a row that sets one names these paths too or stops caching them.
 var publicCatalog = map[string]int{
+	"/v1/ai/models":     300,
 	"/v1/models":        300,
 	"/v1/pricing":       300,
 	"/v1/research/runs": 300,
