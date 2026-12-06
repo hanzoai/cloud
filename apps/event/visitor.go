@@ -77,7 +77,7 @@ func stamp(evs []CaptureEvent, v visit) (out []CaptureEvent, local int) {
 	dec := Policy.Decide(country, v.region, v.refused)
 	out = evs[:0:0]
 	for _, e := range evs {
-		if !e.keepLocal && fromLocal(e.URL, origin) {
+		if !e.keepLocal && !isUserFeedback(e) && fromLocal(e.URL, origin) {
 			local++
 			continue
 		}
@@ -148,27 +148,42 @@ func stamp(evs []CaptureEvent, v visit) (out []CaptureEvent, local int) {
 	return out, local
 }
 
+func isUserFeedback(e CaptureEvent) bool {
+	if strings.EqualFold(strings.TrimSpace(e.Event), "user_feedback") {
+		return true
+	}
+	fb, _ := e.Properties["feedback"].(bool)
+	return fb
+}
+
 // fromLocal reports whether the page an event came from is on the sender's own machine.
 // The event's url names the page; the request's Origin answers for an event with none.
+// Packaged Tauri desktop WebViews (`tauri://localhost` on macOS/Linux,
+// `http(s)://tauri.localhost` on Windows) are shipped apps, never dev servers.
 func fromLocal(rawURL, origin string) bool {
 	for _, raw := range []string{rawURL, origin} {
-		if h := hostOfURL(raw); h != "" {
-			return localHost(h)
+		scheme, h := schemeAndHostOfURL(raw)
+		if h == "" {
+			continue
 		}
+		if strings.EqualFold(scheme, "tauri") || strings.EqualFold(h, "tauri.localhost") {
+			return false
+		}
+		return localHost(h)
 	}
 	return false
 }
 
-func hostOfURL(raw string) string {
+func schemeAndHostOfURL(raw string) (string, string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || !strings.Contains(raw, "://") {
-		return ""
+		return "", ""
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	return u.Hostname()
+	return u.Scheme, u.Hostname()
 }
 
 func localHost(h string) bool {
