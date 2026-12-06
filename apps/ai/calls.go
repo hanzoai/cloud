@@ -56,9 +56,10 @@ func mountCalls(app *zip.App) {
 	g.Get("/mcp/models", o.models, zip.WithOperationID("aiModels"))
 	g.Post("/mcp/chat", o.chat, zip.WithOperationID("aiChat"))
 	g.Post("/mcp/decisions", o.decide, zip.WithOperationID("aiDecide"))
-	app.Post("/v1/frame", o.frameAlias, zip.WithOperationID("aiFrame"))
-	app.Post("/v1/frame/generations", o.frameGenerate, zip.WithOperationID("aiFrameGenerate"))
-	app.Post("/v1/frame/edits", o.frameEdit, zip.WithOperationID("aiFrameEdit"))
+	g.Post("/frame", o.frameAlias, zip.WithOperationID("aiFrame"))
+	g.Post("/frame/generations", o.frameGenerate, zip.WithOperationID("aiFrameGenerate"))
+	g.Post("/frame/edits", o.frameEdit, zip.WithOperationID("aiFrameEdit"))
+	mountFrameCompatRoutes(app, o)
 }
 
 // callOps runs a request against a router: the process's own, the one REST
@@ -349,7 +350,7 @@ type aiReceipt struct {
 // resold model's every vendor rate and conditional rate as billed), context window,
 // output bound, expiry and capabilities.
 func (o callOps) models(ctx context.Context, in *aiModelsQuery) (*aiModels, error) {
-	a, err := o.ask(ctx, http.MethodGet, "/v1/models", nil)
+	a, err := o.ask(ctx, http.MethodGet, "/v1/ai/models", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +437,7 @@ func (o callOps) chat(ctx context.Context, in *aiChatIn) (*aiChat, error) {
 	if err != nil {
 		return nil, zip.ErrBadRequest("the prompt does not encode: " + err.Error())
 	}
-	a, err := o.ask(ctx, http.MethodPost, "/v1/chat/completions", body)
+	a, err := o.ask(ctx, http.MethodPost, "/v1/ai/chat/completions", body)
 	if err != nil {
 		return nil, err
 	}
@@ -468,7 +469,7 @@ func (o callOps) decide(ctx context.Context, in *aiDecideIn) (*aiDecision, error
 	if err != nil {
 		return nil, zip.ErrBadRequest("the decision does not encode: " + err.Error())
 	}
-	a, err := o.ask(ctx, http.MethodPost, "/v1/decisions", body)
+	a, err := o.ask(ctx, http.MethodPost, "/v1/ai/decisions", body)
 	if err != nil {
 		return nil, err
 	}

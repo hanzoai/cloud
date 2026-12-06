@@ -300,13 +300,19 @@ var meteredSet = func() map[string]bool {
 // families call a paid upstream, so both need standing regardless of which one
 // serves.
 var inference = map[string]bool{
-	"/v1/messages":         true,
-	"/v1/chat/completions": true,
-	"/v1/chat":             true,
-	"/v1/completions":      true,
-	"/v1/embeddings":       true,
-	"/v1/responses":        true,
-	"/v1/decisions":        true,
+	"/v1/ai/chat/completions": true,
+	"/v1/ai/chat":             true,
+	"/v1/ai/completions":      true,
+	"/v1/ai/embeddings":       true,
+	"/v1/ai/responses":        true,
+	"/v1/ai/decisions":        true,
+	"/v1/messages":            true,
+	"/v1/chat/completions":    true,
+	"/v1/chat":                true,
+	"/v1/completions":         true,
+	"/v1/embeddings":          true,
+	"/v1/responses":           true,
+	"/v1/decisions":           true,
 }
 
 // meteredApps are the subsystems whose surface declares cloud.Metered: money moves
@@ -538,7 +544,8 @@ var reachableTrees = []string{
 	"/v1/account/",     // keys, csrf, appearance, avatar, embed and the org create + switch.
 	"/v1/admin/",       // platform sudo — including the cockpit that holds this gate's kill switch.
 	"/v1/plan/",        // the plan catalog — WHAT to buy (@hanzo/plans) — and its sub-routes.
-	"/v1/models/",      // the model catalog the shell reads for discovery, and /v1/models/:id.
+	"/v1/ai/models/",   // canonical model catalog discovery, and /v1/ai/models/:id.
+	"/v1/models/",      // external-protocol compat model catalog discovery, and /v1/models/:id.
 	"/v1/waitlist/",    // admission's join API — an un-admitted user must still reach it.
 	"/v1/flag/",        // the guard's public mode read; also how the kill switch is observed.
 	"/v1/entitlement/", // per-org enablement reads/writes that sit beside the projection.

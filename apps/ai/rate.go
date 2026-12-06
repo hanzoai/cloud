@@ -110,7 +110,7 @@ func pace(ctx context.Context, lim *limits.Limiter, path string) *client.Chat {
 // chat and a visitor's minute of audio, each bounded further in its handler by a
 // daily allowance per visitor.
 func public(path string) bool {
-	switch strings.ToLower(strings.TrimRight(path, "/")) {
+	switch strings.ToLower(strings.TrimRight(compatPath(path), "/")) {
 	case "/v1/chat/public", "/v1/audio/transcriptions/public":
 		return true
 	}
@@ -147,11 +147,12 @@ func addr(ip string) string {
 // endpoint the usage policy decides (hanzoai/ai controllers.Entitled), retrieval
 // aside.
 func paced(path string) bool {
-	switch strings.ToLower(strings.TrimRight(path, "/")) {
+	p := compatPath(path)
+	switch strings.ToLower(strings.TrimRight(p, "/")) {
 	case "/v1/embeddings", "/v1/rerank":
 		return false
 	}
-	return aictl.Entitled(path)
+	return aictl.Entitled(p)
 }
 
 // stand writes where the caller stands against the limit.

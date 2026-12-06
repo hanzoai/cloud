@@ -80,9 +80,9 @@ func TestUseStaysInside(t *testing.T) {
 func TestGateCoversOwnRoutes(t *testing.T) {
 	app := newApp()
 	err := mountAll(t, app, []cloud.Plugin{
-		{Name: "identity", Prefixes: []string{"/v1/identity", "/login/oauth"},
+		{Name: "iam", Prefixes: []string{"/v1/iam", "/login/oauth"},
 			Use: func(r cloud.Router, _ cloud.Deps) error {
-				r.Group("/v1/identity", deny).Raw(http.MethodGet, "/me", pong)
+				r.Group("/v1/iam", deny).Raw(http.MethodGet, "/me", pong)
 				r.Group("/login/oauth", deny).Raw(http.MethodGet, "/authorize", pong)
 				return nil
 			}},
@@ -95,7 +95,7 @@ func TestGateCoversOwnRoutes(t *testing.T) {
 		t.Fatalf("UseAll: %v", err)
 	}
 
-	for _, p := range []string{"/v1/identity/me", "/login/oauth/authorize"} {
+	for _, p := range []string{"/v1/iam/me", "/login/oauth/authorize"} {
 		if got := get(t, app, p); got != http.StatusUnauthorized {
 			t.Errorf("%s = %d, want 401 — a route the subsystem registered must be gated", p, got)
 		}

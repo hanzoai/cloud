@@ -34,12 +34,14 @@ import (
 
 // Wire is the vendor-compatible vocabulary: the first segments every OpenAI and
 // Anthropic SDK hard-codes, and the Decisions API's /v1/decisions. They are ai's
-// addresses by standard, and only ai's.
+// addresses by standard, and only ai's. Pinned equal to
+// manifest.ExternalProtocolCompatSegments by openapi/namespace_conformance_test.go.
 var Wire = map[string]bool{
 	"chat": true, "completions": true, "embeddings": true, "messages": true,
 	"models": true, "images": true, "audio": true, "videos": true,
 	"music": true, "foley": true, "3d": true, "frame": true, "frames": true,
 	"responses": true, "threads": true, "rerank": true, "decisions": true,
+	"voice": true,
 }
 
 // Misfiled is the sorted set of "<root> <app>" lines.

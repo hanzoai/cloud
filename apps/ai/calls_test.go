@@ -116,11 +116,11 @@ func tool(t *testing.T, app *zip.App, name, args string) (string, bool) {
 const completion = `{"id":"c1","object":"chat.completion","model":"zen5","choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1}}`
 
 // TestChatRunsTheRouteAsTheCaller: the completion is the caller's own request to
-// /v1/chat/completions — its credential, its org, its fallback choice — and the
+// /v1/ai/chat/completions — its credential, its org, its fallback choice — and the
 // answer carries which model served it.
 func TestChatRunsTheRouteAsTheCaller(t *testing.T) {
 	app, got := model(t, map[string]route{
-		"POST /v1/chat/completions": {status: 200, headers: map[string]string{"X-Hanzo-Served": "zen5"}, body: completion},
+		"POST /v1/ai/chat/completions": {status: 200, headers: map[string]string{"X-Hanzo-Served": "zen5"}, body: completion},
 	})
 	text, isErr := tool(t, app, "aiChat", `{"model":"zen5","prompt":"hi","system":"be brief","max_tokens":16}`)
 	if isErr {
@@ -137,8 +137,8 @@ func TestChatRunsTheRouteAsTheCaller(t *testing.T) {
 		t.Errorf("the route named no payer and the tool says %q — absent must read absent", out.Receipt.PaidBy)
 	}
 
-	if got.method != http.MethodPost || got.path != "/v1/chat/completions" {
-		t.Fatalf("the replay reached %s %s, want POST /v1/chat/completions", got.method, got.path)
+	if got.method != http.MethodPost || got.path != "/v1/ai/chat/completions" {
+		t.Fatalf("the replay reached %s %s, want POST /v1/ai/chat/completions", got.method, got.path)
 	}
 	for h, want := range map[string]string{
 		"Authorization": "Bearer tok-caller", "X-Org-Id": "hanzo", "X-Hanzo-Fallback": "allow",
@@ -169,7 +169,7 @@ func TestChatRunsTheRouteAsTheCaller(t *testing.T) {
 // read into the body an MCP client can see.
 func TestChatReceiptNamesWhoPaid(t *testing.T) {
 	app, _ := model(t, map[string]route{
-		"POST /v1/chat/completions": {status: 200, headers: map[string]string{
+		"POST /v1/ai/chat/completions": {status: 200, headers: map[string]string{
 			"X-Hanzo-Served": "anthropic/claude-sonnet-4.5", "X-Hanzo-Paid-By": "credits",
 			"X-Hanzo-Usage-Class": "premium", "X-Hanzo-Usage": "ok",
 			"X-RateLimit-Limit": "50", "X-RateLimit-Remaining": "49", "X-Spend-Warn": "80",
@@ -196,7 +196,7 @@ func TestChatReceiptNamesWhoPaid(t *testing.T) {
 // default Hanzo model, never a third-party one.
 func TestChatAsksTheDefaultModelWhenNoneIsNamed(t *testing.T) {
 	app, got := model(t, map[string]route{
-		"POST /v1/chat/completions": {status: 200, body: completion},
+		"POST /v1/ai/chat/completions": {status: 200, body: completion},
 	})
 	text, isErr := tool(t, app, "aiChat", `{"prompt":"hi"}`)
 	if isErr {
@@ -219,7 +219,7 @@ func TestARefusalIsAnIsErrorWithItsCodeAndNoFigure(t *testing.T) {
 		`"type":"rate_limit_error","code":"free_plan_cap","class":"ours","limit":"day","resets_at":"2026-10-05T00:00:00Z",` +
 		`"upgrade_url":"https://hanzo.ai/pay/cart?plan=dev","actions":[{"kind":"upgrade","label":"Upgrade your plan","url":"https://hanzo.ai/pay/cart?plan=dev","plan":"dev"}]}}`
 	app, got := model(t, map[string]route{
-		"POST /v1/decisions": {status: 429, headers: map[string]string{
+		"POST /v1/ai/decisions": {status: 429, headers: map[string]string{
 			"X-Hanzo-Usage": "limited", "X-Hanzo-Usage-Class": "ours",
 			"X-RateLimit-Limit": "50", "X-RateLimit-Remaining": "0", "Retry-After": "3600",
 		}, body: refusal},
@@ -245,7 +245,7 @@ func TestARefusalIsAnIsErrorWithItsCodeAndNoFigure(t *testing.T) {
 			t.Errorf("the refusal carries %q: %s", figure, text)
 		}
 	}
-	if got.path != "/v1/decisions" || got.headers.Get("Authorization") != "Bearer tok-caller" {
+	if got.path != "/v1/ai/decisions" || got.headers.Get("Authorization") != "Bearer tok-caller" {
 		t.Fatalf("the decision reached %s as %q", got.path, got.headers.Get("Authorization"))
 	}
 	var sent aiDecideIn
@@ -273,7 +273,7 @@ func TestARefusalIsAnIsErrorWithItsCodeAndNoFigure(t *testing.T) {
 // what was wrong with it.
 func TestARequestRefusalKeepsItsReason(t *testing.T) {
 	app, _ := model(t, map[string]route{
-		"POST /v1/decisions": {status: 400, body: `{"error":{"code":"invalid_request","message":"unknown model: jev-latest"}}`},
+		"POST /v1/ai/decisions": {status: 400, body: `{"error":{"code":"invalid_request","message":"unknown model: jev-latest"}}`},
 	})
 	text, isErr := tool(t, app, "aiDecide", `{"model":"jev-latest","state":"x","questions":{"q":{"type":"noul"}}}`)
 	if !isErr || !strings.Contains(text, "unknown model: jev-latest") || !strings.Contains(text, "invalid_request") {
@@ -286,7 +286,7 @@ func TestARequestRefusalKeepsItsReason(t *testing.T) {
 func TestDecideAnswersTheDecisionAndItsReceipt(t *testing.T) {
 	decision := `{"id":"d1","model":"kai","provider":"hanzo","answers":{"urgent":{"type":"noul","noul":0.91}},"usage":{"input_tokens":12,"output_tokens":0},"routing":{},"state_hash":"ab","latency_ms":40}`
 	app, _ := model(t, map[string]route{
-		"POST /v1/decisions": {status: 200, headers: map[string]string{"X-Hanzo-Paid-By": "plan", "X-Hanzo-Usage-Class": "ours"}, body: decision},
+		"POST /v1/ai/decisions": {status: 200, headers: map[string]string{"X-Hanzo-Paid-By": "plan", "X-Hanzo-Usage-Class": "ours"}, body: decision},
 	})
 	text, isErr := tool(t, app, "aiDecide", `{"model":"kai","state":"x","questions":{"urgent":{"type":"noul"}}}`)
 	if isErr {
@@ -316,7 +316,7 @@ const catalog = `{"object":"list","data":[
 // TestModelsSearchesTheCatalog: each filter narrows the one catalog GET /v1/models
 // lists, and each row carries its class, family, price and capabilities.
 func TestModelsSearchesTheCatalog(t *testing.T) {
-	app, got := model(t, map[string]route{"GET /v1/models": {status: 200, body: catalog}})
+	app, got := model(t, map[string]route{"GET /v1/ai/models": {status: 200, body: catalog}})
 	ids := func(args string) ([]string, aiModels) {
 		t.Helper()
 		text, isErr := tool(t, app, "aiModels", args)
@@ -370,7 +370,7 @@ func TestModelsSearchesTheCatalog(t *testing.T) {
 		m.ContextWindow != 1000000 || m.Pricing.Prompt != "0.0000036" || m.Name != "Claude Sonnet 4.5" {
 		t.Errorf("the claude row reads %+v", m)
 	}
-	if got.method != http.MethodGet || got.path != "/v1/models" {
+	if got.method != http.MethodGet || got.path != "/v1/ai/models" {
 		t.Fatalf("the catalog was read at %s %s", got.method, got.path)
 	}
 }

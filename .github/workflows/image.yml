@@ -77,7 +77,9 @@ jobs:
           set -euo pipefail
           go test -race ./cmd/cloud/... ./cmd/fleet/... ./cmd/pack/... ./manifest/... ./internal/pin/... ./sdk/coord/... ./apps/iam ./apps/event -count=1
           CGO_ENABLED=0 go test -tags 'sqlite_fts5 sqlite_math_functions' ./sdk/plan/... ./openapi -count=1
-          go test ./sdk -run TestPluginLayersAndTheirCopiesAgree -count=1
+          go test -race ./apps/ai ./apps/ai/capability -run 'TestCanonical|TestChat|TestModels|TestDecide|TestTheThreeAreToolsWithProse|TestEverySurfaceSpendsOneCount|TestX402|TestDialect' -count=1
+          go test -race ./sdk -run 'TestPluginLayersAndTheirCopiesAgree|TestConfinedCanonicalAISurface|TestGateCoversOwnRoutes' -count=1
+          go test -race ./internal/host -run 'TestBillable' -count=1
 
   publish-arch:
     if: github.event_name != 'pull_request'

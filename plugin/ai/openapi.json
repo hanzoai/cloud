@@ -417,6 +417,17 @@
         }
       }
     },
+    "/v1/ai/3d/generations": {
+      "post": {
+        "operationId": "post_ai_3d_generations",
+        "summary": "Implements POST /v1/3d/generations for Zen family 3D SKUs (mori, zen-3d).",
+        "description": "Implements POST /v1/3d/generations for Zen family 3D SKUs\n(mori, zen-3d). Forwards to zen's /v1/3d/generations and bills per unit.",
+        "tags": [
+          "ai"
+        ],
+        "x-public": true
+      }
+    },
     "/v1/ai/account": {
       "get": {
         "operationId": "get_ai_account",
@@ -1341,6 +1352,568 @@
         "x-public": true
       }
     },
+    "/v1/ai/audio/foley": {
+      "post": {
+        "operationId": "post_ai_audio_foley",
+        "summary": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music, /foley — that the Zen family serves natively.",
+        "description": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music,\n/foley — that the Zen family serves natively. It resolves the SKU and, for a Zen\nmodel, forwards to zen's matching verb billed per call at the discovered price.\nThese verbs are Zen-native; a non-Zen model is rejected.",
+        "tags": [
+          "ai"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/audio/music": {
+      "post": {
+        "operationId": "post_ai_audio_music",
+        "summary": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music, /foley — that the Zen family serves natively.",
+        "description": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music,\n/foley — that the Zen family serves natively. It resolves the SKU and, for a Zen\nmodel, forwards to zen's matching verb billed per call at the discovered price.\nThese verbs are Zen-native; a non-Zen model is rejected.",
+        "tags": [
+          "ai"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/audio/speech": {
+      "post": {
+        "operationId": "post_ai_audio_speech",
+        "summary": "The OpenAI-compatible TTS endpoint (POST /v1/audio/speech).",
+        "description": "The OpenAI-compatible TTS endpoint (POST /v1/audio/speech). It\nauthenticates the caller, resolves `model` to its TTS provider (the SAME model-route\nresolution the chat/images/video endpoints use — so a BYO node registered as a TTS\nprovider works transparently), synthesizes the audio, and streams the bytes back.\nThis is the ONE way to synthesize speech: OpenAI-shaped, with no store or\nmessage coupling, so a caller needs no chat to speak.",
+        "tags": [
+          "ai"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/audio/transcript": {
+      "post": {
+        "operationId": "post_ai_audio_transcript",
+        "summary": "Serves the growing transcript over HTTP: POST opens one, POST to its id pushes raw pcm16 at 16 kHz, and DELETE closes it with the settled text.",
+        "description": "Serves the growing transcript over HTTP: POST opens one, POST to\nits id pushes raw pcm16 at 16 kHz, and DELETE closes it with the settled text.\nThe one implementation is zapTranscriptHandler below; this binds it to\napi.hanzo.ai through the in-process gateway bridge, as the router nouns are.",
+        "tags": [
+          "ai"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/audio/transcript/{id}": {
+      "delete": {
+        "operationId": "delete_ai_audio_transcript_by_id",
+        "summary": "Serves the growing transcript over HTTP: POST opens one, POST to its id pushes raw pcm16 at 16 kHz, and DELETE closes it with the settled text.",
+        "description": "Serves the growing transcript over HTTP: POST opens one, POST to\nits id pushes raw pcm16 at 16 kHz, and DELETE closes it with the settled text.\nThe one implementation is zapTranscriptHandler below; this binds it to\napi.hanzo.ai through the in-process gateway bridge, as the router nouns are.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_ai_audio_transcript_by_id",
+        "summary": "Serves the growing transcript over HTTP: POST opens one, POST to its id pushes raw pcm16 at 16 kHz, and DELETE closes it with the settled text.",
+        "description": "Serves the growing transcript over HTTP: POST opens one, POST to\nits id pushes raw pcm16 at 16 kHz, and DELETE closes it with the settled text.\nThe one implementation is zapTranscriptHandler below; this binds it to\napi.hanzo.ai through the in-process gateway bridge, as the router nouns are.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/audio/transcriptions": {
+      "post": {
+        "operationId": "post_ai_audio_transcriptions",
+        "summary": "The OpenAI-compatible STT endpoint (POST /v1/audio/transcriptions, multipart: file + model [+ language + response_format]).",
+        "description": "The OpenAI-compatible STT endpoint\n(POST /v1/audio/transcriptions, multipart: file + model [+ language +\nresponse_format]). It mirrors AudioSpeech exactly: authenticate the caller,\nresolve `model` to its STT provider through the SAME model-route resolution\n(so the in-cluster speech service — or any BYO node registered as an STT\nprovider — works transparently), transcribe, and return the OpenAI body.\nThis is the ONE way to transcribe: OpenAI-shaped, with no store coupling, so a\ncaller needs no chat to be heard.",
+        "tags": [
+          "ai"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/openai.AudioResponse"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/audio/transcriptions/public": {
+      "post": {
+        "operationId": "post_ai_audio_transcriptions_public",
+        "summary": "Transcribes up to a minute of audio for a caller with no account, on Hanzo's own transcriber, within a daily allowance per visitor.",
+        "description": "Transcribes up to a minute of audio for a caller with no\naccount, on Hanzo's own transcriber, within a daily allowance per visitor.",
+        "tags": [
+          "ai"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/openai.AudioResponse"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/audio/voice": {
+      "post": {
+        "operationId": "post_ai_audio_voice",
+        "summary": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music, /foley — that the Zen family serves natively.",
+        "description": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music,\n/foley — that the Zen family serves natively. It resolves the SKU and, for a Zen\nmodel, forwards to zen's matching verb billed per call at the discovered price.\nThese verbs are Zen-native; a non-Zen model is rejected.",
+        "tags": [
+          "ai"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/chat": {
+      "post": {
+        "operationId": "post_ai_chat",
+        "summary": "Implements the OpenAI-compatible chat completions API",
+        "description": "Implements the OpenAI-compatible chat completions API\n\nReasoning effort is `reasoning_effort` (Responses: `reasoning.effort`). Send `auto`, or nothing, and enso-auto's router decides: it starts at Enso Flash and moves to a deeper tier only when the router or Kai judges the request needs it. The ladder: `instant` (no reasoning; `none` and `minimal` read instant) serves enso-flash with thinking off, `low` enso-flash, `medium` enso-pro, `high` enso-max, `max` enso-ultra (`xhigh` reads max). On a tier named outright the effort sets only how hard it thinks, and `instant` turns thinking off. Fast mode is `fast: true` (or `X-Fast: 1`): billed from prepaid balance on every plan at 2x the price on enso-auto and enso-flash, 3x on enso-pro and enso-max, 4x on enso-ultra, it asks prepaid rungs first, and a payer with no money of its own is refused prepaid_required.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "X-Fast",
+            "in": "header",
+            "required": false,
+            "description": "Fast mode, as the body's `fast`: \"1\" or \"true\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Max-Cost",
+            "in": "header",
+            "required": false,
+            "description": "The most this request may cost, in USD per 1,000 tokens. Routing picks only models under it; an org's own ceiling fills it when it is absent, and the lower of the two holds.",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "X-Max-Latency-Ms",
+            "in": "header",
+            "required": false,
+            "description": "The slowest model this request accepts, in milliseconds.",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/openai.ChatCompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/openai.ChatCompletionResponse"
+                    },
+                    {
+                      "properties": {
+                        "routing": {
+                          "description": "What the router decided for this request and why, present when one routed it (a model Enso routes by reasoning depth). Every field is one the router read or wrote; it reports no score, expected cost or latency because it weighs none.",
+                          "properties": {
+                            "by": {
+                              "description": "What chose the tier: the request's effort, the router's start, its table for the task, or Kai's effort decision.",
+                              "enum": [
+                                "effort",
+                                "default",
+                                "router",
+                                "kai"
+                              ],
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "description": "Each model the router's table names, with the reasoning depths that read it, shallow to deep.",
+                              "items": {
+                                "properties": {
+                                  "depths": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "depths"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "chosen": {
+                              "description": "The model the request is served at.",
+                              "type": "string"
+                            },
+                            "inputs": {
+                              "properties": {
+                                "depth": {
+                                  "description": "The reasoning depth the request states; default when it states none.",
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "description": "The table row that depth was read at.",
+                                  "type": "string"
+                                },
+                                "policy": {
+                                  "description": "Whether the caller's plan or balance pays for the tier; unfunded is served on its no-cost rungs at no charge.",
+                                  "enum": [
+                                    "funded",
+                                    "unfunded",
+                                    "n/a"
+                                  ],
+                                  "type": "string"
+                                },
+                                "task": {
+                                  "description": "The task the router read a request that left its effort to it as.",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "depth",
+                                "key",
+                                "policy"
+                              ],
+                              "type": "object"
+                            },
+                            "reason": {
+                              "description": "How the inputs led to chosen, in a sentence.",
+                              "type": "string"
+                            },
+                            "router": {
+                              "description": "The router that decided: enso.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "router",
+                            "chosen",
+                            "candidates",
+                            "inputs",
+                            "reason"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success.",
+            "headers": {
+              "X-Routed-Model": {
+                "description": "The model that served a routed request, one that named auto or an id the router resolves. The body's model field names the same id.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.Response"
+                }
+              }
+            },
+            "description": "A body that is not a chat request, or a model chat does not serve. A decision model (kai, a Kai version, or another id /v1/decisions serves) is refused with `model \"\u003cid\u003e\" is served at POST /v1/decisions`, the request shape, and a link to that operation's docs."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/chat/completions": {
+      "post": {
+        "operationId": "post_ai_chat_completions",
+        "summary": "Implements the OpenAI-compatible chat completions API",
+        "description": "Implements the OpenAI-compatible chat completions API\n\nReasoning effort is `reasoning_effort` (Responses: `reasoning.effort`). Send `auto`, or nothing, and enso-auto's router decides: it starts at Enso Flash and moves to a deeper tier only when the router or Kai judges the request needs it. The ladder: `instant` (no reasoning; `none` and `minimal` read instant) serves enso-flash with thinking off, `low` enso-flash, `medium` enso-pro, `high` enso-max, `max` enso-ultra (`xhigh` reads max). On a tier named outright the effort sets only how hard it thinks, and `instant` turns thinking off. Fast mode is `fast: true` (or `X-Fast: 1`): billed from prepaid balance on every plan at 2x the price on enso-auto and enso-flash, 3x on enso-pro and enso-max, 4x on enso-ultra, it asks prepaid rungs first, and a payer with no money of its own is refused prepaid_required.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "X-Fast",
+            "in": "header",
+            "required": false,
+            "description": "Fast mode, as the body's `fast`: \"1\" or \"true\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Max-Cost",
+            "in": "header",
+            "required": false,
+            "description": "The most this request may cost, in USD per 1,000 tokens. Routing picks only models under it; an org's own ceiling fills it when it is absent, and the lower of the two holds.",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "X-Max-Latency-Ms",
+            "in": "header",
+            "required": false,
+            "description": "The slowest model this request accepts, in milliseconds.",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/openai.ChatCompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/openai.ChatCompletionResponse"
+                    },
+                    {
+                      "properties": {
+                        "routing": {
+                          "description": "What the router decided for this request and why, present when one routed it (a model Enso routes by reasoning depth). Every field is one the router read or wrote; it reports no score, expected cost or latency because it weighs none.",
+                          "properties": {
+                            "by": {
+                              "description": "What chose the tier: the request's effort, the router's start, its table for the task, or Kai's effort decision.",
+                              "enum": [
+                                "effort",
+                                "default",
+                                "router",
+                                "kai"
+                              ],
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "description": "Each model the router's table names, with the reasoning depths that read it, shallow to deep.",
+                              "items": {
+                                "properties": {
+                                  "depths": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "depths"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "chosen": {
+                              "description": "The model the request is served at.",
+                              "type": "string"
+                            },
+                            "inputs": {
+                              "properties": {
+                                "depth": {
+                                  "description": "The reasoning depth the request states; default when it states none.",
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "description": "The table row that depth was read at.",
+                                  "type": "string"
+                                },
+                                "policy": {
+                                  "description": "Whether the caller's plan or balance pays for the tier; unfunded is served on its no-cost rungs at no charge.",
+                                  "enum": [
+                                    "funded",
+                                    "unfunded",
+                                    "n/a"
+                                  ],
+                                  "type": "string"
+                                },
+                                "task": {
+                                  "description": "The task the router read a request that left its effort to it as.",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "depth",
+                                "key",
+                                "policy"
+                              ],
+                              "type": "object"
+                            },
+                            "reason": {
+                              "description": "How the inputs led to chosen, in a sentence.",
+                              "type": "string"
+                            },
+                            "router": {
+                              "description": "The router that decided: enso.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "router",
+                            "chosen",
+                            "candidates",
+                            "inputs",
+                            "reason"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success.",
+            "headers": {
+              "X-Routed-Model": {
+                "description": "The model that served a routed request, one that named auto or an id the router resolves. The body's model field names the same id.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.Response"
+                }
+              }
+            },
+            "description": "A body that is not a chat request, or a model chat does not serve. A decision model (kai, a Kai version, or another id /v1/decisions serves) is refused with `model \"\u003cid\u003e\" is served at POST /v1/decisions`, the request shape, and a link to that operation's docs."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/chat/public": {
+      "post": {
+        "operationId": "post_ai_chat_public",
+        "summary": "Serves one completion to a caller with no account.",
+        "description": "Serves one completion to a caller with no account.",
+        "tags": [
+          "ai"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/openai.ChatCompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/openai.ChatCompletionResponse"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
     "/v1/ai/chats": {
       "get": {
         "operationId": "get_ai_chats",
@@ -1728,6 +2301,191 @@
         "x-public": true
       }
     },
+    "/v1/ai/completions": {
+      "post": {
+        "operationId": "post_ai_completions",
+        "summary": "Implements the OpenAI-compatible chat completions API",
+        "description": "Implements the OpenAI-compatible chat completions API\n\nReasoning effort is `reasoning_effort` (Responses: `reasoning.effort`). Send `auto`, or nothing, and enso-auto's router decides: it starts at Enso Flash and moves to a deeper tier only when the router or Kai judges the request needs it. The ladder: `instant` (no reasoning; `none` and `minimal` read instant) serves enso-flash with thinking off, `low` enso-flash, `medium` enso-pro, `high` enso-max, `max` enso-ultra (`xhigh` reads max). On a tier named outright the effort sets only how hard it thinks, and `instant` turns thinking off. Fast mode is `fast: true` (or `X-Fast: 1`): billed from prepaid balance on every plan at 2x the price on enso-auto and enso-flash, 3x on enso-pro and enso-max, 4x on enso-ultra, it asks prepaid rungs first, and a payer with no money of its own is refused prepaid_required.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "X-Fast",
+            "in": "header",
+            "required": false,
+            "description": "Fast mode, as the body's `fast`: \"1\" or \"true\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Max-Cost",
+            "in": "header",
+            "required": false,
+            "description": "The most this request may cost, in USD per 1,000 tokens. Routing picks only models under it; an org's own ceiling fills it when it is absent, and the lower of the two holds.",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "X-Max-Latency-Ms",
+            "in": "header",
+            "required": false,
+            "description": "The slowest model this request accepts, in milliseconds.",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/openai.ChatCompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/openai.ChatCompletionResponse"
+                    },
+                    {
+                      "properties": {
+                        "routing": {
+                          "description": "What the router decided for this request and why, present when one routed it (a model Enso routes by reasoning depth). Every field is one the router read or wrote; it reports no score, expected cost or latency because it weighs none.",
+                          "properties": {
+                            "by": {
+                              "description": "What chose the tier: the request's effort, the router's start, its table for the task, or Kai's effort decision.",
+                              "enum": [
+                                "effort",
+                                "default",
+                                "router",
+                                "kai"
+                              ],
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "description": "Each model the router's table names, with the reasoning depths that read it, shallow to deep.",
+                              "items": {
+                                "properties": {
+                                  "depths": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "depths"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "chosen": {
+                              "description": "The model the request is served at.",
+                              "type": "string"
+                            },
+                            "inputs": {
+                              "properties": {
+                                "depth": {
+                                  "description": "The reasoning depth the request states; default when it states none.",
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "description": "The table row that depth was read at.",
+                                  "type": "string"
+                                },
+                                "policy": {
+                                  "description": "Whether the caller's plan or balance pays for the tier; unfunded is served on its no-cost rungs at no charge.",
+                                  "enum": [
+                                    "funded",
+                                    "unfunded",
+                                    "n/a"
+                                  ],
+                                  "type": "string"
+                                },
+                                "task": {
+                                  "description": "The task the router read a request that left its effort to it as.",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "depth",
+                                "key",
+                                "policy"
+                              ],
+                              "type": "object"
+                            },
+                            "reason": {
+                              "description": "How the inputs led to chosen, in a sentence.",
+                              "type": "string"
+                            },
+                            "router": {
+                              "description": "The router that decided: enso.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "router",
+                            "chosen",
+                            "candidates",
+                            "inputs",
+                            "reason"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success.",
+            "headers": {
+              "X-Routed-Model": {
+                "description": "The model that served a routed request, one that named auto or an id the router resolves. The body's model field names the same id.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.Response"
+                }
+              }
+            },
+            "description": "A body that is not a chat request, or a model chat does not serve. A decision model (kai, a Kai version, or another id /v1/decisions serves) is refused with `model \"\u003cid\u003e\" is served at POST /v1/decisions`, the request shape, and a link to that operation's docs."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
     "/v1/ai/connections": {
       "get": {
         "operationId": "get_ai_connections",
@@ -2091,6 +2849,392 @@
           }
         },
         "x-public": true
+      }
+    },
+    "/v1/ai/decisions": {
+      "post": {
+        "operationId": "post_ai_decisions",
+        "summary": "Implements POST /v1/decisions (the Decisions API).",
+        "description": "Implements POST /v1/decisions (the Decisions API).\n\nBody: {\"model\": \"kai\", \"state\": \"...\"|{...}|[...], \"questions\": {\"\u003cname\u003e\":\n{\"type\": \"boolean\"|\"choice\"|\"score\", \"instructions\": ..., \"criteria\": ...}}}.\nmodel is kai, Kai's versioned id kai-\u003c12 hex of the weights' sha256\u003e — priced as\nkai and sent as asked — or Jev by OpenRouter's vendor ids, typesafe/jev-1.13 and\n~typesafe/jev-latest, which reach Jev itself and bill at Jev's list price, or Zen\nby zenlm/zen6 and zenlm/zen6-flash, answered by a chat completion under a strict\nschema and billed its output beside its input. No Jev id is ever answered by Kai:\na bare one, such as jev-latest, is an unknown model. model is required; state\nand questions are required unless the request names a handle, which carries\nneither. instructions is optional and any JSON. A choice names at least 2 labels\nand a score at least 1 level, bounded by the token budget rather than a count;\nquestions holds 1 to 100.\n\nA boolean is a yes/no probability, answered {\"type\": \"boolean\", \"probability\":\np}. noul is accepted as Jev's spelling of it and answered in Jev's shape,\n{\"type\": \"noul\", \"noul\": p}; an older Kai adds confidence and answer_confidence to\na noul's. A boolean carries no confidence. Jev is asked a boolean as a noul, and\nits answer comes back as exactly the boolean.\n\nobserve holds the state under an id, and a later request naming that id as its\nhandle decides over it again. An id is 1 to 128 characters of A-Z, a-z, 0-9, '.',\n'_' and '-'. A handle belongs to the org that observed it: no other org's request\ncan name it.\n\nResponse: {\"id\",\"model\",\"provider\",\"answers\":{\"\u003cname\u003e\":{\"type\",...}},\n\"usage\":{\"input_tokens\",\"output_tokens\"},\"routing\",\"state_hash\",\"latency_ms\"}.\nusage.input_tokens is the billed count — the request's text counted once, the\nstate once and each question's instructions and options once; a decision over a\nhandle bills the state once, when it was observed.\n\nThe body may be sent gzip, deflate, br or zstd encoded; decoded, it is bounded as\nsent.\n\nRefusals are {\"error\":{\"code\",\"message\"}}: 400 malformed JSON, an unknown model,\nor a chat model, whose message names POST /v1/chat/completions, 401 no valid\ncredential, 402 insufficient balance, 403 a key kind that may not\ncall this (pk-), 415 any other Content-Encoding, 422 an invalid question or handle\nid, a state beyond the checkpoint's reach (code state_too_long) or a body past 16\nMiB (code request_too_long), 429 rate limited or queue full, 502 the service\nfailed, 503 the model is known and not served, 529 overloaded. 402, 429 and 529\ncarry Retry-After and Retry-After-Ms, and every answer carries X-Request-Id.\nBilled on the answer's input and output tokens at the model's price.",
+        "tags": [
+          "ai"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ai.DecisionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsResponse"
+                }
+              }
+            },
+            "description": "Success.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsRefused"
+                }
+              }
+            },
+            "description": "Malformed JSON, or a model this path does not serve. A chat model is refused with `model \"\u003cid\u003e\" is a chat model; use POST /v1/chat/completions`, and the message links that operation's docs.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsRefused"
+                }
+              }
+            },
+            "description": "No credential, or one this service does not accept.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsRefused"
+                }
+              }
+            },
+            "description": "The balance cannot cover the call. Retry-After is when a top-up is read.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Retry-After-Ms": {
+                "description": "Milliseconds to wait before asking again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsRefused"
+                }
+              }
+            },
+            "description": "A credential whose kind may not call this, such as a publishable (pk-) key.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsRefused"
+                }
+              }
+            },
+            "description": "A question that is not valid, a state beyond what the checkpoint reads (code state_too_long), or a body past the bound both the gateway and the service hold (code request_too_long).",
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsRefused"
+                }
+              }
+            },
+            "description": "Rate limited, or the queue is full.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Retry-After-Ms": {
+                "description": "Milliseconds to wait before asking again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsRefused"
+                }
+              }
+            },
+            "description": "The decision service failed.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsRefused"
+                }
+              }
+            },
+            "description": "The model is known and not served.",
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "529": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.DecisionsRefused"
+                }
+              }
+            },
+            "description": "Overloaded.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before asking again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "Retry-After-Ms": {
+                "description": "Milliseconds to wait before asking again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Request-Id": {
+                "description": "The id this answer is filed under: the caller's own X-Request-Id, or a fresh one.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/decisions/{decision}/corrections": {
+      "get": {
+        "operationId": "decisionsCorrections",
+        "summary": "Answers one of the org's decisions' corrections, each captured (it can teach) or missing (the decision was made with capture off).",
+        "description": "Answers one of the org's decisions' corrections, each\ncaptured (it can teach) or missing (the decision was made with capture off).",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "decision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Corrections"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "decisionsCorrect",
+        "summary": "Files a correction of one question of one of the org's Kai decisions: the right answer, which must be one of that question's options and not what Kai answered, and why.",
+        "description": "Files a correction of one question of one of the org's Kai\ndecisions: the right answer, which must be one of that question's options and\nnot what Kai answered, and why. A decision Kai captured can teach a capability\nof its question (/v1/capabilities); one made with capture off is kept with\nstate missing and cannot. The org's first correction turns capture on, so its\nnext decisions can teach. Refused: 409 not_wrong when the answer is Kai's own,\n409 corrected when the question already has a correction, 404 when the\ndecision captured no such question.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "decision",
+            "in": "path",
+            "required": true,
+            "description": "Decision is the decision's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "answer": "refund",
+                "note": "the customer asked for their money back",
+                "question": "intent"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/CorrectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Correction"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ai/decisions/{decision}/corrections/{id}": {
+      "delete": {
+        "operationId": "decisionsUncorrect",
+        "summary": "Deletes one correction of one of the org's decisions.",
+        "description": "Deletes one correction of one of the org's decisions.\nA capability already taught from it keeps its versions.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "decision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/ai/deployments": {
@@ -2537,6 +3681,45 @@
               }
             },
             "description": "Envelope. `status` is \"ok\" or \"error\" — check it; a handled failure is still HTTP 200."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/embeddings": {
+      "post": {
+        "operationId": "post_ai_embeddings",
+        "summary": "Implements POST /v1/embeddings (OpenAI-compatible).",
+        "description": "Implements POST /v1/embeddings (OpenAI-compatible).\n\nBody: {\"model\": \"...\", \"input\": \"...\"|[\"...\", ...], \"encoding_format\"?, \"dimensions\"?}\nIt authenticates the caller, resolves the model to its upstream provider via\nthe shared routing table, rewrites the user-facing model name to the upstream\nid, and proxies the request to the provider's /embeddings endpoint verbatim.",
+        "tags": [
+          "ai"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/openai.EmbeddingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/openai.EmbeddingResponse"
+                }
+              }
+            },
+            "description": "Success."
           },
           "401": {
             "description": "No credential, or one this service does not accept."
@@ -3523,6 +4706,17 @@
         "x-public": true
       }
     },
+    "/v1/ai/foley/generations": {
+      "post": {
+        "operationId": "post_ai_foley_generations",
+        "summary": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music, /foley — that the Zen family serves natively.",
+        "description": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music,\n/foley — that the Zen family serves natively. It resolves the SKU and, for a Zen\nmodel, forwards to zen's matching verb billed per call at the discovered price.\nThese verbs are Zen-native; a non-Zen model is rejected.",
+        "tags": [
+          "ai"
+        ],
+        "x-public": true
+      }
+    },
     "/v1/ai/forms": {
       "get": {
         "operationId": "get_ai_forms",
@@ -3938,6 +5132,138 @@
         "x-public": true
       }
     },
+    "/v1/ai/frame": {
+      "post": {
+        "operationId": "aiFrame",
+        "summary": "Alias for POST /v1/frame/generations: generates a layered Hyperframe graphic composite (strictly text-free diffusion background plus pixel-perfect @hanzo/font typography and HTML/UI layers).",
+        "description": "Alias for POST /v1/frame/generations: generates a layered Hyperframe graphic\ncomposite (strictly text-free diffusion background plus pixel-perfect\n@hanzo/font typography and HTML/UI layers). Prefer POST /v1/frame/generations\nto create composites and POST /v1/frame/edits for ~15ms zero-diffusion layer\nedits. For layered HyperFrames motion/video compositions (MP4/WebM), use\nPOST /v1/studio/runs with render.composition, video.edit, or video.generate.\nprompt is required: a request without one is a 400 and no model is asked.",
+        "tags": [
+          "ai"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/aiFrameIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/aiFrameOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ai/frame/edits": {
+      "post": {
+        "operationId": "aiFrameEdit",
+        "summary": "Edits an existing Hyperframe composite or its layer stack (POST /v1/frame/edits): pass background_b64 and layers (or headline, layout, theme, terminal, instruction, or layer_patches) to redesign text, reposition panels, swap themes (light, glass, dark), or add custom card/HTML layers in ~15ms with zero diffusion cost; or set edit_background=true (with qwen-image-edit or iro) to redo the visual background while keeping all typography and UI layers intact.",
+        "description": "Edits an existing Hyperframe composite or its layer stack (POST /v1/frame/edits):\npass background_b64 and layers (or headline, layout, theme, terminal, instruction,\nor layer_patches) to redesign text, reposition panels, swap themes (light, glass,\ndark), or add custom card/HTML layers in ~15ms with zero diffusion cost; or set\nedit_background=true (with qwen-image-edit or iro) to redo the visual background\nwhile keeping all typography and UI layers intact. background_b64 or layers is\nrequired, plus something to change: a request without them is a 400 and no model\nis asked.",
+        "tags": [
+          "ai"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/aiFrameIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/aiFrameOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ai/frame/generations": {
+      "post": {
+        "operationId": "aiFrameGenerate",
+        "summary": "Generates a Hyperframe graphic composite (POST /v1/frame/generations): strips all copy and text triggers from the diffusion prompt so the image model (iro, qwen-image, z-image-turbo, flux-3) renders a strictly text-free background, auto-detects the dark hardware/terminal surface bounding box, and layers pixel-perfect @hanzo/font (Zen + Zen Mono) typography and interactive HTML/UI elements on top.",
+        "description": "Generates a Hyperframe graphic composite (POST /v1/frame/generations): strips\nall copy and text triggers from the diffusion prompt so the image model (iro,\nqwen-image, z-image-turbo, flux-3) renders a strictly text-free background,\nauto-detects the dark hardware/terminal surface bounding box, and layers\npixel-perfect @hanzo/font (Zen + Zen Mono) typography and interactive HTML/UI\nelements on top. Returns the composited PNG (b64_json), the clean diffusion\nbackground (background_b64), self-contained Hyperframe HTML (html), and the\neditable layers stack (layers). prompt is required: a request without one is a\n400 and no model is asked.",
+        "tags": [
+          "ai"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/aiFrameIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/aiFrameOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/ai/graphs": {
       "get": {
         "operationId": "get_ai_graphs",
@@ -4325,6 +5651,35 @@
         "x-public": true
       }
     },
+    "/v1/ai/images/generations": {
+      "post": {
+        "operationId": "post_ai_images_generations",
+        "summary": "Implements POST /v1/images/generations (OpenAI-compatible).",
+        "description": "Implements POST /v1/images/generations (OpenAI-compatible).\n\nBody: {\"model\": \"...\", \"prompt\": \"...\", \"n\"?: int, \"size\"?: \"1024x1024\",\n\n\t\"response_format\"?: \"url\"|\"b64_json\"}\n\nIt authenticates the caller, resolves the model to its upstream provider via\nthe shared routing table (zen3-image* → do-ai fal diffusion), reserves the\nper-image budget, generates the image(s) through the do-ai async image\nclient, records usage for billing, and returns the OpenAI images response.",
+        "tags": [
+          "ai"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/openai.ImageResponse"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
     "/v1/ai/k8s-status": {
       "get": {
         "operationId": "get_ai_k8s-status",
@@ -4458,6 +5813,40 @@
                 },
                 "schema": {
                   "$ref": "#/components/schemas/aiRate"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ai/limits/reset": {
+      "post": {
+        "operationId": "aiResetLimits",
+        "summary": "Resets the caller's active AI usage counters (session, day, rolling window, and period spend) once every 7 days for free.",
+        "description": "Resets the caller's active AI usage counters (session, day, rolling window, and\nperiod spend) once every 7 days for free. Protected by CSRF verification and\nrecorded on the audit trail when configured. Returns 429 when the caller's\nweekly free reset has already been used within the last 7 days.",
+        "tags": [
+          "ai"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/aiLimits"
                 }
               }
             },
@@ -5103,6 +6492,35 @@
         "x-public": true
       }
     },
+    "/v1/ai/messages/count_tokens": {
+      "post": {
+        "operationId": "post_ai_messages_count_tokens",
+        "summary": "Implements POST /v1/messages/count_tokens.",
+        "description": "Implements POST /v1/messages/count_tokens. Claude Code\ncalls it before a request; it returns {\"input_tokens\": N} for the given\nmodel + messages + tools.",
+        "tags": [
+          "ai"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.TokenCount"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
     "/v1/ai/messages/welcome": {
       "delete": {
         "operationId": "delete_ai_messages_welcome",
@@ -5424,6 +6842,232 @@
             "description": "A valid credential that may not do this."
           }
         },
+        "x-public": true
+      }
+    },
+    "/v1/ai/models": {
+      "get": {
+        "operationId": "get_ai_models",
+        "summary": "Returns the list of available models from the routing table.",
+        "description": "Returns the list of available models from the routing table.\n\nPUBLIC BY DESIGN, AND IT DOES NOT AUTHENTICATE — that is the whole contract, so it\nis stated here rather than left to be inferred. The catalogue is the same for\neveryone (listAvailableModels takes no principal), docs.hanzo.ai fetches it from\nthe browser, and every policy layer around it says so: the authz filter lists\n\"models\" as public, filter_balance does not gate it, the rate limiter excludes it,\nand cloud's spend.Reachable carries /v1/models/ as \"the model catalog the shell\nreads for discovery\".\n\nSO THE Authorization HEADER IS NOT AN ADMISSION CHECK HERE. It is read for ONE\nthing — annotating gated SKUs with the caller's own access standing — and\nannotation degrades to nothing when there is no verified principal.\n\nA credential that is presented is verified, never merely shape-checked: a caller\nusing /v1/models to ask \"is my key working?\" gets an honest answer, because a key\nthat does not verify annotates nothing rather than reading as accepted.\n\n?id= narrows the listing to the models a page names, comma-separated and at most\n100, in the listing's order; an id nothing lists is absent. Without it the\nlisting is whole, which is what every OpenAI-compatible caller reads.",
+        "tags": [
+          "ai"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.ModelList"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/models/providers": {
+      "get": {
+        "operationId": "get_ai_models_providers",
+        "summary": "Public, secret-free list of the providers serving the models that GET /v1/models lists — the same source, projected.",
+        "description": "Public, secret-free list of the providers serving the models that\nGET /v1/models lists — the same source, projected. Safe unauthenticated: no\nkeys, URLs, or config are returned, and it reports a SET of names, never\nwhich provider serves which model.",
+        "tags": [
+          "ai"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ai.ModelProviders"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/models/vendors/{vendor}": {
+      "get": {
+        "operationId": "get_ai_models_vendors_by_vendor",
+        "summary": "Lists every model a vendor lists now, each entry exactly as the vendor listed it (prices, context, output bound, modalities, parameters, created, expiration), and when the list was last synced.",
+        "description": "Lists every model a vendor lists now, each entry exactly as the vendor\nlisted it (prices, context, output bound, modalities, parameters, created,\nexpiration), and when the list was last synced. ?free=1 keeps the models the\nvendor charges nothing for. Public, as the vendor's own list is: the free lane\nreads it in place of the vendor's.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "vendor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/models/vendors/{vendor}/events": {
+      "get": {
+        "operationId": "get_ai_models_vendors_by_vendor_events",
+        "summary": "Lists the changes syncs read in a vendor's model list, newest first.",
+        "description": "Lists the changes syncs read in a vendor's model list, newest\nfirst. Each is new, back, gone, price, free (was priced, now free) or paid (was\nfree, now priced), with the price list before and after. ?id= keeps one model's;\n?limit= bounds the rows (100, at most 1000).",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "vendor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/models/{model}/access": {
+      "get": {
+        "operationId": "get_ai_models_by_model_access",
+        "summary": "Returns the caller's own standing for a gated model: \"granted\", \"requested\", or empty when they have never asked.",
+        "description": "Returns the caller's own standing for a gated model:\n\"granted\", \"requested\", or empty when they have never asked.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_ai_models_by_model_access",
+        "summary": "Records the caller's waitlist request for a gated model and answers their new standing.",
+        "description": "Records the caller's waitlist request for a gated model and\nanswers their new standing. Authed, idempotent, and self-scoped: the row is keyed\nto the caller's own org and identity, never to a body-supplied owner.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ModelAccess"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/music/generations": {
+      "post": {
+        "operationId": "post_ai_music_generations",
+        "summary": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music, /foley — that the Zen family serves natively.",
+        "description": "Serves the generative audio verbs — /v1/audio/voice (TTS), /music,\n/foley — that the Zen family serves natively. It resolves the SKU and, for a Zen\nmodel, forwards to zen's matching verb billed per call at the discovered price.\nThese verbs are Zen-native; a non-Zen model is rejected.",
+        "tags": [
+          "ai"
+        ],
         "x-public": true
       }
     },
@@ -7856,6 +9500,221 @@
             "description": "A valid credential that may not do this."
           }
         },
+        "x-public": true
+      }
+    },
+    "/v1/ai/rerank": {
+      "post": {
+        "operationId": "post_ai_rerank",
+        "summary": "Implements POST /v1/rerank (Cohere/Jina-compatible).",
+        "description": "Implements POST /v1/rerank (Cohere/Jina-compatible).\n\nBody: {\"model\": \"...\", \"query\": \"...\", \"documents\": [\"...\", ...]|[{\"text\":\"...\"}],\n\n\t\"top_n\"?: int, \"return_documents\"?: bool}\n\nResponse: {\"object\":\"list\",\"model\":...,\"results\":[{\"index\",\"relevance_score\",\"document\"?}],\"usage\":{...}}\n\nBackend selection is provider-driven (one endpoint, one contract):\n  - If the model routes to a native rerank provider (Jina/Cohere/Voyage) the\n    request is proxied to that provider's /rerank endpoint.\n  - Otherwise scores are computed as a real bi-encoder ranking: embed the\n    query and documents through the resolved embedding model and rank by\n    cosine similarity. No rerank-specific key required.",
+        "tags": [
+          "ai"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.Ranking"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/responses": {
+      "post": {
+        "operationId": "post_ai_responses",
+        "summary": "Implements POST /v1/responses.",
+        "description": "Implements POST /v1/responses. The converted request is completed by\nthe chat path, which is handed a sink saying where the answer goes: a stream is\ntranslated as it is produced, a whole body is translated entire.\n\nReasoning effort is `reasoning_effort` (Responses: `reasoning.effort`). Send `auto`, or nothing, and enso-auto's router decides: it starts at Enso Flash and moves to a deeper tier only when the router or Kai judges the request needs it. The ladder: `instant` (no reasoning; `none` and `minimal` read instant) serves enso-flash with thinking off, `low` enso-flash, `medium` enso-pro, `high` enso-max, `max` enso-ultra (`xhigh` reads max). On a tier named outright the effort sets only how hard it thinks, and `instant` turns thinking off. Fast mode is `fast: true` (or `X-Fast: 1`): billed from prepaid balance on every plan at 2x the price on enso-auto and enso-flash, 3x on enso-pro and enso-max, 4x on enso-ultra, it asks prepaid rungs first, and a payer with no money of its own is refused prepaid_required.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "X-Fast",
+            "in": "header",
+            "required": false,
+            "description": "Fast mode, as the body's `fast`: \"1\" or \"true\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Max-Cost",
+            "in": "header",
+            "required": false,
+            "description": "The most this request may cost, in USD per 1,000 tokens. Routing picks only models under it; an org's own ceiling fills it when it is absent, and the lower of the two holds.",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "X-Max-Latency-Ms",
+            "in": "header",
+            "required": false,
+            "description": "The slowest model this request accepts, in milliseconds.",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ai.ResponsesResource"
+                    },
+                    {
+                      "properties": {
+                        "routing": {
+                          "description": "What the router decided for this request and why, present when one routed it (a model Enso routes by reasoning depth). Every field is one the router read or wrote; it reports no score, expected cost or latency because it weighs none.",
+                          "properties": {
+                            "by": {
+                              "description": "What chose the tier: the request's effort, the router's start, its table for the task, or Kai's effort decision.",
+                              "enum": [
+                                "effort",
+                                "default",
+                                "router",
+                                "kai"
+                              ],
+                              "type": "string"
+                            },
+                            "candidates": {
+                              "description": "Each model the router's table names, with the reasoning depths that read it, shallow to deep.",
+                              "items": {
+                                "properties": {
+                                  "depths": {
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "model",
+                                  "depths"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "chosen": {
+                              "description": "The model the request is served at.",
+                              "type": "string"
+                            },
+                            "inputs": {
+                              "properties": {
+                                "depth": {
+                                  "description": "The reasoning depth the request states; default when it states none.",
+                                  "type": "string"
+                                },
+                                "key": {
+                                  "description": "The table row that depth was read at.",
+                                  "type": "string"
+                                },
+                                "policy": {
+                                  "description": "Whether the caller's plan or balance pays for the tier; unfunded is served on its no-cost rungs at no charge.",
+                                  "enum": [
+                                    "funded",
+                                    "unfunded",
+                                    "n/a"
+                                  ],
+                                  "type": "string"
+                                },
+                                "task": {
+                                  "description": "The task the router read a request that left its effort to it as.",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "depth",
+                                "key",
+                                "policy"
+                              ],
+                              "type": "object"
+                            },
+                            "reason": {
+                              "description": "How the inputs led to chosen, in a sentence.",
+                              "type": "string"
+                            },
+                            "router": {
+                              "description": "The router that decided: enso.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "router",
+                            "chosen",
+                            "candidates",
+                            "inputs",
+                            "reason"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success.",
+            "headers": {
+              "X-Routed-Model": {
+                "description": "The model that served a routed request, one that named auto or an id the router resolves. The body's model field names the same id.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/responses/{id}/stream": {
+      "get": {
+        "operationId": "get_ai_responses_by_id_stream",
+        "summary": "Implements GET /v1/responses/:id/stream?after_seq=N, replaying buffered SSE frames after after_seq and tailing live frames until [DONE].",
+        "description": "Implements GET /v1/responses/:id/stream?after_seq=N, replaying\nbuffered SSE frames after after_seq and tailing live frames until [DONE].",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "x-public": true
       }
     },
@@ -11884,6 +13743,222 @@
         "x-public": true
       }
     },
+    "/v1/ai/threads": {
+      "post": {
+        "operationId": "post_ai_threads",
+        "summary": "Creates a new durable 10M+ thread DAG owned by the caller's organization.",
+        "description": "Creates a new durable 10M+ thread DAG owned by the caller's organization.",
+        "tags": [
+          "ai"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/threads/{id}": {
+      "get": {
+        "operationId": "get_ai_threads_by_id",
+        "summary": "Returns thread metadata, named branches, token totals, active leases, and capability grants.",
+        "description": "Returns thread metadata, named branches, token totals, active leases, and capability grants.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/threads/{id}/append": {
+      "post": {
+        "operationId": "post_ai_threads_by_id_append",
+        "summary": "Appends an immutable content-addressed chunk to a thread branch with optional optimistic lease_epoch fencing.",
+        "description": "Appends an immutable content-addressed chunk to a thread branch with optional optimistic lease_epoch fencing.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/threads/{id}/chunks/{chunkId}": {
+      "get": {
+        "operationId": "get_ai_threads_by_id_chunks_by_chunkid",
+        "summary": "Retrieves a lossless byte-range slice of any cold or hot chunk in a thread.",
+        "description": "Retrieves a lossless byte-range slice of any cold or hot chunk in a thread.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "chunkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/threads/{id}/fork": {
+      "post": {
+        "operationId": "post_ai_threads_by_id_fork",
+        "summary": "Creates an O(1) branch fork from any chunk or response ID on an existing branch.",
+        "description": "Creates an O(1) branch fork from any chunk or response ID on an existing branch.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/threads/{id}/grants": {
+      "post": {
+        "operationId": "post_ai_threads_by_id_grants",
+        "summary": "Grants scoped cross-account access (\"org:\u003corg\u003e\" or \"user:\u003corg\u003e/\u003cuser\u003e\") to a thread; restricted to the thread's owner organization.",
+        "description": "Grants scoped cross-account access (\"org:\u003corg\u003e\" or \"user:\u003corg\u003e/\u003cuser\u003e\") to a thread; restricted to the thread's owner organization.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/threads/{id}/grants/{principal}": {
+      "delete": {
+        "operationId": "delete_ai_threads_by_id_grants_by_principal",
+        "summary": "Revokes a cross-account capability grant from a thread; restricted to the thread's owner organization.",
+        "description": "Revokes a cross-account capability grant from a thread; restricted to the thread's owner organization.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "principal",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/threads/{id}/handoff": {
+      "post": {
+        "operationId": "post_ai_threads_by_id_handoff",
+        "summary": "Atomically transfers a branch lease to another agent, machine, or organization while incrementing its fencing epoch.",
+        "description": "Atomically transfers a branch lease to another agent, machine, or organization while incrementing its fencing epoch.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/threads/{id}/merge": {
+      "post": {
+        "operationId": "post_ai_threads_by_id_merge",
+        "summary": "Merges divergent chunks or a summary from a source branch into a target branch.",
+        "description": "Merges divergent chunks or a summary from a source branch into a target branch.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/ai/threads/{id}/search": {
+      "post": {
+        "operationId": "post_ai_threads_by_id_search",
+        "summary": "Performs BM25 search across a thread branch's full 10M+ chunk history for lossless recall.",
+        "description": "Performs BM25 search across a thread branch's full 10M+ chunk history for lossless recall.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
     "/v1/ai/traffic/globe": {
       "get": {
         "operationId": "get_ai_traffic_globe",
@@ -12961,6 +15036,35 @@
         "x-public": true
       }
     },
+    "/v1/ai/videos/generations": {
+      "post": {
+        "operationId": "post_ai_videos_generations",
+        "summary": "Implements POST /v1/videos/generations — the ASYNC create.",
+        "description": "Implements POST /v1/videos/generations — the ASYNC create.\n\nBody: {\"model\": \"...\", \"prompt\": \"...\", \"size\"?: \"1280x720\", \"seconds\"?: int}\n\nIt authenticates the caller, resolves the model to its upstream provider via\nthe shared routing table (zen3-video* / wan2-2-t2v-a14b → the spark-video\nbackend), reserves the per-video budget (the balance gate), creates ONE\nupstream job, registers it in the in-pod store, and returns the OpenAI-shaped\nvideo object with status \"queued\" IMMEDIATELY. The client then polls\nGET /v1/videos/{id} and downloads GET /v1/videos/{id}/content. Nothing is\nbilled here — the debit lands on completion.",
+        "tags": [
+          "ai"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.VideoStatus"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
     "/v1/ai/videos/global": {
       "get": {
         "operationId": "get_ai_videos_global",
@@ -13040,6 +15144,66 @@
             "description": "A valid credential that may not do this."
           }
         },
+        "x-public": true
+      }
+    },
+    "/v1/ai/videos/{id}": {
+      "get": {
+        "operationId": "get_ai_videos_by_id",
+        "summary": "Implements GET /v1/videos/{id} — poll a job's status.",
+        "description": "Implements GET /v1/videos/{id} — poll a job's status.\n\nIt authenticates the caller, verifies they OWN the job (the caller's billing\nsubject must equal the job's), performs ONE upstream status poll, and — the\nfirst time the job is observed completed — settles the reservation with the\nactual cost and records the billable usage event (exactly once). Returns the\nOpenAI-shaped video object.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai.VideoStatus"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "401": {
+            "description": "No credential, or one this service does not accept."
+          },
+          "403": {
+            "description": "A valid credential that may not do this."
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ai/videos/{id}/content": {
+      "get": {
+        "operationId": "get_ai_videos_by_id_content",
+        "summary": "Implements GET /v1/videos/{id}/content — download the finished MP4.",
+        "description": "Implements GET /v1/videos/{id}/content — download the finished MP4.\n\nIt authenticates + ownership-checks the caller, then proxies the upstream\n/content endpoint (bounded by the download concurrency ceiling) and streams the\nraw video bytes back inline. A successful download also bills the job once (for\nthe client that downloads without first polling to completion) — idempotent\nwith the poll path via job.markCompleted.",
+        "tags": [
+          "ai"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "x-public": true
       }
     },
@@ -14668,7 +16832,7 @@
     },
     "/v1/decisions/{decision}/corrections": {
       "get": {
-        "operationId": "decisionsCorrections",
+        "operationId": "compatDecisionsCorrections",
         "summary": "Answers one of the org's decisions' corrections, each captured (it can teach) or missing (the decision was made with capture off).",
         "description": "Answers one of the org's decisions' corrections, each\ncaptured (it can teach) or missing (the decision was made with capture off).",
         "tags": [
@@ -14710,7 +16874,7 @@
         "x-tool": true
       },
       "post": {
-        "operationId": "decisionsCorrect",
+        "operationId": "compatDecisionsCorrect",
         "summary": "Files a correction of one question of one of the org's Kai decisions: the right answer, which must be one of that question's options and not what Kai answered, and why.",
         "description": "Files a correction of one question of one of the org's Kai\ndecisions: the right answer, which must be one of that question's options and\nnot what Kai answered, and why. A decision Kai captured can teach a capability\nof its question (/v1/capabilities); one made with capture off is kept with\nstate missing and cannot. The org's first correction turns capture on, so its\nnext decisions can teach. Refused: 409 not_wrong when the answer is Kai's own,\n409 corrected when the question already has a correction, 404 when the\ndecision captured no such question.",
         "tags": [
@@ -14770,7 +16934,7 @@
     },
     "/v1/decisions/{decision}/corrections/{id}": {
       "delete": {
-        "operationId": "decisionsUncorrect",
+        "operationId": "compatDecisionsUncorrect",
         "summary": "Deletes one correction of one of the org's decisions.",
         "description": "Deletes one correction of one of the org's decisions.\nA capability already taught from it keeps its versions.",
         "tags": [
@@ -14865,7 +17029,7 @@
     },
     "/v1/frame": {
       "post": {
-        "operationId": "aiFrame",
+        "operationId": "compatAiFrame",
         "summary": "Alias for POST /v1/frame/generations: generates a layered Hyperframe graphic composite (strictly text-free diffusion background plus pixel-perfect @hanzo/font typography and HTML/UI layers).",
         "description": "Alias for POST /v1/frame/generations: generates a layered Hyperframe graphic\ncomposite (strictly text-free diffusion background plus pixel-perfect\n@hanzo/font typography and HTML/UI layers). Prefer POST /v1/frame/generations\nto create composites and POST /v1/frame/edits for ~15ms zero-diffusion layer\nedits. For layered HyperFrames motion/video compositions (MP4/WebM), use\nPOST /v1/studio/runs with render.composition, video.edit, or video.generate.\nprompt is required: a request without one is a 400 and no model is asked.",
         "tags": [
@@ -14909,7 +17073,7 @@
     },
     "/v1/frame/edits": {
       "post": {
-        "operationId": "aiFrameEdit",
+        "operationId": "compatAiFrameEdit",
         "summary": "Edits an existing Hyperframe composite or its layer stack (POST /v1/frame/edits): pass background_b64 and layers (or headline, layout, theme, terminal, instruction, or layer_patches) to redesign text, reposition panels, swap themes (light, glass, dark), or add custom card/HTML layers in ~15ms with zero diffusion cost; or set edit_background=true (with qwen-image-edit or iro) to redo the visual background while keeping all typography and UI layers intact.",
         "description": "Edits an existing Hyperframe composite or its layer stack (POST /v1/frame/edits):\npass background_b64 and layers (or headline, layout, theme, terminal, instruction,\nor layer_patches) to redesign text, reposition panels, swap themes (light, glass,\ndark), or add custom card/HTML layers in ~15ms with zero diffusion cost; or set\nedit_background=true (with qwen-image-edit or iro) to redo the visual background\nwhile keeping all typography and UI layers intact. background_b64 or layers is\nrequired, plus something to change: a request without them is a 400 and no model\nis asked.",
         "tags": [
@@ -14953,7 +17117,7 @@
     },
     "/v1/frame/generations": {
       "post": {
-        "operationId": "aiFrameGenerate",
+        "operationId": "compatAiFrameGenerate",
         "summary": "Generates a Hyperframe graphic composite (POST /v1/frame/generations): strips all copy and text triggers from the diffusion prompt so the image model (iro, qwen-image, z-image-turbo, flux-3) renders a strictly text-free background, auto-detects the dark hardware/terminal surface bounding box, and layers pixel-perfect @hanzo/font (Zen + Zen Mono) typography and interactive HTML/UI elements on top.",
         "description": "Generates a Hyperframe graphic composite (POST /v1/frame/generations): strips\nall copy and text triggers from the diffusion prompt so the image model (iro,\nqwen-image, z-image-turbo, flux-3) renders a strictly text-free background,\nauto-detects the dark hardware/terminal surface bounding box, and layers\npixel-perfect @hanzo/font (Zen + Zen Mono) typography and interactive HTML/UI\nelements on top. Returns the composited PNG (b64_json), the clean diffusion\nbackground (background_b64), self-contained Hyperframe HTML (html), and the\neditable layers stack (layers). prompt is required: a request without one is a\n400 and no model is asked.",
         "tags": [
@@ -20714,6 +22878,10 @@
             "description": "Plan is the plan the caller is served as (\"dev\", \"max-5x\", \"max-20x\", \"team\",\n\"agency\", \"advisory\", \"dedicated\", ...), \"free\" when none counts.",
             "type": "string"
           },
+          "reset": {
+            "$ref": "#/components/schemas/aiReset",
+            "description": "Reset describes the caller's self-service weekly free usage reset."
+          },
           "session": {
             "$ref": "#/components/schemas/aiWindow",
             "description": "Session and Day are the request windows over every request the plan covers."
@@ -20972,6 +23140,23 @@
           },
           "usage": {
             "description": "Usage is where that class stands for the payer: ok, near or limited\n(X-Hanzo-Usage).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "aiReset": {
+        "properties": {
+          "available": {
+            "description": "Available is true when the caller can reset their usage counters now.",
+            "type": "boolean"
+          },
+          "last_at": {
+            "description": "LastAt is when the caller last used their free reset (RFC3339), null if never.",
+            "type": "string"
+          },
+          "next_at": {
+            "description": "NextAt is when the next free reset unlocks (RFC3339), null when Available is true.",
             "type": "string"
           }
         },

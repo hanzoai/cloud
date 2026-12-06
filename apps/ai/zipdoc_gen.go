@@ -9,8 +9,20 @@ import (
 )
 
 func init() {
+	zip.Describe("hanzo.ai/cloud/apps/ai DELETE /v1/ai/decisions/:decision/corrections/:id", zip.Doc{
+		Description: "Deletes one correction of one of the org's decisions.\nA capability already taught from it keeps its versions.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/ai DELETE /v1/decisions/:decision/corrections/:id", zip.Doc{
 		Description: "Deletes one correction of one of the org's decisions.\nA capability already taught from it keeps its versions.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ai GET /v1/ai/decisions/:decision/corrections", zip.Doc{
+		Description: "Answers one of the org's decisions' corrections, each\ncaptured (it can teach) or missing (the decision was made with capture off).",
+		Fields: map[string]string{
+			"Captured.answered":     "Answered is the label the caller was answered: the org's capability's when\none answered, else Kai's own.",
+			"Correction.answer":     "Answer is the right answer; Base what Kai answered.",
+			"Correction.state":      "State is captured when the decision's state is held and the correction can\nteach, missing when the decision was made with capture off.",
+			"Corrections.questions": "Questions are the decision's captured questions, by key; none when it was\nmade with capture off.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai GET /v1/ai/limits", zip.Doc{
 		Description: "Reads the caller's plan usage: for each class of model the plan includes, the\nshare used of the billing period and of its short window, who pays for the next\nrequest, and whether the caller is in limited mode and why; the share used of the\nsession and the day; and the ways on. Shares only, never amounts.",
@@ -219,6 +231,109 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/transcribe", zip.Doc{
 		Description: "Buys the caller's recording put into words from the model API for\nthe caller — the multipart body as it would cross HTTP — and answers with the\nmodel API's own status and body.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/ai/decisions/:decision/corrections", zip.Doc{
+		Description: "Files a correction of one question of one of the org's Kai\ndecisions: the right answer, which must be one of that question's options and\nnot what Kai answered, and why. A decision Kai captured can teach a capability\nof its question (/v1/capabilities); one made with capture off is kept with\nstate missing and cannot. The org's first correction turns capture on, so its\nnext decisions can teach. Refused: 409 not_wrong when the answer is Kai's own,\n409 corrected when the question already has a correction, 404 when the\ndecision captured no such question.",
+		Fields: map[string]string{
+			"CorrectIn.answer":   "Answer is the right option label; a score's level may be named by its\nindex.",
+			"CorrectIn.cohort":   "Cohort groups corrections the org files together.",
+			"CorrectIn.decision": "Decision is the decision's id.",
+			"CorrectIn.note":     "Note says why, for the person reading it later.",
+			"CorrectIn.question": "Question is the question's key.",
+			"Correction.answer":  "Answer is the right answer; Base what Kai answered.",
+			"Correction.state":   "State is captured when the decision's state is held and the correction can\nteach, missing when the decision was made with capture off.",
+		},
+		Example: json.RawMessage(`{"question":"intent","answer":"refund","note":"the customer asked for their money back"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/ai/frame", zip.Doc{
+		Description: "Alias for POST /v1/frame/generations: generates a layered Hyperframe graphic\ncomposite (strictly text-free diffusion background plus pixel-perfect\n@hanzo/font typography and HTML/UI layers). Prefer POST /v1/frame/generations\nto create composites and POST /v1/frame/edits for ~15ms zero-diffusion layer\nedits. For layered HyperFrames motion/video compositions (MP4/WebM), use\nPOST /v1/studio/runs with render.composition, video.edit, or video.generate.\nprompt is required: a request without one is a 400 and no model is asked.",
+		Fields: map[string]string{
+			"aiFrameIn.accent":          "Accent is the secondary muted headline line.",
+			"aiFrameIn.background_b64":  "BackgroundB64 is an existing text-free diffusion background (base64 PNG/JPEG)\npassed to /v1/frame/edits to re-composite text/layers without re-running diffusion.",
+			"aiFrameIn.copy_box":        "CopyBox overrides the percentage bounding box of the copy layer.",
+			"aiFrameIn.edit_background": "EditBackground forces /v1/frame/edits to regenerate or edit the diffusion background\nvia Model while preserving all text and UI layers.",
+			"aiFrameIn.eyebrow":         "Eyebrow is the mono eyebrow label above the headline (default \"HANZO DEV\").",
+			"aiFrameIn.headline":        "Headline is the primary @hanzo/font Zen headline copy.",
+			"aiFrameIn.instruction":     "Instruction is an optional natural-language edit directive on /v1/frame/edits\n(e.g. `Redesign text to \"Zero-config Cloud.\" with glass theme and split-right layout`).",
+			"aiFrameIn.layer_patches":   "LayerPatches applies partial updates (by layer id) or appends custom text/card/html layers.",
+			"aiFrameIn.layers":          "Layers is the full composable layer stack from a prior frame response.",
+			"aiFrameIn.layout":          "Layout selects the copy layer placement: \"split-left\" (default), \"split-right\", \"center\", or \"bottom-left\".",
+			"aiFrameIn.model":           "Model is the image SKU for the text-free diffusion background (default \"iro\";\nalso accepts \"qwen-image\", \"qwen-image-edit\", \"z-image-turbo\", \"flux-3\").",
+			"aiFrameIn.pills":           "Pills are the mono badge pills rendered beneath the subhead.",
+			"aiFrameIn.prompt":          "Prompt describes the visual scene. Any quoted copy is extracted onto the copy\nlayer and stripped from the diffusion pass so the background never contains\ndiffusion-rendered text.",
+			"aiFrameIn.size":            "Size is the pixel dimension string, e.g. \"1344x768\" (default) or \"1024x1024\".",
+			"aiFrameIn.subhead":         "Subhead is the supporting paragraph copy below the headline.",
+			"aiFrameIn.terminal":        "Terminal is the optional terminal/diff overlay seated inside the detected dark surface.",
+			"aiFrameIn.terminal_box":    "TerminalBox overrides the auto-detected percentage bounding box of the dark terminal surface.",
+			"aiFrameIn.theme":           "Theme selects the copy layer styling: \"light\" (default), \"glass\", or \"dark\".",
+			"aiReceipt.class":           "Class is the model's class as billed: premium, ours or free\n(X-Hanzo-Usage-Class).",
+			"aiReceipt.fallback":        "Fallback is the model that answered in place of the one asked, in limited\nmode (X-Hanzo-Fallback).",
+			"aiReceipt.paid_by":         "PaidBy is plan, credits or free (X-Hanzo-Paid-By); absent when the answer\nnamed no payer, as a free model's does.",
+			"aiReceipt.reason":          "Reason is the refusal code that sent the request to the fallback\n(X-Hanzo-Usage-Reason).",
+			"aiReceipt.routed":          "Routed is the model `auto` resolved to (X-Routed-Model).",
+			"aiReceipt.served":          "Served is the model that answered (X-Hanzo-Served).",
+			"aiReceipt.usage":           "Usage is where that class stands for the payer: ok, near or limited\n(X-Hanzo-Usage).",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/ai/frame/edits", zip.Doc{
+		Description: "Edits an existing Hyperframe composite or its layer stack (POST /v1/frame/edits):\npass background_b64 and layers (or headline, layout, theme, terminal, instruction,\nor layer_patches) to redesign text, reposition panels, swap themes (light, glass,\ndark), or add custom card/HTML layers in ~15ms with zero diffusion cost; or set\nedit_background=true (with qwen-image-edit or iro) to redo the visual background\nwhile keeping all typography and UI layers intact. background_b64 or layers is\nrequired, plus something to change: a request without them is a 400 and no model\nis asked.",
+		Fields: map[string]string{
+			"aiFrameIn.accent":          "Accent is the secondary muted headline line.",
+			"aiFrameIn.background_b64":  "BackgroundB64 is an existing text-free diffusion background (base64 PNG/JPEG)\npassed to /v1/frame/edits to re-composite text/layers without re-running diffusion.",
+			"aiFrameIn.copy_box":        "CopyBox overrides the percentage bounding box of the copy layer.",
+			"aiFrameIn.edit_background": "EditBackground forces /v1/frame/edits to regenerate or edit the diffusion background\nvia Model while preserving all text and UI layers.",
+			"aiFrameIn.eyebrow":         "Eyebrow is the mono eyebrow label above the headline (default \"HANZO DEV\").",
+			"aiFrameIn.headline":        "Headline is the primary @hanzo/font Zen headline copy.",
+			"aiFrameIn.instruction":     "Instruction is an optional natural-language edit directive on /v1/frame/edits\n(e.g. `Redesign text to \"Zero-config Cloud.\" with glass theme and split-right layout`).",
+			"aiFrameIn.layer_patches":   "LayerPatches applies partial updates (by layer id) or appends custom text/card/html layers.",
+			"aiFrameIn.layers":          "Layers is the full composable layer stack from a prior frame response.",
+			"aiFrameIn.layout":          "Layout selects the copy layer placement: \"split-left\" (default), \"split-right\", \"center\", or \"bottom-left\".",
+			"aiFrameIn.model":           "Model is the image SKU for the text-free diffusion background (default \"iro\";\nalso accepts \"qwen-image\", \"qwen-image-edit\", \"z-image-turbo\", \"flux-3\").",
+			"aiFrameIn.pills":           "Pills are the mono badge pills rendered beneath the subhead.",
+			"aiFrameIn.prompt":          "Prompt describes the visual scene. Any quoted copy is extracted onto the copy\nlayer and stripped from the diffusion pass so the background never contains\ndiffusion-rendered text.",
+			"aiFrameIn.size":            "Size is the pixel dimension string, e.g. \"1344x768\" (default) or \"1024x1024\".",
+			"aiFrameIn.subhead":         "Subhead is the supporting paragraph copy below the headline.",
+			"aiFrameIn.terminal":        "Terminal is the optional terminal/diff overlay seated inside the detected dark surface.",
+			"aiFrameIn.terminal_box":    "TerminalBox overrides the auto-detected percentage bounding box of the dark terminal surface.",
+			"aiFrameIn.theme":           "Theme selects the copy layer styling: \"light\" (default), \"glass\", or \"dark\".",
+			"aiReceipt.class":           "Class is the model's class as billed: premium, ours or free\n(X-Hanzo-Usage-Class).",
+			"aiReceipt.fallback":        "Fallback is the model that answered in place of the one asked, in limited\nmode (X-Hanzo-Fallback).",
+			"aiReceipt.paid_by":         "PaidBy is plan, credits or free (X-Hanzo-Paid-By); absent when the answer\nnamed no payer, as a free model's does.",
+			"aiReceipt.reason":          "Reason is the refusal code that sent the request to the fallback\n(X-Hanzo-Usage-Reason).",
+			"aiReceipt.routed":          "Routed is the model `auto` resolved to (X-Routed-Model).",
+			"aiReceipt.served":          "Served is the model that answered (X-Hanzo-Served).",
+			"aiReceipt.usage":           "Usage is where that class stands for the payer: ok, near or limited\n(X-Hanzo-Usage).",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/ai/frame/generations", zip.Doc{
+		Description: "Generates a Hyperframe graphic composite (POST /v1/frame/generations): strips\nall copy and text triggers from the diffusion prompt so the image model (iro,\nqwen-image, z-image-turbo, flux-3) renders a strictly text-free background,\nauto-detects the dark hardware/terminal surface bounding box, and layers\npixel-perfect @hanzo/font (Zen + Zen Mono) typography and interactive HTML/UI\nelements on top. Returns the composited PNG (b64_json), the clean diffusion\nbackground (background_b64), self-contained Hyperframe HTML (html), and the\neditable layers stack (layers). prompt is required: a request without one is a\n400 and no model is asked.",
+		Fields: map[string]string{
+			"aiFrameIn.accent":          "Accent is the secondary muted headline line.",
+			"aiFrameIn.background_b64":  "BackgroundB64 is an existing text-free diffusion background (base64 PNG/JPEG)\npassed to /v1/frame/edits to re-composite text/layers without re-running diffusion.",
+			"aiFrameIn.copy_box":        "CopyBox overrides the percentage bounding box of the copy layer.",
+			"aiFrameIn.edit_background": "EditBackground forces /v1/frame/edits to regenerate or edit the diffusion background\nvia Model while preserving all text and UI layers.",
+			"aiFrameIn.eyebrow":         "Eyebrow is the mono eyebrow label above the headline (default \"HANZO DEV\").",
+			"aiFrameIn.headline":        "Headline is the primary @hanzo/font Zen headline copy.",
+			"aiFrameIn.instruction":     "Instruction is an optional natural-language edit directive on /v1/frame/edits\n(e.g. `Redesign text to \"Zero-config Cloud.\" with glass theme and split-right layout`).",
+			"aiFrameIn.layer_patches":   "LayerPatches applies partial updates (by layer id) or appends custom text/card/html layers.",
+			"aiFrameIn.layers":          "Layers is the full composable layer stack from a prior frame response.",
+			"aiFrameIn.layout":          "Layout selects the copy layer placement: \"split-left\" (default), \"split-right\", \"center\", or \"bottom-left\".",
+			"aiFrameIn.model":           "Model is the image SKU for the text-free diffusion background (default \"iro\";\nalso accepts \"qwen-image\", \"qwen-image-edit\", \"z-image-turbo\", \"flux-3\").",
+			"aiFrameIn.pills":           "Pills are the mono badge pills rendered beneath the subhead.",
+			"aiFrameIn.prompt":          "Prompt describes the visual scene. Any quoted copy is extracted onto the copy\nlayer and stripped from the diffusion pass so the background never contains\ndiffusion-rendered text.",
+			"aiFrameIn.size":            "Size is the pixel dimension string, e.g. \"1344x768\" (default) or \"1024x1024\".",
+			"aiFrameIn.subhead":         "Subhead is the supporting paragraph copy below the headline.",
+			"aiFrameIn.terminal":        "Terminal is the optional terminal/diff overlay seated inside the detected dark surface.",
+			"aiFrameIn.terminal_box":    "TerminalBox overrides the auto-detected percentage bounding box of the dark terminal surface.",
+			"aiFrameIn.theme":           "Theme selects the copy layer styling: \"light\" (default), \"glass\", or \"dark\".",
+			"aiReceipt.class":           "Class is the model's class as billed: premium, ours or free\n(X-Hanzo-Usage-Class).",
+			"aiReceipt.fallback":        "Fallback is the model that answered in place of the one asked, in limited\nmode (X-Hanzo-Fallback).",
+			"aiReceipt.paid_by":         "PaidBy is plan, credits or free (X-Hanzo-Paid-By); absent when the answer\nnamed no payer, as a free model's does.",
+			"aiReceipt.reason":          "Reason is the refusal code that sent the request to the fallback\n(X-Hanzo-Usage-Reason).",
+			"aiReceipt.routed":          "Routed is the model `auto` resolved to (X-Routed-Model).",
+			"aiReceipt.served":          "Served is the model that answered (X-Hanzo-Served).",
+			"aiReceipt.usage":           "Usage is where that class stands for the payer: ok, near or limited\n(X-Hanzo-Usage).",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/ai/limits/reset", zip.Doc{
 		Description: "Resets the caller's active AI usage counters (session, day, rolling window, and\nperiod spend) once every 7 days for free. Protected by CSRF verification and\nrecorded on the audit trail when configured. Returns 429 when the caller's\nweekly free reset has already been used within the last 7 days.",

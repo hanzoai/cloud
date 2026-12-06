@@ -78,6 +78,10 @@ func hasConfinedSubscope(scope, target string) bool {
 // money; this is what a run's harness needs, and every address beyond it is one
 // more thing a model's output could do in the person's name.
 var modelCalls = []struct{ method, path string }{
+	{http.MethodPost, "/v1/ai/responses"},
+	{http.MethodPost, "/v1/ai/chat/completions"},
+	{http.MethodPost, "/v1/ai/messages/count_tokens"},
+	{http.MethodPost, "/v1/ai/decisions"},
 	{http.MethodPost, "/v1/responses"},
 	{http.MethodPost, "/v1/chat/completions"},
 	{http.MethodPost, "/v1/messages"},
@@ -86,7 +90,10 @@ var modelCalls = []struct{ method, path string }{
 }
 
 // catalogue is the model list and everything under it, read-only.
-const catalogue = "/v1/models"
+const (
+	canonicalCatalogue = "/v1/ai/models"
+	catalogue          = "/v1/models"
+)
 
 // inferenceOnly is the boundary's answer for a plain ai:inference confined token
 // at path (already RoutePath) by method: nil, or the 403 that says what the
@@ -113,7 +120,7 @@ func confinedAllowed(scope, path, method string) error {
 			return nil
 		}
 	}
-	if UnderPrefix(path, catalogue) && (method == http.MethodGet || method == http.MethodHead) {
+	if (UnderPrefix(path, canonicalCatalogue) || UnderPrefix(path, catalogue)) && (method == http.MethodGet || method == http.MethodHead) {
 		return nil
 	}
 	readOrPost := method == http.MethodGet || method == http.MethodHead || method == http.MethodPost

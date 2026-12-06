@@ -27,12 +27,14 @@ import (
 	"zap-proto.io/zip"
 )
 
-// mountCorrections registers a decision's corrections beside the decision.
+// mountCorrections registers a decision's corrections under canonical /v1/ai
+// and delegates the explicit external-protocol compat path /v1/decisions.
 func mountCorrections(app *zip.App) {
-	g := app.Group("/v1/decisions/:decision/corrections")
+	g := app.Group("/v1/ai/decisions/:decision/corrections")
 	g.Post("", correct, zip.WithOperationID("decisionsCorrect"), zip.WithStatus(201))
 	g.Get("", corrections, zip.WithOperationID("decisionsCorrections"))
 	g.Delete("/:id", uncorrect, zip.WithOperationID("decisionsUncorrect"))
+	mountDecisionsCorrectionsCompatRoutes(app)
 }
 
 // asCaller is the caller of this request, in the org it acts for, delegated to

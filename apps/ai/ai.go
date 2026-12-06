@@ -131,6 +131,7 @@ func describeAI(doc map[string]any) {
 			spec.Answers(route, strings.ToUpper(verb), op["responses"])
 			spec.Takes(route, strings.ToUpper(verb), op["requestBody"])
 			spec.Params(route, strings.ToUpper(verb), op["parameters"])
+			describeCanonicalRoute(paths, path, route, verb, summary, description, op)
 		}
 	}
 }
@@ -633,6 +634,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		}
 		return &aiobject.Page{Title: page.Title, Markdown: page.Markdown, Metadata: page.Metadata}, nil
 	})
+	// Register first-class canonical /v1/ai/* routes (models, chat/completions,
+	// embeddings, decisions, messages, responses, etc.) derived directly from
+	// sub.Routes() before mounting sub's explicit external-protocol compat surface.
+	mountCanonicalAIRoutes(app, sub)
 	app.Use(sub)
 	return nil
 }
