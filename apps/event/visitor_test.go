@@ -27,6 +27,19 @@ func TestFromLocal(t *testing.T) {
 	if fromLocal("", "") || fromLocal("/relative", "") {
 		t.Error("no host is not local")
 	}
+	if fromLocal("tauri://localhost/chat", "tauri://localhost") || fromLocal("https://tauri.localhost/chat", "https://tauri.localhost") {
+		t.Error("packaged Tauri desktop WebView origins are shipped apps, not localhost dev servers")
+	}
+}
+
+func TestUserFeedbackNeverDroppedAsLocal(t *testing.T) {
+	got, local := stamp([]CaptureEvent{
+		{Type: "error", Event: "user_feedback", URL: "tauri://localhost/chat", Properties: map[string]any{"feedback": true, "report_id": "FB-F16A0133"}},
+		{Type: "error", Event: "user_feedback", URL: "http://localhost:3000/chat", Properties: map[string]any{"feedback": true, "report_id": "FB-F16A0133"}},
+	}, visit{origin: "tauri://localhost", country: "US"})
+	if local != 0 || len(got) != 2 {
+		t.Fatalf("user_feedback must never be silently dropped as local: local=%d kept=%d", local, len(got))
+	}
 }
 
 func TestLegacyExceptionBecomesError(t *testing.T) {
