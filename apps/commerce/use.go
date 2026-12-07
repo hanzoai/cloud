@@ -19,6 +19,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/readiness"
 	commercemod "hanzo.ai/commerce"
 	commercebilling "hanzo.ai/commerce/api/billing"
@@ -295,13 +296,11 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// The plan links the tier, plan, and commerce paywall reads consult for an org
 	// on no plan of its own. Opened BEFORE Embed so EmbedConfig.PlanLink has a live
 	// store from the first request and a failure here fail-closes before Embed
-	// binds its routes onto app.
-	linked, err := openLinks(lg, dataDir)
+	// binds its routes onto app. Retry boundedly so transient Postgres connection
+	// timeouts during cold boot recover cleanly instead of failing or wedging the plugin.
+	linked, err := openLinksWithRetry(context.Background(), lg, dataDir)
 	if err != nil {
-		lg.Error("plan links not opened — serving fail-closed 503 (cloud stays up)", "err", err)
-		readiness.Degraded("commerce", err)
-		mountCommerceFailClosed(app)
-		return nil
+		return failCommerceBoot(app, lg, "plan links not opened", err)
 	}
 	if old := planLinks.Swap(linked); old != nil {
 		_ = old.Close()
@@ -359,13 +358,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		if cur := planLinks.Swap(nil); cur != nil {
 			_ = cur.Close()
 		}
-		lg.Error("commerce embed failed — serving fail-closed 503 (cloud stays up)", "err", err)
-		// State, not just a log line: /v1/health reports this and the release smoke
-		// refuses an image whose planes are dead. Without it a fail-closed commerce
-		// is indistinguishable from a commerce that was never enabled.
-		readiness.Degraded("commerce", err)
-		mountCommerceFailClosed(app)
-		return nil
+		return failCommerceBoot(app, lg, "commerce embed failed", err)
 	}
 
 	// THE ONE GROUP the module's own route tables bind onto, at commerce's own
@@ -675,7 +668,93 @@ func hasCommercePrefix(path string) bool {
 	return false
 }
 
-// of falling through to another subsystem's catch-all.
+// openLinksBackoffs bounds transient startup retries on openLinks (5 attempts total:
+// initial try + 4 exponential backoffs over 13s) so cold-boot Postgres connection
+// timeouts recover cleanly without failing or wedging commerce. Vars so tests can
+// inject fast backoffs and controlled failure sequences.
+var (
+	openLinksBackoffs = []time.Duration{
+		1 * time.Second,
+		2 * time.Second,
+		4 * time.Second,
+		6 * time.Second,
+	}
+	openLinksFn = openLinks
+)
+
+// openLinksWithRetry retries openLinks with bounded exponential backoff, respecting
+// ctx cancellation between attempts.
+func openLinksWithRetry(ctx context.Context, lg luxlog.Logger, dir string) (*linkStore, error) {
+	var lastErr error
+	attempts := 1 + len(openLinksBackoffs)
+	for attempt := 0; attempt < attempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			if lastErr != nil {
+				return nil, fmt.Errorf("%w (canceled: %v)", lastErr, err)
+			}
+			return nil, err
+		}
+		linked, err := openLinksFn(lg, dir)
+		if err == nil {
+			if attempt > 0 && lg != nil {
+				lg.Info("plan links opened after retry", "attempt", attempt+1)
+			}
+			return linked, nil
+		}
+		lastErr = err
+		if attempt == attempts-1 {
+			break
+		}
+		wait := openLinksBackoffs[attempt]
+		if lg != nil {
+			lg.Warn("plan links open failed — retrying",
+				"attempt", attempt+1,
+				"max_attempts", attempts,
+				"retry_in", wait,
+				"err", err,
+			)
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, fmt.Errorf("%w (canceled: %v)", lastErr, ctx.Err())
+		case <-timer.C:
+		}
+	}
+	return nil, lastErr
+}
+
+// failCommerceBoot handles an unrecoverable commerce startup failure.
+//
+// When running as a standalone zip plugin child (plane.UnderRouter() == true, i.e.
+// ZIP_ADDR is set), this process owns ONLY commerce — no sibling subsystem shares it.
+// Returning nil and mounting fail-closed 503 would bind ZIP_ADDR + commerce.sock and
+// leave a permanent zombie that never calls PublishEmbedded (causing /v1/billing/tier
+// and every plane op to answer 503 forever) and never gets restarted by zip's
+// supervisor. Returning the error exits the plugin cleanly so the host marks commerce
+// absent/degraded and restarts it cleanly via supervision / wake-on-demand.
+//
+// When running co-resident in a fused binary (!plane.UnderRouter()), returning an
+// error would abort the whole cloud process, so we keep the fail-closed 503 mount
+// and record readiness.Degraded("commerce", err).
+func failCommerceBoot(app *zip.App, lg luxlog.Logger, msg string, err error) error {
+	if plane.UnderRouter() {
+		lg.Error(msg+" — exiting standalone commerce plugin so supervisor can restart", "err", err)
+		return fmt.Errorf("%s: %w", msg, err)
+	}
+	lg.Error(msg+" — serving fail-closed 503 (cloud stays up)", "err", err)
+	// State, not just a log line: /v1/health reports this and the release smoke
+	// refuses an image whose planes are dead. Without it a fail-closed commerce
+	// is indistinguishable from a commerce that was never enabled.
+	readiness.Degraded("commerce", err)
+	mountCommerceFailClosed(app)
+	return nil
+}
+
+// mountCommerceFailClosed serves an honest JSON 503 on every commerce prefix when
+// the embed cannot boot in a fused binary, so /v1/commerce/* answers
+// "commerce unavailable" instead of falling through to another subsystem's catch-all.
 func mountCommerceFailClosed(app *zip.App) {
 	failed := func(c *zip.Ctx) error {
 		c.SetHeader("Content-Type", "application/json")
