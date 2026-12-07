@@ -24,7 +24,6 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -95,7 +94,7 @@ func planeGoogleSend(ctx context.Context, in *client.GoogleSendIn) (*client.Goog
 	if !found {
 		return notConnected(), nil
 	}
-	if !slices.Contains(conn.Scopes, gmailSendScope) {
+	if !hasGoogleGmailSend(conn.Scopes) {
 		return &client.GoogleSendOut{Reason: sendNotAllowed, Error: "Your Google connection does not allow sending mail; connect Google again and allow it."}, nil
 	}
 	for attempt := 0; attempt < 2; attempt++ {
@@ -182,28 +181,65 @@ func checkMessage(in *client.GoogleSendIn) error {
 	return nil
 }
 
+// addressList parses one or more comma-separated email addresses with no line
+// breaks anywhere in the header value.
+func addressList(raw, field string) ([]*mail.Address, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.ContainsAny(raw, "\r\n") {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("gmail: %s must be a valid email address list on one line", field))
+	}
+	list, err := mail.ParseAddressList(raw)
+	if err != nil || len(list) == 0 {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("gmail: invalid %s email address", field))
+	}
+	for _, a := range list {
+		if strings.Count(a.Address, "@") != 1 || strings.ContainsAny(a.Name+a.Address, "\r\n") {
+			return nil, zip.ErrBadRequest(fmt.Sprintf("gmail: invalid %s email address", field))
+		}
+	}
+	return list, nil
+}
+
+func formatAddressList(list []*mail.Address) string {
+	parts := make([]string, len(list))
+	for i, a := range list {
+		parts[i] = a.String()
+	}
+	return strings.Join(parts, ", ")
+}
+
 // rfc5322 writes the message: From the person, To the one recipient,
 // the subject encoded for any language, the text and (when given) the HTML as its
 // alternative, each base64 so no body line can be read as a header.
 func rfc5322(from string, to *mail.Address, in *client.GoogleSendIn) ([]byte, error) {
+	return rfc5322Full(from, []*mail.Address{to}, nil, in.Subject, in.Text, in.HTML, in.Unsubscribe)
+}
+
+// rfc5322Full writes an RFC 5322 message with From, To, optional Cc, encoded
+// Subject, optional List-Unsubscribe, and base64-encoded text/plain (plus
+// optional text/html alternative).
+func rfc5322Full(from string, to, cc []*mail.Address, subject, textBody, htmlBody, unsubscribe string) ([]byte, error) {
 	var b bytes.Buffer
 	header := func(k, v string) { b.WriteString(k + ": " + v + "\r\n") }
 	header("From", (&mail.Address{Address: from}).String())
-	header("To", to.String())
-	header("Subject", mime.QEncoding.Encode("utf-8", strings.TrimSpace(in.Subject)))
+	header("To", formatAddressList(to))
+	if len(cc) > 0 {
+		header("Cc", formatAddressList(cc))
+	}
+	header("Subject", mime.QEncoding.Encode("utf-8", strings.TrimSpace(subject)))
 	header("Date", time.Now().UTC().Format(time.RFC1123Z))
 	header("MIME-Version", "1.0")
-	if u := strings.TrimSpace(in.Unsubscribe); u != "" {
+	if u := strings.TrimSpace(unsubscribe); u != "" {
 		header("List-Unsubscribe", "<"+u+">")
 		if strings.HasPrefix(u, "https:") {
 			header("List-Unsubscribe-Post", "List-Unsubscribe=One-Click")
 		}
 	}
-	if in.HTML == "" {
+	if htmlBody == "" {
 		header("Content-Type", `text/plain; charset="utf-8"`)
 		header("Content-Transfer-Encoding", "base64")
 		b.WriteString("\r\n")
-		wrap64(&b, in.Text)
+		wrap64(&b, textBody)
 		return b.Bytes(), nil
 	}
 	n := make([]byte, 12)
@@ -213,7 +249,7 @@ func rfc5322(from string, to *mail.Address, in *client.GoogleSendIn) ([]byte, er
 	boundary := "hz-" + hex.EncodeToString(n)
 	header("Content-Type", `multipart/alternative; boundary="`+boundary+`"`)
 	b.WriteString("\r\n")
-	for _, part := range []struct{ kind, body string }{{"text/plain", in.Text}, {"text/html", in.HTML}} {
+	for _, part := range []struct{ kind, body string }{{"text/plain", textBody}, {"text/html", htmlBody}} {
 		b.WriteString("--" + boundary + "\r\n")
 		header("Content-Type", part.kind+`; charset="utf-8"`)
 		header("Content-Transfer-Encoding", "base64")
@@ -239,21 +275,33 @@ func wrap64(b *bytes.Buffer, body string) {
 // (never a body, which could carry the message back into a log). Status 0 is no
 // answer at all.
 func gmailSend(ctx context.Context, token string, raw []byte) (id string, status int, reason string) {
-	body, _ := json.Marshal(map[string]string{"raw": base64.RawURLEncoding.EncodeToString(raw)})
+	id, _, status, reason = gmailSendWithThread(ctx, token, raw, "")
+	return id, status, reason
+}
+
+// gmailSendWithThread calls Gmail's send endpoint with an optional threadId,
+// returning the sent message id and threadId on 200.
+func gmailSendWithThread(ctx context.Context, token string, raw []byte, threadID string) (id, thread string, status int, reason string) {
+	payload := map[string]string{"raw": base64.RawURLEncoding.EncodeToString(raw)}
+	if threadID = strings.TrimSpace(threadID); threadID != "" {
+		payload["threadId"] = threadID
+	}
+	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, gmailSendURL, bytes.NewReader(body))
 	if err != nil {
-		return "", 0, ""
+		return "", "", 0, ""
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := googleHTTP.Do(req)
 	if err != nil {
-		return "", 0, ""
+		return "", "", 0, ""
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var out struct {
-		ID    string `json:"id"`
-		Error struct {
+		ID       string `json:"id"`
+		ThreadID string `json:"threadId"`
+		Error    struct {
 			Errors []struct {
 				Reason string `json:"reason"`
 			} `json:"errors"`
@@ -262,14 +310,14 @@ func gmailSend(ctx context.Context, token string, raw []byte) (id string, status
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out)
 	if resp.StatusCode == http.StatusOK && out.ID != "" {
-		return sanitizeMeta(out.ID), http.StatusOK, ""
+		return sanitizeMeta(out.ID), sanitizeMeta(out.ThreadID), http.StatusOK, ""
 	}
 	if resp.StatusCode == http.StatusOK {
-		return "", 0, "" // a 200 with no id is no answer this can stand behind
+		return "", "", 0, "" // a 200 with no id is no answer this can stand behind
 	}
 	reason = out.Error.Status
 	if len(out.Error.Errors) > 0 {
 		reason = out.Error.Errors[0].Reason
 	}
-	return "", resp.StatusCode, truncate(sanitizeMeta(reason), 64)
+	return "", "", resp.StatusCode, truncate(sanitizeMeta(reason), 64)
 }

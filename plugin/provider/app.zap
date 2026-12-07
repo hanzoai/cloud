@@ -389,12 +389,208 @@ struct gitlabProjectsOut {
     Account  text        @8
 }
 
+struct googleCalendarCreateEventIn {
+    CalendarID  text       @0
+    Summary     text       @8
+    Description text       @16
+    Location    text       @24
+    Start       text       @32
+    End         text       @40
+    TimeZone    text       @48
+    Attendees   list<text> @56
+}
+
+struct googleCalendarDeleteEventIn {
+    ID         text @0
+    CalendarID text @8
+}
+
+struct googleCalendarDeleteEventOut {
+    Deleted    bool @0
+    ID         text @8
+    CalendarID text @16
+}
+
+struct googleCalendarEvent {
+    ID          text        @0
+    Status      text        @8
+    Summary     text        @16
+    Description text        @24
+    Location    text        @32
+    Start       text        @40
+    End         text        @48
+    TimeZone    text        @56
+    HTMLLink    text        @64
+    Organizer   text        @72
+    Attendees   list<bytes> @80
+    Created     text        @88
+    Updated     text        @96
+}
+
+struct googleCalendarListEventsIn {
+    CalendarID text @0
+    TimeMin    text @8
+    TimeMax    text @16
+    Q          text @24
+    MaxResults i64  @32
+    PageToken  text @40
+}
+
+struct googleCalendarListEventsOut {
+    CalendarID    text        @0
+    Events        list<bytes> @8
+    NextPageToken text        @16
+}
+
+struct googleCalendarUpdateEventIn {
+    ID          text       @0
+    CalendarID  text       @8
+    Summary     list<text> @16
+    Description list<text> @24
+    Location    list<text> @32
+    Start       text       @40
+    End         text       @48
+    TimeZone    text       @56
+    Attendees   list<text> @64
+}
+
+struct googleDriveCreateFolderIn {
+    Name     text @0
+    ParentID text @8
+}
+
+struct googleDriveFile {
+    ID           text       @0
+    Name         text       @8
+    MimeType     text       @16
+    Size         i64        @24
+    ModifiedTime text       @32
+    WebViewLink  text       @40
+    Parents      list<text> @48
+    Owners       list<text> @56
+}
+
+struct googleDriveFileDetailOut {
+    File            bytes @0
+    Content         text  @8
+    ContentMimeType text  @16
+    Truncated       bool  @24
+}
+
+struct googleDriveGetFileIn {
+    ID             text @0
+    IncludeContent bool @8
+}
+
+struct googleDriveListFilesIn {
+    Q                   text @0
+    FolderID            text @8
+    PageSize            i64  @16
+    PageToken           text @24
+    IncludeSharedDrives bool @32
+}
+
+struct googleDriveListFilesOut {
+    Files         list<bytes> @0
+    NextPageToken text        @8
+}
+
+struct googleDriveShareFileIn {
+    ID     text @0
+    Email  text @8
+    Domain text @16
+    Role   text @24
+    Type   text @32
+}
+
+struct googleDriveShareOut {
+    FileID       text @0
+    PermissionID text @8
+    Type         text @16
+    Role         text @24
+    Email        text @32
+    Domain       text @40
+}
+
+struct googleDriveUploadFileIn {
+    FileID        text @0
+    Name          text @8
+    MimeType      text @16
+    ParentID      text @24
+    Content       text @32
+    ContentBase64 text @40
+}
+
+struct googleGmailCreateDraftIn {
+    To       text @0
+    Cc       text @8
+    Subject  text @16
+    Body     text @24
+    HTML     text @32
+    ThreadID text @40
+}
+
+struct googleGmailDraftOut {
+    ID        text @0
+    MessageID text @8
+    ThreadID  text @16
+    From      text @24
+}
+
+struct googleGmailGetMessageIn {
+    ID text @0
+}
+
+struct googleGmailListMessagesIn {
+    Q          text @0
+    MaxResults i64  @8
+    PageToken  text @16
+}
+
+struct googleGmailListMessagesOut {
+    Messages      list<bytes> @0
+    NextPageToken text        @8
+}
+
+struct googleGmailMessageOut {
+    ID           text       @0
+    ThreadID     text       @8
+    Subject      text       @16
+    From         text       @24
+    To           text       @32
+    Cc           text       @40
+    Date         text       @48
+    MessageID    text       @56
+    Snippet      text       @64
+    LabelIDs     list<text> @72
+    Body         text       @80
+    BodyMimeType text       @88
+    Truncated    bool       @96
+}
+
+struct googleGmailSendIn {
+    To       text @0
+    Cc       text @8
+    Subject  text @16
+    Body     text @24
+    HTML     text @32
+    ThreadID text @40
+}
+
+struct googleGmailSendOut {
+    ID       text @0
+    ThreadID text @8
+    From     text @16
+}
+
 struct googleUserCompleteIn {
     Grant text @0
 }
 
 struct googleUserConnectIn {
-    Return text @0
+    Return   text       @0
+    Services list<text> @8
+    Mode     text       @16
 }
 
 struct googleUserConnectOut {
@@ -407,12 +603,17 @@ struct googleUserDisconnectOut {
 }
 
 struct googleUserOut {
-    Configured  bool @0
-    Connected   bool @1
-    Email       text @8
-    Send        bool @16
-    ExpiresAt   text @24
-    ConnectedAt text @32
+    Configured  bool       @0
+    Connected   bool       @1
+    Email       text       @8
+    Send        bool       @16
+    Drive       bool       @17
+    GmailRead   bool       @18
+    GmailSend   bool       @19
+    Calendar    bool       @20
+    Scopes      list<text> @24
+    ExpiresAt   text       @32
+    ConnectedAt text       @40
 }
 
 struct linearBackfillIn {
@@ -615,6 +816,9 @@ interface provider {
     # Deletes the repo's Pages site. 404 when there is none, so a
     # caller can tell "turned it off" from "there was nothing on".
     delete_provider_github_repos_by_repo_pages(req: githubRepoRef) returns (rep: githubPagesDisabledOut)
+    # Deletes or cancels an event from the signed-in
+    # caller's Google Calendar.
+    delete_provider_google_calendar_events_by_id(req: googleCalendarDeleteEventIn) returns (rep: googleCalendarDeleteEventOut)
     # Takes back one of this app's messages:
     # DELETE /v1/provider/slack/messages.
     delete_provider_slack_messages(req: slackDeleteMessageIn) returns (rep: slackDeleteMessageOut)
@@ -703,8 +907,26 @@ interface provider {
     # Lists the projects the org's GitLab connection can reach —
     # membership projects, most recently active first.
     get_provider_gitlab_projects() returns (rep: gitlabProjectsOut)
+    # Lists upcoming or matching events on the signed-in
+    # caller's Google Calendar (defaulting to the "primary" calendar).
+    get_provider_google_calendar_events(req: googleCalendarListEventsIn) returns (rep: googleCalendarListEventsOut)
+    # Lists or searches files in the signed-in caller's own
+    # Google Drive. Supports optional Drive query expressions, parent folder scoping,
+    # pagination, and Shared Drives.
+    get_provider_google_drive_files(req: googleDriveListFilesIn) returns (rep: googleDriveListFilesOut)
+    # Retrieves metadata for one file in the caller's Google Drive
+    # and optionally exports or downloads its text content (Google Docs as text/plain,
+    # Sheets as text/csv, Slides as text/plain, and text-based files capped at 256 KiB).
+    get_provider_google_drive_files_by_id(req: googleDriveGetFileIn) returns (rep: googleDriveFileDetailOut)
+    # Lists or searches messages in the signed-in caller's
+    # Gmail mailbox and returns header summaries (subject, from, to, date, snippet).
+    get_provider_google_gmail_messages(req: googleGmailListMessagesIn) returns (rep: googleGmailListMessagesOut)
+    # Reads one full Gmail message (headers and decoded UTF-8
+    # body, safely capped at 256 KiB) from the signed-in caller's mailbox.
+    get_provider_google_gmail_messages_by_id(req: googleGmailGetMessageIn) returns (rep: googleGmailMessageOut)
     # Reports whether the caller has connected their own Google
-    # account in the org they act in, and as whom.
+    # Workspace account in the org they act in, as whom, and which capabilities
+    # (Drive, Gmail read/send, Calendar) are granted.
     get_provider_google_user() returns (rep: googleUserOut)
     # Lists Slack conversations for the caller's connected workspace.
     # Read next_cursor until empty to discover channels, including private channels
@@ -721,9 +943,12 @@ interface provider {
     get_provider_whatsapp_groups(req: whatsappInviteIn) returns (rep: whatsappGroupOut)
     # Edits an existing pull request (title, body, state or base
     # branch) on a connected GitHub repository through the org's Hanzo Platform GitHub
-    # App installation (requiring org admin or SuperAdmin) or through the caller's
-    # connected personal GitHub account.
+    # App installation (requiring org admin, including audited /v1/iam/assume support
+    # sessions) or through the caller's connected personal GitHub account.
     patch_provider_github_repos_by_owner_by_repo_pulls_by_number(req: githubPullUpdateIn) returns (rep: githubPull)
+    # Updates one or more fields of an existing event on
+    # the signed-in caller's Google Calendar.
+    patch_provider_google_calendar_events_by_id(req: googleCalendarUpdateEventIn) returns (rep: googleCalendarEvent)
     # Forces a token rotation for a connected connector, ahead of the
     # automatic rotation a token read would do inside the expiry window. Only
     # providers that declare a Refresh support it.
@@ -818,17 +1043,19 @@ interface provider {
     # outbound mirror target on that Hanzo Git repository.
     post_provider_github_repos(req: githubCreateRepoReq) returns (rep: githubCreateRepoOut)
     # Opens a new pull request on a connected GitHub repository
-    # through the org's Hanzo Platform GitHub App installation (requiring org admin
-    # or SuperAdmin) or through the caller's connected personal GitHub account.
+    # through the org's Hanzo Platform GitHub App installation (requiring org admin,
+    # including audited /v1/iam/assume support sessions) or through the caller's
+    # connected personal GitHub account.
     post_provider_github_repos_by_owner_by_repo_pulls(req: githubPullCreateIn) returns (rep: githubPull)
     # Posts a conversation comment on a pull request on a
     # connected GitHub repository through the org's Hanzo Platform GitHub App
-    # installation (requiring org admin or SuperAdmin) or through the caller's
-    # connected personal GitHub account.
+    # installation (requiring org admin, including audited /v1/iam/assume support
+    # sessions) or through the caller's connected personal GitHub account.
     post_provider_github_repos_by_owner_by_repo_pulls_by_number_comments(req: githubPullCommentIn) returns (rep: githubPullCommentOut)
     # Merges one pull request on a connected GitHub repository
-    # through the org's Hanzo Platform GitHub App installation (requiring org admin
-    # or SuperAdmin) or through the caller's connected personal GitHub account.
+    # through the org's Hanzo Platform GitHub App installation (requiring org admin,
+    # including audited /v1/iam/assume support sessions) or through the caller's
+    # connected personal GitHub account.
     post_provider_github_repos_by_owner_by_repo_pulls_by_number_merge(req: githubPullMergeIn) returns (rep: githubPullMergeOut)
     # Creates the repo's Pages site and answers 201 Created with it.
     # With buildType "workflow" the site builds via GitHub Actions; otherwise it builds
@@ -870,17 +1097,40 @@ interface provider {
     # whether GitHub confirmed the revocation rather than reporting a success it did
     # not see. Disconnecting what is not connected succeeds.
     post_provider_github_user_disconnect() returns (rep: githubUserDisconnectOut)
-    # Finishes connecting the caller's Google account: it takes
-    # the authorization the callback parked, trades it for the person's tokens, and
-    # seals them. Only the person who started the flow can complete it — another
-    # person's grant id is simply not found — and a grant completes once. A grant
-    # that leaves out sending mail, or offline access, is refused and nothing is
-    # kept: a connection that cannot send is not one this surface offers.
+    # Creates a new event on the signed-in caller's
+    # Google Calendar and records the mutation in the audit trail.
+    post_provider_google_calendar_events(req: googleCalendarCreateEventIn) returns (rep: googleCalendarEvent)
+    # Uploads a new file or updates an existing file (when
+    # fileId is provided) in the signed-in caller's Google Drive using multipart
+    # upload. Accepts either plain UTF-8 text (`content`) or base64 binary
+    # (`contentBase64`).
+    post_provider_google_drive_files(req: googleDriveUploadFileIn) returns (rep: googleDriveFile)
+    # Grants access to a file or folder in the signed-in
+    # caller's Google Drive by email, domain, or anyone-with-link.
+    post_provider_google_drive_files_by_id_share(req: googleDriveShareFileIn) returns (rep: googleDriveShareOut)
+    # Creates a folder in the signed-in caller's Google
+    # Drive, optionally inside a parent folder.
+    post_provider_google_drive_folders(req: googleDriveCreateFolderIn) returns (rep: googleDriveFile)
+    # Creates a draft email in the signed-in caller's Gmail
+    # account. The From header is always the caller's connected Google address.
+    post_provider_google_gmail_drafts(req: googleGmailCreateDraftIn) returns (rep: googleGmailDraftOut)
+    # Sends an email directly from the signed-in caller's connected
+    # Gmail account. The From header is always derived from the caller's own Google
+    # connection and every send is recorded in the audit trail.
+    post_provider_google_gmail_send(req: googleGmailSendIn) returns (rep: googleGmailSendOut)
+    # Finishes connecting the caller's Google Workspace account:
+    # it takes the authorization the callback parked, trades it for the person's
+    # tokens, and seals them. Only the person who started the flow can complete it —
+    # another person's grant id is simply not found — and a grant completes once. A
+    # grant that leaves out all Workspace scopes (Drive, Gmail, Calendar), or offline
+    # access, is refused and nothing is kept.
     post_provider_google_user_complete(req: googleUserCompleteIn) returns (rep: googleUserOut)
-    # Begins connecting the caller's own Google account: it answers
-    # Google's consent page, asking offline access to send mail as them, carrying a
-    # state signed for this org and this person. Every member may connect their own;
-    # it grants nothing the person does not already hold at Google.
+    # Begins connecting the caller's own Google Workspace account:
+    # it answers Google's consent page, asking offline access for Drive, Gmail, and
+    # Calendar by default (or the caller's selected services/mode), with incremental
+    # scope inclusion and a state signed for this org and this person. Every member
+    # may connect their own; it grants nothing the person does not already hold at
+    # Google.
     post_provider_google_user_connect(req: googleUserConnectIn) returns (rep: googleUserConnectOut)
     # Forgets the caller's Google connection in this org: the
     # grant is revoked at Google, and the sealed secrets and the row go. It says
@@ -938,14 +1188,14 @@ interface provider {
 }
 
 # ---------------------------------------------------------------------
-# 56 op(s) here. What follows is what this schema does not carry.
+# 69 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (3) — the op is absent; the field has no wire form:
 #   post_provider_by_provider_connect  connectIn.Fields  map[string]string  (map)
 #   post_provider_by_provider_run  runIn.Input  map[string]interface {}  (map)
 #   post_provider_by_provider_run  runOut.Output  interface {}  (any)
 #
-# opaque (24) — crosses, arrives without its name:
+# opaque (29) — crosses, arrives without its name:
 #   connectionsOut.Connections  provider.connectionView (list element)
 #   credentialIn.OAuth  provider.oauthBundleIn
 #   credentialOut.Connection  provider.connectionView
@@ -958,6 +1208,11 @@ interface provider {
 #   githubReposOut.Repos  provider.githubRepoItem (list element)
 #   githubSearchOut.Repos  provider.githubSearchHit (list element)
 #   gitlabProjectsOut.Projects  provider.gitlabProjectView (list element)
+#   googleCalendarEvent.Attendees  provider.googleCalendarAttendee (list element)
+#   googleCalendarListEventsOut.Events  provider.googleCalendarEvent (list element)
+#   googleDriveFileDetailOut.File  provider.googleDriveFile
+#   googleDriveListFilesOut.Files  provider.googleDriveFile (list element)
+#   googleGmailListMessagesOut.Messages  provider.googleGmailMessageSummary (list element)
 #   listOut.Providers  provider.providerView (list element)
 #   providerView.Accounts  provider.connectionView (list element)
 #   providerView.Actions  provider.opView (list element)
