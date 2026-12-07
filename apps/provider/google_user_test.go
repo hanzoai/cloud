@@ -84,7 +84,7 @@ func (g *fakeGoogle) serve(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid_client"})
 			return
 		}
-		scope := "openid https://www.googleapis.com/auth/userinfo.email " + gmailSendScope
+		scope := "openid https://www.googleapis.com/auth/userinfo.email " + strings.Join(googleUserScopes[2:], " ")
 		switch r.Form.Get("grant_type") {
 		case "refresh_token":
 			email := g.refresh[r.Form.Get("refresh_token")]
@@ -110,8 +110,22 @@ func (g *fakeGoogle) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			email := strings.TrimPrefix(code, "code-")
-			if e, ok := strings.CutSuffix(email, "-nosend"); ok {
-				email, scope = e, "openid https://www.googleapis.com/auth/userinfo.email"
+			switch {
+			case strings.HasSuffix(email, "-nosend"):
+				email = strings.TrimSuffix(email, "-nosend")
+				scope = "openid https://www.googleapis.com/auth/userinfo.email"
+			case strings.HasSuffix(email, "-driveonly"):
+				email = strings.TrimSuffix(email, "-driveonly")
+				scope = "openid https://www.googleapis.com/auth/userinfo.email " + googleDriveScope
+			case strings.HasSuffix(email, "-driveread"):
+				email = strings.TrimSuffix(email, "-driveread")
+				scope = "openid https://www.googleapis.com/auth/userinfo.email " + googleDriveReadonlyScope
+			case strings.HasSuffix(email, "-sendonly"):
+				email = strings.TrimSuffix(email, "-sendonly")
+				scope = "openid https://www.googleapis.com/auth/userinfo.email " + gmailSendScope
+			case strings.HasSuffix(email, "-calread"):
+				email = strings.TrimSuffix(email, "-calread")
+				scope = "openid https://www.googleapis.com/auth/userinfo.email " + googleCalendarReadonlyScope
 			}
 			online := false
 			if e, ok := strings.CutSuffix(email, "-online"); ok {
@@ -195,7 +209,8 @@ func googleState(t *testing.T, body []byte) string {
 	}
 	q := u.Query()
 	if q.Get("client_id") != "gid.apps.googleusercontent.com" || q.Get("redirect_uri") != "https://api.hanzo.ai/v1/provider/google/user/callback" ||
-		q.Get("scope") != "openid email "+gmailSendScope || q.Get("access_type") != "offline" || q.Get("prompt") != "consent" {
+		q.Get("scope") != strings.Join(googleUserScopes, " ") || q.Get("access_type") != "offline" ||
+		q.Get("prompt") != "consent" || q.Get("include_granted_scopes") != "true" {
 		t.Fatalf("consent URL asks for the wrong grant: %s", out.AuthorizeURL)
 	}
 	return q.Get("state")
