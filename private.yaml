@@ -37748,7 +37748,6 @@ components:
         homepageUrl:
           type: string
         id:
-          description: Persisted fields
           type: string
         ipRestriction:
           type: string
@@ -37887,7 +37886,6 @@ components:
         deleted:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         isTriggered:
           type: boolean
@@ -37963,7 +37961,6 @@ components:
         expireTime:
           type: string
         id:
-          description: Persisted fields
           type: string
         name:
           type: string
@@ -38072,7 +38069,6 @@ components:
         hasPrivilegeConsent:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         initScore:
           format: int64
@@ -38303,7 +38299,6 @@ components:
             it looks, because a code that looks random need not be.
           type: boolean
         id:
-          description: Persisted fields
           type: string
         isRegexp:
           type: boolean
@@ -38412,7 +38407,6 @@ components:
             credentials instead of live ones.
           type: string
         id:
-          description: Persisted fields
           type: string
         name:
           type: string
@@ -38620,7 +38614,6 @@ components:
         hasPrivilegeConsent:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         initScore:
           format: int64
@@ -38762,7 +38755,6 @@ components:
         effect:
           type: string
         id:
-          description: Persisted fields
           type: string
         isEnabled:
           type: boolean
@@ -38820,7 +38812,6 @@ components:
         displayName:
           type: string
         id:
-          description: Persisted fields
           type: string
         isDefault:
           type: boolean
@@ -38900,7 +38891,6 @@ components:
             type: string
           type: object
         id:
-          description: Persisted fields
           type: string
         idP:
           type: string
@@ -38978,6 +38968,17 @@ components:
         signupGroup:
           type: string
       type: object
+    iam.PublicStats:
+      properties:
+        organizations:
+          description: Organizations is the total number of Hanzo IAM organizations.
+          format: int64
+          type: integer
+        users:
+          description: Users is the total number of active Hanzo IAM user accounts.
+          format: int64
+          type: integer
+      type: object
     iam.ReleaseOutput:
       properties:
         released:
@@ -39001,7 +39002,6 @@ components:
             type: string
           type: array
         id:
-          description: Persisted fields
           type: string
         isEnabled:
           type: boolean
@@ -39083,7 +39083,6 @@ components:
             omitempty keeps it out of the SQLite JSON blob.
           type: boolean
         id:
-          description: Persisted fields
           type: string
         name:
           type: string
@@ -39188,7 +39187,6 @@ components:
         displayName:
           type: string
         id:
-          description: Persisted fields
           type: string
         isEnabled:
           type: boolean
@@ -39274,7 +39272,6 @@ components:
           format: int64
           type: integer
         id:
-          description: Persisted fields
           type: string
         loginHint:
           description: |-
@@ -39381,7 +39378,6 @@ components:
             founder's cap stays counted after it is deleted.
           type: string
         id:
-          description: Persisted fields
           type: string
         name:
           description: the organization's name
@@ -39477,7 +39473,6 @@ components:
         hasPrivilegeConsent:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         initScore:
           format: int64
@@ -40127,7 +40122,6 @@ components:
         deleted:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         name:
           type: string
@@ -40169,7 +40163,6 @@ components:
         displayName:
           type: string
         id:
-          description: Persisted fields
           type: string
         isDefault:
           type: boolean
@@ -40333,6 +40326,27 @@ components:
           type: integer
         supported:
           type: boolean
+      type: object
+    iam.iamHealthOut:
+      properties:
+        code:
+          description: Code is `iam_no_store` when no identity store is open.
+          type: string
+        error:
+          description: Error states why the identity store is unavailable; absent
+            when ready.
+          type: string
+        ready:
+          description: Ready is whether identity requests will be served rather than
+            refused 503.
+          type: boolean
+        service:
+          description: Service names the subsystem answering, `iam`.
+          type: string
+        status:
+          description: Status is `ok` when the identity store is live and `degraded`
+            otherwise.
+          type: string
       type: object
     iam.identifierBody:
       properties:
@@ -63524,6 +63538,43 @@ components:
         status:
           description: 'Status is CD''s verdict on the object: Synced or OutOfSync.'
           type: string
+      type: object
+    platform.CapabilitiesDocument:
+      properties:
+        api_version:
+          description: APIVersion is the API contract version ("1").
+          type: string
+        capabilities:
+          additionalProperties:
+            $ref: '#/components/schemas/platform.CapabilityStatus'
+          description: |-
+            Capabilities maps each capability name to its dynamically derived
+            availability status.
+          type: object
+        placement:
+          description: |-
+            Placement is the effective deployment placement mode: cloud, hybrid,
+            private, or sovereign.
+          type: string
+      type: object
+    platform.CapabilityStatus:
+      properties:
+        available:
+          description: |-
+            Available reports whether this capability can currently serve requests in
+            this deployment and placement mode.
+          type: boolean
+        reason:
+          description: |-
+            Reason is a closed-vocabulary reason code when Available is false
+            (not_configured, disabled_by_placement, airgapped, local_only, or
+            unavailable).
+          type: string
+        streaming:
+          description: |-
+            Streaming reports whether any published operation for this capability
+            streams responses (SSE, WebSocket, or streaming completion).
+          type: boolean
       type: object
     platform.Declaration:
       properties:
@@ -142049,6 +142100,40 @@ paths:
       - iam
       x-app: iam
       x-public: true
+  /v1/iam/health:
+    get:
+      description: |-
+        Reports whether this replica holds a live identity store and can
+        answer IAM requests. Returns 200 when ready and 503 iam_no_store otherwise so
+        probes never route live auth traffic to a storeless replica.
+      operationId: get_iam_health
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.iamHealthOut'
+          description: ok
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.iamHealthOut'
+          description: service unavailable
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Reports whether this replica holds a live identity store and can answer
+        IAM requests.
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
   /v1/iam/impersonate:
     post:
       description: |-
@@ -145588,6 +145673,38 @@ paths:
       - iam
       x-app: iam
       x-public: true
+  /v1/iam/stats:
+    get:
+      description: |-
+        Answers with live aggregate counts of active Hanzo IAM users and
+        organizations. Results are cached in-process for 5 minutes and carry public
+        edge Cache-Control headers. When the identity store is unavailable, it fails
+        closed with HTTP 503 rather than returning zeroes.
+      operationId: iamPublicStats
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.PublicStats'
+          description: ok
+          headers:
+            Cache-Control:
+              description: Set by GET /v1/iam/stats.
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Public aggregate counts of Hanzo IAM users and organizations
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
   /v1/iam/teams:
     get:
       description: |-
@@ -173820,6 +173937,40 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Returns real build records for your org.
+      tags:
+      - platform
+      x-app: platform
+      x-public: true
+      x-tool: true
+  /v1/platform/capabilities:
+    get:
+      description: |-
+        Reports the capabilities available in this Hanzo Cloud deployment and its
+        active placement mode.
+
+        Availability and streaming support are derived dynamically from the
+        authoritative operation registry and mounted apps, honoring HANZO_PLACEMENT,
+        HANZO_AIRGAPPED, and HANZO_LOCAL_ONLY. Internal ports, backend URLs,
+        hostnames, credentials, and infrastructure topology are never exposed.
+        Unauthenticated so clients and desktop/CLI onboarding can discover available
+        capabilities before sign-in.
+      operationId: get_platform_capabilities
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/platform.CapabilitiesDocument'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Reports the capabilities available in this Hanzo Cloud deployment and
+        its active placement mode.
       tags:
       - platform
       x-app: platform

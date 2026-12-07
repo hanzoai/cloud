@@ -1,6 +1,6 @@
 {
-  "paths": 2166,
-  "operations": 2966,
+  "paths": 2169,
+  "operations": 2969,
   "products": {
     "account": 11,
     "ad": 7,
@@ -61,7 +61,7 @@
     "graph": 20,
     "guide": 24,
     "help": 4,
-    "iam": 176,
+    "iam": 178,
     "index": 17,
     "ingress": 18,
     "kms": 7,
@@ -87,7 +87,7 @@
     "openapi": 17,
     "patent": 12,
     "patrol": 29,
-    "platform": 43,
+    "platform": 44,
     "plugins": 4,
     "pref": 2,
     "principal": 10,

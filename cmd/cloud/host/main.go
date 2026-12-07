@@ -423,6 +423,12 @@ func run(addr, zapAddr string) (runErr error) {
 	// whole surface and no plugin can see past itself.
 	serveIndex(app, composed)
 
+	// Dynamically derived capability discovery at GET /v1/platform/capabilities.
+	// Answered by the host using the same composed subsets and live plugin census
+	// so answering starts zero lazy plugins and reflects live placement/egress
+	// isolation without exposing internal topology.
+	capabilities(app, composed)
+
 	// The same description as a QUERY LANGUAGE, at /v1/graphql. The host's for the
 	// same reason, and by claiming the address rather than leaving it to the app
 	// that holds the /v1 remainder — which answered it with a schema of its own
@@ -1013,6 +1019,16 @@ func unfit(absent map[string]string) map[string]string {
 // the two are the same list — which is why the artifact comparison holds.
 func serveIndex(app *zip.App, composed []string) {
 	openapi.UseFleet(app, subsets(composed))
+}
+
+// capabilities mounts GET /v1/platform/capabilities directly on the host so the
+// answer reflects the full mounted fleet, live plugin failures (census), and
+// active placement/egress-isolation flags without waking any lazy plugin.
+func capabilities(app *zip.App, composed []string) {
+	openapi.UseCapabilities(app, subsets(composed), manifest.Names(), func() map[string]string {
+		absent, _ := census(app)
+		return absent
+	})
 }
 
 // index is the surface's HYPERMEDIA layer: GET /v1 lists what this deployment

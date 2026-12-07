@@ -285,6 +285,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// The probe declares its 503 because it answers a failure with its OWN body —
 	// the real reason and whether the CRD was found — rather than the error envelope.
 	g.Get("/health", o.health, zip.WithStatus(http.StatusOK, http.StatusServiceUnavailable))
+	g.Get("/capabilities", o.capabilities)
 
 	// Container-serverless one-shot: POST /v1/platform/run — create-or-update an
 	// image app (in the org's default project) and deploy it via the SAME Service-CR

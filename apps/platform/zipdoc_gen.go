@@ -189,6 +189,17 @@ func init() {
 			"buildRow.status":    "Status is the build's real state: queued, building, succeeded or failed.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/platform GET /v1/platform/capabilities", zip.Doc{
+		Description: "Reports the capabilities available in this Hanzo Cloud deployment and its\nactive placement mode.\n\nAvailability and streaming support are derived dynamically from the\nauthoritative operation registry and mounted apps, honoring HANZO_PLACEMENT,\nHANZO_AIRGAPPED, and HANZO_LOCAL_ONLY. Internal ports, backend URLs,\nhostnames, credentials, and infrastructure topology are never exposed.\nUnauthenticated so clients and desktop/CLI onboarding can discover available\ncapabilities before sign-in.",
+		Fields: map[string]string{
+			"CapabilitiesDocument.api_version":  "APIVersion is the API contract version (\"1\").",
+			"CapabilitiesDocument.capabilities": "Capabilities maps each capability name to its dynamically derived\navailability status.",
+			"CapabilitiesDocument.placement":    "Placement is the effective deployment placement mode: cloud, hybrid,\nprivate, or sovereign.",
+			"CapabilityStatus.available":        "Available reports whether this capability can currently serve requests in\nthis deployment and placement mode.",
+			"CapabilityStatus.reason":           "Reason is a closed-vocabulary reason code when Available is false\n(not_configured, disabled_by_placement, airgapped, local_only, or\nunavailable).",
+			"CapabilityStatus.streaming":        "Streaming reports whether any published operation for this capability\nstreams responses (SSE, WebSocket, or streaming completion).",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/platform GET /v1/platform/cd", zip.Doc{
 		Description: "Answers every Application the delivery plane holds.\n\nScoped to the namespaces the caller's own validated org owns: the ROLE admits\nthe caller and the tenant boundary is applied inside, so an admin of one org\nnever observes another's.",
 		Fields: map[string]string{
