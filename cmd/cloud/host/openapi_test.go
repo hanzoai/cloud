@@ -87,6 +87,7 @@ func host(t *testing.T) *zip.App {
 	}
 	health(app)
 	serveIndex(app, manifest.Names()) // no --enable: the whole fleet, as production runs it
+	capabilities(app, manifest.Names())
 	graphql(app, manifest.Names())
 	useAgent(app, ix)
 	if err := webui.Use(app, consoleBundle()); err != nil {

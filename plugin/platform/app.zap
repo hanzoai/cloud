@@ -813,7 +813,8 @@ interface platform {
 # ---------------------------------------------------------------------
 # 41 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (1) — the op is absent; the field has no wire form:
+# blocked (2) — the op is absent; the field has no wire form:
+#   get_platform_capabilities  CapabilitiesDocument.Capabilities  map[string]openapi.CapabilityStatus  (map)
 #   post_build  runnerBuildReq.Args  map[string]string  (map)
 #
 # opaque (37) — crosses, arrives without its name:
