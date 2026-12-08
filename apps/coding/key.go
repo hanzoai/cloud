@@ -60,17 +60,18 @@ import (
 	"fmt"
 	"log/slog"
 	mrand "math/rand/v2"
+	"net"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"golang.org/x/oauth2"
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/iam"
-	"golang.org/x/oauth2"
 )
 
 // source is this deployment's own identity, built once and reused: the oauth2
@@ -137,7 +138,50 @@ type loan struct {
 	halt func(reason string, cause error)
 }
 
+// delegateWaits is how long a delegation that never reached IAM waits before each
+// retry. A var so tests run without the waits.
+var delegateWaits = []time.Duration{time.Second, 3 * time.Second}
+
+// delegateForLoan asks IAM for the run's delegated token, asking again after a
+// pause when the ask never reached IAM's answer: a refused connection, a dropped
+// response, a client timeout (hanzo-inc/cloud#1202: "Post .../v1/iam/oauth/token:
+// context deadline exceeded" failed a run while IAM's database restarted). IAM's
+// own answers are final and never retried: a refusal is the person's or the
+// deployment's standing, and asking again does not change it. Each retry is a
+// fresh, complete delegation, so a token minted for an answer that was lost is
+// simply never used and ends at its own deadline.
 func delegateForLoan(ctx context.Context, actor oauth2.TokenSource, d cloud.Delegation) (cloud.Delegated, error) {
+	got, err := delegateOnce(ctx, actor, d)
+	for _, wait := range delegateWaits {
+		if err == nil || !unreached(err) || ctx.Err() != nil {
+			break
+		}
+		slog.Info("coding: IAM did not answer the delegation; asking again",
+			"org", d.Org, "subject", d.Subject, "run", d.Run, "wait", wait, "err", err)
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return got, err
+		case <-t.C:
+		}
+		got, err = delegateOnce(ctx, actor, d)
+	}
+	return got, err
+}
+
+// unreached says err is the transport failing before IAM answered, never an
+// answer: a *cloud.Refused (IAM's own words) or a token this side refused.
+func unreached(err error) bool {
+	var refused *cloud.Refused
+	if errors.As(err, &refused) {
+		return false
+	}
+	var transport net.Error
+	return errors.As(err, &transport)
+}
+
+func delegateOnce(ctx context.Context, actor oauth2.TokenSource, d cloud.Delegation) (cloud.Delegated, error) {
 	first := d
 	if len(d.Scopes) > 0 {
 		first.Scopes = slices.Clone(d.Scopes)
