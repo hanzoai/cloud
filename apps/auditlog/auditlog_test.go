@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,5 +187,30 @@ func TestList_NoStore_501(t *testing.T) {
 	code, _, _ := call(t, app, "/v1/audit", "maxpower/dave", "maxpower")
 	if code != http.StatusNotImplemented {
 		t.Fatalf("no store: want 501, got %d", code)
+	}
+}
+
+// A store that cannot answer is a 503 the caller can act on, never a bare 502
+// (hanzo-inc/cloud#1213: `hanzo audit` printed "502: error code: 502").
+func TestList_StoreDown_503WithReason(t *testing.T) {
+	store := newStore(t)
+	app := mountApp(t, store)
+	if err := store.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/v1/audit", nil)
+	req.Header.Set("X-User-Id", "maxpower/dave")
+	req.Header.Set("X-Org-Id", "maxpower")
+	resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("Test GET /v1/audit: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("store down: want 503, got %d (%s)", resp.StatusCode, b)
+	}
+	if !strings.Contains(string(b), "audit store is unavailable") {
+		t.Fatalf("store down: want a readable reason, got %s", b)
 	}
 }
