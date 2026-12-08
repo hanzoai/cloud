@@ -74,7 +74,7 @@ func TestMain(m *testing.M) {
 
 // router builds a host with one LAZY plugin — this binary — and serves the start
 // endpoint on it. Nothing is running when it returns; that is the point.
-func router(t *testing.T, name string) {
+func router(t *testing.T, name string) *zip.App {
 	t.Helper()
 	t.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(t))
 	cloud.ResetPlane()
@@ -98,6 +98,7 @@ func router(t *testing.T, name string) {
 	// which is one lazy plugin here, and none of it is what this file tests.
 	serveWake(app, client.Use(app, manifest.MCPPath, routed([]string{name}), locate(app)))
 	waitFor(t, zip.SocketPath(plane.HostApp))
+	return app
 }
 
 // runDir is the plane's run directory for one test, and it is SHORT on purpose: a
@@ -309,5 +310,52 @@ func TestWakeReloadsARunningAppWhosePlaneSocketWasUnlinked(t *testing.T) {
 	}
 	if out == nil || out.Addr != name {
 		t.Fatalf("woke something that is not %s: %+v", name, out)
+	}
+}
+
+// TestWakeFinishesAHealThatLeftTheAppUnloaded is hanzo-inc/cloud#1212: the host
+// unloaded an app to heal it, the reload did not take, and every later Start
+// answered "unloaded — Reload brings it back" until the surface restarted. A plane
+// call now finishes the heal; an app an operator unloaded stays down.
+func TestWakeFinishesAHealThatLeftTheAppUnloaded(t *testing.T) {
+	const name = "healme"
+	app := router(t, name)
+
+	if _, err := cloud.Ask[struct{}, plane.Started](context.Background(), name, "wake_alive", &struct{}{}); err != nil {
+		t.Fatalf("initial wake failed: %v", err)
+	}
+	healing(name)
+	t.Cleanup(func() { healed(name) })
+	if err := app.Unload(name); err != nil {
+		t.Fatalf("unload: %v", err)
+	}
+	// Unload retires the child asynchronously; wait until it no longer answers so
+	// the next call has to go through the host's Start.
+	for i := 0; ; i++ {
+		if up, _ := plane.Listening(zip.SocketPath(name)); !up {
+			break
+		}
+		if i > 500 {
+			t.Fatalf("%s still answering after Unload", name)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	out, err := cloud.Ask[struct{}, plane.Started](context.Background(), name, "wake_alive", &struct{}{})
+	if err != nil {
+		t.Fatalf("an app the host unloaded to heal stayed down: %v", err)
+	}
+	if out == nil || out.Addr != name {
+		t.Fatalf("woke something that is not %s: %+v", name, out)
+	}
+	if selfHealPending(name) {
+		t.Fatalf("heal finished but %s is still marked pending", name)
+	}
+
+	// A deliberate stop is not undone by a call.
+	if err := app.Unload(name); err != nil {
+		t.Fatalf("operator unload: %v", err)
+	}
+	if _, err := app.Start(name); err == nil || !strings.Contains(err.Error(), "unloaded") {
+		t.Fatalf("operator-unloaded app answered Start with %v, want unloaded", err)
 	}
 }

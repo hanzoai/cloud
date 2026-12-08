@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net"
 	"os"
+	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/client"
@@ -90,6 +92,21 @@ func serveWake(app *zip.App, mcp *client.MCP) {
 			// socket — 0700 in the surface's own run dir, reachable only by the
 			// children this host spawned.
 			addr, err := app.Start(in.App)
+			// An app THIS host unloaded to heal it (below) and could not reload stays
+			// disabled, and zip answers every later Start with "unloaded — Reload
+			// brings it back" — forever, because nothing else reloads it. That is how
+			// commerce answered /v1/billing/plans and every entitlement read 503 until
+			// someone restarted the surface (hanzo-inc/cloud#1212). Finish the heal
+			// here. An app an operator unloaded on purpose (plugin.disable) was never
+			// marked, so it stays down: a deliberate stop must not be undone by a call.
+			if err != nil && selfHealPending(in.App) && strings.Contains(err.Error(), "unloaded") {
+				if rerr := app.Reload(in.App, zip.Plugin{}); rerr == nil {
+					if a, serr := app.Start(in.App); serr == nil {
+						addr, err = a, nil
+						healed(in.App)
+					}
+				}
+			}
 			if err != nil {
 				// "This surface does not run that app" is an ANSWER and it goes back
 				// as one — a 200 saying Known=false — because it is the single fact
@@ -114,6 +131,7 @@ func serveWake(app *zip.App, mcp *client.MCP) {
 			// Stopping it first (Unload) releases its .sock.http upgrade sibling too,
 			// so the fresh child Reload starts can bind both sockets cleanly.
 			if up, lerr := plane.Listening(zip.SocketPath(in.App)); lerr != nil || !up {
+				healing(in.App)
 				_ = app.Unload(in.App)
 				// Unload retires the old child asynchronously; wait until its private
 				// socket directory is gone (which zip's stop removes only after the
@@ -132,6 +150,7 @@ func serveWake(app *zip.App, mcp *client.MCP) {
 				if rerr := app.Reload(in.App, zip.Plugin{}); rerr == nil {
 					if a, serr := app.Start(in.App); serr == nil {
 						addr = a
+						healed(in.App)
 					}
 				}
 			}
@@ -208,3 +227,12 @@ func isUnknownApp(app *zip.App, name string) bool {
 	}
 	return true
 }
+
+// selfUnloaded names the apps this host Unload'ed to heal them and has not yet
+// brought back. Only these may be reloaded by a later Start: an operator's
+// deliberate Unload is not in it.
+var selfUnloaded sync.Map
+
+func healing(name string)              { selfUnloaded.Store(name, struct{}{}) }
+func healed(name string)               { selfUnloaded.Delete(name) }
+func selfHealPending(name string) bool { _, ok := selfUnloaded.Load(name); return ok }
