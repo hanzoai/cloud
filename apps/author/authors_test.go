@@ -373,7 +373,7 @@ func TestVerifyRepoBothMethods(t *testing.T) {
 		if vr.Repo.RepoURL != "github.com/acme/widgets" || !vr.Repo.Verified || vr.Repo.Method != MethodOAuth {
 			t.Fatalf("oauth verify wrong: %+v", vr.Repo)
 		}
-		if vr.Repo.BadgeMarkdown != "[![Deploy on Hanzo](https://hanzo.app/deploy-badge.svg)](https://hanzo.app/new?template=https://github.com/acme/widgets)" {
+		if vr.Repo.BadgeMarkdown != "[![Deploy on Hanzo](https://hanzo.app/badges/deploy-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/acme/widgets&action=deploy)" {
 			t.Fatalf("badge markdown wrong: %q", vr.Repo.BadgeMarkdown)
 		}
 

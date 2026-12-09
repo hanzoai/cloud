@@ -323,7 +323,15 @@ func TestBadgeKindsAreTheImagesAREADMECarriesNotThePagesItLinks(t *testing.T) {
 		"look-alike host":        {"![a](https://api.hanzo.ai.evil.com/v1/reward/badge/fan.svg)", nil},
 		"look-alike path":        {"![a](https://hanzo.ai/badges/built-with-hanzo.svg.png)", nil},
 		"another host's badge":   {"![a](https://evil.com/badges/built-with-hanzo.svg)", nil},
-		"deploy is not yet":      {"[![Deploy](https://platform.hanzo.ai/button.svg)](https://platform.hanzo.ai/deploy?repo=a/b)", nil},
+		"unknown platform badge": {"[![Deploy](https://platform.hanzo.ai/button.svg)](https://platform.hanzo.ai/deploy?repo=a/b)", nil},
+		"deploy with hanzo":      {"[![Deploy](https://hanzo.app/badges/deploy-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/a/b&action=deploy)", []string{"deploy"}},
+		"deploy to hanzo dark":   {"[![Deploy](https://hanzo.ai/badges/deploy-to-hanzo-dark.svg)](https://hanzo.app/dev/open?repo=github.com/a/b&action=deploy)", []string{"deploy"}},
+		"legacy deploy alias":    {"[![Deploy](https://hanzo.app/deploy-badge.svg)](https://hanzo.app/dev/open?repo=github.com/a/b&action=deploy)", []string{"deploy"}},
+		"edit with hanzo":        {"[![Edit](https://hanzo.app/badges/edit-with-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/a/b&action=edit)", []string{"edit"}},
+		"edit on hanzo":          {"[![Edit](https://hanzo.ai/badges/edit-on-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/a/b&action=edit)", []string{"edit"}},
+		"ask hanzo":              {"[![Ask](https://hanzo.app/badges/ask-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/a/b&action=ask)", []string{"ask"}},
+		"open in hanzo":          {"[![Open](https://hanzo.app/badges/open-in-hanzo.svg)](https://hanzo.app/dev/open?repo=github.com/a/b&action=open)", []string{"open"}},
+		"all action badges":      {"![a](https://hanzo.app/badges/ask-hanzo.svg) ![e](https://hanzo.app/badges/edit-with-hanzo.svg) ![d](https://hanzo.app/badges/deploy-with-hanzo.svg) ![o](https://hanzo.app/badges/open-in-hanzo.svg)", []string{"deploy", "edit", "ask", "open"}},
 		"all three, any order":   {"![c](https://hanzo.ai/badges/built-with-hanzo.svg) ![b](https://api.hanzo.ai/v1/leaderboard/badge/a.svg) ![a](https://api.hanzo.ai/v1/reward/badge/f.svg)", []string{"profile", "rank", "built"}},
 	} {
 		if got := badgeKinds(tc.readme); !slices.Equal(got, tc.want) {

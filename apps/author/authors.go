@@ -699,9 +699,9 @@ func (s *authorProgramSummary) add(a Author) {
 }
 
 // badgeMarkdown builds the ready-to-paste "Deploy on Hanzo" README snippet for a repo
-// — the button image links to the one-click template import.
+// — the button image links to the live one-click deploy flow on hanzo.app.
 func badgeMarkdown(badgeBase, repoURL string) string {
-	return fmt.Sprintf("[![Deploy on Hanzo](%s/deploy-badge.svg)](%s/new?template=https://%s)",
+	return fmt.Sprintf("[![Deploy on Hanzo](%s/badges/deploy-with-hanzo.svg)](%s/dev/open?repo=%s&action=deploy)",
 		badgeBase, badgeBase, repoURL)
 }
 

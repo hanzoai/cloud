@@ -274,7 +274,7 @@ const dedupedSelect = `SELECT
   argMax(confidence, ts)          AS confidence,
   argMax(synthetic, ts)           AS synthetic,
   argMax(machine, ts)             AS machine,
-  max(ts)                         AS ts
+  max(ts)                         AS latest_ts
 FROM ` + accountUsageTable + `
 WHERE `
 

@@ -660,10 +660,9 @@ var (
 )
 
 // badgeKinds reads a README for the Hanzo badges it carries: profile (the live badge
-// of a rewards profile), rank (the live rank badge of an org) and built (the static
-// Built with Hanzo badge, light or dark), each once however many times it appears,
-// in that order. A README with none carries []. Deploy to Hanzo is not built yet and
-// counts for nothing.
+// of a rewards profile), rank (the live rank badge of an org), built (Built with Hanzo),
+// deploy (Deploy with/to Hanzo), edit (Edit with/on Hanzo), ask (Ask AI / Ask Hanzo),
+// and open (Open in Hanzo), each once however many times it appears, in that order.
 func badgeKinds(text string) []string {
 	var found []string
 	for _, m := range append(imageMarkdown.FindAllStringSubmatch(text, -1), imageHTML.FindAllStringSubmatch(text, -1)...) {
@@ -677,12 +676,14 @@ func badgeKinds(text string) []string {
 			found = append(found, "profile")
 		case host == "api.hanzo.ai" && rankImage.MatchString(path):
 			found = append(found, "rank")
-		case (host == "hanzo.ai" || host == "www.hanzo.ai" || host == "hanzo.app") && isBuiltBadgePath(path):
-			found = append(found, "built")
+		case host == "hanzo.ai" || host == "www.hanzo.ai" || host == "hanzo.app":
+			if k := staticBadgeKind(path); k != "" {
+				found = append(found, k)
+			}
 		}
 	}
 	var kinds []string
-	for _, want := range []string{"profile", "rank", "built"} {
+	for _, want := range []string{"profile", "rank", "built", "deploy", "edit", "ask", "open"} {
 		if slices.Contains(found, want) {
 			kinds = append(kinds, want)
 		}
@@ -690,15 +691,34 @@ func badgeKinds(text string) []string {
 	return kinds
 }
 
-func isBuiltBadgePath(path string) bool {
-	switch path {
-	case "/badges/built-with-hanzo.svg",
-		"/badges/built-with-hanzo-dark.svg",
-		"/badges/built-with-hanzo-light.svg",
-		"/badges/built-with-hanzo-shields.svg":
-		return true
+var staticBadgePath = regexp.MustCompile(`^/badges/([a-z0-9-]+)\.svg$`)
+
+func staticBadgeKind(path string) string {
+	if path == "/deploy-badge.svg" {
+		return "deploy"
 	}
-	return false
+	m := staticBadgePath.FindStringSubmatch(path)
+	if len(m) != 2 {
+		return ""
+	}
+	name := m[1]
+	switch {
+	case name == "built-with-hanzo" || strings.HasPrefix(name, "built-with-hanzo-"):
+		return "built"
+	case name == "deploy-with-hanzo" || strings.HasPrefix(name, "deploy-with-hanzo-") ||
+		name == "deploy-to-hanzo" || strings.HasPrefix(name, "deploy-to-hanzo-"):
+		return "deploy"
+	case name == "edit-with-hanzo" || strings.HasPrefix(name, "edit-with-hanzo-") ||
+		name == "edit-on-hanzo" || strings.HasPrefix(name, "edit-on-hanzo-"):
+		return "edit"
+	case name == "ask-hanzo" || strings.HasPrefix(name, "ask-hanzo-") ||
+		name == "ask-ai" || strings.HasPrefix(name, "ask-ai-"):
+		return "ask"
+	case name == "open-in-hanzo" || strings.HasPrefix(name, "open-in-hanzo-"):
+		return "open"
+	default:
+		return ""
+	}
 }
 
 // badge verifies, against GitHub's API, that a project's README links Hanzo, and
