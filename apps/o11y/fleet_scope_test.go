@@ -100,8 +100,12 @@ func TestEveryRoutedAppHasAProductScope(t *testing.T) {
 		t.Errorf("%d apps claim the API root, want exactly 1 (ai) — a second fallback means two apps "+
 			"are being handed the same unclaimed traffic", fallback)
 	}
-	if coresident != 1 {
-		t.Errorf("%d co-resident apps, want exactly 1 (zen)", coresident)
+	wantCoresident := 0
+	if _, ok := manifest.Named("zen"); ok {
+		wantCoresident = 1
+	}
+	if coresident != wantCoresident {
+		t.Errorf("%d co-resident apps, want exactly %d", coresident, wantCoresident)
 	}
 	t.Logf("%d routed apps scoped, %d co-resident, %d API-root fallback, %d manifest rows",
 		scoped, coresident, fallback, len(manifest.Apps))
@@ -188,13 +192,17 @@ func TestTheFallbackDoesNotSwallowTheFleet(t *testing.T) {
 	}
 
 	// A BOUNDED ancestor is different and must still exclude its children: admin
-	// owns /v1/admin and seven other apps live under it.
-	admin, ok := resolveService("admin")
-	if !ok {
-		t.Fatal(`resolveService("admin") refused`)
-	}
-	if len(admin.Excludes) == 0 {
-		t.Error("admin owns /v1/admin and excludes NOTHING — apps nested under it count as admin traffic")
+	// owns /v1/admin and seven other apps live under it (private manifest only).
+	adminExcludes := 0
+	if _, ok := manifest.Named("admin"); ok {
+		admin, ok := resolveService("admin")
+		if !ok {
+			t.Fatal(`resolveService("admin") refused`)
+		}
+		if len(admin.Excludes) == 0 {
+			t.Error("admin owns /v1/admin and excludes NOTHING — apps nested under it count as admin traffic")
+		}
+		adminExcludes = len(admin.Excludes)
 	}
 	// A leaf app excludes nothing, and must not: over-excluding hides its own spans.
 	kms, ok := resolveService("kms")
@@ -205,7 +213,7 @@ func TestTheFallbackDoesNotSwallowTheFleet(t *testing.T) {
 		t.Errorf("kms excludes %v — nothing nests inside /v1/kms", kms.Excludes)
 	}
 	t.Logf("ai: no route scope (fallback); admin excludes %d nested prefixes; kms excludes 0",
-		len(admin.Excludes))
+		adminExcludes)
 }
 
 // TestDerivationLosesNoPreviouslyServedProduct is the other direction. Deriving

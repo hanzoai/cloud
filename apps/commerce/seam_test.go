@@ -189,12 +189,16 @@ func TestACommerceFileMovesToTheServerAsItIs(t *testing.T) {
 // stopEmbedded stops the commerce the test booted, which closes its stores.
 func stopEmbedded(t *testing.T) {
 	t.Helper()
+	emb := currentEmbedded()
+	PublishEmbedded(nil)
+	if emb == nil {
+		return
+	}
 	stop, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := currentEmbedded().Stop(stop); err != nil {
+	if err := emb.Stop(stop); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
-	PublishEmbedded(nil)
 }
 
 // reboot starts commerce again over the data directory the test already has, as a
