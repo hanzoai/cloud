@@ -336,7 +336,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	s := &cloud.Service[state]{Base: b, State: state{
 		store:       store,
 		blob:        openBlobStore(),
-		edge:        newEdge(context.Background(), b.Log),
+		edge:        newEdge(context.Background(), deps.KMS, b.Log),
 		ai:          deps.AI, // may be nil (no gateway) — buildSite degrades to 503.
 		bill:        cloud.NewMeter(deps, hostingProvider),
 		apex:        env.Or("CLOUD_SITES_APEX", "hanzo.app"), // the pretty <slug>.<apex> the sites edge serves.

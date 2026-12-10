@@ -8,6 +8,7 @@ go 1.27.1
 require (
 	github.com/AfterShip/email-verifier v1.5.0
 	github.com/Masterminds/sprig/v3 v3.3.0
+	github.com/ProtonMail/go-crypto v1.1.6
 	github.com/alicebob/miniredis/v2 v2.38.0
 	github.com/bradleyfalzon/ghinstallation/v2 v2.18.0
 	github.com/coder/websocket v1.8.15
@@ -103,7 +104,7 @@ require (
 	hanzo.ai/base v1.5.112
 	hanzo.ai/cek v0.2.12
 	hanzo.ai/ci v1.0.134-0.20261114032131-e71377ee80a3
-	hanzo.ai/commerce v1.50.281
+	hanzo.ai/commerce v1.50.283
 	hanzo.ai/dbx v1.17.6
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/doctype v0.1.6
@@ -158,7 +159,6 @@ require (
 	github.com/Masterminds/goutils v1.1.1 // indirect
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
-	github.com/ProtonMail/go-crypto v1.1.6
 	github.com/Shopify/sarama v1.38.1 // indirect
 	github.com/ThinkInAIXYZ/go-mcp v0.2.24 // indirect
 	github.com/ThreeDotsLabs/watermill v1.5.1 // indirect

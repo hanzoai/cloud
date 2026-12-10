@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/once"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
@@ -223,7 +224,9 @@ type callInput struct {
 	ClientRef string `json:"clientRef,omitempty"`
 	// Key is the Idempotency-Key header: the same key with the same request answers
 	// the call the first made and dials nothing; the same key with another request
-	// is 409. At most 128 characters. Optional.
+	// is 409. A key whose first call stopped before it finished answers 409 with code
+	// idempotency_key_stuck: find out whether the call was placed before sending it
+	// again under a new key. At most 128 characters of UTF-8. Optional.
 	Key string `json:"-" header:"Idempotency-Key"`
 }
 
@@ -244,7 +247,7 @@ func (o ops) listCalls(ctx context.Context, in *listIn) (*callList, error) {
 	if err != nil {
 		return nil, err
 	}
-	ref, err := cleanRef("clientRef", in.ClientRef)
+	ref, err := once.Clean("clientRef", in.ClientRef)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +263,10 @@ func (o ops) listCalls(ctx context.Context, in *listIn) (*callList, error) {
 // connects to silence has already cost the person who answered it.
 //
 // Send an Idempotency-Key to make a retry the same call: dialled once, and a
-// repeat answers the first call. The same key with another request is 409. Send a
+// repeat answers the first call. The same key with another request is 409. A key
+// whose first call stopped before it finished answers 409 with code
+// idempotency_key_stuck: find out whether the call was placed before sending it
+// again under a new key. A key is at most 128 characters of UTF-8. Send a
 // `clientRef` to find the call again by your own reference.
 func (o ops) placeCall(ctx context.Context, in *callInput) (*Call, error) {
 	org, err := principal.Acting(ctx)
@@ -270,11 +276,11 @@ func (o ops) placeCall(ctx context.Context, in *callInput) (*Call, error) {
 	if in.From == "" || in.To == "" {
 		return nil, zip.Errorf(http.StatusBadRequest, "from and to are required")
 	}
-	ref, err := cleanRef("clientRef", in.ClientRef)
+	ref, err := once.Clean("clientRef", in.ClientRef)
 	if err != nil {
 		return nil, err
 	}
-	key, err := cleanRef("Idempotency-Key", in.Key)
+	key, err := once.Clean("Idempotency-Key", in.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -288,8 +294,8 @@ func (o ops) placeCall(ctx context.Context, in *callInput) (*Call, error) {
 		return nil, zip.Errorf(http.StatusForbidden, "from is not a number this org holds")
 	}
 
-	facts := factsOf(in.From, in.To, in.Agent, fmt.Sprint(in.Record), in.Webhook, ref)
-	return once(ctx, o, org, call, key, facts,
+	facts := once.Facts(in.From, in.To, in.Agent, fmt.Sprint(in.Record), in.Webhook, ref)
+	return keyed(ctx, o, org, call, key, facts,
 		func(id string) (Call, bool, error) {
 			c, err := o.s.State.store.Call(ctx, org, id)
 			return c, c.ID != "", err
@@ -357,7 +363,9 @@ type messageInput struct {
 	ClientRef string `json:"clientRef,omitempty"`
 	// Key is the Idempotency-Key header: the same key with the same message answers
 	// the message the first sent and sends nothing; the same key with another
-	// message is 409. At most 128 characters. Optional.
+	// message is 409. A key whose first send stopped before it finished answers 409
+	// with code idempotency_key_stuck: find out whether the message arrived before
+	// sending it again under a new key. At most 128 characters of UTF-8. Optional.
 	Key string `json:"-" header:"Idempotency-Key"`
 }
 
@@ -371,7 +379,7 @@ func (o ops) listMessages(ctx context.Context, in *listIn) (*messageList, error)
 	if err != nil {
 		return nil, err
 	}
-	ref, err := cleanRef("clientRef", in.ClientRef)
+	ref, err := once.Clean("clientRef", in.ClientRef)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +399,10 @@ func (o ops) listMessages(ctx context.Context, in *listIn) (*messageList, error)
 // billed as something.
 //
 // Send an Idempotency-Key to make a retry the same message: sent once, and a
-// repeat answers the first. The same key with another message is 409. Send a
+// repeat answers the first. The same key with another message is 409. A key whose
+// first send stopped before it finished answers 409 with code
+// idempotency_key_stuck: find out whether the message arrived before sending it
+// again under a new key. A key is at most 128 characters of UTF-8. Send a
 // `clientRef` to find the message again by your own reference.
 func (o ops) sendMessage(ctx context.Context, in *messageInput) (*SMS, error) {
 	org, err := principal.Acting(ctx)
@@ -404,11 +415,11 @@ func (o ops) sendMessage(ctx context.Context, in *messageInput) (*SMS, error) {
 	if in.Text == "" && len(in.Media) == 0 {
 		return nil, zip.Errorf(http.StatusBadRequest, "a message needs text or media")
 	}
-	ref, err := cleanRef("clientRef", in.ClientRef)
+	ref, err := once.Clean("clientRef", in.ClientRef)
 	if err != nil {
 		return nil, err
 	}
-	key, err := cleanRef("Idempotency-Key", in.Key)
+	key, err := once.Clean("Idempotency-Key", in.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -416,8 +427,8 @@ func (o ops) sendMessage(ctx context.Context, in *messageInput) (*SMS, error) {
 		return nil, zip.Errorf(http.StatusForbidden, "from is not a number this org holds")
 	}
 
-	facts := factsOf(in.From, in.To, in.Text, strings.Join(in.Media, "\x00"), ref)
-	return once(ctx, o, org, message, key, facts,
+	facts := once.Facts(in.From, in.To, in.Text, strings.Join(in.Media, "\x00"), ref)
+	return keyed(ctx, o, org, message, key, facts,
 		func(id string) (SMS, bool, error) {
 			m, err := o.s.State.store.Message(ctx, org, id)
 			return m, m.ID != "", err

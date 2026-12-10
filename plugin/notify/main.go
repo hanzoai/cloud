@@ -23,6 +23,7 @@ func main() {
 		Name:       "notify",
 		Price:      cloud.Free,
 		Use:        notify.Use,
+		Shutdown:   cloud.CtxShutdown(notify.Shutdown),
 		OwnsHealth: true,
 		Prefixes:   manifest.PrefixesFor("notify"),
 	}}, []string{"notify"}); err != nil {
