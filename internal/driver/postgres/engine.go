@@ -35,6 +35,10 @@ func (engine) Open(ns namespace.Namespace, subsystem string) (*sql.DB, error) {
 	return onServer(DSN(), ns, subsystem)
 }
 
+func (engine) Shared(ns namespace.Namespace, subsystem string) (*sql.DB, string, error) {
+	return Shared(ns, subsystem)
+}
+
 func (engine) Guard(ns namespace.Namespace, subsystem string) error { return Guard(ns, subsystem) }
 
 func (engine) Settle(ctx context.Context, log luxlog.Logger, ns namespace.Namespace, subsystem, dir string, open func(*sql.DB) (io.Closer, error)) error {
