@@ -3,11 +3,13 @@
 # (oci.hanzo.ai/hanzoai/cloud & ghcr.io/hanzoai/cloud).
 #
 # Slim layered multi-call architecture (HIP-0106):
-#   - /cloud          (~7 MB compressed) light host router — TOP layer, changes per commit.
+#   - /cloud          host router with native in-process embedded plugins (Commerce
+#                     statically linked once in-process, zero /commerce child PID) —
+#                     TOP layer, changes per commit.
 #   - /core           (~95 MB compressed) single shared-core multi-call binary for all
-#                     Eager + core local-dev subsystems (1x Go runtime/SDK/SQLite/k8s,
+#                     spawned Eager + core local-dev subsystems (1x Go runtime/SDK/SQLite/k8s,
 #                     zero 139x duplication) + relative symlinks /<app> -> core.
-#                     Each app STILL runs in its own isolated OS process via fork/exec.
+#                     Each non-embedded app runs in its own isolated OS process via fork/exec.
 #   - /ext (optional) remaining lazy specialty subsystems: fetched progressively on-demand
 #                     by SHA-256 via /etc/cloud/plugins.lock in the default slim image
 #                     (FLEET=core), or baked in for air-gapped deploys (FLEET=full).

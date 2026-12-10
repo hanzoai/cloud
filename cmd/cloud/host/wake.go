@@ -12,6 +12,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/readiness"
 	"zap-proto.io/zip"
 )
 
@@ -69,6 +70,10 @@ import (
 // inferred — and it does not return until the socket ACCEPTS, so "listening" in the
 // log is a fact rather than an intention.
 func serveWake(app *zip.App, mcp *client.MCP) {
+	serveWakeWithEmbedded(app, mcp, nil)
+}
+
+func serveWakeWithEmbedded(app *zip.App, mcp *client.MCP, embedded map[string]bool) {
 	host := zip.New(zip.Config{AppName: "plane", Logger: app.Logger()})
 
 	// The surface's agent MCP server, at its OWN address (manifest.MCPPath) on this
@@ -83,10 +88,24 @@ func serveWake(app *zip.App, mcp *client.MCP) {
 	// is deleted by the identity boundary and every org-scoped tool refuses it. Sent
 	// into the subsystem's plane endpoint it is read as what it is — see cloud.UseMCP.
 	// The edge's own mount is untouched and still forwards to the edge.
-	mcp.Serve(host, manifest.MCPPath, inside(app))
+	mcp.Serve(host, manifest.MCPPath, insideWithEmbedded(app, embedded))
 
 	host.Post("/host/start",
 		func(_ context.Context, in *plane.StartIn) (*plane.Started, error) {
+			// Native in-process embedded plugins live directly inside this /cloud
+			// process: never spawn, unload, or reload a child PID for them. Fail
+			// closed if the embedded subsystem degraded at boot or its plane socket
+			// is unavailable; otherwise return the canonical plane socket directly.
+			if embedded[in.App] {
+				if reason := readiness.Degradations()[in.App]; reason != "" {
+					return nil, zip.Errorf(503, "start %s: degraded: %s", in.App, reason)
+				}
+				sock := zip.SocketPath(in.App)
+				if up, lerr := plane.Listening(sock); lerr != nil || !up {
+					return nil, zip.Errorf(503, "start %s: embedded plane socket not listening", in.App)
+				}
+				return &plane.Started{Addr: sock, Known: true}, nil
+			}
 			// No tenancy check, because there is no tenant: starting a process
 			// reads nobody's books and returns nobody's data. The boundary is the
 			// socket — 0700 in the surface's own run dir, reachable only by the

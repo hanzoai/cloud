@@ -64,6 +64,10 @@ import (
 // (plane.Call — ZAP bytes on the peer's own socket, addressed by name). JSON
 // happens only at the gateway/ingress edge, through the zip jsonenc helper.
 func buildDeps(cfg *cloud.Config) cloud.Deps {
+	return buildDepsWithCoord(cfg, nil)
+}
+
+func buildDepsWithCoord(cfg *cloud.Config, existing *coord.Coord) cloud.Deps {
 	transport.SetIdentity(carryIdentity)
 	logger := luxlog.New("cloud")
 
@@ -117,7 +121,12 @@ func buildDeps(cfg *cloud.Config) cloud.Deps {
 	// BEFORE the clients: the durable plane reads only cfg and the object store, and
 	// the embedded KMS builds per-org stores that want it. Discovered late, it could
 	// not reach them, and KMS's files were local-only for no reason anyone chose.
-	co := buildCoord(cfg, logger)
+	co := existing
+	if co != nil {
+		coord.SetDefault(co)
+	} else {
+		co = buildCoord(cfg, logger)
+	}
 	deps.Durable, deps.LiveMembers = buildDurability(cfg, co, logger)
 	deps.Peers = peered(cfg)
 	deps.KMS = pickKMSClient(cfg, deps.Durable, logger)

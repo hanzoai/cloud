@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
+	inthost "hanzo.ai/cloud/internal/host"
 	"hanzo.ai/cloud/internal/writerlease"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/openapi"
@@ -26,6 +27,7 @@ import (
 	"hanzo.ai/cloud/sdk/inflight"
 	"hanzo.ai/cloud/sdk/object"
 	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/role"
 	"hanzo.ai/cloud/secret"
 	"hanzo.ai/cloud/webui"
@@ -396,6 +398,11 @@ func run(addr, zapAddr string) (runErr error) {
 	// reading, further down.
 	ix := index(app, composed)
 
+	// Native in-process embedded subsystems (e.g. Commerce, #1219): initialized
+	// ONCE in this single /cloud process, serving all organizations with zero
+	// child OS processes unless explicitly overridden via CLOUD_<NAME>_ADDR/BIN.
+	embeddedSet, embeddedPlugins := activeEmbedded(manifest.Apps)
+
 	// WHAT STARTS WITH THE HOST depends on the deployment, on purpose: the turn
 	// path is pinned where the reservation is production's and started on first
 	// use below it (manifest.TurnPinned). Said once, here, so a first turn that
@@ -403,8 +410,11 @@ func run(addr, zapAddr string) (runErr error) {
 	//
 	// The loop REGISTERS and starts nothing (mount). The pinned children start in
 	// boot, once the port is bound, so the listener never waits on a child.
-	app.Logger().Info("turn path", "pinned", manifest.TurnPinned(), "ceiling", manifest.Warm())
+	app.Logger().Info("turn path", "pinned", manifest.TurnPinned(), "ceiling", manifest.Warm(), "embedded", len(embeddedPlugins))
 	for _, a := range manifest.Apps {
+		if embeddedSet[a.Name] {
+			continue
+		}
 		if err := mount(app, a, a.Pinned()); err != nil {
 			return err
 		}
@@ -433,7 +443,8 @@ func run(addr, zapAddr string) (runErr error) {
 	// same reason, and by claiming the address rather than leaving it to the app
 	// that holds the /v1 remainder — which answered it with a schema of its own
 	// registry, one field wide, about the wrong thing.
-	graphql(app, composed)
+	at := locateWithEmbedded(app, embeddedSet)
+	graphqlWith(app, composed, at)
 
 	// THE AGENT MCP SERVER, at POST /v1/mcp — composed by ASKING, at the moment of
 	// asking. Registered after the mount loops so the plugin table it starts from
@@ -449,7 +460,31 @@ func run(addr, zapAddr string) (runErr error) {
 	// its tool names against the same aggregated surface. serveWake publishes
 	// this same object on the host's internal socket, so there is one gather, one
 	// routing table and one curation rule for both directions.
-	mcp := client.Use(app, manifest.MCPPath, routed(composed), locate(app))
+	mcp := client.Use(app, manifest.MCPPath, routed(composed), at)
+
+	// The start endpoint, AFTER the mount loops so the plugin table it starts
+	// from is the finished one, and BEFORE mounting embedded plugins or listening
+	// so embedded subsystems dialing siblings (e.g. kms) during boot can wake
+	// them immediately. Without it every internal call to a lazy app dials a
+	// socket that no request has ever caused to exist (wake.go). It closes with
+	// the app, so there is nothing here to defer and nothing to forget to.
+	serveWakeWithEmbedded(app, mcp, embeddedSet)
+
+	// Mount native in-process embedded plugins ONCE after edge middleware, host
+	// routes, and /host/start, and BEFORE object/sites/agent/console catch-alls
+	// so embedded prefixes (e.g. /v1/commerce, /.well-known/acp.json, /.well-known/ucp)
+	// always win over "/" and share the host's coordinator and lifecycle.
+	if len(embeddedPlugins) > 0 {
+		emb, err := inthost.MountEmbedded(embeddedPlugins, inthost.EmbeddedOptions{
+			Coord:  co,
+			Logger: app.Logger(),
+		})
+		if err != nil {
+			return fmt.Errorf("embedded: %w", err)
+		}
+		app.Use(emb.Routes)
+		app.OnShutdown(emb.Shutdown)
+	}
 
 	// LISTING WHAT THE FLEET SERVES MUST NOT START THE FLEET. Discovery asks a
 	// subsystem, and asking a lazy one starts it — so one tools/list started every
@@ -504,13 +539,6 @@ func run(addr, zapAddr string) (runErr error) {
 		return fmt.Errorf("console: %w", err)
 	}
 
-	// The start endpoint, AFTER the mount loops so the plugin table it starts
-	// from is the finished one, and before anything listens so no child can ask
-	// before it is there. Without it every internal call to a lazy app dials a
-	// socket that no request has ever caused to exist (wake.go). It closes with
-	// the app, so there is nothing here to defer and nothing to forget to.
-	serveWake(app, mcp)
-
 	// The wire ports, for the same reason and in the same place: after the mount
 	// loops, because a connection starts an app from the finished plugin table, and
 	// before anything listens, so a client that dials early waits for its app
@@ -539,7 +567,7 @@ func run(addr, zapAddr string) (runErr error) {
 	// the host and run returns why.
 	booted := make(chan error, 1)
 	go func() {
-		err := boot(hostCtx, app, addr, manifest.Apps, consoleSrc)
+		err := bootWithEmbedded(hostCtx, app, addr, manifest.Apps, consoleSrc, embeddedSet)
 		booted <- err
 		if err != nil && hostCtx.Err() == nil {
 			app.Logger().Error("boot failed; stopping the host", "err", err)
@@ -600,13 +628,17 @@ func haltOnce(log luxlog.Logger, stop func(reason string, cause error)) func(rea
 // which fails the boot. A `project` failure degrades the console to 503 and
 // never takes the API host down with it.
 func boot(ctx context.Context, app *zip.App, addr string, apps []manifest.App, console *release.Source) error {
+	return bootWithEmbedded(ctx, app, addr, apps, console, nil)
+}
+
+func bootWithEmbedded(ctx context.Context, app *zip.App, addr string, apps []manifest.App, console *release.Source, embedded map[string]bool) error {
 	if err := waitBound(ctx, addr); err != nil {
 		return err
 	}
 	var vital, rest []manifest.App
 	for _, a := range apps {
 		switch {
-		case a.Coresident || !a.Pinned():
+		case a.Coresident || embedded[a.Name] || !a.Pinned():
 		case a.Vital:
 			vital = append(vital, a)
 		default:
@@ -798,6 +830,10 @@ func routed(composed []string) []string {
 // and would name it unavailable forever.
 
 func locate(app *zip.App) client.At {
+	return locateWithEmbedded(app, nil)
+}
+
+func locateWithEmbedded(app *zip.App, embedded map[string]bool) client.At {
 	remote := map[string]string{}
 	for _, a := range manifest.Apps {
 		if addr := a.Plugin().Addr; addr != "" {
@@ -807,6 +843,12 @@ func locate(app *zip.App) client.At {
 	return func(name string) (addr, path string, err error) {
 		if addr := remote[name]; addr != "" {
 			return addr, manifest.FrameworkMCPPath, nil
+		}
+		if embedded[name] {
+			if reason := readiness.Degradations()[name]; reason != "" {
+				return "", "", fmt.Errorf("%s degraded: %s", name, reason)
+			}
+			return zip.SocketPath(name), manifest.FrameworkMCPPath, nil
 		}
 		addr, err = app.Start(name)
 		return addr, manifest.FrameworkMCPPath, err
@@ -823,7 +865,11 @@ func locate(app *zip.App) client.At {
 // only as far as that app's own boundary lets it — which is the honest answer,
 // and the same one it has always given.
 func inside(app *zip.App) client.At {
-	edge := locate(app)
+	return insideWithEmbedded(app, nil)
+}
+
+func insideWithEmbedded(app *zip.App, embedded map[string]bool) client.At {
+	edge := locateWithEmbedded(app, embedded)
 	remote := map[string]bool{}
 	for _, a := range manifest.Apps {
 		if a.Plugin().Addr != "" {
@@ -833,6 +879,12 @@ func inside(app *zip.App) client.At {
 	return func(name string) (addr, path string, err error) {
 		if remote[name] {
 			return edge(name)
+		}
+		if embedded[name] {
+			if reason := readiness.Degradations()[name]; reason != "" {
+				return "", "", fmt.Errorf("%s degraded: %s", name, reason)
+			}
+			return zip.SocketPath(name), manifest.MCPPath, nil
 		}
 		if _, err := app.Start(name); err != nil {
 			return "", "", err
@@ -1062,7 +1114,11 @@ func index(app *zip.App, composed []string) *openapi.Reading {
 // /v1/graphql, never /v1/graph: the second is the knowledge graph's own address,
 // assertions and neighbours, and the two mean different things by the word.
 func graphql(app *zip.App, composed []string) {
-	client.UseGraph(app, openapi.GraphPath, subsets(composed), locate(app))
+	graphqlWith(app, composed, locate(app))
+}
+
+func graphqlWith(app *zip.App, composed []string, at client.At) {
+	client.UseGraph(app, openapi.GraphPath, subsets(composed), at)
 }
 
 // subsets is what this deployment publishes: each app's own document, read from
@@ -1103,6 +1159,14 @@ func census(app *zip.App) (absent map[string]string, starting []string) {
 			absent[s.Name] = s.Error
 		case vital(s.Name):
 			starting = append(starting, s.Name)
+		}
+	}
+	for name, reason := range readiness.Degradations() {
+		if absent == nil {
+			absent = map[string]string{}
+		}
+		if _, exists := absent[name]; !exists {
+			absent[name] = reason
 		}
 	}
 	return absent, starting

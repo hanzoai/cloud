@@ -204,9 +204,14 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	app.Use(zip.H(cloud.Bridge()))
 
 	lg := luxlog.Default().New("subsystem", "commerce")
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	app.OnShutdown(func(context.Context) error {
+		bgCancel()
+		return nil
+	})
 	// The ledger reads the debits the request path posted to the usage stream.
 	if deps.Metering != nil {
-		go deps.Metering.Drain(context.Background(), lg.Warn)
+		go deps.Metering.Drain(bgCtx, lg.Warn)
 	}
 	// The other direction of the same idea as the ops above: those publish what
 	// this process OWNS, and this reaches for the one thing it does not. The credit
@@ -600,8 +605,22 @@ func Use(app *zip.App, deps cloud.Deps) error {
 
 	// Heal any stale exchange shared-address collisions asynchronously so 52+ watched pairs
 	// across thousands of orgs never block lazy plugin socket bind past the 90s startup timeout.
-	go healAllWatchedCollisions(context.Background())
-	startWatcherHealthMonitor(context.Background(), lg, deps.Audit)
+	go healAllWatchedCollisions(bgCtx)
+	startWatcherHealthMonitor(bgCtx, lg, deps.Audit)
+
+	app.OnShutdown(func(ctx context.Context) error {
+		bgCancel()
+		transport.SetHandler(nil)
+		if published.CompareAndSwap(embedded, nil) {
+			if err := embedded.Stop(ctx); err != nil {
+				lg.Warn("commerce embed stop error", "err", err)
+			}
+		}
+		if cur := planLinks.Swap(nil); cur != nil {
+			_ = cur.Close()
+		}
+		return nil
+	})
 
 	lg.Info("commerce embedded natively (hanzoai/commerce module on the shared zip app)",
 		"data_dir", dataDir,

@@ -190,7 +190,7 @@ var Apps = []App{
 	// console's catch-all answered before; unrouted, a configured protocol could never
 	// be discovered. apps/commerce TestTheProtocolDocumentsAreRoutedToCommerce holds
 	// this list to the one commerce serves.
-	{Name: "commerce", Prefixes: []string{"/.well-known/acp.json", "/.well-known/ucp", "/v1/commerce"}, Turn: true},
+	{Name: "commerce", Prefixes: []string{"/.well-known/acp.json", "/.well-known/ucp", "/v1/commerce"}, Turn: true, Embedded: true},
 	// s3 is the S3 DATA plane (buckets, objects, health). It shared this root
 	// with provisioning, which PROVISIONS an s3 resource: both rows once read
 	// "/v1/s3" — one prefix, two owners — so whichever mounted first took the

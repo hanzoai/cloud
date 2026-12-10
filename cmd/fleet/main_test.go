@@ -29,15 +29,22 @@ func TestSelectAppsCoreAndExtPartitionAllSpawned(t *testing.T) {
 		t.Fatalf("expected non-empty core (%d) and ext (%d)", len(core), len(ext))
 	}
 	for _, r := range rows {
-		if r.coresident {
+		if r.coresident || r.embedded {
 			if slices.Contains(all, r.name) {
-				t.Errorf("coresident app %q should not be in all", r.name)
+				t.Errorf("coresident/embedded app %q should not be in all", r.name)
 			}
 			continue
 		}
 		if r.eager && !slices.Contains(core, r.name) {
 			t.Errorf("eager app %q missing from core group", r.name)
 		}
+	}
+	if slices.Contains(core, "commerce") || slices.Contains(ext, "commerce") || slices.Contains(all, "commerce") {
+		t.Errorf("embedded commerce must not be in default spawned core/ext/all packs")
+	}
+	explicitCommerce, err := selectApps(rows, "core", "commerce", "")
+	if err != nil || !slices.Equal(explicitCommerce, []string{"commerce"}) {
+		t.Errorf("explicit -apps commerce should remain buildable for distributed nodes, got %v err=%v", explicitCommerce, err)
 	}
 	combined := append(append([]string(nil), core...), ext...)
 	slices.Sort(combined)

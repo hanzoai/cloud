@@ -215,7 +215,10 @@ func exchange(at At, f openapi.Field, path string, body []byte, from http.Header
 	// makes. This hop carries an arbitrary REST address rather than a typed op, so
 	// there is no zip.Here to reach for — but a serving app's own router is right
 	// here, and replaying the request against it is what the socket was doing.
-	local := zip.Serving(f.App)
+	local := ServingEdge(f.App)
+	if local == nil {
+		local = zip.Serving(f.App)
+	}
 
 	addr, _, err := at(f.App)
 	if err != nil && local == nil {

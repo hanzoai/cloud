@@ -31,8 +31,10 @@ import (
 
 // defaultCoreApps are the non-eager subsystems included alongside every
 // Eager: true app in `-group core` so local dev (IAM, AI, Base, Flags, Events,
-// Audit, Flow, Knowledge, Sandbox, Search, Code, Billing, Commerce, Account, Team) boots
+// Audit, Flow, Knowledge, Sandbox, Search, Code, Billing, Account, Team) boots
 // 100% offline with zero network fetch after pulling the slim image.
+// Embedded subsystems (e.g. commerce) live natively inside /cloud and need no
+// child pack binary in the default deployment.
 var defaultCoreApps = []string{
 	"account",
 	"ai",
@@ -40,7 +42,6 @@ var defaultCoreApps = []string{
 	"base",
 	"billing",
 	"code",
-	"commerce",
 	"event",
 	"flag",
 	"flow",
@@ -55,12 +56,14 @@ type manifestRow struct {
 	name       string
 	eager      bool
 	coresident bool
+	embedded   bool
 }
 
 var (
-	reRowName = regexp.MustCompile(`\{Name:\s*"([^"]+)"`)
-	reEager   = regexp.MustCompile(`\bEager:\s*true\b`)
-	reCores   = regexp.MustCompile(`\bCoresident:\s*true\b`)
+	reRowName  = regexp.MustCompile(`\{Name:\s*"([^"]+)"`)
+	reEager    = regexp.MustCompile(`\bEager:\s*true\b`)
+	reCores    = regexp.MustCompile(`\bCoresident:\s*true\b`)
+	reEmbedded = regexp.MustCompile(`\bEmbedded:\s*true\b`)
 )
 
 func parseManifest(path string) ([]manifestRow, error) {
@@ -84,6 +87,7 @@ func parseManifest(path string) ([]manifestRow, error) {
 			name:       name,
 			eager:      reEager.MatchString(line),
 			coresident: reCores.MatchString(line),
+			embedded:   reEmbedded.MatchString(line),
 		})
 	}
 	if len(rows) == 0 {
@@ -93,10 +97,19 @@ func parseManifest(path string) ([]manifestRow, error) {
 }
 
 func selectApps(rows []manifestRow, group, explicit, exclude string) ([]string, error) {
+	// buildable includes all non-coresident rows (including Embedded apps if an
+	// operator explicitly requests `-apps commerce` for a distributed remote node).
+	// all/core/ext only include spawned child processes, excluding Embedded apps
+	// that compile natively into /cloud.
+	buildable := map[string]manifestRow{}
 	spawned := map[string]manifestRow{}
 	var all []string
 	for _, r := range rows {
 		if r.coresident {
+			continue
+		}
+		buildable[r.name] = r
+		if r.embedded {
 			continue
 		}
 		spawned[r.name] = r
@@ -106,7 +119,7 @@ func selectApps(rows []manifestRow, group, explicit, exclude string) ([]string, 
 
 	coreSet := map[string]bool{}
 	for _, r := range rows {
-		if !r.coresident && r.eager {
+		if !r.coresident && !r.embedded && r.eager {
 			coreSet[r.name] = true
 		}
 	}
@@ -119,7 +132,7 @@ func selectApps(rows []manifestRow, group, explicit, exclude string) ([]string, 
 	var picked []string
 	if strings.TrimSpace(explicit) != "" {
 		for _, n := range strings.FieldsFunc(explicit, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
-			if _, ok := spawned[n]; !ok {
+			if _, ok := buildable[n]; !ok {
 				return nil, fmt.Errorf("unknown or coresident app %q", n)
 			}
 			picked = append(picked, n)

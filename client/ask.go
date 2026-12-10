@@ -103,8 +103,16 @@ func ask(_ context.Context, at At, name string, req *fasthttp.Request) Answer {
 		return Answer{App: name, Err: err}
 	}
 	do := clientFor(addr).Do
-	if a := zip.Serving(name); a != nil {
-		do = func(r *fasthttp.Request, resp *fasthttp.Response) error { return serveHere(a, r, resp) }
+	var local *zip.App
+	if path == manifest.MCPPath {
+		local = zip.Serving(name)
+	} else if edge := ServingEdge(name); edge != nil {
+		local = edge
+	} else {
+		local = zip.Serving(name)
+	}
+	if local != nil {
+		do = func(r *fasthttp.Request, resp *fasthttp.Response) error { return serveHere(local, r, resp) }
 	}
 	return hop(name, path, req, do)
 }
