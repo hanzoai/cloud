@@ -142,3 +142,71 @@ func Use[T io.Closer](ctx context.Context, log luxlog.Logger, ns namespace.Names
 	}
 	return st, nil
 }
+
+// Shared ensures the store (ns, subsystem) exists on the configured server and
+// returns the host's single bounded shared *sql.DB pool plus the validated
+// PostgreSQL schema name. Callers MUST NOT close the returned *sql.DB.
+func Shared(ns namespace.Namespace, subsystem string) (*sql.DB, string, error) {
+	e, err := need("open a shared pool")
+	if err != nil {
+		return nil, "", err
+	}
+	return e.Shared(ns, subsystem)
+}
+
+// UseShared is Use for stores that support explicit schema qualification over a
+// single host-owned bounded *sql.DB pool (eliminating per-tenant *sql.DB pools).
+//
+// When the store lives on the server (after Settle moves any legacy SQLite file),
+// openShared receives the shared *sql.DB pool and the tenant's validated schema
+// name; the shared pool is never closed on error or tenant eviction. Otherwise
+// (SQLite file, or during Settle migration) openLegacy receives a dedicated handle.
+func UseShared[T io.Closer](
+	ctx context.Context,
+	log luxlog.Logger,
+	ns namespace.Namespace,
+	subsystem, dir string,
+	openShared func(shared *sql.DB, schema string) (T, error),
+	openLegacy func(*sql.DB) (T, error),
+) (T, error) {
+	var zero T
+	e, err := server()
+	if err != nil {
+		return zero, err
+	}
+	if e != nil {
+		if log == nil {
+			log = luxlog.Default()
+		}
+		if err := e.Settle(ctx, log, ns, subsystem, dir, func(db *sql.DB) (io.Closer, error) {
+			st, err := openLegacy(db)
+			if err != nil {
+				return nil, err
+			}
+			return st, nil
+		}); err != nil {
+			return zero, err
+		}
+		place, err := e.Where(ns, subsystem, dir)
+		if err != nil {
+			return zero, err
+		}
+		if place == OnServer {
+			shared, schema, err := e.Shared(ns, subsystem)
+			if err != nil {
+				return zero, err
+			}
+			return openShared(shared, schema)
+		}
+	}
+	db, err := Local(ns, subsystem, dir)
+	if err != nil {
+		return zero, err
+	}
+	st, err := openLegacy(db)
+	if err != nil {
+		_ = db.Close()
+		return zero, err
+	}
+	return st, nil
+}
