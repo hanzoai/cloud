@@ -3,14 +3,17 @@ package projects
 import (
 	"context"
 	"strings"
-
-	"hanzo.ai/cloud/sdk/env"
+	"sync"
+	"time"
 
 	luxlog "github.com/luxfi/log"
 
 	"hanzo.ai/cloud/apps/provider"
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/apps/sites/cloudflare"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // edgeOrg is the org whose Cloudflare connection fronts the SITE PLANE. It is our
@@ -20,47 +23,187 @@ import (
 // would be the two concerns collapsing into one credential.
 const edgeOrg = "hanzo"
 
-// newEdge resolves the edge's credential from the INTEGRATION first and the
-// environment second.
-//
-// The estate already holds a Cloudflare token: the integrations plane verifies
-// one live against /user/tokens/verify and seals it per org at
-// /orgs/{org}/integrations/cloudflare/api_token. The edge, meanwhile, read
-// CF_API_TOKEN from the process environment — a second, unrelated store for one
-// vendor, and nothing populated it, so every purge was a no-op while the
-// integration sat connected. Two stores for one credential is how one of them
-// ends up empty with everyone believing the other is the one that counts.
-//
-// So the integration is the source, and the environment is the fallback rather
-// than the rule. The fallback stays for two honest reasons: a deployment that
-// runs the site plane WITHOUT the integrations app still needs an edge, and a
-// break-glass override should not require a connection flow.
-//
-// THE ZONE IS DISCOVERED, so CF_ZONE_ID is now a fallback rather than a
-// requirement. A token spans an account and an account can be asked which zone
-// serves a name — Zone:Read is already in the integration's scopes, so nothing
-// new is granted for it. The lookup is lazy and lives in the provider (zone.go);
-// passing the env value here just lets an operator pin it.
-//
-// FAIL SOFT, ALWAYS. Every failure below returns an edge rather than an error:
-// unmounted integrations, no connection, a KMS refusal. A missing purge credential
-// degrades a publish to stale-until-TTL, which is survivable; a deploy path that
-// refuses to start because a CDN token is unreadable is not.
-func newEdge(ctx context.Context, log luxlog.Logger) sites.Edge {
-	zone := env.Or("CF_ZONE_ID", "")
+// edgeTokenRef is the canonical KMS coordinate where apps/provider seals the
+// org's verified Cloudflare API token (apps/provider/cloudflare.go, env
+// "default"). Written without a leading slash so apps/kms's tenantOf recognises
+// the tenant prefix while parseRef normalises it to the exact same storage path
+// ("/orgs/hanzo/integrations/cloudflare", "api_token", "default").
+const edgeTokenRef = "orgs/" + edgeOrg + "/integrations/cloudflare/api_token@default"
 
-	if tok, err := provider.TokenFor(ctx, edgeOrg, "cloudflare", "api_token"); err == nil {
-		if t := strings.TrimSpace(string(tok)); t != "" {
-			log.Info("edge credential from the cloudflare integration", "org", edgeOrg, "zone", zone != "")
-			return cloudflare.With(t, zone, log)
+// edgeRetryInterval bounds how often an unconfigured edge re-checks KMS /
+// provider after a miss, so startup beating kms readiness (or connecting
+// Cloudflare after boot) recovers without restarting and without spamming KMS.
+const edgeRetryInterval = 30 * time.Second
+
+// edgeResolveTimeout bounds a single credential lookup over the ZAP peer plane
+// so a slow or unreachable KMS peer cannot stall /v1/project/edge or a deploy.
+const edgeResolveTimeout = 5 * time.Second
+
+// providerTokenFor is the co-resident in-process integrations fallback. A var so
+// unit tests can exercise co-resident resolution without mutating provider's
+// package global.
+var providerTokenFor = provider.TokenFor
+
+// resolveEdgeToken resolves the Cloudflare API token in priority order:
+//  1. Canonical KMS client (deps.KMS: cloud.KMSPeer over ZAP in split-plugin
+//     mode, or the embedded *kms.Client when co-resident), acting as edgeOrg.
+//  2. Co-resident in-process provider.TokenFor when integrations shares a process.
+//  3. Process environment fallback (CF_API_TOKEN).
+//
+// The KMS lookup uses a fresh context stamped with edgeOrg (mirroring
+// forge/source.go) so a caller request from another tenant cannot override the
+// acting org on the peer call, while still honouring ctx cancellation.
+func resolveEdgeToken(ctx context.Context, kms secret.Store) (token, source string) {
+	rctx, cancel := context.WithTimeout(plane.For(context.Background(), edgeOrg), edgeResolveTimeout)
+	defer cancel()
+	if ctx != nil {
+		defer context.AfterFunc(ctx, cancel)()
+	}
+
+	if kms != nil {
+		if tok, err := kms.GetSecret(rctx, edgeTokenRef); err == nil {
+			if t := strings.TrimSpace(string(tok)); t != "" {
+				return t, "kms"
+			}
 		}
 	}
 
-	// The environment, then — and say which it was, because "the purge does
-	// nothing" is the one failure that leaves no other trace.
-	env := env.Or("CF_API_TOKEN", "")
-	if env == "" {
+	if tok, err := providerTokenFor(rctx, edgeOrg, "cloudflare", "api_token"); err == nil {
+		if t := strings.TrimSpace(string(tok)); t != "" {
+			return t, "provider"
+		}
+	}
+
+	if t := strings.TrimSpace(env.Or("CF_API_TOKEN", "")); t != "" {
+		return t, "env"
+	}
+	return "", ""
+}
+
+// lazyEdge wraps a sites.Edge so an unconfigured edge never permanently locks
+// into configured=false when startup beats KMS/provider readiness. Once a
+// credential is resolved, calls hit the configured edge with no further KMS
+// round-trips; while unconfigured, re-checks are rate-limited to retryAfter.
+type lazyEdge struct {
+	mu         sync.Mutex
+	edge       sites.Edge
+	configured bool
+	lastTry    time.Time
+	retryAfter time.Duration
+	now        func() time.Time
+	resolve    func(context.Context) (string, string)
+	build      func(token, zone string) sites.Edge
+	zone       string
+	log        luxlog.Logger
+}
+
+func newLazyEdge(
+	ctx context.Context,
+	zone string,
+	log luxlog.Logger,
+	resolve func(context.Context) (string, string),
+	build func(token, zone string) sites.Edge,
+) *lazyEdge {
+	l := &lazyEdge{
+		edge:       build("", zone),
+		retryAfter: edgeRetryInterval,
+		now:        time.Now,
+		resolve:    resolve,
+		build:      build,
+		zone:       zone,
+		log:        log,
+	}
+	if !l.current(ctx).Configured() && log != nil {
 		log.Warn("edge has no credential: the cloudflare integration is not readable and CF_API_TOKEN is unset; publishes are live only after the edge TTL")
 	}
-	return cloudflare.With(env, zone, log)
+	return l
+}
+
+func (l *lazyEdge) current(ctx context.Context) sites.Edge {
+	l.mu.Lock()
+	if l.configured {
+		e := l.edge
+		l.mu.Unlock()
+		return e
+	}
+	now := l.now()
+	if !l.lastTry.IsZero() && now.Sub(l.lastTry) < l.retryAfter {
+		e := l.edge
+		l.mu.Unlock()
+		return e
+	}
+	l.lastTry = now
+	fallback := l.edge
+	l.mu.Unlock()
+
+	tok, src := l.resolve(ctx)
+	if tok == "" {
+		return fallback
+	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.configured {
+		return l.edge
+	}
+	e := l.build(tok, l.zone)
+	l.edge = e
+	l.configured = e.Configured()
+	if l.log != nil {
+		l.log.Info("edge credential resolved", "source", src, "org", edgeOrg, "zone", l.zone != "")
+	}
+	return e
+}
+
+func (l *lazyEdge) Name() string {
+	l.mu.Lock()
+	e := l.edge
+	l.mu.Unlock()
+	return e.Name()
+}
+
+func (l *lazyEdge) Reach() []string {
+	l.mu.Lock()
+	e := l.edge
+	l.mu.Unlock()
+	return e.Reach()
+}
+
+func (l *lazyEdge) Configured() bool {
+	return l.current(context.Background()).Configured()
+}
+
+func (l *lazyEdge) PurgeTags(ctx context.Context, tags ...string) error {
+	return l.current(ctx).PurgeTags(ctx, tags...)
+}
+
+func (l *lazyEdge) PurgePrefixes(ctx context.Context, prefixes ...string) error {
+	return l.current(ctx).PurgePrefixes(ctx, prefixes...)
+}
+
+func (l *lazyEdge) EnsureVerbatim(ctx context.Context) {
+	l.current(ctx).EnsureVerbatim(ctx)
+}
+
+// newEdge resolves the edge's credential from KMS (where the Cloudflare
+// integration seals it at /orgs/{org}/integrations/cloudflare/api_token) first,
+// co-resident provider.TokenFor second, and the environment third.
+//
+// In split-plugin mode plugin/project runs in its own process where
+// provider.mounted is nil, so reading deps.KMS (cloud.KMSPeer over ZAP) is what
+// reaches the sealed integration token without bypassing KMS.
+//
+// FAIL SOFT, ALWAYS. Every failure returns a working edge rather than an error:
+// unmounted integrations, no connection, a KMS refusal or boot race. While
+// unconfigured, the returned edge re-checks lazily on a bounded interval so
+// startup races and post-boot connects self-heal without a restart.
+func newEdge(ctx context.Context, kms secret.Store, log luxlog.Logger) sites.Edge {
+	zone := env.Or("CF_ZONE_ID", "")
+	return newLazyEdge(
+		ctx,
+		zone,
+		log,
+		func(c context.Context) (string, string) { return resolveEdgeToken(c, kms) },
+		func(tok, z string) sites.Edge { return cloudflare.With(tok, z, log) },
+	)
 }
