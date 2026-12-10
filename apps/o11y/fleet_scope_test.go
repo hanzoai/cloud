@@ -55,6 +55,9 @@ func TestEveryRoutedAppHasAProductScope(t *testing.T) {
 			// on ai's router). There is no route subtree to attribute spans to, so
 			// there is no honest product scope — and inventing `/v1/zen` would
 			// silently report zero for a service that is genuinely serving.
+			if a.Name != "zen" {
+				t.Errorf("unexpected co-resident app %q — only zen is exempt from prefix routing", a.Name)
+			}
 			if ok && len(svc.Routes) > 0 && !knownServices[a.Name] {
 				t.Errorf("%s is co-resident but resolved to routes %v — it routes no prefix of its "+
 					"own, so those spans belong to the app it wraps", a.Name, svc.Routes)
@@ -94,14 +97,17 @@ func TestEveryRoutedAppHasAProductScope(t *testing.T) {
 	if scoped == 0 {
 		t.Fatal("no routed app resolved to a product scope — this gate proved nothing")
 	}
-	// The two exemptions are exemptions, not a growing list. If either stops
-	// existing the rule that justifies it has moved and must be re-argued.
+	// The exemptions are closed, not a growing list. If either stops matching the
+	// manifest's actual shape, the rule that justifies it has moved and must be
+	// re-argued. In the OSS base manifest, private plugin zen is not registered
+	// (matching manifest/bare_version_test.go), so zero co-resident apps are
+	// allowed unless zen is mounted.
 	if fallback != 1 {
 		t.Errorf("%d apps claim the API root, want exactly 1 (ai) — a second fallback means two apps "+
 			"are being handed the same unclaimed traffic", fallback)
 	}
 	wantCoresident := 0
-	if _, ok := manifest.Named("zen"); ok {
+	if _, hasZen := manifest.Named("zen"); hasZen {
 		wantCoresident = 1
 	}
 	if coresident != wantCoresident {
@@ -191,18 +197,48 @@ func TestTheFallbackDoesNotSwallowTheFleet(t *testing.T) {
 		t.Errorf("ai resolved to routes %v — every nested app's spans would count as inference", svc.Routes)
 	}
 
-	// A BOUNDED ancestor is different and must still exclude its children: admin
-	// owns /v1/admin and seven other apps live under it (private manifest only).
-	adminExcludes := 0
-	if _, ok := manifest.Named("admin"); ok {
+	// A BOUNDED ancestor is different and must still exclude its children: /v1/admin
+	// has many OSS apps nested under it (/v1/admin/event, /v1/admin/plugins, /v1/admin/ai, ...).
+	// When private plugin admin is mounted, resolveService("admin") must carry those
+	// exclusions; in the OSS base manifest where admin is unmounted, resolveService("admin")
+	// must refuse cleanly while nestedPrefixes([]string{"/v1/admin"}) still excludes the
+	// real nested /v1/admin/* apps with minimal-set collapsing.
+	var adminExcludes []string
+	if _, hasAdmin := manifest.Named("admin"); hasAdmin {
 		admin, ok := resolveService("admin")
 		if !ok {
 			t.Fatal(`resolveService("admin") refused`)
 		}
-		if len(admin.Excludes) == 0 {
-			t.Error("admin owns /v1/admin and excludes NOTHING — apps nested under it count as admin traffic")
+		adminExcludes = admin.Excludes
+	} else {
+		if svc, ok := resolveService("admin"); ok {
+			t.Fatalf(`resolveService("admin") = %+v, want refused when private admin app is unmounted`, svc)
 		}
-		adminExcludes = len(admin.Excludes)
+		adminExcludes = nestedPrefixes([]string{"/v1/admin"})
+	}
+	if len(adminExcludes) == 0 {
+		t.Error("/v1/admin excludes NOTHING — apps nested under it would count as admin traffic")
+	}
+	// Verify minimal-set property and real OSS children under /v1/admin.
+	wantChildren := map[string]bool{
+		"/v1/admin/ai":      false,
+		"/v1/admin/event":   false,
+		"/v1/admin/plugins": false,
+	}
+	for i, ex := range adminExcludes {
+		if _, tracked := wantChildren[ex]; tracked {
+			wantChildren[ex] = true
+		}
+		for j, other := range adminExcludes {
+			if i != j && strings.HasPrefix(ex, other+"/") {
+				t.Errorf("non-minimal exclusion %q is already covered by %q", ex, other)
+			}
+		}
+	}
+	for child, found := range wantChildren {
+		if !found {
+			t.Errorf("/v1/admin excludes %v missing nested child %q", adminExcludes, child)
+		}
 	}
 	// A leaf app excludes nothing, and must not: over-excluding hides its own spans.
 	kms, ok := resolveService("kms")
@@ -212,8 +248,8 @@ func TestTheFallbackDoesNotSwallowTheFleet(t *testing.T) {
 	if len(kms.Excludes) != 0 {
 		t.Errorf("kms excludes %v — nothing nests inside /v1/kms", kms.Excludes)
 	}
-	t.Logf("ai: no route scope (fallback); admin excludes %d nested prefixes; kms excludes 0",
-		adminExcludes)
+	t.Logf("ai: no route scope (fallback); /v1/admin excludes %d nested prefixes; kms excludes 0",
+		len(adminExcludes))
 }
 
 // TestDerivationLosesNoPreviouslyServedProduct is the other direction. Deriving

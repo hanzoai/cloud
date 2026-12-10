@@ -104,7 +104,7 @@ require (
 	hanzo.ai/base v1.5.112
 	hanzo.ai/cek v0.2.12
 	hanzo.ai/ci v1.0.134-0.20261114032131-e71377ee80a3
-	hanzo.ai/commerce v1.50.285-0.20261210231446-b246c84daf1c
+	hanzo.ai/commerce v1.50.285
 	hanzo.ai/dbx v1.17.6
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/doctype v0.1.6
@@ -114,7 +114,7 @@ require (
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
 	hanzo.ai/o11y v1.5.98
-	hanzo.ai/orm v0.6.47-0.20261210231443-26f133836966
+	hanzo.ai/orm v0.6.47
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/reward v0.1.9
 	// The object store plugin/s3 embeds. Only that binary links it — the host

@@ -52,3 +52,8 @@ test:
     run: |
       set -euo pipefail
       GOWORK=off bash .hanzo/scripts/pay_smoke.sh --self-test
+  - name: perf-regression-gate
+    run: |
+      set -euo pipefail
+      GOWORK=off bash scripts/perf-gate.sh --out perf-gate-receipt.json
+
