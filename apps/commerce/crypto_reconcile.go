@@ -101,23 +101,51 @@ func listAssetIntentsAllOrgs(chain, token string) ([]orgIntent, error) {
 	return queryAllOrgIntents(context.Background(), chain, token)
 }
 
+type kindTenantLister interface {
+	TenantsWithKind(ctx context.Context, kind string) ([]string, bool, error)
+}
+
 func queryAllOrgIntents(ctx context.Context, chain, token string) ([]orgIntent, error) {
-	orgs := make([]*organization.Organization, 0)
-	if _, err := organization.Query(commercedatastore.New(ctx)).GetAll(&orgs); err != nil {
-		return nil, err
+	var names []string
+	ds := commercedatastore.New(ctx)
+	if lister, ok := any(ds).(kindTenantLister); ok {
+		if tenants, supported, err := lister.TenantsWithKind(ctx, "crypto-payment-intent"); supported {
+			if err != nil {
+				return nil, err
+			}
+			names = make([]string, 0, len(tenants))
+			seen := make(map[string]struct{}, len(tenants))
+			for _, raw := range tenants {
+				name := strings.TrimSpace(raw)
+				if name == "" {
+					continue
+				}
+				if _, dup := seen[name]; dup {
+					continue
+				}
+				seen[name] = struct{}{}
+				names = append(names, name)
+			}
+		}
 	}
-	names := make([]string, 0, len(orgs))
-	seen := make(map[string]struct{}, len(orgs))
-	for _, o := range orgs {
-		name := strings.TrimSpace(o.Name)
-		if name == "" {
-			continue
+	if names == nil {
+		orgs := make([]*organization.Organization, 0)
+		if _, err := organization.Query(ds).GetAll(&orgs); err != nil {
+			return nil, err
 		}
-		if _, dup := seen[name]; dup {
-			continue
+		names = make([]string, 0, len(orgs))
+		seen := make(map[string]struct{}, len(orgs))
+		for _, o := range orgs {
+			name := strings.TrimSpace(o.Name)
+			if name == "" {
+				continue
+			}
+			if _, dup := seen[name]; dup {
+				continue
+			}
+			seen[name] = struct{}{}
+			names = append(names, name)
 		}
-		seen[name] = struct{}{}
-		names = append(names, name)
 	}
 	if len(names) == 0 {
 		return nil, nil
