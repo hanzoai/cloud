@@ -218,6 +218,13 @@ func TestPriceWritesAreSuperAdminOnlyAndAudited(t *testing.T) {
 // the org's own, answered to the org's own principals.
 func TestAnOrgAloneReadsNothing(t *testing.T) {
 	app, _, sign := authorityApp(t)
+	own := sign("wile", authz.Membership{Org: "acme", Role: authz.Owner})
+	// Commerce v1.50.283 refuses implicit USD provisioning (409 currency_required);
+	// provision acme's store with an explicit currency first so GET /store/current
+	// tests read authorization against a real store record.
+	if code, body := drive(t, app, http.MethodPost, "/v1/commerce/store", own, `{"name":"Acme Store","currency":"usd"}`, nil); code != http.StatusOK && code != http.StatusCreated {
+		t.Fatalf("POST /v1/commerce/store as org owner: %d %s, want 200 or 201", code, body)
+	}
 	for _, path := range []string{"/v1/commerce/store/current", "/v1/commerce/store/access"} {
 		for name, tok := range map[string]string{"no credential": "", "opaque bearer": "not-a-jwt"} {
 			code, body := drive(t, app, http.MethodGet, path, tok, "", map[string]string{"X-Org-Id": "acme"})
@@ -225,7 +232,6 @@ func TestAnOrgAloneReadsNothing(t *testing.T) {
 				t.Errorf("GET %s with %s naming an org: %d %s, want 401 or 403", path, name, code, body)
 			}
 		}
-		own := sign("wile", authz.Membership{Org: "acme", Role: authz.Owner})
 		if code, body := drive(t, app, http.MethodGet, path, own, "", nil); code != http.StatusOK {
 			t.Errorf("GET %s as the org's own owner: %d %s, want 200", path, code, body)
 		}

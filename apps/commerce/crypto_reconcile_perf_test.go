@@ -4,6 +4,7 @@ package commerce
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,74 @@ import (
 	"hanzo.ai/commerce/models/cryptopaymentintent"
 	"hanzo.ai/commerce/models/organization"
 )
+
+type stubKindTenantLister struct {
+	tenants   []string
+	supported bool
+	err       error
+	calls     int
+	lastKind  string
+}
+
+func (s *stubKindTenantLister) TenantsWithKind(_ context.Context, kind string) ([]string, bool, error) {
+	s.calls++
+	s.lastKind = kind
+	return s.tenants, s.supported, s.err
+}
+
+// TestQueryAllOrgIntentsZeroFullTenantPolling verifies that commerce's
+// datastore satisfies kindTenantLister (TenantsWithKind) and that when
+// TenantsWithKind is supported — even with 0 active tenants — zero full-tenant
+// organization scans are executed (Wave 4 budget: 0 full-tenant polling).
+func TestQueryAllOrgIntentsZeroFullTenantPolling(t *testing.T) {
+	// Compile/runtime contract check: hanzo.ai/commerce datastore exposes TenantsWithKind.
+	var ds *commercedatastore.Datastore
+	if _, ok := any(ds).(kindTenantLister); !ok {
+		t.Fatal("commercedatastore.Datastore no longer implements kindTenantLister (TenantsWithKind)")
+	}
+
+	fullTenantScans := 0
+	fallback := func() ([]string, error) {
+		fullTenantScans++
+		return []string{"should-never-be-scanned"}, nil
+	}
+
+	// Case 1: 0 active tenants (e.g., idle cluster with 683 orgs) -> 0 full-tenant scans.
+	emptyLister := &stubKindTenantLister{tenants: nil, supported: true}
+	names, err := resolveIntentTenantNames(context.Background(), emptyLister, fallback)
+	if err != nil {
+		t.Fatalf("resolveIntentTenantNames(empty): %v", err)
+	}
+	if len(names) != 0 {
+		t.Fatalf("empty fast-path returned %v, want 0", names)
+	}
+	if emptyLister.calls != 1 || emptyLister.lastKind != "crypto-payment-intent" {
+		t.Fatalf("unexpected fast-path call: calls=%d kind=%q", emptyLister.calls, emptyLister.lastKind)
+	}
+
+	// Case 2: active tenants with whitespace/duplicates -> deduplicated, 0 full-tenant scans.
+	activeLister := &stubKindTenantLister{tenants: []string{" acme ", "acme", "", "globex"}, supported: true}
+	names, err = resolveIntentTenantNames(context.Background(), activeLister, fallback)
+	if err != nil {
+		t.Fatalf("resolveIntentTenantNames(active): %v", err)
+	}
+	if len(names) != 2 || names[0] != "acme" || names[1] != "globex" {
+		t.Fatalf("active fast-path returned %v, want [acme globex]", names)
+	}
+
+	b, _ := json.Marshal(map[string]any{
+		"metric":    "full_tenant_polling_scans",
+		"value":     fullTenantScans,
+		"threshold": 0,
+		"unit":      "scans",
+		"passed":    fullTenantScans == 0,
+	})
+	t.Logf("PERF_METRIC %s", string(b))
+
+	if fullTenantScans != 0 {
+		t.Fatalf("full-tenant polling occurred %d times while TenantsWithKind was supported, want 0", fullTenantScans)
+	}
+}
 
 func TestHealAllWatchedCollisionsSinglePassAcrossAssets(t *testing.T) {
 	ctx := context.Background()
@@ -69,3 +138,4 @@ func TestHealAllWatchedCollisionsSinglePassAcrossAssets(t *testing.T) {
 	}
 	_ = depositwatch.Asset{}
 }
+

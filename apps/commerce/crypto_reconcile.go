@@ -105,38 +105,16 @@ type kindTenantLister interface {
 	TenantsWithKind(ctx context.Context, kind string) ([]string, bool, error)
 }
 
-func queryAllOrgIntents(ctx context.Context, chain, token string) ([]orgIntent, error) {
-	var names []string
-	ds := commercedatastore.New(ctx)
-	if lister, ok := any(ds).(kindTenantLister); ok {
-		if tenants, supported, err := lister.TenantsWithKind(ctx, "crypto-payment-intent"); supported {
-			if err != nil {
-				return nil, err
-			}
-			names = make([]string, 0, len(tenants))
-			seen := make(map[string]struct{}, len(tenants))
-			for _, raw := range tenants {
-				name := strings.TrimSpace(raw)
-				if name == "" {
-					continue
-				}
-				if _, dup := seen[name]; dup {
-					continue
-				}
-				seen[name] = struct{}{}
-				names = append(names, name)
-			}
-		}
-	}
-	if names == nil {
-		orgs := make([]*organization.Organization, 0)
-		if _, err := organization.Query(ds).GetAll(&orgs); err != nil {
-			return nil, err
-		}
-		names = make([]string, 0, len(orgs))
-		seen := make(map[string]struct{}, len(orgs))
-		for _, o := range orgs {
-			name := strings.TrimSpace(o.Name)
+func resolveIntentTenantNames(
+	ctx context.Context,
+	lister kindTenantLister,
+	fallbackAllOrgs func() ([]string, error),
+) ([]string, error) {
+	dedupe := func(raw []string) []string {
+		names := make([]string, 0, len(raw))
+		seen := make(map[string]struct{}, len(raw))
+		for _, item := range raw {
+			name := strings.TrimSpace(item)
 			if name == "" {
 				continue
 			}
@@ -146,6 +124,39 @@ func queryAllOrgIntents(ctx context.Context, chain, token string) ([]orgIntent, 
 			seen[name] = struct{}{}
 			names = append(names, name)
 		}
+		return names
+	}
+	if lister != nil {
+		if tenants, supported, err := lister.TenantsWithKind(ctx, "crypto-payment-intent"); supported {
+			if err != nil {
+				return nil, err
+			}
+			return dedupe(tenants), nil
+		}
+	}
+	raw, err := fallbackAllOrgs()
+	if err != nil {
+		return nil, err
+	}
+	return dedupe(raw), nil
+}
+
+func queryAllOrgIntents(ctx context.Context, chain, token string) ([]orgIntent, error) {
+	ds := commercedatastore.New(ctx)
+	lister, _ := any(ds).(kindTenantLister)
+	names, err := resolveIntentTenantNames(ctx, lister, func() ([]string, error) {
+		orgs := make([]*organization.Organization, 0)
+		if _, err := organization.Query(ds).GetAll(&orgs); err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(orgs))
+		for _, o := range orgs {
+			out = append(out, o.Name)
+		}
+		return out, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if len(names) == 0 {
 		return nil, nil

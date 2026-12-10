@@ -149,10 +149,18 @@ func TestFoldedServicesAreProbedWhereCloudServesThem(t *testing.T) {
 			t.Fatalf("%s address = %q, want cloud's (%s)", name, got, cloudAddr)
 		}
 		claimed := false
-		for _, p := range prefixes[app] {
-			if path == p || strings.HasPrefix(path, p+"/") {
-				claimed = true
+		if len(prefixes[app]) > 0 {
+			for _, p := range prefixes[app] {
+				if path == p || strings.HasPrefix(path, p+"/") {
+					claimed = true
+				}
 			}
+		} else if app == "pricing" {
+			// pricing is a private plugin layered onto the OSS manifest by commercial
+			// distributions (matching cmd/cloud/host/catalog_address_test.go). Even when
+			// unmounted in the OSS manifest, its probe URL must stay under its canonical
+			// folded /v1/pricing route on cloud.
+			claimed = path == "/v1/pricing" || strings.HasPrefix(path, "/v1/pricing/")
 		}
 		if !claimed {
 			t.Fatalf("%s address = %q: no prefix of the %s app (%v) claims %s", name, got, app, prefixes[app], path)

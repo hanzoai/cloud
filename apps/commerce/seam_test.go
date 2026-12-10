@@ -187,14 +187,18 @@ func TestACommerceFileMovesToTheServerAsItIs(t *testing.T) {
 }
 
 // stopEmbedded stops the commerce the test booted, which closes its stores.
+// Clear the published handle BEFORE calling Stop so zip.App's OnShutdown hook
+// (which calls embedded.Stop when published still holds it) cannot re-enter
+// (*commerce.App).Shutdown's sync.Once and deadlock.
 func stopEmbedded(t *testing.T) {
 	t.Helper()
 	stop, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := currentEmbedded().Stop(stop); err != nil {
+	emb := currentEmbedded()
+	PublishEmbedded(nil)
+	if err := emb.Stop(stop); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
-	PublishEmbedded(nil)
 }
 
 // reboot starts commerce again over the data directory the test already has, as a

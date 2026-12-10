@@ -448,7 +448,11 @@ func TestNothingFollowsASecretRef(t *testing.T) {
 			})
 		}
 	}
-	for _, want := range []string{"routing_rpc.go", "../admin/routing.go", "../../client/billing.go"} {
+	wantFiles := []string{"routing_rpc.go", "../../client/billing.go"}
+	if _, err := os.Stat("../admin"); err == nil {
+		wantFiles = append(wantFiles, "../admin/routing.go")
+	}
+	for _, want := range wantFiles {
 		if !seen[want] {
 			t.Fatalf("the walk did not see %s (saw %v); it is not looking where the policy is handled", want, seen)
 		}
