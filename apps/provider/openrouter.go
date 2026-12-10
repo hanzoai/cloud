@@ -61,10 +61,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 const (

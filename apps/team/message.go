@@ -39,9 +39,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // How many messages one read answers, newest last. A channel that has run for a

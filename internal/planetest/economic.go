@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	x402peer "github.com/hanzoai/cloud/client/x402"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	x402peer "hanzo.ai/cloud/client/x402"
+	"zap-proto.io/zip"
 )
 
 // Economic holds every economic event stated to it: one per (rail, proof), the

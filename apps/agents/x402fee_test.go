@@ -9,10 +9,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // A run fee's payment pays for the one run that takes it. Everything the run

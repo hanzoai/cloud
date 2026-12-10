@@ -5,11 +5,11 @@ package leaderboard
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard", zip.Doc{
 		Description: "Ranks AI usage over a window, either the users of the caller's own org\nor organizations against each other, and always reports the caller's own standing\neven when it falls outside the returned page. Identities are private by default: a\ncaller sees themselves, plus the peers or orgs that opted into public listing, and\nonly an admin sees their own org's members named. Cross-org spend is restricted to\nplatform admins. When the warehouse is not connected the board answers empty with\navailable=false rather than a fabricated rank.",
 		Fields: map[string]string{
 			"LeaderboardRow.anonymous":  "Anonymous is true when this subject's identity was withheld and Handle is the\n\"Anonymous\" placeholder: the metric is real, the name is not. Render it as an\nunnamed row, never as someone actually called Anonymous.",
@@ -47,7 +47,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"scope":"personal","metric":"tokens","period":"week","limit":10}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard/activity", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard/activity", zip.Doc{
 		Description: "Returns the per-day usage series for ONE authorized subject — the points a\ncontribution heatmap and a timeline are drawn from, gap-filled so every day in the\nrange is present. Authorization is resolved server-side from the validated\nprincipal, so a caller can never widen the subject past what they are entitled to:\na non-admin reads only themselves and their own org. subject=project answers empty\nwith a note, because the usage ledger records no project column yet. When the\nwarehouse is not connected the series answers empty with available=false rather\nthan fabricated days.",
 		Fields: map[string]string{
 			"ActivityPoint.costCents":    "CostCents is the day's spend in whole US cents. A series is only ever returned\nfor a subject the caller is authorized to see, so this is never withheld: 0 means\nno spend that day.",
@@ -76,10 +76,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"subject":"user","from":"2026-01-01","to":"2026-03-31"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard/badge/:handle", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard/badge/:handle", zip.Doc{
 		Description: "Serves GET /v1/leaderboard/badge/:handle.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard/beta", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard/beta", zip.Doc{
 		Description: "Ranks everyone on the hanzo.ai/beta waitlist by one score: 1 per star\non GitHub verified for the record and 1 per founder link followed, plus 1 per org\nthat signed up with its referral code, plus 20 per such org that has made metered\nspend, plus 1 per 100,000 tokens the person used, all time. Ties go to the earlier\napplication. Share clicks count for nothing.\n\nEveryone who ever applied is on it. A form filed before the person had an\naccount is a row of its own (no name, score 0, the day it was filed) until their\naccount's record claims it, and the record then begins when the form did.\n\nA row is named only for a person who opted into the public board (PUT\n/v1/leaderboard/optin); the caller always sees their own row named. Tokens are a\nrange on every row and exact on a named row and the caller's. `tokens` and\n`referrals` say whether the warehouse and the referral service answered; a\nterm that did not is left out of every score alike.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"BetaBoard.of":        "Of is how many people are on the waitlist: every account that applied, and\nevery lead that applied before it had an account.",
@@ -99,7 +99,7 @@ func init() {
 			"betaQuery.limit":     "Limit caps the rows, clamped to 1..100. Defaults to 25, which is also what a\nnon-positive value takes.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard/bounty", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard/bounty", zip.Doc{
 		Description: "Returns the ranked bug hunters and bounty contributors, and the recent bug and bounty awards.",
 		Fields: map[string]string{
 			"BountyAwardView.createdAt":       "CreatedAt is the unix timestamp (seconds) when the award was recorded.",
@@ -128,10 +128,10 @@ func init() {
 			"bountyQuery.limit":               "Limit caps the hunter and award rows returned, clamped to 1..100. Defaults to 25.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard/feed", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard/feed", zip.Doc{
 		Description: "Streams the lines to anyone: the last feedKeep first, then each as it happens.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard/galaxy", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard/galaxy", zip.Doc{
 		Description: "Returns every ranked org as a star, for a page to draw the community as a galaxy: each\nstar holds its band in the reward program's level table, a coarse size (a factor of\ntwo), the star of the org that referred it, if any, and, only for the ranks the reader\nhas earned a view of, its exact points and the name the standing shows for it. The\nwindow is the standing's: a signed-in reader sees their own star, five ranks below it\nand as many above as their points have earned; a reader who is not signed in sees the\nlast ranks, where a newcomer starts. Every other star has `points` of -1 and no name,\nand is still drawn. The stars are columns of equal length, best first, and `center` is\nthe tokens used and the orgs active in the last 24 hours. A star's id is opaque: it is\nthe same wherever this answer mentions that star, names no org, and is replaced on the\nnext read, about a minute later. A signed-in reader gets `self`, the id of their own\nstar. Names are the standing's: masked in the middle, whole where the org listed\nitself, empty where it withdrew. No org id, handle or email is sent. No credential is\nneeded to read it.",
 		Fields: map[string]string{
 			"GalaxyCenter.activeOrgs24h": "ActiveOrgs24h is how many different orgs used any of them.",
@@ -150,7 +150,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard/optin", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard/optin", zip.Doc{
 		Description: "Returns the caller's own public-listing preference and their org's,\neach with whether the caller may change it. Public listing is opt-in and private\nby default, so a fresh caller reads listed=false for both.",
 		Fields: map[string]string{
 			"optinView.org":          "Org is the caller's org's listing preference on the cross-org board, and whether\nthis caller is allowed to change it. It is read for every caller — a member sees\nwhere their org stands even though only an admin may edit it.",
@@ -163,7 +163,7 @@ func init() {
 			"userOptinView.listed":   "Listed is true when the caller's board row is published under Handle to other\nviewers. False — the default for anyone who never opted in — anonymizes the row;\nthe metric still counts, only the name is withheld.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard/pulse", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard/pulse", zip.Doc{
 		Description: "Returns how fast the platform is being used and is spreading, as counts by day for\nthirty days and by hour for the last day: tokens used, orgs active, orgs signed up,\norgs that came through a referral link, orgs using a model for the first time (with\nthe models most tried), and how many different models were in use (variety). Every\nseries is read from where cloud records it; one that cannot be read is left out and\nnamed in `missing`, and the ones nothing records today (orgs trying a product,\nshares) are always named there. Counts only: no org, no name. No credential is\nneeded to read it.",
 		Fields: map[string]string{
 			"PulseSeries.days":    "Days is one count a day, aligned with PulseView.Days.",
@@ -184,7 +184,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard GET /v1/leaderboard/standing", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard GET /v1/leaderboard/standing", zip.Doc{
 		Description: "Returns the public board of who has used and built the most on Hanzo, shown as a\nwindow around the reader. Every org IAM holds is ranked, by points: tokens used,\nreferrals, verified stars, follows and bounty awards. A signed-in reader sees their own rank, the ranks\njust below it and as many above it as their points have earned; the rest are\ncounted in `locked` and never sent. A reader who is not signed in sees the last\nranks, where a newcomer starts. Names are masked in the middle; the reader's own is\nwhole, an org that listed itself is whole, and one that withdrew has none. No\ncredential is needed to read it.",
 		Fields: map[string]string{
 			"StandingNext.at":        "At is the points at which it unlocks.",
@@ -208,7 +208,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard POST /leaderboard/beta/place", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard POST /leaderboard/beta/place", zip.Doc{
 		Description: "Answers the place of the record a subject holds, for the brand whose\nwaitlist it is: marketing asks it for GET /v1/marketing/beta. A subject that\nholds no record answers place 0.",
 		Fields: map[string]string{
 			"BetaPlace.of":        "Of is how many people are on the waitlist, as the board counts them.",
@@ -218,13 +218,13 @@ func init() {
 			"BetaPlaceIn.subject": "Subject is the IAM subject the record is keyed by.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard POST /leaderboard/bounty/totals", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard POST /leaderboard/bounty/totals", zip.Doc{
 		Description: "Answers the bounty points per org: the same sums the standing counts\n(BountyTotals), for the rewards program's one-time backfill (apps/reward), which\ncredits an org's awards to the person who owns the org. It reads across tenants,\nso only the platform asks: the brand or the admin org.",
 		Fields: map[string]string{
 			"BountyTotals.orgs": "Orgs is one entry per org with points, sorted by org.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard POST /v1/admin/leaderboard/bounty", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard POST /v1/admin/leaderboard/bounty", zip.Doc{
 		Description: "Records a verified bug report or bounty PR award on the leaderboard,\nopts the recipient's handle into public listing, and sends a celebratory email\nannouncing their points, AI credits, and updated leaderboard rank. SuperAdmin only.",
 		Fields: map[string]string{
 			"BountyAwardIn.creditsCents":      "CreditsCents records the AI credits (in US cents) granted alongside this award.",
@@ -262,7 +262,7 @@ func init() {
 			"BountyHunter.totalScore":         "TotalScore is the org's points by client.Points, the one score every board shares.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard POST /v1/admin/leaderboard/rollup", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard POST /v1/admin/leaderboard/rollup", zip.Doc{
 		Description: "Seeds the derived usage rollup from ledger history — the rows written\nbefore the incremental view existed, which that view can never capture. SuperAdmin\nonly. Because the rollup accumulates, a second unguarded run would double every\nday it re-reads, so it refuses with 409 when the rollup already holds rows unless\nforce=true is passed; forcing WILL double-count.",
 		Fields: map[string]string{
 			"backfillQuery.before":        "Before bounds the seed to ledger rows written before this RFC3339 instant.\nDefaults to now, and is snapped down to UTC midnight — the rollup's grain, so\nthe seeded days and the guarded days are the same set. Pass the day the\nincremental view started capturing, so seed and view never share a day.",
@@ -273,7 +273,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"before":"2026-01-01T00:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard PUT /v1/leaderboard/optin", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard PUT /v1/leaderboard/optin", zip.Doc{
 		Description: "Sets the CALLER's own public-listing preference on the leaderboard.\nSelf only: the row written is keyed by the caller's validated ledger identity, so\nthis can never edit another member's visibility whatever the request says. A\ncaller opting in with no handle is given their username, so a listed row never\nrenders as \"Anonymous\" to its own owner.",
 		Fields: map[string]string{
 			"userOptinReq.handle":  "Handle is the display name shown on a listed row: 1-40 characters of letters,\ndigits, space, dot, underscore, apostrophe or hyphen. Left empty on a listing\nopt-in it defaults to the caller's username.",
@@ -284,7 +284,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"listed":true,"handle":"ada"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/leaderboard PUT /v1/leaderboard/optin/org", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/leaderboard PUT /v1/leaderboard/optin/org", zip.Doc{
 		Description: "Sets the ORG's listing on the cross-org global board. Only an admin of\nthe caller's own org — an org admin or a platform SuperAdmin — may change it, and\nthe org written is the caller's validated tenant, never a value from the request.\nListing consents to publishing the org's usage VOLUME; cross-org spend stays\nrestricted to platform admins regardless.",
 		Fields: map[string]string{
 			"orgOptinReq.display":    "Display is the name shown for the org on that board: 1-40 characters of\nletters, digits, space, dot, underscore, apostrophe or hyphen. Left empty on a\nlisting opt-in it defaults to the org id.",

@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Cloud's own credential never writes IAM for a support session: a key mint, an

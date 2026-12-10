@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // The payer's name has one source, the display name on the IAM user record: the

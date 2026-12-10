@@ -34,7 +34,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // tellerBase is Teller's production API host. Tests override it via tellerConn.base.

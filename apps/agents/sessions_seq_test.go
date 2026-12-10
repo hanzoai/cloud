@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // sessions_seq_test.go pins the event log's ordering guarantee at the client it

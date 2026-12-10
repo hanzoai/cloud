@@ -13,8 +13,8 @@ import (
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	"github.com/hanzoai/cloud/internal/sqltest"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/internal/sqltest"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // newStore opens a throwaway store on a temp dir. It exercises the real

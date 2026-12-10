@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // A draw is all or nothing: a wallet that cannot cover it is refused with

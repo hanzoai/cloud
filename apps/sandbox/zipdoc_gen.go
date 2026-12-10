@@ -5,17 +5,17 @@ package sandbox
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox DELETE /v1/sandbox/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox DELETE /v1/sandbox/:id", zip.Doc{
 		Description: "Ends a sandbox and releases the compute behind it. Answers 204.\n\nENDING IS NOT STOPPING. This releases the resource: the pod goes and anything\nonly inside it goes with it. To end what a sandbox is RUNNING while keeping\nthe sandbox — the checkout, the logs, the half-written file — the verb is\nPOST /v1/sandbox/stop.\n\n`?purge=1` additionally removes the record, so the sandbox stops being listed\nat all rather than being listed as ended.",
 		Fields: map[string]string{
 			"endIn.id": "ID is the sandbox to end, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox GET /v1/sandbox", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox GET /v1/sandbox", zip.Doc{
 		Description: "Lists the sandboxes the caller holds, newest first.\n\nA member holds the sandboxes they leased; an admin of the org, or a SuperAdmin,\nholds every one in it. `?project=` and `?status=` narrow it. Only the caller's\norg's: the store is keyed on the validated org, so another tenant's sandbox is\nnot something this operation can return.",
 		Fields: map[string]string{
 			"Sandbox.actor":         "Actor is the subject who LEASED this sandbox — the validated caller of the\nact that took the lease, never a value a request supplied. A sandbox is its\nlessee's: it holds their session, and a coding run's holds a write key to a\nrepository and the codebase's secrets. So the org gates which store a row is\nin, and this gates who in the org may act on it (holder.holds): the lessee,\nor an admin of the org, or a SuperAdmin. Empty is a lease taken by the org's\nown background work, which no person holds.",
@@ -37,7 +37,7 @@ func init() {
 			"sandboxList.sandboxes": "Sandboxes are the sandboxes the caller holds that match the filter: the\nones they leased, or every one in the org for an admin of it. Never null.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox GET /v1/sandbox/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox GET /v1/sandbox/:id", zip.Doc{
 		Description: "Returns one sandbox: its class, project, image, the runtime it was\ngiven, its status and when its lease ends.\n\nA sandbox is its lessee's and its org admins'. An id the caller does not hold —\nanother org's, or another member's — is the same 404 an unknown id gives.",
 		Fields: map[string]string{
 			"Sandbox.actor":       "Actor is the subject who LEASED this sandbox — the validated caller of the\nact that took the lease, never a value a request supplied. A sandbox is its\nlessee's: it holds their session, and a coding run's holds a write key to a\nrepository and the codebase's secrets. So the org gates which store a row is\nin, and this gates who in the org may act on it (holder.holds): the lessee,\nor an admin of the org, or a SuperAdmin. Empty is a lease taken by the org's\nown background work, which no person holds.",
@@ -59,10 +59,10 @@ func init() {
 			"sandboxRef.id":       "ID is the sandbox to address, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox GET /v1/sandbox/:id/fs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox GET /v1/sandbox/:id/fs", zip.Doc{
 		Description: "Answers text, because this address always has: a file as its bytes, a\ndirectory as one entry per line. The typed Entry the core returns is what the\nplane carries; here it is rendered back to the one shape this route has served.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox GET /v1/sandbox/:id/ports", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox GET /v1/sandbox/:id/ports", zip.Doc{
 		Description: "Lists the TCP ports something listens on in a sandbox the caller\nholds, each with the preview host that serves it — what the sandbox's Browser\ncan open. A dev server started in the sandbox appears here once it listens.",
 		Fields: map[string]string{
 			"Port.host":   "Host is the preview host that serves it, the same for as long as the\nsandbox lives, parked or running.",
@@ -71,13 +71,13 @@ func init() {
 			"portsIn.id":  "ID is the sandbox, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox GET /v1/sandbox/:id/screen/ws", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox GET /v1/sandbox/:id/screen/ws", zip.Doc{
 		Description: "Serves one screen: RFB from the sandbox's display, as long as somebody\nis looking. The window is ignored — a browser pane's size is not the X\nserver's, and the page scales what it is given rather than asking a server\nwith no RandR to resize itself.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox GET /v1/sandbox/:id/terminal/ws", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox GET /v1/sandbox/:id/terminal/ws", zip.Doc{
 		Description: "open mints the ticket for one ENDPOINT. Gated exactly like its siblings — a\nvalidated principal, resolved to the org whose sandboxes may be addressed —\nand it resolves the sandbox before minting, so a ticket never names a sandbox\nthe caller does not own or one that is not running.\n\nTHE ENDPOINT IS THE ADDRESS AND NOT THE GRANT. A ticket says which org and which\nsandbox, and the terminal and the screen are two views of that one machine —\na caller holding the authority to type in a sandbox holds the authority to\nlook at it. Binding the endpoint into the token would be a second gate answering\na question the first one already closed, and a gate that decides nothing is\none somebody later has to reason about anyway. What the endpoint decides is the\nURL a caller is handed back, which is the only part that differs.\npty serves one terminal: a shell on a pseudo-terminal, for as long as\nsomebody is typing.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox GET /v1/sandbox/quota", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox GET /v1/sandbox/quota", zip.Doc{
 		Description: "Answers the caller's sandbox quota: the account it belongs to — the org, or a\nperson in the signup org — how many of that account's paid sandboxes are\nrunning, and how many may run at once (-1 for no bound). Staff set the quota per\norg or per plan; where they set none it is 100.",
 		Fields: map[string]string{
 			"Quota.account": "Account is the account the quota belongs to: the org, or a person in the\nsignup org.",
@@ -86,10 +86,10 @@ func init() {
 		},
 		Response: json.RawMessage(`{"account":"acme","running":3,"quota":100}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/attach", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/attach", zip.Doc{
 		Description: "Stamps ATTENTION on the sandbox a project currently holds.\n\nIt is the half of the idle clock this process cannot observe. A sandbox knows\nwhen it was last CALLED, and that is a poor proxy for whether anyone is there:\nreading a diff for twenty minutes touches nothing, and a tab closed twenty\nminutes ago touches nothing either. Only the stream can tell those apart, and\nthe stream is in another process (see client.SandboxAttach).\n\nKEYED ON THE PROJECT, not a sandbox id, because that is what the watcher holds\n— an id changes when a lease is reaped and re-taken while the tab stays open,\nso presence keyed on it would go stale at exactly the moment it decides a reap.\n\nA project with no live sandbox is a SUCCESSFUL empty answer, not an error: a\nuser who opened the page before anything was leased is the ordinary case, and\nanswering with an error would make an idle stream log a failure every beat.\n\nTHE STAMP IS THE WATCHER'S, on a sandbox they hold (holds): their own, or any\nof the org's for an admin. A colleague's sandbox on the same project is\nanswered exactly as no sandbox is — watching a page keeps nobody else's alive,\nand names nobody else's id.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/computer", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/computer", zip.Doc{
 		Description: "Performs one GUI or shell action inside a sandbox the caller\nholds: screenshot, click, move, drag, scroll, type, key, navigate, wait or\nshell. Coordinates in click, move, drag and scroll are pixel coordinates of the\nscreenshot.",
 		Fields: map[string]string{
 			"ComputerIn.action":     "Action selects the computer-use step: screenshot, click, move, drag, scroll,\ntype, key, navigate, autofill, save_credential, wait, or shell.",
@@ -114,14 +114,14 @@ func init() {
 			"ComputerOut.text":      "Text describes what happened or carries the shell command's exit code and\noutput.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/end", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/end", zip.Doc{
 		Description: "Ends the caller's sandbox lease: the pod goes, and the volume goes only\nwhen the caller asked for that too.",
 		Fields: map[string]string{
 			"EndIn.id":    "ID is the sandbox whose lease ends, from an earlier lease.",
 			"EndIn.purge": "Purge deletes the project's DISK as well. It is opt-in because the disk holds\nthe only copy of the checkout: ending a lease is cheap and reversible,\ndeleting someone's uncommitted work is neither.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/lease", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/lease", zip.Doc{
 		Description: "Leases the caller's sandbox, or returns the one it named if that\nlease is still running, or gives it a pod again if it is parked — with its\ndisk as it was left.\n\nWhat comes back is a real computer: a pod under a runtime boundary with a\ntoolchain already in it, its own filesystem, and a lease that ends it. Every\nother op here acts on the one this returns.",
 		Fields: map[string]string{
 			"LeaseIn.bearer":   "Bearer is the person's OWN token, relayed by the sibling that received it, so\nthe sandbox signs in as them: it is exchanged for a token of the same subject\nthat lives no longer than the lease, exactly as the token on POST\n/v1/sandboxes is. Empty leases a sandbox that holds no identity.\n\nSet it ONLY from a token cloud already validated on this person's own call:\ncloud.CallerBearer on an HTTP request, or the verified cap of a ZAP stream.\nNever a credential of ours and never an API key. IAM mints only for the\nsubject the token names, so whoever relays it lands that person and nobody\nelse; the sandbox signs a pod in only for the caller who leased it.\n\nIt is on the wire because the plane carries this struct between processes,\nthe way TokenIn carries a bearer. It is never logged, never stored on the\nsandbox row, and never echoed back: Leased has no field for it.",
@@ -143,13 +143,13 @@ func init() {
 			"Leased.workdir":   "Workdir is the absolute directory this sandbox keeps files in, and what a\nrelative path in a later read, write or run resolves against — /work for dev,\ndesktop and android (the project volume's mount point), /mnt/data for exec\n(the artifact directory the code tool tells the model to write to). A path\nthat climbs above it is refused rather than rewritten.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/park", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/park", zip.Doc{
 		Description: "Parks the caller's sandbox: the pod stops, the disk and the record\nstay, and a lease that names it later resumes it with every file where it was.\nIt is a plane op and not an agent's: what parks a sandbox is a run being\nstopped or paused (apps/agents box.go), which the model does not decide.",
 		Fields: map[string]string{
 			"ParkIn.id": "ID is the sandbox to park, from an earlier lease.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/ports", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/ports", zip.Doc{
 		Description: "Is ListPorts for a peer.",
 		Fields: map[string]string{
 			"Port.host":   "Host is the preview host that serves it, the same for as long as the\nsandbox lives, parked or running.",
@@ -158,7 +158,7 @@ func init() {
 			"PortsIn.id":  "ID is the sandbox, from an earlier lease.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/quota", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/quota", zip.Doc{
 		Description: "Answers how many of the caller org's paid sandboxes run and how many\nit may hold at once. The signup org holds no quota of its own: each person in\nit holds theirs, so it is refused.",
 		Fields: map[string]string{
 			"Quota.account": "Account is the account the quota belongs to: the org, or a person in the\nsignup org.",
@@ -166,7 +166,7 @@ func init() {
 			"Quota.running": "Running is how many of its paid sandboxes hold a pod now.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/read", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/read", zip.Doc{
 		Description: "Reads one path in the caller's sandbox: a file's bytes, or a\ndirectory's entries when the path names one.",
 		Fields: map[string]string{
 			"Blob.data":    "Data is the file's bytes, verbatim, base64 on the wire. Empty for a directory\nand for an empty file alike; Dir is what tells those apart.",
@@ -177,7 +177,7 @@ func init() {
 			"PathIn.path":  "Path is read relative to the sandbox's working directory unless it is\nabsolute, and a path that climbs out of it is refused rather than rewritten.\nEmpty names the working directory itself, which lists it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/run", zip.Doc{
 		Description: "Runs one command inside the caller's sandbox and answers its exit code,\nstdout and stderr. A non-zero exit is a successful call carrying a failed\nprogram, so it comes back as data and not as an error.\n\nName a `session` and the command NARRATES INTO IT: its output is appended to\nthat session's live log as the program produces it, so anything watching the\nsession — GET /v1/agent/sessions/stream, scoped to one run with ?root= —\nwatches the work happen rather than waiting for the verdict. Without it the\ncall is what it always was: silent until it returns, which for an agentic run\nis twenty-five minutes of blank screen.\n\nThe session is named; the TENANT is not. It is the org the caller already\nproved, so a session belonging to somebody else is absent from the org this\ncall acts for and the append is refused there.",
 		Fields: map[string]string{
 			"Ran.exitCode":     "ExitCode is the PROGRAM's own status — 0 succeeded, anything else is what it\nreturned, and a Command runs under `sh -c` so its shell's conventions apply.\nA command that never reached an exit does not arrive here at all: a timeout\nor a stop cancels the channel, and that is an error on the call rather than a\ncode of ours invented to fill this field.",
@@ -194,14 +194,14 @@ func init() {
 			"RunIn.timeoutSec": "TimeoutSec bounds this ONE command, so a wedged program holds the caller for\nits own timeout rather than for the whole lease.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/stop", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/stop", zip.Doc{
 		Description: "Interrupts whatever the caller's sandbox is running and answers how\nmany commands it ended. The sandbox stays leased — stop ends the WORK, end ends\nthe RESOURCE — so whoever stopped a run can still read what it left behind.",
 		Fields: map[string]string{
 			"StopIn.id":       "ID is the sandbox to interrupt, from an earlier lease. Every command running\nin it stops; the lease itself survives, so the checkout and the half-written\nfiles are still there to read. Use EndIn to give the computer back.",
 			"Stopped.stopped": "Stopped counts the commands that were still running and were interrupted.\nZero says the sandbox was idle, not that the stop failed — see above.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/stream", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/stream", zip.Doc{
 		Description: "Authorises the caller for the sandbox and opens its stream socket.",
 		Fields: map[string]string{
 			"StreamIn.id":        "ID is the sandbox, from an earlier lease.",
@@ -210,7 +210,7 @@ func init() {
 			"Streamed.socket":    "Socket is a unix socket path. Connect once, within ExpiresIn seconds; what\nis written to it reaches the port and what the port writes is read from it,\nuntouched. It closes when either end does, or when the sandbox's lease ends.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /sandbox/write", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /sandbox/write", zip.Doc{
 		Description: "Writes bytes to one path in the caller's sandbox, creating parents,\nand answers the resolved path.",
 		Fields: map[string]string{
 			"WriteIn.data": "Data is the file's bytes, and replaces whatever was there.",
@@ -220,7 +220,7 @@ func init() {
 			"Wrote.path":   "Path is where the bytes actually landed: the caller's path resolved against\nthe sandbox's working directory (Leased.Workdir), which is what a later read\nor a shell line inside the sandbox has to name.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox", zip.Doc{
 		Description: "Leases a sandbox — a real computer — for the caller's org.\n\nThe class decides what it is for and therefore its image, working directory\nand isolation. A dev or desktop sandbox is SINGLE-ATTACH per project, so\nasking twice for one project resumes the one that exists rather than paying\nfor a second; an exec sandbox carries no project and is bounded per org\ninstead, refused 429 past the ceiling because the caller's correct response is\nto wait.\n\nAnswers 201 with the sandbox as leased, which names the runtime it GOT — not\nthe one that was asked for.",
 		Fields: map[string]string{
 			"Sandbox.actor":       "Actor is the subject who LEASED this sandbox — the validated caller of the\nact that took the lease, never a value a request supplied. A sandbox is its\nlessee's: it holds their session, and a coding run's holds a write key to a\nrepository and the codebase's secrets. So the org gates which store a row is\nin, and this gates who in the org may act on it (holder.holds): the lessee,\nor an admin of the org, or a SuperAdmin. Empty is a lease taken by the org's\nown background work, which no person holds.",
@@ -247,10 +247,10 @@ func init() {
 			"sandboxIn.ttlSec":    "TTLSec is how long the lease runs before the reaper may take it, in\nseconds. Zero takes the class's own default.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/:id/agent", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/:id/agent", zip.Doc{
 		Description: "Serves one turn.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/:id/exec", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/:id/exec", zip.Doc{
 		Description: "Runs one command in a sandbox the caller holds and answers with\nits exit code, stdout and stderr.\n\nSend `argv` — an argument vector cannot be word-split by accident — or\n`command` for a shell line, which is the only input here that ever reaches a\nshell. A non-zero exit is a SUCCESSFUL call carrying a failed command: the\nstatus is 200 and the exit code is in the answer, because \"the command failed\"\nand \"the call failed\" are different facts.",
 		Fields: map[string]string{
 			"ExecResult.exitCode":    "ExitCode is the command's own exit status. A non-zero one is a SUCCESSFUL\ncall carrying a failed command — the HTTP status stays 200, because \"the\ncommand failed\" and \"the call failed\" are different facts and a caller has\nto be able to tell them apart.",
@@ -264,7 +264,7 @@ func init() {
 			"execRequest.timeoutSec": "TimeoutSec bounds the run in seconds. Zero takes the default.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/:id/pause", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/:id/pause", zip.Doc{
 		Description: "Stops the pod, keeps the row and the volume, and settles the tail: POST\n/v1/sandbox/:id/pause.\n\nThe claim, the stop and the ship are ONE settlement for the same reason a\nretirement is — the snapshot that carries the advanced watermark has to carry\nthe new state, or a successor hydrates a running row for a pod that is gone\nand bills for it until the reaper notices.",
 		Fields: map[string]string{
 			"Sandbox.actor":       "Actor is the subject who LEASED this sandbox — the validated caller of the\nact that took the lease, never a value a request supplied. A sandbox is its\nlessee's: it holds their session, and a coding run's holds a write key to a\nrepository and the codebase's secrets. So the org gates which store a row is\nin, and this gates who in the org may act on it (holder.holds): the lessee,\nor an admin of the org, or a SuperAdmin. Empty is a lease taken by the org's\nown background work, which no person holds.",
@@ -286,7 +286,7 @@ func init() {
 			"sandboxRef.id":       "ID is the sandbox to address, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/:id/preview", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/:id/preview", zip.Doc{
 		Description: "Opens a port of a sandbox the caller holds in a browser.\n\nIt answers a URL at an origin of the preview's own —\nhttps://sandbox-<id>-preview-<port>.<apex>/ — carrying a single-use ticket.\nOpening it sets a cookie on that origin and lands on its root, and from then on\nevery request there is carried to the port inside the sandbox: pages, assets,\nAPIs and WebSockets, as the app serves them on localhost. The preview stays open\nfor twelve hours or until the sandbox stops running; a preview answering 401 is\nopened again by asking for another URL. A sandbox that is not running is 409.",
 		Fields: map[string]string{
 			"previewGrant.expiresIn": "ExpiresIn is how long the ticket in URL is good for, in seconds.",
@@ -297,7 +297,7 @@ func init() {
 			"previewIn.port":         "Port is the TCP port inside the sandbox to open, 1 to 65535. Whatever\nlistens on it on localhost is what the address serves.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/:id/resume", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/:id/resume", zip.Doc{
 		Description: "Gives a parked sandbox a pod again: POST /v1/sandbox/:id/resume.\n\nThe pod is NEW and so is its lease: a fresh pod name, because a pod name is\nnever reused (store.go), the volume the row already names, a lease of the\nclass's own length from now, and the RESUMING caller's credential rather than\nthe one that took the lease — a session is short-lived and the one that parked\nit is gone.",
 		Fields: map[string]string{
 			"Sandbox.actor":       "Actor is the subject who LEASED this sandbox — the validated caller of the\nact that took the lease, never a value a request supplied. A sandbox is its\nlessee's: it holds their session, and a coding run's holds a write key to a\nrepository and the codebase's secrets. So the org gates which store a row is\nin, and this gates who in the org may act on it (holder.holds): the lessee,\nor an admin of the org, or a SuperAdmin. Empty is a lease taken by the org's\nown background work, which no person holds.",
@@ -319,7 +319,7 @@ func init() {
 			"sandboxRef.id":       "ID is the sandbox to address, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/:id/screen/ticket", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/:id/screen/ticket", zip.Doc{
 		Description: "Mints a short-lived grant to open the screen of a desktop\nsandbox. Same properties as the terminal ticket, for the other endpoint.",
 		Fields: map[string]string{
 			"sandboxRef.id":         "ID is the sandbox to address, from the path.",
@@ -328,7 +328,7 @@ func init() {
 			"ticketGrant.url":       "URL is the PATH to open, ticket included — not an absolute URL. Which host\nthis address wears in public is the edge's answer and not this process's, so\nan absolute URL would be a guess; the client already knows the host it is\ntalking to. It names the PAGE, which is what a caller embeds — the page\nfinds its own socket, and a caller that wants the raw socket adds `/ws`.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/:id/terminal/ticket", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/:id/terminal/ticket", zip.Doc{
 		Description: "Mints a short-lived grant to open a terminal on a sandbox.\n\nThe ticket travels in the query string of the URL it answers with, because a\nbrowser cannot set an Authorization header on a WebSocket handshake. It is\nsingle-purpose and short-lived for exactly that reason. A sandbox that is not\nrunning is 409 rather than a ticket that cannot be used.",
 		Fields: map[string]string{
 			"sandboxRef.id":         "ID is the sandbox to address, from the path.",
@@ -337,7 +337,7 @@ func init() {
 			"ticketGrant.url":       "URL is the PATH to open, ticket included — not an absolute URL. Which host\nthis address wears in public is the edge's answer and not this process's, so\nan absolute URL would be a guess; the client already knows the host it is\ntalking to. It names the PAGE, which is what a caller embeds — the page\nfinds its own socket, and a caller that wants the raw socket adds `/ws`.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/computer", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/computer", zip.Doc{
 		Description: "Performs one GUI or shell action inside a sandbox the caller\nholds: screenshot, click, move, drag, scroll, type, key, navigate, wait or\nshell. Coordinates in click, move, drag and scroll are pixel coordinates of the\nscreenshot.",
 		Fields: map[string]string{
 			"ComputerIn.action":     "Action selects the computer-use step: screenshot, click, move, drag, scroll,\ntype, key, navigate, autofill, save_credential, wait, or shell.",
@@ -362,14 +362,14 @@ func init() {
 			"ComputerOut.text":      "Text describes what happened or carries the shell command's exit code and\noutput.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/end", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/end", zip.Doc{
 		Description: "Ends the caller's sandbox lease: the pod goes, and the volume goes only\nwhen the caller asked for that too.",
 		Fields: map[string]string{
 			"EndIn.id":    "ID is the sandbox whose lease ends, from an earlier lease.",
 			"EndIn.purge": "Purge deletes the project's DISK as well. It is opt-in because the disk holds\nthe only copy of the checkout: ending a lease is cheap and reversible,\ndeleting someone's uncommitted work is neither.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/lease", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/lease", zip.Doc{
 		Description: "Leases the caller's sandbox, or returns the one it named if that\nlease is still running, or gives it a pod again if it is parked — with its\ndisk as it was left.\n\nWhat comes back is a real computer: a pod under a runtime boundary with a\ntoolchain already in it, its own filesystem, and a lease that ends it. Every\nother op here acts on the one this returns.",
 		Fields: map[string]string{
 			"LeaseIn.bearer":   "Bearer is the person's OWN token, relayed by the sibling that received it, so\nthe sandbox signs in as them: it is exchanged for a token of the same subject\nthat lives no longer than the lease, exactly as the token on POST\n/v1/sandboxes is. Empty leases a sandbox that holds no identity.\n\nSet it ONLY from a token cloud already validated on this person's own call:\ncloud.CallerBearer on an HTTP request, or the verified cap of a ZAP stream.\nNever a credential of ours and never an API key. IAM mints only for the\nsubject the token names, so whoever relays it lands that person and nobody\nelse; the sandbox signs a pod in only for the caller who leased it.\n\nIt is on the wire because the plane carries this struct between processes,\nthe way TokenIn carries a bearer. It is never logged, never stored on the\nsandbox row, and never echoed back: Leased has no field for it.",
@@ -391,7 +391,7 @@ func init() {
 			"Leased.workdir":   "Workdir is the absolute directory this sandbox keeps files in, and what a\nrelative path in a later read, write or run resolves against — /work for dev,\ndesktop and android (the project volume's mount point), /mnt/data for exec\n(the artifact directory the code tool tells the model to write to). A path\nthat climbs above it is refused rather than rewritten.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/read", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/read", zip.Doc{
 		Description: "Reads one path in the caller's sandbox: a file's bytes, or a\ndirectory's entries when the path names one.",
 		Fields: map[string]string{
 			"Blob.data":    "Data is the file's bytes, verbatim, base64 on the wire. Empty for a directory\nand for an empty file alike; Dir is what tells those apart.",
@@ -402,7 +402,7 @@ func init() {
 			"PathIn.path":  "Path is read relative to the sandbox's working directory unless it is\nabsolute, and a path that climbs out of it is refused rather than rewritten.\nEmpty names the working directory itself, which lists it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/run", zip.Doc{
 		Description: "Runs one command inside the caller's sandbox and answers its exit code,\nstdout and stderr. A non-zero exit is a successful call carrying a failed\nprogram, so it comes back as data and not as an error.\n\nName a `session` and the command NARRATES INTO IT: its output is appended to\nthat session's live log as the program produces it, so anything watching the\nsession — GET /v1/agent/sessions/stream, scoped to one run with ?root= —\nwatches the work happen rather than waiting for the verdict. Without it the\ncall is what it always was: silent until it returns, which for an agentic run\nis twenty-five minutes of blank screen.\n\nThe session is named; the TENANT is not. It is the org the caller already\nproved, so a session belonging to somebody else is absent from the org this\ncall acts for and the append is refused there.",
 		Fields: map[string]string{
 			"Ran.exitCode":     "ExitCode is the PROGRAM's own status — 0 succeeded, anything else is what it\nreturned, and a Command runs under `sh -c` so its shell's conventions apply.\nA command that never reached an exit does not arrive here at all: a timeout\nor a stop cancels the channel, and that is an error on the call rather than a\ncode of ours invented to fill this field.",
@@ -419,14 +419,14 @@ func init() {
 			"RunIn.timeoutSec": "TimeoutSec bounds this ONE command, so a wedged program holds the caller for\nits own timeout rather than for the whole lease.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/stop", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/stop", zip.Doc{
 		Description: "Interrupts whatever the caller's sandbox is running and answers how\nmany commands it ended. The sandbox stays leased — stop ends the WORK, end ends\nthe RESOURCE — so whoever stopped a run can still read what it left behind.",
 		Fields: map[string]string{
 			"StopIn.id":       "ID is the sandbox to interrupt, from an earlier lease. Every command running\nin it stops; the lease itself survives, so the checkout and the half-written\nfiles are still there to read. Use EndIn to give the computer back.",
 			"Stopped.stopped": "Stopped counts the commands that were still running and were interrupted.\nZero says the sandbox was idle, not that the stop failed — see above.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/sandbox POST /v1/sandbox/write", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/sandbox POST /v1/sandbox/write", zip.Doc{
 		Description: "Writes bytes to one path in the caller's sandbox, creating parents,\nand answers the resolved path.",
 		Fields: map[string]string{
 			"WriteIn.data": "Data is the file's bytes, and replaces whatever was there.",

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // noon is the moment these tests are held at: 2026-11-08 13:30 UTC. The thirty days are

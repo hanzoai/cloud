@@ -5,36 +5,36 @@ package network
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/network DELETE /v1/admin/network/invites/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network DELETE /v1/admin/network/invites/:id", zip.Doc{
 		Description: "Revokes one invite and answers 204: its code stops verifying at once.\nRevoking one that is already revoked is the same 204, and an id that names no\ninvite is 404. It is a SuperAdmin's; another caller is refused 403, audited. Every\nattempt is on the audit trail with its outcome, and the trail takes the intent before\nan invite is changed and answers 503 with nothing changed when it cannot.",
 		Fields: map[string]string{
 			"InviteRef.id": "ID is the invite id from the path, as issue and the list show it.",
 		},
 		Example: json.RawMessage(`{"id":"3fa85f6457174a2"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network DELETE /v1/network/identities/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network DELETE /v1/network/identities/:id", zip.Doc{
 		Description: "Takes one of the org's fabric identities out of the org.\n\nThe identity's \"org-<org>\" role and every role scoped to the org are\nremoved and the rest is left alone, so an identity another org shares keeps\nworking there. The identity itself is deleted when no org role is left on\nit, or when the caller IS its IAM subject — a person may always remove\nthemselves.\n\nAn id belonging to another org — or to nothing — is 404 before any write\nreaches the controller: whether an identity exists is itself a cross-tenant\nfact, and a delete may only ever act on what the caller could list, which for\na plain member is its own identity. A fabric administrator is the\ncontroller's own and is refused.",
 		Fields: map[string]string{
 			"identityRef.id": "ID is the identity id from the path. The URL is the addressing authority,\nso it binds from there whatever else the request carries.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network DELETE /v1/network/mesh/nodes/:nodeId", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network DELETE /v1/network/mesh/nodes/:nodeId", zip.Doc{
 		Description: "Removes a node from the caller organization's mesh pool and\nanswers 204. A node belonging to another organization or absent from this\norganization returns 404. Requires organization admin authority (HIP-0527 §2).",
 		Fields: map[string]string{
 			"MeshNodeRef.nodeId": "NodeID is the node's unique identifier within the caller's organization,\nbound from the :nodeId path segment.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network DELETE /v1/network/services/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network DELETE /v1/network/services/:id", zip.Doc{
 		Description: "Takes a name off the org's overlay: the two policies, the\nservice and its two configs that publishing made, in that order, and the\n\"<name>-host\" role from each of the org's identities — that role exists\nonly for the bind policy to select, and a role naming no service is one\nthe identities endpoint refuses to write.\n\nOnly objects carrying this service's own names are deleted, so a policy\nthat selects the service by attribute is left alone. An id belonging to\nanother org — or to nothing — is 404 before any write, as for an identity.\nLike publishing it is a steward's act, and a plain member is 403 before the\ncontroller is read.",
 		Fields: map[string]string{
 			"serviceRef.id": "ID is the service id from the path. The URL is the addressing authority,\nso it binds from there whatever else the request carries.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/admin/network/invites", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/admin/network/invites", zip.Doc{
 		Description: "Lists the invites, newest first: each one's id, status, note, issue\ntime, expiry and who issued it. It never returns a code, nor anything a code can\nbe got from. It is a SuperAdmin's; another caller is refused 403, audited. A\nstatus is active, revoked, or expired for an active invite past its expiry.",
 		Fields: map[string]string{
 			"InviteList.data":       "Data is the page; an empty array when none has been issued.",
@@ -50,7 +50,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"limit":50}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/network", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network", zip.Doc{
 		Description: "Returns the caller's org overlay network on the Zero Trust fabric.\n\nThe org has at most ONE overlay, projected from the edge-routers tagged with its\n\"org-<org>\" role attribute: nodes is the real router count and status is\n\"connected\" once at least one router has dialed home, \"provisioning\" while none\nhas. An org with no routers gets an empty list, never a fabricated network.\n\nThe read degrades rather than erroring: a deployment with no ZT credential, and a\ncontroller that cannot be reached, both answer 200 with an empty list so the\nconsole's Networks page renders a clean empty state instead of an error.",
 		Fields: map[string]string{
 			"networkList.networks": "Networks holds the org's overlay network, or is empty when the org has no\nedge-routers on the fabric (no nodes → no network, never a fabricated one).",
@@ -60,7 +60,7 @@ func init() {
 			"networkView.status":   "Status is \"connected\" once at least one of the org's edge-routers is\nonline, else \"provisioning\" (routers exist but none has dialed home).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/network/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network/:id", zip.Doc{
 		Description: "Returns one overlay network by id, scoped to the caller's org.\n\nThe org has exactly one overlay network and its id is derived from the org, so\nany other id — another tenant's, or one that does not exist — is 404 rather than\na peek across the tenant boundary. An org whose network exists but has no\nedge-routers is 404 too, for the same reason the list is empty: there is no\noverlay until something is on it.",
 		Fields: map[string]string{
 			"networkRef.id":      "ID is the network id from the path. The URL is the addressing authority, so\nit binds from there whatever else the request carries.",
@@ -70,7 +70,7 @@ func init() {
 			"networkView.status": "Status is \"connected\" once at least one of the org's edge-routers is\nonline, else \"provisioning\" (routers exist but none has dialed home).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/network/identities", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network/identities", zip.Doc{
 		Description: "Returns the fabric identities the caller's org owns.\n\nOne row per identity tagged with the org's \"org-<org>\" role attribute, each\nnaming the IAM subject it logs in as. A steward sees every one; a plain member\nsees only its own, since who else is on the org's network is not a member's\nto read, and a plain member's API key, which holds no identity, is refused.\n\nA tenancy read over the full inventory, so like the mesh list it does NOT\ndegrade: an unconfigured deployment answers 503.",
 		Fields: map[string]string{
 			"identityList.identities": "Identities is one row per fabric identity tagged with the caller's org role.",
@@ -80,7 +80,7 @@ func init() {
 			"identityView.roles":      "Roles are the identity's role attributes as the fabric holds them: the\n\"org-<org>\" of every org it was ensured in, plus any org-scoped roles.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/network/mesh/capacity", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network/mesh/capacity", zip.Doc{
 		Description: "Returns the real measured capacity summary across the caller\norganization's currently online mesh nodes, grouped by execution class, trust\ntier, and failure domain. Never fabricates or hardcodes capacity values.",
 		Fields: map[string]string{
 			"MeshCapacityBucket.key":                       "Key is the dimension value (execution class, trust tier, or failure domain).",
@@ -100,7 +100,7 @@ func init() {
 			"MeshCapacityView.totalStorageGB":              "TotalStorageGB is the aggregate storageGB across currently online nodes.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/network/mesh/nodes", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network/mesh/nodes", zip.Doc{
 		Description: "Lists all mesh nodes registered in the caller's organization,\nevaluating each node's live status against the heartbeat freshness TTL.",
 		Fields: map[string]string{
 			"MeshNodeList.nodes":                "Nodes holds all mesh nodes registered in the caller's organization,\nordered by nodeId. Never null.",
@@ -120,7 +120,7 @@ func init() {
 			"MeshNodeView.version":              "Version is the optional node agent version string.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/network/publish", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network/publish", zip.Doc{
 		Description: "Lists the caller organization's published HIP-1473 mesh\napplications alongside live placement status (healthy, degraded, or\ninsufficient_capacity) computed against current node heartbeats.",
 		Fields: map[string]string{
 			"MeshPublishList.applications":          "Applications lists the organization's published mesh applications ordered\nby app name. Never null.",
@@ -137,7 +137,7 @@ func init() {
 			"MeshPublishSummary.version":            "Version is the optional publisher-supplied version tag.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/network/publish/:app", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network/publish/:app", zip.Doc{
 		Description: "Inspects one published HIP-1473 mesh application, returning its\nnormalized manifest, canonical SHA-256 digest, live replica placements, and\ndurable failover receipt history. Another organization's application returns\n404.",
 		Fields: map[string]string{
 			"MeshAppRef.app":                         "App is the DNS-label application name bound from the :app path segment.",
@@ -195,7 +195,7 @@ func init() {
 			"MeshReplicationPolicy.min":              "Min is the minimum active replica count: 1 for local-only, or 1..9\n(typically 3, 5, or 9; defaults to 3) for mesh and hybrid modes.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/network/routers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network/routers", zip.Doc{
 		Description: "Returns the Zero Trust routers the caller's org owns.\n\nOne row per real ZT edge-router tagged with the org's \"org-<org>\" role attribute,\ncarrying the controller's own health signal: \"online\" when connected, \"disabled\"\nwhen administratively disabled, \"offline\" otherwise. region is filled only from a\n\"region-<slug>\" role attribute and omitted when the router carries none, so the\ncolumn renders \"—\" rather than a guess.\n\nThe read degrades rather than erroring: a deployment with no ZT credential, and a\ncontroller that cannot be reached, both answer 200 with an empty list.",
 		Fields: map[string]string{
 			"routerList.routers": "Routers is one row per ZT edge-router tagged with the caller's org role.",
@@ -205,7 +205,7 @@ func init() {
 			"routerView.status":  "Status is the controller's own health signal: \"online\" when connected,\n\"disabled\" when administratively disabled, \"offline\" otherwise.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network GET /v1/network/services", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network/services", zip.Doc{
 		Description: "Returns the Zero Trust edge services the caller's org owns.\n\nOne row per real ZT edge service tagged with the org's \"org-<org>\" role\nattribute: mtls is \"required\" when the service mandates end-to-end encryption and\n\"enabled\" otherwise (the fabric always mutually authenticates every link), and\nstatus is \"active\" because a listed service is a configured, dialable entry. A\nservice tagged for another org, or tagged for none, is invisible here.\n\nUnlike the network and router reads this does NOT degrade: an unconfigured\ndeployment answers 503 and an unreachable controller surfaces the upstream's\nstatus, so a mesh page never renders \"no services\" for a fabric it simply could\nnot read.",
 		Fields: map[string]string{
 			"meshServiceList.services": "Services is one row per ZT edge service tagged with the caller's org role.",
@@ -215,7 +215,7 @@ func init() {
 			"meshView.status":          "Status is \"active\": a listed service is a configured, dialable mesh entry.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network POST /v1/admin/network/invites", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/admin/network/invites", zip.Doc{
 		Description: "Issues invite codes and answers them in clear, once. It is a\nSuperAdmin's, and no one else may call it: another caller is refused 403 and the\nrefusal is audited. Each code is HNZ- and ten characters of Crockford base32, shown\nas HNZ-XXXXX-XXXXX, from crypto/rand and unique among the codes issued; only an HMAC\nof it is stored, so a code\nshown here and lost is revoked by id and issued again. The audit trail takes the\nintent, with the count and the note and never a code, before anything is written,\nand answers 503 with nothing written when it cannot.\n\nA count is 1 to 100 and a life 1 to 365 days, and an absent one is one code for\n30 days; anything else is 400.",
 		Fields: map[string]string{
 			"InviteIssueIn.count":        "Count is how many codes to issue, 1 to 100. Absent or 0 means one.",
@@ -228,7 +228,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"count":5,"note":"launch week","expires_days":14}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network POST /v1/network/identities", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/network/identities", zip.Doc{
 		Description: "Puts the caller on the org's overlay as its own IAM subject.\n\nThe identity is the one whose externalId is the caller's `sub`, admitted by\nthe controller's \"iam\" auth policy: the caller logs in to the fabric with its\nown IAM access token, and nothing is enrolled. It is named by the subject\nunless a name is given, and carries the org's \"org-<org>\" role attribute plus\nany supplied roles — each scoped to the org, and a \"<service>-host\" role\nrefused unless the org has published that service. Roles are a steward's to\ntake: a plain member joins with the org role alone, and asking for more is\n403 before the controller is written.\n\nAn API key is refused 403: the fabric admits an IAM access token, a person's\nor an application's, and a key has none to log in with.\n\nIDEMPOTENT: a caller who already has an identity gets the same one back, with\nany of these roles it lacked added — which is how one person's identity comes\nto serve every org they act in.\n\nA write, so it does not degrade: an unconfigured deployment answers 503.",
 		Fields: map[string]string{
 			"identityIn.name":         "Name is the identity's name within the org — a DNS label, stored on the\nfabric as \"<name>.<org>\". Absent, the identity is named by the caller's\nIAM subject. It is set when the identity is first made; an identity that\nalready exists keeps its name.",
@@ -239,7 +239,7 @@ func init() {
 			"identityView.roles":      "Roles are the identity's role attributes as the fabric holds them: the\n\"org-<org>\" of every org it was ensured in, plus any org-scoped roles.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network POST /v1/network/invite/verify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/network/invite/verify", zip.Doc{
 		Description: "Says whether an invite code is live: {\"valid\": true} or {\"valid\":\nfalse}, and nothing else. It never says why a code is not valid: a code that was\nnever issued, one that is not shaped like a code, one that was revoked and one that\nhas expired get the same status and the same body, and it says nothing of who issued\na code. Verifying does not consume the code and does not spend it, and it needs no\naccount. Nothing on the server enforces an invite until redemption exists; the\noperations that will need one will answer with the problem type invite_required.\n\nA deployment that cannot hold invites, or has issued none yet, answers 503; then a\ncaller past ten requests an hour is 429, a body over 4 KiB 413 and a missing code or a\nbody that is not JSON 400, in that order. A caller that has missed five times in an\nhour is refused 429 until the window passes, whatever it asks, so the refusal says\nnothing about whether a code would have been valid, and Retry-After says when to come\nback. The limits are per network address (an IPv6 /64, with the /48 around it counted\nat sixteen times as much): clients behind one address share them, and so do callers\nwhose address is unknown.",
 		Fields: map[string]string{
 			"InviteCheckIn.code":  "Code is the invite code as the person has it, such as HNZ-7K9Q2-MXZ4P. Required.\nLetters may be upper or lower case, the hyphens and spaces may be left out or put\nanywhere, and I and L are read as 1 and O as 0, so a code copied by eye is found.\nAnything that is not a code is not an error: it is answered as a code that is not\nvalid.",
@@ -248,7 +248,7 @@ func init() {
 		Example:  json.RawMessage(`{"code":"HNZ-7K9Q2-MXZ4P"}`),
 		Response: json.RawMessage(`{"valid":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network POST /v1/network/publish/:app/reconcile", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/network/publish/:app/reconcile", zip.Doc{
 		Description: "Checks node online state and heartbeat freshness TTL for a\npublished application, evicts offline or unhealthy replicas, automatically\npromotes replacement replicas on healthy eligible nodes in independent\nfailure domains, and persists durable FailoverReceipts.\n\nRequires organization admin authority (including audited /v1/iam/assume\nsessions per HIP-0527 §2).",
 		Fields: map[string]string{
 			"MeshFailoverReceipt.app":              "App is the published application name reconciled.",
@@ -281,7 +281,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"app":"ledger-ui"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network POST /v1/network/services", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/network/services", zip.Doc{
 		Description: "Puts a name on the org's overlay: a fabric service forwarding\nto host:port on whichever of the org's devices carries the \"<name>-host\"\nrole, dialable at \"<name>.<org>.zt\" by any of the org's identities — and by\nthe cloud's own, which is what lets a BYO cluster's apiserver be attached to\nthe fleet with a \".zt\" kubeconfig.\n\nAnswers 201 with the service and its DNS name. The objects behind it are\ncreated in dependency order and unwound on failure, so a half-published\nservice never lingers on the fabric. Publishing is a steward's act — an\nadmin of the org or its own machine client — and a plain member is 403.\n\nA write, so it does not degrade: an unconfigured deployment answers 503.",
 		Fields: map[string]string{
 			"publishedView.dns":  "DNS is the name the fabric answers for this service — what a kubeconfig\nserver, or any client on the org's overlay, dials.",
@@ -292,7 +292,7 @@ func init() {
 			"serviceIn.port":     "Port is the port beside Host, and the one the DNS name intercepts.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network POST /v1/network/waitlist", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/network/waitlist", zip.Doc{
 		Description: "Puts an address or an X handle on the Hanzo Network waitlist and answers\n202 pending. Nothing is mailed. It gives the same answer for an identifier that is\nnew and one asked for before, however often, and with the same headers, so it says\nnothing about who is on the list; a repeat changes nothing, and the first entry\nstands. An X handle is never looked up anywhere and no wallet address is taken. No\naccount is needed, and the entry keeps nothing about the caller. It also keeps\nno email or handle: only a keyed HMAC digest of the identifier, under the one\ninvite secret with a domain of its own, is filed.\n\nA deployment that cannot hold the waitlist, or has issued no invite yet, answers 503;\nthen a caller past ten requests an hour is 429 (with Retry-After), a body over 4 KiB\n413, and a body that is not JSON, one with neither or both of email and xHandle, an\ninvalid one or a role that is not miner, builder, researcher or staker 400, in that\norder. The ten an hour are per network address: clients behind one address share them,\nand so do callers whose address is unknown. Nothing here is gated by an invite yet; the operations that will be answer with\nthe problem type invite_required.",
 		Fields: map[string]string{
 			"WaitlistEntry.status": "Status is \"pending\": the entry is on the waitlist and will be told when there\nis room. It is the same answer whatever the identifier's standing.",
@@ -305,7 +305,7 @@ func init() {
 		Example:  json.RawMessage(`{"email":"ada@example.com","role":"builder","source":"hanzo.network/join","locale":"en"}`),
 		Response: json.RawMessage(`{"status":"pending"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network PUT /v1/network/mesh/nodes/:nodeId", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network PUT /v1/network/mesh/nodes/:nodeId", zip.Doc{
 		Description: "Registers or refreshes a node heartbeat in the organization's\nHIP-1473 mesh pool.\n\nRecords the node's failure domain, supported execution classes, storage\ncapacity, daily availability hours, trust tier, and health status, stamping\nthe server's UTC heartbeat time and owning organization from the validated\nIAM principal. Requires organization admin authority (including audited\n/v1/iam/assume sessions per HIP-0527 §2).",
 		Fields: map[string]string{
 			"MeshNodeIn.availableHoursPerDay":   "AvailableHoursPerDay is the node's expected daily uptime window in hours\n(0 to 24).",
@@ -335,7 +335,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"nodeId":"node-us-west-1","failureDomain":"us-west-1/asn-15169","executionClasses":["server","desktop"],"storageGB":200,"availableHoursPerDay":24,"trustTier":"community","status":"online"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/network PUT /v1/network/publish/:app", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/network PUT /v1/network/publish/:app", zip.Doc{
 		Description: "Validates a HIP-1473 Universal Publish manifest (fail-closed\non credentials, private records, mobile-only continuous hosting, and invalid\nmodes), persists the versioned manifest with its canonical SHA-256 digest,\nand executes deterministic failure-domain-independent replica placement\nacross eligible healthy nodes in the organization's mesh pool.\n\nRequires organization admin authority (including audited /v1/iam/assume\nsessions per HIP-0527 §2).",
 		Fields: map[string]string{
 			"MeshApplicationManifest.app":            "App is the DNS-label application name within the owning organization.",

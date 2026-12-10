@@ -30,7 +30,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // ErrNonAtomicStore reports that the object store did not enforce conditional-PUT

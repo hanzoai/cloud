@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/internal/vec"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/vec"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // reindex_test.go proves POST /v1/code/reindex is the way an org's code index

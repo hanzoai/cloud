@@ -17,7 +17,7 @@ package billing
 import (
 	"encoding/json"
 
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // productOf maps ONE usage row's metadata to the console's canonical product id.

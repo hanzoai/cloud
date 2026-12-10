@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // launch.go is the fan-out: turning a campaign VALUE into running executions

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 // stuckAI is a model that never answers until its caller gives up, and records that

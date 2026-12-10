@@ -20,10 +20,10 @@ import (
 	"testing"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // A relayed payload is Cloudflare's, whatever shape it has: an object, an array, a

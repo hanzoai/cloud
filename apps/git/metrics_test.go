@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/internal/sqltest"
+	"zap-proto.io/zip"
 )
 
 // doForge runs a /v1/admin/git request as a member of org, a SuperAdmin when super.

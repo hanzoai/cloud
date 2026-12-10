@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 // deadlineAI records the deadline each completion is handed, which is the only

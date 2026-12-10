@@ -14,7 +14,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"math/big"
 	"net/http"
@@ -24,13 +24,13 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 const authorityIssuer = "https://test.iam"

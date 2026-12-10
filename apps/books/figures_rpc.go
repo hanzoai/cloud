@@ -19,9 +19,9 @@ package books
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // exposeFigures publishes the ledger's headline read on the internal plane.

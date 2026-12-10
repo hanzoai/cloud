@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/ai/address"
+	"hanzo.ai/ai/address"
 )
 
 // A key spends its own window, a refused request still counts, and a key whose

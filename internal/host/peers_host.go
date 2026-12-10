@@ -3,15 +3,15 @@ package host
 import (
 	"context"
 	"errors"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	flagpeer "github.com/hanzoai/cloud/client/flag"
-	iampeer "github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	flagpeer "hanzo.ai/cloud/client/flag"
+	iampeer "hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // The host's crossings are the plane ops of the apps that own each registry, in their own

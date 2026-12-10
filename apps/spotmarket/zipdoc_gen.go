@@ -3,17 +3,17 @@
 package spotmarket
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/spotmarket GET /v1/spotmarket/export", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/spotmarket GET /v1/spotmarket/export", zip.Doc{
 		Description: "Returns a cryptographically signed, self-contained market state\nbundle for offline verification, migration, or cold-start forking.",
 		Fields: map[string]string{
 			"Offer.operatorClass": "informational only; ignored by Enso ranker",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/spotmarket GET /v1/spotmarket/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/spotmarket GET /v1/spotmarket/health", zip.Doc{
 		Description: "Reports spot market liveness, protocol version, active offer count,\nHanzo control-plane call count, and ledger conservation health.",
 		Fields: map[string]string{
 			"healthResponse.activeOffers":    "ActiveOffers is the count of non-expired offers currently indexed.",
@@ -24,7 +24,7 @@ func init() {
 			"healthResponse.status":          "Status is the liveness status (\"ok\").",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/spotmarket GET /v1/spotmarket/offers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/spotmarket GET /v1/spotmarket/offers", zip.Doc{
 		Description: "Returns active, non-expired GPU spot offers matching optional\nmodel, region, jurisdiction, and max_price filters.",
 		Fields: map[string]string{
 			"Offer.operatorClass":       "informational only; ignored by Enso ranker",
@@ -35,13 +35,13 @@ func init() {
 			"listOffersOut.data":        "Data is the deterministically sorted list of matching active SignedOffers.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/spotmarket GET /v1/spotmarket/peers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/spotmarket GET /v1/spotmarket/peers", zip.Doc{
 		Description: "Returns a deterministic permissionless gossip snapshot of active\npeers, offers, measured telemetry, and the SHA-256 state root.",
 		Fields: map[string]string{
 			"Offer.operatorClass": "informational only; ignored by Enso ranker",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/spotmarket POST /v1/spotmarket/bids", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/spotmarket POST /v1/spotmarket/bids", zip.Doc{
 		Description: "Verifies and accepts a provider's signed reverse-auction bid and\nlocks its collateral bond against the provider's bound signing identity.",
 		Fields: map[string]string{
 			"submitBidIn.bid":               "Bid is the provider's reverse-auction bid against an open order.",
@@ -50,7 +50,7 @@ func init() {
 			"submitBidIn.verificationClass": "VerificationClass declares the verification boundary for this bid envelope.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/spotmarket POST /v1/spotmarket/leases/:id/settle", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/spotmarket POST /v1/spotmarket/leases/:id/settle", zip.Doc{
 		Description: "Settles an active lease owned by the host-validated caller\nprincipal, enforcing agreed pricing, SLA commitments, and bond slashing.",
 		Fields: map[string]string{
 			"settleLeaseIn.baitAndSwitchPriceAttempted":  "BaitAndSwitchPriceAttempted flags detected post-award price inflation.",
@@ -65,7 +65,7 @@ func init() {
 			"settleLeaseIn.verificationOverheadMicroUsd": "VerificationOverheadMicroUSD optionally supplies metered verification overhead in microUSD.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/spotmarket POST /v1/spotmarket/offers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/spotmarket POST /v1/spotmarket/offers", zip.Doc{
 		Description: "Verifies and indexes a provider's signed GPU capacity offer.",
 		Fields: map[string]string{
 			"Offer.operatorClass":               "informational only; ignored by Enso ranker",
@@ -75,7 +75,7 @@ func init() {
 			"registerOfferIn.verificationClass": "VerificationClass declares the verification boundary for this offer envelope.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/spotmarket POST /v1/spotmarket/orders", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/spotmarket POST /v1/spotmarket/orders", zip.Doc{
 		Description: "Creates a buyer reverse-auction order bound strictly to the\nhost-validated caller principal and locks its microUSD escrow.",
 		Fields: map[string]string{
 			"submitOrderIn.allowPartialFill":        "AllowPartialFill allows Enso to split the order across multiple providers.",
@@ -97,7 +97,7 @@ func init() {
 			"submitOrderIn.requireHardwareAttested": "RequireHardwareAttested requires offers to carry verified hardware TEE attestation evidence.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/spotmarket POST /v1/spotmarket/orders/:id/clear", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/spotmarket POST /v1/spotmarket/orders/:id/clear", zip.Doc{
 		Description: "Runs neutral Enso multi-dimensional auction clearing for an order\nowned by the host-validated caller principal.",
 		Fields: map[string]string{
 			"clearOrderIn.id":          "ID is the order identifier from the URL path.",

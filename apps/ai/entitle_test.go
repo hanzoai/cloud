@@ -23,11 +23,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	aiobject "hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // fable52 is Claude Fable 5.2 by OpenRouter's slug, as a caller of the API names it.

@@ -6,13 +6,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/commerce/models/organization"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/network"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/network"
 )
 
 // THE WHOLE PATH, through the real Use: the network this deployment declares is

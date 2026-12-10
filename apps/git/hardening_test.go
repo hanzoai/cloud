@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // hardening_test.go covers the Red-team findings: org path-traversal rejection

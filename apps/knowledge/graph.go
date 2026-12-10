@@ -4,8 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // graph.go serves GET /v1/knowledge/graph: the org's knowledge as a node/edge graph shaped

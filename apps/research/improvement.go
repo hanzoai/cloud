@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/plane"
-	ormdb "github.com/hanzoai/orm/db"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/plane"
+	ormdb "hanzo.ai/orm/db"
+	"zap-proto.io/zip"
 )
 
 // ImprovementPolicy is a study's explicit acceptance contract. It enables

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // untypedByDesign is a WIRE this stack cannot describe. Nothing here is work

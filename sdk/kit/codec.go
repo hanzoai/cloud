@@ -3,7 +3,7 @@ package kit
 import (
 	"testing"
 
-	sqlitedrv "github.com/hanzoai/sqlite"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 // Codec skips the test when the C codec is absent, naming why in the caller's

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // incident_test.go walks the state machine: every transition it allows, every

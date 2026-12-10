@@ -17,7 +17,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ledgerIn selects which of the caller's two books to read. It is the whole input of the

@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fakeLedger is an in-memory finance ledger. It answers every address with the same

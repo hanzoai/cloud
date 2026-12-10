@@ -3,17 +3,17 @@
 package review
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/review DELETE /v1/review/reviews/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/review DELETE /v1/review/reviews/:id", zip.Doc{
 		Description: "Erases one review. Its photos stay in the org's bucket, where no\nlink to them is signed again. Org admins only.",
 		Fields: map[string]string{
 			"ReviewRef.id": "ID is the review's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/review GET /v1/review/public/:site/products/:product", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/review GET /v1/review/public/:site/products/:product", zip.Doc{
 		Description: "Is what a product's published reviews add up to: how many, their mean\nrating and how many gave each rating. A product nobody has reviewed, or one\nwhose reviews are all still waiting, is a count of 0. No credential is needed.",
 		Fields: map[string]string{
 			"ReviewProduct.product": "Product is the store's numeric product id, from the path.",
@@ -24,7 +24,7 @@ func init() {
 			"ReviewRating.stars":    "Stars counts the published reviews of each rating, five entries, one\nstar first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/review GET /v1/review/public/:site/products/:product/reviews", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/review GET /v1/review/public/:site/products/:product/reviews", zip.Doc{
 		Description: "Is a page of one product's published reviews, newest first, ten\nat a time, each with links to its photos. A review that is waiting or was\nrejected is never in it. No credential is needed.",
 		Fields: map[string]string{
 			"PublicReview.body":      "Body is what the buyer wrote, as plain text: a page shows it as text and\nnever as markup.",
@@ -42,7 +42,7 @@ func init() {
 			"ReviewPage.site":        "Site is the site's public id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/review GET /v1/review/reviews", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/review GET /v1/review/reviews", zip.Doc{
 		Description: "Is a page of the org's reviews, newest first, fifty at a time:\nthe moderation queue when asked for status pending. Org admins only.",
 		Fields: map[string]string{
 			"ReviewQuery.page":     "Page is 1-based; anything below 1 is the first page.",
@@ -62,14 +62,14 @@ func init() {
 			"ReviewRecords.page":   "Page is this page; Total counts every review the query matches.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/review GET /v1/review/sites", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/review GET /v1/review/sites", zip.Doc{
 		Description: "Lists the org's sites. Org admins only.",
 		Fields: map[string]string{
 			"ReviewSite.id":   "ID is the site's public id, \"<org>.<name>\": the storefront names it.",
 			"ReviewSite.name": "Name is the site's name in the org.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/review PATCH /v1/review/reviews/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/review PATCH /v1/review/reviews/:id", zip.Doc{
 		Description: "Publishes, rejects or returns to pending one review, or sets the\nshop's reply to it. A rejection needs a reason. Org admins only.",
 		Fields: map[string]string{
 			"ReviewPatch.id":       "ID is the review's id, from the path.",
@@ -88,7 +88,7 @@ func init() {
 			"ReviewRecord.title":   "Title, Body and Name are what the buyer wrote.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/review POST /v1/review/public/:site/reviews", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/review POST /v1/review/public/:site/reviews", zip.Doc{
 		Description: "Receives a buyer's review of one product of their order. The order's\nnumber and email must match a fulfilled order of that product in the shop's\nconnected store; any mismatch is the same 403, so the answer says nothing\nabout which part was wrong. One order holds one review of each product: a\nsecond is a 409. Every review waits as pending until the shop publishes it.\nNo credential is needed.",
 		Fields: map[string]string{
 			"ReviewReceipt.id":         "ID is the review's id.",
@@ -106,7 +106,7 @@ func init() {
 			"ReviewSubmission.website": "Website is a field no person sees and no person fills: a submission that\nfills it is refused.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/review POST /v1/review/public/:site/uploads", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/review POST /v1/review/public/:site/uploads", zip.Doc{
 		Description: "Signs a form a buyer posts one photo through: a JPEG of at most 2 MB,\nfor a product of an order they prove with its number and email. The key it\nanswers goes in the review's photos; at most four go in one review. No\ncredential is needed.",
 		Fields: map[string]string{
 			"ReviewUpload.expiry":    "Expiry is how long the form is good for, in seconds.",
@@ -120,7 +120,7 @@ func init() {
 			"ReviewUploadIn.website": "Website is a field no person sees and no person fills: a request that\nfills it is refused.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/review POST /v1/review/sites", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/review POST /v1/review/sites", zip.Doc{
 		Description: "Makes a site the org's storefront sends reviews from and shows them\non. Making one that exists answers it unchanged. Org admins only.",
 		Fields: map[string]string{
 			"ReviewSite.id":     "ID is the site's public id, \"<org>.<name>\": the storefront names it.",

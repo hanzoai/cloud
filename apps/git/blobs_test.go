@@ -1,6 +1,6 @@
 package git
 
-import "github.com/hanzoai/cloud/apps/git/objects"
+import "hanzo.ai/cloud/apps/git/objects"
 
 // Every test mounts the service over one pack store in memory, which every service a test
 // mounts shares, as replicas share the bucket: there is no object store to reach, and a

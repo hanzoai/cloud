@@ -7,16 +7,16 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/reward/catalog"
-	"github.com/hanzoai/reward/engine"
-	"github.com/hanzoai/reward/refuse"
+	"hanzo.ai/reward/catalog"
+	"hanzo.ai/reward/engine"
+	"hanzo.ai/reward/refuse"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // emitTimeout bounds one statement to the rules engine.

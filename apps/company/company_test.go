@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/account"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/account"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // testTimeout is a generous per-request ceiling for the in-memory fiber test

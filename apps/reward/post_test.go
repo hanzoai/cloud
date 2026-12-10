@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/reward/catalog"
-	"github.com/hanzoai/reward/rule"
+	"hanzo.ai/reward/catalog"
+	"hanzo.ai/reward/rule"
 
-	"github.com/hanzoai/cloud/apps/reward/social"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/reward/social"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // network is a fake of the networks the posts are on: the page each address reads as.

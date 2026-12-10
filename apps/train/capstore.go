@@ -9,7 +9,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 const capSchema = `

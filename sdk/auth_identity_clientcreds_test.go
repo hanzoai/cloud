@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // machineClaims builds a client_credentials token as IAM mints one: the client is the

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // prose_test.go gates the FIELD half of this surface. Typing a route documents its

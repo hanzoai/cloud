@@ -20,8 +20,8 @@ package host
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/planetest"
 )
 
 // planeDebits is commerce's half of the money plane, on a real socket.

@@ -32,9 +32,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/manifest"
-	cloud "github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // spec is one cloud.Plugin as its main declares it, plus the routes the app's

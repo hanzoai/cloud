@@ -21,7 +21,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // maxRequestID bounds a turn's own name, as apps/coding bounds a run's.

@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/ai/address"
-	"github.com/hanzoai/reward/catalog"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/address"
+	"hanzo.ai/reward/catalog"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	referralpeer "github.com/hanzoai/cloud/client/referral"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	referralpeer "hanzo.ai/cloud/client/referral"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // The refusals the member's operations answer.

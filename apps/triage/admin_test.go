@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // THE SETTINGS ARE A SUPERADMIN'S, AND A SWITCH THAT IS ON NAMES WHO ACTS.

@@ -5,12 +5,15 @@ import (
 	"errors"
 	"net"
 	"os"
+	"strings"
+	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/readiness"
+	"zap-proto.io/zip"
 )
 
 // wake.go — the SECOND entry point to a lazy app, and the only one an internal call
@@ -67,6 +70,10 @@ import (
 // inferred — and it does not return until the socket ACCEPTS, so "listening" in the
 // log is a fact rather than an intention.
 func serveWake(app *zip.App, mcp *client.MCP) {
+	serveWakeWithEmbedded(app, mcp, nil)
+}
+
+func serveWakeWithEmbedded(app *zip.App, mcp *client.MCP, embedded map[string]bool) {
 	host := zip.New(zip.Config{AppName: "plane", Logger: app.Logger()})
 
 	// The surface's agent MCP server, at its OWN address (manifest.MCPPath) on this
@@ -81,15 +88,44 @@ func serveWake(app *zip.App, mcp *client.MCP) {
 	// is deleted by the identity boundary and every org-scoped tool refuses it. Sent
 	// into the subsystem's plane endpoint it is read as what it is — see cloud.UseMCP.
 	// The edge's own mount is untouched and still forwards to the edge.
-	mcp.Serve(host, manifest.MCPPath, inside(app))
+	mcp.Serve(host, manifest.MCPPath, insideWithEmbedded(app, embedded))
 
 	host.Post("/host/start",
 		func(_ context.Context, in *plane.StartIn) (*plane.Started, error) {
+			// Native in-process embedded plugins live directly inside this /cloud
+			// process: never spawn, unload, or reload a child PID for them. Fail
+			// closed if the embedded subsystem degraded at boot or its plane socket
+			// is unavailable; otherwise return the canonical plane socket directly.
+			if embedded[in.App] {
+				if reason := readiness.Degradations()[in.App]; reason != "" {
+					return nil, zip.Errorf(503, "start %s: degraded: %s", in.App, reason)
+				}
+				sock := zip.SocketPath(in.App)
+				if up, lerr := plane.Listening(sock); lerr != nil || !up {
+					return nil, zip.Errorf(503, "start %s: embedded plane socket not listening", in.App)
+				}
+				return &plane.Started{Addr: sock, Known: true}, nil
+			}
 			// No tenancy check, because there is no tenant: starting a process
 			// reads nobody's books and returns nobody's data. The boundary is the
 			// socket — 0700 in the surface's own run dir, reachable only by the
 			// children this host spawned.
 			addr, err := app.Start(in.App)
+			// An app THIS host unloaded to heal it (below) and could not reload stays
+			// disabled, and zip answers every later Start with "unloaded — Reload
+			// brings it back" — forever, because nothing else reloads it. That is how
+			// commerce answered /v1/billing/plans and every entitlement read 503 until
+			// someone restarted the surface (hanzo-inc/cloud#1212). Finish the heal
+			// here. An app an operator unloaded on purpose (plugin.disable) was never
+			// marked, so it stays down: a deliberate stop must not be undone by a call.
+			if err != nil && selfHealPending(in.App) && strings.Contains(err.Error(), "unloaded") {
+				if rerr := app.Reload(in.App, zip.Plugin{}); rerr == nil {
+					if a, serr := app.Start(in.App); serr == nil {
+						addr, err = a, nil
+						healed(in.App)
+					}
+				}
+			}
 			if err != nil {
 				// "This surface does not run that app" is an ANSWER and it goes back
 				// as one — a 200 saying Known=false — because it is the single fact
@@ -114,6 +150,7 @@ func serveWake(app *zip.App, mcp *client.MCP) {
 			// Stopping it first (Unload) releases its .sock.http upgrade sibling too,
 			// so the fresh child Reload starts can bind both sockets cleanly.
 			if up, lerr := plane.Listening(zip.SocketPath(in.App)); lerr != nil || !up {
+				healing(in.App)
 				_ = app.Unload(in.App)
 				// Unload retires the old child asynchronously; wait until its private
 				// socket directory is gone (which zip's stop removes only after the
@@ -132,6 +169,7 @@ func serveWake(app *zip.App, mcp *client.MCP) {
 				if rerr := app.Reload(in.App, zip.Plugin{}); rerr == nil {
 					if a, serr := app.Start(in.App); serr == nil {
 						addr = a
+						healed(in.App)
 					}
 				}
 			}
@@ -208,3 +246,12 @@ func isUnknownApp(app *zip.App, name string) bool {
 	}
 	return true
 }
+
+// selfUnloaded names the apps this host Unload'ed to heal them and has not yet
+// brought back. Only these may be reloaded by a later Start: an operator's
+// deliberate Unload is not in it.
+var selfUnloaded sync.Map
+
+func healing(name string)              { selfUnloaded.Store(name, struct{}{}) }
+func healed(name string)               { selfUnloaded.Delete(name) }
+func selfHealPending(name string) bool { _, ok := selfUnloaded.Load(name); return ok }

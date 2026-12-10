@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // metricsRange defines a chart window: its total duration and how many buckets

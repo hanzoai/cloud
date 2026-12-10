@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/kit"
+	"zap-proto.io/zip"
 )
 
 // ONE PERSON, WHICHEVER CREDENTIAL. A sign-in presents the id of the person's IAM

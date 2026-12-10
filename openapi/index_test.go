@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/mcp"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/mcp"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // op is one operation as a part carries it before the compose sees it.

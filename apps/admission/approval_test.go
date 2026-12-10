@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/plane"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ctxFor builds a zip.Ctx carrying the given identity headers by driving a

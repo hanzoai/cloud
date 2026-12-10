@@ -13,9 +13,9 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 
-	_ "github.com/hanzoai/cloud/internal/driver/kv"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
+	_ "hanzo.ai/cloud/internal/driver/kv"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 )
 
 // KV starts a Valkey server for one test and answers its KV_URL. A machine without

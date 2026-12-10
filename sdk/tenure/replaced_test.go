@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // rollView is one pod's live set that a test changes as the deployment does, with

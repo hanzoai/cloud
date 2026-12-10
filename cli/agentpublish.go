@@ -31,9 +31,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/apps/security/detect"
-	"github.com/hanzoai/cloud/internal/remote"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/apps/security/detect"
+	"hanzo.ai/cloud/internal/remote"
 	"github.com/spf13/cobra"
 )
 

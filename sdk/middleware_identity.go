@@ -49,11 +49,11 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/authz"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // cookieTokenNames are the session-cookie names that may carry an IAM access

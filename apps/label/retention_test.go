@@ -28,8 +28,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/tenant"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/tenant"
 )
 
 // errWarehouseDown stands in for the derived copy being unreachable.

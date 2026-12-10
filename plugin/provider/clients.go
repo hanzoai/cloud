@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/apps/auto"
-	"github.com/hanzoai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/auto"
+	"hanzo.ai/cloud/apps/provider"
 )
 
 // The cross-subsystem clients integrations owns, wired in ITS OWN composition root.

@@ -22,20 +22,20 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op into zipdoc_gen.go — the only
 // way that prose reaches the published document, the MCP tool list and the CLI.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops carries the mounted service into the typed handlers, exactly as the raw
 // handlers reach it through cloud.Handle.

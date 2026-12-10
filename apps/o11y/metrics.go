@@ -9,11 +9,12 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/o11y/pkg/datastoremetrics"
-	"github.com/hanzoai/o11y/pkg/telemetrystore"
-	"github.com/hanzoai/o11y/pkg/zapmetricreceiver"
+	"hanzo.ai/o11y/pkg/datastoremetrics"
+	"hanzo.ai/o11y/pkg/telemetrystore"
+	"hanzo.ai/o11y/pkg/zapmetricreceiver"
 	luxlog "github.com/luxfi/log"
 )
 
@@ -80,7 +81,7 @@ func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Lo
 	// metricsbuffer.go for the arithmetic. 5s bounds staleness against a store
 	// whose finest rollup is five minutes wide; 2048 bounds memory if the
 	// datastore stops accepting writes.
-	metricsBuffer = newMetricBuffer(writer.WriteMetricsMany, 5*time.Second, 2048, slog.Default())
+	metricsBuffer = newMetricBufferWithBreaker(writer.WriteMetricsMany, 5*time.Second, 2048, slog.Default(), dsdriver.DefaultBreaker())
 	rcv, err := zapmetricreceiver.New(zapmetricreceiver.Config{
 		Listen:  listen,
 		NodeID:  "cloud-o11y-metrics",

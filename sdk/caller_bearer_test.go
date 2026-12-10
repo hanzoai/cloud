@@ -8,7 +8,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // CallerBearer relays the caller's OWN validated JWT bearer and nothing else: a JWT

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 )
 
 // incident.go is the incident state machine: one table of acts, one function

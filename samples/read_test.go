@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // ── (a) cross-tenant isolation ──────────────────────────────────────────────

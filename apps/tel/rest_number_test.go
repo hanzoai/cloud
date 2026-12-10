@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // numberRow.ours is where the carrier's vocabulary becomes ours, and where a

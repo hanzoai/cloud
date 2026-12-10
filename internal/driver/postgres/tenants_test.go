@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // Every spelling the estate stores one PostgreSQL URL in is read as the URL pgx

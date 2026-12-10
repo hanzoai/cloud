@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 	luxlog "github.com/luxfi/log"
 	"github.com/luxfi/zap"
 	"go.opentelemetry.io/otel"

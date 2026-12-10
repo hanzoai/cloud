@@ -20,10 +20,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	projectpeer "github.com/hanzoai/cloud/client/project"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	projectpeer "hanzo.ai/cloud/client/project"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // workspace is org's workspace on the forge, made when create is set and the

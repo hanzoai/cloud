@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/provider"
 
-	"github.com/hanzoai/cloud/apps/destination"
+	"hanzo.ai/cloud/apps/destination"
 )
 
 // connector_destinations.go registers the "destinations" connector — the ONE MCP tool

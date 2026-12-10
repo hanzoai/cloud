@@ -15,10 +15,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/account"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commercetier "github.com/hanzoai/commerce/billing/tier"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commercetier "hanzo.ai/commerce/billing/tier"
+	"zap-proto.io/zip"
 )
 
 // onPlan reports whether a tier read finds a live plan: a paid one, or a trial the

@@ -397,7 +397,7 @@ func ReadFleetOrgBooks(ctx context.Context) (map[string]FleetOrgBook, error) {
 			argMax(paid_mtd_cents, updated_at) AS paid_mtd_cents,
 			argMax(mtd_month, updated_at) AS mtd_month,
 			argMax(inv_more, updated_at) AS inv_more,
-			max(updated_at) AS updated_at
+			max(updated_at) AS latest_updated_at
 		FROM `+fleetOrgBooksTable+`
 		GROUP BY org`)
 	if err != nil {
@@ -426,7 +426,7 @@ func ReadFleetOrgBooks(ctx context.Context) (map[string]FleetOrgBook, error) {
 			PaidMTDCents:  dsInt64(r["paid_mtd_cents"]),
 			MTDMonth:      dsString(r["mtd_month"]),
 			InvMore:       dsInt64(r["inv_more"]) != 0,
-			UpdatedAt:     dsTime(r["updated_at"]),
+			UpdatedAt:     dsTime(r["latest_updated_at"]),
 		}
 	}
 	return out, nil
@@ -454,7 +454,7 @@ func ReadFleetSubscriptions(ctx context.Context) (map[string][]FleetSubscription
 			argMax(test, updated_at) AS test,
 			argMax(cancel_at_period_end, updated_at) AS cancel_at_period_end,
 			argMax(payload_json, updated_at) AS payload_json,
-			max(updated_at) AS updated_at
+			max(updated_at) AS latest_updated_at
 		FROM `+fleetSubscriptionsTable+`
 		GROUP BY org, id
 		HAVING deleted = 0`)
@@ -482,7 +482,7 @@ func ReadFleetSubscriptions(ctx context.Context) (map[string][]FleetSubscription
 			Test:              dsInt64(r["test"]) != 0,
 			CancelAtPeriodEnd: dsInt64(r["cancel_at_period_end"]) != 0,
 			PayloadJSON:       dsString(r["payload_json"]),
-			UpdatedAt:         dsTime(r["updated_at"]),
+			UpdatedAt:         dsTime(r["latest_updated_at"]),
 		})
 	}
 	return out, nil
@@ -508,7 +508,7 @@ func ReadFleetInvoices(ctx context.Context) (map[string][]FleetInvoice, error) {
 			argMax(issued_at, updated_at) AS issued_at,
 			argMax(paid_at, updated_at) AS paid_at,
 			argMax(payload_json, updated_at) AS payload_json,
-			max(updated_at) AS updated_at
+			max(updated_at) AS latest_updated_at
 		FROM `+fleetInvoicesTable+`
 		GROUP BY org, id
 		HAVING deleted = 0`)
@@ -534,7 +534,7 @@ func ReadFleetInvoices(ctx context.Context) (map[string][]FleetInvoice, error) {
 			IssuedAt:       dsString(r["issued_at"]),
 			PaidAt:         dsString(r["paid_at"]),
 			PayloadJSON:    dsString(r["payload_json"]),
-			UpdatedAt:      dsTime(r["updated_at"]),
+			UpdatedAt:      dsTime(r["latest_updated_at"]),
 		})
 	}
 	return out, nil

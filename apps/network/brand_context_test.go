@@ -8,11 +8,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/basetest"
-	"github.com/hanzoai/cloud/internal/kmstest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/basetest"
+	"hanzo.ai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
+	"zap-proto.io/zip"
 )
 
 // tenantKMS holds the invite key in ONE org's tenancy: a read whose context does

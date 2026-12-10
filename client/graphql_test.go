@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/graph"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/graph"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/kit"
+	"zap-proto.io/zip"
 )
 
 // ── a child that reports what it was asked ───────────────────────────────────

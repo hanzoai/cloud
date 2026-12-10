@@ -23,16 +23,16 @@ package s3
 
 import (
 	"context"
-	s3driver "github.com/hanzoai/cloud/internal/driver/s3"
+	s3driver "hanzo.ai/cloud/internal/driver/s3"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/internal/fare"
+	"hanzo.ai/cloud/internal/fare"
 	s3 "github.com/hanzos3/go"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // PartSize is the size of every part but the last: 16 MiB. The edge in front of

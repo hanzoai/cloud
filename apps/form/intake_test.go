@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	basepeer "github.com/hanzoai/cloud/client/base"
-	"github.com/hanzoai/cloud/sdk/plane"
-	forms "github.com/hanzoai/form"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	basepeer "hanzo.ai/cloud/client/base"
+	"hanzo.ai/cloud/sdk/plane"
+	forms "hanzo.ai/form"
 )
 
 // website is an installer's enquiry form: a typed address, a phone and a consent

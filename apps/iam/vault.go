@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/secret"
-	iamserver "github.com/hanzoai/iam/server"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
+	iamserver "hanzo.ai/iam/server"
 )
 
 // vault.go: an organization's signing keys. IAM generates the keypair of an org's tenant cert

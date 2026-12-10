@@ -14,9 +14,9 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/iam/pkg/pkce"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/iam/pkg/pkce"
+	"zap-proto.io/zip"
 )
 
 // ── open redirect ────────────────────────────────────────────────────────────

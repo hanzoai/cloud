@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	indexpeer "github.com/hanzoai/cloud/client/index"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	indexpeer "hanzo.ai/cloud/client/index"
+	"hanzo.ai/cloud/sdk"
 )
 
 // query.go is the lexical leg's client: Query reads; Put, Remove and Reconcile

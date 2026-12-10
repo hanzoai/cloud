@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // sessions_control_drain.go is the CLI-facing half of the control channel. The

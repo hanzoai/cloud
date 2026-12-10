@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/internal/remote"
+	"hanzo.ai/cloud/internal/remote"
 )
 
 // catalog.go is projects' READ client for the cross-org catalog (clients/catalog):

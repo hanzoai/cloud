@@ -13,14 +13,14 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/projects"
-	projectpeer "github.com/hanzoai/cloud/client/project"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/apps/projects"
+	projectpeer "hanzo.ai/cloud/client/project"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // world mounts sync and projects side by side, as two apps of one deployment,

@@ -24,8 +24,8 @@ import (
 	"context"
 	"sync/atomic"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // feeEnv is the operator knob for what one run costs: CODE_EXEC_FEE_CENTS_RUN, or

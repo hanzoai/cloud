@@ -3,11 +3,11 @@
 package patrol
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/camera", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/camera", zip.Doc{
 		Description: "Lists the cameras a caller may OPEN. A row somebody can never reach is\na catalogue of a customer's premises and nothing else, so the admission the\nstream enforces is asked here too rather than left to differ from it.\n\nThe stream credential is not part of a camera row — it is a KMS path the\ndocument store never holds — so what comes back says where a camera is and\nnever how to reach it.",
 		Fields: map[string]string{
 			"patrolCamera.kind":      "Kind is the camera type.",
@@ -19,7 +19,7 @@ func init() {
 			"patrolCameraQuery.site": "Site narrows the list to one site by document name. Empty lists every\ncamera.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/camera/:name/stream", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/camera/:name/stream", zip.Doc{
 		Description: "Mints a short-lived way in to one camera.\n\nThe credential is kept in KMS, at the one place a camera's credential is kept\n— the org's own patrol namespace, named for the camera — and what comes back\nis minted from it rather than being it: the camera's address with the user and\npassword removed, bounded by an expiry, and signed so that whatever opens the\ncamera can tell a live ticket from a made-up one. The caller receives\nsomething that opens one camera for five minutes and says nothing about how.\n\nA camera whose row points anywhere but its own place, and one with no\ncredential registered, is 404.",
 		Fields: map[string]string{
 			"patrolCameraRef.name": "Name is the camera's document name, from the path.",
@@ -28,7 +28,7 @@ func init() {
 			"patrolStreamOut.data": "Data is the stream address and its expiry.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/camera/:name/stream/:ticket", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/camera/:name/stream/:ticket", zip.Doc{
 		Description: "Redeems a minted ticket for what opens the camera.\n\nThe mint is the operation's — staff only — and it hands back the camera's\naddress with the credential stripped out of it. This is where the holder of\nthat address gets what actually dials the camera, and it asks for no\ncredential of its own: whatever opens a camera is a relay, not a member of the\noperation, and a check only the issuer could perform checks nothing.\n\nThe ticket IS the authority. It names one camera, it covers one moment, and it\nis tagged with a key nobody but this deployment holds, so holding a live one is\nthe right to open that camera until it runs out — which is the whole of what\nwas issued, and the reason issuing one is staff-only and five minutes long.\n\nA tag that does not verify is 404 — the route is no oracle on which tenants or\ncameras exist, or which tickets were ever issued — and one that verifies but\nhas passed its moment is 410, because that ticket was real and is over.",
 		Fields: map[string]string{
 			"patrolStream.expires": "Expires is when that address stops working.",
@@ -39,7 +39,7 @@ func init() {
 			"patrolTicketOut.data": "Data is the address that opens the camera and when the ticket stops working.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/event", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/event", zip.Doc{
 		Description: "Lists the feed, newest first. It is the same rows the live stream\ncarries, read back for a screen that has just opened — so the window is the\nnewest rows, or a screen that reloads reads a feed that stopped on the day the\ntenant was installed.",
 		Fields: map[string]string{
 			"patrolEvent.at":         "At is when it was raised.",
@@ -55,10 +55,10 @@ func init() {
 			"patrolEventQuery.limit": "Limit caps how many rows are returned. Anything that is not a positive\ninteger uses 80, and higher values are clamped to 80.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/feed", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/feed", zip.Doc{
 		Description: "Is GET /v1/patrol/feed: an open Server-Sent Events response carrying the\ncaller's org and no other. ?since=<YYYY-MM-DD HH:MM:SS> replays the events\nwritten at or after that moment before the stream goes live, so a reader that\nreconnected misses nothing it can still see.\n\nEverything the loop needs is read before SendStreamWriter, because the loop\noutlives the handler and the request is recycled under it.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/incident", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/incident", zip.Doc{
 		Description: "Lists responses. ?open=1 narrows it to the ones still running.",
 		Fields: map[string]string{
 			"patrolAct.act":             "Act is the act performed.",
@@ -99,7 +99,7 @@ func init() {
 			"patrolIncidentQuery.open":  "Open lists only the incidents that are not closed when it is 1.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/incident/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/incident/:name", zip.Doc{
 		Description: "Returns one response whole: the incident, every act performed on it,\nand the SLA clocks those acts settled. The clocks are derived from the stamps\nand stored nowhere.",
 		Fields: map[string]string{
 			"patrolAct.act":             "Act is the act performed.",
@@ -139,7 +139,7 @@ func init() {
 			"patrolIncidentRef.name":    "Name is the incident's document name, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/key", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/key", zip.Doc{
 		Description: "Lists the key register. Neither the officer nor the client reaches it:\npatrol.key is its own DocType and its permissions name neither, so there is no\nkey row for either to read.",
 		Fields: map[string]string{
 			"patrolKey.holder":   "Holder is who has it now.",
@@ -150,7 +150,7 @@ func init() {
 			"patrolKeyList.data": "Data is every key set held.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/key/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/key/:name", zip.Doc{
 		Description: "Returns one key set from the register.",
 		Fields: map[string]string{
 			"patrolKey.holder":  "Holder is who has it now.",
@@ -162,7 +162,7 @@ func init() {
 			"patrolKeyRef.name": "Name is the key set's reference, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/note", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/note", zip.Doc{
 		Description: "Lists internal remarks. The client never reaches them: patrol.note is\nits own DocType and its permissions do not name the client, so there is no\nnote row for a customer to read.",
 		Fields: map[string]string{
 			"patrolNote.actor":        "Actor is who wrote it.",
@@ -174,10 +174,10 @@ func init() {
 			"patrolNoteQuery.subject": "Subject narrows the list to one subject by exact match. Empty lists every\nnote.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/report/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/report/:name", zip.Doc{
 		Description: "Is GET /v1/patrol/report/{name}: the report as a PDF, or as its own\ntext with ?format=text. A PDF is bytes under a filename, which no In/Out pair\ndescribes, so this one stays a raw handler.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/site", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/site", zip.Doc{
 		Description: "Lists the estate. A client sees only the sites their own customer\nrecord owns, filtered from their role rather than from anything they sent.",
 		Fields: map[string]string{
 			"patrolSite.account":     "Account is the alarm-panel account number the receiving centre reports.",
@@ -211,7 +211,7 @@ func init() {
 			"patrolZone.state":       "State is the zone's last known condition.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/site/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/site/:name", zip.Doc{
 		Description: "Returns one site whole: the register row plus the panel's zones and the\nstanding hazards, which ride inside the document. A client asking for a site\nthat is not theirs is 404.",
 		Fields: map[string]string{
 			"patrolSite.account":  "Account is the alarm-panel account number the receiving centre reports.",
@@ -244,7 +244,7 @@ func init() {
 			"patrolZone.state":    "State is the zone's last known condition.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/snapshot", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/snapshot", zip.Doc{
 		Description: "Returns the whole picture in one read: sites, units with their\nposition trails, today's tours and checkpoints, the key register, the recent\nfeed and the open incident. It replaces the five separate list calls the\nscreen used to make. A client sees only their own sites, and the key register\nis empty for anyone whose roles do not reach it.",
 		Fields: map[string]string{
 			"patrolAct.act":              "Act is the act performed.",
@@ -360,7 +360,7 @@ func init() {
 			"patrolZone.state":           "State is the zone's last known condition.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/tenant/:org", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/tenant/:org", zip.Doc{
 		Description: "Returns one org's public face — brand, company, operations, features\nand terminology. It is the one anonymous route here: the front end loads it\nbefore anyone signs in. It carries no contact list and nothing operational,\nand an org with no tenant document is 404.\n\nThe org is a name a stranger supplied, so the read asks whether the deployment\nalready holds that tenant before it opens anything. Resolving a store CREATES\none, and a caller naming a fresh org on every request would leave a database\nper name they invented.",
 		Fields: map[string]string{
 			"patrolTenant.brand":       "Brand is the look: names, colours, logo references.",
@@ -372,7 +372,7 @@ func init() {
 			"patrolTenantRef.org":      "Org is the IAM org the tenant belongs to, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/tour", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/tour", zip.Doc{
 		Description: "Lists patrol rounds with their checkpoints — the proof-of-presence\nrecord. ?date=today narrows it to the current day.",
 		Fields: map[string]string{
 			"patrolCheckpoint.actor":  "Actor is who confirmed it.",
@@ -398,7 +398,7 @@ func init() {
 			"patrolTourQuery.date":    "Date narrows the list to one day, as YYYY-MM-DD. \"today\" means today.\nEmpty lists every round held.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/unit", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/unit", zip.Doc{
 		Description: "Lists the fleet with each unit's position trail, which is what the map\ndraws. It is the operation's own: a unit names no site, so a customer reads\nnone of it — the officer crewing one is the company's staff, and the trail is\nwhere that person has been all shift.",
 		Fields: map[string]string{
 			"patrolFix.at":        "At is when the position was recorded.",
@@ -416,7 +416,7 @@ func init() {
 			"patrolUnitList.data": "Data is every unit in the org, each with its position trail.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol GET /v1/patrol/unit/near", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol GET /v1/patrol/unit/near", zip.Doc{
 		Description: "Answers which units can reach a site soonest. Distance is a great-circle\nhaversine over the units' last reported positions, and an available unit sorts\nahead of a busy one at any distance — a controller asking for the nearest unit\nis asking for the nearest free one.",
 		Fields: map[string]string{
 			"patrolNearList.data":   "Data is the closest units, available ones first and then by distance.",
@@ -427,7 +427,7 @@ func init() {
 			"patrolNearest.unit":    "Unit is the unit's call sign.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/alarm", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/alarm", zip.Doc{
 		Description: "Takes one activation. It records the activation whatever happens, then\nmatches a site — the one the caller named, else the one whose account number\nreported — and on a match opens an incident in state received with that site's\ntier and SLA, puts the site into alarm, raises a red feed row and tells the\ncontrollers. An activation that matches no site is still recorded, raises an\namber row, and answers 202: an activation is never dropped.\n\nIt admits the receiving centre's own credential and a controller keying one in\nby hand. The centre holds the `centre` role its tenant granted it, which posts\nan activation and reads nothing, like every other identity here.\n\nThe centre's own reference identifies the activation while the response it\nopened is still running, so a redelivery is answered with that response rather\nthan dispatching a second unit. Centres recycle references, so once the\nresponse has closed the same one is the next activation.",
 		Fields: map[string]string{
 			"patrolAct.act":             "Act is the act performed.",
@@ -477,7 +477,7 @@ func init() {
 			"patrolIncident.zone":       "Zone is the panel zone that reported.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/event", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/event", zip.Doc{
 		Description: "Writes one feed row by hand and pushes it to every screen watching.\nIt is how a controller puts something on the record that no automatic write\nwould have produced.",
 		Fields: map[string]string{
 			"patrolEvent.at":       "At is when it was raised.",
@@ -497,7 +497,7 @@ func init() {
 			"patrolEventOut.data":  "Data is the row as recorded.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/incident", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/incident", zip.Doc{
 		Description: "Records a response by hand, in state received and carrying the\nsite's tier and SLA. It is what a controller calls when an activation arrives\nby phone rather than over the intake.",
 		Fields: map[string]string{
 			"patrolAct.act":             "Act is the act performed.",
@@ -540,7 +540,7 @@ func init() {
 			"patrolIncidentOut.data":    "Data is the incident with its act trail and SLA clocks.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/incident/:name/step", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/incident/:name/step", zip.Doc{
 		Description: "Performs one act on an incident: it stamps the act's time, moves\nthe state, appends the act to the trail, and runs what the act sets in motion —\na unit assigned, a site secured, a report filed, a controller told.\n\nThe states run forward only. An act from a state it does not leave is 409\nnaming the state the incident is in, and a caller without the act's roles is\nrefused.",
 		Fields: map[string]string{
 			"patrolAct.act":             "Act is the act performed.",
@@ -585,7 +585,7 @@ func init() {
 			"patrolIncidentOut.data":    "Data is the incident with its act trail and SLA clocks.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/key/:name/move", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/key/:name/move", zip.Doc{
 		Description: "Records a key set leaving, returning, or being counted, and moves the\nregister row to match. The register says where a set is now and the movements\nsay how it got there, so a movement is written once and never edited.\n\nWho signed for the move is the caller, stamped from the request. A body that\nnamed the signer would make the chain of custody a value the signer chose.",
 		Fields: map[string]string{
 			"patrolKey.holder":    "Holder is who has it now.",
@@ -600,7 +600,7 @@ func init() {
 			"patrolMoveIn.name":   "Name is the key set's reference, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/note", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/note", zip.Doc{
 		Description: "Records an internal remark, stamped with who wrote it.",
 		Fields: map[string]string{
 			"patrolNote.actor":     "Actor is who wrote it.",
@@ -613,7 +613,7 @@ func init() {
 			"patrolNoteOut.data":   "Data is the note as written.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/point/:name/confirm", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/point/:name/confirm", zip.Doc{
 		Description: "Records presence at a checkpoint: who confirmed it, the method, where\nthey stood, and the photo key if one was taken. A confirmation after the\nwindow shuts is recorded late rather than refused — the visit happened, and a\nreport that hides it is worth nothing.\n\nAn officer confirms their own round and no other, by the same rule a position\nreport and every incident act are held to: the checkpoint belongs to a tour,\nthe tour names a unit, and the unit names its officer. The record carries the\nactor, so it says who claimed the visit and not merely that somebody did.",
 		Fields: map[string]string{
 			"patrolCheckpoint.actor":   "Actor is who confirmed it.",
@@ -637,7 +637,7 @@ func init() {
 			"patrolConfirmIn.photo":    "Photo is the object key of a photo taken there, never the bytes.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/report", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/report", zip.Doc{
 		Description: "Composes and files a report from one estate read, so the same\nfigures read the same a month later. The text is stored on the document; the\nPDF is produced on read at /v1/patrol/report/{name}.\n\nA client report naming a customer is an account of that customer's estate and\nis theirs to download; naming none covers every customer, which is an account\nof the operation.",
 		Fields: map[string]string{
 			"patrolReport.at":         "At is when it was filed.",
@@ -656,7 +656,7 @@ func init() {
 			"patrolReportOut.data":    "Data is the report as filed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/unit/:name/fix", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/unit/:name/fix", zip.Doc{
 		Description: "Records where a unit is. It appends the position to the unit's trail,\nmoves the unit's own coordinates and last-seen stamp, and publishes one frame\nto every screen watching. An officer may report only their own unit; the\ncontrol room may report any.",
 		Fields: map[string]string{
 			"patrolFixIn.at":    "At is not a caller's to fill. A position report is stamped by the server,\nand a body naming it is refused rather than silently restamped: the trail is\nthe proof of where a unit was, so a report that thought it was dating itself\nmust learn otherwise.",
@@ -667,7 +667,7 @@ func init() {
 			"patrolFixed.at":    "At is the moment the position was recorded under.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol POST /v1/patrol/unit/:name/state", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol POST /v1/patrol/unit/:name/state", zip.Doc{
 		Description: "Moves a unit between states — on shift, on a break, off, or in\ntrouble. An officer may move only their own unit; the control room may move\nany.",
 		Fields: map[string]string{
 			"patrolFix.at":            "At is when the position was recorded.",
@@ -687,7 +687,7 @@ func init() {
 			"patrolUnitStateIn.state": "State is available, assigned, enroute, onsite, offline, break or emergency.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/patrol PUT /v1/patrol/site/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/patrol PUT /v1/patrol/site/:name", zip.Doc{
 		Description: "Changes a site's contract and brief fields. It leaves absent fields\nas they stand, and it never moves the account number, the coordinates or the\ncustomer — those are register facts, changed through the framework surface.",
 		Fields: map[string]string{
 			"patrolSite.account":      "Account is the alarm-panel account number the receiving centre reports.",

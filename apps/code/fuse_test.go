@@ -3,7 +3,7 @@ package code
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/search/rank"
+	"hanzo.ai/cloud/apps/search/rank"
 )
 
 func ids(n ...int64) []chunkRow {

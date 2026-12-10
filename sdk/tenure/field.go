@@ -79,8 +79,8 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
 	"golang.org/x/crypto/chacha20poly1305"
 )
 

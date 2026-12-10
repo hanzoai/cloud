@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 
-	commercemid "github.com/hanzoai/commerce/middleware"
-	"github.com/zap-proto/zip"
+	commercemid "hanzo.ai/commerce/middleware"
+	"zap-proto.io/zip"
 )
 
 // TestCommerceErrorScope proves commerceErrorScope() confines commerce's always-500

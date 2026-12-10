@@ -23,8 +23,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net"
 	"net/http"
@@ -36,13 +36,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/coding"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // tool is the name the fleet's MCP server publishes the coding op under. A model

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/gitcred"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/internal/gitcred"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // community_github.go — the GitHub replica of a community project.

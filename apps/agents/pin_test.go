@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/infer"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 

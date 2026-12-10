@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 // List makes the in-memory store a Lister, as the S3 store is.

@@ -33,9 +33,9 @@ package account
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/internal/attest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/attest"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // KeyEnv names the shared anti-forgery MAC key. It is attest's name, said here so

@@ -17,12 +17,12 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/internal/twopod"
-	"github.com/hanzoai/cloud/money"
-	cloud "github.com/hanzoai/cloud/sdk"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/internal/twopod"
+	"hanzo.ai/cloud/money"
+	cloud "hanzo.ai/cloud/sdk"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // deps is what a composition root is handed for one replica: its own volume, its

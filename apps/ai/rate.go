@@ -49,13 +49,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/principal"
-	aictl "github.com/hanzoai/ai/controllers"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/principal"
+	aictl "hanzo.ai/ai/controllers"
+	"zap-proto.io/zip"
 )
 
 // The headers a model response says where its caller stands in, OpenAI's names.

@@ -17,7 +17,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Message is one thing said on a subject.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	aiobject "github.com/hanzoai/ai/object"
+	aiobject "hanzo.ai/ai/object"
 )
 
 // A drained account reads on the SuperAdmin's pulse as a supply incident naming

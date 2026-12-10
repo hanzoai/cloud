@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // compose installs what a host installs. A subsystem never installs cloud.Bridge

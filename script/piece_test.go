@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/piece/catalog"
+	"hanzo.ai/cloud/piece/catalog"
 )
 
 // A generated piece runs as its authors wrote it: bitly's own validate() asks

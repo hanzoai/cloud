@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // red3_test.go — the intake's memory, and the one act that stamps without moving.

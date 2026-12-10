@@ -1,17 +1,17 @@
 package host
 
 import (
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/internal/markdown"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/preview"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/middleware"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/internal/markdown"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/preview"
+	"hanzo.ai/cloud/sdk/brand"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/middleware"
 )
 
 // buildApp is the host's [cloud.App]: it returns an app carrying everything a Hanzo program must carry, in the one

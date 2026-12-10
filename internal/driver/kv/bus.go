@@ -7,7 +7,7 @@ import (
 
 	kvc "github.com/hanzokv/go/v9"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // kvBus is a pod's one subscribing connection to the KV, shared by every channel the

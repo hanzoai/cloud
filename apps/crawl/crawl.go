@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/botauth"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/sdk/botauth"
+	"hanzo.ai/outbound"
 )
 
 const (

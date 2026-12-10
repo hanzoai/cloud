@@ -19,8 +19,8 @@ package entitlement
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // projectionView is the exact wire contract the @hanzogui/shell useEntitlement hook

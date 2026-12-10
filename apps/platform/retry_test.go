@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	cloud "github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/sqltest"
+	cloud "hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

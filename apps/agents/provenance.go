@@ -35,13 +35,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 
-	"github.com/hanzoai/cloud/apps/projects"
-	"github.com/hanzoai/cloud/apps/security/detect"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/projects"
+	"hanzo.ai/cloud/apps/security/detect"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
+	"zap-proto.io/zip"
 )
 
 // Trailer keys. The SAME two keys are read from a commit message trailer and

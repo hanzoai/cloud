@@ -24,7 +24,7 @@ import (
 	"strings"
 
 	flow "github.com/hanzoai/flow/core"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The executors a step runs on.

@@ -38,12 +38,12 @@ import (
 	"time"
 
 	"github.com/bradleyfalzon/ghinstallation/v2"
-	"github.com/hanzoai/cloud/client"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/client"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/secret"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 

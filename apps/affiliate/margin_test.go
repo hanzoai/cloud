@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/flags"
+	"hanzo.ai/cloud/apps/flags"
 )
 
 // The margin is the base every affiliate commission is a rate OF, so it has to

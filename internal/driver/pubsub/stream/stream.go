@@ -14,10 +14,10 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/driver/pubsub"
-	"github.com/hanzoai/cloud/sdk/bus"
+	"hanzo.ai/cloud/internal/driver/pubsub"
+	"hanzo.ai/cloud/sdk/bus"
 )
 
 func init() { bus.Register(bus.Driver{Err: mapErr}) }

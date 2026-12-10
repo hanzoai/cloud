@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/fiber/v3/middleware/adaptor"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/fiber/v3/middleware/adaptor"
 )
 
 // PlaceholderBase is the sentinel commerce base URL used when commerce is

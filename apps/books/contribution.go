@@ -40,8 +40,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // errNoReference is a reference this org's books hold no voucher for. It is also what

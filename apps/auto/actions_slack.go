@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/provider"
 )
 
 // Slack connector. Name == the clients/integrations provider id "slack", so

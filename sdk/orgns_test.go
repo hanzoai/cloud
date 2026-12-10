@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
 )
 
 // TestOnlyOrgnsBuildsANamespace is the structural half of the isolation

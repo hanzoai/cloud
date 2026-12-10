@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // IAMSelf answers who the CALLER is as one person: their IAM user row's id,

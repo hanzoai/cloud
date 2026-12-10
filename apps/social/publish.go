@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/appcred"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/appcred"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/text"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // publish.go is the distribution edge of the social fold: the ONE path that pushes a

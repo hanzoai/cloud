@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // impClaims is an IAM access token minted for a SuperAdmin acting as someone else.

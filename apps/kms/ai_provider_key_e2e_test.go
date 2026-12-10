@@ -20,8 +20,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	aiobject "github.com/hanzoai/ai/object"
+	"hanzo.ai/cloud/internal/sqltest"
+	aiobject "hanzo.ai/ai/object"
 )
 
 // TestAIProviderKeySealsAndResolvesEndToEnd is the whole feature in one test: an

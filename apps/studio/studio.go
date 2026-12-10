@@ -9,18 +9,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/orm/tenant"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/orm/tenant"
+	tasks "hanzo.ai/tasks/pkg/tasks"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	aipeer "github.com/hanzoai/cloud/client/ai"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/client"
+	aipeer "hanzo.ai/cloud/client/ai"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // prefix is the capability's address.
@@ -115,7 +115,7 @@ func Shutdown(_ context.Context) error {
 // bound form zipdoc lifts prose from.
 type ops struct{ s *cloud.Service[*state] }
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 func routes(app cloud.Router, s *cloud.Service[*state]) {
 	o := ops{s: s}

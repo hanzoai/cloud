@@ -11,11 +11,11 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 	"github.com/valyala/fasthttp"
-	zaphttp "github.com/zap-proto/http"
-	zapmcp "github.com/zap-proto/mcp"
-	"github.com/zap-proto/zip"
+	zaphttp "zap-proto.io/http"
+	zapmcp "zap-proto.io/mcp"
+	"zap-proto.io/zip"
 )
 
 // TestThePlaneEndpointSpeaksFrames sends ZAP bytes and reads ZAP bytes back,

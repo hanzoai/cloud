@@ -8,9 +8,9 @@ import (
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	"github.com/hanzoai/cloud/internal/kmstest"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/internal/sqltest"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // testMaster is the data-plane master a test deployment is given (cloud.Deps.MasterKey):

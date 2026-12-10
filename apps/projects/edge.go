@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/apps/sites"
+	"hanzo.ai/cloud/apps/sites"
 )
 
 // Why this exists, stated plainly, because the defect it answers cost real hours.

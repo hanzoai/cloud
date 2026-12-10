@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // TestOrgGating401 proves every data endpoint refuses a request with NO validated

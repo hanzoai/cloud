@@ -47,8 +47,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/money"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/money"
+	"zap-proto.io/zip"
 )
 
 // The three operations. They differ in exactly one respect each, so a difference

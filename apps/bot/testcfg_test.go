@@ -3,7 +3,7 @@ package bot
 import (
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // testCfg replaces fiber's Test() default of Timeout: 1s (fiber/v3@v3.2.1

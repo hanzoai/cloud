@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 )
 
 const (

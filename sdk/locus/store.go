@@ -15,9 +15,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
 )
 

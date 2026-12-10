@@ -5,7 +5,7 @@ package transport
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // "continue" said in the thread a turn was stopped in asks agents to pick THAT

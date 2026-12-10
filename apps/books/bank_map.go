@@ -22,7 +22,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 const bankSourceKind = "bank_txn"

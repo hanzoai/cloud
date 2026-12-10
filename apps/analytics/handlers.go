@@ -711,7 +711,7 @@ func (s *Service) freshness(ctx context.Context, _ *None) (*FreshnessOut, error)
 				argMax(rows_processed, updated_at) AS rows_processed,
 				argMax(reconcile_drift_minor, updated_at) AS reconcile_drift_minor,
 				argMax(status, updated_at) AS status,
-				max(updated_at) AS updated_at
+				max(updated_at) AS latest_updated_at
 			FROM analytics.watermarks
 			GROUP BY pipeline
 			ORDER BY pipeline ASC`)
@@ -725,7 +725,10 @@ func (s *Service) freshness(ctx context.Context, _ *None) (*FreshnessOut, error)
 				continue
 			}
 			wmAt := rowTime(r["watermark_ts"])
-			updAt := rowTime(r["updated_at"])
+			updAt := rowTime(r["latest_updated_at"])
+			if updAt.IsZero() {
+				updAt = rowTime(r["updated_at"])
+			}
 			lag := rowInt64(r["lag_ms"])
 			drift := rowInt64(r["reconcile_drift_minor"])
 			st := strings.TrimSpace(rowStr(r["status"]))

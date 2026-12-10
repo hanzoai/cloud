@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 // offers records the tool names each completion was offered and replies from a

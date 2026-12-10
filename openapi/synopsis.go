@@ -104,8 +104,10 @@ func home(root, path string) string {
 // is the unified Hanzo Cloud binary" as its description: the fleet's identity,
 // claimed as one product's.
 const (
-	org  = "github.com/hanzoai/"
-	self = org + "cloud"
+	org       = "hanzo.ai/"
+	self      = org + "cloud"
+	legacyOrg = "github.com/hanzoai/"
+	legacySlf = legacyOrg + "cloud"
 )
 
 // pinned is the module cache directory of a package from another of the org's
@@ -120,7 +122,11 @@ const (
 // workspace replacement would otherwise describe their checkout in the document
 // everyone reads.
 func pinned(root, path string) string {
-	if !strings.HasPrefix(path, org) || path == self || (strings.HasPrefix(path, self+"/") && !strings.HasPrefix(path, self+"/apps/")) {
+	isOrg := strings.HasPrefix(path, org) || strings.HasPrefix(path, legacyOrg)
+	isSelf := path == self || path == legacySlf ||
+		(strings.HasPrefix(path, self+"/") && !strings.HasPrefix(path, self+"/apps/")) ||
+		(strings.HasPrefix(path, legacySlf+"/") && !strings.HasPrefix(path, legacySlf+"/apps/"))
+	if !isOrg || isSelf {
 		return ""
 	}
 	cmd := exec.Command("go", "list", "-e", "-f", "{{.Dir}}", path)

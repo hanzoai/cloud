@@ -26,13 +26,13 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/tenant"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/tenant"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 var httpCfg = zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true}

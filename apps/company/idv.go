@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/hanzoai/cloud/idv"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/idv"
+	"hanzo.ai/cloud/sdk"
 )
 
 // idv.go wires the formation's founder-KYC client to the SHARED identity-verification

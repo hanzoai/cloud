@@ -3,9 +3,9 @@ package platform
 import (
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 const readerTokenPath = "/run/hanzo/forge/token"

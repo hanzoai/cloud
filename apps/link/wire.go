@@ -20,12 +20,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 // policyFromEnv reads the cycle policy (LINK_ROUTER_POLICY), defaulting to the

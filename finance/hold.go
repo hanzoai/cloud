@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // A hold is a payment AGREED before it is MADE: a job's buyer signs when the work

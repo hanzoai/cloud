@@ -8,14 +8,14 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/apps/template"
-	"github.com/hanzoai/namespace"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/template"
+	"hanzo.ai/namespace"
 )
 
 // use mounts the gallery with this host's answers to what it asks: who the caller

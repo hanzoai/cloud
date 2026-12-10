@@ -30,9 +30,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/ai/capability"
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/ai/capability"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
 )
 
 // needs are the entitlements q needs its plan to include, in the order the policy

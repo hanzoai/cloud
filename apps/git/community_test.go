@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // community_test.go proves git's half of the visibility client against the copy it

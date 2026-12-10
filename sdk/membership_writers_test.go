@@ -5,10 +5,10 @@ import (
 	"context"
 	"testing"
 
-	_ "github.com/hanzoai/cloud/internal/driver/kv"
+	_ "hanzo.ai/cloud/internal/driver/kv"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/tenure"
 )
 
 // TestMembershipSourceStaticFallback: with no shared KV (dev / native-Go) the source

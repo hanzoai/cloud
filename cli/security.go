@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/security/detect"
+	"hanzo.ai/cloud/apps/security/detect"
 	"github.com/spf13/cobra"
 )
 

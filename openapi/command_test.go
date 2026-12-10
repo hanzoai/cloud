@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 	"sigs.k8s.io/yaml"
 )
 

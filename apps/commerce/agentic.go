@@ -61,11 +61,11 @@ import (
 	"sync/atomic"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/readiness"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/readiness"
 )
 
 // The variables that switch each protocol on. Each names a JSON file; unset is off.

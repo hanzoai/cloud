@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestAmbientCookieMintNeedsCSRF pins the anti-CSRF gate on meet's one write.

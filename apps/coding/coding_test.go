@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // ---- fakes recording every client call for isolation + contract assertions ----

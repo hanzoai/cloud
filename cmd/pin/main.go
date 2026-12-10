@@ -15,7 +15,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hanzoai/cloud/internal/pin"
+	"hanzo.ai/cloud/internal/pin"
 )
 
 const lockPath = "internal/pin/plugins.lock"

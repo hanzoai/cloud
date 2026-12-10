@@ -27,9 +27,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // The built-in tunneler config types, by the fixed ids the controller creates

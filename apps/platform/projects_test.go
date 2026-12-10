@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	model "github.com/hanzoai/iam/pkg/model"
+	"hanzo.ai/cloud/internal/sqltest"
+	model "hanzo.ai/iam/pkg/model"
 )
 
 // fakeProjects is an in-memory, org-scoped ProjectStore standing in for the

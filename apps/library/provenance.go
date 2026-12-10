@@ -16,9 +16,9 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 const (

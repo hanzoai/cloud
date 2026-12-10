@@ -1,6 +1,6 @@
 package o11y
 
-import "github.com/hanzoai/cloud/sdk"
+import "hanzo.ai/cloud/sdk"
 
 // o11y mounts like every other subsystem, and the compiler is what keeps it that
 // way. cloud.UseFunc is `func(cloud.Router, cloud.Deps) error` — the shape

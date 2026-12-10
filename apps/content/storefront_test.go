@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/apps/commerce/transport"
 )
 
 // storefront_test.go proves the ONE catalog client: a PUBLISHED product Asset surfaces

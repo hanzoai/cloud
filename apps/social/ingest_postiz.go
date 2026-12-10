@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/text"
+	"hanzo.ai/authz"
+	"hanzo.ai/namespace"
 )
 
 // ingestPostiz handles POST /v1/social/ingest/postiz/:ingestToken. The path token IS the

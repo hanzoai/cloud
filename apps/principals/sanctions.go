@@ -39,17 +39,17 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/iam"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // published is where the lists come from: luxfi/aml's own fetch of the four

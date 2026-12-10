@@ -9,8 +9,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/orm/tenant"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm/tenant"
+	"zap-proto.io/zip"
 )
 
 // notFound turns a store miss into the one 404.

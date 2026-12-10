@@ -49,13 +49,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/money"
-	cloud "github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/money"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk/kit"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The three operations. They differ in exactly one respect each, so a difference

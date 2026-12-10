@@ -26,11 +26,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // caller is who is making a request. The zero value is an anonymous visitor, which

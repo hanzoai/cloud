@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/ai/address"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/ai/address"
 )
 
 // Window is a fixed-window request count per caller address, for a keyspace the

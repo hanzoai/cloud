@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/plan"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/plan"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // teamPrefix is THE path every team route hangs under — one constant, so the

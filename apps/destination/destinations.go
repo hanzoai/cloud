@@ -12,16 +12,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/secret"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 )
 
 // destinations.go mounts the /v1/destination surface and owns the KMS custody + the
@@ -127,7 +127,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the /v1/destination surface. Four of the five are TYPED ops
 // — one registry entry each, which the document, the MCP tool, the CLI command

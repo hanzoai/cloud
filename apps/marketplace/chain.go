@@ -26,7 +26,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 	"github.com/luxfi/crypto"
 )
 

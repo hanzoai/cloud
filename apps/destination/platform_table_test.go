@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // The browser tag and this forwarder read one table, so a moment carries the

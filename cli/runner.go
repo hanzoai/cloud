@@ -12,7 +12,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/hanzoai/cloud/runner"
+	"hanzo.ai/cloud/runner"
 	"github.com/spf13/cobra"
 )
 

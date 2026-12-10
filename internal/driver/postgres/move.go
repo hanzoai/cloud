@@ -44,15 +44,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/sqlite"
+	"hanzo.ai/sqlite"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 const (

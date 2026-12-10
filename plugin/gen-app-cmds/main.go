@@ -3,8 +3,8 @@ package main
 import (
 	"bytes"
 	"fmt"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
 	"go/format"
 	"go/parser"
 	"go/token"
@@ -14,10 +14,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 )
 
-const modPath = "github.com/hanzoai/cloud"
+const modPath = "hanzo.ai/cloud"
 
 // pkgOf overrides the client package a scaffold imports for an app whose package
 // name is not simply its app name. An app absent here imports apps/<name> and
@@ -212,9 +212,9 @@ const stub = "package main\n\n" +
 	"import (\n" +
 	"\t\"fmt\"\n" +
 	"\t\"os\"\n\n" +
-	"\t\"github.com/hanzoai/cloud/sdk\"\n" +
-	"\t_ \"github.com/hanzoai/cloud/internal/driver\"\n" +
-	"\t_ \"github.com/hanzoai/cloud/internal/host\"\n" +
+	"\t\"hanzo.ai/cloud/sdk\"\n" +
+	"\t_ \"hanzo.ai/cloud/internal/driver\"\n" +
+	"\t_ \"hanzo.ai/cloud/internal/host\"\n" +
 	"\t%q\n" +
 	")\n\n" +
 	"// Standalone entry for the %s app.\n" +

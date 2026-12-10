@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 // TestOnServiceReleaseAbsenceIsAnError asserts the exact OPPOSITE of what this

@@ -13,8 +13,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/team/token"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/team/token"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // TestTypedPlanIsUncacheable: per-tenant plan/seat data must never be cached by

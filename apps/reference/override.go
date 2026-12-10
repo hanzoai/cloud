@@ -31,7 +31,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // ownBudget is THE per-organisation bound, and it is in BYTES because bytes are

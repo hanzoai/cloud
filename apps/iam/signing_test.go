@@ -12,12 +12,12 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/iam/pkg/model"
-	"github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/iam/pkg/model"
+	"hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
 )
 
 // A store full of certificates is not the same thing as a store that can SIGN,

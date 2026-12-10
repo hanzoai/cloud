@@ -22,7 +22,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // ════════════════════════════════════════════════════════════════════════════════

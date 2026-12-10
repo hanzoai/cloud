@@ -3,7 +3,7 @@ package team
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 // requireSharedStore skips a test that opens a SECOND handle on a space store

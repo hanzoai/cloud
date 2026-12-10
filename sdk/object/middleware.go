@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/valyala/fasthttp/fasthttpadaptor"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Middleware serves the process-wide store's signed links under Prefix and passes

@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // TestStrippedIsEveryNameACallerMayNotAssert pins the one list both strippers

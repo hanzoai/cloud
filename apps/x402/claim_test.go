@@ -7,10 +7,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/account"
+	"hanzo.ai/namespace"
 )
 
 // The claim is what makes a settlement happen once: of any number of writers

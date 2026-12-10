@@ -5,12 +5,12 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/apps/wallet"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/wallet"
+	"hanzo.ai/cloud/sdk/principal"
 	"github.com/luxfi/geth/common"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // signerData is the wallet that will sign the next anchor.

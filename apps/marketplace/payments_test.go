@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/tools"
-	"github.com/hanzoai/cloud/apps/x402"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
-	protocol "github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/cloud/apps/tools"
+	"hanzo.ai/cloud/apps/x402"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
+	protocol "hanzo.ai/commerce/payment/x402"
 )
 
 // ── the proofs ────────────────────────────────────────────────────────────────

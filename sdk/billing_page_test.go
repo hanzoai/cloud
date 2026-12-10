@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/meter"
+	"zap-proto.io/zip"
 )
 
 func TestBillingURLIsTheCallersConsole(t *testing.T) {

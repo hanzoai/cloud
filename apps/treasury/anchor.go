@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/secret"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger/sqlstore"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/treasury/ledger/sqlstore"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
 )
 

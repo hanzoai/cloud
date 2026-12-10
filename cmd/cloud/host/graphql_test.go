@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/openapi"
+	"hanzo.ai/cloud/openapi"
 )
 
 // TestTheGraphQLEndpointIsTheHostsNotACatchAlls is the defect, as a test.

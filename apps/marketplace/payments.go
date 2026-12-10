@@ -25,9 +25,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hanzoai/cloud/apps/tools"
-	"github.com/hanzoai/cloud/apps/x402"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/tools"
+	"hanzo.ai/cloud/apps/x402"
+	"hanzo.ai/cloud/client"
 )
 
 // The tool→resource naming is client.ToolResource / client.ToolOf, not a rule of this

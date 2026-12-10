@@ -11,9 +11,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op — and off each field of its In
@@ -21,7 +21,7 @@ import (
 // drops comments at compile time, so this build-time pass is the ONLY way that
 // prose reaches the published document, the MCP tool list and the generated SDKs.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Bounds on what a person may type into the editor. They are generous — this is
 // display copy, not a credential — and exist so one paste cannot turn a catalogue

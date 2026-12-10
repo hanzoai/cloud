@@ -26,9 +26,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"zap-proto.io/zip"
 )
 
 // Workdir is where a fake sandbox keeps its files — the same directory the real

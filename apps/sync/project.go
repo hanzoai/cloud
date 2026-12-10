@@ -22,11 +22,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 
-	"github.com/hanzoai/cloud/client"
-	projectpeer "github.com/hanzoai/cloud/client/project"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	projectpeer "hanzo.ai/cloud/client/project"
+	"hanzo.ai/cloud/sdk"
 )
 
 // project makes each repository link in links a project of its org, skipping

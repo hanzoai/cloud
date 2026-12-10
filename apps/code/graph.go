@@ -29,14 +29,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	"golang.org/x/mod/modfile"
 
-	"github.com/hanzoai/cloud/client"
-	graphpeer "github.com/hanzoai/cloud/client/graph"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	graphpeer "hanzo.ai/cloud/client/graph"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // The relations a tree states. A restatement is whole about exactly these, so an

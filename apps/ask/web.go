@@ -20,17 +20,17 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/hanzoai/cloud/apps/answer"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/answer"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // Go drops comments at compile time, so cmd/zipdoc is the ONLY path from the
 // handler's prose to the published document, the SDKs and the MCP tool
 // description. Its output is committed; `make zipdoc-check` fails on drift.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // webPath is the researched answer's own address, under the prefix this app
 // already owns so the composed deployment routes it here without a manifest

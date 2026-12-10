@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hanzoai/cloud/client"
-	notifypeer "github.com/hanzoai/cloud/client/notify"
+	"hanzo.ai/cloud/client"
+	notifypeer "hanzo.ai/cloud/client/notify"
 )
 
 // mailOrg is the org commerce's mail is sent AS. notify resolves the provider

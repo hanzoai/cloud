@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/websearch"
-	webtools "github.com/hanzoai/ai/agent/builtin_tool/web"
+	"hanzo.ai/cloud/apps/websearch"
+	webtools "hanzo.ai/ai/agent/builtin_tool/web"
 )
 
 // THE CLIENT IS A LINE OF CODE NOTHING ELSE DEPENDS ON, WHICH IS EXACTLY THE KIND

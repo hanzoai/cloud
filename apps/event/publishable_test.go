@@ -6,11 +6,16 @@
 package event
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // The ONE publishable spelling is IAM's pk-, and cloud only validates it. Cloud
@@ -95,5 +100,54 @@ func TestCanonicalTypeError(t *testing.T) {
 	}
 	if canonicalType("weird") != "event" {
 		t.Fatal("unknown type must still fold to event")
+	}
+}
+
+type staticKeyResolver map[string]Attribution
+
+func (r staticKeyResolver) Resolve(_ context.Context, key string) (Attribution, bool, error) {
+	at, ok := r[key]
+	return at, ok, nil
+}
+
+// POST /v1/event accepts a publishable key on X-Publishable-Key, x-hanzo-ingest-key,
+// ?ingest_key=, and Authorization: Bearer pk-... without requiring a user Bearer JWT.
+func TestPostEventAcceptsPublishableKeyCarriersWithoutUserJWT(t *testing.T) {
+	const pk = "pk-test-public-analytics"
+	prev := currentKeyResolver()
+	SetKeyResolver(staticKeyResolver{pk: {Org: "hanzo", Project: "site", KeepLocal: true}})
+	t.Cleanup(func() { SetKeyResolver(prev) })
+
+	app := mountApp(t)
+
+	cases := []struct {
+		name    string
+		url     string
+		headers map[string]string
+	}{
+		{name: "X-Publishable-Key", url: "/v1/event", headers: map[string]string{"X-Publishable-Key": pk}},
+		{name: "x-hanzo-ingest-key", url: "/v1/event", headers: map[string]string{"x-hanzo-ingest-key": pk}},
+		{name: "ingest_key query", url: "/v1/event?ingest_key=" + pk},
+		{name: "Bearer pk-", url: "/v1/event", headers: map[string]string{"Authorization": "Bearer " + pk}},
+	}
+	body := `{"event":"page_viewed","distinctId":"anon-1","properties":{"path":"/"}}`
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, tc.url, bytes.NewBufferString(body))
+			req.Header.Set("Content-Type", "application/json")
+			for k, v := range tc.headers {
+				req.Header.Set(k, v)
+			}
+			resp, err := app.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+			if err != nil {
+				t.Fatalf("POST %s: %v", tc.url, err)
+			}
+			_ = resp.Body.Close()
+			// Admission succeeded when status is neither 401 nor 403 (unit test has no
+			// ClickHouse warehouse mounted, so 200 or 503 proves the key was admitted).
+			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+				t.Fatalf("POST %s refused publishable key with %d; must admit without user JWT", tc.url, resp.StatusCode)
+			}
+		})
 	}
 }

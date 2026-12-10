@@ -4,20 +4,20 @@ package s3
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"math"
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	flagsplane "github.com/hanzoai/cloud/client/flag"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	flagsplane "hanzo.ai/cloud/client/flag"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/principal"
 	s3 "github.com/hanzos3/go"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // orgQuota is the total storage an organization may hold across all of its S3

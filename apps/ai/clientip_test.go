@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/ai/address"
-	aictl "github.com/hanzoai/ai/controllers"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/ai/address"
+	aictl "hanzo.ai/ai/controllers"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // THE SENDER AND THE READER, IN ONE PROCESS, ASKED THE ONLY QUESTION THAT MATTERS.

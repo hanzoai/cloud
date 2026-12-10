@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
+	"zap-proto.io/zip"
 )
 
 // routing_http.go is the machine-facing surface a `hanzo code --serve` daemon

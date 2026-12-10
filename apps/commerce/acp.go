@@ -25,9 +25,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/commerce/agentic/acp"
+	"hanzo.ai/commerce/agentic/acp"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // acpFile is the file CLOUD_ACP_CONFIG names. Every field is required unless it says

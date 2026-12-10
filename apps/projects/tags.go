@@ -9,14 +9,14 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/internal/consent"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/locate"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/locate"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // tags.go — GET /v1/project/tags, the PUBLIC per-site browser-tag config the

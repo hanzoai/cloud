@@ -6,15 +6,15 @@ package social
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/internal/kmstest"
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // replicaOf is another replica's store beside s.

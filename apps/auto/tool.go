@@ -1,6 +1,6 @@
 package auto
 
-import "github.com/hanzoai/cloud/apps/provider"
+import "hanzo.ai/cloud/apps/provider"
 
 // tool.go is the mapping between a connector ACTION and the ONE tool plane: the
 // name a tool is known by, and the JSON Schema its arguments have.

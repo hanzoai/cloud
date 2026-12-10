@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // UseFunc is a subsystem's mount contract: register your routes on app, using

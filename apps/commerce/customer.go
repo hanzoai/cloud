@@ -19,20 +19,20 @@ package commerce
 import (
 	"cmp"
 	"context"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	iampeer "github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	iampeer "hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // directoryFn is IAM's directory, read as the platform, a variable so a test answers it.

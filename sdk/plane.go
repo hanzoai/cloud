@@ -6,16 +6,17 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk/mcp"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
-	zapmcp "github.com/zap-proto/mcp"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/mcp"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
+	zapmcp "zap-proto.io/mcp"
+	"zap-proto.io/zip"
 )
 
 // peer.go — the internal plane: one app calling another, over ZAP on a unix
@@ -233,24 +234,41 @@ func ResetPlane() {
 // socket that existed as a promise and not yet as a listener. Waiting here is
 // what makes the ordering a guarantee instead of a coincidence.
 func ServePlane(name string, log luxlog.Logger) (func() error, error) {
+	return ServePlanes([]string{name}, log)
+}
+
+// ServePlanes binds the canonical plane sockets for all named apps on the
+// shared process plane in a single app.Listen(paths...) call. Using a single
+// Listen call ensures zip.App retains every listener and unbind callback for
+// clean teardown rather than overwriting earlier servers on repeated Listen calls.
+func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
+	if len(names) == 0 {
+		return func() error { return nil }, nil
+	}
 	BindRuntimeDir()
-	path := zip.SocketPath(name)
+	paths := make([]string, len(names))
+	for i, name := range names {
+		paths[i] = zip.SocketPath(name)
+	}
 	app := Plane()
 	if err := unpriced(app); err != nil {
-		return nil, fmt.Errorf("plane %s: %w", name, err)
+		return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
 	}
 	errs := make(chan error, 1)
-	go func() { errs <- app.Listen(path) }()
-	if err := awaitSocket(path, errs, planeBindWait); err != nil {
-		return nil, fmt.Errorf("plane %s: %w", name, err)
-	}
-	// This process was asked to serve this plane, so from here on its socket
-	// going quiet is a FAULT rather than an absence. Recording it at the moment
-	// of binding is what lets hanzo_plane_peer_bound tell those two apart —
-	// the distinction o11y's own disappearance turned on.
-	planeServed(name)
-	if log != nil {
-		log.Info("plane listening", "app", name, "sock", path)
+	go func() { errs <- app.Listen(paths...) }()
+	for i, name := range names {
+		if err := awaitSocket(paths[i], errs, planeBindWait); err != nil {
+			_ = app.Shutdown()
+			return nil, fmt.Errorf("plane %s: %w", name, err)
+		}
+		// This process was asked to serve this plane, so from here on its socket
+		// going quiet is a FAULT rather than an absence. Recording it at the moment
+		// of binding is what lets hanzo_plane_peer_bound tell those two apart —
+		// the distinction o11y's own disappearance turned on.
+		planeServed(name)
+		if log != nil {
+			log.Info("plane listening", "app", name, "sock", paths[i])
+		}
 	}
 	return func() error {
 		if err := app.Shutdown(); err != nil {

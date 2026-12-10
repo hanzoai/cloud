@@ -14,11 +14,11 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 type rig struct {
@@ -243,12 +243,12 @@ func TestHeartbeat(t *testing.T) {
 		d, other := newDevice(t), newDevice(t)
 		id := r.link("alice", "acme", d)
 		path := "/v1/sources/" + id + "/heartbeat"
-		ps := []SourceProvider{{"claude", "claude-1", "login", "ready", "max", false}}
+		ps := []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max"}}
 
 		// A bad signature: wrong key, tampered content, and none at all.
 		forged := other.beat(id, t0, ps)
 		tampered := d.beat(id, t0, ps)
-		tampered.Providers = []SourceProvider{{"claude", "claude-1", "login", "limited", "max", false}}
+		tampered.Providers = []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "limited", Plan: "max"}}
 		unsigned := d.beat(id, t0, ps)
 		unsigned.Sig = ""
 		for name, b := range map[string]*SourceBeat{"wrong key": forged, "tampered": tampered, "unsigned": unsigned} {
@@ -292,7 +292,7 @@ func TestHeartbeat(t *testing.T) {
 		}
 		// Provider vocabulary and clock skew are refused.
 		r.now = t0.Add(5 * time.Minute)
-		badState := []SourceProvider{{"claude", "claude-1", "login", "great", "", false}}
+		badState := []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "great"}}
 		if code, _ := r.as("POST", path, "alice", "acme", d.beat(id, r.now, badState)); code != 400 {
 			t.Errorf("bad state: want 400, got %d", code)
 		}
@@ -360,6 +360,8 @@ var untypedByDesign = map[string]string{
 		"x-hanzo-sig header, neither of which a typed op can see.",
 	"POST /v1/sources/{id}/usage": "the signature covers the exact body bytes and rides in the " +
 		"x-hanzo-sig header, neither of which a typed op can see.",
+	"GET /v1/devices/{id}/zap": "WebSocket upgrade carrying raw binary ZAP RPC envelopes.",
+	"GET /v1/sources/{id}/zap": "WebSocket upgrade carrying raw binary ZAP RPC envelopes.",
 }
 
 // Every other route is a typed op, so it is a document operation, a tool and a ZAP op.
@@ -385,7 +387,7 @@ func TestEveryRouteIsTypedOrNamed(t *testing.T) {
 			}
 		}
 	}
-	if served != 33 {
-		t.Errorf("served %d operations, want 33", served)
+	if served != 40 {
+		t.Errorf("served %d operations, want 40", served)
 	}
 }

@@ -31,8 +31,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/env"
+	"zap-proto.io/zip"
 )
 
 // upstream is the daemon's in-cluster address. WHERE it runs is infra wiring, so

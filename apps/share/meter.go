@@ -28,15 +28,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	acct "github.com/hanzoai/account"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	acct "hanzo.ai/account"
+	"hanzo.ai/authz"
 )
 
 // feeEnv is the operator knob: SHARE_FEE_CENTS_ACCOUNT, or SHARE_FEE_CENTS for

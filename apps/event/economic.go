@@ -85,13 +85,13 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hanzoai/cloud/client"
-	x402peer "github.com/hanzoai/cloud/client/x402"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/decimal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	x402peer "hanzo.ai/cloud/client/x402"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/decimal"
+	"zap-proto.io/zip"
 )
 
 // exposeEconomic publishes the two plane ops. build calls it.

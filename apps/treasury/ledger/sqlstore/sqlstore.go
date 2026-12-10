@@ -12,14 +12,14 @@ import (
 
 	// The ONE Hanzo SQLite driver (registers "sqlite" under both build tags) — the
 	// Base storage substrate, identical to every other clients/* store.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
 )
 
 // Store is the ledger persistence. ONE database holds the whole chart of accounts,

@@ -27,10 +27,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/account"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/account"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // seamApp mounts the real surface — the real Mount, so the registrations under

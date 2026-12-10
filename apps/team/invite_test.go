@@ -8,14 +8,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/planetest"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/team/token"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	model "github.com/hanzoai/iam/pkg/model"
+	"hanzo.ai/cloud/apps/team/token"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	model "hanzo.ai/iam/pkg/model"
 )
 
 // TestOrgGrantRoleCaps proves a space invite can never confer an org-level

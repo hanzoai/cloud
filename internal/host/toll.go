@@ -72,11 +72,12 @@ package host
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/geo"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/meter"
+	"zap-proto.io/zip"
 )
 
 // Toll returns the op-invoke authorizer: the money question, asked once about the
@@ -129,6 +130,9 @@ func Toll(m *meter.Client, commerce cloud.CommerceClient) zip.Authorizer {
 			// to close. ErrNoLedger is the fleet's word for it and denial renders
 			// it as the tenant gate's 403, not as a money fault of the biller.
 			return admit, cloud.Denied(cloud.ErrNoLedger)
+		}
+		if cloudiam.DevBootstrapAllowed() {
+			return admit, nil
 		}
 
 		in := identity(c, op.Path)

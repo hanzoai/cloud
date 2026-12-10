@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
+	"hanzo.ai/authz"
+	commercebilling "hanzo.ai/commerce/api/billing"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // people stands IAM's directory in, and counts how often it is read.

@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/infer"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/planetest"
 )
 
 // webAI answers the engine's synthesis prompt with a fixed string; the plan and

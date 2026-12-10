@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/cloud/apps/domain/namecom"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/apps/domain/namecom"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // name.com Core API v4 — the wholesale registrar this deployment resells by default.

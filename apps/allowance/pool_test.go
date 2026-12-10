@@ -9,7 +9,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // planned is a service over a real store whose tier is whatever *plan says now, and

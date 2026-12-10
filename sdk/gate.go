@@ -27,8 +27,8 @@ package cloud
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // Authority is a caller reduced to the three facts an authorization check may

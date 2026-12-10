@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	financeclient "github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/client"
+	financeclient "hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
 )
 
 func TestMergeFinanceTransactionsIncludesDepositsAndDeduplicatesLegacy(t *testing.T) {

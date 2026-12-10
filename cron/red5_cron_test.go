@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 )
 
 // Two pods, two engines, one schedule. Pod A fires the 01:00 tick on time; pod B

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // HIP-0527 §2, the one check, as the roles op answers it: a role in the org, or a

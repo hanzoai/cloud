@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // slackCall is one request the stub Slack saw. The FORM is recorded, not just the

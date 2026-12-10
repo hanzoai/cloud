@@ -6,10 +6,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"zap-proto.io/zip"
 )
 
 // The caller's address and whether they proved it, published on the internal

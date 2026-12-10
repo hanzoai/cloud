@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // slack_turns.go is the Slack adapter's READ edge: the conversation a message

@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	lexical "github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/framework"
+	lexical "hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/sdk"
 )
 
 // build.go fills an org's passage store from the org's documents. It is how a

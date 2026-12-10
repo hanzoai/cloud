@@ -20,7 +20,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // newConsoleApp mirrors the relevant slice of Serve: a representative /v1 API
@@ -228,7 +228,7 @@ func TestPathTraversal_CannotEscapeTheBundle(t *testing.T) {
 		}
 		// Belt-and-suspenders: the body must never contain source we know lives
 		// outside the bundle (go.mod's module line, serve.go's package clause).
-		if bytes.Contains(body, []byte("module github.com/hanzoai/cloud")) ||
+		if bytes.Contains(body, []byte("module hanzo.ai/cloud")) ||
 			bytes.Contains(body, []byte("func Listen(")) {
 			t.Errorf("GET %s leaked repo source outside the bundle", evil)
 		}

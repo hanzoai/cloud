@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk/env"
 	luxlog "github.com/luxfi/log"
 )
 

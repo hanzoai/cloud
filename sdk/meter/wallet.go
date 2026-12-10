@@ -29,9 +29,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // THE ADDRESS IS ONE VALUE, AND IT IS account.Account. There used to be a Wallet

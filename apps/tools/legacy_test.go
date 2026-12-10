@@ -2,12 +2,12 @@ package tools
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/internal/kmstest"
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 )
 
 // An older file gains the columns it lacks and keeps its rows. Only a SQLite file can

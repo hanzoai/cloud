@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // Filter narrows a Query. Zero-value fields are ignored (no constraint), so an

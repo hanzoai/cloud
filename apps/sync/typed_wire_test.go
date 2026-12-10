@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The property going typed could have broken silently on this surface, pinned so

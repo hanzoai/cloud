@@ -3,8 +3,8 @@ package explorer
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // state is explorer's own data: the chain-data upstream client. The shared deps live
@@ -32,7 +32,7 @@ func build(b cloud.Base) (state, error) {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes is the ONE place the surface is wired.
 func routes(app cloud.Router, s *cloud.Service[state]) {

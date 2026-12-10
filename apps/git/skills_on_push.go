@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	toolspeer "github.com/hanzoai/cloud/client/tool"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	toolspeer "hanzo.ai/cloud/client/tool"
+	"hanzo.ai/cloud/sdk"
 )
 
 // skills_on_push.go — a push to a repository's default branch replaces the

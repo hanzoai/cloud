@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/orm"
+	"hanzo.ai/orm"
 )
 
 // wrapTxSafe ensures transactional ById / IdExists / KeyExists lookups on a

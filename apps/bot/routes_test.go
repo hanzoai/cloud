@@ -9,11 +9,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/apps/compute"
+	"hanzo.ai/cloud/apps/compute"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Regression guard for the /v1/bot route collision.

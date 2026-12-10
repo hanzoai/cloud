@@ -31,10 +31,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	flagsplane "github.com/hanzoai/cloud/client/flag"
-	"github.com/hanzoai/cloud/internal/cluster"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	flagsplane "hanzo.ai/cloud/client/flag"
+	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"

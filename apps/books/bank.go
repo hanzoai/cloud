@@ -26,7 +26,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // Direction is a bank transaction's money direction relative to our account. It pairs

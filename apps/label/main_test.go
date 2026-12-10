@@ -4,4 +4,4 @@ package label
 // process has no KMS. This plane needs it more than most — the record IS the
 // product, so a suite that cannot open a store cannot exercise a single
 // durability claim in it.
-import _ "github.com/hanzoai/cloud/sdk/kit/master"
+import _ "hanzo.ai/cloud/sdk/kit/master"

@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 
 	// locus.Open is the ONE opener: with CLOUD_SQL_DSN set it is the store's schema
 	// on hanzo-sql, and otherwise the SQLite file is born encrypted under the key cek
 	// derives from the process master and this namespace.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	_ "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	_ "hanzo.ai/sqlite"
 )
 
 // Annotation queues are the human-review workflow of the observability plane: a

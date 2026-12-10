@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ── normalize: tenancy + event-name + clock skew ─────────────────────────────

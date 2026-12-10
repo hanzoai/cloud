@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // THE RATCHET: a published surface may grow and may not quietly shrink.

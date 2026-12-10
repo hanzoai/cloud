@@ -24,14 +24,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
 	kv "github.com/hanzokv/go/v9"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Deployment knobs.
@@ -146,7 +146,7 @@ func Shutdown(ctx context.Context) error {
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/node describe` and by the Dockerfile before every build.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops binds the mounted Service so each op can be a method value — the only bound
 // form cmd/zipdoc can lift prose from. It carries STATE and no logic.

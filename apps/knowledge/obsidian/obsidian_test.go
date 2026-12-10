@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/knowledge/vault"
+	"hanzo.ai/cloud/apps/knowledge/vault"
 )
 
 // readVault loads a real fixture vault directory into []vault.File with

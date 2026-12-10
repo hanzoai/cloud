@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fakeGitHub answers one repository's pull request 16 as pr says, and records what

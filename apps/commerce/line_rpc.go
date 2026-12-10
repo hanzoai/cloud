@@ -15,12 +15,12 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hanzoai/cloud/client"
-	financeclient "github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	financeclient "hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"zap-proto.io/zip"
 )
 
 // lineOps binds the two ops to the audit trail the limit write is recorded on.

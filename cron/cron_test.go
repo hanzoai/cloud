@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/kit"
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	"github.com/hanzoai/tasks/pkg/sdk/temporal"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/kit"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	"hanzo.ai/tasks/pkg/sdk/temporal"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 	luxlog "github.com/luxfi/log"
 )
 

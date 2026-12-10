@@ -13,11 +13,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	legalpeer "github.com/hanzoai/cloud/client/legal"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	legalpeer "hanzo.ai/cloud/client/legal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"zap-proto.io/zip"
 )
 
 // Classification is line 3a of Form W-9.

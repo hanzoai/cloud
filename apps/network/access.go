@@ -40,13 +40,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/secret"
-	addr "github.com/hanzoai/ai/address"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/secret"
+	addr "hanzo.ai/ai/address"
+	"zap-proto.io/zip"
 )
 
 // inviteRef is where KMS holds the one key this package seals under: the HMAC of

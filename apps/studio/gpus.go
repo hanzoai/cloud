@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/workflow"
-	"github.com/hanzoai/cloud/sdk"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/sdk"
+	tasks "hanzo.ai/tasks/pkg/tasks"
 )
 
 const (

@@ -42,13 +42,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/outbound"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/outbound"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 const (
@@ -1413,7 +1414,13 @@ func (e *dagExec) platformToken() string {
 	if e.bearer != "" {
 		return e.bearer
 	}
-	return cmp.Or(env.Or("HANZO_AI_API_KEY", ""), env.Or("CLOUD_AI_API_KEY", ""))
+	if k := cmp.Or(env.Or("HANZO_AI_API_KEY", ""), env.Or("CLOUD_AI_API_KEY", "")); k != "" {
+		return k
+	}
+	if cloudiam.DevBootstrapAllowed() {
+		return env.Or("HANZO_API_KEY", "")
+	}
+	return ""
 }
 
 func (e *dagExec) doPlatformJSON(method, fullURL string, body any, to time.Duration, limit int64) (int, []byte, error) {

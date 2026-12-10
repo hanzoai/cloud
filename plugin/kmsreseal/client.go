@@ -30,7 +30,7 @@ import (
 	"time"
 
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // errSecretNotFound distinguishes a 404 (absent record) from a transport/5xx error

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/apps/git/objects"
 )
 
 func readAll(t *testing.T, b objects.Blobs, org string, task int64) []string {

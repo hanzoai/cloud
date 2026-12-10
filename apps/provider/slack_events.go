@@ -13,12 +13,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	transportpeer "github.com/hanzoai/cloud/client/transport"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	transportpeer "hanzo.ai/cloud/client/transport"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/knowledge/vault"
+	"hanzo.ai/cloud/apps/knowledge/vault"
 )
 
 func byTitle(pages []vault.Page, title string) (vault.Page, bool) {

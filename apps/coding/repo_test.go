@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/forge"
+	"hanzo.ai/cloud/forge"
 )
 
 // Every way a person or a model writes a repository reads as one, and nothing

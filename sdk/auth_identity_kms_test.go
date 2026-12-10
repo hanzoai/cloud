@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 func TestIdentityValidator_KMSMachinePrincipal(t *testing.T) {

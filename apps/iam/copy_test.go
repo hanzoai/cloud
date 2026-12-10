@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/iam/pkg/schema"
-	"github.com/hanzoai/orm"
-	ormdb "github.com/hanzoai/orm/db"
+	"hanzo.ai/iam/pkg/schema"
+	"hanzo.ai/orm"
+	ormdb "hanzo.ai/orm/db"
 )
 
 func copyTestStore(t *testing.T) orm.DB {

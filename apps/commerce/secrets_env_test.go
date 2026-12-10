@@ -11,9 +11,9 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/sdk/network"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/sdk/network"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 type refsAsked struct{ refs []string }

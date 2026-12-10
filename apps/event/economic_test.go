@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	planeops "github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	planeops "hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // paid is one payment from acme to globex on the x402 rail, as the rail records it.

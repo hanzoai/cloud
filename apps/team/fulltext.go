@@ -16,7 +16,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/search"
+	"hanzo.ai/cloud/apps/search"
 )
 
 // maxFulltextLimit bounds what one RPC can pull back, mirroring the surface's own

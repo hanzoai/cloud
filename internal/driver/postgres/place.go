@@ -24,7 +24,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 )
 
 // Where says where the store (ns, subsystem) lives now. Without a DSN every store is a

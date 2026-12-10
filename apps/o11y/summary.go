@@ -56,9 +56,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"zap-proto.io/zip"
 )
 
 // summaryTTL bounds how stale the served snapshot may be. The prober writes

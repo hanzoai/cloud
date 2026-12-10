@@ -3,7 +3,7 @@ package host
 import (
 	"testing"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // TestAIM2MTokenURL pins the split-horizon resolution order for the agent-runner
@@ -62,5 +62,24 @@ func TestAIM2MTokenURL(t *testing.T) {
 				t.Fatalf("aiM2MTokenURL() = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestAIM2MTokenURL_DevBootstrapLoopback(t *testing.T) {
+	t.Setenv("CLOUD_AI_IAM_TOKEN_URL", "")
+	t.Setenv("IAM_URL", "")
+	t.Setenv("CLOUD_IAM_ISSUER", "")
+	t.Setenv("IAM_DEV_BOOTSTRAP", "1")
+	t.Setenv("CLOUD_ENV", "local")
+
+	cfg := &cloud.Config{ListenAddr: ":8080", IAMIssuer: "https://hanzo.id"}
+	if got := aiM2MTokenURL(cfg); got != "http://127.0.0.1:8080/v1/iam/oauth/token" {
+		t.Fatalf("aiM2MTokenURL() in local dev = %q, want loopback token URL", got)
+	}
+
+	// Mainnet must never use local loopback fallback even if IAM_DEV_BOOTSTRAP=1.
+	t.Setenv("CLOUD_ENV", "mainnet")
+	if got := aiM2MTokenURL(cfg); got != "https://hanzo.id/v1/iam/oauth/token" {
+		t.Fatalf("aiM2MTokenURL() on mainnet = %q, want https://hanzo.id/v1/iam/oauth/token", got)
 	}
 }

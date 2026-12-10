@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // maxBatchItems bounds one recorded batch so a single request cannot pin the
@@ -72,7 +72,7 @@ var anchored = func() bool { return false }
 // releases each org's SQLite file.
 func Shutdown() error { return shutdownStores() }
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops carries the subsystem's state onto every typed op: a typed handler takes a
 // context and its decoded In, so the state rides on the receiver.

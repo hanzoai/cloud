@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	lexical "github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	lexical "hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // bigLog is a log of a few hundred passages whose first line names an early

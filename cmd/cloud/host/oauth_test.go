@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/mcp"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/mcp"
+	"zap-proto.io/zip"
 )
 
 // The MCP server's sign-in discovery names the deployment's own issuer, at both

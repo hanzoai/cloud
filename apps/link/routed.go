@@ -22,7 +22,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // routedDDL is the ONE definition of the routed-usage counter. PRIMARY KEY is the

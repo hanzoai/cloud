@@ -16,13 +16,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/account"
-	"github.com/hanzoai/cloud/apps/task"
-	"github.com/hanzoai/cloud/internal/manifesttest"
+	"hanzo.ai/cloud/apps/account"
+	"hanzo.ai/cloud/apps/task"
+	"hanzo.ai/cloud/internal/manifesttest"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 func TestEveryRouteThisAppServesIsRoutedToIt(t *testing.T) {

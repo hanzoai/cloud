@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/commerce"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/subscription"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/cloud/apps/commerce"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/subscription"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 )
 
 func namedSubscription(t *testing.T, ctx context.Context, org, user, slug string, start, end time.Time) (*subscription.Subscription, *datastore.Datastore) {

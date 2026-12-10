@@ -42,10 +42,10 @@ import (
 	// and the name below. github.com/hanzoai/sqlite is the ONE Hanzo SQLite driver
 	// it opens through; importing modernc directly instead would double-register
 	// "sqlite" under CGO and panic at init. Blank import registers the driver.
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 // Mirror is the optional OLAP projection sink (the datastore/datastore). It is
@@ -634,6 +634,9 @@ func (r *Recorder) Close() error {
 	// Synchronous to the sink (bounded), so the independent store's last count is
 	// as fresh as the local chain at the moment of shutdown.
 	r.emitCheckpoint(true)
+	if closer, ok := r.mirror.(interface{ Close() error }); ok {
+		_ = closer.Close()
+	}
 	if r.read != nil && r.read != r.db {
 		_ = r.read.Close()
 	}

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
 	luxlog "github.com/luxfi/log"
 )
 
@@ -51,8 +52,10 @@ type rowBuffer struct {
 	mu      sync.Mutex
 	pending [][]any
 
-	stop chan struct{}
-	done chan struct{}
+	breaker *dsdriver.Breaker
+	wake    chan struct{}
+	stop    chan struct{}
+	done    chan struct{}
 }
 
 func newRowBuffer(
@@ -60,13 +63,67 @@ func newRowBuffer(
 	write func(context.Context, [][]any) error,
 	flushEvery time.Duration, maxRows int, log luxlog.Logger,
 ) *rowBuffer {
+	return newRowBufferWithBreaker(what, write, flushEvery, maxRows, log, nil)
+}
+
+func newRowBufferWithBreaker(
+	what string,
+	write func(context.Context, [][]any) error,
+	flushEvery time.Duration, maxRows int, log luxlog.Logger,
+	breaker *dsdriver.Breaker,
+) *rowBuffer {
+	if breaker == nil {
+		breaker = dsdriver.NewBreaker(dsdriver.BreakerConfig{})
+	}
 	b := &rowBuffer{
 		what: what, write: write, log: log,
 		flushEvery: flushEvery, maxRows: maxRows,
-		stop: make(chan struct{}), done: make(chan struct{}),
+		breaker: breaker,
+		wake:    make(chan struct{}, 1),
+		stop:    make(chan struct{}), done: make(chan struct{}),
 	}
 	go b.loop()
 	return b
+}
+
+// signalWake nudges the demand-driven flush loop without blocking or waking when
+// the buffer has no pending items.
+func signalWake(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+// drainOnDemand flushes only when notified that data arrived, using a one-shot
+// timer so idle buffers do zero work and zero timer wakeups.
+func drainOnDemand(stop <-chan struct{}, wake <-chan struct{}, flushEvery time.Duration, flush func()) {
+	var timer *time.Timer
+	var timerC <-chan time.Time
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	for {
+		select {
+		case <-wake:
+			if timerC == nil {
+				if timer == nil {
+					timer = time.NewTimer(flushEvery)
+				} else {
+					timer.Reset(flushEvery)
+				}
+				timerC = timer.C
+			}
+		case <-timerC:
+			timerC = nil
+			flush()
+		case <-stop:
+			flush() // never drop what is already held
+			return
+		}
+	}
 }
 
 // add is what a receiver's OnBatch calls. It must return fast — the ZAP handler
@@ -80,28 +137,23 @@ func (b *rowBuffer) add(ctx context.Context, rows [][]any) error {
 		return nil
 	}
 	b.mu.Lock()
+	wasEmpty := len(b.pending) == 0
 	b.pending = append(b.pending, rows...)
 	full := len(b.pending) >= b.maxRows
 	b.mu.Unlock()
 	if full {
 		b.flush(ctx)
+	} else if wasEmpty {
+		signalWake(b.wake)
 	}
 	return nil
 }
 
 func (b *rowBuffer) loop() {
 	defer close(b.done)
-	t := time.NewTicker(b.flushEvery)
-	defer t.Stop()
-	for {
-		select {
-		case <-t.C:
-			b.flush(context.Background())
-		case <-b.stop:
-			b.flush(context.Background()) // never drop what is already held
-			return
-		}
-	}
+	drainOnDemand(b.stop, b.wake, b.flushEvery, func() {
+		b.flush(context.Background())
+	})
 }
 
 // flush writes whatever is held. A failed write is LOGGED AND DROPPED, not
@@ -118,10 +170,20 @@ func (b *rowBuffer) flush(ctx context.Context) {
 	if len(rows) == 0 {
 		return
 	}
-	if err := b.write(ctx, rows); err != nil {
-		b.log.Warn("plane row buffer: write failed, rows dropped",
-			"what", b.what, "rows", len(rows), "err", err)
+	if err := b.breaker.Allow(); err != nil {
+		return
 	}
+	if err := b.write(ctx, rows); err != nil {
+		tripped, shouldLog, suppressed, cooldown := b.breaker.RecordFailure(err)
+		if shouldLog {
+			b.log.Warn("plane row buffer: write failed, rows dropped",
+				"what", b.what, "rows", len(rows),
+				"tripped", tripped, "cooldown", cooldown.Round(time.Millisecond),
+				"suppressed", suppressed, "err", err)
+		}
+		return
+	}
+	b.breaker.RecordSuccess()
 }
 
 // Close flushes and stops the ticker. Safe to call once, and it must be called

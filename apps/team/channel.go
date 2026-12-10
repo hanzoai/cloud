@@ -56,9 +56,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // mixinChannel is the namespaced key the work facet is stored under on a channel

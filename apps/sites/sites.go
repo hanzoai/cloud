@@ -6,8 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/object"
 	"io"
 	"iter"
 	"mime"
@@ -19,7 +19,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	luxlog "github.com/luxfi/log"
 )

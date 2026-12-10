@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
 )
 
 // answerPath is where the harness writes its last message.

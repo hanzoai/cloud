@@ -5,11 +5,11 @@ package base
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/base GET /v1/base/bases", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/base GET /v1/base/bases", zip.Doc{
 		Description: "Lists every Base the caller can reach, one per org their token carries.\n\nThe orgs come from IAM's signed membership set, so the list is exactly the\norgs the caller is a member of and cannot be widened by asking. It is the\naccount-wide view: a Base is per org, so this is one entry per org and there\nis nothing to page.\n\nA caller with no membership set — a machine credential, an API key — reaches\nno Base and receives an empty list rather than a refusal, because holding no\nmembership is an answer and not a failure.",
 		Fields: map[string]string{
 			"baseView.bytes":  "Bytes is the store's size on disk, present only once it exists. It is what\nthis Base occupies, not a quota.",
@@ -18,7 +18,7 @@ func init() {
 		},
 		Response: json.RawMessage(`[{"org":"hanzo","exists":true,"bytes":430080}]`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/base GET /v1/base/bases/:org", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/base GET /v1/base/bases/:org", zip.Doc{
 		Description: "Describes ONE org's Base — whether its store exists, and what it occupies.\n\nThe org must be one the caller's token carries; any other is not found, so\nthis cannot be used to learn which orgs exist. That check is the same\nmembership set the listing is built from, which is why the two can never\ndisagree about what a caller may see.",
 		Fields: map[string]string{
 			"baseRef.org":     "Org is the org whose Base to describe, from the path. An org the caller's\ntoken does not carry is not found — the same answer a nonexistent one\ngets, so the listing cannot be used to discover which orgs exist.",
@@ -28,14 +28,14 @@ func init() {
 		},
 		Response: json.RawMessage(`{"org":"hanzo","exists":true,"bytes":430080}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/base GET /v1/base/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/base GET /v1/base/health", zip.Doc{
 		Description: "Reports that the base subsystem is serving.\n\nIt is deliberately INDEPENDENT of whether this deployment actually embeds the\nBase engine: the route answers before the CLOUD_BASE_EMBED gate and before the\n/v1/base/* wildcard, so a liveness probe measures the process rather than an\noptional feature, and the wildcard can never shadow it. It reads no tenant, so a\nprober that sends no principal is answered rather than refused.",
 		Fields: map[string]string{
 			"baseHealth.service": "Service is \"base\" — which subsystem answered.",
 			"baseHealth.status":  "Status is \"ok\" when the subsystem is serving.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/base POST /base/delete", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/base POST /base/delete", zip.Doc{
 		Description: "Removes records from one collection of the caller's org Base, by id, all in one\ntransaction or none. An id that names no record is not an error: deleting what\nis already gone changes nothing. The collection's relations cascade as Base's\nown delete does, and every delete is stamped with the source and the caller.",
 		Fields: map[string]string{
 			"BaseDeleteIn.collection": "Collection is the collection, by name.",
@@ -44,7 +44,7 @@ func init() {
 			"BaseDeleted.deleted":     "Deleted counts the records removed; an id that named none is not counted.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/base POST /base/get", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/base POST /base/get", zip.Doc{
 		Description: "Reads one record of the caller's org Base, every field included, with the\nrelations Expand names expanded.",
 		Fields: map[string]string{
 			"BaseGetIn.collection": "Collection is the collection, by name.",
@@ -53,7 +53,7 @@ func init() {
 			"BaseRecord.record":    "Record is the record's fields, hidden ones included.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/base POST /base/import", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/base POST /base/import", zip.Doc{
 		Description: "Grows the caller's org Base by a module Base ships or by collections the calling\napp owns. What is missing is created; nothing that exists is dropped or changed,\nso a field an org added by hand survives every import after it. Only ordinary\nbase collections are accepted.",
 		Fields: map[string]string{
 			"BaseGrowth.created":       "Created names the collections that did not exist and now do.",
@@ -65,7 +65,7 @@ func init() {
 			"BaseNames.names":          "Names are the fields, values or indexes.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/base POST /base/list", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/base POST /base/list", zip.Doc{
 		Description: "Reads a page of one collection of the caller's org Base: Filter in Base's\nfilter language and Where as a structured filter, both applied, sorted and\npaged as the records API does, every field included.",
 		Fields: map[string]string{
 			"BaseListIn.collection":  "Collection is the collection, by name.",
@@ -80,7 +80,7 @@ func init() {
 			"BaseRecords.totalItems": "TotalItems and TotalPages count the whole filtered collection, or are -1\nwhen the caller skipped the count.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/base POST /base/upsert", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/base POST /base/upsert", zip.Doc{
 		Description: "Writes records into one collection of the caller's org Base, all in one\ntransaction or none: a record carrying an id, or a value of the key field\nthat matches an existing record, updates that record with the fields it names;\nany other is created. Writing the same record twice under a key is therefore\none record. Every write is stamped with the source and the caller.",
 		Fields: map[string]string{
 			"BaseUpsertIn.collection": "Collection is the collection, by name.",

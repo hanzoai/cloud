@@ -5,18 +5,18 @@ package marketplace
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace DELETE /v1/marketplace/listings/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace DELETE /v1/marketplace/listings/:id", zip.Doc{
 		Description: "Withdraws one of the caller org's listings from the marketplace and\nanswers 204. Only the publishing org can remove its own listing; an id that is\nunknown, or belongs to another org, is the same 404, so a probe learns nothing\nabout what exists. Removing a listing removes its price from per-call enforcement;\nit does not uninstall the tool for anyone who already installed it, and a job\nalready opened through it runs to its end. An org admin unpublishes, and an\nexpert unpublishes their own listing.",
 		Fields: map[string]string{
 			"listingRef.id": "ID is the listing, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"lst_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace GET /v1/marketplace", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace GET /v1/marketplace", zip.Doc{
 		Description: "Lists every tool and agent the caller can reach in their own org and\nproject, enriched with any public listing's title, category and price, and with\ninstalled=true on the ones already activated for that scope. It is the shop\nwindow: one read that answers what exists, what it costs and what is already on.",
 		Fields: map[string]string{
 			"Currency.Code":        "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -39,7 +39,7 @@ func init() {
 			"marketItem.title":     "Title is the shop-window name, painted over the registry Name from the\nCHEAPEST public listing of this very tool — the platform's, for a tool every\norg reaches — the row a call would pay. Absent when the tool is not listed:\nthat row is a plain capability, not an offer.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace GET /v1/marketplace/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace GET /v1/marketplace/jobs", zip.Doc{
 		Description: "Lists the jobs the caller's org is a party to, newest first: as buyer, the work\nit hired — with the quotes it has not paid and the jobs being funded, each with\nthe attempt that made it, so a hire whose answer was lost is found here — and as\nseller, the work it was hired for, which never includes another org's quote.\nAny member of the org.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -90,7 +90,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"role":"seller","status":"open"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace GET /v1/marketplace/jobs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace GET /v1/marketplace/jobs/:id", zip.Doc{
 		Description: "Reads one job the caller's org is a party to. Another org's job, and one that\ndoes not exist, are the same 404.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -139,7 +139,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace GET /v1/marketplace/listings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace GET /v1/marketplace/listings", zip.Doc{
 		Description: "Returns the listings the caller's own org has published — what this\norg is offering, not what it can buy — optionally of one kind. A publisher only\never sees its own rows.",
 		Fields: map[string]string{
 			"Badge.id":                      "ID is the badge's id, such as first-merge.",
@@ -220,7 +220,7 @@ func init() {
 			"listingPage.listings":          "Listings is every listing this org has published, private ones included\n(Public says which are discoverable by others).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace GET /v1/marketplace/seller", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace GET /v1/marketplace/seller", zip.Doc{
 		Description: "Answers where the caller's org stands as a seller, in one read: its founders'\nidentity verification (KYC) and legal entity (KYB), its tax form and whether it\nis certified and valid, its own sanctions screening — only what an org may see\nabout itself — the payout wallet it proved, the TaxPrincipalCredentials signed\nfor its agents, what it earned in the year from the economic events the rails\nstated, and the 1099s payers furnished it. Ready says nothing is missing. Each\nowning app is asked as the org; one this deployment does not run is named absent\nrather than read as empty. An org admin reads it.",
 		Fields: map[string]string{
 			"Currency.Code":              "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -277,7 +277,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"year":2026}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace GET /v1/marketplace/shop", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace GET /v1/marketplace/shop", zip.Doc{
 		Description: "Searches every public listing of every kind — agents and personas to hire,\napps, skills, Kai capabilities, MCP servers and tools — newest first, with\nfacets by kind, category, price and rating, paged. Each listing carries its\nseller's public face, its reputation from settled jobs and installs, and the\ncommand and MCP operation that buy it. It needs no credential and answers the\nsame to everyone.\n\nWith kind=expert it also takes sort and dir, language, verified, minLevel,\nbadge, tokenTier, rateMin and rateMax, and product: the experts the ordinary\nfilters match are kept by these, ordered and paged, and total is how many were\nkept (facets stay the ordinary filters'). An expert whose reward profile is public\nshows it — level, points, the three rarest badges, the token tier — and each shows\nthe products it scores highest in with the parts of the score, and those it ranks\namong the best three of all experts in. A private profile shows nothing of the\nrewards program and is put last by an order that reads it. A value a parameter\ncannot take, and any of these without kind=expert, is a 400.",
 		Fields: map[string]string{
 			"Badge.id":                      "ID is the badge's id, such as first-merge.",
@@ -398,7 +398,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"q":"research","kind":"agent","limit":48}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace GET /v1/marketplace/shop/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace GET /v1/marketplace/shop/:id", zip.Doc{
 		Description: "Reads one public listing as the shop shows it — its seller's public face, its\nreputation and the ways to buy it. A private listing and one that does not\nexist are the same 404. It needs no credential.",
 		Fields: map[string]string{
 			"Badge.id":                      "ID is the badge's id, such as first-merge.",
@@ -494,7 +494,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"lst_4f1c"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace GET /v1/marketplace/shop/:id/weights", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace GET /v1/marketplace/shop/:id/weights", zip.Doc{
 		Description: "Downloads an open-source Kai capability listing's .tar weights (base64) and\nshared representation metadata. Only public capability listings with price 0\nallow weight downloads; monetized capability listings keep their weights\nsealed and answer 403. It needs no credential.",
 		Fields: map[string]string{
 			"ShopCapabilityWeights.base_sha256":    "BaseSHA256 is the Kai base weights' SHA-256 it was taught over.",
@@ -509,7 +509,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"lst_4f1c"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace PATCH /v1/marketplace/listings/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace PATCH /v1/marketplace/listings/:id", zip.Doc{
 		Description: "Edits one of the caller org's listings — its copy, price, payout wallet,\nvisibility and documentation, and an expert's profile — under the same rules\npublish applies, and answers the listing as it now stands. Another org's\nlisting and one that does not exist are the same 404. An org admin edits, and\nan expert edits their own listing.",
 		Fields: map[string]string{
 			"Badge.id":                      "ID is the badge's id, such as first-merge.",
@@ -608,14 +608,14 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"lst_4f1c","price":"300","public":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /market/price", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /market/price", zip.Doc{
 		Description: "Price resolves what one resource costs and which wallet receives payment for it —\nthe listing store's answer, projected onto the internal plane for the process that\nenforces payment.\n\npriced=false means FREE, and it is an ANSWER: an unlisted tool, a listing with no\nprice, a job that ended, and any resource that is neither a tool nor a job all\nland there. A store failure is an\nERROR instead, because a caller must never read \"I could not look it up\" as \"it\ncosts nothing\".\n\nIt takes no tenant and reads none: a tool's price is its PUBLIC listing's,\nidentical for every caller, and a job's is its row's, addressed by an id only\nthe job's parties and the rail hold.\n\nThe recipient org and wallet come off the listing ROW — its publisher, and the\npayout wallet that publisher named — so they are on the reply and could not be on\nthe request. A buyer that could state either could buy at its own price or redirect\nthe credit.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Priced.category": "Category is what a settlement of this resource pays for (the categories in\neconomic.go): a tool call is a service, a job is what its listing or offer\nsaid. The rail records it on the settlement and states it on the economic\nevent, so it is the price table's to say, like the amount and the payee.",
 			"Priced.payTo":    "PayTo is the payee address a payment agreed before it is made was signed\nto: a job's, pinned when the rail checked it at funding. The wallet's keys\nmay be rotated since, and the payment still names the address it had. Empty\nfor a resource paid when it is priced, which pays the wallet's address now.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/install", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/install", zip.Doc{
 		Description: "Activates one tool for the caller's own org and project. A marketplace\ninstall IS the tool plane's activation write — one store, one truth — so an\ninstalled capability is immediately dispatchable and a monetized one is priced\nfrom its listing at every call. The tool must resolve in the caller's scope, so\ninstalling something that does not exist is refused rather than recorded.",
 		Fields: map[string]string{
 			"installReq.tool":        "Tool is the registry name of the capability to activate (or deactivate) for\nthe caller's own org and project. Required.",
@@ -624,7 +624,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"tool":"summarize"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs", zip.Doc{
 		Description: "Hires another org for a piece of work, through a public listing or by a direct\noffer, and answers 201 with the job — open, waiting for the seller.\n\nIt is paid over x402, in two steps on this one call. Sent without payment, the\nterms are cleared first — principal decides whether the buyer may pay the seller\nthis amount, and a blocked payment, one that waits on the seller's tax form, and\none that clears only with tax withheld, which this rail does not withhold, are\nrefused and nothing is opened — and it answers 402 with the terms to sign, for\nthe job resource job:<id>: on PAYMENT-REQUIRED, in the body, and in the message.\nSent again with the signed authorization — on PAYMENT-SIGNATURE, or as\npayment — echoing that resource, the terms are cleared once more, the job is\nfunding, and the rail checks the payment against exactly those terms, checks\nit stays acceptable until a dispute could last be ruled on, holds it for this\njob, and sets the amount aside in the buyer's wallet: a wallet that cannot\ncover it answers 402 insufficient_funds and opens nothing. Nothing is paid\nuntil the buyer releases the job, or its review window passes after delivery;\na job that ends unpaid returns the amount to the wallet. Any member of the\nbuying org; a platform SuperAdmin inspecting another org cannot spend it.\n\nA hire sent with an attempt — the buyer's own key for it, in the body — is one\nhire however often it is sent: the same attempt with the same request answers\nthe same job, so a request whose answer was lost is sent again as it was, and\nopens one job and sets its amount aside once. It answers the quote's terms\nagain while the job is quoted or funding (a quote over its hour is given up\nand quoted anew), and the job, 201, once it opened. Another request under an\nattempt already used is refused, 422. The buyer's own jobs list its quotes\nand those being funded, with their attempts, so an attempt in flight is found\nthere too. Without an attempt, the same terms asked again within the hour\nanswer the same quote, and the same payment sent again answers the job it\nopened.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -685,7 +685,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"listing":"lst_4f1c","brief":"Summarize our Q3 filings","amount":"250.00","attempt":"8f14e45f-ea8d-4c4e-9c1b-0f3b2b1a7d6e"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/accept", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/accept", zip.Doc{
 		Description: "Accepts a job the caller's org was hired for: the seller takes the work on and\nthe clock toward its deadline is the seller's. Only an open job, and only before\nits deadline.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -734,7 +734,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/cancel", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/cancel", zip.Doc{
 		Description: "Takes back a job the caller's org opened, before the seller accepts it. Nothing\nwas paid: the amount set aside returns to the wallet.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -783,7 +783,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/decline", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/decline", zip.Doc{
 		Description: "Declines a job the caller's org was hired for, before any work. Nothing was\npaid: the buyer's authorization is given up, never settled, and the amount it\nset aside returns to the buyer's wallet.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -833,7 +833,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f","reason":"Booked through March"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/deliver", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/deliver", zip.Doc{
 		Description: "Records delivery of a job the caller's org accepted, before its deadline, and\nstarts the review window: the buyer releases or disputes within it, or it\nreleases itself when it closes.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -885,7 +885,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f","note":"Summary attached","url":"https://files.example.com/q3.pdf"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/dispute", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/dispute", zip.Doc{
 		Description: "Stops a job for a ruling, as either party: before delivery (and before the\ndeadline), or within the review window after it. Nothing moves while it is\ndisputed. It ends when the buyer releases it, the seller refunds it, the\nplatform's arbiter rules, or the arbiter's time lapses and it is refunded.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -935,7 +935,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f","reason":"The summary covers Q2, not Q3"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/feedback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/feedback", zip.Doc{
 		Description: "Rates the other party of a settled job — the seller when the caller's org\nbought, the buyer when it sold — once per party per job, and never edited. A\njob counts as settled once it was released, or refunded after the seller took\nit on; one cancelled or declined before any work earns nothing. What buyers say\nof a seller is its listing's and its own reputation in the shop. It answers 201\nwith the feedback recorded.",
 		Fields: map[string]string{
 			"Feedback.about":     "About is the other party of the job, the org it is about.",
@@ -951,7 +951,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f","rating":5,"comment":"Thorough and on time"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/refund", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/refund", zip.Doc{
 		Description: "Refunds a job the caller's org accepted, as the seller, at any point before it\nis paid: nothing was moved, so the buyer's authorization is given up, never\nsettled, and the amount it set aside returns to the buyer's wallet.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -1000,7 +1000,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/release", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/release", zip.Doc{
 		Description: "Releases a job the caller's org is paying for, paying the seller the whole\namount: the buyer's authorization is settled on the rail, once, and the rail\nstates the payment. The buyer may release any time after acceptance, including\nto end a dispute.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -1049,7 +1049,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/resolve", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/jobs/:id/resolve", zip.Doc{
 		Description: "Rules on a disputed job, as the platform's arbiter: release pays the seller the\nwhole amount from the buyer's held authorization, if the payment still clears;\nrefund ends it with nothing paid, and the amount set aside returns to the\nbuyer's wallet. A platform SuperAdmin only.",
 		Fields: map[string]string{
 			"Currency.Code":     "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -1099,7 +1099,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"job_9a1f","outcome":"refund"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/listings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/listings", zip.Doc{
 		Description: "Offers one thing the caller's org owns on the marketplace — an agent,\npersona, app, skill, Kai capability or MCP server, or, for the platform, a tool\nsold per call — optionally monetized. An expert is the exception to the org's\nadmin: any member lists themself, once, as a person (kind expert), and is the\nlisting's owner beside the org's admins. The owning app is asked, as the org,\nwhether the thing is the org's, so a listing never sells something that does\nnot exist or belongs to someone else: a tool every org reaches is the\nplatform's, and a server enabled off the public shelf is the shelf's. A\nmonetized listing names a payout wallet of the org's own, which wallets\nconfirms, so a price is never unpayable. The price is exact to 18 decimal\nplaces, so a per-call price below a cent is a real price and not a rounded-away\nzero. An org admin publishes, at most 1000 listings an org; it answers 201 with\nthe created row.",
 		Fields: map[string]string{
 			"Badge.id":                      "ID is the badge's id, such as first-merge.",
@@ -1199,7 +1199,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"kind":"agent","tool":"researcher","title":"Research analyst","price":"250","recipient":"wal_9f2","public":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/listings/:id/verify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/listings/:id/verify", zip.Doc{
 		Description: "Marks an expert listing verified, or takes the mark away, whichever org\npublished it. Verified is staff's word that the person is who the listing says\nand does what it says: only a SuperAdmin (an owner of the reserved admin org)\ngives it, never an org admin and never the expert, and each change is on the\naudit trail with who made it. It answers the listing as it now stands. A\nlisting that is not an expert's is a 404.",
 		Fields: map[string]string{
 			"Badge.id":                      "ID is the badge's id, such as first-merge.",
@@ -1281,7 +1281,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"lst_4f1c","verified":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/seller/payout", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/seller/payout", zip.Doc{
 		Description: "Starts binding one of the caller org's wallets as the wallet it is paid into:\nanswers a challenge naming the org, the wallet and its address, to be signed\nwith that wallet within fifteen minutes and sent to POST\n/v1/marketplace/seller/payout/verify. A newer challenge replaces an older one.\nAn org admin binds.",
 		Fields: map[string]string{
 			"PayoutChallenge.address": "Address is its address, which the signature must recover to.",
@@ -1293,7 +1293,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"wallet":"wal_9f2"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/seller/payout/verify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/seller/payout/verify", zip.Doc{
 		Description: "Binds the caller org's payout wallet: the signature over its outstanding\nchallenge is recovered, and must recover to the wallet's address, before the\nchallenge expires. A challenge binds once. It answers the payout wallet as it\nnow stands; a job offered directly to the org is paid into it. An org admin\nbinds.",
 		Fields: map[string]string{
 			"Payout.address":     "Address is its address, recovered from the signature that proved it.",
@@ -1304,7 +1304,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"signature":"0x5f1c…1b"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/marketplace POST /v1/marketplace/uninstall", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/marketplace POST /v1/marketplace/uninstall", zip.Doc{
 		Description: "Deactivates one tool for the caller's own org and project, so it stops\nbeing dispatchable there. It is the exact inverse of install and touches the same\nactivation record; deactivating something that was never active is not an error.\nThe listing itself is untouched — this withdraws the caller's use of a capability,\nnot anyone's offer of it.",
 		Fields: map[string]string{
 			"installReq.tool":        "Tool is the registry name of the capability to activate (or deactivate) for\nthe caller's own org and project. Required.",

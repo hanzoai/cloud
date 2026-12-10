@@ -24,14 +24,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/pubsub"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/apps/pubsub"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/authz"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ada is a person's IAM subject.

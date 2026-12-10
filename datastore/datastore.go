@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/hanzoai/orm/datastore"
+	"hanzo.ai/orm/datastore"
 )
 
 var (

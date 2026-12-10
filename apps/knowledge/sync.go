@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk"
 )
 
 // maxSyncDocs bounds a single sync so a huge account can't blow up the per-org
@@ -55,7 +55,7 @@ func runSync(s *cloud.Service[state], ctx context.Context, org, provider, token 
 	case "slack":
 		return 0, "", fmt.Errorf("slack sync: listing not yet implemented (connection stored; wire channels.history to ingestDoc)")
 	case "google":
-		return 0, "", fmt.Errorf("google sync: listing not yet implemented (connection stored; wire drive.files to ingestDoc)")
+		return syncGoogleDrive(s, ctx, org, token)
 	default:
 		// Long-tail: a connector whose pull is an activepieces JS provider run through the
 		// auto engine runner. The provider must be a known providerProgram (a closed set,
@@ -336,9 +336,158 @@ func exchangeCode(ctx context.Context, provider string, app oauthApp, code, redi
 	case "slack":
 		account = j.Team.Name
 	case "google":
-		account = "" // filled by a userinfo call in a full Google impl
+		account = googleEmail(ctx, tok)
 	}
 	return tok, account, nil
+}
+
+// ---- Google Drive (end-to-end) ----
+
+var (
+	googleDriveSyncBase   = "https://www.googleapis.com/drive/v3"
+	googleUserinfoSyncURL = "https://www.googleapis.com/oauth2/v2/userinfo"
+)
+
+type gdriveFile struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	MimeType     string `json:"mimeType"`
+	WebViewLink  string `json:"webViewLink"`
+	ModifiedTime string `json:"modifiedTime"`
+	Owners       []struct {
+		DisplayName string `json:"displayName"`
+	} `json:"owners"`
+}
+
+func syncGoogleDrive(s *cloud.Service[state], ctx context.Context, org, token string) (int, string, error) {
+	files, nextPage, err := gdriveList(ctx, token, "")
+	if err != nil {
+		return 0, "", err
+	}
+	n := 0
+	for _, f := range files {
+		if n >= maxSyncDocs {
+			break
+		}
+		body, ok := gdriveFetchText(ctx, token, f)
+		if !ok || strings.TrimSpace(body) == "" {
+			continue
+		}
+		author := ""
+		if len(f.Owners) > 0 {
+			author = f.Owners[0].DisplayName
+		}
+		d := ingestDoc{
+			Title:      f.Name,
+			Body:       body,
+			ExternalID: "google:file:" + f.ID,
+			URL:        f.WebViewLink,
+			Author:     author,
+			Timestamp:  ghTime(f.ModifiedTime),
+		}
+		if _, err := fileDoc(ctx, org, "google", d); err == nil {
+			n++
+		}
+	}
+	cursor := nextPage
+	if cursor == "" {
+		cursor = time.Now().UTC().Format(time.RFC3339)
+	}
+	return n, cursor, nil
+}
+
+func gdriveList(ctx context.Context, token, pageToken string) ([]gdriveFile, string, error) {
+	params := url.Values{
+		"pageSize":                  {"100"},
+		"q":                         {"trashed = false and mimeType != 'application/vnd.google-apps.folder'"},
+		"fields":                    {"nextPageToken,files(id,name,mimeType,webViewLink,modifiedTime,owners(displayName))"},
+		"supportsAllDrives":         {"true"},
+		"includeItemsFromAllDrives": {"true"},
+	}
+	if pageToken != "" {
+		params.Set("pageToken", pageToken)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, googleDriveSyncBase+"/files?"+params.Encode(), nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := syncHTTP.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, "", err
+	}
+	if resp.StatusCode/100 != 2 {
+		return nil, "", fmt.Errorf("google drive list: status %d: %s", resp.StatusCode, truncate(raw, 200))
+	}
+	var out struct {
+		Files         []gdriveFile `json:"files"`
+		NextPageToken string       `json:"nextPageToken"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, "", err
+	}
+	return out.Files, out.NextPageToken, nil
+}
+
+func gdriveFetchText(ctx context.Context, token string, f gdriveFile) (string, bool) {
+	var u string
+	switch f.MimeType {
+	case "application/vnd.google-apps.document", "application/vnd.google-apps.presentation":
+		u = fmt.Sprintf("%s/files/%s/export?mimeType=text/plain", googleDriveSyncBase, url.PathEscape(f.ID))
+	case "application/vnd.google-apps.spreadsheet":
+		u = fmt.Sprintf("%s/files/%s/export?mimeType=text/csv", googleDriveSyncBase, url.PathEscape(f.ID))
+	default:
+		if !strings.HasPrefix(f.MimeType, "text/") && f.MimeType != "application/json" {
+			return "", false
+		}
+		u = fmt.Sprintf("%s/files/%s?alt=media&supportsAllDrives=true", googleDriveSyncBase, url.PathEscape(f.ID))
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return "", false
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := syncHTTP.Do(req)
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		return "", false
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
+	if err != nil {
+		return "", false
+	}
+	return string(raw), true
+}
+
+func googleEmail(ctx context.Context, token string) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, googleUserinfoSyncURL, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := syncHTTP.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		return ""
+	}
+	var u struct {
+		Email string `json:"email"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&u) != nil {
+		return ""
+	}
+	return u.Email
 }
 
 // ghLogin returns the authenticated GitHub login for the connection label

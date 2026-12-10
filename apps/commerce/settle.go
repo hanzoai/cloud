@@ -17,9 +17,9 @@ import (
 	"context"
 	"fmt"
 
-	financeclient "github.com/hanzoai/cloud/finance"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	financeclient "hanzo.ai/cloud/finance"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 )
 
 // settlement is what a payment that CLEARED actually was, as its own receipt

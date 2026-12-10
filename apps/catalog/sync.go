@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/projects"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/apps/projects"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // sync.go builds the corpus. It is a RECONCILE, not an API: there is no endpoint

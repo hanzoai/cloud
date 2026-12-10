@@ -31,10 +31,10 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
 )
 
 // releaseForge is the forge as the request's caller: their own login, proved by

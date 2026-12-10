@@ -1336,8 +1336,8 @@
       },
       "post": {
         "operationId": "post_provider_github_repos_by_owner_by_repo_pulls",
-        "summary": "Opens a new pull request on a connected GitHub repository through the org's Hanzo Platform GitHub App installation (requiring org admin or SuperAdmin) or through the caller's connected personal GitHub account.",
-        "description": "Opens a new pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin\nor SuperAdmin) or through the caller's connected personal GitHub account.",
+        "summary": "Opens a new pull request on a connected GitHub repository through the org's Hanzo Platform GitHub App installation (requiring org admin, including audited /v1/iam/assume support sessions) or through the caller's connected personal GitHub account.",
+        "description": "Opens a new pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin,\nincluding audited /v1/iam/assume support sessions) or through the caller's\nconnected personal GitHub account.",
         "tags": [
           "provider"
         ],
@@ -1528,8 +1528,8 @@
       },
       "patch": {
         "operationId": "patch_provider_github_repos_by_owner_by_repo_pulls_by_number",
-        "summary": "Edits an existing pull request (title, body, state or base branch) on a connected GitHub repository through the org's Hanzo Platform GitHub App installation (requiring org admin or SuperAdmin) or through the caller's connected personal GitHub account.",
-        "description": "Edits an existing pull request (title, body, state or base\nbranch) on a connected GitHub repository through the org's Hanzo Platform GitHub\nApp installation (requiring org admin or SuperAdmin) or through the caller's\nconnected personal GitHub account.",
+        "summary": "Edits an existing pull request (title, body, state or base branch) on a connected GitHub repository through the org's Hanzo Platform GitHub App installation (requiring org admin, including audited /v1/iam/assume support sessions) or through the caller's connected personal GitHub account.",
+        "description": "Edits an existing pull request (title, body, state or base\nbranch) on a connected GitHub repository through the org's Hanzo Platform GitHub\nApp installation (requiring org admin, including audited /v1/iam/assume support\nsessions) or through the caller's connected personal GitHub account.",
         "tags": [
           "provider"
         ],
@@ -1630,8 +1630,8 @@
     "/v1/provider/github/repos/{owner}/{repo}/pulls/{number}/comments": {
       "post": {
         "operationId": "post_provider_github_repos_by_owner_by_repo_pulls_by_number_comments",
-        "summary": "Posts a conversation comment on a pull request on a connected GitHub repository through the org's Hanzo Platform GitHub App installation (requiring org admin or SuperAdmin) or through the caller's connected personal GitHub account.",
-        "description": "Posts a conversation comment on a pull request on a\nconnected GitHub repository through the org's Hanzo Platform GitHub App\ninstallation (requiring org admin or SuperAdmin) or through the caller's\nconnected personal GitHub account.",
+        "summary": "Posts a conversation comment on a pull request on a connected GitHub repository through the org's Hanzo Platform GitHub App installation (requiring org admin, including audited /v1/iam/assume support sessions) or through the caller's connected personal GitHub account.",
+        "description": "Posts a conversation comment on a pull request on a\nconnected GitHub repository through the org's Hanzo Platform GitHub App\ninstallation (requiring org admin, including audited /v1/iam/assume support\nsessions) or through the caller's connected personal GitHub account.",
         "tags": [
           "provider"
         ],
@@ -1720,8 +1720,8 @@
     "/v1/provider/github/repos/{owner}/{repo}/pulls/{number}/merge": {
       "post": {
         "operationId": "post_provider_github_repos_by_owner_by_repo_pulls_by_number_merge",
-        "summary": "Merges one pull request on a connected GitHub repository through the org's Hanzo Platform GitHub App installation (requiring org admin or SuperAdmin) or through the caller's connected personal GitHub account.",
-        "description": "Merges one pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin\nor SuperAdmin) or through the caller's connected personal GitHub account.",
+        "summary": "Merges one pull request on a connected GitHub repository through the org's Hanzo Platform GitHub App installation (requiring org admin, including audited /v1/iam/assume support sessions) or through the caller's connected personal GitHub account.",
+        "description": "Merges one pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin,\nincluding audited /v1/iam/assume support sessions) or through the caller's\nconnected personal GitHub account.",
         "tags": [
           "provider"
         ],
@@ -2413,11 +2413,896 @@
         "x-tool": true
       }
     },
+    "/v1/provider/google/calendar/events": {
+      "get": {
+        "operationId": "get_provider_google_calendar_events",
+        "summary": "Lists upcoming or matching events on the signed-in caller's Google Calendar (defaulting to the \"primary\" calendar).",
+        "description": "Lists upcoming or matching events on the signed-in\ncaller's Google Calendar (defaulting to the \"primary\" calendar).",
+        "tags": [
+          "provider"
+        ],
+        "parameters": [
+          {
+            "name": "calendarId",
+            "in": "query",
+            "required": false,
+            "description": "CalendarID selects which calendar to query (defaults to \"primary\").",
+            "schema": {
+              "type": "string"
+            },
+            "example": "primary"
+          },
+          {
+            "name": "timeMin",
+            "in": "query",
+            "required": false,
+            "description": "TimeMin is an optional RFC 3339 lower bound (inclusive) for event end times.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "2026-12-07T00:00:00Z"
+          },
+          {
+            "name": "timeMax",
+            "in": "query",
+            "required": false,
+            "description": "TimeMax is an optional RFC 3339 upper bound (exclusive) for event start times.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Q is an optional free-text search query across summary, description, location, and attendees.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "required": false,
+            "description": "MaxResults caps how many events are returned per page (1-100, default 25).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 20
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "PageToken continues listing from the previous response's nextPageToken.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "calendarId": "primary",
+                  "events": [
+                    {
+                      "end": "2026-12-08T18:00:00Z",
+                      "htmlLink": "https://calendar.google.com/event?eid=ev1",
+                      "id": "ev1",
+                      "start": "2026-12-08T17:00:00Z",
+                      "status": "confirmed",
+                      "summary": "Design Review"
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleCalendarListEventsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_provider_google_calendar_events",
+        "summary": "Creates a new event on the signed-in caller's Google Calendar and records the mutation in the audit trail.",
+        "description": "Creates a new event on the signed-in caller's\nGoogle Calendar and records the mutation in the audit trail.",
+        "tags": [
+          "provider"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "attendees": [
+                  "bob@example.com"
+                ],
+                "calendarId": "primary",
+                "end": "2026-12-08T18:00:00Z",
+                "start": "2026-12-08T17:00:00Z",
+                "summary": "Design Review"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/provider.googleCalendarCreateEventIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "attendees": [
+                    {
+                      "email": "bob@example.com",
+                      "responseStatus": "needsAction"
+                    }
+                  ],
+                  "end": "2026-12-08T18:00:00Z",
+                  "id": "ev1",
+                  "start": "2026-12-08T17:00:00Z",
+                  "status": "confirmed",
+                  "summary": "Design Review"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleCalendarEvent"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/google/calendar/events/{id}": {
+      "delete": {
+        "operationId": "delete_provider_google_calendar_events_by_id",
+        "summary": "Deletes or cancels an event from the signed-in caller's Google Calendar.",
+        "description": "Deletes or cancels an event from the signed-in\ncaller's Google Calendar.",
+        "tags": [
+          "provider"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the Google Calendar event ID from the :id path parameter.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ev1"
+          },
+          {
+            "name": "calendarId",
+            "in": "query",
+            "required": false,
+            "description": "CalendarID selects which calendar holds the event (defaults to \"primary\").",
+            "schema": {
+              "type": "string"
+            },
+            "example": "primary"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "calendarId": "primary",
+                  "deleted": true,
+                  "id": "ev1"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleCalendarDeleteEventOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "patch": {
+        "operationId": "patch_provider_google_calendar_events_by_id",
+        "summary": "Updates one or more fields of an existing event on the signed-in caller's Google Calendar.",
+        "description": "Updates one or more fields of an existing event on\nthe signed-in caller's Google Calendar.",
+        "tags": [
+          "provider"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the Google Calendar event ID from the :id path parameter.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ev1"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "end": "2026-12-08T19:00:00Z",
+                "id": "ev1",
+                "start": "2026-12-08T18:00:00Z",
+                "summary": "Design Review (Moved)"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/provider.googleCalendarUpdateEventIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "end": "2026-12-08T19:00:00Z",
+                  "id": "ev1",
+                  "start": "2026-12-08T18:00:00Z",
+                  "status": "confirmed",
+                  "summary": "Design Review (Moved)"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleCalendarEvent"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/google/drive/files": {
+      "get": {
+        "operationId": "get_provider_google_drive_files",
+        "summary": "Lists or searches files in the signed-in caller's own Google Drive.",
+        "description": "Lists or searches files in the signed-in caller's own\nGoogle Drive. Supports optional Drive query expressions, parent folder scoping,\npagination, and Shared Drives.",
+        "tags": [
+          "provider"
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Q is an optional Google Drive query expression, e.g. \"name contains 'proposal'\".",
+            "schema": {
+              "type": "string"
+            },
+            "example": "name contains 'Q4'"
+          },
+          {
+            "name": "folderId",
+            "in": "query",
+            "required": false,
+            "description": "FolderID restricts results to direct children of the given Drive folder ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "description": "PageSize caps how many files are returned per page (1-100, default 25).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 20
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "PageToken continues listing from the previous response's nextPageToken.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeSharedDrives",
+            "in": "query",
+            "required": false,
+            "description": "IncludeSharedDrives includes items from Shared Drives in addition to My Drive when true.",
+            "schema": {
+              "type": "boolean"
+            },
+            "example": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "files": [
+                    {
+                      "id": "1a2b3c",
+                      "mimeType": "application/vnd.google-apps.document",
+                      "modifiedTime": "2026-12-01T12:00:00Z",
+                      "name": "Q4 Plan",
+                      "webViewLink": "https://docs.google.com/document/d/1a2b3c/edit"
+                    }
+                  ],
+                  "nextPageToken": ""
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleDriveListFilesOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_provider_google_drive_files",
+        "summary": "Uploads a new file or updates an existing file (when fileId is provided) in the signed-in caller's Google Drive using multipart upload.",
+        "description": "Uploads a new file or updates an existing file (when\nfileId is provided) in the signed-in caller's Google Drive using multipart\nupload. Accepts either plain UTF-8 text (`content`) or base64 binary\n(`contentBase64`).",
+        "tags": [
+          "provider"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "content": "# Meeting Notes\nAction items...",
+                "mimeType": "text/markdown",
+                "name": "notes.md"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/provider.googleDriveUploadFileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "1a2b3c",
+                  "mimeType": "text/markdown",
+                  "name": "notes.md",
+                  "size": 33,
+                  "webViewLink": "https://drive.google.com/file/d/1a2b3c/view"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleDriveFile"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/google/drive/files/{id}": {
+      "get": {
+        "operationId": "get_provider_google_drive_files_by_id",
+        "summary": "Retrieves metadata for one file in the caller's Google Drive and optionally exports or downloads its text content (Google Docs as text/plain, Sheets as text/csv, Slides as text/plain, and text-based files capped at 256 KiB).",
+        "description": "Retrieves metadata for one file in the caller's Google Drive\nand optionally exports or downloads its text content (Google Docs as text/plain,\nSheets as text/csv, Slides as text/plain, and text-based files capped at 256 KiB).",
+        "tags": [
+          "provider"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the Google Drive file ID from the :id path parameter.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "1a2b3c"
+          },
+          {
+            "name": "includeContent",
+            "in": "query",
+            "required": false,
+            "description": "IncludeContent exports or downloads readable text content alongside metadata\nwhen true (Google Docs as text/plain, Sheets as text/csv, Slides as text/plain,\nand plain text/JSON/Markdown/XML files capped at 256 KiB).",
+            "schema": {
+              "type": "boolean"
+            },
+            "example": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "content": "Q4 objectives...",
+                  "contentMimeType": "text/plain",
+                  "file": {
+                    "id": "1a2b3c",
+                    "mimeType": "application/vnd.google-apps.document",
+                    "modifiedTime": "2026-12-01T12:00:00Z",
+                    "name": "Q4 Plan"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleDriveFileDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/google/drive/files/{id}/share": {
+      "post": {
+        "operationId": "post_provider_google_drive_files_by_id_share",
+        "summary": "Grants access to a file or folder in the signed-in caller's Google Drive by email, domain, or anyone-with-link.",
+        "description": "Grants access to a file or folder in the signed-in\ncaller's Google Drive by email, domain, or anyone-with-link.",
+        "tags": [
+          "provider"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the Google Drive file or folder ID from the :id path parameter.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "1a2b3c"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "email": "partner@example.com",
+                "id": "1a2b3c",
+                "role": "reader",
+                "type": "user"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/provider.googleDriveShareFileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "email": "partner@example.com",
+                  "fileId": "1a2b3c",
+                  "permissionId": "perm-1",
+                  "role": "reader",
+                  "type": "user"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleDriveShareOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/google/drive/folders": {
+      "post": {
+        "operationId": "post_provider_google_drive_folders",
+        "summary": "Creates a folder in the signed-in caller's Google Drive, optionally inside a parent folder.",
+        "description": "Creates a folder in the signed-in caller's Google\nDrive, optionally inside a parent folder.",
+        "tags": [
+          "provider"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "name": "Board Materials",
+                "parentId": "root"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/provider.googleDriveCreateFolderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "id": "1f2o3l",
+                  "mimeType": "application/vnd.google-apps.folder",
+                  "name": "Board Materials",
+                  "webViewLink": "https://drive.google.com/drive/folders/1f2o3l"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleDriveFile"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/google/gmail/drafts": {
+      "post": {
+        "operationId": "post_provider_google_gmail_drafts",
+        "summary": "Creates a draft email in the signed-in caller's Gmail account.",
+        "description": "Creates a draft email in the signed-in caller's Gmail\naccount. The From header is always the caller's connected Google address.",
+        "tags": [
+          "provider"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "Hi Bob, following up on our call.",
+                "subject": "Follow up",
+                "to": "bob@example.com"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/provider.googleGmailCreateDraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "from": "ada@example.com",
+                  "id": "d1",
+                  "messageId": "m2",
+                  "threadId": "t2"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleGmailDraftOut"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/google/gmail/messages": {
+      "get": {
+        "operationId": "get_provider_google_gmail_messages",
+        "summary": "Lists or searches messages in the signed-in caller's Gmail mailbox and returns header summaries (subject, from, to, date, snippet).",
+        "description": "Lists or searches messages in the signed-in caller's\nGmail mailbox and returns header summaries (subject, from, to, date, snippet).",
+        "tags": [
+          "provider"
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Q is an optional Gmail search query, e.g. \"from:alice@example.com is:unread\".",
+            "schema": {
+              "type": "string"
+            },
+            "example": "is:unread"
+          },
+          {
+            "name": "maxResults",
+            "in": "query",
+            "required": false,
+            "description": "MaxResults caps how many messages are returned per page (1-50, default 20).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "example": 10
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "description": "PageToken continues listing from the previous response's nextPageToken.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "messages": [
+                    {
+                      "date": "Mon, 07 Dec 2026 12:00:00 +0000",
+                      "from": "ada@example.com",
+                      "id": "m1",
+                      "snippet": "Welcome aboard",
+                      "subject": "Welcome",
+                      "threadId": "t1",
+                      "to": "bob@example.com"
+                    }
+                  ],
+                  "nextPageToken": ""
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleGmailListMessagesOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/google/gmail/messages/{id}": {
+      "get": {
+        "operationId": "get_provider_google_gmail_messages_by_id",
+        "summary": "Reads one full Gmail message (headers and decoded UTF-8 body, safely capped at 256 KiB) from the signed-in caller's mailbox.",
+        "description": "Reads one full Gmail message (headers and decoded UTF-8\nbody, safely capped at 256 KiB) from the signed-in caller's mailbox.",
+        "tags": [
+          "provider"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the Gmail message ID from the :id path parameter.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "m1"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "body": "Hello Bob,\nWelcome aboard!",
+                  "bodyMimeType": "text/plain",
+                  "date": "Mon, 07 Dec 2026 12:00:00 +0000",
+                  "from": "ada@example.com",
+                  "id": "m1",
+                  "snippet": "Welcome aboard",
+                  "subject": "Welcome",
+                  "threadId": "t1",
+                  "to": "bob@example.com"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleGmailMessageOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/provider/google/gmail/send": {
+      "post": {
+        "operationId": "post_provider_google_gmail_send",
+        "summary": "Sends an email directly from the signed-in caller's connected Gmail account.",
+        "description": "Sends an email directly from the signed-in caller's connected\nGmail account. The From header is always derived from the caller's own Google\nconnection and every send is recorded in the audit trail.",
+        "tags": [
+          "provider"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "Hi Bob, checking in.",
+                "subject": "Hello",
+                "to": "bob@example.com"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/provider.googleGmailSendIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "from": "ada@example.com",
+                  "id": "m3",
+                  "threadId": "t3"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/provider.googleGmailSendOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/provider/google/user": {
       "get": {
         "operationId": "get_provider_google_user",
-        "summary": "Reports whether the caller has connected their own Google account in the org they act in, and as whom.",
-        "description": "Reports whether the caller has connected their own Google\naccount in the org they act in, and as whom.",
+        "summary": "Reports whether the caller has connected their own Google Workspace account in the org they act in, as whom, and which capabilities (Drive, Gmail read/send, Calendar) are granted.",
+        "description": "Reports whether the caller has connected their own Google\nWorkspace account in the org they act in, as whom, and which capabilities\n(Drive, Gmail read/send, Calendar) are granted.",
         "tags": [
           "provider"
         ],
@@ -2426,11 +3311,25 @@
             "content": {
               "application/json": {
                 "example": {
+                  "calendar": true,
                   "configured": true,
                   "connected": true,
                   "connectedAt": "2026-10-26T12:00:00Z",
+                  "drive": true,
                   "email": "ada@example.com",
                   "expiresAt": "2026-10-26T13:00:00Z",
+                  "gmailRead": true,
+                  "gmailSend": true,
+                  "scopes": [
+                    "openid",
+                    "email",
+                    "https://www.googleapis.com/auth/drive",
+                    "https://www.googleapis.com/auth/gmail.readonly",
+                    "https://www.googleapis.com/auth/gmail.compose",
+                    "https://www.googleapis.com/auth/gmail.send",
+                    "https://www.googleapis.com/auth/calendar.events",
+                    "https://www.googleapis.com/auth/calendar.readonly"
+                  ],
                   "send": true
                 },
                 "schema": {
@@ -2469,8 +3368,8 @@
     "/v1/provider/google/user/complete": {
       "post": {
         "operationId": "post_provider_google_user_complete",
-        "summary": "Finishes connecting the caller's Google account: it takes the authorization the callback parked, trades it for the person's tokens, and seals them.",
-        "description": "Finishes connecting the caller's Google account: it takes\nthe authorization the callback parked, trades it for the person's tokens, and\nseals them. Only the person who started the flow can complete it — another\nperson's grant id is simply not found — and a grant completes once. A grant\nthat leaves out sending mail, or offline access, is refused and nothing is\nkept: a connection that cannot send is not one this surface offers.",
+        "summary": "Finishes connecting the caller's Google Workspace account: it takes the authorization the callback parked, trades it for the person's tokens, and seals them.",
+        "description": "Finishes connecting the caller's Google Workspace account:\nit takes the authorization the callback parked, trades it for the person's\ntokens, and seals them. Only the person who started the flow can complete it —\nanother person's grant id is simply not found — and a grant completes once. A\ngrant that leaves out all Workspace scopes (Drive, Gmail, Calendar), or offline\naccess, is refused and nothing is kept.",
         "tags": [
           "provider"
         ],
@@ -2492,11 +3391,25 @@
             "content": {
               "application/json": {
                 "example": {
+                  "calendar": true,
                   "configured": true,
                   "connected": true,
                   "connectedAt": "2026-10-26T12:00:00Z",
+                  "drive": true,
                   "email": "ada@example.com",
                   "expiresAt": "2026-10-26T13:00:00Z",
+                  "gmailRead": true,
+                  "gmailSend": true,
+                  "scopes": [
+                    "openid",
+                    "email",
+                    "https://www.googleapis.com/auth/drive",
+                    "https://www.googleapis.com/auth/gmail.readonly",
+                    "https://www.googleapis.com/auth/gmail.compose",
+                    "https://www.googleapis.com/auth/gmail.send",
+                    "https://www.googleapis.com/auth/calendar.events",
+                    "https://www.googleapis.com/auth/calendar.readonly"
+                  ],
                   "send": true
                 },
                 "schema": {
@@ -2524,8 +3437,8 @@
     "/v1/provider/google/user/connect": {
       "post": {
         "operationId": "post_provider_google_user_connect",
-        "summary": "Begins connecting the caller's own Google account: it answers Google's consent page, asking offline access to send mail as them, carrying a state signed for this org and this person.",
-        "description": "Begins connecting the caller's own Google account: it answers\nGoogle's consent page, asking offline access to send mail as them, carrying a\nstate signed for this org and this person. Every member may connect their own;\nit grants nothing the person does not already hold at Google.",
+        "summary": "Begins connecting the caller's own Google Workspace account: it answers Google's consent page, asking offline access for Drive, Gmail, and Calendar by default (or the caller's selected services/mode), with incremental scope inclusion and a state signed for this org and this person.",
+        "description": "Begins connecting the caller's own Google Workspace account:\nit answers Google's consent page, asking offline access for Drive, Gmail, and\nCalendar by default (or the caller's selected services/mode), with incremental\nscope inclusion and a state signed for this org and this person. Every member\nmay connect their own; it grants nothing the person does not already hold at\nGoogle.",
         "tags": [
           "provider"
         ],
@@ -2533,7 +3446,12 @@
           "content": {
             "application/json": {
               "example": {
-                "return": "https://hanzo.ai/?at=-/settings/integrations"
+                "return": "https://hanzo.ai/?at=-/settings/integrations",
+                "services": [
+                  "drive",
+                  "gmail",
+                  "calendar"
+                ]
               },
               "schema": {
                 "$ref": "#/components/schemas/provider.googleUserConnectIn"
@@ -2547,7 +3465,7 @@
             "content": {
               "application/json": {
                 "example": {
-                  "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=...\u0026scope=openid+email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.send\u0026state=..."
+                  "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth?access_type=offline\u0026client_id=...\u0026include_granted_scopes=true\u0026prompt=consent\u0026scope=...\u0026state=..."
                 },
                 "schema": {
                   "$ref": "#/components/schemas/provider.googleUserConnectOut"
@@ -5452,6 +6370,593 @@
         },
         "type": "object"
       },
+      "provider.googleCalendarAttendee": {
+        "properties": {
+          "displayName": {
+            "description": "DisplayName is the attendee's display name when present.",
+            "type": "string"
+          },
+          "email": {
+            "description": "Email is the attendee's email address.",
+            "type": "string"
+          },
+          "responseStatus": {
+            "description": "ResponseStatus is the attendee's RSVP state (\"needsAction\", \"declined\", \"tentative\", or \"accepted\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleCalendarCreateEventIn": {
+        "properties": {
+          "attendees": {
+            "description": "Attendees is an optional list of attendee email addresses to invite.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "calendarId": {
+            "description": "CalendarID selects which calendar to create the event in (defaults to \"primary\").",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description is an optional event description.",
+            "type": "string"
+          },
+          "end": {
+            "description": "End is the event end time as an RFC 3339 timestamp or \"YYYY-MM-DD\" for an all-day event (required).",
+            "type": "string"
+          },
+          "location": {
+            "description": "Location is an optional event location.",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start is the event start time as an RFC 3339 timestamp (e.g. \"2026-12-08T10:00:00Z\") or \"YYYY-MM-DD\" for an all-day event (required).",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Summary is the event title (required).",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "TimeZone is an optional IANA time zone (e.g. \"America/Los_Angeles\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleCalendarDeleteEventOut": {
+        "properties": {
+          "calendarId": {
+            "description": "CalendarID is the calendar ID from which the event was deleted.",
+            "type": "string"
+          },
+          "deleted": {
+            "description": "Deleted is true once Google Calendar accepted the deletion.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "ID is the deleted event identifier.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleCalendarEvent": {
+        "properties": {
+          "attendees": {
+            "description": "Attendees are the invited event attendees.",
+            "items": {
+              "$ref": "#/components/schemas/provider.googleCalendarAttendee"
+            },
+            "type": "array"
+          },
+          "created": {
+            "description": "Created is when the event was created, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description is the event description or notes.",
+            "type": "string"
+          },
+          "end": {
+            "description": "End is the event end timestamp (RFC 3339) or YYYY-MM-DD for all-day events.",
+            "type": "string"
+          },
+          "htmlLink": {
+            "description": "HTMLLink is the Google Calendar browser link for the event.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is Google Calendar's event identifier.",
+            "type": "string"
+          },
+          "location": {
+            "description": "Location is the event location or meeting link.",
+            "type": "string"
+          },
+          "organizer": {
+            "description": "Organizer is the organizer's email address when present.",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start is the event start timestamp (RFC 3339) or YYYY-MM-DD for all-day events.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the event status (\"confirmed\", \"tentative\", or \"cancelled\").",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Summary is the event title.",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "TimeZone is the IANA time zone recorded on the event start when present.",
+            "type": "string"
+          },
+          "updated": {
+            "description": "Updated is when the event was last modified, RFC 3339 UTC.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleCalendarListEventsOut": {
+        "properties": {
+          "calendarId": {
+            "description": "CalendarID is the resolved calendar ID that was queried.",
+            "type": "string"
+          },
+          "events": {
+            "description": "Events are the matching events ordered by start time. Never null.",
+            "items": {
+              "$ref": "#/components/schemas/provider.googleCalendarEvent"
+            },
+            "type": "array"
+          },
+          "nextPageToken": {
+            "description": "NextPageToken continues this listing; empty when there are no more pages.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleCalendarUpdateEventIn": {
+        "properties": {
+          "attendees": {
+            "description": "Attendees replaces the event attendee email list when present.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "calendarId": {
+            "description": "CalendarID selects which calendar holds the event (defaults to \"primary\").",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description updates the event description when present.",
+            "type": "string"
+          },
+          "end": {
+            "description": "End updates the event end time (RFC 3339 or YYYY-MM-DD) when non-empty.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the Google Calendar event ID from the :id path parameter.",
+            "type": "string"
+          },
+          "location": {
+            "description": "Location updates the event location when present.",
+            "type": "string"
+          },
+          "start": {
+            "description": "Start updates the event start time (RFC 3339 or YYYY-MM-DD) when non-empty.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Summary updates the event title when present.",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "TimeZone is an optional IANA time zone applied to updated start/end timestamps.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleDriveCreateFolderIn": {
+        "properties": {
+          "name": {
+            "description": "Name is the folder name to create (required).",
+            "type": "string"
+          },
+          "parentId": {
+            "description": "ParentID is an optional parent folder ID.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleDriveFile": {
+        "properties": {
+          "id": {
+            "description": "ID is Google Drive's unique file or folder identifier.",
+            "type": "string"
+          },
+          "mimeType": {
+            "description": "MimeType is the MIME type recorded by Drive (Google Docs/Sheets/Slides/Folders use application/vnd.google-apps.*).",
+            "type": "string"
+          },
+          "modifiedTime": {
+            "description": "ModifiedTime is when the file was last modified, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the file or folder display name in Drive.",
+            "type": "string"
+          },
+          "owners": {
+            "description": "Owners are the email addresses of the file's Drive owners.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "parents": {
+            "description": "Parents are the parent folder IDs containing this file.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "Size is the file size in bytes when reported by Drive (0 for folders and native Google Docs).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "webViewLink": {
+            "description": "WebViewLink is the Google Drive browser URL to view or edit the file.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleDriveFileDetailOut": {
+        "properties": {
+          "content": {
+            "description": "Content is the exported or downloaded UTF-8 text content when includeContent is true.",
+            "type": "string"
+          },
+          "contentMimeType": {
+            "description": "ContentMimeType is the MIME type of the returned content (e.g. text/plain or text/csv).",
+            "type": "string"
+          },
+          "file": {
+            "$ref": "#/components/schemas/provider.googleDriveFile",
+            "description": "File is the Drive file's metadata."
+          },
+          "truncated": {
+            "description": "Truncated is true when content exceeded the 256 KiB read limit and was capped.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleDriveListFilesOut": {
+        "properties": {
+          "files": {
+            "description": "Files are the matching Drive files and folders. Never null.",
+            "items": {
+              "$ref": "#/components/schemas/provider.googleDriveFile"
+            },
+            "type": "array"
+          },
+          "nextPageToken": {
+            "description": "NextPageToken continues this listing; empty when there are no more pages.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleDriveShareFileIn": {
+        "properties": {
+          "domain": {
+            "description": "Domain is the workspace domain name (required when type is \"domain\").",
+            "type": "string"
+          },
+          "email": {
+            "description": "Email is the recipient email address (required when type is \"user\" or \"group\").",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the Google Drive file or folder ID from the :id path parameter.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role is the Drive permission role: \"reader\" (default), \"commenter\", or \"writer\".",
+            "type": "string"
+          },
+          "type": {
+            "description": "Type is the grantee type: \"user\" (default when email is given), \"group\", \"domain\", or \"anyone\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleDriveShareOut": {
+        "properties": {
+          "domain": {
+            "description": "Domain is the granted domain when type is \"domain\".",
+            "type": "string"
+          },
+          "email": {
+            "description": "Email is the granted email address when type is \"user\" or \"group\".",
+            "type": "string"
+          },
+          "fileId": {
+            "description": "FileID is the Drive file or folder ID that was shared.",
+            "type": "string"
+          },
+          "permissionId": {
+            "description": "PermissionID is Google Drive's identifier for the created permission.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role is the granted permission role (\"reader\", \"commenter\", or \"writer\").",
+            "type": "string"
+          },
+          "type": {
+            "description": "Type is the permission grantee type (\"user\", \"group\", \"domain\", or \"anyone\").",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleDriveUploadFileIn": {
+        "properties": {
+          "content": {
+            "description": "Content is plain UTF-8 file content (used when contentBase64 is omitted).",
+            "type": "string"
+          },
+          "contentBase64": {
+            "description": "ContentBase64 is base64-encoded binary file content (takes precedence over content; max 10 MiB decoded).",
+            "type": "string"
+          },
+          "fileId": {
+            "description": "FileID optionally names an existing Drive file ID to update in place; when empty, creates a new file.",
+            "type": "string"
+          },
+          "mimeType": {
+            "description": "MimeType is the file's MIME type (defaults to text/plain for text content or application/octet-stream for base64).",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the file name in Google Drive (required when creating a new file).",
+            "type": "string"
+          },
+          "parentId": {
+            "description": "ParentID is an optional destination folder ID when creating a new file.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleGmailCreateDraftIn": {
+        "properties": {
+          "body": {
+            "description": "Body is the plain-text email body (required, max 64 KiB).",
+            "type": "string"
+          },
+          "cc": {
+            "description": "Cc is an optional comma-separated list of CC recipient email addresses.",
+            "type": "string"
+          },
+          "html": {
+            "description": "HTML is an optional HTML alternative body (max 256 KiB).",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the single-line email subject (required, max 200 characters).",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "ThreadID optionally attaches the draft to an existing Gmail thread.",
+            "type": "string"
+          },
+          "to": {
+            "description": "To is the recipient email address or comma-separated list (required).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleGmailDraftOut": {
+        "properties": {
+          "from": {
+            "description": "From is the caller's connected Google email used as the From address.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is Gmail's draft identifier.",
+            "type": "string"
+          },
+          "messageId": {
+            "description": "MessageID is the underlying Gmail message identifier of the draft.",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "ThreadID is the Gmail thread identifier when present.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleGmailListMessagesOut": {
+        "properties": {
+          "messages": {
+            "description": "Messages are the matching message summaries in Gmail's returned order. Never null.",
+            "items": {
+              "$ref": "#/components/schemas/provider.googleGmailMessageSummary"
+            },
+            "type": "array"
+          },
+          "nextPageToken": {
+            "description": "NextPageToken continues this search; empty when there are no more pages.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleGmailMessageOut": {
+        "properties": {
+          "body": {
+            "description": "Body is the decoded UTF-8 message body (preferring text/plain, falling back to text/html; capped at 256 KiB).",
+            "type": "string"
+          },
+          "bodyMimeType": {
+            "description": "BodyMimeType is the MIME type of the returned body part (e.g. text/plain or text/html).",
+            "type": "string"
+          },
+          "cc": {
+            "description": "Cc is the carbon-copy recipient header when present.",
+            "type": "string"
+          },
+          "date": {
+            "description": "Date is the message Date header.",
+            "type": "string"
+          },
+          "from": {
+            "description": "From is the sender address header.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is Gmail's message identifier.",
+            "type": "string"
+          },
+          "labelIds": {
+            "description": "LabelIDs are the Gmail label IDs attached to the message.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "messageId": {
+            "description": "MessageID is the RFC 5322 Message-ID header when present.",
+            "type": "string"
+          },
+          "snippet": {
+            "description": "Snippet is Gmail's short preview snippet.",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the message Subject header.",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "ThreadID is Gmail's conversation thread identifier.",
+            "type": "string"
+          },
+          "to": {
+            "description": "To is the primary recipient header.",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "Truncated is true when the decoded body exceeded 256 KiB and was capped.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleGmailMessageSummary": {
+        "properties": {
+          "date": {
+            "description": "Date is the Date header recorded on the message.",
+            "type": "string"
+          },
+          "from": {
+            "description": "From is the sender address header.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is Gmail's message identifier.",
+            "type": "string"
+          },
+          "labelIds": {
+            "description": "LabelIDs are the Gmail label IDs attached to the message (e.g. INBOX, UNREAD).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "snippet": {
+            "description": "Snippet is Gmail's short plain-text preview snippet.",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the decoded Subject header.",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "ThreadID is Gmail's conversation thread identifier.",
+            "type": "string"
+          },
+          "to": {
+            "description": "To is the recipient address header.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleGmailSendIn": {
+        "properties": {
+          "body": {
+            "description": "Body is the plain-text email body (required, max 64 KiB).",
+            "type": "string"
+          },
+          "cc": {
+            "description": "Cc is an optional comma-separated list of CC recipient email addresses.",
+            "type": "string"
+          },
+          "html": {
+            "description": "HTML is an optional HTML alternative body (max 256 KiB).",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Subject is the single-line email subject (required, max 200 characters).",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "ThreadID optionally sends the message as a reply within an existing Gmail thread.",
+            "type": "string"
+          },
+          "to": {
+            "description": "To is the recipient email address or comma-separated list (required).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "provider.googleGmailSendOut": {
+        "properties": {
+          "from": {
+            "description": "From is the caller's connected Google email used as the From address.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is Gmail's sent message identifier.",
+            "type": "string"
+          },
+          "threadId": {
+            "description": "ThreadID is Gmail's thread identifier for the sent message.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "provider.googleUserCompleteIn": {
         "properties": {
           "grant": {
@@ -5463,9 +6968,20 @@
       },
       "provider.googleUserConnectIn": {
         "properties": {
+          "mode": {
+            "description": "Mode optionally narrows requested permissions across selected services:\n\"full\" (default), \"readonly\" (read-only Drive, Gmail, and Calendar), or\n\"file\" (uses drive.file instead of full drive).",
+            "type": "string"
+          },
           "return": {
             "description": "Return is the page the callback sends the person back to, with\ncomplete=google\u0026grant=\u003cid\u003e (or error=google\u0026reason=\u003cwhy\u003e) added to its\nquery. It must name one of this deployment's return pages; anything else,\nor nothing, returns to the console's /connectors.",
             "type": "string"
+          },
+          "services": {
+            "description": "Services optionally selects which Google Workspace services to request: any\nsubset of \"drive\", \"gmail\", and \"calendar\" (or specific scope suffixes such\nas \"drive.readonly\", \"drive.file\", \"gmail.send\"). Defaults to all three so\none sign-in unlocks Drive, Gmail, and Calendar.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -5494,6 +7010,10 @@
       },
       "provider.googleUserOut": {
         "properties": {
+          "calendar": {
+            "description": "Calendar is whether the grant includes Google Calendar access.",
+            "type": "boolean"
+          },
           "configured": {
             "description": "Configured is whether this deployment holds the OAuth client. False means\nnobody can connect here yet, and connect answers 503.",
             "type": "boolean"
@@ -5506,6 +7026,10 @@
             "description": "ConnectedAt is when the connection was made, RFC 3339 UTC.",
             "type": "string"
           },
+          "drive": {
+            "description": "Drive is whether the grant includes Google Drive access.",
+            "type": "boolean"
+          },
           "email": {
             "description": "Email is the Google account they connected: the From of every message sent\nas them. Absent when not connected.",
             "type": "string"
@@ -5514,8 +7038,23 @@
             "description": "ExpiresAt is when the current access token expires, RFC 3339 UTC. It is\nrotated before it does.",
             "type": "string"
           },
+          "gmailRead": {
+            "description": "GmailRead is whether the grant includes reading Gmail messages.",
+            "type": "boolean"
+          },
+          "gmailSend": {
+            "description": "GmailSend is whether the grant includes sending Gmail messages.",
+            "type": "boolean"
+          },
+          "scopes": {
+            "description": "Scopes are the Google OAuth scopes currently granted on this connection.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "send": {
-            "description": "Send is whether the grant lets Hanzo send mail as them. A connection is only\nkept when it does, so this is Connected unless the person later narrowed\nthe grant at Google.",
+            "description": "Send is whether the grant lets Hanzo send mail as them (legacy alias for gmailSend).",
             "type": "boolean"
           }
         },

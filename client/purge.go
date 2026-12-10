@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // PurgeEdge clears every URL under host+path, for each path, from the edge cache:

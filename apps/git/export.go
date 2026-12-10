@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // export.go — a repository kept in the store, as a directory, for the work that is the

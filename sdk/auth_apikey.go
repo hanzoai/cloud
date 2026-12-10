@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/iam"
 	"io"
 	"net/http"
 	"net/url"

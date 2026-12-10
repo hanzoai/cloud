@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hanzoai/cloud/client"
-	financeclient "github.com/hanzoai/cloud/finance"
-	credit "github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	financeclient "hanzo.ai/cloud/finance"
+	credit "hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // The CREDIT — the other side of a settlement, published for the same reason the

@@ -26,10 +26,10 @@ package account
 import (
 	"net/url"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // PinBillingSubject pins every billing subject key in the request query to the VALIDATED

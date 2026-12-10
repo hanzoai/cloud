@@ -3,7 +3,7 @@ package manifest
 import (
 	"net/http"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ProviderWebhookPath rewrites a third-party payment provider's registered

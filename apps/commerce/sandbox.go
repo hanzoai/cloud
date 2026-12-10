@@ -1,9 +1,9 @@
 package commerce
 
 import (
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/organization"
 
-	"github.com/hanzoai/cloud/sdk/network"
+	"hanzo.ai/cloud/sdk/network"
 )
 
 // WHICH BOOKS AN OPERATION WRITES, answered in one place.

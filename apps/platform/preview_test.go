@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/k8s"
+	"hanzo.ai/cloud/k8s"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"zap-proto.io/zip"
 )
 
 // crImage reads the operator Service CR's spec.image repo:tag from tenant-<org>.

@@ -3,8 +3,8 @@ package audit
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // requireSharedStore skips a test that needs a SECOND opener to observe the same

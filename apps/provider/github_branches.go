@@ -17,8 +17,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // githubBranchesIn names the repository and narrows its branches.

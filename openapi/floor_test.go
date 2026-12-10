@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 func floor(paths, ops int, products map[string]int) openapi.Floor {

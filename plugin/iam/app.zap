@@ -305,6 +305,11 @@ struct Project {
     IsDefault    bool       @88
 }
 
+struct PublicStats {
+    Users         i64 @0
+    Organizations i64 @8
+}
+
 struct Ref {
     Owner text @0
     Name  text @8
@@ -561,6 +566,14 @@ struct config {
     Patch    bytes       @48
     Schemas  list<text>  @56
     Sort     bytes       @64
+}
+
+struct iamHealthOut {
+    Service text @0
+    Status  text @8
+    Ready   bool @16
+    Code    text @24
+    Error   text @32
 }
 
 struct identifierBody {
@@ -1031,6 +1044,10 @@ interface iam {
     # Returns one signing certificate — its algorithm, its validity window and
     # its public half. The private key is masked.
     get_iam_certs_by_owner_by_name(req: certs_Ref) returns (rep: Cert)
+    # Reports whether this replica holds a live identity store and can
+    # answer IAM requests. Returns 200 when ready and 503 iam_no_store otherwise so
+    # probes never route live auth traffic to a storeless replica.
+    get_iam_health() returns (rep: iamHealthOut)
     # Returns your organization's invitations, newest first — who has
     # been asked to join, on what terms, and how many seats each invitation still
     # has left.
@@ -1094,6 +1111,11 @@ interface iam {
     get_iam_workspaces(req: workspaces_ListInput) returns (rep: workspaces_ListOutput)
     # Returns one workspace: what it is called and how it is set up.
     get_iam_workspaces_by_owner_by_name(req: workspaces_Ref) returns (rep: Workspace)
+    # Answers with live aggregate counts of active Hanzo IAM users and
+    # organizations. Results are cached in-process for 5 minutes and carry public
+    # edge Cache-Control headers. When the identity store is unavailable, it fails
+    # closed with HTTP 503 rather than returning zeroes.
+    iamPublicStats() returns (rep: PublicStats)
     # Returns the organizations you can act in, the ones you belong to first
     # and the rest after, newest first, narrowed by an optional query against the
     # name or the display name.
@@ -1302,7 +1324,7 @@ interface iam {
 }
 
 # ---------------------------------------------------------------------
-# 75 op(s) here. What follows is what this schema does not carry.
+# 77 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (37) — the op is absent; the field has no wire form:
 #   addProvider  Provider.HttpHeaders  map[string]string  (map)
@@ -1344,29 +1366,29 @@ interface iam {
 #   upsertUser  reply  bootstrap.reply  (reaches one)
 #
 # opaque (43) — crosses, arrives without its name:
-#   AuditLog.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.AuditLog]
-#   Cert.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Cert]
+#   AuditLog.Model  orm.Model[hanzo.ai/iam/pkg/schema.AuditLog]
+#   Cert.Model  orm.Model[hanzo.ai/iam/pkg/schema.Cert]
 #   CreateOrganizationInput.Organization  schema.Organization
-#   Invitation.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Invitation]
-#   Key.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Key]
+#   Invitation.Model  orm.Model[hanzo.ai/iam/pkg/schema.Invitation]
+#   Key.Model  orm.Model[hanzo.ai/iam/pkg/schema.Key]
 #   ListOrganizationsOutput.Organizations  schema.Organization (list element)
 #   ListOutput.AuditLogs  schema.AuditLog (list element)
 #   ListResponse.Keys  schema.Key (list element)
 #   ListSessionsOut.Sessions  schema.Session (list element)
 #   Organization.AccountItems  schema.AccountItem (list element)
 #   Organization.MfaItems  schema.MfaItem (list element)
-#   Organization.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Organization]
+#   Organization.Model  orm.Model[hanzo.ai/iam/pkg/schema.Organization]
 #   Organization.ThemeData  schema.ThemeData
-#   Permission.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Permission]
-#   Project.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Project]
-#   Role.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Role]
-#   Session.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Session]
-#   Team.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Team]
-#   Token.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Token]
-#   Tombstone.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Tombstone]
+#   Permission.Model  orm.Model[hanzo.ai/iam/pkg/schema.Permission]
+#   Project.Model  orm.Model[hanzo.ai/iam/pkg/schema.Project]
+#   Role.Model  orm.Model[hanzo.ai/iam/pkg/schema.Role]
+#   Session.Model  orm.Model[hanzo.ai/iam/pkg/schema.Session]
+#   Team.Model  orm.Model[hanzo.ai/iam/pkg/schema.Team]
+#   Token.Model  orm.Model[hanzo.ai/iam/pkg/schema.Token]
+#   Tombstone.Model  orm.Model[hanzo.ai/iam/pkg/schema.Tombstone]
 #   UpdateOrganizationInput.Organization  schema.Organization
-#   WebauthnCredential.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.WebauthnCredential]
-#   Workspace.Model  orm.Model[github.com/hanzoai/iam/pkg/schema.Workspace]
+#   WebauthnCredential.Model  orm.Model[hanzo.ai/iam/pkg/schema.WebauthnCredential]
+#   Workspace.Model  orm.Model[hanzo.ai/iam/pkg/schema.Workspace]
 #   certs_ListOutput.Certs  schema.Cert (list element)
 #   config.Bulk  scim.bulk
 #   config.Etag  scim.toggle

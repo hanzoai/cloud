@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/supply"
+	"hanzo.ai/cloud/sdk/supply"
 )
 
 // A provider budget stop is its own class on the in-process path too: typed as a

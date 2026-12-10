@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ── Test doubles ─────────────────────────────────────────────────────────────
@@ -1350,5 +1350,43 @@ func TestMinuteRollupQueryPlanning(t *testing.T) {
 				t.Fatalf("expected error for %s, got nil", tc.name)
 			}
 		})
+	}
+}
+
+func TestFreshnessQueryAvoidsClickHouseAliasShadowing(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	backend := newFakeBackend(func(_ context.Context, sql string, _ ...any) ([]map[string]any, error) {
+		if strings.Contains(sql, "max(updated_at) AS updated_at") {
+			t.Fatalf("ClickHouse code 184 regression: query aliases max(updated_at) AS updated_at alongside argMax(..., updated_at): %s", sql)
+		}
+		if !strings.Contains(sql, "max(updated_at) AS latest_updated_at") {
+			t.Fatalf("expected distinct alias latest_updated_at in freshness SQL: %s", sql)
+		}
+		return []map[string]any{
+			{
+				"pipeline":              "commerce",
+				"watermark_ts":          now.Format(time.RFC3339),
+				"lag_ms":                int64(1200),
+				"rows_processed":        uint64(42),
+				"reconcile_drift_minor": int64(0),
+				"status":                "fresh",
+				"latest_updated_at":     now.Format(time.RFC3339),
+			},
+		}, nil
+	})
+	app, _ := newTestApp(t, Config{Backend: backend})
+	resp, body := doReq(t, app, "GET", "/v1/analytics/freshness", "", hdrSuper)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /v1/analytics/freshness status = %d, body = %s", resp.StatusCode, body)
+	}
+	var out FreshnessOut
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("decode freshness: %v", err)
+	}
+	if out.Data == nil || len(out.Data.Pipelines) != 1 {
+		t.Fatalf("expected 1 pipeline watermark, got %+v", out.Data)
+	}
+	if out.Data.Pipelines[0].UpdatedAt != now.Format(time.RFC3339) {
+		t.Fatalf("UpdatedAt = %q, want %q", out.Data.Pipelines[0].UpdatedAt, now.Format(time.RFC3339))
 	}
 }

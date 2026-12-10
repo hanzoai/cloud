@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // A NAME BECOMES A BRANCH UNDER agent/, OR IS REFUSED. It is the one place a

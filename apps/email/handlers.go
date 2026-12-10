@@ -12,16 +12,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	marketingpeer "github.com/hanzoai/cloud/client/marketing"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
-	addr "github.com/hanzoai/ai/address"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	marketingpeer "hanzo.ai/cloud/client/marketing"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
+	addr "hanzo.ai/ai/address"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // How much verifying one caller, and the deployment, may do in an hour. A probe

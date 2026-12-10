@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	planeops "github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	planeops "hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // send issues one request with the headers the identity boundary would have minted.

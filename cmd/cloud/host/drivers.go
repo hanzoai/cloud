@@ -1,9 +1,9 @@
 package host
 
-// The host's shared backends. sdk/coord answers alone, in memory, until a driver
-// registers; with KV_URL set and none linked it refuses (coord.ErrNoDriver).
+// The host's shared backends and runtime hooks. Linking internal/driver and
+// internal/host natively equips the single /cloud binary with all storage,
+// SQL/SQLCipher, KV, pubsub, S3, and embedded plugin runtime hooks.
 import (
-	_ "github.com/hanzoai/cloud/internal/driver/kv"
-	_ "github.com/hanzoai/cloud/internal/driver/pubsub"
-	_ "github.com/hanzoai/cloud/internal/driver/s3"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
 )

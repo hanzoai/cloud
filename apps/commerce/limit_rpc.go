@@ -16,15 +16,15 @@ import (
 	"net/http"
 	"strings"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/datastore"
-	commercelimit "github.com/hanzoai/commerce/models/limit"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/datastore"
+	commercelimit "hanzo.ai/commerce/models/limit"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/lock"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // exposeLimits publishes the limit read and its two writes. Use calls it.

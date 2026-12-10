@@ -25,9 +25,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/coding"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // carried and relayFor are the coding engine's check and relay, as values so a

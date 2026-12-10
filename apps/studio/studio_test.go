@@ -26,15 +26,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/orm/pgtest"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/orm/pgtest"
+	tasks "hanzo.ai/tasks/pkg/tasks"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 var testCfg = zip.TestConfig{Timeout: 60 * time.Second, FailOnTimeout: true}

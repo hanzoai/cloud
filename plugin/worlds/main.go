@@ -2,10 +2,10 @@ package main
 
 import (
 	"fmt"
-	"github.com/hanzoai/cloud/apps/worlds"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/worlds"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
 	"os"
 )
 

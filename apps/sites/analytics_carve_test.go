@@ -1,7 +1,7 @@
 package sites
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	"net/http"
 	"net/http/httptest"
 	"strings"

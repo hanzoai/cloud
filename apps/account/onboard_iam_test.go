@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,15 +22,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/iam/pkg/model"
-	"github.com/hanzoai/iam/pkg/schema"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	iamserver "github.com/hanzoai/iam/server"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/iam/pkg/model"
+	"hanzo.ai/iam/pkg/schema"
+	iamstore "hanzo.ai/iam/pkg/store"
+	iamserver "hanzo.ai/iam/server"
+	"hanzo.ai/orm"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // TestOnboard_OwnerReachesTokenAndSwitch drives the whole path against

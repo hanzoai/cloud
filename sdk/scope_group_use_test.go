@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	cloud "hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // A group's middleware wraps the routes registered through that group and

@@ -13,20 +13,20 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
 
 	// orgns.OrgNamespace is the ONE check a tenant string passes through to become
 	// the name of a database, and cloud.OrgDB the ONE way it is opened: a SQLite
 	// file born encrypted under the key cek derives from the process master and the
 	// tenant's namespace, or, with CLOUD_SQL_DSN set, a schema on hanzo-sql.
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/namespace"
 
 	// The ONE "sqlite" driver.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // tenantEnc is the ONE tenant→object-key encoder. Lowercased, unpadded base32

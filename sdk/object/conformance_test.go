@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/object/objecttest"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object/objecttest"
 )
 
 func TestLocalConformance(t *testing.T) {

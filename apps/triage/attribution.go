@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/event"
+	"hanzo.ai/cloud/apps/event"
 )
 
 // Site is where a fault crashed: the source file, line, function and component read

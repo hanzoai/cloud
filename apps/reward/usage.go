@@ -20,9 +20,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/reward/catalog"
+	"hanzo.ai/reward/catalog"
 
-	"github.com/hanzoai/cloud/datastore"
+	"hanzo.ai/cloud/datastore"
 )
 
 // milestones are the lifetime token totals that earn, in order: 100K, 1M, 5M, 10M,

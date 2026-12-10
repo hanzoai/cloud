@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 var errMeshNotFound = errors.New("network: mesh resource not found")

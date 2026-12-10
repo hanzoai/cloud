@@ -35,7 +35,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/types"
+	"hanzo.ai/types"
 )
 
 // Warehouse + tables. The LLM ledger stays cloud's own; the product-event lenses

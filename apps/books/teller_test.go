@@ -16,8 +16,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // fakeKMS is an in-memory cloud.Store for tests: the ONE credential store, holding the

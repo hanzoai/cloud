@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/commerce/transport"
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk"
 )
 
 // catalog_test.go covers the two live edges of the catalog join (design == slug):

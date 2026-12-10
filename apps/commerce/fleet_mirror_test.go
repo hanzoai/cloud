@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	cloudds "github.com/hanzoai/cloud/datastore"
+	cloudds "hanzo.ai/cloud/datastore"
 )
 
 func TestFleetMirrorCanonicalAnalyticsMappers(t *testing.T) {

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"unicode"
 
-	iampeer "github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/forge"
+	iampeer "hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/forge"
 )
 
 // Author is a person as a commit names them. The zero value names nobody.

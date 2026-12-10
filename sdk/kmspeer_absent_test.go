@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 
-	"github.com/hanzoai/cloud/client"
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"zap-proto.io/zip"
 )
 
 // KMSPeer answers the store's 404 on a read as cloud.ErrNoSecret, and any other

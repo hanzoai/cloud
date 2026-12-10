@@ -8,7 +8,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )

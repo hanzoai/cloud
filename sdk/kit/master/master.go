@@ -3,7 +3,7 @@ package master
 import (
 	"testing"
 
-	"github.com/hanzoai/cek"
+	"hanzo.ai/cek"
 )
 
 func init() {

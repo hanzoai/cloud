@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // jwtWithOwner builds an UNSIGNED-looking JWT (header.payload.sig) whose payload

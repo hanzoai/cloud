@@ -15,11 +15,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/outbound"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/outbound"
+	"zap-proto.io/zip"
 )
 
 // upstream is an org's MCP server, recording the credential each request carried.

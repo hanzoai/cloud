@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/vfs/replica"
 )
 
 // The fence over the process's object store (local disk here): a create that finds the

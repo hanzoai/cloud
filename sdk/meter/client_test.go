@@ -3,8 +3,8 @@ package meter
 import (
 	"context"
 	"errors"
-	"github.com/hanzoai/decimal"
-	hz "github.com/hanzoai/money"
+	"hanzo.ai/decimal"
+	hz "hanzo.ai/money"
 	"testing"
 )
 

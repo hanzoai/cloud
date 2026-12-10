@@ -13,12 +13,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/brand"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/brand"
 	"sigs.k8s.io/yaml"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // knock sends one request to the host as a caller addressing host would.

@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
 	"log/slog"
 	"strings"
 )

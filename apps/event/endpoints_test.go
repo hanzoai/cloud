@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // endpoints_test.go — the ingest SURFACE is one set, and these are its proofs.

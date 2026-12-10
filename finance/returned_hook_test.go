@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // RED729C-F1 (LOW). SetLimit announces unconditionally after the settle, so LOWERING a credit line (or writing the same

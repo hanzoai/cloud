@@ -1,11 +1,11 @@
 package social
 
 import (
-	"github.com/hanzoai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/internal/kmstest"
 	"io"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/migratetest"
+	"hanzo.ai/cloud/internal/migratetest"
 )
 
 // legacySocialDDL is the accounts + posts tables BEFORE publishing landed —

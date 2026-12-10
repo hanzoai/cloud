@@ -16,9 +16,9 @@ import (
 	"context"
 	"sort"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // nativeConnectors describes the first-party Go connectors' display metadata. A

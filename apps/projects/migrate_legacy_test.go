@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/migratetest"
-	"github.com/hanzoai/cloud/sdk/locus"
-	tenant "github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/migratetest"
+	"hanzo.ai/cloud/sdk/locus"
+	tenant "hanzo.ai/namespace"
 )
 
 // legacyProjectsDDL is the projects table BEFORE the cache_control/last_purge_at

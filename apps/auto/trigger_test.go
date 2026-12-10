@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/internal/sqltest"
 
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
 )
 
 // seedWebhookFlow creates an ENABLED flow in org whose WEBHOOK trigger is

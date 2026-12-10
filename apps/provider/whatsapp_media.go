@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/internal/magic"
+	"hanzo.ai/cloud/internal/magic"
 )
 
 // whatsapp_media.go downloads one inbound media object from the Cloud API.

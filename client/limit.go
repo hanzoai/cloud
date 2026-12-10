@@ -15,7 +15,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 const (

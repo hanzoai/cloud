@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/cloud/forge"
+	"hanzo.ai/cloud/forge"
 )
 
 // The release train of hanzo-inc/cloud as the fake forge holds it: v8.5.1129 is

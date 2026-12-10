@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/role"
+	"hanzo.ai/cloud/sdk/role"
 )
 
 const (

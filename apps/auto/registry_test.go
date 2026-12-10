@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/apps/tools"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/tools"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // registry_test.go guards the ONE registry this subsystem's actions now live in.

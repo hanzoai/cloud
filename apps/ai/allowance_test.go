@@ -22,11 +22,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/tenant"
-	aictl "github.com/hanzoai/ai/controllers"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/tenant"
+	aictl "hanzo.ai/ai/controllers"
+	aiobject "hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // A FREE CALL IS COUNTED AS THE GATE ADMITS IT, FOR THE PERSON WHO ASKED.

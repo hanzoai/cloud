@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
+	"hanzo.ai/cloud/apps/agents"
 )
 
 // fakeClock is the time a credential is renewed by: it moves when the test moves it. A

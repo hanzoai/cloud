@@ -3,11 +3,11 @@
 package cyber
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber DELETE /v1/cyber/intercept/rules/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber DELETE /v1/cyber/intercept/rules/:id", zip.Doc{
 		Description: "Removes an org-scoped intercept rule.",
 		Fields: map[string]string{
 			"deleteRes.deleted": "Deleted is true when the record was removed.",
@@ -15,7 +15,7 @@ func init() {
 			"ruleRef.id":        "ID is the rule identifier from the URL path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/approvals", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/approvals", zip.Doc{
 		Description: "Returns risk-scored action approvals for the caller's org.",
 		Fields: map[string]string{
 			"approvalFilter.engagementId": "EngagementID narrows approvals to one engagement.",
@@ -38,7 +38,7 @@ func init() {
 			"approvalView.tool":           "Tool names the tool or module requesting execution.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/attack", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/attack", zip.Doc{
 		Description: "Projects the org's findings onto MITRE ATT&CK tactics and techniques.",
 		Fields: map[string]string{
 			"attackMatrixView.tactics":          "Tactics lists unique MITRE ATT&CK tactics observed.",
@@ -52,7 +52,7 @@ func init() {
 			"engagementFilter.engagementId":     "EngagementID narrows results to one engagement when non-empty.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/coa", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/coa", zip.Doc{
 		Description: "Computes prioritized Courses of Action ranked by severity and risk reduction.",
 		Fields: map[string]string{
 			"coaItemView.effort":            "Effort estimates implementation complexity (low, medium, high).",
@@ -67,7 +67,7 @@ func init() {
 			"engagementFilter.engagementId": "EngagementID narrows results to one engagement when non-empty.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/dashboard", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/dashboard", zip.Doc{
 		Description: "Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org.",
 		Fields: map[string]string{
 			"dashboardView.critical":         "Critical is the count of critical-severity findings.",
@@ -87,7 +87,7 @@ func init() {
 			"engagementFilter.engagementId":  "EngagementID narrows results to one engagement when non-empty.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/engagements", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/engagements", zip.Doc{
 		Description: "Returns every authorized cyber engagement belonging to the caller's org.",
 		Fields: map[string]string{
 			"engagementList.data":      "Data holds the engagements ordered newest first.",
@@ -102,7 +102,7 @@ func init() {
 			"engagementView.updatedAt": "UpdatedAt is the last update timestamp in Unix milliseconds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/engagements/:id/messages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/engagements/:id/messages", zip.Doc{
 		Description: "Returns the chronological operator and assistant message transcript for an org-scoped engagement.",
 		Fields: map[string]string{
 			"engagementRef.id":         "ID is the engagement identifier from the URL path.",
@@ -120,7 +120,7 @@ func init() {
 			"messageView.target":       "Target is the host or endpoint targeted by the command.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/findings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/findings", zip.Doc{
 		Description: "Returns org-scoped findings optionally filtered by engagementId, severity, and status.",
 		Fields: map[string]string{
 			"findingFilter.engagementId":   "EngagementID narrows findings to one engagement.",
@@ -147,7 +147,7 @@ func init() {
 			"findingView.verified":         "Verified is true only when EvidenceQuote matched bound traffic verbatim.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/hardening", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/hardening", zip.Doc{
 		Description: "Evaluates enclave scope enforcement, verbatim proof coverage, and unresolved critical risk.",
 		Fields: map[string]string{
 			"engagementFilter.engagementId":  "EngagementID narrows results to one engagement when non-empty.",
@@ -162,7 +162,7 @@ func init() {
 			"hardeningView.verbatimVerified": "VerbatimVerified reports how many findings carry verbatim captured proof.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/health", zip.Doc{
 		Description: "Returns liveness status for the native Hanzo Cyber cloud subsystem.",
 		Fields: map[string]string{
 			"healthView.backend": "Backend names the native cloud runtime serving /v1/cyber.",
@@ -170,7 +170,7 @@ func init() {
 			"healthView.status":  "Status is \"ok\" when the cyber control store is open and accepting requests.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/intercept/rules", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/intercept/rules", zip.Doc{
 		Description: "Returns scope and intercept governance rules for the caller's org.",
 		Fields: map[string]string{
 			"engagementFilter.engagementId": "EngagementID narrows results to one engagement when non-empty.",
@@ -185,7 +185,7 @@ func init() {
 			"ruleView.name":                 "Name labels the rule.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/tasks", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/tasks", zip.Doc{
 		Description: "Returns cyber tasks belonging to the caller's org, optionally filtered by engagementId.",
 		Fields: map[string]string{
 			"engagementFilter.engagementId": "EngagementID narrows results to one engagement when non-empty.",
@@ -200,7 +200,7 @@ func init() {
 			"taskView.updatedAt":            "UpdatedAt is the last update timestamp in Unix milliseconds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/tasks/:id/graph", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/tasks/:id/graph", zip.Doc{
 		Description: "Returns a task together with its ordered GOAL -> INTENT -> FINDING -> HINT reasoning graph.",
 		Fields: map[string]string{
 			"graphNodeView.createdAt": "CreatedAt is the creation timestamp in Unix milliseconds.",
@@ -225,7 +225,7 @@ func init() {
 			"taskView.updatedAt":      "UpdatedAt is the last update timestamp in Unix milliseconds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber GET /v1/cyber/traffic", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber GET /v1/cyber/traffic", zip.Doc{
 		Description: "Returns captured HTTP exchanges belonging to the caller's org.",
 		Fields: map[string]string{
 			"trafficFilter.engagementId":  "EngagementID narrows records to one engagement.",
@@ -246,7 +246,7 @@ func init() {
 			"trafficView.url":             "URL is the full request URL.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber PATCH /v1/cyber/findings/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber PATCH /v1/cyber/findings/:id", zip.Doc{
 		Description: "Updates a finding's status, bound traffic, evidence quote, or remediation text.",
 		Fields: map[string]string{
 			"findingView.category":           "Category classifies the vulnerability family.",
@@ -274,7 +274,7 @@ func init() {
 			"updateFindingReq.trafficId":     "TrafficID updates the bound captured HTTP exchange.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/approvals", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/approvals", zip.Doc{
 		Description: "Evaluates a proposed cyber action with deterministic risk scoring and queues it for human approval.",
 		Fields: map[string]string{
 			"approvalView.action":            "Action describes the proposed command, probe, or mutation.",
@@ -300,7 +300,7 @@ func init() {
 			"submitApprovalReq.tool":         "Tool names the tool requesting execution.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/approvals/:id/decide", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/approvals/:id/decide", zip.Doc{
 		Description: "Records a human Approve, Deny, or Always-Allow decision on a queued risk-gate approval.",
 		Fields: map[string]string{
 			"approvalView.action":        "Action describes the proposed command, probe, or mutation.",
@@ -323,7 +323,7 @@ func init() {
 			"decideApprovalReq.id":       "ID is the approval identifier from the URL path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/engagements", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/engagements", zip.Doc{
 		Description: "Creates a new org-scoped cyber engagement workspace with explicit target scope.",
 		Fields: map[string]string{
 			"createEngagementReq.mode":   "Mode sets execution mode: enclave, cloud, hybrid, or airgap.",
@@ -341,7 +341,7 @@ func init() {
 			"engagementView.updatedAt":   "UpdatedAt is the last update timestamp in Unix milliseconds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/engagements/:id/chat", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/engagements/:id/chat", zip.Doc{
 		Description: "Processes an operator prompt or sandbox command with scope enforcement, risk-gate approvals, and isolated sandbox execution.",
 		Fields: map[string]string{
 			"approvalView.action":                "Action describes the proposed command, probe, or mutation.",
@@ -382,7 +382,7 @@ func init() {
 			"messageView.target":                 "Target is the host or endpoint targeted by the command.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/engagements/:id/sandbox", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/engagements/:id/sandbox", zip.Doc{
 		Description: "Provisions or resumes an isolated org-scoped sandbox for an engagement via the sandbox plane.",
 		Fields: map[string]string{
 			"provisionSandboxReq.class":  "Class optionally selects the sandbox class (defaults to exec).",
@@ -396,7 +396,7 @@ func init() {
 			"sandboxView.workdir":        "Workdir is the sandbox working directory.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/findings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/findings", zip.Doc{
 		Description: "Records a security finding inside an authorized engagement.",
 		Fields: map[string]string{
 			"createFindingReq.category":       "Category names the weakness class.",
@@ -431,7 +431,7 @@ func init() {
 			"findingView.verified":            "Verified is true only when EvidenceQuote matched bound traffic verbatim.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/findings/:id/verify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/findings/:id/verify", zip.Doc{
 		Description: "Performs deterministic verbatim substring verification of a finding's evidenceQuote against its bound captured HTTP traffic record.",
 		Fields: map[string]string{
 			"findingView.category":           "Category classifies the vulnerability family.",
@@ -457,7 +457,7 @@ func init() {
 			"verifyFindingReq.trafficId":     "TrafficID optionally binds a captured traffic record before verifying.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/intercept/rules", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/intercept/rules", zip.Doc{
 		Description: "Adds a scope or intercept governance rule for the caller's org.",
 		Fields: map[string]string{
 			"createRuleReq.action":       "Action is allow, block, require_approval, or tag.",
@@ -475,7 +475,7 @@ func init() {
 			"ruleView.name":              "Name labels the rule.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/tasks", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/tasks", zip.Doc{
 		Description: "Creates a cyber task and initializes its root GOAL node in the reasoning graph.",
 		Fields: map[string]string{
 			"createTaskReq.engagementId": "EngagementID identifies the parent engagement.",
@@ -492,7 +492,7 @@ func init() {
 			"taskView.updatedAt":         "UpdatedAt is the last update timestamp in Unix milliseconds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/tasks/:id/nodes", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/tasks/:id/nodes", zip.Doc{
 		Description: "Appends an intent, finding, hint, or action node to a task's reasoning graph.",
 		Fields: map[string]string{
 			"addGraphNodeReq.detail":   "Detail provides operator or agent rationale.",
@@ -513,7 +513,7 @@ func init() {
 			"graphNodeView.taskId":     "TaskID links the node to its task.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/cyber POST /v1/cyber/traffic", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/cyber POST /v1/cyber/traffic", zip.Doc{
 		Description: "Stores a captured HTTP exchange for inspection and verbatim finding proof binding.",
 		Fields: map[string]string{
 			"recordTrafficReq.engagementId":    "EngagementID identifies the engagement.",

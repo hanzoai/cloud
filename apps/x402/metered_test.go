@@ -9,11 +9,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	protocol "github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	protocol "hanzo.ai/commerce/payment/x402"
 )
 
 // testAsset is the EIP-3009 token a metered challenge names in these tests. An

@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/reward/rule"
+	"hanzo.ai/reward/rule"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The level table the galaxy asks for is the program's own, with a band left empty settled

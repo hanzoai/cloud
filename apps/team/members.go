@@ -13,9 +13,9 @@ import (
 	"net/http"
 	"sort"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // Presence values, as teamMember.Presence publishes them.

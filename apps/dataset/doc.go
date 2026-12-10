@@ -64,5 +64,5 @@
 // [maxJobs] ceiling are this process's map, because what they spend is this
 // process's memory and a tenant's scans in N processes are N scans, each bounded.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 package dataset

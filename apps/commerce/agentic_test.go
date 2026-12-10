@@ -28,15 +28,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/agentic/acp"
-	"github.com/hanzoai/commerce/agentic/ucp"
+	"hanzo.ai/commerce/agentic/acp"
+	"hanzo.ai/commerce/agentic/ucp"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/readiness"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/readiness"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 const (

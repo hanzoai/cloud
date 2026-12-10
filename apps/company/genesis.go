@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	"github.com/luxfi/crypto"
 	"github.com/luxfi/geth/common"

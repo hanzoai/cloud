@@ -15,18 +15,18 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/text"
 
 	// locus.Use is the ONE opener (it moves the store off its file first, when asked): on SQLite the database is born encrypted under
 	// the key cek derives from the process master and the system namespace, and comes
 	// back with the single-connection cap already applied; on hanzo-sql it is the
 	// store's schema.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 
 	// The ONE "sqlite" driver.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 	"golang.org/x/text/unicode/norm"
 )
 

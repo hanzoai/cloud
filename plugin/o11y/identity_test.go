@@ -18,7 +18,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -26,14 +26,14 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
 	// devmaster keys this test binary: the trail opens nothing without a master
 	// and a test process has no KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 const (

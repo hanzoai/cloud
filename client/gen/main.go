@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -219,7 +219,7 @@ func isZip(p *packages.Package, sel *ast.SelectorExpr) bool {
 		return false
 	}
 	fn, ok := p.TypesInfo.Uses[sel.Sel].(*types.Func)
-	return ok && fn.Pkg() != nil && fn.Pkg().Path() == "github.com/zap-proto/zip"
+	return ok && fn.Pkg() != nil && fn.Pkg().Path() == "zap-proto.io/zip"
 }
 
 // isPlane reports whether the registration target is cloud.Plane() — the one
@@ -334,11 +334,11 @@ func (c *client) qualify(ref string) string {
 // use records an import and returns its local name.
 // The two package paths the leaf rule is stated in terms of.
 const (
-	cloudPkg    = "github.com/hanzoai/cloud/sdk"
-	contractPkg = "github.com/hanzoai/cloud/client"
+	cloudPkg    = "hanzo.ai/cloud/sdk"
+	contractPkg = "hanzo.ai/cloud/client"
 	// callPkg is the mechanism a generated wrapper calls through. It is the leaf
 	// the contract is carried by, so a client imports it and never the host.
-	callPkg = "github.com/hanzoai/cloud/sdk/plane"
+	callPkg = "hanzo.ai/cloud/sdk/plane"
 )
 
 func (c *client) use(path string) string {

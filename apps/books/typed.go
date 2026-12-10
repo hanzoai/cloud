@@ -28,9 +28,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into
@@ -38,7 +38,7 @@ import (
 // and the MCP tool list — Go drops comments at compile time. Run by `make -C
 // apps/books openapi` and by the per-app build chain.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // booksOps binds the service to the typed ops. A TypedHandler is
 // func(context.Context, *In) (*Out, error) — no parameter for the service — so

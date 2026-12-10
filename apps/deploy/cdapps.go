@@ -42,7 +42,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	"github.com/hanzoai/cloud/k8s"
+	"hanzo.ai/cloud/k8s"
 )
 
 // cdApplications lists the CD plane's Applications visible to sc, projected into

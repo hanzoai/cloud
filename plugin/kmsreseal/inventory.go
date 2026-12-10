@@ -23,8 +23,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/namespace"
 )
 
 // defaultEnv mirrors the standalone's REST default: a secret whose CR omits

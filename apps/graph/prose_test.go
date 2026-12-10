@@ -6,16 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 
 	// Without it the per-org store refuses to open and every request through the
 	// cek reads no environment, so a test binary keys ITSELF: this mints a
 	// deterministic master through the same encrypted path production uses.
 	// harness is a 500 about a missing key.
-	"github.com/hanzoai/cloud/internal/sqltest"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/internal/sqltest"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 func mountGraph(t *testing.T) *zip.App {

@@ -30,15 +30,15 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"io"
 	"net/http"
 	"sort"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 )
 
 // config is resolved once from env at Mount. The endpoint defaults to the

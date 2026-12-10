@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/attest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/attest"
+	"zap-proto.io/zip"
 )
 
 const goodKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

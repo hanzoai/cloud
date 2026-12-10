@@ -20,10 +20,10 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/apps/link"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/link"
+	"zap-proto.io/zip"
 )
 
 // accounts is the GET /v1/billing/usage/accounts answer — link's breakdown

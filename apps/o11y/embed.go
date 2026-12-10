@@ -13,11 +13,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/o11y/pkg/community"
-	o11yrt "github.com/hanzoai/o11y/pkg/o11y"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/o11y/pkg/community"
+	o11yrt "hanzo.ai/o11y/pkg/o11y"
 )
 
 // embeddedDSN is the enable signal AND the datastore (Hanzo Datastore) target for

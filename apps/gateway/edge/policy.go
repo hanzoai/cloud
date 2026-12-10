@@ -9,10 +9,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	_ "github.com/hanzoai/sqlite" // the ONE "sqlite" driver.
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	_ "hanzo.ai/sqlite" // the ONE "sqlite" driver.
 )
 
 // Policy is the edge policy for one scope. Zero-valued fields mean "inherit"

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // channelID is a channel's own id within a space. It carries a hyphen and, in the

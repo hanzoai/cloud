@@ -19,7 +19,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // TestProbeCASAtomicStoreConfirmed: over the SAME atomic fakeCondStore the fence trusts

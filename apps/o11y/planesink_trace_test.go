@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	zapreceiver "github.com/hanzoai/o11y/pkg/zapreceiver"
+	zapreceiver "hanzo.ai/o11y/pkg/zapreceiver"
 )
 
 // traceBase is a fixed wall clock; every span time below is stated as an offset

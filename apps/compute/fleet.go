@@ -35,12 +35,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/workflow"
-	"github.com/hanzoai/cloud/samples"
-	"github.com/hanzoai/cloud/sdk"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/samples"
+	"hanzo.ai/cloud/sdk"
+	tasks "hanzo.ai/tasks/pkg/tasks"
+	"zap-proto.io/zip"
 )
 
 // fleetNamespace is the tasks namespace a BYO worker registers its presence in.

@@ -22,9 +22,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/sqlite"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/sqlite"
+	"hanzo.ai/vfs/replica"
 )
 
 // testDSN opens a WAL SQLite file with synchronous(OFF): the durability under test is

@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 )
 
 // mediaClient fetches a tenant's media address. A var so a test stands in for

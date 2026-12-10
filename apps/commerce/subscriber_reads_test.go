@@ -7,8 +7,8 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // THE ADDRESSES A SUBSCRIBER'S OWN ACCOUNT PAGE CALLS MUST BE MOUNTED HERE.

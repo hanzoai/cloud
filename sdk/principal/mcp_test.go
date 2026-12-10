@@ -16,7 +16,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestTypedReadersResolveTheMCPCaller is the fix: a caller and no middleware

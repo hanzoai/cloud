@@ -43,8 +43,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/ai/retrieval"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/retrieval"
+	"zap-proto.io/zip"
 )
 
 // inferenceScope is IAM's schema.Inference, the scope of a delegated token. This

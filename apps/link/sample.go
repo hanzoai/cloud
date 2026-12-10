@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // sample.go is the ACCOUNT-USAGE value plane: ONE metering lane of ONE provider

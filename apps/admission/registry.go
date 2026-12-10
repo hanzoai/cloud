@@ -36,7 +36,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // ErrServiceNotFound is returned when a service slug is not in the registry.

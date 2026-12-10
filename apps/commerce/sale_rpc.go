@@ -30,21 +30,21 @@ import (
 
 	"time"
 
-	"github.com/hanzoai/authz"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentmethod"
-	commerceplan "github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/types"
+	"hanzo.ai/authz"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentmethod"
+	commerceplan "hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/types"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	iampeer "github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/internal/funds"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	iampeer "hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/internal/funds"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeSale publishes the card endpoints and the recharge sweep. Mount calls it.

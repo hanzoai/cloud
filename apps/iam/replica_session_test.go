@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/iam/pkg/model"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	iamserver "github.com/hanzoai/iam/server"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/iam/pkg/model"
+	iamstore "hanzo.ai/iam/pkg/store"
+	iamserver "hanzo.ai/iam/server"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // A SESSION MINTED ON ONE POD IS ACCEPTED BY THE NEXT — AND THE STORE IS WHY.

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/sdk/text"
+	"hanzo.ai/outbound"
 )
 
 // send.go is the ONE bounded, credential-safe HTTP transport every adapter shares to

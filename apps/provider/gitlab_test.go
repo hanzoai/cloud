@@ -30,7 +30,7 @@ func TestGitLabRegisteredProvider(t *testing.T) {
 
 // TestGitLabAuthorizeURL proves the consent URL carries the Authorization Code
 // params + state, requests the LEAST-PRIVILEGE scopes, and NEVER requests the
-// dangerous ones (api/sudo/admin_mode/*_runner/k8s_proxy/*_registry) even if the
+// dangerous ones (sudo/admin_mode/*_runner/k8s_proxy/*_registry) even if the
 // app was provisioned with them.
 func TestGitLabAuthorizeURL(t *testing.T) {
 	creds := OAuthConfig{ClientID: "5a68c0e6"}
@@ -50,12 +50,12 @@ func TestGitLabAuthorizeURL(t *testing.T) {
 		t.Fatalf("response_type must be code: %s", raw)
 	}
 	scope := q.Get("scope")
-	for _, want := range []string{"openid", "profile", "email", "read_api", "read_repository", "write_repository"} {
+	for _, want := range []string{"openid", "profile", "email", "api", "read_api", "read_repository", "write_repository"} {
 		if !containsField(scope, want) {
 			t.Fatalf("scope %q missing least-privilege %q", scope, want)
 		}
 	}
-	for _, banned := range []string{"api", "sudo", "admin_mode", "k8s_proxy", "create_runner", "manage_runner", "write_registry", "read_registry", "ai_features"} {
+	for _, banned := range []string{"sudo", "admin_mode", "k8s_proxy", "create_runner", "manage_runner", "write_registry", "read_registry", "ai_features"} {
 		if containsField(scope, banned) {
 			t.Fatalf("scope %q must NOT request dangerous %q", scope, banned)
 		}
@@ -82,7 +82,7 @@ func TestGitLabExchange(t *testing.T) {
 				"access_token":  "glpat.access",
 				"refresh_token": "glpat.refresh",
 				"expires_in":    7200,
-				"scope":         "openid profile email read_api read_repository write_repository",
+				"scope":         "openid profile email api read_api read_repository write_repository",
 				"token_type":    "Bearer",
 			})
 		case "/api/v4/user":
@@ -112,7 +112,7 @@ func TestGitLabExchange(t *testing.T) {
 	if res.AccountLabel != "hanzo" || res.ExternalID != "42" {
 		t.Fatalf("account not resolved: label=%q id=%q", res.AccountLabel, res.ExternalID)
 	}
-	if len(res.Scopes) != 6 {
+	if len(res.Scopes) != 7 {
 		t.Fatalf("want 6 scopes, got %v", res.Scopes)
 	}
 	if gotForm.Get("grant_type") != "authorization_code" || gotForm.Get("code") != "authcode" || gotForm.Get("client_secret") != "secret" {

@@ -9,9 +9,9 @@ import (
 
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/provisioning"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/s3/s3/iam/policy"
+	"hanzo.ai/cloud/apps/provisioning"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/s3/s3/iam/policy"
 )
 
 // TestConfigureNamesThisDeploymentsIAM: the file the store reads describes the

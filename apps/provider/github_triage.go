@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	triagepeer "github.com/hanzoai/cloud/client/triage"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	triagepeer "hanzo.ai/cloud/client/triage"
+	"hanzo.ai/cloud/sdk"
 )
 
 // triageBudget bounds telling triage one delivery.

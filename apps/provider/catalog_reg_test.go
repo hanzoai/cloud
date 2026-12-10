@@ -1,6 +1,10 @@
 package provider
 
-import "testing"
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
 
 // The catalog is DATA, so what needs proving is that every entry is well-formed
 // and that it lands in the SAME registry the hand-rolled providers use — a
@@ -61,6 +65,37 @@ func TestCatalogAuthorizeCarriesNoSecret(t *testing.T) {
 	for _, bad := range []string{"sekrit", "client_secret"} {
 		if contains(raw, bad) {
 			t.Fatalf("authorize URL leaks %q: %s", bad, raw)
+		}
+	}
+}
+
+// A Page that belongs to a Meta business portfolio is missing from /me/accounts
+// unless the token carries business_management: Graph answers an empty list and
+// the connect fails with "no account to connect". Measured 3 Dec 2026 on the
+// Carbon District Page: the same user token listed it only once
+// business_management was granted. Facebook and Instagram both find their
+// accounts through /me/accounts, so both must ask for it.
+func TestMetaConnectAsksForBusinessPages(t *testing.T) {
+	for _, id := range []string{"facebook", "instagram"} {
+		p := registry[id]
+		if p == nil {
+			t.Fatalf("%s is not registered", id)
+		}
+		raw, err := p.Authorize(OAuthConfig{ClientID: "cid"}, callbackPath(id), "STATE-1")
+		if err != nil {
+			t.Fatalf("%s authorize: %v", id, err)
+		}
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatalf("%s authorize url: %v", id, err)
+		}
+		scopes := strings.Split(u.Query().Get("scope"), ",")
+		found := false
+		for _, s := range scopes {
+			found = found || s == "business_management"
+		}
+		if !found {
+			t.Errorf("%s asks for %v; a business-owned Page needs business_management", id, scopes)
 		}
 	}
 }

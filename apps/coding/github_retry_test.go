@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/retry"
+	"hanzo.ai/cloud/sdk/retry"
 )
 
 // reply is one answer of a scripted GitHub: a status, headers, and a connection drop in

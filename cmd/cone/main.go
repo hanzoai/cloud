@@ -124,7 +124,9 @@ func spawned(base string) ([]string, error) {
 func apps(src []byte) map[string]bool {
 	out := map[string]bool{}
 	for _, l := range strings.Split(string(src), "\n") {
-		if m := appRow.FindStringSubmatch(l); m != nil && !strings.Contains(l, "Coresident: true") {
+		if m := appRow.FindStringSubmatch(l); m != nil &&
+			!strings.Contains(l, "Coresident: true") &&
+			!strings.Contains(l, "Embedded: true") {
 			out[m[1]] = true
 		}
 	}

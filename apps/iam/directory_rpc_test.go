@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/authz"
-	iamschema "github.com/hanzoai/iam/pkg/schema"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	iamschema "hanzo.ai/iam/pkg/schema"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 // The directory is every tenant at once, so only the platform reads it; any org,

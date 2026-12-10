@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"zap-proto.io/zip"
 )
 
 // sharedApp is the edge as a plugin composes it — CORS, then EdgeOrigin, then

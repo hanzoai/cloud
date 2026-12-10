@@ -32,14 +32,14 @@ package principals
 
 import (
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/principal"
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/tax"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/apps/tax"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/money"
 )
 
 // Case is everything one clearance decides on. The op gathers it; nothing in it

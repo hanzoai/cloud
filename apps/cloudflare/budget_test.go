@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/supply"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/supply"
 )
 
 // envelope is a Cloudflare API v4 failure with one error.

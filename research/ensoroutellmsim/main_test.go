@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	er "github.com/hanzoai/cloud/research/ensoroutellm"
+	er "hanzo.ai/cloud/research/ensoroutellm"
 )
 
 func TestCLIEndToEndExecutionAndJSON(t *testing.T) {

@@ -29,9 +29,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/tasks/pkg/sdk/activity"
-	"github.com/hanzoai/tasks/pkg/sdk/temporal"
-	"github.com/hanzoai/tasks/pkg/sdk/workflow"
+	"hanzo.ai/tasks/pkg/sdk/activity"
+	"hanzo.ai/tasks/pkg/sdk/temporal"
+	"hanzo.ai/tasks/pkg/sdk/workflow"
 )
 
 // errApprovalRefused is the code of a verification that must not be retried.

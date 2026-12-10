@@ -32,12 +32,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/index"
-	"github.com/hanzoai/cloud/apps/projects"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/index"
+	"hanzo.ai/cloud/apps/projects"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // runDir points this test's plane at a directory of its own, and it is

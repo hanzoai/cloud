@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // When an organization borrows a paid plan through a Shared Plan link, bounded plan

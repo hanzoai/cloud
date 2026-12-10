@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commerceplan "github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/util/test/ae"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commerceplan "hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/util/test/ae"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // An organization's seat plan is restated by a SuperAdmin: the row becomes per seat

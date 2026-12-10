@@ -28,10 +28,10 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/sdk"
-	zip "github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/sdk"
+	zip "zap-proto.io/zip"
 )
 
 // The action id the Home's one control carries. Slack echoes it back in the

@@ -20,14 +20,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/authz"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/api/promo"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // couponOps binds the ops to the audit trail the coupon writes are recorded on.

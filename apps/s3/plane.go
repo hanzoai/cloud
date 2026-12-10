@@ -6,7 +6,7 @@ package s3
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"maps"
 	"net/http"
 	"net/url"
@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 	s3 "github.com/hanzos3/go"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // uploadForm signs a POST form for one object in a bucket of the caller's org: the

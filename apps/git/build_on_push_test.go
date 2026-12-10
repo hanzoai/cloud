@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	gogit "github.com/go-git/go-git/v5"
-	"github.com/hanzoai/cloud/contract"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/contract"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
 )
 

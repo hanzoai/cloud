@@ -14,7 +14,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func testOffer(t *testing.T, kp *KeyPair, offerID, provID, opClass string, priceMicro int64, now int64, nonce uint64) SignedOffer {

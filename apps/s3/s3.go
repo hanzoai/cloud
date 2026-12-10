@@ -3,16 +3,16 @@ package s3
 import (
 	"context"
 	"errors"
-	s3driver "github.com/hanzoai/cloud/internal/driver/s3"
-	"github.com/hanzoai/cloud/sdk/object"
+	s3driver "hanzo.ai/cloud/internal/driver/s3"
+	"hanzo.ai/cloud/sdk/object"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/fare"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/fare"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // presignTTL bounds every presigned upload/download URL. 5 minutes: short enough

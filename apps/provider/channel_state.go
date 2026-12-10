@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/coord"
+	"zap-proto.io/zip"
 )
 
 // channel_state.go holds the PLATFORM-AGNOSTIC signed-state primitive every

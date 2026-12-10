@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/planetest"
 )
 
 // searchEventKeys is the SearchEvent union, verbatim from hanzo-js/ai/src/search.ts:

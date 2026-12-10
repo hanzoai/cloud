@@ -21,16 +21,16 @@ import (
 	"strconv"
 	"strings"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commerceplan "github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/types/currency"
-	commercetypes "github.com/hanzoai/commerce/types"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commerceplan "hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/types/currency"
+	commercetypes "hanzo.ai/commerce/types"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // exposeAuthority publishes the plan authority's list and its two writes. Use

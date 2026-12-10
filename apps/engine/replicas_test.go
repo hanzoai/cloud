@@ -2,7 +2,7 @@ package engine
 
 import (
 	"encoding/json"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	"io"
 	"net/http"
 	"net/http/httptest"
