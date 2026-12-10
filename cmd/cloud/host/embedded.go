@@ -5,9 +5,20 @@ package host
 import (
 	"sync"
 
+	"hanzo.ai/cloud/apps/allowance"
+	"hanzo.ai/cloud/apps/auto"
+	"hanzo.ai/cloud/apps/base"
+	"hanzo.ai/cloud/apps/billing"
 	"hanzo.ai/cloud/apps/commerce"
 	"hanzo.ai/cloud/apps/dns"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/apps/iam"
+	"hanzo.ai/cloud/apps/projects"
+	"hanzo.ai/cloud/apps/settings"
 	"hanzo.ai/cloud/apps/skills"
+	"hanzo.ai/cloud/apps/task"
+	"hanzo.ai/cloud/apps/workflow"
 	"hanzo.ai/cloud/manifest"
 	cloud "hanzo.ai/cloud/sdk"
 )
@@ -44,6 +55,80 @@ var (
 			Price:    cloud.Free,
 			Use:      skills.Use,
 			Prefixes: manifest.GrantFor("skills"),
+		},
+		// Wave 2 control-plane plugins embedded natively in-process. Setting
+		// CLOUD_<NAME>_ADDR or CLOUD_<NAME>_BIN opts any subsystem back out to an
+		// external process.
+		"iam": {
+			Name:       "iam",
+			Price:      cloud.Free,
+			OwnsHealth: true,
+			Use:        iam.Use,
+			Shutdown:   cloud.CtxShutdown(iam.Shutdown),
+			Prefixes:   manifest.PrefixesFor("iam"),
+		},
+		"workflow": {
+			Name:  "workflow",
+			Price: cloud.Free,
+			Use:   workflow.Use,
+		},
+		"task": {
+			Name:     "task",
+			Price:    cloud.Metered,
+			Use:      task.Use,
+			Shutdown: cloud.CtxShutdown(task.Shutdown),
+		},
+		"project": {
+			Name:     "project",
+			Price:    cloud.Metered,
+			Use:      projects.Use,
+			Shutdown: cloud.CtxShutdown(projects.Shutdown),
+			Prefixes: manifest.PrefixesFor("project"),
+		},
+		"billing": {
+			Name:  "billing",
+			Price: cloud.Free,
+			Use:   billing.Use,
+		},
+		"event": {
+			Name:       "event",
+			Price:      cloud.Free,
+			Use:        event.Use,
+			OwnsHealth: true,
+			Shutdown:   event.Shutdown,
+		},
+		"auto": {
+			Name:     "auto",
+			Price:    cloud.Metered,
+			Use:      auto.Use,
+			Shutdown: auto.Shutdown,
+		},
+		"base": {
+			Name:       "base",
+			Price:      cloud.Free,
+			Use:        base.Use,
+			Shutdown:   base.Shutdown,
+			OwnsHealth: true,
+			Prefixes:   manifest.PrefixesFor("base"),
+		},
+		"flag": {
+			Name:       "flag",
+			Price:      cloud.Free,
+			Use:        flags.Use,
+			Shutdown:   flags.Shutdown,
+			OwnsHealth: true,
+		},
+		"settings": {
+			Name:     "settings",
+			Price:    cloud.Free,
+			Use:      settings.Use,
+			Shutdown: settings.Shutdown,
+		},
+		"allowance": {
+			Name:     "allowance",
+			Price:    cloud.Free,
+			Use:      allowance.Use,
+			Shutdown: allowance.Shutdown,
 		},
 	}
 )

@@ -46,11 +46,12 @@ import (
 func init() { dialect.Server(stdlib.GetDefaultDriver()) }
 
 // The shape of one store's pool: enough connections for concurrent readers and one
-// writer's transaction, one kept warm, and none held past half a minute idle.
+// writer's transaction, one kept warm, and idle backends held for 5 minutes to avoid
+// rapid backend fork/exit churn under periodic lease polling.
 const (
 	poolMax     = 4
 	poolIdle    = 1
-	poolIdleFor = 30 * time.Second
+	poolIdleFor = 5 * time.Minute
 	poolLife    = 30 * time.Minute
 )
 

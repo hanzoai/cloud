@@ -97,7 +97,7 @@ var Apps = []App{
 	{Name: "skills", Prefixes: []string{"/.well-known/agent-skills/:skill/SKILL.md", "/.well-known/agent-skills/:product/index.json", "/.well-known/agent-skills/index.json"}, Embedded: true},
 	// Turn because allowance and ai read their ceilings here, over the plane, on
 	// every completion a turn makes.
-	{Name: "flag", Pkg: "flags", Prefixes: []string{"/v1/flag"}, Turn: true},
+	{Name: "flag", Pkg: "flags", Prefixes: []string{"/v1/flag"}, Turn: true, Embedded: true},
 	// Eager for kafka's reason: kms is the master key and secret broker every
 	// other subsystem pulls data-plane keys and credentials from during boot.
 	{Name: "kms", Prefixes: []string{"/v1/kms"}, Eager: true},
@@ -124,12 +124,12 @@ var Apps = []App{
 	// Turn because every key a child resolves is answered here, the key on each
 	// model call a turn makes among them, and a resolve that waits past five
 	// seconds is cached as anonymous for a minute (auth_apikey.go).
-	{Name: "iam", Prefixes: []string{"/.well-known/jwks", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/:org/.well-known/jwks", "/:org/.well-known/openid-configuration", "/login/oauth", "/v1/iam"}, Turn: true},
+	{Name: "iam", Prefixes: []string{"/.well-known/jwks", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/:org/.well-known/jwks", "/:org/.well-known/openid-configuration", "/login/oauth", "/v1/iam"}, Turn: true, Embedded: true},
 	// One prefix for the org's Base, because everything it serves is under it now.
 	// The table wire used to need a second one at /rest/v1, outside /v1 by a REST
 	// client's convention rather than by ours; Base moved it beneath the mount
 	// prefix, so it is /v1/base/rest/{collection} and this row covers it.
-	{Name: "base", Prefixes: []string{"/v1/base", "/v1/waitlist"}},
+	{Name: "base", Prefixes: []string{"/v1/base", "/v1/waitlist"}, Embedded: true},
 	// One prefix, which is the whole point of the name. The Sentry product face
 	// answers at /v1/o11y/sentinel and the query-progress read at
 	// /v1/o11y/query_progress — both folded in the module (v1.5.67), the second
@@ -227,7 +227,7 @@ var Apps = []App{
 	// HIP-0018 carries `capability: billing`, so the root is this app's; the
 	// merchant half answers the same questions over the internal plane from the
 	// store it still owns, and the bare stem is finally somebody's.
-	{Name: "billing", Prefixes: []string{"/v1/billing"}},
+	{Name: "billing", Prefixes: []string{"/v1/billing"}, Embedded: true},
 	// The free lane's ceiling: how much of OUR compute a caller with no money may
 	// take. The paid lane's ceiling — how fast a caller may burn their OWN money —
 	// used to sit beside it as `rollingcap`, and it is not a row any more. It
@@ -236,7 +236,7 @@ var Apps = []App{
 	// apps/ai/cap.go, where the gate that reads it runs.
 	//
 	// Turn because ai asks it on every completion, and only over the plane.
-	{Name: "allowance", Prefixes: []string{"/v1/allowance"}, Turn: true},
+	{Name: "allowance", Prefixes: []string{"/v1/allowance"}, Turn: true, Embedded: true},
 	// ONE PREFIX, because every route this app serves is now under it (HIP-0139
 	// §3.1). It used to name six families of /v1/platform beside seven flat roots —
 	// /v1/builds, /v1/environments, /v1/pipelines, /v1/releases, /v1/run, /v1/runner
@@ -263,7 +263,7 @@ var Apps = []App{
 	// its socket, for every request that names a site. Lazy, it was stopped every
 	// fifteen minutes while answering several times a second, and each stop left
 	// the edge refusing for the seconds its restart took.
-	{Name: "project", Pkg: "projects", Prefixes: []string{"/v1/project"}, Eager: true},
+	{Name: "project", Pkg: "projects", Prefixes: []string{"/v1/project"}, Eager: true, Embedded: true},
 	{Name: "dns", Prefixes: []string{"/v1/dns"}, Embedded: true},
 	{Name: "domain", Prefixes: []string{"/v1/domain"}},
 	{Name: "prompt", Prefixes: []string{"/v1/prompt"}},
@@ -309,7 +309,7 @@ var Apps = []App{
 	// planes. The engine is /v1/workflow now.
 	//
 	// Turn because a coding run files its issue here as it starts.
-	{Name: "task", Prefixes: []string{"/v1/task"}, Turn: true},
+	{Name: "task", Prefixes: []string{"/v1/task"}, Turn: true, Embedded: true},
 	{Name: "template", Prefixes: []string{"/v1/template"}},
 	{Name: "blueprint", Prefixes: []string{"/v1/blueprint"}},
 	{Name: "framework", Prefixes: []string{"/v1/framework"}},
@@ -434,7 +434,7 @@ var Apps = []App{
 	// no row claims the old spelling.
 	// /v1/admin/event is the operator's read of one person's events, visits and
 	// recordings (apps/event/admin.go); it precedes admin's /v1/admin row, so it wins.
-	{Name: "event", Prefixes: []string{"/v1/event", "/v1/admin/event"}},
+	{Name: "event", Prefixes: []string{"/v1/event", "/v1/admin/event"}, Embedded: true},
 	// The CI half of the delivery plane, beside /v1/deploy and /v1/git. It
 	// answers head ─build─▶ built ─pin─▶ declared ─reconcile─▶ running, a line
 	// that spans all three, so it belongs on the same host and the same identity
@@ -545,7 +545,7 @@ var Apps = []App{
 	{Name: "meet", Prefixes: []string{"/v1/meet"}},
 	// Turn because a sandbox reads its runtime here, over the plane, on every
 	// lease a coding run takes.
-	{Name: "settings", Prefixes: []string{"/v1/settings"}, Turn: true},
+	{Name: "settings", Prefixes: []string{"/v1/settings"}, Turn: true, Embedded: true},
 	{Name: "pref", Prefixes: []string{"/v1/pref"}},
 	// Linked personal devices: /v1/devices tracks every desktop, phone, tablet,
 	// browser extension, and CLI linked to a person (cleanly separated from cloud
@@ -665,7 +665,7 @@ var Apps = []App{
 	//
 	// Turn because the platform's cron runs here: a schedule fires only while
 	// this child is up, so a lazy one misses every night nobody asked for it.
-	{Name: "workflow", Prefixes: []string{"/v1/workflow"}, Turn: true},
+	{Name: "workflow", Prefixes: []string{"/v1/workflow"}, Turn: true, Embedded: true},
 	{Name: "tel", Prefixes: []string{"/v1/tel"}},
 	// The address was already the word: the product is Hanzo Auto, the app has
 	// always served one group at /v1/auto, and HIP-1063's front matter reads
@@ -679,7 +679,7 @@ var Apps = []App{
 	// from the durable engine inside its own process, and a lazy child stopped
 	// after IdleAfter takes that engine down with it, so an automation due at
 	// 08:00 ran only if somebody happened to open the page before then.
-	{Name: "auto", Prefixes: []string{"/v1/auto"}, Eager: true},
+	{Name: "auto", Prefixes: []string{"/v1/auto"}, Eager: true, Embedded: true},
 	{Name: "flow", Prefixes: []string{"/v1/flow"}},
 	{Name: "engine", Prefixes: []string{"/v1/engine"}},
 	{Name: "registry", Prefixes: []string{"/v1/registry"}},

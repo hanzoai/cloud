@@ -120,7 +120,12 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 	t.Setenv("CLOUD_MASTER_KEY", key)
 
 	embeddedSet, embeddedPlugins := activeEmbedded(manifest.Apps)
-	for _, want := range []string{"skills", "commerce", "dns"} {
+	composed := []string{
+		"skills", "commerce", "dns",
+		"iam", "workflow", "task", "project", "billing",
+		"event", "auto", "base", "flag", "settings", "allowance",
+	}
+	for _, want := range composed {
 		if !embeddedSet[want] {
 			t.Fatalf("expected %q embedded by default", want)
 		}
@@ -138,7 +143,6 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 		return c.Next()
 	}))
 
-	composed := []string{"skills", "commerce", "dns"}
 	index(app, composed)
 	health(app)
 	serveIndex(app, composed)
