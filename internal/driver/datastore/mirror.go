@@ -54,6 +54,7 @@ type mirror struct {
 	dropped    atomic.Int64
 	lastDropNs atomic.Int64
 	flushFn    func(context.Context, []audit.Record) error
+	breaker    *Breaker
 	flushEvery time.Duration
 	batchMax   int
 }
@@ -121,15 +122,35 @@ func New(log luxlog.Logger) (audit.Mirror, error) {
 	return m, nil
 }
 
+type mirrorConfig struct {
+	flushEvery time.Duration
+	batchMax   int
+	breaker    *Breaker
+}
+
 func newMirror(conn datastore.Conn, table string, log luxlog.Logger, flushFn func(context.Context, []audit.Record) error) *mirror {
+	return newMirrorWithConfig(conn, table, log, flushFn, mirrorConfig{})
+}
+
+func newMirrorWithConfig(conn datastore.Conn, table string, log luxlog.Logger, flushFn func(context.Context, []audit.Record) error, cfg mirrorConfig) *mirror {
+	if cfg.flushEvery <= 0 {
+		cfg.flushEvery = mirrorFlushEvery
+	}
+	if cfg.batchMax <= 0 {
+		cfg.batchMax = mirrorBatchMax
+	}
+	if cfg.breaker == nil {
+		cfg.breaker = sharedBreaker
+	}
 	m := &mirror{
 		conn:       conn,
 		table:      table,
 		log:        log,
 		ch:         make(chan audit.Record, mirrorQueueSize),
 		done:       make(chan struct{}),
-		flushEvery: mirrorFlushEvery,
-		batchMax:   mirrorBatchMax,
+		breaker:    cfg.breaker,
+		flushEvery: cfg.flushEvery,
+		batchMax:   cfg.batchMax,
 	}
 	if flushFn != nil {
 		m.flushFn = flushFn
@@ -257,9 +278,25 @@ func (m *mirror) loop() {
 			default:
 			}
 		}
+		if err := m.breaker.Allow(); err != nil {
+			if closed {
+				return
+			}
+			continue
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), mirrorFlushWithin)
-		if err := m.flushFn(ctx, batch); err != nil && m.log != nil {
-			m.log.Warn("audit OLAP mirror batch flush failed", "count", len(batch), "err", err)
+		if err := m.flushFn(ctx, batch); err != nil {
+			tripped, shouldLog, suppressed, cooldown := m.breaker.RecordFailure(err)
+			if m.log != nil && shouldLog {
+				m.log.Warn("audit OLAP mirror batch flush failed",
+					"count", len(batch),
+					"tripped", tripped,
+					"cooldown", cooldown.Round(time.Millisecond),
+					"suppressed", suppressed,
+					"err", err)
+			}
+		} else {
+			m.breaker.RecordSuccess()
 		}
 		cancel()
 		if closed {

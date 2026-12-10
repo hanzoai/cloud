@@ -78,6 +78,7 @@ import (
 	"zap-proto.io/zip"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
+	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
 	"hanzo.ai/cloud/internal/host"
 	"hanzo.ai/cloud/sdk"
 )
@@ -319,12 +320,12 @@ func mountPlaneIngest(deps cloud.Deps) error {
 	// memory. 10k log rows is ~10 MB against this pod's 11 Gi ceiling, and it is
 	// reached only by a burst — the steady state is one flush of whatever the
 	// fleet produced in the last second.
-	ps.logs = newRowBuffer("event.log", func(ctx context.Context, rows [][]any) error {
+	ps.logs = newRowBufferWithBreaker("event.log", func(ctx context.Context, rows [][]any) error {
 		return ps.sink.Insert(ctx, planeLogTable, planeLogColumns, rows)
-	}, time.Second, 10000, log)
-	ps.spans = newRowBuffer("event.span", func(ctx context.Context, rows [][]any) error {
+	}, time.Second, 10000, log, dsdriver.DefaultBreaker())
+	ps.spans = newRowBufferWithBreaker("event.span", func(ctx context.Context, rows [][]any) error {
 		return ps.writeSpans(ctx, log, rows)
-	}, time.Second, 10000, log)
+	}, time.Second, 10000, log, dsdriver.DefaultBreaker())
 
 	spanRcv, err := zapreceiver.New(zapreceiver.Config{
 		Listen: planeSpanListen,

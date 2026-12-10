@@ -53,6 +53,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/datastore"
+	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
 	"hanzo.ai/cloud/internal/host"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/commerce/infra"
@@ -66,10 +67,11 @@ import (
 // test substitutes them to drive the sink and the economic plane without standing up
 // a store.
 var (
-	warehouseReady = datastore.Ready
-	warehouseExec  = datastore.Exec
-	warehouseWait  = datastore.Wait
-	warehouseQuery = datastore.Query
+	warehouseReady   = datastore.Ready
+	warehouseExec    = datastore.Exec
+	warehouseWait    = datastore.Wait
+	warehouseQuery   = datastore.Query
+	warehouseBreaker = dsdriver.DefaultBreaker()
 )
 
 // warehouseGrace bounds how long a request waits for a warehouse that has not
@@ -390,6 +392,9 @@ func (w writer) writeBatch(ctx context.Context, msgs []message) error {
 	if len(msgs) == 0 {
 		return nil
 	}
+	if err := warehouseBreaker.Allow(); err != nil {
+		return err
+	}
 	args := make([]any, 0, len(msgs)*len(w.table.columns))
 	for _, m := range msgs {
 		if strings.TrimSpace(m.Org) == "" {
@@ -398,8 +403,10 @@ func (w writer) writeBatch(ctx context.Context, msgs []message) error {
 		args = append(args, w.table.args(m)...)
 	}
 	if err := warehouseExec(ctx, w.table.statementN(len(msgs)), args...); err != nil {
+		warehouseBreaker.RecordFailure(err)
 		return err
 	}
+	warehouseBreaker.RecordSuccess()
 	// The second writer into event.* — the bus drain. It counts on the same
 	// series as the o11y plane sink so a stream's row rate is the whole truth
 	// about that stream, whichever path is carrying it.

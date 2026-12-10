@@ -13,7 +13,7 @@ func TestMirrorBatchesAndFlushesOnClose(t *testing.T) {
 	var mu sync.Mutex
 	var batches [][]uint64
 
-	m := newMirror(nil, "hanzo.audit_log", nil, func(_ context.Context, recs []audit.Record) error {
+	m := newMirrorWithConfig(nil, "hanzo.audit_log", nil, func(_ context.Context, recs []audit.Record) error {
 		seqs := make([]uint64, len(recs))
 		for i, r := range recs {
 			seqs[i] = r.Seq
@@ -22,8 +22,7 @@ func TestMirrorBatchesAndFlushesOnClose(t *testing.T) {
 		batches = append(batches, seqs)
 		mu.Unlock()
 		return nil
-	})
-	m.flushEvery = 50 * time.Millisecond
+	}, mirrorConfig{flushEvery: 50 * time.Millisecond})
 
 	for i := uint64(1); i <= 5; i++ {
 		if err := m.Append(context.Background(), audit.Record{Seq: i, Time: time.Now()}); err != nil {
@@ -58,15 +57,13 @@ func TestMirrorDropsNonBlockinglyWhenQueueFull(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
 
-	m := newMirror(nil, "hanzo.audit_log", nil, func(_ context.Context, _ []audit.Record) error {
+	m := newMirrorWithConfig(nil, "hanzo.audit_log", nil, func(_ context.Context, _ []audit.Record) error {
 		once.Do(func() {
 			close(started)
 			<-release
 		})
 		return nil
-	})
-	m.flushEvery = time.Millisecond
-	m.batchMax = 1
+	}, mirrorConfig{flushEvery: time.Millisecond, batchMax: 1})
 
 	// Trigger the blocking flush on the first record.
 	_ = m.Append(context.Background(), audit.Record{Seq: 1})

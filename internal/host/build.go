@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -1089,6 +1090,9 @@ type provenStore struct {
 	log   luxlog.Logger
 	now   func() time.Time
 
+	settledFlag atomic.Bool
+	settledErr  error
+
 	mu      sync.Mutex
 	settled bool          // a verdict is in: err is nil (atomic) or non-atomic, for good
 	err     error         // the verdict, or the last failure to reach the store
@@ -1118,6 +1122,9 @@ func proven(store replica.ConditionalStore, log luxlog.Logger) replica.Condition
 // short by that deadline leaves no verdict, so it decides nothing for the callers
 // after it.
 func (p *provenStore) ok(ctx context.Context) error {
+	if p.settledFlag.Load() {
+		return p.settledErr
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.settled || p.now().Before(p.retry) {
@@ -1130,9 +1137,13 @@ func (p *provenStore) ok(ctx context.Context) error {
 			p.log.Info("durability confirmed", "after", p.err)
 		}
 		p.settled, p.err = true, nil
+		p.settledErr = nil
+		p.settledFlag.Store(true)
 	case errors.Is(err, tenure.ErrNonAtomicStore):
 		p.settled = true
 		p.err = fmt.Errorf("object-store conditional-PUT atomicity NOT confirmed — %w", err)
+		p.settledErr = p.err
+		p.settledFlag.Store(true)
 		p.log.Error("durability REFUSED", "why", p.err)
 	default:
 		p.wait = min(max(2*p.wait, probeRetryMin), probeRetryMax)
