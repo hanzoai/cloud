@@ -94,7 +94,7 @@ var Apps = []App{
 	// connection starts the gateway (App.Wire).
 	{Name: "amqp", Prefixes: []string{"/v1/amqp"}, Wire: 5672},
 	{Name: "mq", Prefixes: []string{"/v1/mq"}},
-	{Name: "skills", Prefixes: []string{"/.well-known/agent-skills/:skill/SKILL.md", "/.well-known/agent-skills/:product/index.json", "/.well-known/agent-skills/index.json"}},
+	{Name: "skills", Prefixes: []string{"/.well-known/agent-skills/:skill/SKILL.md", "/.well-known/agent-skills/:product/index.json", "/.well-known/agent-skills/index.json"}, Embedded: true},
 	// Turn because allowance and ai read their ceilings here, over the plane, on
 	// every completion a turn makes.
 	{Name: "flag", Pkg: "flags", Prefixes: []string{"/v1/flag"}, Turn: true},
@@ -264,7 +264,7 @@ var Apps = []App{
 	// fifteen minutes while answering several times a second, and each stop left
 	// the edge refusing for the seconds its restart took.
 	{Name: "project", Pkg: "projects", Prefixes: []string{"/v1/project"}, Eager: true},
-	{Name: "dns", Prefixes: []string{"/v1/dns"}},
+	{Name: "dns", Prefixes: []string{"/v1/dns"}, Embedded: true},
 	{Name: "domain", Prefixes: []string{"/v1/domain"}},
 	{Name: "prompt", Prefixes: []string{"/v1/prompt"}},
 	// The coding endpoint answers at /v1/agent/coding. A coding run IS an agent run:

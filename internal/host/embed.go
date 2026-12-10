@@ -249,15 +249,14 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 	cloud.UseMCP(edgeApp)
 
 	var unregEdges []func()
-	var planeStops []func() error
 	for _, p := range plugins {
 		unregEdges = append(unregEdges, client.RegisterEdge(p.Name, edgeApp))
-		stop, err := cloud.ServePlane(p.Name, logger)
-		if err != nil {
-			logger.Warn("embedded plane: socket not served", "app", p.Name, "err", err)
-		} else {
-			planeStops = append(planeStops, stop)
-		}
+	}
+	var planeStop func() error
+	if stop, err := cloud.ServePlanes(names, logger); err != nil {
+		logger.Warn("embedded plane: sockets not served", "apps", names, "err", err)
+	} else {
+		planeStop = stop
 	}
 
 	handle := &EmbeddedHandle{
@@ -271,11 +270,12 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		for _, unreg := range unregEdges {
 			unreg()
 		}
-		for _, stop := range planeStops {
-			if err := stop(); err != nil {
+		if planeStop != nil {
+			if err := planeStop(); err != nil {
 				errs = append(errs, err)
 			}
 		}
+		cloud.ResetPlane()
 		telemetryShutdown(ctx)
 		if auditRec != nil {
 			if err := auditRec.Close(); err != nil {

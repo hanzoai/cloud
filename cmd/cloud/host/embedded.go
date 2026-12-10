@@ -6,6 +6,8 @@ import (
 	"sync"
 
 	"hanzo.ai/cloud/apps/commerce"
+	"hanzo.ai/cloud/apps/dns"
+	"hanzo.ai/cloud/apps/skills"
 	"hanzo.ai/cloud/manifest"
 	cloud "hanzo.ai/cloud/sdk"
 )
@@ -23,6 +25,25 @@ var (
 			Price:      cloud.Free,
 			Root:       commerce.Use,
 			OwnsHealth: true,
+		},
+		// DNS is a stateless, caller-bearer-relayed control-plane head with
+		// zero background loops or local stores (plugin/dns/main.go). Setting
+		// CLOUD_DNS_ADDR or CLOUD_DNS_BIN opts into an external process instead.
+		"dns": {
+			Name:       "dns",
+			Price:      cloud.Free,
+			Use:        dns.Use,
+			OwnsHealth: true,
+		},
+		// Skills serves the read-only embedded agent-skills discovery catalog
+		// (/.well-known/agent-skills/*) and its plane RPCs with zero background
+		// loops (plugin/skills/main.go). Setting CLOUD_SKILLS_ADDR or
+		// CLOUD_SKILLS_BIN opts into an external process instead.
+		"skills": {
+			Name:     "skills",
+			Price:    cloud.Free,
+			Use:      skills.Use,
+			Prefixes: manifest.GrantFor("skills"),
 		},
 	}
 )
