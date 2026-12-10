@@ -117,30 +117,36 @@ var fleetTargets = []prober.Target{
 	// hanzo-chat-redirect). A target is a URL with no host override, so the probe
 	// reaches the chat the way a customer does, through the edge, at its route.
 	{Name: "chat", URL: "https://hanzo.ai/chat"},
-	{Name: "search", URL: "http://search.hanzo.svc:7700/health"},
-	{Name: "vector", URL: "http://vector.hanzo.svc:6333/healthz"},
+	{Name: "search", URL: "http://cloud.hanzo.svc:8000/v1/search/health"},
 	{Name: "models", URL: "http://cloud.hanzo.svc:8000/v1/models"},
-	// s3 runs the hanzoai/s3 `gateway` command, whose health route is /_health
-	// (s3/gateway/gateway.go). /healthz is a bucket name to it and answers 403.
-	{Name: "s3", URL: "http://s3.hanzo.svc:9000/_health"},
+	// s3 runs `s3 server` (master+volume+filer+s3) whose cluster health route is
+	// :9333/cluster/status (200); :9000/_health is treated as an S3 bucket lookup
+	// and answers 403.
+	{Name: "s3", URL: "http://s3.hanzo.svc:9333/cluster/status"},
 	{Name: "datastore", URL: "http://datastore.hanzo.svc:8123/ping"},
 	{Name: "billing", URL: "http://cloud.hanzo.svc:8000/v1/billing/health"},
 	{Name: "flow", URL: "http://flow.hanzo.svc:80/health"},
 	{Name: "cloud", URL: "http://cloud.hanzo.svc:8000/v1/health"},
 	{Name: "visor", URL: "http://visor.hanzo.svc:19000/v1/health"},
-	{Name: "base", URL: "http://base.hanzo.svc:80/healthz"},
-	{Name: "console", URL: "http://console.hanzo.svc:4000/api/public/health"},
-	{Name: "studio", URL: "http://studio.hanzo.svc:80/metrics"},
-	{Name: "hanzo-playground", URL: "http://hanzo-playground.hanzo.svc:80/metrics"},
+	{Name: "base", URL: "http://cloud.hanzo.svc:8000/v1/base/health"},
+	{Name: "console", URL: "https://console.hanzo.ai/login"},
+	{Name: "studio", URL: "http://cloud.hanzo.svc:8000/v1/studio/health"},
 
 	// The edge. Nothing else being reachable matters if this is not, and it was
 	// absent from the scrape config this list came from — a gap inherited, not
-	// chosen. It is deployed raw (infra/k8s/ingress), not via an operator CR,
-	// which is likely why it was missed.
-	{Name: "ingress", URL: "http://ingress.hanzo.svc:80/ping"},
+	// chosen. The live Service in the hanzo namespace is hanzo-ingress on :8787.
+	{Name: "ingress", URL: "http://hanzo-ingress.hanzo.svc:8787/ping"},
 }
 
 // WHAT IS NOT HERE, AND WHY.
+//
+// hanzo-playground is GONE from this list: its standalone Deployment and Service
+// were retired when hanzo.bot moved to static hosting and cloud's embedded agent
+// harness, so dialing hanzo-playground.hanzo.svc:80/metrics produced NXDOMAIN
+// and fired HanzoServiceDown [critical] continuously.
+//
+// vector is GONE from this list: standalone vector.hanzo.svc was retired in
+// favor of embedded pgvector / cloud search.
 //
 // hanzo-mpc is GONE from this list. There is no hanzo-mpc Deployment: the
 // Service of that name in the hanzo namespace has no endpoints and selects
