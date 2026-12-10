@@ -35,6 +35,7 @@ import (
 	"strings"
 
 	commercedatastore "hanzo.ai/commerce/datastore"
+	cartmodel "hanzo.ai/commerce/models/cart"
 	"hanzo.ai/commerce/models/fitment"
 	"hanzo.ai/commerce/models/product"
 	"hanzo.ai/commerce/models/variant"
@@ -390,6 +391,53 @@ func offeredProduct(db *commercedatastore.Datastore, id string) (*product.Produc
 		return nil, zip.ErrNotFound("product not found")
 	}
 	return p, nil
+}
+
+// offeredShopItem verifies that a product or variant being added to a shopper cart
+// exists and is not hidden by the merchant. Updating an existing line's quantity is
+// allowed without re-querying the catalog; missing and hidden items on a new add
+// return the same 400 refusal so a shopper cannot add or probe hidden catalog items.
+func offeredShopItem(c *cartmodel.Cart, productID, variantID string) error {
+	prod, vari := strings.TrimSpace(productID), strings.TrimSpace(variantID)
+	if (prod == "" && vari == "") || (prod != "" && vari != "") {
+		return nil // cartOps.set validates mutual exclusion
+	}
+	target := prod
+	if vari != "" {
+		target = vari
+	}
+	for _, li := range c.Items {
+		if li.HasId(target) {
+			return nil
+		}
+	}
+	db := c.Datastore()
+	if prod != "" {
+		if _, err := offeredProduct(db, prod); err != nil {
+			if shopStatusOf(err) == http.StatusNotFound {
+				return zip.ErrBadRequest("set shop cart item: item is not offered")
+			}
+			return err
+		}
+		return nil
+	}
+	v := variant.New(db)
+	err := v.GetById(vari)
+	switch {
+	case errors.Is(err, commercedatastore.ErrNoSuchEntity):
+		return zip.ErrBadRequest("set shop cart item: item is not offered")
+	case err != nil:
+		return zip.Errorf(http.StatusInternalServerError, "read variant: %v", err)
+	}
+	if v.ProductId != "" {
+		if _, err := offeredProduct(db, v.ProductId); err != nil {
+			if shopStatusOf(err) == http.StatusNotFound {
+				return zip.ErrBadRequest("set shop cart item: item is not offered")
+			}
+			return err
+		}
+	}
+	return nil
 }
 
 // variantOf is the id of one of p's variants, named by its id: one carried on the

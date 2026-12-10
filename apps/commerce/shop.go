@@ -336,6 +336,11 @@ func (shopOps) set(ctx context.Context, in *ShopItemSet) (*ShopCart, error) {
 	if c.Status != cartmodel.Active {
 		return nil, zip.Errorf(http.StatusConflict, "set shop cart item: the cart is %s, not active", c.Status)
 	}
+	if in.Quantity > 0 {
+		if err := offeredShopItem(c, in.Product, in.Variant); err != nil {
+			return nil, err
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, cancelled(err)
 	}

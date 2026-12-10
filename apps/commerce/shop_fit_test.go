@@ -338,3 +338,39 @@ func TestAPartIsReadFromTheCatalogueAndAHiddenOneIsNot(t *testing.T) {
 		t.Errorf("an unknown part: %v, want 404", err)
 	}
 }
+
+func TestAHiddenProductCannotBeAddedToAShopCart(t *testing.T) {
+	boot(t)
+	org := fresh("fit-hidden-cart")
+	db := catalogue(t, org)
+	hidden := product.New(db)
+	hidden.Slug, hidden.SKU, hidden.Name, hidden.Price, hidden.Currency, hidden.Hidden =
+		"secret-part", "SKU-secret", "Unreleased prototype", 99000, currency.EUR, true
+	if err := hidden.Create(); err != nil {
+		t.Fatal(err)
+	}
+	hv := variant.New(db)
+	hv.ProductId, hv.SKU, hv.Name, hv.Price, hv.Currency =
+		hidden.Id(), "SKU-secret-v1", "Proto V1", 99000, currency.EUR
+	if err := hv.Create(); err != nil {
+		t.Fatal(err)
+	}
+	me := shopper(org, "ada")
+	opened, err := shopOps{}.open(me, &ShopCartOpen{Currency: "eur"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (shopOps{}).set(me, &ShopItemSet{ID: opened.Cart.ID, Product: hidden.Id(), Quantity: 1}); shopStatus(err) != http.StatusBadRequest {
+		t.Errorf("adding hidden product: %v, want 400", err)
+	}
+	if _, err := (shopOps{}).set(me, &ShopItemSet{ID: opened.Cart.ID, Variant: hv.Id(), Quantity: 1}); shopStatus(err) != http.StatusBadRequest {
+		t.Errorf("adding variant of hidden product: %v, want 400", err)
+	}
+	got, err := shopOps{}.read(me, &CartRef{ID: opened.Cart.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Cart.Items) != 0 {
+		t.Errorf("hidden items leaked into cart: %+v", got.Cart.Items)
+	}
+}
