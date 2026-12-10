@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // orgs is the per-org enablement sub-tree. It answered at /v1/orgs/:org/entitlements
@@ -29,7 +29,7 @@ const orgs = "/v1/entitlement/orgs"
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/entitlements openapi` and by the Dockerfile before every build.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 const (
 	// maxProductsPerRequest bounds one add/remove batch, so a single POST cannot

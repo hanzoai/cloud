@@ -26,7 +26,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fetchTag drives the LIVE router — the real Mount the binary runs — rather than

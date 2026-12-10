@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
 	luxlog "github.com/luxfi/log"
 )
 

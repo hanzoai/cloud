@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // query.go is the code leg's in-process client, and it is the SAME shape apps/index

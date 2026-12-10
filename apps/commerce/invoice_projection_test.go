@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"zap-proto.io/zip"
 )
 
 // The invoice's WIRE PROJECTION — what a customer is shown they were charged, and

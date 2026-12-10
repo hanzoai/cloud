@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 type state struct {

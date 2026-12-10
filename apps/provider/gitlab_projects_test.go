@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // gitlabMock stands in for gitlab.com: the OAuth token endpoint, /api/v4/user for

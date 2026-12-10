@@ -59,13 +59,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/iam/pkg/pkce"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/authz"
+	"hanzo.ai/iam/pkg/pkce"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 const (

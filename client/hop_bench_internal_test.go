@@ -22,9 +22,9 @@ import (
 	"time"
 
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/kit"
 	luxlog "github.com/luxfi/log"
 )
 

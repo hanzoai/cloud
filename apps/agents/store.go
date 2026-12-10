@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 var (

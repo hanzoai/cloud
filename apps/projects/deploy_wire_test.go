@@ -24,9 +24,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/internal/sqltest"
+	"zap-proto.io/zip"
 )
 
 // TestDeploymentStartIsItsOwnOperation is the split itself. The address that

@@ -43,8 +43,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/money"
 )
 
 // Kind is which information return a line belongs on.

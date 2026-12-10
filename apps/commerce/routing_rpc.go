@@ -20,16 +20,16 @@ import (
 	"reflect"
 	"strings"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commercetypes "github.com/hanzoai/commerce/types"
-	"github.com/hanzoai/commerce/payment/routing"
-	"github.com/hanzoai/commerce/types"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commercetypes "hanzo.ai/commerce/types"
+	"hanzo.ai/commerce/payment/routing"
+	"hanzo.ai/commerce/types"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/commerce/models/organization"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/commerce/models/organization"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 )
 
 // exposeRouting publishes the routing, quote and local-intent ops. Mount calls it.

@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 )
 
 // billing_test.go — the pure tenant-scoping rules (billing.go): which account a

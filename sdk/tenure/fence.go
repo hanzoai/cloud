@@ -48,7 +48,7 @@ import (
 	"path"
 
 	"github.com/hanzoai/ha"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // ErrNoMembership is returned by a Leases when the live replica set is empty: no

@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/principal"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // A project's picture is a PICTURE OF THE PROJECT.

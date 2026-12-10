@@ -6,8 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // trigger.go is the IFTTT inbound plane: it turns an external event (a provider

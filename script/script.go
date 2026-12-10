@@ -7,16 +7,16 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off the typed op and its In/Out fields into
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time. Run by `make describe`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // known tells a connector this runtime has no program for from an id no connector
 // carries. The host hands it over at Use (the provider app's registry), so this

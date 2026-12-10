@@ -10,11 +10,11 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/apps/template"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/apps/template"
 )
 
 // The gallery is tested where it lives, on SQLite. What only this host can prove is

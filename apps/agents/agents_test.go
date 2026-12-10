@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 func testStore(t *testing.T) *Store {

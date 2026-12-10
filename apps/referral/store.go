@@ -10,18 +10,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 
 	// locus.Use is the ONE opener (it moves the store off its file first, when asked): on hanzo-sql it is the store's schema, and
 	// otherwise the SQLite file is born encrypted under the key cek derives from the
 	// process master and the system namespace, and comes back with the
 	// single-connection cap already applied.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 
 	// The ONE Hanzo SQLite driver (registers "sqlite" under both build tags).
 	// Mirrors clients/crm / clients/prompts — one storage pattern.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // Sentinel errors mapped to HTTP status by the handlers:

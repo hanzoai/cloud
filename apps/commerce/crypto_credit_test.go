@@ -24,18 +24,18 @@ import (
 	"testing"
 	"time"
 
-	commercemod "github.com/hanzoai/commerce"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/payment/processor"
-	"github.com/hanzoai/commerce/payment/routing"
+	commercemod "hanzo.ai/commerce"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/payment/processor"
+	"hanzo.ai/commerce/payment/routing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/network"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/network"
 )
 
 // depositAddr is the address the custody signer mints. Chain logs carry it

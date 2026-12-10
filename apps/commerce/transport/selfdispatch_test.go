@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestSetAppSelfDispatch pins the hazard that took /v1/billing/balance down in

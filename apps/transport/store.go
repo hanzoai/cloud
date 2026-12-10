@@ -9,20 +9,20 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/mint"
 
 	// locus.Use is the ONE opener (it moves the store off its file first, when asked): with CLOUD_SQL_DSN set it is the store's schema
 	// on hanzo-sql, and otherwise it renders this subsystem's path from the system
 	// namespace, opens it under the key cek derives for that name, and applies the
 	// single-connection cap.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 
 	// github.com/hanzoai/sqlite is the ONE Hanzo SQLite driver (registers the
 	// "sqlite" database/sql name under both build tags). Blank import registers
 	// the driver — same as apps/provider.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 const (

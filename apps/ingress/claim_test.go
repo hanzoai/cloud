@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // TestRacingClaimsOnOneHostAreToldApart: sixteen orgs claim one host at once, from

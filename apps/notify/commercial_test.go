@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // Transactional mail rides any provider the org holds. The fence is the other way

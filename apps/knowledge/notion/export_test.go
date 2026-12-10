@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/knowledge/vault"
+	"hanzo.ai/cloud/apps/knowledge/vault"
 )
 
 func readExport(t *testing.T, root string) []vault.File {

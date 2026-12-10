@@ -37,10 +37,10 @@ import (
 
 	gojose "github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/authz"
-	model "github.com/hanzoai/iam/pkg/model"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/authz"
+	model "hanzo.ai/iam/pkg/model"
+	"zap-proto.io/zip"
 )
 
 // isoValueB is acme's secret, sealed at the coordinate paasEnvPath addresses —

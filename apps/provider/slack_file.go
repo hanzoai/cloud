@@ -29,10 +29,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/cloud/internal/magic"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/magic"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // maxSlackFile bounds what one read will carry. The bytes are buffered to be

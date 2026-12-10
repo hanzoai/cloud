@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // report.go writes what a shift, an incident or a client's estate amounted to.

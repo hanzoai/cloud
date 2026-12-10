@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/bus"
 )
 
 // subject_test.go asks the feed's addressing the only question that matters

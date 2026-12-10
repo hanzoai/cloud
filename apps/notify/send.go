@@ -5,7 +5,7 @@ package notify
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // Send delivers ONE message through the notify rail in-process, resolving the

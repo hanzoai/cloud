@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // envelope.go is the portable chat envelope — the ONE message shape every

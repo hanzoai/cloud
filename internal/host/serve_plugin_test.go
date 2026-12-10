@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/zap-proto/zip"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"zap-proto.io/zip"
 )
 
 // ZIP_ADDR is the entire plugin contract: the host created that socket, told

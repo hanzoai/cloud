@@ -2,9 +2,9 @@ package host
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // platformPush asks the platform app, over the plane, to build a landed push. It is

@@ -5,9 +5,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // Granted credit pays for a priced call: the gate admits it on credit alone, the debit

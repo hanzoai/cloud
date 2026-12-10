@@ -16,11 +16,11 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/websearch"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/apps/websearch"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/account"
 
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/planetest"
 )
 
 // ── relevance ranking (the server-side relevance fix) ────────────────────────

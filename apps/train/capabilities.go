@@ -37,10 +37,10 @@ import (
 	"slices"
 	"strconv"
 
-	peer "github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/zap-proto/zip"
+	peer "hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"zap-proto.io/zip"
 )
 
 // Capability states.

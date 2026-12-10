@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 )
 
 // openBulk is a store whose rows weigh something: a blob and a paragraph each, as the

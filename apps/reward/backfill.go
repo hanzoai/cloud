@@ -26,13 +26,13 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/hanzoai/reward/ledger"
+	"hanzo.ai/reward/ledger"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	leaderboardpeer "github.com/hanzoai/cloud/client/leaderboard"
-	referralpeer "github.com/hanzoai/cloud/client/referral"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	leaderboardpeer "hanzo.ai/cloud/client/leaderboard"
+	referralpeer "hanzo.ai/cloud/client/referral"
+	"hanzo.ai/cloud/sdk"
 )
 
 // program is the one program cloud mounts.

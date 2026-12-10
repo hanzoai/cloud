@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Keys against the real IAM, behind cloud's real identity boundary, with

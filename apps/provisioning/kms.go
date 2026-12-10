@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 
 	luxlog "github.com/luxfi/log"
 )

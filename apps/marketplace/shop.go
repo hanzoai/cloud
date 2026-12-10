@@ -16,11 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	principalpeer "github.com/hanzoai/cloud/client/principal"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	principalpeer "hanzo.ai/cloud/client/principal"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 const (

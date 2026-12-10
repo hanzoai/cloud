@@ -15,12 +15,12 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/client"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into
@@ -33,7 +33,7 @@ import (
 // gap is invisible to every gate and visible in every SDK. POST /v1/exec shipped
 // exactly that way.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Path is where the code interpreter answers. It lives HERE, in the app that serves
 // it, because three consumers once disagreed about it in production and nothing

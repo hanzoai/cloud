@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // verifiedFounder is a KYC-passed founder owning the whole company — the minimal

@@ -5,17 +5,17 @@ package team
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/team DELETE /v1/team/account/cookie", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team DELETE /v1/team/account/cookie", zip.Doc{
 		Description: "Signs this browser out of team by expiring the HttpOnly\naccount-token cookie the OAuth callback set. It is the counterpart of the\ncookie PUT, it takes nothing — the cookie it clears is named by this service,\nnever by the caller — and it is unconditional: a caller with no cookie, an\nexpired one or a forged one all get the same acknowledgement, because clearing\nsomething that is not there is the same outcome as clearing something that is.\n\nIt clears ONLY the team session cookie. The IAM access-token cookie the same\ncallback set is a different credential with a different lifetime and is left\nalone, so this is a team sign-out, not a platform one.",
 		Fields: map[string]string{
 			"cookieAck.result": "Result is true when the cookie was written or cleared.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team DELETE /v1/team/channels/:id/members/:account", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team DELETE /v1/team/channels/:id/members/:account", zip.Doc{
 		Description: "Takes one person out of a channel — the caller leaving, when the\naccount is their own. Removing somebody else takes owning the channel or\nadministering the space. Leaving a channel you are not in, or removing somebody\nwho is not there, changes nothing. A direct message cannot be left: its people\nare what it is. Answers 204.",
 		Fields: map[string]string{
 			"teamChannelLeave.account": "Account is the account uuid to remove, from the path. Your own is leaving.",
@@ -24,7 +24,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team DELETE /v1/team/docs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team DELETE /v1/team/docs/:id", zip.Doc{
 		Description: "Removes a document with everything nested under it and every\ncomment on any of them — the Team client's own delete, which takes the\nsubtree with it. Its author, an owner of its teamspace or an admin of the\nspace may delete it. Answers 204.\n\nThe document model has no archived state for a page (only a teamspace can be\narchived), so there is nothing softer to offer here than removal.",
 		Fields: map[string]string{
 			"teamDocAt.id":    "ID is the document, from the path.",
@@ -32,7 +32,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team DELETE /v1/team/files/:space/:filename", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team DELETE /v1/team/files/:space/:filename", zip.Doc{
 		Description: "Removes one blob from a space's file store. The caller must\nhold a verified session AND be a member of the space; anything else — an\nunknown space, another tenant's space, a space the caller is not\nin — answers the same 404, so a probe learns nothing about what exists.\n\nIt is IDEMPOTENT: deleting a present or an absent blob both answer 204, so a\ndelete never confirms a blob's existence and a foreign blob id (a physical key\nthe caller can never name into another tenant's box) is a harmless no-op. A\nstorage backend that is unavailable fails closed with 502 rather than lying\nabout success.",
 		Fields: map[string]string{
 			"blobRef.file":     "File is the blob id, and wins over the path segment when both are present.",
@@ -41,7 +41,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"6579…","file":"0d4f…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team DELETE /v1/team/messages/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team DELETE /v1/team/messages/:id", zip.Doc{
 		Description: "Removes a message, with its replies, reactions, files and the\ninbox notifications that point at it. Its author may delete it, and so may an\nowner or admin of the space.\n\nEach removal is a platform remove through the Team client's write path, so the\nmessage disappears from every open client live. Answers 204.",
 		Fields: map[string]string{
 			"teamMessageAt.id":    "ID is the message, from the path.",
@@ -49,7 +49,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team DELETE /v1/team/messages/:id/reactions/:emoji", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team DELETE /v1/team/messages/:id/reactions/:emoji", zip.Doc{
 		Description: "Takes back the caller's reaction to a message and answers the message\nwith its reactions as they now stand. Taking back a reaction the caller never\nmade changes nothing and is not an error.",
 		Fields: map[string]string{
 			"teamFile.file":         "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",
@@ -79,7 +79,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/admin/team", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/admin/team", zip.Doc{
 		Description: "Returns every org's team spaces, one page at a time: the org, the\nspace's id and name, who created it, how many people are in it and when it was\ncreated.\n\nPages by keyset: pass `next` back as `cursor`, so a deep page costs what the\nfirst one does. `q` matches name, slug, org and id; `org` narrows to one tenant;\n`org` with `user` (an IAM user id) lists the spaces that person is in. Member\ncounts come from IAM per row, and a row IAM did not answer for carries no count\nwhile `degraded` names the gap. SuperAdmin only.",
 		Fields: map[string]string{
 			"teamRow.created":   "Created is when the space was created (RFC 3339).",
@@ -105,7 +105,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"status":"ok","msg":"","data":[{"org":"acme","id":"5b1…","name":"Acme","slug":"acme","owner":"9f2…","ownerName":"Ada","members":4,"created":"2026-09-01T12:00:00Z"}],"total":1,"next":""}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/admin/team/:org/:space", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/admin/team/:org/:space", zip.Doc{
 		Description: "Returns one space with everyone who holds a role in it: their account\nid, the name IAM holds for them, and the role — owners first, then admins,\nmembers and guests. A space the org does not own is 404. SuperAdmin only.",
 		Fields: map[string]string{
 			"teamDetail.roster":  "Roster is everyone who holds a role in the space, owners first.",
@@ -129,13 +129,13 @@ func init() {
 		},
 		Example: json.RawMessage(`{"status":"ok","msg":"","data":{"team":{"org":"acme","id":"5b1…","name":"Acme","slug":"acme","owner":"9f2…","ownerName":"Ada","members":1,"created":"2026-09-01T12:00:00Z"},"roster":[{"id":"9f2…","name":"Ada","role":"owner"}]}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/account/auth/:provider", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/account/auth/:provider", zip.Doc{
 		Description: "Redirects the browser into IAM's authorize endpoint. team is a\nconfidential client (client_secret), so no PKCE — the code is exchanged\nserver-side in authCallback. state is a RANDOM nonce bound to a short-lived\ncookie (never the bare navigateUrl): the callback only proceeds when the two\nmatch, so a cross-site-initiated or replayed callback is refused.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/account/auth/:provider/callback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/account/auth/:provider/callback", zip.Doc{
 		Description: "Verifies the state nonce against the flow cookie, exchanges the\nIAM code for the user, ensures the account has a space, mints the account\ntoken, and bounces the browser back to the SPA with ?token= (which Auth reads\nvia getLoginInfoFromQuery).",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/account/providers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/account/providers", zip.Doc{
 		Description: "Returns the identity providers this deployment starts a login\nwith. It is always exactly one — hanzo.ai. Which identities that provider accepts\n(Google, GitHub, passkey, password) is IAM's question, answered on IAM's own\npage next to the identity check and the training-data consent that must\nprecede a first session; listing them here would be a second place holding\nthat answer, and the two drift the moment IAM gains or drops one.",
 		Fields: map[string]string{
 			"ProviderInfo.displayName": "DisplayName is the human label for the sign-in button; this deployment\nsends \"Hanzo\". Omitted from the body when empty.",
@@ -143,7 +143,7 @@ func init() {
 		},
 		Response: json.RawMessage(`[{"name":"openid","displayName":"Hanzo"}]`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/billing/plan", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/billing/plan", zip.Doc{
 		Description: "Returns the plan and seat counts for the caller's OWN org, resolved\nfrom the VERIFIED team session token — never a client header. Seats and guests\nare the org's distinct active human members (a bot member is not a seat); the\nplan comes from the licensing entitlement and is empty when that read is\nunavailable, so the page shows an honest dash rather than a fabricated tier. A\ncaller with no verified session gets 401, and a real seat-read failure is a\n502 rather than a false \"0 members\".",
 		Fields: map[string]string{
 			"planInfo.active":     "Active is whether that plan's entitlement is live.",
@@ -155,13 +155,13 @@ func init() {
 		},
 		Response: json.RawMessage(`{"plan":"pro","active":true,"seats":3,"guests":1,"guestLimit":3,"upgradeUrl":"https://billing.hanzo.ai"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/billing/ui", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/billing/ui", zip.Doc{
 		Description: "Serves the embedded wallet page: the exact asset when it exists, else\nindex.html (the SPA shell). Session-gated — an anonymous caller gets 401,\nnever the page. Fingerprinted assets/ cache hard; the shell never caches.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/billing/ui/*", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/billing/ui/*", zip.Doc{
 		Description: "Serves the embedded wallet page: the exact asset when it exists, else\nindex.html (the SPA shell). Session-gated — an anonymous caller gets 401,\nnever the page. Fingerprinted assets/ cache hard; the shell never caches.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/channels", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/channels", zip.Doc{
 		Description: "Returns the channels the caller may see, with the kind and work\nfacet each carries.\n\nA signed-in TEAM MEMBER reads every channel of every space they are in that is\nopen to them: public channels, and the private channels and direct messages\nthat name them. An APPLICATION of the org (its own machine credential) reads\nthe public channels of the org's spaces and nothing that belongs to\nparticular people. Anybody else without a team session is 401.\n\nIt reads the SAME Chunter documents the transactor serves, so a channel opened\nin the Team client appears here with no sync, and a facet written here is read\nby anything holding the document.",
 		Fields: map[string]string{
 			"teamChannel.archived":  "Archived reports that the channel has been closed. It is the platform's own\nSpace attribute — the same one the Team client writes — and NOT a field of\nthe work facet, so there is exactly one answer to \"is this channel open\".",
@@ -179,7 +179,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"channels":[{"id":"6543","name":"bugfix-1010","kind":"public","life":"bound","bindings":["repo:hanzoai/cloud"]}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/channels/:id/members", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/channels/:id/members", zip.Doc{
 		Description: "Returns the people and agents in one channel, as the roster\ndescribes them. The caller must be able to see the channel.",
 		Fields: map[string]string{
 			"teamChannelMembers.members": "Members are the channel's people and agents, as the roster describes them.\nAn account the space no longer knows is listed by id, with no role.",
@@ -196,7 +196,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"members":[{"id":"9f2…","name":"Ada Lovelace","bot":false,"role":"owner","active":true,"presence":"online","personRef":"person-9f2…"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/channels/:id/messages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/channels/:id/messages", zip.Doc{
 		Description: "Returns the tail of one channel's conversation, oldest first, each\nmessage with its reactions, files and thread count.\n\nIt reads the SAME Chunter documents the transactor serves, so a message typed\nin the Team client is here with no sync. A team member reads any channel they\nmay see; an application of the org reads public channels only; anybody else\nwithout a team session is 401. A channel the caller may not read answers 404\nrather than 403, so a probe learns nothing about what exists.",
 		Fields: map[string]string{
 			"teamFile.file":         "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",
@@ -226,10 +226,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"messages":[{"id":"7a1c","channel":"6543","author":"9f2…","text":"shipped","mentions":[],"createdOn":1756598400000,"replies":0,"reactions":[],"files":[]}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/collaborator", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/collaborator", zip.Doc{
 		Description: "Upgrades GET /v1/team/collaborator and runs the frame loop. Auth is IN-BAND (per\ndocument, inside the hocuspocus Auth message) — the upgrade itself only\ngates on browser Origin, exactly like the transactor.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/docs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/docs", zip.Doc{
 		Description: "Returns the documents of a space the caller may see, with the\nteamspaces they are grouped in.\n\nThese are the Team client's own document rows, so a page created there is\nhere with no sync. Each carries the `collaborator` id its body opens with on\nthe /v1/team/collaborator socket. A private teamspace's documents are listed\nonly for its members.",
 		Fields: map[string]string{
 			"teamDoc.author":         "Author is the account uuid that created it.",
@@ -255,7 +255,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"docs":[{"id":"d41c","space":"0e3c…","teamspace":"teamspace-general","title":"Runbook","rank":"0|hzzzzz:","author":"9f2…","createdOn":1756598400000,"modifiedOn":1756598400000,"comments":0,"collaborator":"0e3c…|document:class:Document|d41c|content"}],"teamspaces":[{"id":"teamspace-general","name":"General","private":false,"archived":false}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/docs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/docs/:id", zip.Doc{
 		Description: "Returns one document the caller may see.",
 		Fields: map[string]string{
 			"teamDoc.author":       "Author is the account uuid that created it.",
@@ -274,7 +274,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"d41c","space":"0e3c…","teamspace":"teamspace-general","title":"Runbook","rank":"0|hzzzzz:","author":"9f2…","createdOn":1756598400000,"modifiedOn":1756598400000,"comments":2,"collaborator":"0e3c…|document:class:Document|d41c|content"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/docs/:id/comments", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/docs/:id/comments", zip.Doc{
 		Description: "Returns the comments on a document, oldest first — the same\nmessage shape a channel's conversation answers.",
 		Fields: map[string]string{
 			"teamDocAt.id":          "ID is the document, from the path.",
@@ -304,13 +304,13 @@ func init() {
 		},
 		Example: json.RawMessage(`{"messages":[{"id":"c01","channel":"","doc":"d41c","author":"9f2…","text":"step 3 is out of date","mentions":[],"createdOn":1756598400000,"replies":0,"reactions":[],"files":[]}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/events", zip.Doc{
 		Description: "Authorizes the caller, taps the hub on their spaces, and streams.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/files/:space/:filename", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/files/:space/:filename", zip.Doc{
 		Description: "Streams a blob by its client id (?file=). The served Content-Type is\nderived from the STORED BYTES via a strict image allow-list — NEVER from the\nclient :filename (Red F-B: a crafted .svg name would otherwise force\nimage/svg+xml → active XSS). Anything not a recognized raster image is served\ninert: application/octet-stream + attachment + nosniff.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/inbox", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/inbox", zip.Doc{
 		Description: "Returns the caller's notifications, newest first, each with the\nchannel or document it is about and the message that caused it.\n\nThese are the rows the Team client's Inbox reads, so a notification cleared\nthere is cleared here. Only the caller's own notifications are ever listed.",
 		Fields: map[string]string{
 			"teamFile.file":           "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",
@@ -351,7 +351,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"items":[{"id":"notif:7a1c:9f2…","space":"0e3c…","reason":"mention","read":false,"archived":false,"createdOn":1756598400000,"channel":"6543","message":{"id":"7a1c","channel":"6543","author":"b1…","text":"@Ada can you look?","mentions":["9f2…"],"createdOn":1756598400000,"replies":0,"reactions":[],"files":[]}}],"unread":1}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/members", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/members", zip.Doc{
 		Description: "Returns the people and agents in a space, with the name, avatar,\nrole and presence a client draws them with.\n\nPeople come from IAM, the membership authority; agents from the org's agent\nregistry; avatars from the Person documents the Team client edits. An IAM that\ndoes not answer is a 502 rather than an empty roster, and an agent registry\nthat does not answer is named in `degraded` beside the people who did load.\nThe caller must be a member of the space.",
 		Fields: map[string]string{
 			"teamMember.active":     "Active is false for an agent the org has retired: it stays in the roster so\nits past messages keep an author, and it no longer answers.",
@@ -368,7 +368,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"members":[{"id":"9f2…","name":"Ada Lovelace","bot":false,"role":"owner","active":true,"presence":"online","personRef":"person-9f2…"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/messages/:id/replies", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/messages/:id/replies", zip.Doc{
 		Description: "Returns a message's thread, oldest first, each reply with its\nreactions and files.",
 		Fields: map[string]string{
 			"teamFile.file":         "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",
@@ -398,7 +398,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"messages":[{"id":"8b2d","channel":"6543","thread":"7a1c","author":"9f2…","text":"on it","mentions":[],"createdOn":1756598460000,"replies":0,"reactions":[],"files":[]}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/public", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/public", zip.Doc{
 		Description: "Lists the channels orgs have published, across every org.\n\nIt is NOT part of GET /channels, and the separation is the point: that address\nanswers the CALLER'S channels, so folding these in would put strangers' channels\nin somebody's own sidebar.\n\nIt reads the directory and never a tenant's store. Every field it can answer\nwith is one an org published by making a channel public, so there is nothing here\nto scope by org — a directory only its own org can read is not a directory.\nAn authenticated principal is still required, because an anonymous crawler is\nnot who this is for.",
 		Fields: map[string]string{
 			"listed.channel":          "Channel addresses it in the owning store — what a join is called with.",
@@ -415,10 +415,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"channels":[{"org":"hanzo","channel":"6543","name":"general","members":12}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/transactor/:token", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/transactor/:token", zip.Doc{
 		Description: "AUTHORIZES the caller BEFORE the WebSocket upgrade (fail-secure: a\nrefusal is a 401, never an upgraded-then-dropped socket), then upgrades and runs\nthe frame loop. The org is the VERIFIED tenant — the key for every store path —\nnever a client header.\n\nThe path segment carries whichever lane the caller is on, and a UUID is not a\nJWT so the two can never be read as each other:\n\nTHE PATH SEGMENT IS THE CREDENTIAL — the space token selectWorkspace minted,\nwhose signed claims name both the account and the space. Nothing ambient\nauthorizes this socket; see admitWS for why it must stay that way and what the\nIAM lane here will look like.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team GET /v1/team/transactor/statistics", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team GET /v1/team/transactor/statistics", zip.Doc{
 		Description: "Returns the transactor's live sessions for the space the caller's\ncredential names — the endpoint the front's space switcher and server panel\npoll on the transactor base. `token` carries the same two lanes the socket's path\nsegment does: a space UUID names the space and is authorized against the\nmembership rows, an HS256 space token names it in its signed claims.\nactiveSessions carries ONLY that one space, never another tenant's sessions.\nAn unverifiable credential, or one the caller is no member under, is 401.",
 		Fields: map[string]string{
 			"statsIn.token":                "Token is the space token minted by selectWorkspace.",
@@ -430,7 +430,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"token":"eyJhbGciOiJIUzI1NiJ9…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team PATCH /v1/team/channels/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team PATCH /v1/team/channels/:id", zip.Doc{
 		Description: "Renames a channel, sets its topic, or archives or reopens it, and\nanswers the channel as it now stands.\n\nIts owners and the space's admins may edit a channel; a channel nobody owns — one\nopened by an integration — may be edited by anyone in it, and a direct\nmessage by either person in it. Archiving withdraws a public channel from the\ncross-org directory in the same write; reopening lists it again.",
 		Fields: map[string]string{
 			"teamChannel.archived":     "Archived reports that the channel has been closed. It is the platform's own\nSpace attribute — the same one the Team client writes — and NOT a field of\nthe work facet, so there is exactly one answer to \"is this channel open\".",
@@ -453,7 +453,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…","archived":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team PATCH /v1/team/docs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team PATCH /v1/team/docs/:id", zip.Doc{
 		Description: "Renames a document or moves it — under another document, to the top\nof its teamspace, or to another teamspace with everything nested under it.\n\nAnyone who can write the teamspace may rename or move a page, as in the Team\nclient. A move goes after its new siblings, and a document cannot be moved\nunder itself or under one of its own descendants.",
 		Fields: map[string]string{
 			"teamDoc.author":        "Author is the account uuid that created it.",
@@ -475,7 +475,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…","title":"Runbook (2026)","parent":""}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team PATCH /v1/team/messages/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team PATCH /v1/team/messages/:id", zip.Doc{
 		Description: "Rewrites what a message says. Only its author may edit it.\n\nThe edit is an ordinary update of the message document through the Team\nclient's own write path, stamped with editedOn, so an open client shows the\nnew text and the \"edited\" mark live. Somebody the new text mentions for the\nfirst time is notified.",
 		Fields: map[string]string{
 			"teamFile.file":         "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",
@@ -505,7 +505,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…","text":"deploying at 3pm instead"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /team/bots", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /team/bots", zip.Doc{
 		Fields: map[string]string{
 			"BotMember.active":    "Active is whether the agent projects as a LIVE space member, derived from\nits registry status: empty, \"active\" and \"ready\" are live, anything else\n(archived/retired) is not. An inactive bot drops out of the roster while its\npast authorship survives.",
 			"BotMember.id":        "ID is the agent id.",
@@ -515,13 +515,13 @@ func init() {
 			"BotRoster.bots":      "Bots is one entry per bot, each carrying the member account uuid and the\nPerson reference the space roster addresses it by. Empty means the org has\nno bots — not that the roster could not be read, which is an error.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /team/bots/sync", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /team/bots/sync", zip.Doc{
 		Fields: map[string]string{
 			"BotSync.projected": "Projected is how many roster entries the reconcile touched.",
 			"BotSync.synced":    "Synced is true when the reconcile ran.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /team/member", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /team/member", zip.Doc{
 		Fields: map[string]string{
 			"Member.account":   "Account is the team AccountUuid the subject resolved to — the identity the\nasking process attributes the person by, so it never derives one itself.",
 			"Member.member":    "Member reports whether the subject holds a row in that space.",
@@ -530,7 +530,7 @@ func init() {
 			"MemberIn.subject": "Subject is the IAM subject, NOT a team account id. team owns the join from\none to the other — it is the join that created the rows — so a peer that\ncomputed its own would be a second derivation of the same address, which is\nhow two layers end up naming different accounts for one person.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /team/spaces", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /team/spaces", zip.Doc{
 		Fields: map[string]string{
 			"Space.name":       "Name is the human label for a picker.",
 			"Space.role":       "Role is the role on the caller's member row (owner | admin | member | guest).",
@@ -541,7 +541,7 @@ func init() {
 			"SpacesIn.subject": "Subject is the IAM subject, NOT a team account id — team owns the join from\none to the other, exactly as in MemberIn.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /team/token", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /team/token", zip.Doc{
 		Fields: map[string]string{
 			"Token.account":    "Account is the signed team AccountUuid.",
 			"Token.org":        "Org is the signed tenant claim.",
@@ -549,7 +549,7 @@ func init() {
 			"Token.verified":   "Verified reports that the signature and temporal claims hold.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/channels", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/channels", zip.Doc{
 		Description: "Opens a named channel and answers it as the store now holds it.\n\nIt writes through the SAME applyTx path the Team client uses, so a channel opened\nhere is broadcast to every live client of the space and appears in an open\nsidebar without a reload — the same property listChannels rests on, read from the\nwrite side.\n\nA SIGNED-IN TEAM MEMBER opens it as themselves: they are its first member and\nits owner, every other member named must be somebody the space knows (a person\nin it, or one of the org's agents), and a guest may not open channels at all. An\napplication of the org opens it as the org, with exactly the members it names.\nAnybody else without a team session is 401.\n\nTWO TRANSACTIONS, NOT ONE, when the request states a facet. The document and\nits mixin are separate writes in this model (bindChannel writes only the second),\nand composing them here rather than inventing a combined tx keeps one write\npath for each. A create that lands and a facet that does not is visible as a\nchannel with default intent, which is the honest partial state.",
 		Fields: map[string]string{
 			"teamChannel.archived":    "Archived reports that the channel has been closed. It is the platform's own\nSpace attribute — the same one the Team client writes — and NOT a field of\nthe work facet, so there is exactly one answer to \"is this channel open\".",
@@ -574,7 +574,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"bugfix-1010","life":"bound","bindings":["issue:1010"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/channels/:id/members", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/channels/:id/members", zip.Doc{
 		Description: "Adds people to a channel and answers the channel as it now stands.\n\nAnyone in the space except a guest may join a public channel by naming\nthemselves. Adding somebody else takes being in the channel already (or\nadministering the space, for a channel they can see). A direct message's people\nare what it is, so none can be added — open another one. Everyone added must\nbe a member of the space or one of the org's agents; an agent added to a channel\nanswers when it is @-mentioned there.",
 		Fields: map[string]string{
 			"teamChannel.archived":    "Archived reports that the channel has been closed. It is the platform's own\nSpace attribute — the same one the Team client writes — and NOT a field of\nthe work facet, so there is exactly one answer to \"is this channel open\".",
@@ -595,7 +595,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…","members":["9f2c…"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/channels/:id/messages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/channels/:id/messages", zip.Doc{
 		Description: "Says one thing in a channel, as the caller.\n\nThe write goes through the SAME applyTx path the Team client's own messages\ntake and is broadcast to every connected client of the space, so a message\nsent here appears live in an open channel rather than on the next reload. It\nanswers the message as the store now HOLDS it.\n\n`<@account-uuid>` in the text is stored as the platform's mention, so the\nperson is notified in their inbox. Mentioning one of the org's agents — or\nwriting in a direct message with one — wakes it: it runs as itself, on behalf\nof the caller, and posts its answer into the same channel. The caller must be\nable to see the channel, and an archived channel refuses new messages (409).",
 		Fields: map[string]string{
 			"teamFile.file":          "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",
@@ -630,7 +630,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…","text":"deploying now, <@9f2c…> can you watch the dashboards?"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/collaborator/rpc/:documentId", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/collaborator/rpc/:documentId", zip.Doc{
 		Description: "CollabRPC is the collaborative-markup snapshot plane the Team front's editor\nspeaks: createContent stores a document field's markup at a fresh, immutable\nblob ref and returns it, updateContent stores a new snapshot and answers\nnothing, and getContent reads back the exact snapshot a ref names.\n\ncreateContent ALSO seeds the live-editing update log from the front-supplied\nY.js update, so a dialog-authored description is visible in the collaborative\neditor — which replays that log — and not only in snapshot reads.\nupdateContent never touches that log: peers may be live-editing the document,\nand their edits are not this call's to overwrite.\n\nEvery call is scoped to the caller's VERIFIED session or space token: the\ndocumentId's space must be the token's space when the token names one,\nand the caller must be a member of it. An unknown space, another tenant's\nspace and a space the caller is not in all answer the same 404, so a\nprobe learns nothing about what exists.",
 		Fields: map[string]string{
 			"collabPayload.content":    "Content maps a document field to its ProseMirror markup JSON.",
@@ -644,7 +644,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"documentId":"6579…|tracker:class:Issue|issue-1|description","method":"getContent","payload":{"source":"issue-1-description-1730000000000"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/dms", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/dms", zip.Doc{
 		Description: "Opens the direct message between the caller and the people named,\nor answers the one that already exists — there is one conversation per set of\npeople, however many times it is asked for.\n\nEvery person named must be a member of the space or one of the org's agents;\na direct message with an agent is a conversation it answers every message in,\nand a guest may not open one.\nAnswers 201 when this call opened it and 200 when it was already there.",
 		Fields: map[string]string{
 			"teamChannel.archived":   "Archived reports that the channel has been closed. It is the platform's own\nSpace attribute — the same one the Team client writes — and NOT a field of\nthe work facet, so there is exactly one answer to \"is this channel open\".",
@@ -665,7 +665,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"members":["9f2c…"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/docs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/docs", zip.Doc{
 		Description: "Creates a document, as the caller, after its siblings.\n\nIt is created through the Team client's own write path, so it appears in an\nopen Documents sidebar live, and its author is subscribed to it: a comment on\nit lands in their inbox. Its body starts empty — open the returned\n`collaborator` id on the /v1/team/collaborator socket to write it.\n\nA space whose caller can write no teamspace at all gets one on its first\ndocument: a public \"General\" teamspace every current member of the space is\nin, which is what the Team client would otherwise make somebody create by hand\nbefore the first page. Guests and agents are not made members of it.",
 		Fields: map[string]string{
 			"teamDoc.author":       "Author is the account uuid that created it.",
@@ -686,7 +686,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"title":"Runbook","parent":"d41c"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/docs/:id/comments", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/docs/:id/comments", zip.Doc{
 		Description: "Comments on a document, as the caller.\n\nIt is a message attached to the document, written through the Team client's\nown path: the people subscribed to the document and anyone mentioned are\nnotified, and an agent mentioned answers with a comment of its own. It can be\nreplied to, reacted to, edited and deleted with the message ops.",
 		Fields: map[string]string{
 			"teamCommentWrite.files": "Files attaches blobs already uploaded to the space.",
@@ -721,10 +721,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…","text":"step 3 is out of date, <@9f2c…>"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/files/:space", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/files/:space", zip.Doc{
 		Description: "Stores the uploaded bytes under the CLIENT-supplied blob uuid (the\nmultipart file's filename). The server does NOT mint the id — the front owns it\n(front.ts: formData.append('file', file, uuid)). Response body is irrelevant\n(uploadFile discards it); we echo the id for curl/debug.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/inbox/:id/archive", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/inbox/:id/archive", zip.Doc{
 		Description: "Archives one of the caller's notifications — read, and\nout of the live inbox — and answers it. It is listed again with\n`archived=true`.",
 		Fields: map[string]string{
 			"teamFile.file":           "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",
@@ -763,7 +763,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/inbox/:id/read", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/inbox/:id/read", zip.Doc{
 		Description: "Marks one of the caller's notifications read and answers it.\nAnother person's notification is a 404, as one that does not exist is.",
 		Fields: map[string]string{
 			"teamFile.file":           "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",
@@ -802,7 +802,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/inbox/read", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/inbox/read", zip.Doc{
 		Description: "Marks every live notification of the caller's read, and\nsays how many it changed.",
 		Fields: map[string]string{
 			"teamInboxAll.space":    "Space is the space uuid. Optional for a caller in exactly one space.",
@@ -810,7 +810,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team POST /v1/team/messages/:id/replies", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team POST /v1/team/messages/:id/replies", zip.Doc{
 		Description: "Answers a message in its thread, as the caller.\n\nA reply is a thread message attached to the one it answers, written through\nthe Team client's own path: the parent's reply count and last-reply time move\nwith it, the people already in the thread and anyone mentioned are notified,\nand an agent mentioned in a reply answers in the same thread. A reply cannot\nitself be replied to — threads are one level deep, as in the Team client.",
 		Fields: map[string]string{
 			"teamFile.file":         "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",
@@ -845,7 +845,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…","text":"on it"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team PUT /v1/team/channels/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team PUT /v1/team/channels/:id", zip.Doc{
 		Description: "States what a channel is for: its lifecycle intent, and what it is\nabout. It answers the channel as it now stands.\n\nThe write is a platform MIXIN on the channel document, applied through the\nSAME applyTx path the Team client's own writes take and broadcast to every\nconnected client — so a channel bound here updates live in an open space\nrather than on the next reload. A team member binds a channel they can see; an\napplication of the org binds its public channels only; anybody else without\na team session is 401.",
 		Fields: map[string]string{
 			"teamChannel.archived":     "Archived reports that the channel has been closed. It is the platform's own\nSpace attribute — the same one the Team client writes — and NOT a field of\nthe work facet, so there is exactly one answer to \"is this channel open\".",
@@ -867,7 +867,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"space":"0e3c…","life":"bound","bindings":["repo:hanzoai/cloud","issue:1010"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/team PUT /v1/team/messages/:id/reactions/:emoji", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/team PUT /v1/team/messages/:id/reactions/:emoji", zip.Doc{
 		Description: "Adds the caller's reaction to a message and answers the message with\nits reactions as they now stand. Reacting twice with one emoji is one\nreaction: the second call changes nothing.\n\nThe emoji is the last path segment, percent-encoded — PUT\n/v1/team/messages/7a1c/reactions/%F0%9F%91%8D for 👍.",
 		Fields: map[string]string{
 			"teamFile.file":           "File is the blob id, readable at GET /v1/team/files/{space}/{name}?file={file}.",

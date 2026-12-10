@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // floorReq sends one request as a validated principal of org, the identity

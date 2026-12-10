@@ -43,11 +43,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	eventpeer "github.com/hanzoai/cloud/client/event"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	eventpeer "hanzo.ai/cloud/client/event"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // emit is the ONE plane call, held in a variable so a test can read what leaves

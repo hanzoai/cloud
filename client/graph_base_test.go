@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/kit"
+	"zap-proto.io/zip"
 )
 
 const orgSDL = `schema { query: BaseQuery mutation: BaseMutation }

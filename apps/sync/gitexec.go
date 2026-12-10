@@ -14,10 +14,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/forge"
+	"hanzo.ai/cloud/forge"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/outbound"
 )
 
 // gitexec.go is the ONE client in this package that shells out to the `git` CLI,

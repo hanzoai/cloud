@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/iam/pkg/store"
+	"hanzo.ai/namespace"
+	"hanzo.ai/orm"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // sqlAddrEnv names the hanzo-sql server (sql://host:port) the deployment keeps its

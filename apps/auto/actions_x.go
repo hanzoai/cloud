@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/provider"
 )
 
 // X (Twitter) connector. Name="x" == the apps/integrations provider id whose

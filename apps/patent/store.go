@@ -42,8 +42,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/hanzoai/orm"
-	ormdb "github.com/hanzoai/orm/db"
+	"hanzo.ai/orm"
+	ormdb "hanzo.ai/orm/db"
 )
 
 // The orm kinds this record store holds. The "patent-" prefix keeps them

@@ -12,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/orm/tenant"
+	"hanzo.ai/orm/tenant"
 
 	// The one PostgreSQL driver, registered as "pgx" — the one orm/tenant speaks.
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // AdminEnv names the hanzo-sql administrator's DSN.
@@ -49,9 +49,10 @@ func (engine) Tenants(ctx context.Context, t locus.Tenancy) (*tenant.DB, func() 
 	if err != nil {
 		return nil, nil, false, fmt.Errorf("%s: open the store: %w", t.Name, err)
 	}
-	db.SetMaxOpenConns(16)
-	db.SetMaxIdleConns(4)
-	db.SetConnMaxLifetime(30 * time.Minute)
+	db.SetMaxOpenConns(min(16, Budget()))
+	db.SetMaxIdleConns(2)
+	db.SetConnMaxIdleTime(poolIdleFor)
+	db.SetConnMaxLifetime(poolLife)
 	st, err := tenant.Open(ctx, tenant.Config{Driver: "pgx", DB: db, Schema: t.Name, Tables: t.Tables, Tenant: t.Tenant, Audit: t.Audit})
 	if err != nil {
 		_ = db.Close()

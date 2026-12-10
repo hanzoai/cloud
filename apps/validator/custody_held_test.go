@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/kms"
+	"hanzo.ai/cloud/apps/kms"
 )
 
 // A validator's staking material is sealed beneath its slot's folder,

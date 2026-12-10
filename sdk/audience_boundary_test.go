@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/event"
-	cloud "github.com/hanzoai/cloud/sdk"
-	fiber "github.com/zap-proto/fiber/v3"
+	"hanzo.ai/cloud/apps/event"
+	cloud "hanzo.ai/cloud/sdk"
+	fiber "zap-proto.io/fiber/v3"
 )
 
 // TestAudienceThroughTheBoundary drives event.Audience behind the identity boundary

@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 )

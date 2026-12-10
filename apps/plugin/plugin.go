@@ -9,15 +9,15 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 	"github.com/hanzoai/ha"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ops holds what the control plane needs and nothing else: the app whose

@@ -34,12 +34,12 @@ import (
 	"strings"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	financeclient "github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	financeclient "hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeStatement publishes the five statement reads. Mount calls it.

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/mcp"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/mcp"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // Path is the canonical spec endpoint. House law: /v1/ only, no /api/ prefix,

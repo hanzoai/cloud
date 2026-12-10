@@ -3,14 +3,14 @@
 package exec
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/exec GET /v1/exec/download/*", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/exec GET /v1/exec/download/*", zip.Doc{
 		Description: "Answers one file's BYTES under a content type guessed from its name. It\nis a zip.Ctx handler and not a typed op for the reason that cannot be worked\naround: a typed op always marshals JSON, and this is the one address whose success\nbody is a stream.\n\nThe path is `{session_id}/{fileId}` and the fileId may itself contain separators,\nso it is split ONCE — everything after the first segment is the path inside the\nsession.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/exec GET /v1/exec/files/:sid", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/exec GET /v1/exec/files/:sid", zip.Doc{
 		Description: "Lists the files in an execution session.\n\nEverything the session's sandbox holds — the uploads a run can read and the\nartifacts it produced — each then fetched from GET /v1/exec/download.\n\nThe answer is a BARE JSON ARRAY of {name, lastModified}, where `name` is the\nsame {session_id}/{fileId} identifier download takes, because that is what the\nclient matches on. The obvious typed shape, `{files: […]}`, would have been a\nsilent wire change: the request still succeeds and `response.data.find(...)`\nfinds nothing, which reads as a session holding no files.\n\nIt lists with one recursive `find`, the same traversal the artifact sweep\nmakes, so a nested artifact a run reports in its reply is listed here too: one\ntraversal of the directory, one answer about what a session holds.",
 		Fields: map[string]string{
 			"listing.lastModified": "LastModified is when the BYTES last changed, as RFC 3339 in UTC to the\nsecond — `2026-01-02T03:04:05Z`, the sandbox's own `date -u -r` on the file.\nIt is an mtime and not a creation time, so a file a later run overwrote\ncarries that run's clock. Never empty: a row exists only because `find`\nstat-ed the file.",
@@ -18,7 +18,7 @@ func init() {
 			"sessionRef.sid":       "SID is the session identifier — the sandbox this listing is of. The URL is\nthe addressing authority: a path segment binds after the body and after the\nquery, so the address decides which session is read whatever else is sent.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/exec POST /v1/exec", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/exec POST /v1/exec", zip.Doc{
 		Description: "Executes a program in a throwaway sandbox and answers with what it printed\nand what it left behind.\n\n`lang` names one of the thirteen the sandbox image carries — py, js, ts, bash, r,\nphp, go, rs, c, cpp, java, d, f90 — and `code` is the whole program, not a\nfragment: a compiled language is compiled and then run, an interpreted one is\ninterpreted, and `args` becomes the program's own argv either way. Nothing is\ninstalled for you; the image is the environment.\n\nA PROGRAM THAT FAILS IS A SUCCESSFUL CALL. A non-zero exit answers 200 with the\ndiagnostics on `stderr`, because \"the code threw\" and \"the interpreter is down\"\nare different facts a caller renders differently. Only the second is an error\nstatus.\n\nRuns are stateful through `session_id`. Omit it and the run gets a fresh sandbox\nwhose id comes back on the answer; pass that id again and the next run sees the\nsame filesystem, so a program can write a file one call and read it the next.\n`files` names bytes already uploaded to a session (POST /v1/exec/upload), copied in\nbefore the program starts. `files` on the ANSWER is what the program created or\nchanged, by comparison against a marker taken at start — so it is the run's real\noutput, not a listing of the directory — and each is fetched from\nGET /v1/exec/download/{session}/{name}.\n\nThe tenant is the caller's, never the body's, at every entry point. A typed op is\nalso an MCP tool and an op-plane op; MCP's tools/call invokes it directly, with no\nroute and therefore no middleware, so nothing there could have checked a\ncredential. tenantOf refuses a context carrying no validated principal, so those\nentry points fail closed without a second gate to keep in step.",
 		Fields: map[string]string{
 			"CodeFile.id":                  "ID is the file's path RELATIVE to its session's artifact directory, which is\nalso how it is fetched: GET /v1/exec/download/{session}/{id}.",
@@ -38,7 +38,7 @@ func init() {
 			"CodeRun.user_id":              "UserID attributes the run inside the caller's org. It is a label, never a\ntenant: the org is resolved from the validated principal and a value here\ncannot widen what the run may reach.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/exec POST /v1/exec/upload", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/exec POST /v1/exec/upload", zip.Doc{
 		Description: "Puts a multipart file into a session and answers the identifier the client\nwill address it by. It is a zip.Ctx handler and not a typed op because zip decodes\nevery non-empty typed body as JSON, so an In here would turn a working upload into\na 400.",
 	})
 }

@@ -9,16 +9,16 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/apps/knowledge/evernote"
-	"github.com/hanzoai/cloud/apps/knowledge/notion"
-	"github.com/hanzoai/cloud/apps/knowledge/obsidian"
-	"github.com/hanzoai/cloud/apps/knowledge/roam"
-	"github.com/hanzoai/cloud/apps/knowledge/vault"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/apps/knowledge/evernote"
+	"hanzo.ai/cloud/apps/knowledge/notion"
+	"hanzo.ai/cloud/apps/knowledge/obsidian"
+	"hanzo.ai/cloud/apps/knowledge/roam"
+	"hanzo.ai/cloud/apps/knowledge/vault"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // The import's prose. Every other /v1/knowledge route is a typed op whose doc comment

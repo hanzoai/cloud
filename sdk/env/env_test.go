@@ -3,7 +3,7 @@ package env_test
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // TestOrReadsTheVariable is the ordinary path: a set variable wins over the default.

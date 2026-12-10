@@ -40,7 +40,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // upgradeRows is how many rows one transaction seals. Rows are read whole before any is

@@ -73,17 +73,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	principalpeer "github.com/hanzoai/cloud/client/principal"
-	walletpeer "github.com/hanzoai/cloud/client/wallet"
-	x402peer "github.com/hanzoai/cloud/client/x402"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	protocol "github.com/hanzoai/commerce/payment/x402"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	principalpeer "hanzo.ai/cloud/client/principal"
+	walletpeer "hanzo.ai/cloud/client/wallet"
+	x402peer "hanzo.ai/cloud/client/x402"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	protocol "hanzo.ai/commerce/payment/x402"
+	"zap-proto.io/zip"
 )
 
 // The states of a job.

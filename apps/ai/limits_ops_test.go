@@ -22,10 +22,10 @@ import (
 	"testing"
 	"time"
 
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
+	aiobject "hanzo.ai/ai/object"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
 )
 
 // Past a model's share (when a rule explicitly caps a plan's class share), usage

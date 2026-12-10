@@ -20,14 +20,14 @@ import (
 	"testing"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/subscription"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/subscription"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // How a period was paid crosses the plane with the row: it is what decides whether a

@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // titled is an empty struct WITH a name, the other half of the comparison below.

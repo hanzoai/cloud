@@ -41,11 +41,11 @@ import (
 	"strings"
 	"time"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	cartmodel "github.com/hanzoai/commerce/models/cart"
-	"github.com/zap-proto/zip"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	cartmodel "hanzo.ai/commerce/models/cart"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // shopPrefix is the group's address. It is a constant so the guard test and the

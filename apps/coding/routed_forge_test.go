@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // A routed run on the forge opens its pull request as a forge login, so the login is

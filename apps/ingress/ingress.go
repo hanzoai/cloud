@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // state is the mounted ingress subsystem's own data: the store (source of truth),
@@ -122,7 +122,7 @@ func Shutdown(ctx context.Context) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time. Run by `make describe`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // mountRoutes registers the /v1/ingress control plane as TYPED ops. routes,
 // services and middlewares share uniform CRUD (list/get/put/delete keyed by

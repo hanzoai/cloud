@@ -17,9 +17,9 @@ import (
 	"net/http"
 	"strings"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	ordermodel "github.com/hanzoai/commerce/models/order"
-	"github.com/zap-proto/zip"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	ordermodel "hanzo.ai/commerce/models/order"
+	"zap-proto.io/zip"
 )
 
 // shopOrderSource names the store every order answer is read from.

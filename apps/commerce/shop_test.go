@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	cartmodel "github.com/hanzoai/commerce/models/cart"
-	"github.com/hanzoai/commerce/models/coupon"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/types/currency"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	cartmodel "hanzo.ai/commerce/models/cart"
+	"hanzo.ai/commerce/models/coupon"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/types/currency"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The shopper surface: what a shopping agent may do with the CALLER'S OWN carts,

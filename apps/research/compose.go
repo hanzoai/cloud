@@ -14,11 +14,11 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // mountedStores is the process-wide handle to the per-org research stores, set at

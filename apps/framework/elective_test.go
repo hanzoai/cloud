@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/planetest"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/doctype"
-	engine "github.com/hanzoai/framework"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/doctype"
+	engine "hanzo.ai/framework"
+	"zap-proto.io/zip"
 )
 
 // A module for this package's tests. It has to be REGISTERED, because that is

@@ -23,13 +23,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // fleetReaders bounds how many orgs' stores the fleet read opens at once.

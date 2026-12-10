@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/funds"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/funds"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // Credits added, a plan opened and a cap set or dropped each tell the deployment ONCE, at

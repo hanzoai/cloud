@@ -24,8 +24,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/object"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -35,7 +35,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/hanzoai/cek"
+	"hanzo.ai/cek"
 	"github.com/luxfi/kms/pkg/store/mpcrek"
 )
 

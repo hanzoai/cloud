@@ -33,8 +33,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // zipdoc lifts the doc comment off each typed op and off each field of its In and
@@ -43,7 +43,7 @@ import (
 // `make -C apps/deploy openapi` and by the Dockerfile's `go generate -run zipdoc
 // ./...`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops binds the mounted Service so each typed op can be a method value. It
 // carries STATE and no logic: every method resolves its scope and then reads the

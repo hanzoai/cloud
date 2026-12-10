@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // A run stopped while its task is working does not lose the work: the task is

@@ -9,11 +9,11 @@ package ai
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // spendOf is the limiter planeSpend reads. Set once by exposeSpend.

@@ -43,12 +43,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/client"
-	projectpeer "github.com/hanzoai/cloud/client/project"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	projectpeer "hanzo.ai/cloud/client/project"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // Site is the project a run's work is published to, and the repository its

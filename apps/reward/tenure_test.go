@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 func TestMonthsBetweenCountsWholeCalendarMonths(t *testing.T) {

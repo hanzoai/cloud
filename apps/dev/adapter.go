@@ -20,8 +20,8 @@ import (
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/go/transport/quic"
 
-	"github.com/hanzoai/cloud/apps/dev/loop"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/dev/loop"
+	"hanzo.ai/cloud/sdk"
 )
 
 // effects is what a frame adapter asks of cloud for one session.

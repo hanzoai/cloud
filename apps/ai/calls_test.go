@@ -22,10 +22,10 @@ import (
 
 	luxlog "github.com/luxfi/log"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/sdk"
 )
 
 // seen is what a stand-in route was handed.

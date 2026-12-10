@@ -19,10 +19,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/internal/pdftext"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/internal/pdftext"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/infer"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )

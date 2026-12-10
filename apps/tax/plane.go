@@ -16,11 +16,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	principalpeer "github.com/hanzoai/cloud/client/principal"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	principalpeer "hanzo.ai/cloud/client/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // expose publishes the two reads. Use calls it.

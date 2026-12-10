@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/k8s"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/k8s"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 

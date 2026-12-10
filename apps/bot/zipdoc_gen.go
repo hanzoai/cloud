@@ -5,11 +5,11 @@ package bot
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/bot GET /v1/bot/members", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/bot GET /v1/bot/members", zip.Doc{
 		Description: "Returns the caller org's bots as space members — each with the member\naccount uuid and the Person reference the roster addresses it by.\n\nA deployment that runs no team subsystem has no spaces and therefore no\nroster, which is an empty list rather than an error: ErrNoPeer is the ONE\nerror that means \"this deployment does not run that app\", and every other\nfailure is an outage and says so.",
 		Fields: map[string]string{
 			"BotMember.active":    "Active is whether the agent projects as a LIVE space member, derived from\nits registry status: empty, \"active\" and \"ready\" are live, anything else\n(archived/retired) is not. An inactive bot drops out of the roster while its\npast authorship survives.",
@@ -21,7 +21,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"bots":[{"id":"a1","name":"Concierge","userId":"…","personRef":"…","active":true}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/bot GET /v1/bot/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/bot GET /v1/bot/runs", zip.Doc{
 		Description: "Returns the caller org's live bot runs, read from the bot runtime and projected\ninto the console contract with each run's live session URL derived here.\n\nThe org is ALWAYS the validated principal's org, NEVER a request field, and it is\nwhat scopes the runtime's answer — so one tenant can never enumerate another's\nruns. A runtime that cannot answer is an error, not an empty list: [] would tell\nthe caller \"your org has no runs\", which is a different claim from \"we could not\nask\", and the difference is the whole reason this endpoint exists.",
 		Fields: map[string]string{
 			"BotRun.runId":      "RunID is the run's id in the bot runtime, and the node id its live VNC session\nis registered under.",
@@ -33,7 +33,7 @@ func init() {
 			"BotRuns.bots":      "Bots is the org's live runs. Always an array, never null.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/bot POST /v1/bot/members/sync", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/bot POST /v1/bot/members/sync", zip.Doc{
 		Description: "Re-projects the caller org's bots as members into every space of the org\nand removes the ones whose agent is gone. Idempotent, and admin only — the\nadmin bit rides the caller to team, which is what decides it.",
 		Fields: map[string]string{
 			"BotSync.projected": "Projected is how many roster entries the reconcile touched.",
@@ -41,7 +41,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"synced":true,"projected":12}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/bot POST /v1/bot/runs/:runId/stop", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/bot POST /v1/bot/runs/:runId/stop", zip.Doc{
 		Description: "Terminates one of the caller org's own bot runs and reports its terminal state.\n\nThe own-key guard is the org: it is the caller's validated org, never theirs to\nchoose, and the runtime resolves the run id UNDER it. A run belonging to another\ntenant is not among this org's runs, so it answers absent — the same 404 a\nnonexistent id gets, which is what keeps this from being an oracle.\n\nAbsence is honoured ONLY when the runtime answers it. A runtime that does not\nserve stop reports nothing about the run, and reporting \"stopped\" on that basis\nwould be a stop that cannot fail — so it is a 502.",
 		Fields: map[string]string{
 			"BotStopped.runId":  "RunID is the run that was stopped.",

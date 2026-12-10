@@ -25,9 +25,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
 )
 
 // activeWindow is what "recently" means for a repository. Thirty days is the

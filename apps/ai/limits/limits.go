@@ -29,17 +29,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	flagsplane "github.com/hanzoai/cloud/client/flag"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/network"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	flagsplane "hanzo.ai/cloud/client/flag"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/network"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
 )
 
 // nanosPerCent converts cents to the store's nano-dollars.

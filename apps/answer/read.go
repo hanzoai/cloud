@@ -17,7 +17,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	crawlpkg "github.com/hanzoai/cloud/apps/crawl"
+	crawlpkg "hanzo.ai/cloud/apps/crawl"
 )
 
 const (

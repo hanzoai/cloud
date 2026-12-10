@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // collect_rules.go — which package a repository's root manifest names, and

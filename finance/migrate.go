@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/money"
 )
 
 // MigrateOrg carries an org's existing prepaid balance into its native finance wallet,

@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // brand_test.go is the guard that stops the leak recurring.

@@ -42,11 +42,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 const (

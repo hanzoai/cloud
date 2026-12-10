@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // read.go is the series' read face: two questions, two queries.

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/internal/sqltest"
 	kmsstore "github.com/luxfi/kms/pkg/store"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ── VECTOR 1: org case-fold collision (guard uses strings.EqualFold) ───────────

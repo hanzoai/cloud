@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	iamserver "github.com/hanzoai/iam/server"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	iamserver "hanzo.ai/iam/server"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // An organization's signing key is sealed in KMS under the org, in the iam custody

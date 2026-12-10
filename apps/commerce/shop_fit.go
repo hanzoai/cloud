@@ -34,12 +34,12 @@ import (
 	"net/http"
 	"strings"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/fitment"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/variant"
-	"github.com/hanzoai/commerce/models/vehicle"
-	"github.com/zap-proto/zip"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/fitment"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/models/vehicle"
+	"zap-proto.io/zip"
 )
 
 // The stores the catalogue answers are read from.

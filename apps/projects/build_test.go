@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	agentpeer "github.com/hanzoai/cloud/client/agent"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	agentpeer "hanzo.ai/cloud/client/agent"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // runner is a stand-in for the agent app's publish op: it records who asked to

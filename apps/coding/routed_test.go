@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"zap-proto.io/zip"
 )
 
 // fakeRouter records every routed run handed to the Route client.

@@ -32,17 +32,17 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/secret"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // state is kms's own data; shared deps live in the embedded cloud.Base. It holds

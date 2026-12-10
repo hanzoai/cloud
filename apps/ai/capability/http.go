@@ -20,7 +20,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // DialectOf is the dialect of a model route the gate holds, false for any other

@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/outbound"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
 	luxlog "github.com/luxfi/log"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

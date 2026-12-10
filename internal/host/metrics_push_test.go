@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
-	"github.com/hanzoai/o11y/pkg/zapmetricreceiver"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
+	"hanzo.ai/o11y/pkg/zapmetricreceiver"
 	luxlog "github.com/luxfi/log"
 	luxmetric "github.com/luxfi/metric"
 	"github.com/prometheus/client_golang/prometheus"

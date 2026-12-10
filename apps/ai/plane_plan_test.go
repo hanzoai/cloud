@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/infer"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/infer"
+	aiobject "hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // payerFor returns a test limiter for one subject/plan/wallet setup using the

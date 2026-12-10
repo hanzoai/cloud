@@ -39,7 +39,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The In/Out shapes /v1/agent/sessions would use, mirroring the real handlers:

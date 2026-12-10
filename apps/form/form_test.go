@@ -13,17 +13,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	basepeer "github.com/hanzoai/cloud/client/base"
-	"github.com/hanzoai/cloud/internal/basetest"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
-	forms "github.com/hanzoai/form"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	basepeer "hanzo.ai/cloud/client/base"
+	"hanzo.ai/cloud/internal/basetest"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
+	forms "hanzo.ai/form"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // rig mounts forms over a real base app on the plane, a settings store and a KMS,

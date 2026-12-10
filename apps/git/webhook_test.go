@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // webhook_test.go pins a TOMBSTONE, and the reason it is worth testing at all is

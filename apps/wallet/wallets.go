@@ -28,14 +28,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
 	"github.com/luxfi/crypto"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Config env keys — the config client.
@@ -106,7 +106,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/wallets openapi`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the wallets surface as TYPED ops: one registry entry each,
 // which is what the OpenAPI operation, the MCP tool, the CLI command and every

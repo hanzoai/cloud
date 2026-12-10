@@ -16,8 +16,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // mediaBucket is the bucket a model's files are kept in, one prefix an org.

@@ -30,7 +30,7 @@ package host
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"math"
 	"net/url"
 	"strconv"
@@ -38,17 +38,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // rateDeferLocal carries the limiter itself to the op-invoke leg, for a request

@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	planeops "github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	planeops "hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // asPeer is a plane call: a context with no request behind it, carrying the org

@@ -20,9 +20,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // part is one app's contribution at a stage: a single typed-looking operation at

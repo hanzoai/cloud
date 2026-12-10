@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	settings "github.com/hanzoai/cloud/client/settings"
+	"hanzo.ai/cloud/client"
+	settings "hanzo.ai/cloud/client/settings"
 )
 
 // preference is the boundary THIS DEPLOYMENT would rather run, asked of the

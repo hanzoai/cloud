@@ -30,9 +30,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // appearance is a person's own reading of the design system. Every field is

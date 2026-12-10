@@ -539,6 +539,41 @@
         "x-tool": true
       }
     },
+    "/v1/platform/capabilities": {
+      "get": {
+        "operationId": "get_platform_capabilities",
+        "summary": "Reports the capabilities available in this Hanzo Cloud deployment and its active placement mode.",
+        "description": "Reports the capabilities available in this Hanzo Cloud deployment and its\nactive placement mode.\n\nAvailability and streaming support are derived dynamically from the\nauthoritative operation registry and mounted apps, honoring HANZO_PLACEMENT,\nHANZO_AIRGAPPED, and HANZO_LOCAL_ONLY. Internal ports, backend URLs,\nhostnames, credentials, and infrastructure topology are never exposed.\nUnauthenticated so clients and desktop/CLI onboarding can discover available\ncapabilities before sign-in.",
+        "tags": [
+          "platform"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/platform.CapabilitiesDocument"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/platform/cd": {
       "get": {
         "operationId": "get_platform_cd",
@@ -2644,6 +2679,43 @@
           "status": {
             "description": "Status is CD's verdict on the object: Synced or OutOfSync.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "platform.CapabilitiesDocument": {
+        "properties": {
+          "api_version": {
+            "description": "APIVersion is the API contract version (\"1\").",
+            "type": "string"
+          },
+          "capabilities": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/platform.CapabilityStatus"
+            },
+            "description": "Capabilities maps each capability name to its dynamically derived\navailability status.",
+            "type": "object"
+          },
+          "placement": {
+            "description": "Placement is the effective deployment placement mode: cloud, hybrid,\nprivate, or sovereign.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "platform.CapabilityStatus": {
+        "properties": {
+          "available": {
+            "description": "Available reports whether this capability can currently serve requests in\nthis deployment and placement mode.",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Reason is a closed-vocabulary reason code when Available is false\n(not_configured, disabled_by_placement, airgapped, local_only, or\nunavailable).",
+            "type": "string"
+          },
+          "streaming": {
+            "description": "Streaming reports whether any published operation for this capability\nstreams responses (SSE, WebSocket, or streaming completion).",
+            "type": "boolean"
           }
         },
         "type": "object"

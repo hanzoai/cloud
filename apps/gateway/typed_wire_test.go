@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // This file makes the gateway config plane's typed partition a GATE instead of a

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	_ "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	_ "hanzo.ai/sqlite"
 )
 
 // legacyFile opens a SQLite file the way a store does, which is the only kind of database

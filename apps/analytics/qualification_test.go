@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestHIP1405Qualification1KAnd10KConcurrentViewers verifies the HIP-1405 Phase II

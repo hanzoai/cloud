@@ -8,10 +8,10 @@ package reward
 import (
 	"context"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeLevels publishes the ask on the internal plane. routes calls it.

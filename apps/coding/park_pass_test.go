@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/funds"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/funds"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/coord"
+	"zap-proto.io/zip"
 )
 
 // RED729C-1 (LOW, liveness). The claimed fix recovers a panic in `attempts` (survive), but the goroutine askPass

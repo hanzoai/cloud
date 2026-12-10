@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // SumUsageSince is the usage-cap's period-spend source: the org's total metered

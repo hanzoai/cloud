@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	"hanzo.ai/vfs/replica"
 )
 
 // fileDigest is the whole-file identity the copy would have read.

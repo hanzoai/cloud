@@ -21,19 +21,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // overPlane returns c with its buffered completions, embeddings, reranks and

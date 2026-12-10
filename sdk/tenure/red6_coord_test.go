@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/namespace"
+	"hanzo.ai/vfs/replica"
 )
 
 // red6: the real Coord (mem backend) + Membership + Durability wired as

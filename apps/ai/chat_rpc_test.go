@@ -14,11 +14,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	aiobject "hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 func TestASiblingsCompletionNamesThePersonToTheModelAPI(t *testing.T) {

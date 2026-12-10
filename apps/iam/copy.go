@@ -9,11 +9,11 @@ import (
 	"os"
 	"text/tabwriter"
 
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/orm"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // copy.go is `iam copy` (/iam copy in the image): the move of this deployment's

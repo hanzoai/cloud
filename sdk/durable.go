@@ -19,14 +19,15 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	tasksauth "github.com/hanzoai/tasks/pkg/auth"
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	tasksauth "hanzo.ai/tasks/pkg/auth"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 )
 
 // durableGatedZAPPort is the CLUSTER-reachable, identity-gated ZAP port the embedded
@@ -188,13 +189,22 @@ func InstallDurableIngest(ctx context.Context, deps Deps, app string) {
 // an unregistered per-org namespace makes the worker poll a namespace that doesn't
 // exist and BLOCK, which silently forced ingest to fall back inline.
 func durableConfig(sock, dataDir string, db *sql.DB, node string, relay func(tasksengine.Event)) tasksengine.EmbedConfig {
+	// Production keeps finished runs until an operator chooses a retention period
+	// (keepFinishedRuns = true). Ephemeral local dev (IAM_DEV_BOOTSTRAP=1 on a
+	// non-production CLOUD_ENV) enables retention purging so per-minute cron
+	// schedules (e.g. marketing drip sweep) do not grow local SQLite/tmpfs shards
+	// without bound.
+	keep := keepFinishedRuns
+	if iam.DevBootstrapAllowed() {
+		keep = false
+	}
 	return tasksengine.EmbedConfig{
 		Address:      sock,
 		DataDir:      dataDir,
 		Database:     db,
 		Relay:        relay,
 		NodeID:       node,
-		KeepFinished: keepFinishedRuns,
+		KeepFinished: keep,
 	}
 }
 

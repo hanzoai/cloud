@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/websearch"
+	"hanzo.ai/cloud/apps/websearch"
 )
 
 // Source is one web source backing an answer — the @hanzo/ai SearchSource shape,

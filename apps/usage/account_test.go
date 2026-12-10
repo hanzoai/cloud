@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/types"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/types"
+	"zap-proto.io/zip"
 )
 
 // account_test.go is the gate on the account-usage plane, moved here with the plane

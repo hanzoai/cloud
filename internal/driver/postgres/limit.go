@@ -33,7 +33,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // ConnsEnv names the process's connection budget.

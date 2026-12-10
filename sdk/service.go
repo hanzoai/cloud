@@ -16,13 +16,13 @@ package cloud
 import (
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/secret"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/tenure"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Base is the shared dependency set every subsystem needs, derived ONCE from

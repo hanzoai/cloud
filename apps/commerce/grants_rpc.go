@@ -21,11 +21,11 @@ package commerce
 import (
 	"context"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeGrants publishes the three credit reads. Mount calls it.

@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/orm/query"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/orm/query"
 
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // A deployment written before the rename holds its rows in `workspaces` and its

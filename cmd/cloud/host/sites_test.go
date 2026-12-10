@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/sites"
+	"hanzo.ai/cloud/apps/sites"
 )
 
 // The edge must be mounted in THIS binary, because this is the process that owns

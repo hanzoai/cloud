@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/cloud/internal/lineage"
+	"hanzo.ai/cloud/internal/lineage"
 )
 
 func main() {

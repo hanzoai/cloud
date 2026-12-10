@@ -47,9 +47,9 @@ import (
 	"context"
 	"sort"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // mcpGate is the refusal, spelled ONCE. The MCP server renders a handler error as
@@ -72,7 +72,7 @@ type mcpOps struct{ app *zip.App }
 // description is empty is one a model pays context for and cannot choose. Run by
 // `make -C apps/ai generate` (a prerequisite of build).
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // mountMCP registers ai's one MCP op on the app it reports.
 //

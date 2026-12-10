@@ -22,8 +22,8 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 var httpCfg = zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true}

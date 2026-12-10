@@ -16,15 +16,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/kit"
 
 	// Keys the test binary: cek opens no SQLite file without a master, and a test
 	// process has no KMS.
-	"github.com/hanzoai/cloud/internal/driver/postgres"
-	"github.com/hanzoai/cloud/internal/sqlcheck"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/driver/postgres"
+	"hanzo.ai/cloud/internal/sqlcheck"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 )

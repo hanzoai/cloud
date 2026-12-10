@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 type meshClock struct {

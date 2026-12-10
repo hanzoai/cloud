@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // doComputer is do() with the one extra header this surface reads. The org and

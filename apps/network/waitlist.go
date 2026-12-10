@@ -39,9 +39,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 )
 
 // The kinds of identifier.

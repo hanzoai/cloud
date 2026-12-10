@@ -35,10 +35,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/namespace"
 )
 
 // The SDK's dialect tells the engines apart by driver, and links no server driver
@@ -46,11 +46,12 @@ import (
 func init() { dialect.Server(stdlib.GetDefaultDriver()) }
 
 // The shape of one store's pool: enough connections for concurrent readers and one
-// writer's transaction, one kept warm, and none held past half a minute idle.
+// writer's transaction, one kept warm, and idle backends held for 5 minutes to avoid
+// rapid backend fork/exit churn under periodic lease polling.
 const (
 	poolMax     = 4
 	poolIdle    = 1
-	poolIdleFor = 30 * time.Second
+	poolIdleFor = 5 * time.Minute
 	poolLife    = 30 * time.Minute
 )
 

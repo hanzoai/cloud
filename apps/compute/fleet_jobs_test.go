@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/samples"
-	"github.com/hanzoai/cloud/sdk/plane"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/samples"
+	"hanzo.ai/cloud/sdk/plane"
+	tasks "hanzo.ai/tasks/pkg/tasks"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func TestGPUTarget(t *testing.T) {

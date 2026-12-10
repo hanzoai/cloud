@@ -14,7 +14,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // chromePairToken is a well-formed pairing token (base64url/JWT charset) that

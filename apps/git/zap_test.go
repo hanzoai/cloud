@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	zap "github.com/zap-proto/go"
-	zaprpc "github.com/zap-proto/go/rpc"
+	zap "zap-proto.io/go"
+	zaprpc "zap-proto.io/go/rpc"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/zapface"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/zapface"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // zapface reply field offsets — the wire contract zapface/wire.go encodes. Kept

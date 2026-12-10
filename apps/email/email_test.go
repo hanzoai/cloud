@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ---- 1. Verifier Independence Tests ----

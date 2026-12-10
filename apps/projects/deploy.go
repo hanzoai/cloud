@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // siteHost is the public host key a published project binds and resolves on: the

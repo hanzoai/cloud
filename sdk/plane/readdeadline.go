@@ -70,8 +70,8 @@ import (
 	"time"
 
 	"github.com/valyala/fasthttp"
-	zaphttp "github.com/zap-proto/http"
-	"github.com/zap-proto/zip"
+	zaphttp "zap-proto.io/http"
+	"zap-proto.io/zip"
 )
 
 // ReadCeiling bounds how long a plane call that states no deadline waits for its

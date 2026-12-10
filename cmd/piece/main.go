@@ -26,8 +26,8 @@ import (
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
-	"github.com/hanzoai/cloud/piece"
-	"github.com/hanzoai/cloud/script"
+	"hanzo.ai/cloud/piece"
+	"hanzo.ai/cloud/script"
 )
 
 func main() {

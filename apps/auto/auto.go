@@ -12,21 +12,21 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/geo"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/geo"
 
-	"github.com/hanzoai/cloud/apps/tools"
-	"github.com/hanzoai/cloud/script"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/tools"
+	"hanzo.ai/cloud/script"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/text"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 const (
@@ -145,7 +145,7 @@ type ops struct{ s *cloud.Service[state] }
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time. Run by `make describe`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the automations surface: the connector catalog, flow CRUD +
 // versioning + lifecycle, run history, the inbound event sink, and the MCP endpoint.

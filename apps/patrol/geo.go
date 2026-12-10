@@ -4,7 +4,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/hanzoai/cloud/apps/framework"
+	"hanzo.ai/cloud/apps/framework"
 )
 
 // geo.go is distance on a sphere, and nothing else.

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/o11y/pkg/prober"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/o11y/pkg/prober"
 	"github.com/luxfi/metric"
 )
 

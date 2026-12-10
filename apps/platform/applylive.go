@@ -20,8 +20,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/apps/sbom"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/sbom"
+	"hanzo.ai/cloud/sdk"
 )
 
 // applyLive writes the operator Service CR and advances the app to live as one

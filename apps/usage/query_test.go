@@ -1,8 +1,8 @@
 package usage
 
 import (
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/decimal"
 
 	"encoding/json"
 	"strings"

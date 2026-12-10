@@ -3,7 +3,7 @@ package wallet
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/kms"
+	"hanzo.ai/cloud/apps/kms"
 )
 
 // A wallet's signing key is sealed on its org's behalf, so the store answers it

@@ -5,11 +5,11 @@ package analytics
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/analytics GET /v1/analytics/freshness", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/analytics GET /v1/analytics/freshness", zip.Doc{
 		Description: "Reports per-pipeline watermarks, lag_ms, rows processed, and financial\nreconciliation drift from analytics.watermarks, accelerated by Hanzo KV with stale-on-outage fallback.",
 		Fields: map[string]string{
 			"Freshness.accuracy":                         "Accuracy classifies metric precision: \"exact\", \"approximate\", or \"estimated\".",
@@ -35,7 +35,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"status":"ok","msg":"","data":{"pipelines":[{"pipeline":"commerce","watermarkAt":"2026-11-25T00:00:00Z","lagMs":1200,"rowsProcessed":54000,"reconciliationDriftCents":0,"status":"fresh","updatedAt":"2026-11-25T00:00:01Z"}],"maxLagMs":1200,"stalePipelines":0,"totalDriftCents":0,"freshness":{"asOf":"2026-11-25T00:00:01Z","lagMs":10,"stale":false,"source":"analytics.watermarks","accuracy":"exact"}}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/analytics GET /v1/analytics/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/analytics GET /v1/analytics/health", zip.Doc{
 		Description: "Reports Datastore reachability, active MergeTree parts and merge pressure,\nHanzo KV cache status, bounded query semaphore utilization, and active SSE stream counts.",
 		Fields: map[string]string{
 			"DatastoreHealth.activeParts":          "ActiveParts is the total number of active MergeTree parts across the analytics database.",
@@ -64,7 +64,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"status":"ok","msg":"","data":{"status":"healthy","datastore":{"reachable":true,"activeParts":48,"maxPartsPerPartition":12,"mergePressure":"low"},"kv":{"configured":true,"reachable":true},"semaphore":{"inFlight":1,"capacity":32,"utilizationPct":3.13,"rejected":0},"streams":{"activeStreams":14,"activeScopes":3},"checkedAt":"2026-11-25T00:00:00Z"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/analytics GET /v1/analytics/metrics", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/analytics GET /v1/analytics/metrics", zip.Doc{
 		Description: "Lists all canonical registered metrics, their units, allowed group_by dimensions,\nupstream sources, freshness targets, accuracy classifications, and backing tables.",
 		Fields: map[string]string{
 			"MetricDef.accuracy":           "Accuracy indicates whether the metric is exact, approximate (sketch/HLL/t-digest), or estimated.",
@@ -86,7 +86,7 @@ func init() {
 		Example:  json.RawMessage(`{"domain":"ai"}`),
 		Response: json.RawMessage(`{"status":"ok","msg":"","data":{"metrics":[{"id":"ai.tokens","domain":"ai","description":"Total prompt and completion tokens processed across AI models.","unit":"tokens","dimensions":["org","model","provider","day","hour"],"source":"ai_ledger","freshnessTargetSec":15,"accuracy":"exact","tables":["analytics.rollup_ai_hourly","analytics.rollup_ai_daily"]}],"total":1}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/analytics GET /v1/analytics/overview", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/analytics GET /v1/analytics/overview", zip.Doc{
 		Description: "Returns constant-cost global (SuperAdmin) or org-scoped executive KPIs\ndirectly from analytics.global_overview / analytics.org_overview with zero per-org RPCs,\naccelerated by Hanzo KV and degrading gracefully to the last-known KV snapshot if Datastore is unavailable.",
 		Fields: map[string]string{
 			"AnalyticsOverviewData.freshness":     "Freshness reports snapshot timestamp, lag, staleness, source, and accuracy.",
@@ -127,10 +127,10 @@ func init() {
 		Example:  json.RawMessage(`{"window":"30d"}`),
 		Response: json.RawMessage(`{"status":"ok","msg":"","data":{"scope":"global","window":"30d","kpis":{"revenueCents":1250000,"mrrCents":420000,"arrCents":5040000,"cashHeldCents":900000,"creditOutstandingCents":250000,"spendCents":800000,"aiRequests":150000,"aiTokens":42000000,"aiCostCents":310000,"aiBilledCents":520000,"aiMarginCents":210000,"orgs":320,"users":4800,"activeUsers":1250,"o11yRequests":9800000,"o11yErrors":1400,"o11yP95Ms":48.2,"productEvents":3100000,"productVisitors":28000},"freshness":{"asOf":"2026-11-25T00:00:00Z","lagMs":8,"stale":false,"source":"analytics.global_overview","accuracy":"exact"}}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/analytics GET /v1/analytics/stream", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/analytics GET /v1/analytics/stream", zip.Doc{
 		Description: "Serves GET /v1/analytics/stream.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/analytics POST /v1/analytics/query", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/analytics POST /v1/analytics/query", zip.Doc{
 		Description: "Plans and executes a structured analytical query against Hanzo Datastore's\npre-aggregated analytics.* tables with IAM tenant isolation, cardinality/cost budgets,\npositional SQL parameters, and Hanzo KV caching with stale-on-outage fallback.",
 		Fields: map[string]string{
 			"Freshness.accuracy":   "Accuracy classifies metric precision: \"exact\", \"approximate\", or \"estimated\".",

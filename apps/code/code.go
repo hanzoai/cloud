@@ -8,15 +8,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/internal/vec"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/internal/vec"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Bounds keep one request from amplifying the shared file or the gateway.
@@ -155,7 +155,7 @@ func (s *service) engineFor(org string, payer account.Account, project string) (
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/code openapi`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ── the identity client ────────────────────────────────────────────────────────
 

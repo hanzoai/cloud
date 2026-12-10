@@ -65,16 +65,16 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	aipeer "github.com/hanzoai/cloud/client/ai"
-	allowancepeer "github.com/hanzoai/cloud/client/allowance"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	iampeer "github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	aipeer "hanzo.ai/cloud/client/ai"
+	allowancepeer "hanzo.ai/cloud/client/allowance"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	iampeer "hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/meter"
+	"zap-proto.io/zip"
 )
 
 // The words a parked run's events say.

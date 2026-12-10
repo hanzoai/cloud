@@ -30,12 +30,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/outbound"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/outbound"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 // The default models, one per kind of work. A step's with.model overrides.

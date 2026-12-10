@@ -23,12 +23,12 @@ package commerce
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/spendalert"
-	commercensctx "github.com/hanzoai/commerce/util/nscontext"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/spendalert"
+	commercensctx "hanzo.ai/commerce/util/nscontext"
+	"zap-proto.io/zip"
 )
 
 // scopeRuleLimit bounds the row scan, matching commerce's own cap on the write

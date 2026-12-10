@@ -23,8 +23,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/escrow"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/escrow"
+	"zap-proto.io/zip"
 )
 
 type benchClock struct {

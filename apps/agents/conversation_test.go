@@ -2,20 +2,20 @@ package agents
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"net/http"
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	hz "github.com/hanzoai/agent"
-	"github.com/hanzoai/orm"
-	ormdb "github.com/hanzoai/orm/db"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	hz "hanzo.ai/agent"
+	"hanzo.ai/orm"
+	ormdb "hanzo.ai/orm/db"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // A member pins, archives and deletes their own conversation through the mounted

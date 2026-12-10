@@ -21,10 +21,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/account"
 )
 
 // wallet is a commerce stand-in that keeps a real balance: a usage POST debits

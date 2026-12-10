@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -182,7 +183,17 @@ func Current() (File, error) {
 	curMu.Lock()
 	defer curMu.Unlock()
 	if !curInit {
-		current, failure = Parse(strings.NewReader(embedded))
+		raw := embedded
+		for _, candidate := range []string{strings.TrimSpace(os.Getenv("CLOUD_PLUGINS_LOCK")), "/etc/cloud/plugins.lock"} {
+			if candidate == "" {
+				continue
+			}
+			if b, err := os.ReadFile(candidate); err == nil && len(strings.TrimSpace(string(b))) > 0 {
+				raw = string(b)
+				break
+			}
+		}
+		current, failure = Parse(strings.NewReader(raw))
 		curInit = true
 	}
 	return current, failure

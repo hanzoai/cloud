@@ -3,7 +3,7 @@ package help
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/apps/framework"
+	"hanzo.ai/cloud/apps/framework"
 )
 
 // Module is the framework module tag every Help DocType carries. The console's Help

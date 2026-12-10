@@ -20,7 +20,7 @@ package x402
 // client: x402 enforces payment; the marketplace declares what is priced and who is
 // paid.
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 import (
 	"cmp"
@@ -35,20 +35,20 @@ import (
 	"sync"
 	"time"
 
-	protocol "github.com/hanzoai/commerce/payment/x402"
+	protocol "hanzo.ai/commerce/payment/x402"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/wallet"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/lock"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/wallet"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 const (

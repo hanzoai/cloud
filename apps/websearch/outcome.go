@@ -92,7 +92,7 @@ type answer struct {
 
 // meterName is this package's OTel scope, spelled the way apps/analytics and
 // apps/cron spell theirs.
-const meterName = "github.com/hanzoai/cloud/apps/websearch"
+const meterName = "hanzo.ai/cloud/apps/websearch"
 
 var (
 	turnsOnce sync.Once

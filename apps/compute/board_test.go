@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/samples"
+	"hanzo.ai/cloud/samples"
 )
 
 // board_test.go proves the /v1/compute/fleet contract: it is tenant-gated, it unions the

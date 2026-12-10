@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	zap "github.com/zap-proto/go"
-	"github.com/zap-proto/zip"
+	zap "zap-proto.io/go"
+	"zap-proto.io/zip"
 )
 
 // ---- StartIn -----------------------------------------------------------

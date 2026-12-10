@@ -70,15 +70,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/consent"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/geo"
+	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/geo"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
 	"github.com/twmb/franz-go/pkg/kgo"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // replayPath is the address. No /api/ prefix and no version but v1 — the house rule

@@ -3,7 +3,7 @@ package team
 import (
 	"testing"
 
-	model "github.com/hanzoai/iam/pkg/model"
+	model "hanzo.ai/iam/pkg/model"
 )
 
 // The refresh offers the orgs a person acts in and no other: a directory and a

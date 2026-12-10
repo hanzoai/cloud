@@ -15,8 +15,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/meter"
+	"zap-proto.io/zip"
 )
 
 // ops binds the plane to the typed ops. A TypedHandler is

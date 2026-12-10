@@ -40,9 +40,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 // prefix is the family's one spelling: the host's chain IS it, and every child's

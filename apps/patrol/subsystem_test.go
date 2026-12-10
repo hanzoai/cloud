@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/bus"
+	"zap-proto.io/zip"
 )
 
 // subsystem_test.go drives the routes: who is admitted, what each one answers,

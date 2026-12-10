@@ -24,11 +24,11 @@ import (
 	"net/http"
 	"strings"
 
-	commercerate "github.com/hanzoai/commerce/models/rate"
-	"github.com/zap-proto/zip"
+	commercerate "hanzo.ai/commerce/models/rate"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeRate publishes the meter-price op. Mount calls it.

@@ -40,14 +40,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/exec"
-	"github.com/hanzoai/cloud/client"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/webui"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/exec"
+	"hanzo.ai/cloud/client"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/webui"
+	"zap-proto.io/zip"
 )
 
 // darkChild brings up apps/exec as its own plugin process does, on its own

@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/decimal"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/decimal"
 )
 
 // llmTable is the ONE per-org LLM usage ledger (the same warehouse table analytics

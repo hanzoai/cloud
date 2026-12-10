@@ -7,12 +7,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	agentpeer "github.com/hanzoai/cloud/client/agent"
-	"github.com/hanzoai/cloud/client/task"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	agentpeer "hanzo.ai/cloud/client/agent"
+	"hanzo.ai/cloud/client/task"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // adapters.go binds coding's clients to the apps that OWN them — across the

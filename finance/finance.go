@@ -9,11 +9,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/apps/treasury/ledger/sqlstore"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/apps/treasury/ledger/sqlstore"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/namespace"
 )
 
 // Client is the in-process inter-subsystem client cloud's money paths call. It IS cloud's

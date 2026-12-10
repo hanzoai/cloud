@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/hanzoai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/apps/git/objects"
 )
 
 // Verify says how far a copy is checked once it is committed. Every copy has its refs

@@ -31,8 +31,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
 )
 
 // The one surface under test and what it costs. 25¢ is declared ONCE, here, and

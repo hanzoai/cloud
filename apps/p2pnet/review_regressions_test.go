@@ -22,7 +22,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Finding 1 regression: unsigned PeerInfo injected via GOSSIP_SYNC.Peers (even

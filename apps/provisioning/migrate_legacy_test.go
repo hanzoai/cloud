@@ -4,7 +4,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/migratetest"
+	"hanzo.ai/cloud/internal/migratetest"
 )
 
 // legacyProvisionedDDL is provisioned_resources BEFORE the dedicated-instance

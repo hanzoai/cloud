@@ -33,18 +33,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/escrow"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/internal/escrow"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/tenure"
 
 	// locus.Open is the ONE opener: it names the database in the system namespace
 	// and opens it, as a schema on hanzo-sql when CLOUD_SQL_DSN is set and otherwise
 	// as the encrypted SQLite file under the key cek derives from the process master,
 	// with the single-connection cap that file's atomicity rests on.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/authz"
+	"hanzo.ai/namespace"
 )
 
 // The kinds of thing a listing sells. The set is closed: a kind is how the shop

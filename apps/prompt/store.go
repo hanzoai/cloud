@@ -8,19 +8,19 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 	// locus.Open is the ONE opener: the database is born encrypted under the
 	// key cek derives from the process master and the system namespace (or is a
 	// schema on hanzo-sql), and comes back with the single-connection cap already
 	// applied on SQLite.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 
 	// github.com/hanzoai/sqlite is the ONE Hanzo SQLite driver: it registers
 	// the "sqlite" database/sql name under both build tags. Importing modernc
 	// directly instead would double-register "sqlite" under CGO and panic at
 	// init. Blank import registers the driver.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // errConflict is returned when (org,name) already exists on a strict create;

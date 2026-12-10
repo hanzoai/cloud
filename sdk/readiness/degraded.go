@@ -59,6 +59,17 @@ func Degradations() map[string]string {
 	return out
 }
 
+// Clear removes a previously recorded degradation for subsystem (e.g. upon
+// recovery or clean teardown).
+func Clear(subsystem string) {
+	if subsystem == "" {
+		return
+	}
+	degradations.mu.Lock()
+	defer degradations.mu.Unlock()
+	delete(degradations.m, subsystem)
+}
+
 // resetDegradedForTest clears the registry between tests.
 func resetDegradedForTest() {
 	degradations.mu.Lock()

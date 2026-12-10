@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/team/token"
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/team/token"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 func TestBearerFromHeader(t *testing.T) {

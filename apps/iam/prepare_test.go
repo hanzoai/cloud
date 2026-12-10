@@ -6,9 +6,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/iam/pkg/schema"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/iam/pkg/schema"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
 )
 
 // The identity store this host opens itself, encrypted at rest, is prepared on

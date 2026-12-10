@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 const (

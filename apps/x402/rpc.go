@@ -7,13 +7,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/account"
-	protocol "github.com/hanzoai/commerce/payment/x402"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/account"
+	protocol "hanzo.ai/commerce/payment/x402"
+	"zap-proto.io/zip"
 )
 
 // rpc.go — the payment rail, published for the processes that do not contain it.

@@ -7,10 +7,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"zap-proto.io/zip"
 )
 
 // The caller as one person, published on the internal plane.

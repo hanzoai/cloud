@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // storeAt opens a fresh projects store in a temp dir — migrations and all.

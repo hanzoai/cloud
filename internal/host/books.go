@@ -25,12 +25,12 @@ package host
 
 import (
 	"fmt"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger/sqlstore"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/treasury/ledger/sqlstore"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
 )
 
 // The subsystem name of each of an org's two books. They are separate FILES, so

@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
-	_ "github.com/hanzoai/sqlite"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
+	_ "hanzo.ai/sqlite"
 )
 
 func TestShareability_ReaderSharesLiveWriterStore(t *testing.T) {

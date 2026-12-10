@@ -33,10 +33,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/samples"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/samples"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // ---- the published board shapes ----

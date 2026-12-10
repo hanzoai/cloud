@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // schema is the per-tenant DDL — the Go host owns migrations; the goja bundle only

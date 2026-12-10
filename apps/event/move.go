@@ -27,9 +27,9 @@ import (
 	"context"
 	"strings"
 
-	planeops "github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	planeops "hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // exposeMove publishes the op. build calls it.

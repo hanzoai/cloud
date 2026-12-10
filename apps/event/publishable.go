@@ -63,10 +63,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // publishablePrefix marks a write-only ingest key. Underscore (not the dash of
@@ -92,6 +92,9 @@ func ingestKey(c *zip.Ctx) string {
 		}
 	}
 	if k := strings.TrimSpace(c.Header("x-hanzo-ingest-key")); strings.HasPrefix(k, publishablePrefix) {
+		return k
+	}
+	if k := strings.TrimSpace(c.Header("x-publishable-key")); strings.HasPrefix(k, publishablePrefix) {
 		return k
 	}
 	if k := strings.TrimSpace(c.Query("ingest_key")); strings.HasPrefix(k, publishablePrefix) {

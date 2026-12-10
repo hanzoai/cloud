@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // ErrNoCredentials is an org that holds no commercial rail, and says what to set.

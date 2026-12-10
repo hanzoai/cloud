@@ -25,14 +25,14 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/account"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/meter"
+	"zap-proto.io/zip"
 )
 
 // recCommerce is the money peer for these tests: it answers the balance READ over HTTP

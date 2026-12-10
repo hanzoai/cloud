@@ -45,11 +45,11 @@ import (
 	"strings"
 	"time"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	cartmodel "github.com/hanzoai/commerce/models/cart"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/zap-proto/zip"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	cartmodel "hanzo.ai/commerce/models/cart"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/types/currency"
+	"zap-proto.io/zip"
 )
 
 // CartOpen is a new cart to open. Every field is optional: a cart with nothing on

@@ -6,16 +6,16 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/orm/query"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/orm/query"
 
-	"github.com/hanzoai/cloud/apps/team/token"
+	"hanzo.ai/cloud/apps/team/token"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/kit"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/kit"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 func newAccountStore(t *testing.T) *accountStore {

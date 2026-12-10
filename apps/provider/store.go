@@ -9,22 +9,22 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/escrow"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/internal/escrow"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tenure"
 
 	// locus.Open is the ONE opener: on hanzo-sql (CLOUD_SQL_DSN) a schema, otherwise
 	// the SQLite file, born encrypted under the key cek derives from the process
 	// master and the namespace, with the single-connection cap already applied.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 
 	// github.com/hanzoai/sqlite is the ONE Hanzo SQLite driver (registers the
 	// "sqlite" database/sql name under both build tags). Importing modernc
 	// directly would double-register and panic at init. Blank import registers
 	// the driver — same as clients/agents.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // Connection is an org's non-secret link to a provider account. The token itself

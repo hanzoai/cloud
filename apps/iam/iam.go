@@ -8,7 +8,7 @@ package iam
 // it holds — the roster (roster_rpc.go), an org's projects (projects_rpc.go) and
 // a caller's waitlist state (approval_rpc.go).
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 import (
 	"context"
@@ -16,22 +16,31 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/readiness"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cek"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	iamserver "github.com/hanzoai/iam/server"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cek"
+	iamstore "hanzo.ai/iam/pkg/store"
+	iamserver "hanzo.ai/iam/server"
+	"hanzo.ai/namespace"
+	"hanzo.ai/orm"
 )
+
+func init() {
+	spec.Open("/v1/iam/health", http.MethodGet)
+}
 
 // Prefixes are the canonical absolute prefixes the IAM identity surface owns — this
 // subsystem's own list, and what the light host's router is told to hand over.
@@ -60,12 +69,68 @@ var Prefixes = []string{
 // sibling subsystems via DB(). nil until a successful Mount — the same lifecycle the
 // retired iam-v1 object store's package-global ormer had, so in-process readers guard
 // a nil DB the way they used to guard a nil ormer.
-var embeddedDB orm.DB
+var (
+	embeddedDB     orm.DB
+	embeddedConn   *sql.DB
+	embeddedErrMu  sync.RWMutex
+	embeddedErrMsg string
+)
 
-// embeddedConn is the keyed connection embeddedDB reads and writes through. The
-// ORM BORROWS it (orm.AdaptSQL) and its Close is a no-op, so the handle this
-// package opened is the handle this package has to close.
-var embeddedConn *sql.DB
+// iamHealthOut is the live readiness payload of GET /v1/iam/health.
+type iamHealthOut struct {
+	// Service names the subsystem answering, `iam`.
+	Service string `json:"service"`
+	// Status is `ok` when the identity store is live and `degraded` otherwise.
+	Status string `json:"status"`
+	// Ready is whether identity requests will be served rather than refused 503.
+	Ready bool `json:"ready"`
+	// Code is `iam_no_store` when no identity store is open.
+	Code string `json:"code,omitempty"`
+	// Error states why the identity store is unavailable; absent when ready.
+	Error string `json:"error,omitempty"`
+}
+
+func (h *iamHealthOut) StatusCode() int {
+	if h.Ready {
+		return http.StatusOK
+	}
+	return http.StatusServiceUnavailable
+}
+
+func setDegradedReason(err error) {
+	embeddedErrMu.Lock()
+	if err == nil {
+		embeddedErrMsg = ""
+	} else {
+		embeddedErrMsg = err.Error()
+	}
+	embeddedErrMu.Unlock()
+	if err != nil {
+		readiness.Degraded("iam", err)
+	}
+}
+
+// iamHealthOp reports whether this replica holds a live identity store and can
+// answer IAM requests. Returns 200 when ready and 503 iam_no_store otherwise so
+// probes never route live auth traffic to a storeless replica.
+func iamHealthOp(_ context.Context, _ *cloud.Unit) (*iamHealthOut, error) {
+	if DB() != nil {
+		return &iamHealthOut{Service: "iam", Status: "ok", Ready: true}, nil
+	}
+	embeddedErrMu.RLock()
+	reason := embeddedErrMsg
+	embeddedErrMu.RUnlock()
+	if reason == "" {
+		reason = "iam has no identity store open"
+	}
+	return &iamHealthOut{
+		Service: "iam",
+		Status:  "degraded",
+		Ready:   false,
+		Code:    "iam_no_store",
+		Error:   reason,
+	}, nil
+}
 
 // DB returns the embedded IAM store's orm.DB for in-process readers (clients/platform,
 // clients/deploy) that reflect the IAM-owned Project resource via
@@ -134,9 +199,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// so the addresses this process serves are the ones IAM declares either way —
 	// which is what keeps the published document, the MCP tool list, the SDKs and the
 	// CLI from depending on whether a volume happened to be mounted.
+	setDegradedReason(nil)
 	db, conn, err := openStore(dir)
 	if err != nil {
 		log.Error("iam store unavailable — every identity op answers 503 (cloud stays up)", "err", err, "dir", dir)
+		setDegradedReason(err)
 	}
 	// The file store's field indexes (index.go). A store without them still answers,
 	// only slower, so a failure here is reported and not fatal.
@@ -200,6 +267,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		if cerr != nil || len(certs) == 0 {
 			log.Error("iam store carries no signing certificate — identity answers 503 rather than an empty keyset (cloud stays up)",
 				"err", cerr, "store", StorePath(dir))
+			if cerr != nil {
+				setDegradedReason(fmt.Errorf("list signing certs: %w", cerr))
+			} else {
+				setDegradedReason(errors.New("iam store carries no signing certificate"))
+			}
 			db = nil
 			embeddedDB = nil
 		}
@@ -223,6 +295,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		if serr := iamserver.RequireSigning(context.Background(), db); serr != nil {
 			log.Error("iam holds no usable signing key — identity answers 503 rather than publishing a keyset it cannot sign for (cloud stays up)",
 				"err", serr)
+			setDegradedReason(serr)
 			db = nil
 			embeddedDB = nil
 		}
@@ -236,9 +309,13 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// documents and sign-ins that each fail on an issuer nobody installed.
 	if ierr := iamserver.RequireIssuer(); ierr != nil {
 		log.Error("iam issuer config refused — identity answers 503 (cloud stays up)", "err", ierr)
+		setDegradedReason(ierr)
 		db = nil
 		embeddedDB = nil
 	}
+
+	// Real fail-closed health probe (OwnsHealth: true in plugin/iam/main.go).
+	app.Get("/v1/iam/health", iamHealthOp, zip.WithStatus(http.StatusOK, http.StatusServiceUnavailable))
 
 	// ONE registration. An App is a Component, so composing IAM is the same verb as
 	// adding middleware, and cloud's router learns IAM's route patterns and its op
@@ -403,7 +480,7 @@ const SQLAddrEnv = "IAM_SQL_ADDR"
 // A host with no file is a new deployment or one past its move, and the backend
 // serves what it holds; init_data seeds an empty one.
 func openShared(ctx context.Context, backend, dir string) (orm.DB, error) {
-	db, err := openSQL(backend, env.Or(SQLAddrEnv, ""))
+	db, err := openSQLWithRetry(ctx, backend, env.Or(SQLAddrEnv, ""))
 	if err != nil {
 		if _, ok := movedMark(dir); !ok && exists(StorePath(dir)) {
 			return nil, fmt.Errorf("%w: the %s identity store did not open: %v", errStayed, backend, err)
@@ -421,6 +498,43 @@ func openShared(ctx context.Context, backend, dir string) (orm.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// openSQLRetryDelays bounds boot retries when dialing IAM_SQL_ADDR so a replica
+// starting alongside a rolling hanzo-sql server recovers instead of permanently
+// mounting with db == nil (503 iam_no_store). Package var so unit tests stay fast.
+var openSQLRetryDelays = []time.Duration{
+	250 * time.Millisecond,
+	500 * time.Millisecond,
+	1 * time.Second,
+	2 * time.Second,
+	4 * time.Second,
+	5 * time.Second,
+	5 * time.Second,
+	5 * time.Second,
+}
+
+func openSQLWithRetry(ctx context.Context, backend, addr string) (orm.DB, error) {
+	db, err := openSQL(backend, addr)
+	if err == nil {
+		return db, nil
+	}
+	for i, delay := range openSQLRetryDelays {
+		luxlog.Default().Warn("iam: shared sql store dial failed, retrying",
+			"subsystem", "iam", "attempt", i+1, "delay", delay, "err", err)
+		t := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return nil, fmt.Errorf("%w (cancelled after %d retries: %v)", err, i+1, ctx.Err())
+		case <-t.C:
+		}
+		db, err = openSQL(backend, addr)
+		if err == nil {
+			return db, nil
+		}
+	}
+	return nil, err
 }
 
 // openSQL opens the shared identity store; a test stands in for the server.

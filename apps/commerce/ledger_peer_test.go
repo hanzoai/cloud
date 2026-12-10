@@ -29,12 +29,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/billing"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/billing"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // servePeerLedger wires the production peer half over a temp data dir: a real finance

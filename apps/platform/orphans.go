@@ -23,8 +23,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/namespace"
 )
 
 // orphanReapInterval is how often the app tree is checked against IAM. Slow on

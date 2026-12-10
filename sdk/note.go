@@ -47,8 +47,8 @@ import (
 	"context"
 	"log"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/audit"
+	"zap-proto.io/zip"
 )
 
 // opSlot is the request-scoped slot the operation is written to. A private type

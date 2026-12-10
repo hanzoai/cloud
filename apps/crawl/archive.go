@@ -30,8 +30,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/outbound"
 )
 
 // Scope is who a page belongs to. Both fields come from the VERIFIED principal —

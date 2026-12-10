@@ -45,13 +45,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/wsx"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/wsx"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // hocuspocus message types (@hocuspocus/provider 2.15.3 MessageType).

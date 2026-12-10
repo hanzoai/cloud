@@ -3,7 +3,7 @@ package bus
 import (
 	"testing"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 )
 
 // addressable_test.go asks the question the comment above addressable answers

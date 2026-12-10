@@ -5,32 +5,33 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"log/slog"
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/apps/crawl"
-	"github.com/hanzoai/cloud/apps/websearch"
-	"github.com/hanzoai/cloud/client"
-	allowancepeer "github.com/hanzoai/cloud/client/allowance"
-	trainpeer "github.com/hanzoai/cloud/client/train"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/cloud/tenant"
-	aimod "github.com/hanzoai/ai"
-	webtools "github.com/hanzoai/ai/agent/builtin_tool/web"
-	aictl "github.com/hanzoai/ai/controllers"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/apps/crawl"
+	"hanzo.ai/cloud/apps/websearch"
+	"hanzo.ai/cloud/client"
+	allowancepeer "hanzo.ai/cloud/client/allowance"
+	trainpeer "hanzo.ai/cloud/client/train"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	cloudiam "hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/tenant"
+	aimod "hanzo.ai/ai"
+	webtools "hanzo.ai/ai/agent/builtin_tool/web"
+	aictl "hanzo.ai/ai/controllers"
+	aiobject "hanzo.ai/ai/object"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // The MODEL API IS THE RELAY'S REGISTRY, and it is asked rather than described.
@@ -70,7 +71,7 @@ import (
 // wire format, wrong the moment it disagreed.
 func init() {
 	spec.Front(spec.Relay{
-		Source: "github.com/hanzoai/ai",
+		Source: "hanzo.ai/ai",
 		Prefix: "/v1",
 		// /v1 is a REMAINDER, not a namespace: this row is last in manifest.Apps,
 		// so what it answers is everything under /v1 no earlier app claimed.
@@ -651,6 +652,9 @@ func confine() { aiobject.SetConfinedVerifier(cloud.Confined) }
 // alone would enforce Pro's 8h request quota on an unlimited org. Prefer "unlimited"
 // when cloud.Plan reports it, and fall back to cloud.Tier for all other catalog slugs.
 func aiTierReader(ctx context.Context, subject, org string) (string, error) {
+	if cloudiam.DevBootstrapAllowed() {
+		return "unlimited", nil
+	}
 	if plan, err := cloud.Plan(ctx, subject, org); err == nil && strings.EqualFold(strings.TrimSpace(plan), "unlimited") {
 		return "unlimited", nil
 	}

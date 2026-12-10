@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // AN ORG IS A TENANT ONLY WHERE A TRUSTED WRITER PARKED IT, and this is the

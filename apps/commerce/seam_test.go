@@ -15,19 +15,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cek"
-	commercedb "github.com/hanzoai/commerce/db"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/hanzoai/commerce/util/nscontext"
-	"github.com/hanzoai/namespace"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/cek"
+	commercedb "hanzo.ai/commerce/db"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/util/nscontext"
+	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // systemStore is the namespace of the org commerce keeps its global kinds in.

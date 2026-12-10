@@ -1,9 +1,9 @@
 package auto
 
 import (
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/piece/catalog"
-	"github.com/hanzoai/cloud/script"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/piece/catalog"
+	"hanzo.ai/cloud/script"
 )
 
 // The test binary wires the connector catalog exactly as plugin/auto does at

@@ -19,8 +19,8 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/meter"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"

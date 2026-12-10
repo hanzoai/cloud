@@ -1,7 +1,7 @@
 package edge
 
 import (
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // ReadBufferSize is the header ceiling. Above fiber's 4 KiB default so a

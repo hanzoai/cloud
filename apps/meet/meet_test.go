@@ -12,7 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,13 +22,13 @@ import (
 	"testing"
 	"time"
 
-	accountapp "github.com/hanzoai/cloud/apps/account"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	accountapp "hanzo.ai/cloud/apps/account"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 const (

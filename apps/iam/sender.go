@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/plane"
-	iamserver "github.com/hanzoai/iam/server"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/plane"
+	iamserver "hanzo.ai/iam/server"
 	luxlog "github.com/luxfi/log"
 )
 
@@ -64,6 +64,11 @@ func bindDelivery(log luxlog.Logger) {
 
 	err := plane.Reach(ctx, notifyApp)
 	if errors.Is(err, plane.ErrNoPeer) {
+		if devOTPLogEnabled() {
+			log.Info("iam dev bootstrap: no notify peer — binding local dev OTP console logger (local dev only)")
+			iamserver.BindSender(devLogSender{log: log})
+			return
+		}
 		log.Info("no notify in this deployment — email/SMS codes and their second factors stay off", "err", err)
 		return
 	}
@@ -112,7 +117,34 @@ func (sender) Send(ctx context.Context, m iamserver.Message) error {
 		return fmt.Errorf("iam: unknown delivery channel %q", m.Channel)
 	}
 	if _, err := plane.Call[client.Send, client.Sent](ctx, notifyApp, client.NotifySend, &in); err != nil {
+		if devOTPLogEnabled() {
+			// Local dev notify typically has no SMTP/SMS provider configured in KMS
+			// (which crosses the plane as an error). Print the OTP to the local log
+			// so developers can sign in without external mail credentials.
+			logDevOTP(luxlog.Default(), m)
+			return nil
+		}
 		return fmt.Errorf("iam: deliver %s to %s: %w", in.Channel, notifyApp, err)
 	}
 	return nil
+}
+
+// devLogSender prints OTP sign-in codes to the local dev log when IAM_DEV_BOOTSTRAP=1
+// (never in production/mainnet) so developers can complete email/SMS code sign-in
+// locally without configuring SMTP/Twilio credentials.
+type devLogSender struct {
+	log luxlog.Logger
+}
+
+func (d devLogSender) Send(_ context.Context, m iamserver.Message) error {
+	logDevOTP(d.log, m)
+	return nil
+}
+
+func logDevOTP(log luxlog.Logger, m iamserver.Message) {
+	if log == nil {
+		log = luxlog.Default()
+	}
+	log.Info("iam dev OTP (local dev only — no email/SMS provider configured)",
+		"channel", m.Channel, "org", m.Org, "to", m.To, "subject", m.Subject, "body", m.Body)
 }

@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/hanzoai/ha"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // fakeCondStore is an in-process replica.ConditionalStore: one atomic

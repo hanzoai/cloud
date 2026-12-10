@@ -19,12 +19,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // visibility_test.go proves the client that decides who can read a project's
@@ -1749,4 +1750,105 @@ func TestAStepDoesNotOutliveItsService(t *testing.T) {
 	if after := sc.heardOf("drift"); after != before {
 		t.Fatalf("a step was retried %d times after its service shut down", after-before)
 	}
+}
+
+type absentVault struct {
+	mu    sync.Mutex
+	reads int
+	token string
+}
+
+func (v *absentVault) GetSecret(_ context.Context, ref string) ([]byte, error) {
+	if ref == forge.TokenRef {
+		v.mu.Lock()
+		v.reads++
+		tok := v.token
+		v.mu.Unlock()
+		if tok == "" {
+			return nil, secret.ErrNone
+		}
+		return []byte(tok), nil
+	}
+	return nil, secret.ErrNone
+}
+func (v *absentVault) PutSecret(context.Context, string, []byte) error { return nil }
+func (v *absentVault) DeleteSecret(context.Context, string) error      { return nil }
+func (v *absentVault) Sign(context.Context, string, []byte) ([]byte, error) {
+	return nil, errors.New("not signed here")
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// A local or dev Cloud has no FORGE_TRACKER_TOKEN in KMS. The visibility audit
+// must log once at info (zero warnings), skip tight 5s/10s/20s/40s retry loops,
+// and recover automatically once a token is added.
+func TestTheAuditSkipsAbsentForgeTokenWithoutWarningSpam(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		_, f, _ := mountShared(t)
+		// Work on an isolated service copy so we do not race with Use()'s boot audit.
+		sCopy := *mounted
+		sCopy.State = state{
+			store: mounted.State.store,
+			forge: &forge.Source{},
+		}
+
+		av := &absentVault{}
+		sCopy.KMS = av
+
+		var logBuf syncBuffer
+		sCopy.Log = luxlog.New("test").Output(&logBuf)
+
+		askedBefore := f.asked()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		// Short pause (5ms) vs long repeatPeriod (80ms) proves absent token jumps
+		// straight to repeatPeriod instead of spinning on firstPause.
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			auditLoop(&sCopy, ctx, 5*time.Millisecond, 80*time.Millisecond)
+		}()
+
+		time.Sleep(55 * time.Millisecond)
+		av.mu.Lock()
+		readsEarly := av.reads
+		av.mu.Unlock()
+		if readsEarly != 1 {
+			t.Fatalf("KMS reads in first 55ms = %d, want 1 (must back off to repeatPeriod instead of tight retry)", readsEarly)
+		}
+
+		// Wait for a second repeatPeriod tick while still absent: still only 1 info log, 0 warnings.
+		time.Sleep(60 * time.Millisecond)
+		logs := logBuf.String()
+		if strings.Contains(strings.ToLower(logs), `"level":"warn"`) || strings.Contains(logs, "visibility audit did not run") {
+			t.Fatalf("absent forge token emitted warning spam:\n%s", logs)
+		}
+		if got := strings.Count(logs, "forge token not configured"); got != 1 {
+			t.Fatalf("expected exactly 1 'forge token not configured' info log across ticks, got %d:\n%s", got, logs)
+		}
+
+		// Supply the token and verify the audit recovers on the next recheck.
+		av.mu.Lock()
+		av.token = f.token
+		av.mu.Unlock()
+		settled(t, "visibility audit to recover once forge token is present", func() bool { return f.asked() > askedBefore })
+
+		cancel()
+		<-done
+	})
 }

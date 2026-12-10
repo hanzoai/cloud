@@ -22,9 +22,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/sovereignty"
+	"hanzo.ai/cloud/apps/sovereignty"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 type LatencyStats struct {

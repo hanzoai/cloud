@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/edge"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/edge"
+	"zap-proto.io/zip"
 )
 
 func TestHostCORS_PreflightAndErrorOnUnmountedPlugin(t *testing.T) {

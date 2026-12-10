@@ -19,10 +19,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/mint"
+	"zap-proto.io/zip"
 )
 
 // Status is where a form stands.

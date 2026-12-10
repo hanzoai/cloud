@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/team/token"
+	"hanzo.ai/cloud/apps/team/token"
 )
 
 // socketFor is the session serveWS would open for a person of the cast's

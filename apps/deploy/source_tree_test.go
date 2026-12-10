@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/forge"
+	"hanzo.ai/cloud/forge"
 )
 
 // asked records what the render actually requested of the forge. The tenancy

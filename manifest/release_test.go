@@ -3,11 +3,13 @@
 package manifest
 
 import (
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/pin"
+	"hanzo.ai/cloud/internal/pin"
 )
 
 const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -83,5 +85,47 @@ func TestPlugin_AddrBeatsLock(t *testing.T) {
 	t.Setenv("CLOUD_DNS_ADDR", "10.0.0.9:9000")
 	if p := (App{Name: "dns"}).Plugin(); p.Addr != "10.0.0.9:9000" || p.URL != "" {
 		t.Fatalf("ADDR lost: addr=%q url=%q", p.Addr, p.URL)
+	}
+}
+
+func TestPinned_SetsCloudPluginEnvAndPersistentCacheDir(t *testing.T) {
+	t.Setenv("CLOUD_DATA_DIR", "/var/lib/cloud")
+	t.Setenv("CLOUD_PLUGIN_CACHE_DIR", "")
+	p, ok := App{Name: "books"}.Locked(lockFor(t, "books", here()))
+	if !ok {
+		t.Fatal("expected books to resolve from lock")
+	}
+	if p.Dir != "/var/lib/cloud/plugins" {
+		t.Fatalf("Dir = %q, want /var/lib/cloud/plugins", p.Dir)
+	}
+	foundEnv := false
+	for _, kv := range p.Env {
+		if kv == "CLOUD_PLUGIN=books" {
+			foundEnv = true
+		}
+	}
+	if !foundEnv {
+		t.Fatalf("Env = %v, want CLOUD_PLUGIN=books", p.Env)
+	}
+}
+
+func TestPinned_CreatesMissingPluginCacheDir(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("CLOUD_DATA_DIR", data)
+	t.Setenv("CLOUD_PLUGIN_CACHE_DIR", "")
+	p, ok := App{Name: "books"}.Locked(lockFor(t, "books", here()))
+	if !ok {
+		t.Fatal("expected books to resolve from lock")
+	}
+	want := filepath.Join(data, "plugins")
+	if p.Dir != want {
+		t.Fatalf("Dir = %q, want %q", p.Dir, want)
+	}
+	info, err := os.Stat(want)
+	if err != nil {
+		t.Fatalf("expected Locked to create %q: %v", want, err)
+	}
+	if !info.IsDir() {
+		t.Fatalf("%q is not a directory", want)
 	}
 }

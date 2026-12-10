@@ -29,7 +29,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Detector tuning — the gates that keep questions sharp rather than noisy.

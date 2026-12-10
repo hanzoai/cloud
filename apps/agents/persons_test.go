@@ -3,7 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // cast is an app behind the real identity boundary with the callers a held org

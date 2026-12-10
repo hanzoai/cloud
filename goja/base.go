@@ -63,7 +63,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // BlobStore is the ONE object-storage client a bundle uses to persist large binary

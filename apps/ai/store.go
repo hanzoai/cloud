@@ -10,14 +10,14 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/dbx"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cek"
+	"hanzo.ai/dbx"
+	"hanzo.ai/namespace"
 
-	aiobject "github.com/hanzoai/ai/object"
+	aiobject "hanzo.ai/ai/object"
 )
 
 // ai's own store (providers, routes, listings, routing versions, media jobs, the

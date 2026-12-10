@@ -22,14 +22,14 @@ import (
 	luxlog "github.com/luxfi/log"
 	wc "github.com/luxwallet/connect/go/walletconnect"
 	"github.com/mr-tron/base58"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/iam/pkg/model"
-	"github.com/hanzoai/iam/pkg/schema"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/iam/pkg/model"
+	"hanzo.ai/iam/pkg/schema"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
 )
 
 func setupWeb3IAMApp(t *testing.T) *zip.App {

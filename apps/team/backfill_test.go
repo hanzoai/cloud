@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/orm/query"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/orm/query"
 )
 
 // seedLegacy recreates the roster table a deployment is upgrading from and puts

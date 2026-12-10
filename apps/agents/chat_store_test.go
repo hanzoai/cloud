@@ -6,15 +6,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	hz "github.com/hanzoai/agent"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/orm"
-	ormdb "github.com/hanzoai/orm/db"
+	hz "hanzo.ai/agent"
+	"hanzo.ai/namespace"
+	"hanzo.ai/orm"
+	ormdb "hanzo.ai/orm/db"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // A conversation file the module wrote before (plaintext, at orgs/<org>/agent.db) and

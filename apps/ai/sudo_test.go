@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/authz"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	aiobject "hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // ai's SuperAdmin is this boundary's verdict: what principal.Super reads off the

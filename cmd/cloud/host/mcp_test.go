@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/webui"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/webui"
+	"zap-proto.io/zip"
 )
 
 // doMethod is do() for a method other than GET. The MCP defect only shows on

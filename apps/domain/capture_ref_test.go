@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 
 	// devmaster keys this test binary: cek opens no ledger file without a master, and a
 	// test process has no KMS to resolve one from.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // fundedBiller wires the REAL production biller — meterBiller over cloud's Meter

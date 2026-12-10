@@ -5,25 +5,25 @@ package auto
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/auto DELETE /v1/auto/automations/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto DELETE /v1/auto/automations/:id", zip.Doc{
 		Description: "Deletes an automation, its schedule and its run history, and\nstops a Dev run it has going. It answers no content.",
 		Fields: map[string]string{
 			"automationRef.id": "ID is the automation, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto DELETE /v1/auto/flows/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto DELETE /v1/auto/flows/:id", zip.Doc{
 		Description: "Deletes one automation, its versions and its run history. It answers\nno content, and a flow of another org answers not-found.",
 		Fields: map[string]string{
 			"flowRef.id": "ID is the flow to act on, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/automations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/automations", zip.Doc{
 		Description: "Returns your automations — another member's are never listed.\n`q` keeps those whose name or instructions contain it, ignoring case; `source`\nkeeps those made in one product; `sort` is `updated` (the default, newest\nfirst), `name`, or `next` (soonest first, unscheduled last).",
 		Fields: map[string]string{
 			"Automation.created":      "Created and Updated are RFC 3339 UTC.",
@@ -62,7 +62,7 @@ func init() {
 			"automationQuery.source":  "Source keeps the automations made in one product: chat, dev, studio or workflow.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/automations/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/automations/:id", zip.Doc{
 		Description: "Returns one automation. A flow of the org that is not an\nautomation, and anything of another org, answers not-found.",
 		Fields: map[string]string{
 			"Automation.created":      "Created and Updated are RFC 3339 UTC.",
@@ -99,7 +99,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/automations/:id/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/automations/:id/runs", zip.Doc{
 		Description: "Returns one automation's runs, newest first, to the person\nit runs as. Each links the\nDev run it started as `transcript`. The optional `limit` bounds the page.",
 		Fields: map[string]string{
 			"AutomationRun.at":          "At is when it started and Finished when it ended (null while it runs), RFC\n3339 UTC.",
@@ -120,10 +120,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/events", zip.Doc{
 		Description: "Streams the caller's jobs and automations as they change. UNTYPED: the\nreply is a stream that outlives the handler (SendStreamWriter), and a typed op\nanswers one value.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/flows", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows", zip.Doc{
 		Description: "Returns the caller org's automations, most-recently-updated first. The\noptional `limit` query bounds the page.",
 		Fields: map[string]string{
 			"Flow.projectId":  "projectId == org (server-derived)",
@@ -131,7 +131,7 @@ func init() {
 			"listQuery.limit": "Limit bounds the page (default 200, maximum 1000).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/flows/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows/:id", zip.Doc{
 		Description: "Returns one automation and its latest version. That is the flow record\nplus the step tree the builder edits; a flow of another org answers not-found.",
 		Fields: map[string]string{
 			"FlowAction.type":                  "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
@@ -149,7 +149,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/flows/:id/versions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows/:id/versions", zip.Doc{
 		Description: "Returns one flow's versions, newest first. The optional `limit`\nquery bounds the page.",
 		Fields: map[string]string{
 			"FlowAction.type":    "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
@@ -160,7 +160,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/jobs", zip.Doc{
 		Description: "Lists everything of yours that runs without you watching, across\nevery product: each run of your automations and workflows, and every Studio\nrender, long video or other background run a product recorded for you. Each\nis in one of five states — scheduled, running, succeeded, failed, cancelled —\nwith what it made (Library item ids) and what it cost when that is known.\nAnother member's jobs are never listed.",
 		Fields: map[string]string{
 			"jobPage.data":     "Data are your jobs, the most recently changed first.",
@@ -170,14 +170,14 @@ func init() {
 		},
 		Example: json.RawMessage(`{"product":"studio","state":"running"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/jobs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/jobs/:id", zip.Doc{
 		Description: "Reads one of your jobs. A job that is not yours answers 404, as one that\ndoes not exist.",
 		Fields: map[string]string{
 			"jobRef.id": "ID is the job, from the path: a run_ or a job_ id.",
 		},
 		Example: json.RawMessage(`{"id":"run_3f7a…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/provider", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/provider", zip.Doc{
 		Description: "Returns the connector catalogue. Each entry is an external service a\nflow step can invoke, carrying its auth descriptor and the input properties of its\nactions and triggers. The catalogue is the same for every tenant, so the gate is a\nvalidated principal rather than a per-org view.",
 		Fields: map[string]string{
 			"Catalog.runnableCount":      "RunnableCount is how many of them this deployment can actually invoke. It is\nthe number that matters and it was absent: a caller read connectorCount and\nreasonably believed all of it worked.",
@@ -189,7 +189,7 @@ func init() {
 			"PropSpec.type":              "Type is the JSON type the value takes: string|number|boolean|object|array.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/runs", zip.Doc{
 		Description: "Returns your run history, newest first: the runs of the flows you\nhold. The optional `flowId` query narrows it to one of them and `limit` bounds\nthe page.",
 		Fields: map[string]string{
 			"runPage.data":    "Data is the page of runs, newest first.",
@@ -197,14 +197,14 @@ func init() {
 			"runQuery.limit":  "Limit bounds the page (default 200, maximum 1000).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/runs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/runs/:id", zip.Doc{
 		Description: "Returns one run. A run that has not reached a terminal status is refreshed\nfrom the durable engine first — scoped to the org's own namespace — so the caller\nsees live progress rather than the last status that happened to be persisted.",
 		Fields: map[string]string{
 			"runRef.id": "ID is the run to read, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"run_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto GET /v1/auto/templates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/templates", zip.Doc{
 		Description: "Returns the starter automations: a name, what it does, the\ninstructions it runs and the schedule it suggests, in the caller's own zone.",
 		Fields: map[string]string{
 			"Schedule.at":      "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
@@ -215,7 +215,7 @@ func init() {
 			"starterPage.data": "Data is the starters.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto PATCH /v1/auto/automations/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/auto/automations/:id", zip.Doc{
 		Description: "Changes an automation, for the person it runs as: any field\nit was created with, and\n`enabled`, which arms or disarms its schedule. A field the request omits is\nleft alone; `project` or `model` sent as null (or \"\") clears it. Any change\nbut `enabled` makes the caller the person it runs as from then on. A draft is\nfinished by saving its `instructions`: it becomes an automation in place, on\nunless `enabled` says otherwise.",
 		Fields: map[string]string{
 			"Automation.created":       "Created and Updated are RFC 3339 UTC.",
@@ -258,7 +258,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1","schedule":{"kind":"weekly","day":"fri","at":"16:00","tz":"Europe/London"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto PATCH /v1/auto/flows/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/auto/flows/:id", zip.Doc{
 		Description: "Updates one automation's metadata in place. Every field is optional; a\nfield the request omits is left alone. Publishing a version pins which one runs,\nand is refused unless that version belongs to this flow.",
 		Fields: map[string]string{
 			"Flow.projectId":                 "projectId == org (server-derived)",
@@ -270,7 +270,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1","folderId":"ops"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /auto/events/deliver", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/events/deliver", zip.Doc{
 		Description: "Derives the org from the authenticated call, bounds the\nevent, and preserves the engine's deduplication, depth and per-org run limits.",
 		Fields: map[string]string{
 			"ProductEvent.depth":            "Depth is the causation depth inherited from the originating automation.",
@@ -281,7 +281,7 @@ func init() {
 			"ProductEventDelivered.matched": "Matched is the number of new durable runs, excluding duplicate deliveries.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /auto/job/track", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/job/track", zip.Doc{
 		Description: "Is the plane op: a product states one of its background runs.",
 		Fields: map[string]string{
 			"JobTrackIn.cost":     "Cost is what it cost, in cents, or nil while unknown.",
@@ -295,21 +295,21 @@ func init() {
 			"JobTrackIn.title":    "Title is what a person sees.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /auto/provider/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/provider/run", zip.Doc{
 		Description: "Runs one connector action in this process's runtime (script)\nfor the CALLER'S org, read off the plane context, with the credential the\ncaller resolved and sent. It is how a sibling — knowledge's long-tail sync —\nreaches the runtime without an HTTP hop or a shared secret: the plane is\nalready the trust boundary. A failure of the action is an answer (ok false).",
 		Fields: map[string]string{
 			"ProviderRunIn.auth":  "Auth is the credential in the shape the provider's auth descriptor\ndeclares, as JSON.",
 			"ProviderRunIn.props": "Props is the action's input properties, as a JSON object.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /auto/tool/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/tool/run", zip.Doc{
 		Description: "Runs one native connector action (shopify_find_order, …) for the\nCALLER'S org, read off the plane context, with the credential that org\nconnected: the same dispatch, concurrency bound, metering and audit as\nInvokeTool, because it is InvokeTool. No input names an org, so a sibling can\nspend no other tenant's connection.",
 		Fields: map[string]string{
 			"ToolRunIn.args": "Args is the action's input, as a JSON object.",
 			"ToolRunIn.name": "Name is the tool's name, connector and action joined by \"_\", e.g.\nshopify_find_order.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/automations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/automations", zip.Doc{
 		Description: "Creates an automation and arms its schedule. It runs as the\ncaller: their Dev run, in this org, each time it fires. `name` and\n`instructions` are required; no `schedule` runs it only on demand, no\n`permissions` is ask: it proposes what it would do and changes nothing, and\n`enabled: false` creates it off, its schedule unarmed.",
 		Fields: map[string]string{
 			"Automation.created":        "Created and Updated are RFC 3339 UTC.",
@@ -360,7 +360,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"Daily briefing","instructions":"What needs my attention today across calendar, email and messages.","schedule":{"kind":"weekdays","at":"08:00","tz":"America/Los_Angeles"},"permissions":"ask","notify":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/automations/:id/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/automations/:id/run", zip.Doc{
 		Description: "Starts one run now, whether or not its schedule is armed. Only\nthe person it runs as may start one; who did is kept. An\nautomation runs one at a time: while a run is going, this records a skipped\nstart and answers it. Every run first asks IAM whether the person it runs as\nis still a member of the org; one who is not makes the run refused and turns\nthe automation off.",
 		Fields: map[string]string{
 			"automationRef.id": "ID is the automation, from the path.",
@@ -368,7 +368,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/automations/:id/runs/:run/review", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/automations/:id/runs/:run/review", zip.Doc{
 		Description: "Answers a run that holds a post for review, for the person the\nautomation runs as: `post` true posts it to the\nautomation's accounts and answers the run while it posts; false discards it.\nA run not in review answers 409; one held longer than a day is not posted.",
 		Fields: map[string]string{
 			"AutomationRun.at":         "At is when it started and Finished when it ended (null while it runs), RFC\n3339 UTC.",
@@ -388,7 +388,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1","run":"run_1","post":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/cron", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/cron", zip.Doc{
 		Description: "Reads a schedule said in words — \"every 5 minutes\", \"weekdays at 8:30\",\n\"every monday at 9am\", \"tomorrow at 7pm\", \"in 20 minutes\", or a five-field\ncron expression — in your time zone, and answers the schedule an automation\ntakes, said back in plain words, with when it would first run. Nothing is\ncreated: send the schedule to POST /v1/auto/automations. A phrase that no rule\nreads is read by a model; a phrase that names no schedule answers 422.",
 		Fields: map[string]string{
 			"Schedule.at":      "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
@@ -404,7 +404,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"text":"every monday at 9am","tz":"America/Los_Angeles"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/flows", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows", zip.Doc{
 		Description: "Creates an automation and its initial DRAFT version in one call. The\nnew flow is DISABLED — creating it does not arm its trigger; POST\n/v1/auto/flows/{id}/enable does that.",
 		Fields: map[string]string{
 			"FlowAction.type":                  "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
@@ -425,7 +425,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"displayName":"Nightly Sync","trigger":{"name":"trigger","type":"PIECE_TRIGGER","displayName":"Start","strategy":"MANUAL","settings":{"pieceName":"core","triggerName":"manual"}}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/flows/:id/disable", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/disable", zip.Doc{
 		Description: "Disarms a flow's trigger and marks it DISABLED. Its schedule and its\nevent subscriptions are dropped, so a disabled flow is never a live target; runs\nalready in flight are unaffected, and it can still be started on demand.",
 		Fields: map[string]string{
 			"Flow.projectId": "projectId == org (server-derived)",
@@ -433,7 +433,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/flows/:id/enable", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/enable", zip.Doc{
 		Description: "Arms a flow's trigger and marks it ENABLED. A POLLING trigger gets a\ncron schedule on the durable engine; a WEBHOOK trigger gets a subscription in the\nrouting index, so an inbound event starts it; a MANUAL trigger arms nothing and\nstill runs on demand.",
 		Fields: map[string]string{
 			"Flow.projectId": "projectId == org (server-derived)",
@@ -441,17 +441,17 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/flows/:id/operations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/operations", zip.Doc{
 		Description: "Applies a FlowOperation. CHANGE_STATUS is flow-scoped (routes to\nenable/disable); every other op mutates the flow's latest version's step tree.\n\nUNTYPED, and the reason is the two returns below: CHANGE_STATUS answers with the\nFLOW and every other operation with the VERSION it edited — two response bodies on\none route. A typed op declares ONE Out, so typing this would have to change the\nbody one of the two branches sends, and the wire is not the migration's to move.\n\nIts In is not the problem — {id, type, request} is a closed shape — and neither is a\nUNION Out, which fails for a stated reason: Flow's externalId, folderId and\npublishedVersionId carry no omitempty and so are emitted unconditionally today, and\nthe omitempty a union needs to keep the version branch clean would delete them from\nthe flow branch. Nor is `Out any` a conversion. It would compile and preserve the\nbytes, and it publishes `{\"type\":\"object\"}` — an SDK method returning an untyped\nblob and an MCP tool whose result says nothing, which is what the untyped route\nalready offers. A typed op exists for the schema; declaring one with no schema\nspends the route's one chance to be described and buys nothing.\n\nIt converts when zip can declare a response per outcome (the multi-SHAPE sibling of\nthe multi-status gap the conditional-status class waits on); until then the builder's\nedit endpoint stays a route and nothing else — no MCP tool, no CLI command, no\nSDK method.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/flows/:id/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/run", zip.Doc{
 		Description: "Starts one durable run of a flow now. It runs the flow's published\nversion if one is pinned, else its latest, and answers the run record it created.\nThe run is bounded by the org's per-minute run-start budget and its in-flight\nconcurrency ceiling; over either, or with the engine not ready, no run is started\nand no run id is burned.",
 		Fields: map[string]string{
 			"flowRef.id": "ID is the flow to act on, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/flows/:id/versions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/versions", zip.Doc{
 		Description: "Adds a new DRAFT version to a flow. The version is created invalid\nunless it carries a trigger, and it does not become the running version until it\nis published (PATCH the flow's publishedVersionId) or becomes the latest.",
 		Fields: map[string]string{
 			"FlowAction.type":             "PIECE | CODE | ROUTER | LOOP_ON_ITEMS",
@@ -462,10 +462,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1","displayName":"v2"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/hooks/:source/:event", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/hooks/:source/:event", zip.Doc{
 		Description: "Is the authenticated inbound event sink:\nPOST /v1/auto/hooks/:source/:event. The org is the VALIDATED principal (never\nthe body); the path names the (source,event) trigger key; the JSON body is the event\npayload threaded to matching flows as {{trigger.*}}. An optional X-Idempotency-Key\nmakes a re-delivery a no-op. Returns how many flows the event matched+started.\n\nUNTYPED, and the DECISIVE reason is that the body is an OPEN-KEYED payload while the\naddress (source,event) is in the URL. An In can serve one of those, never both, and\neach choice breaks the wire differently:\n\n  - A STRUCT In binds :source and :event — zip matches a path param to the field\n    whose json tag, else field name, equals it — so it must own fields named source\n    and event. A producer may legitimately send an event key called \"source\" or\n    \"event\" holding any JSON type, and zip decodes the body into the In BEFORE the\n    handler runs, so {\"source\": 42} becomes `invalid body:` 400 where today it is\n    accepted and delivered. Worse is the case that does NOT error: a payload key the\n    struct has no field for is not a failure, it is DISCARDED. {\"msg\":\"hello\"} still\n    answers 200 with the same matched count, and the flow receives {{trigger.msg}}\n    EMPTY. Nothing 400s and nothing logs — every webhook keeps \"working\" while every\n    payload arrives blank.\n  - A NON-STRUCT In (map[string]any) takes the open body — and bindURL walks a struct\n    only, so :source and :event never arrive. The event matches no subscription and\n    answers matched:0.\n\nBoth retypes were run: each leaves the pre-existing suite green except for the\nassertions in untyped_wire_test.go written for exactly this, which is why that test\npins DELIVERY (the payload the flow receives, and the match count) and not just the\nstatus code.\n\nThe rest of the contract is raw-byte-shaped but NOT independently blocking, and the\ndistinction matters because the recoverable half is the tempting one: with no\nX-Idempotency-Key the dedupe key is a CONTENT HASH OF THE RAW RECEIVED BYTES (a\nre-encoded decoded value gives different bytes, so a hammer of identical POSTs would\nstop collapsing to one run), two request HEADERS carry the remainder\n(X-Idempotency-Key and X-Causation-Depth, which stops an in-platform trigger cycle\namplifying), and the size bound is measured on the raw bytes before any parse — yet\nall four ARE reachable from a typed op via cloud.Request(ctx), so none of them is\nthe reason. Same family as the raw-byte-signed provider webhooks in\napps/provider.\n\nThe struct-with-a-swallowing-UnmarshalJSON retype fails here for the same reason it\nfails at resumeRun above: it holds the REST wire and gives up the MCP tool and the\nZAP call, because those carry the arguments object as the WHOLE input and (source,\nevent) live only in the URL. See TestOpsAddressThroughArgumentsAlone.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/auto POST /v1/auto/runs/:id/resume", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/runs/:id/resume", zip.Doc{
 		Description: "Is the decision on a run's approval step: it releases the run parked on\na `core.wait_for_approval` waitpoint, or denies it.\n\nWHO MAY DECIDE is approverFor (approval.go): a person on their own sign-in\n(principal.Signed) — never an application, an id_token, a delegated run token, a\nsupport session, an API key or a SuperAdmin switched into the org — who is an admin of the\nrun's org (or the one person the step names), and never the requester: not the\nrun's person, not who pressed Run, not its flow's person. A caller who is none of\nthese gets 403 only when they are the requester (or an admin the step did not name);\nanyone else who may not see the run (an ordinary member, a key, an application, an\nid_token, a delegate, another org's caller) is told it does not exist, 404. A run an\napplication requested opens no approval at all (approval_flow.go): the run fails.\n\nWHAT IT DECIDES is the run's open approval record, presented as\n`?approval=<id>&digest=<sha256>`: the id and digest the approver was shown. With\nneither, an authorized approver is answered 428 with the record (operation, target,\nthe canonical parameters and their digest, expiry, policy version) and\nnothing is decided. The parameters are the run's own snapshot of what will run,\nrendered with its trigger payload and earlier outputs.\n`&decision=deny` refuses it. A digest that is not the record's is 409, a request past\nits expiry is 410, a request already decided or made under another policy version is\n409: the first decision wins and nothing later changes it.\n\nThe body, if any, is an ARBITRARY JSON value — an object, an array, a string, a\nnumber, null — and is the approver's note, kept with the decision and handed to the\nsteps after the approval as `payload` of the waitpoint's output\n(`{{approve.payload}}`) beside `approved`, `by` and `approval`. It decides nothing.\n\nUNTYPED, because the body and the address pull the In in opposite directions and it\ncan only answer to one of them.\n\nThe payload is an ARBITRARY JSON value. zip's invoke unmarshals into the In BEFORE\nthe handler runs, so a struct In turns every non-object payload into a 400. The\nobvious repair is a non-struct In (`any` accepts all six shapes), and it trades the\n400 for something quieter: bindURL walks a STRUCT only, so an `any` In never\nreceives :id, GetRun is asked for the empty id, and EVERY resume answers 404 — with\nno 400 anywhere to show for it. That is why TestResumeAcceptsAnyJSONValue pins the\naddressing (a seeded run and an unknown one must answer differently) and not only\nthe acceptance: acceptance alone is green through that retype, verified.\n\nThe size bound is measured on the RAW received bytes before any parse, which is the\nonly place it can be measured — a decoded value has no byte count of its own. That\none IS reachable from a typed op via cloud.Request(ctx), so it is not the blocker.\n\nOne retype looks like it beats both and does not: a STRUCT In holding an id field\nplus an UnmarshalJSON that swallows the whole body. Nothing can fail it, and bindURL\nstill binds :id, so the REST wire is preserved exactly — measured. What it gives up\nis everything typing was for. A tools/call and a ZAP by-name call carry every\nargument in ONE JSON object and bind no path from it, so an In that discards its own\nkeys never receives the address: the tool answers \"run not found\" for a run that\nexists, while the published schema advertises a body of {\"id\": string} this route has\nnever accepted. TestOpsAddressThroughArgumentsAlone is the pin; the four REST pins\nstay green through it, which is why that fifth one exists.",
 	})
 }

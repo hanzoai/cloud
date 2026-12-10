@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/iam/pkg/model"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/iam/pkg/model"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 const publicStatsTTL = 5 * time.Minute

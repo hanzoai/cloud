@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/cloud/apps/registry"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/registry"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
 )
 
 // Standalone entry for the registry app.

@@ -19,21 +19,21 @@ import (
 	"strings"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/billing/engine"
-	"github.com/hanzoai/commerce/billing/gateway"
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	commerceplan "github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/payment/processor"
-	commercetypes "github.com/hanzoai/commerce/types"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/engine"
+	"hanzo.ai/commerce/billing/gateway"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	commerceplan "hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/payment/processor"
+	commercetypes "hanzo.ai/commerce/types"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // canonicalContracts maps well-known mainnet stablecoin contracts when an exchange-custodied
@@ -617,7 +617,7 @@ func nativeCryptoMint(ctx context.Context, org *organization.Organization, in *c
 	intent.WalletID = wallet.ID
 	intent.CustomerRef = payer
 	intent.Status = cryptopaymentintent.Pending
-	intent.ExpiresAt = time.Now().Add(24 * time.Hour)
+	intent.ExpiresAt = time.Now().Add(cryptopaymentintent.DefaultPendingTTL)
 	intent.Metadata = commercetypes.Map{
 		"org":          org.Name,
 		"payer":        payer,
@@ -689,11 +689,13 @@ func nativeCryptoDeposits(ctx context.Context, org *organization.Organization, p
 				_ = intent.SetKey(keys[idx])
 			}
 		}
+		now := time.Now().UTC()
 		if intent.Status == cryptopaymentintent.Pending && strings.TrimSpace(intent.TxHash) == "" &&
-			intent.SettlementAmount == 0 && intent.IsExpired() {
-			intent.Status = cryptopaymentintent.Expired
-			_ = intent.Update()
-			RecordCryptoEvent("expired", string(intent.Chain), intent.Token)
+			intent.Confirmations == 0 && intent.SettlementAmount == 0 && intent.IsExpiredAt(now) {
+			if err := intent.MarkExpiredAt(now); err == nil {
+				_ = intent.Update()
+				RecordCryptoEvent("expired", string(intent.Chain), intent.Token)
+			}
 		}
 		asset, ok := watchedAssetFor(string(intent.Chain), intent.Token)
 		contract := ""
@@ -787,12 +789,14 @@ func nativeCryptoDeposit(ctx context.Context, org *organization.Organization, pa
 	if intent.CustomerRef != payer {
 		return nil, zip.Errorf(404, "deposit not found")
 	}
-	// The background watcher updates this row. Request polling only reads its state.
+	// The background watcher sweeps stale intents proactively; reads also enforce strict 24h expiry.
+	now := time.Now().UTC()
 	if intent.Status == cryptopaymentintent.Pending && strings.TrimSpace(intent.TxHash) == "" &&
-		intent.SettlementAmount == 0 && intent.IsExpired() {
-		intent.Status = cryptopaymentintent.Expired
-		_ = intent.Update()
-		RecordCryptoEvent("expired", string(intent.Chain), intent.Token)
+		intent.Confirmations == 0 && intent.SettlementAmount == 0 && intent.IsExpiredAt(now) {
+		if err := intent.MarkExpiredAt(now); err == nil {
+			_ = intent.Update()
+			RecordCryptoEvent("expired", string(intent.Chain), intent.Token)
+		}
 	}
 
 	asset, ok := watchedAssetFor(string(intent.Chain), intent.Token)

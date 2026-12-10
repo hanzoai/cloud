@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/dialect"
+	"zap-proto.io/zip"
 )
 
 // Feedback is what one party of a settled job said about the other.

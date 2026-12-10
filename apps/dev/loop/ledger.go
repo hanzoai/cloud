@@ -68,7 +68,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // Action is one effect the core asked for, as the ledger records it: its id, its

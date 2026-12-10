@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/fqdn"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/fqdn"
+	"zap-proto.io/zip"
 )
 
 // CORSAllowMethods / CORSMaxAge / CORSExposeHeaders state the shared browser

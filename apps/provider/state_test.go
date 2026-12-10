@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // testService builds a bare cloud.Service[state] with a fixed 32-byte signing key — enough to exercise

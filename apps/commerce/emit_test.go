@@ -20,14 +20,14 @@ import (
 	"testing"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
+	commercebilling "hanzo.ai/commerce/api/billing"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/network"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/network"
 )
 
 // sale is one statement that LEFT this process, as the client saw it.

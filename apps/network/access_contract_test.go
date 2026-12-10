@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/authztest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/internal/authztest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // TestAuthorizationContract holds every route network serves, the two anonymous

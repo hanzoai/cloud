@@ -5,7 +5,7 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/hanzoai/cloud/spa"
+	"hanzo.ai/cloud/spa"
 )
 
 // dist WITHOUT `all:` — the prefix that would also embed dot-files. dist/.sync-stamp

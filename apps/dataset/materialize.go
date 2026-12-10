@@ -29,8 +29,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/tenant"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/tenant"
+	"zap-proto.io/zip"
 )
 
 // jobBudget is the hard wall on one materialisation. It bounds the warehouse

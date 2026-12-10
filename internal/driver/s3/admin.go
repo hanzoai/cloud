@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/object"
 	hs3 "github.com/hanzos3/go"
 	"github.com/hanzos3/go/pkg/credentials"
 )

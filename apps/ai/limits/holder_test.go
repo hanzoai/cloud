@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/account"
 )
 
 // ownedWorld is a person, hanzo/ann, on the Unlimited plan, and an org, proj, whose

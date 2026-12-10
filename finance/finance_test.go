@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // TestWalletAcct pins the load-bearing subject→account rule: the file is the org

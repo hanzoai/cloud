@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // TestCollabHubConcurrentJoinLeaveNoPanicNoLeak is the regression guard for the

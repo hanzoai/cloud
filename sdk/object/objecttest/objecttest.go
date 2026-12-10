@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // Options says what the store under test can do beyond the contract's core.

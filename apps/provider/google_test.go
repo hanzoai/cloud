@@ -24,6 +24,9 @@ func TestGoogleRegisteredProvider(t *testing.T) {
 	if len(p.Secrets) != 2 || p.Secrets[0] != "access_token" || p.Secrets[1] != "refresh_token" {
 		t.Fatalf("google must custody access_token+refresh_token, got %v", p.Secrets)
 	}
+	if p.Refresh == nil {
+		t.Fatal("google provider must wire Refresh so org Drive/Sheets tokens rotate instead of expiring after 1 hour")
+	}
 }
 
 // TestGoogleAuthorizeURL proves the consent URL carries offline access (for a
@@ -49,10 +52,13 @@ func TestGoogleAuthorizeURL(t *testing.T) {
 		t.Fatalf("response_type must be code: %s", raw)
 	}
 	scope := q.Get("scope")
-	for _, want := range []string{"drive.readonly", "spreadsheets", "email"} {
+	for _, want := range []string{"https://www.googleapis.com/auth/drive", "spreadsheets", "email"} {
 		if !strings.Contains(scope, want) {
 			t.Fatalf("scope %q missing %q", scope, want)
 		}
+	}
+	if strings.Contains(scope, "drive.readonly") {
+		t.Fatalf("scope %q must request full drive write scope, not drive.readonly", scope)
 	}
 }
 
@@ -100,6 +106,9 @@ func TestGoogleExchange(t *testing.T) {
 	if len(res.Scopes) != 4 {
 		t.Fatalf("want 4 scopes, got %v", res.Scopes)
 	}
+	if res.ExpiresAt == 0 {
+		t.Fatal("ExpiresAt must be populated from expires_in so fresh() rotates before expiry")
+	}
 	// The exchange must send grant_type=authorization_code with the code + secret.
 	if gotForm.Get("grant_type") != "authorization_code" || gotForm.Get("code") != "authcode" || gotForm.Get("client_secret") != "secret" {
 		t.Fatalf("exchange form wrong: %v", gotForm)
@@ -129,5 +138,36 @@ func TestGoogleExchangeErrorBody(t *testing.T) {
 	_, err := googleExchange(context.Background(), OAuthConfig{ClientID: "cid", ClientSecret: "s"}, "redir", "code")
 	if err == nil || !strings.Contains(err.Error(), "invalid_grant") {
 		t.Fatalf("want invalid_grant error, got %v", err)
+	}
+}
+
+func TestGoogleRefresh(t *testing.T) {
+	t.Setenv(googleClientIDEnv, "cid")
+	t.Setenv(googleClientSecretEnv, "secret")
+	var gotForm url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		gotForm = r.Form
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"access_token": "ya29.rotated",
+			"expires_in":   3600,
+			"token_type":   "Bearer",
+		})
+	}))
+	defer srv.Close()
+	old := googleTokenURL
+	googleTokenURL = srv.URL
+	defer func() { googleTokenURL = old }()
+
+	p := registry["google"]
+	res, err := p.Refresh(context.Background(), "1//refresh-token")
+	if err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	if res.Tokens["access_token"] != "ya29.rotated" || res.ExpiresAt == 0 {
+		t.Fatalf("unexpected refresh result: %+v", res)
+	}
+	if gotForm.Get("grant_type") != "refresh_token" || gotForm.Get("refresh_token") != "1//refresh-token" {
+		t.Fatalf("refresh form wrong: %v", gotForm)
 	}
 }

@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/zap-proto/fiber/v3/middleware/adaptor"
-	zaprpc "github.com/zap-proto/go/rpc"
+	"zap-proto.io/fiber/v3/middleware/adaptor"
+	zaprpc "zap-proto.io/go/rpc"
 
-	fiber "github.com/zap-proto/fiber/v3"
+	fiber "zap-proto.io/fiber/v3"
 )
 
 // dispatcher replays a decoded ZAP call as an in-process HTTP request against

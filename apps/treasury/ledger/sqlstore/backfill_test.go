@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
 )
 
 // kindUsage is what apps/finance passes to [Open] as its wallet-scoped kind

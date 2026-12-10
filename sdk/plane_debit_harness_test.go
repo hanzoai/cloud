@@ -20,8 +20,8 @@ package cloud
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/planetest"
 )
 
 // planeDebit is one crossing: the org the CALLER acted for, and what it sent.

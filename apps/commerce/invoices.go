@@ -39,13 +39,13 @@ import (
 	"net/http"
 	"strings"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/events"
-	"github.com/zap-proto/zip"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/events"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	cloudds "github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	cloudds "hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
 )
 
 // invoiceOps binds the invoice ops to the subsystem. Method values, not

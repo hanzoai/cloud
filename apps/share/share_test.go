@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fakeController is an in-memory controller: no network, records the accounts

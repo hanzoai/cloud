@@ -26,16 +26,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plan"
-	commercemod "github.com/hanzoai/commerce"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/billinginvoice"
-	commerceplan "github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	commercetypes "github.com/hanzoai/commerce/types"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plan"
+	commercemod "hanzo.ai/commerce"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/billinginvoice"
+	commerceplan "hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	commercetypes "hanzo.ai/commerce/types"
 )
 
 // inProcessClient answers the client with direct Go calls. resolve returns the live

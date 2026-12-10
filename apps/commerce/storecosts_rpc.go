@@ -18,11 +18,11 @@ package commerce
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	costsapi "github.com/hanzoai/commerce/api/costs"
-	storeapi "github.com/hanzoai/commerce/api/store"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	costsapi "hanzo.ai/commerce/api/costs"
+	storeapi "hanzo.ai/commerce/api/store"
+	"zap-proto.io/zip"
 )
 
 // planeCosts is what we paid every vendor in a period, and the total.

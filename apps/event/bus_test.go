@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/commerce/infra"
 	"github.com/hanzoai/pubsub-go/jetstream"
 	psembed "github.com/hanzoai/pubsub/embed"
 	"github.com/hanzoai/pubsub/server"

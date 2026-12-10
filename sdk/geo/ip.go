@@ -49,8 +49,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/ai/address"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/ai/address"
+	"zap-proto.io/zip"
 )
 
 // ProxiesKey names the operator knob: a comma-separated list of CIDRs

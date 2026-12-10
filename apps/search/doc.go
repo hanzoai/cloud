@@ -45,5 +45,5 @@
 // query the corpus genuinely has no answer for, so a leg that stops working is
 // invisible for exactly as long as nobody thinks to ask it directly.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 package search

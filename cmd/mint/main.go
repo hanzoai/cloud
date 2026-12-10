@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/cloud/secret"
+	"hanzo.ai/cloud/secret"
 )
 
 func main() {

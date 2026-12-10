@@ -18,8 +18,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // ghPull is one pull request as GitHub states it.

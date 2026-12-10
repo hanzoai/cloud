@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/team/token"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/apps/team/token"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // memVFS is an in-memory object.Blobs for tests — the blob backend the files

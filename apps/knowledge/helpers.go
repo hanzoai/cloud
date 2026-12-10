@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // helpers.go holds the small, pure, dependency-free utilities the KB lane shares.

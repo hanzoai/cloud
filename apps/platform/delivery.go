@@ -28,9 +28,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // delivery holds BOTH services for the reason appsRoutes did: a declaration is

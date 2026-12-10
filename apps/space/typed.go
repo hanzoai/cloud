@@ -14,23 +14,23 @@ package space
 import (
 	"context"
 	"errors"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/fare"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/fare"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op and off every In/Out field into
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops is the typed-op receiver. A TypedHandler takes no service parameter, and a
 // bound METHOD is the only form cmd/zipdoc can lift prose from — a closure

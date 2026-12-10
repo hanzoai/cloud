@@ -1,8 +1,8 @@
 package guide
 
 import (
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // compose stands in for the composer. Production programs are built by

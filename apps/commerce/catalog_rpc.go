@@ -6,12 +6,12 @@ import (
 	"context"
 	"os"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/commerce/models/catalogentry"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"hanzo.ai/commerce/models/catalogentry"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeCatalogRefresh publishes the scheduled model sync as a plane op. Mount

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/idv"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/idv"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/tenure"
 )
 
 // rawColumn reads a column as the database holds it, past the store.

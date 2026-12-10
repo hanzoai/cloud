@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/plane"
 	"github.com/valyala/fasthttp"
 )
 

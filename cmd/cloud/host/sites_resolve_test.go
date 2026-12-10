@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 // A resolved Site is read again after the handler returns — the object client

@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	iamserver "github.com/hanzoai/iam/server"
+	iamserver "hanzo.ai/iam/server"
 )
 
 // Mount binds the flag source; a host that never binds one leaves IAM failing

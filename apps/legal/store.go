@@ -8,14 +8,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/tenure"
 	// locus.Open is the ONE opener: with CLOUD_SQL_DSN set the database is a schema
 	// on hanzo-sql, and otherwise it is born encrypted under the key cek derives from
 	// the process master and the system namespace, with the single-connection cap
 	// already applied.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 )
 
 // errNotFound is returned when a record does not exist for the org. Every query is

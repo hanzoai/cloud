@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/outbound"
 )
 
 // The git plumbing the outbound mirror (mirror_out.go) and the move to the forge share.

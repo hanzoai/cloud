@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // Env is the KMS environment slug a record's secrets are kept under.

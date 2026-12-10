@@ -46,7 +46,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqlcheck"
+	"hanzo.ai/cloud/internal/sqlcheck"
 )
 
 // portedDirs are the packages whose SQL is held to the shared dialect: the stores
@@ -151,6 +151,7 @@ var portedDirs = []string{
 	"goja",
 	"internal/driver/postgres",
 	"sdk/dialect",
+	"sdk/once",
 }
 
 // piece is the text an expression stands for: pure when it is made of literals alone,

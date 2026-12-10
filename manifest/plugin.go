@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // App is one mountable subsystem.
@@ -70,6 +70,18 @@ type App struct {
 	// Naming the property is the fix; tolerating the duplicate would have been a
 	// second way to say one thing.
 	Coresident bool
+
+	// Embedded means the subsystem is statically linked and mounted natively
+	// in-process inside the single /cloud host binary by default — zero child
+	// OS process, organization-agnostic execution, organization-aware auth and
+	// data isolation, direct typed Go calls via zip.Here / InProcessClient.
+	//
+	// Unlike Coresident, an Embedded subsystem owns its declared Prefixes,
+	// retains its standalone plugin/<name> binary for opt-in distributed
+	// deployments (CLOUD_<NAME>_ADDR or CLOUD_<NAME>_BIN) and OpenAPI projection,
+	// and is skipped by child-process spawning (zip.Load, cmd/fleet default
+	// packs, Dockerfile spawned binaries) unless overridden by environment.
+	Embedded bool
 
 	// Eager starts the child WITH the host instead of on the first request
 	// reaching one of its prefixes, and it is never stopped — not for being idle,
@@ -432,6 +444,21 @@ func Named(name string) (App, bool) {
 // env is the stem of this app's overrides: CLOUD_<NAME>.
 func (a App) env() string {
 	return "CLOUD_" + strings.ToUpper(strings.NewReplacer("-", "_").Replace(a.Name))
+}
+
+// ExternalOverride reports whether an operator explicitly pointed this app at
+// an external address (CLOUD_<NAME>_ADDR) or standalone binary (CLOUD_<NAME>_BIN)
+// for opt-in distributed or isolated deployments.
+func (a App) ExternalOverride() bool {
+	prefix := a.env()
+	return strings.TrimSpace(os.Getenv(prefix+"_ADDR")) != "" ||
+		strings.TrimSpace(os.Getenv(prefix+"_BIN")) != ""
+}
+
+// InProcess reports whether this app should mount natively in-process inside
+// the single Cloud binary (Embedded && no explicit external override).
+func (a App) InProcess() bool {
+	return a.Embedded && !a.ExternalOverride()
 }
 
 func (a App) resolve() zip.Plugin {

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/text"
+	"hanzo.ai/authz"
 	luxlog "github.com/luxfi/log"
 )
 

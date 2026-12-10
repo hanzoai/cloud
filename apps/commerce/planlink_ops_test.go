@@ -13,10 +13,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // refusedWith fails unless err is a refusal with status and code.

@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // maxArtifactBytes bounds one diary artifact's content (the server hashes + stores the
@@ -398,7 +398,7 @@ func Shutdown() error { return shutdownStores() }
 // drops comments at compile time, so this build-time pass is the ONLY way that
 // prose reaches the published document, the MCP tool list and the generated SDKs.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops carries the subsystem's state onto every typed op. A typed handler takes a
 // context and its decoded In and nothing else, so the state rides on the receiver.

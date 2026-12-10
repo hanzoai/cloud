@@ -12,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/apps/commerce/transport"
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/sdk"
 )
 
 // storefront.go is the CATALOG client: when a product Asset goes live (lifecycle →

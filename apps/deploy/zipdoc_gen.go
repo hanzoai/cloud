@@ -5,11 +5,11 @@ package deploy
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/applications", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/applications", zip.Doc{
 		Description: "Returns the fleet as an argocd ApplicationList: one\nprojected Application per operator App CR, carrying the image tag the CR\nDECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled\nhealth, and the sync verdict those two produce (declared == running ⇒ Synced,\nboth known and different ⇒ OutOfSync, either unknown ⇒ Unknown).\n\nIt is TENANT-SCOPED: a platform SuperAdmin reads every platform namespace, a\nvalidated org member reads only its own org's tenant namespace and only the App\nCRs labelled with its org, and anyone else is refused. A cross-tenant CR is\nnever projected into an answer. The CD Applications the caller may see follow,\nthen the sites of the caller's org (or the org a SuperAdmin acts in), each\nnamed site-<slug>; sites the projects app cannot answer for are left out.",
 		Fields: map[string]string{
 			"argoApp.apiVersion":           "APIVersion is the constant \"argoproj.io/v1alpha1\" — the shape, not the source.\nThese are projections of operator App CRs and Hanzo CD Applications; no\nargoproj.io object is stored anywhere behind this plane.",
@@ -59,7 +59,7 @@ func init() {
 			"argoSyncStatus.status":        "Status is the ArgoCD sync vocabulary, Capitalized: Synced, OutOfSync or\nUnknown. For an App CR it compares the tag the CR DECLARES against the tag\nthe cluster's Deployment is RUNNING — equal is Synced, both known and\ndifferent is OutOfSync, either unknown is Unknown. For a CD row it is CD's\nown git-versus-cluster verdict.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/applications/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/applications/:name", zip.Doc{
 		Description: "Returns ONE projected argocd Application by name, with\nstatus.resources filled in from its reconciled resource tree — which is what\nmakes it the detail view rather than a row of the list.\n\nA CD Application and a site (site-<slug>) also carry status.history: the\nrevisions they were deployed at, which a sync names to roll back to.\n\nIt is TENANT-SCOPED, and a name that belongs to another org is reported NOT\nFOUND rather than refused: a 403 would confirm the application exists, so the\nroute would become a cross-tenant existence oracle. A name that is not a\nDNS-1123 label is a 400 before any cluster read.",
 		Fields: map[string]string{
 			"appRef.name":                  "Name is the application to read, from the path. It must be a DNS-1123 label\n(lowercase alphanumerics and hyphens, starting and ending alphanumeric) —\nevery operator App CR's metadata.name satisfies that, and anything else is a\n400 rather than a lookup.",
@@ -105,7 +105,7 @@ func init() {
 			"argoSyncStatus.status":        "Status is the ArgoCD sync vocabulary, Capitalized: Synced, OutOfSync or\nUnknown. For an App CR it compares the tag the CR DECLARES against the tag\nthe cluster's Deployment is RUNNING — equal is Synced, both known and\ndifferent is OutOfSync, either unknown is Unknown. For a CD row it is CD's\nown git-versus-cluster verdict.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/applications/:name/resource-tree", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/applications/:name/resource-tree", zip.Doc{
 		Description: "Returns one application's argocd ApplicationTree: the\nobjects the operator reconciled from its App CR, reached by ownerRef — the\nDeployment and, under it, the ReplicaSet and Pods, plus the Service, Ingress,\nHorizontalPodAutoscaler, PodDisruptionBudget and ConfigMaps it owns — each node\ncarrying its parent edges and its health.\n\nSecrets are DELIBERATELY not walked, so no materialized environment can ever\nappear in the tree. Tenant-scoped exactly like the application read: another\norg's name is not found, a malformed name is a 400.",
 		Fields: map[string]string{
 			"appRef.name":               "Name is the application to read, from the path. It must be a DNS-1123 label\n(lowercase alphanumerics and hyphens, starting and ending alphanumeric) —\nevery operator App CR's metadata.name satisfies that, and anything else is a\n400 rather than a lookup.",
@@ -130,7 +130,7 @@ func init() {
 			"argoTree.orphanedNodes":    "OrphanedNodes are objects in the namespace belonging to no application.\nAlways empty: this walk reaches an object only THROUGH ownership from the App\nCR, so it can never hold one that is orphaned.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/applications/:name/revisions/:revision/metadata", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/applications/:name/revisions/:revision/metadata", zip.Doc{
 		Description: "Returns the argocd RevisionMetadata for one revision\nof one application — what the detail view shows beside a revision.\n\nAn App CR is IMAGE-pinned rather than commit-pinned: the deploy names an image\ntag, and the git source this projection reports is the display-only manifest\nrepo, not the application's own source. Nothing in this process can read a\ncommit's author or message for an arbitrary revision. So rather than 404 (which\nthe SPA turns into an error toast) or invent a git author, it answers the\nHONEST minimum: date is when the App CR was created, message is the revision\nasked for — with the empty revision and \"HEAD\" resolving to the image tag the\nCR declares — and author is empty. An over-long revision is truncated before it\nis echoed back.\n\nTenant-scoped exactly like the application read.",
 		Fields: map[string]string{
 			"argoRevisionMetadata.author":        "Author is the commit author. Always absent: an App CR pins an IMAGE, so this\nprocess has no commit to read one from and will not invent one.",
@@ -142,7 +142,7 @@ func init() {
 			"revisionRef.revision":               "Revision is the revision to describe, from the path. The empty revision and\n\"HEAD\" both mean \"whatever this application currently declares\".",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/applications/:name/syncwindows", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/applications/:name/syncwindows", zip.Doc{
 		Description: "Returns one application's argocd\nApplicationSyncWindowState — the answer to \"is anything blocking a sync of this\napplication right now?\".\n\nThis platform runs NO sync windows, so the answer is always the permissive\nempty one: canSync true, with no active and no assigned windows. The\napplication is still resolved first, so a name that is not the caller's is not\nfound rather than handed the static body — the endpoint discloses nothing about\nanother tenant's fleet.",
 		Fields: map[string]string{
 			"appRef.name":                     "Name is the application to read, from the path. It must be a DNS-1123 label\n(lowercase alphanumerics and hyphens, starting and ending alphanumeric) —\nevery operator App CR's metadata.name satisfies that, and anything else is a\n400 rather than a lookup.",
@@ -151,10 +151,10 @@ func init() {
 			"argoSyncWindows.canSync":         "CanSync is whether a sync would be permitted at this moment. Always true —\nwith no windows there is nothing to deny it. A caller must not read this as\n\"a sync will succeed\"; it only means no window is blocking one.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/callback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/callback", zip.Doc{
 		Description: "Finishes the round trip: verify the state against the flow cookie,\nexchange the code (PKCE), REFUSE a principal that is not in the admin org, then\nwrite the session cookie and land on the return path.\n\nFAIL CLOSED, TWICE. The admin-org check here is not the authorization decision —\nSanitizeIdentity re-derives it from the verified JWT on every subsequent request,\nand guard() gates on that. It is here so a non-SuperAdmin is told plainly that\nthey lack the role instead of being handed a session that silently 403s\neverything, and so no cookie is ever minted for a principal the plane will refuse.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/clusters", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/clusters", zip.Doc{
 		Description: "Returns the argocd ClusterList of the destinations the\ncaller's applications reconcile into: one entry per distinct destination\nserver, carrying the count of applications reconciling into it. The in-cluster\ndestination is always present, so an empty fleet still answers one cluster, and\nno cluster credential can appear — the projected type physically has no config\nfield.\n\nIt is TENANT-SCOPED and reads the SAME App CRs the applications list reads: a\nplatform SuperAdmin counts the whole fleet, a validated org member counts only\nits own org's applications, anyone else is refused.",
 		Fields: map[string]string{
 			"argoCluster.connectionState":       "ConnectionState is whether the destination is reachable.",
@@ -172,7 +172,7 @@ func init() {
 			"argoListMeta.resourceVersion":      "ResourceVersion is the k8s list version a watch would resume from. Always\nempty: every list on this plane is COMPUTED per request rather than read from\none etcd revision, so there is no point to resume from. The live view is the\nSSE stream, not a resumed watch.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/gitops", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/gitops", zip.Doc{
 		Description: "Lists every Hanzo CD Application in the cluster: the git source\neach one polls, the commit it last APPLIED, how its last sync operation ended,\nand its recent deploy history — newest deploy first, ordered by namespace then\nname.\n\nThis is the layer ABOVE the application board, and the two disagree in exactly\nthe case an operator most needs to see: main carries a new image pin, CD has\nnot applied that commit yet, so every App CR still declares the old tag and the\napplication board is legitimately \"Synced\" while the deploy has not landed.\nOnly the applied revision here can show that.\n\ninstalled is false — with a reason and an empty list — when the CD CRD is not\nserved in this cluster. That is a FACT about the cluster rather than a failure\nof the request, so the caller can say \"no CD plane here\" instead of rendering\nan error it cannot act on; a genuine transport or RBAC failure still errors.\n\nRead-only, and platform SuperAdmin only: the CD plane is fleet infrastructure\nwith no tenant dimension. This view observes CD and never drives it — the sync\npolicy is automated with self-heal, and the actionable verb an operator has is\nthe per-application reconcile at POST /v1/deploy/applications/{name}/sync.",
 		Fields: map[string]string{
 			"GitOpsApp.automated":        "Automated is whether CD applies new commits without being asked. It reads the\nPRESENCE of spec.syncPolicy.automated, which is a block rather than a\nboolean; false means drift is reported and nothing moves.",
@@ -205,7 +205,7 @@ func init() {
 			"GitOpsPlane.reason":         "Reason says why the plane is absent, in words a caller can show. Empty when\nInstalled.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/health", zip.Doc{
 		Description: "Reports whether this deployment can observe the delivery plane.\n\n200 only when the Kubernetes API answers AND the App custom resource is served;\n503 with the same shape otherwise, naming which half failed. It reports BOOLEANS\nand never the underlying error, because the route is unauthenticated — liveness\nmust be probe-able without a token — and a raw client error can disclose the\napiserver address or an RBAC detail. That detail is logged server-side instead.",
 		Fields: map[string]string{
 			"deployHealth.crd":     "CRD reports whether the App custom resource is served and listable. Absent\nwhen the apiserver was unreachable, because then it is unknown rather than\nfalse.",
@@ -214,7 +214,7 @@ func init() {
 			"deployHealth.status":  "Status is `ok` when this deployment can serve the delivery plane, and\n`degraded` otherwise. It agrees with the HTTP status by construction — see\nStatusCode.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/live", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/live", zip.Doc{
 		Description: "Answers, for each service, what it is running and whether that is what\nuniverse says it should run.\n\nFor every Hanzo CD Application the caller may see: the images its live pods run\n(tag, digest, and the source commit and repository each was built from where\nthe registry answers it), the universe commit CD last applied, CD's sync and\nhealth verdicts, when it last synced, the image its values files pin at that\ncommit, whether the two agree and which of them does not, and the image CD\ndeployed before this one.\n\n`service` lists one service. `commit` — at least seven hex characters of a sha\n— adds a top-level `live`: whether any listed service runs an image built from\nthat commit. Together they answer \"is commit X live for service Y\", and a\nservice's `previous` is where to roll back to.\n\nIt reads CD's own state and derives nothing CD already says. The declared image\nis read from the universe files the Application names, at the commits CD\nnames. A value the registry or the repository has not yet answered is left out\nof this answer and read again on the next. Read-only, and scoped exactly as\n/v1/deploy/gitops is: a SuperAdmin sees every Application, a validated org\nmember only its own org's, anyone else 403s.\n\ninstalled is false — with a reason and an empty list — when the CD CRD is not\nserved in this cluster.",
 		Fields: map[string]string{
 			"Image.commit":      "Commit is the source commit the image was built from — its\norg.opencontainers.image.revision label — where the registry answers it:\na digest-pinned image in one of our registries that this deployment can\nread. Absent means unknown, never \"built from nothing\".",
@@ -243,10 +243,10 @@ func init() {
 			"liveQuery.service": "Service lists one service, by the name it is listed under. Empty lists them all.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/login", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/login", zip.Doc{
 		Description: "Starts the round trip: mint a nonce + PKCE verifier, remember them in the\nflow cookie, and send the browser to IAM's authorize endpoint.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/projects", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/projects", zip.Doc{
 		Description: "Returns the argocd AppProjectList this console groups and\nfilters applications by. Projects are owned by Hanzo IAM rather than by argocd,\nso they are REFLECTED read-only from the IAM project store and nothing is\npersisted here: a validated org member gets its own organization's projects and\na platform SuperAdmin gets every organization's.\n\nA SuperAdmin whose IAM store is not reachable falls back to the real\nargoproj.io AppProject CRs when that CRD is served, and otherwise to one\npermissive synthesized project per distinct project name the App CRs declare.\nA project named \"default\" is always present, because that is what an App CR\ncarrying no project label projects to.",
 		Fields: map[string]string{
 			"argoDestination.name":                     "ArgoCD allows a destination by cluster name; omitted for the in-cluster projection.",
@@ -273,7 +273,7 @@ func init() {
 			"argoProjectSpec.sourceRepos":              "SourceRepos are the git repos applications in this project may pull from.\n[\"*\"] for every project this plane synthesizes or reflects from IAM: the\nboundary that actually holds on this platform is the IAM org, resolved before\na row is ever projected, so the projected fence is deliberately permissive\nand is NOT an authorization statement.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/release", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/release", zip.Doc{
 		Description: "Answers why a service is, or is not, live: for the newest versions\nclaimed in its source repository, the commit each names, whether the\npipeline's runs on it passed and which jobs failed with the lines that say\nwhy, whether an image of it was smoked, whether universe pins it, and whether\nit is what the pods run — and stuck, one sentence saying where the newest\nversion stopped.\n\nThe service is scoped exactly as live is; its source repository is read off\nthe image it runs unless repo names it, and is read from the forge as the\ncaller, in a namespace the caller's org owns.",
 		Fields: map[string]string{
 			"Built.commit":          "Commit is the source commit.",
@@ -313,7 +313,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"service":"hanzo-cloud"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/session/userinfo", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/session/userinfo", zip.Doc{
 		Description: "Answers \"is this browser signed in, and if not where does it\nsign in?\" — the dashboard SPA's bootstrap question, and the only route on this\nplane that answers for an anonymous caller.\n\nThe anonymous answer carries loggedIn:false and a URL and NOTHING else: no\nusername, no org, no groups, no issuer, no hint about who the caller might be or\nwhat exists in the cluster. Answering it costs nothing (the caller already knows\nwhether it holds a cookie) and withholding it costs the whole sign-in journey.\n\nThe predicate is the platform SuperAdmin fact — the SAME one every other route\nhere gates on, minted from a validated principal whose org is the reserved admin\norg — so a validated-but-not-SuperAdmin caller is reported as NOT signed in,\nwhich is the truth as this console defines it: they cannot use it.",
 		Fields: map[string]string{
 			"sessionUser.groups":    "Groups is the caller's group list, always empty here: this console\nauthorizes on the platform SuperAdmin fact alone, not on argocd RBAC groups.\nAbsent for an anonymous caller.",
@@ -324,7 +324,7 @@ func init() {
 			"sessionUser.username":  "Username is the validated principal's user ID — the opaque gateway id, which\nis what argocd's UI renders as the signed-in user here — or \"admin\" when the\nprincipal carries none. Absent when anonymous.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/settings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/settings", zip.Doc{
 		Description: "Returns the argocd AuthSettings object the dashboard SPA\nawaits before its first render.\n\nEvery value is a CONSTANT of this projection rather than configuration read\nfrom anywhere: the SPA's own login form is reported disabled and its OIDC\nconfig null because Hanzo IAM owns identity at the edge and this console's\nsign-in is GET /v1/deploy/login, and every argocd feature the projection does\nnot implement — status badges, Dex connectors, config-management plugins,\nkustomize versions, the exec terminal, apps-in-any-namespace, the hydrator,\nsync-with-replace — is reported off. Platform SuperAdmin only.",
 		Fields: map[string]string{
 			"consoleSettings.appsInAnyNamespaceEnabled": "AppsInAnyNamespaceEnabled is false: applications are projected from operator\nApp CRs in the platform namespaces, never declared in an arbitrary one.",
@@ -345,13 +345,13 @@ func init() {
 			"consoleSettings.userLoginsDisabled":        "UserLoginsDisabled is true: the SPA must not render its own username/password\nform. Signing in goes through IAM, at GET /v1/deploy/login.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/stream/applications", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/stream/applications", zip.Doc{
 		Description: "Is GET /v1/deploy/stream/applications — the applications watch as\nSSE. Tenant-scoped (resolveScope): a SuperAdmin streams the whole fleet, a validated\norg member streams ONLY its own org's apps; anyone else 403s. 503 when no cluster\nclient is configured.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/stream/applications/:name/resource-tree", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/stream/applications/:name/resource-tree", zip.Doc{
 		Description: "Is GET /v1/deploy/stream/applications/:name/resource-tree — the\nLIVE ApplicationTree as SSE. TENANT-SCOPED: resolveScope + findNamespace run BEFORE any\nemission (a cross-tenant name 404s with no SSE opened, an unvalidated caller 403s), then\nthe tree is emitted once and refreshed on the keep-alive interval, honoring ctx cancel.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy GET /v1/deploy/version", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/deploy/version", zip.Doc{
 		Description: "Returns the argocd VersionMessage the dashboard SPA reads at\nbootstrap. There is no argocd binary behind this plane — it is a projection\nover operator App CRs — so the fields say so rather than describing a build:\nVersion names the projection, BuildDate is the moment this response was\ngenerated, and Compiler/Platform/GoVersion are the constants the SPA tolerates\nrather than facts about this process. Platform SuperAdmin only.",
 		Fields: map[string]string{
 			"versionMessage.BuildDate": "BuildDate is the time THIS RESPONSE was generated, in RFC 3339 — not a build\ntimestamp. There is no argocd build here to report one for.",
@@ -361,7 +361,7 @@ func init() {
 			"versionMessage.Version":   "Version names the projection, \"hanzo-cd (projection)\".",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy POST /v1/deploy/applications/:name/sync", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy POST /v1/deploy/applications/:name/sync", zip.Doc{
 		Description: "Syncs ONE application to what its source declares now\nor, given a revision from its own history, back to that revision: the rollback.\n\nA Hanzo CD Application (what the estate runs) gets the sync operation\ncd.hanzo.ai's Sync button requests: CD applies a commit to that one\napplication, with its own sync options and no pruning. With no revision that is\nthe commit CD last compared with git. A revision must be one CD deployed the\napplication at before (status.history), not the one it runs, and the\napplication must not sync itself, or CD would put git's head back on its next\npoll. A tenant's operator App CR gets a sync-requested timestamp the operator\nreconciles on its own clock; it keeps no history, so it has no revision to go\nback to. A site (site-<slug>) is synced only to a revision: one of the releases\nits live deployments were kept as (its status.history), which it then serves\nagain — the projects app moves its serving pointer and purges the edge. Its next\ndeployment serves that deployment, as always.\n\nWHO MAY. A platform SuperAdmin, any application. Below SuperAdmin, only a\nrollback of a site of the caller's own org, by a validated member, because the\nprojects app already lets that member publish the site and activate its\nreleases. A credential whose limit names the deploy kind must also name the\nwrite: deploy:rollback for a revision, deploy:sync for none (sdk/grant.go). A key\nlimited to product:deploy and deploy:rollback therefore reads this console and\nrolls back its org's sites, and reaches nothing else. The gate is INSIDE the op\nrather than in middleware around the route: this op is also reached by POST\n/mcp and by the by-name call plane, neither of which runs route middleware.\n\nIt answers the application re-projected; a CD operation is QUEUED, so poll the\napplication for how it ends. An unknown name is a 404 (never a 403, which would\nconfirm the application exists), a name that is not a DNS-1123 label is a 400,\na sync or rollback refused for the application's state (one already queued or\nrunning, a revision not in its history or the one it runs, an application that\nsyncs itself) is a 409, a site release retention has reclaimed is a 410, and no\ncluster client is a 503.",
 		Fields: map[string]string{
 			"argoApp.apiVersion":           "APIVersion is the constant \"argoproj.io/v1alpha1\" — the shape, not the source.\nThese are projections of operator App CRs and Hanzo CD Applications; no\nargoproj.io object is stored anywhere behind this plane.",
@@ -408,14 +408,14 @@ func init() {
 			"syncRef.revision":             "Revision is what to sync it to. Empty is what its source declares now: the\ncommit CD last compared with git, or what an App CR declares. Any other\nvalue is a ROLLBACK and must be an earlier revision from the application's\nown status.history: a commit CD deployed it at, or a release a site was\nkept as.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy POST /v1/deploy/logout", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy POST /v1/deploy/logout", zip.Doc{
 		Description: "Ends the console session on this host.\n\nIt clears this console's session cookie and answers the signed-out state with\nthe sign-in URL to start again. IAM's own session is untouched — this ends the\nconsole session only, so signing back in may not prompt for credentials.\n\nIt is a POST because it CHANGES STATE. As a GET it was reachable by a\ncross-site top-level navigation, which a SameSite=Lax cookie still rides, so\nany page could sign a SuperAdmin out; a POST is not carried cross-site by that\ncookie. It reads no request body and takes no argument: the session it ends is\nthe one the request already carries.",
 		Fields: map[string]string{
 			"sessionEnded.loggedIn": "LoggedIn is always false — this is the answer to having just signed out, so\nit states the resulting session state rather than reporting the request's\noutcome. It is not omitempty: false is the whole answer.",
 			"sessionEnded.loginUrl": "LoginURL is where to sign in again. Always present, because a caller that\nhas just signed out is exactly the caller who needs it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/deploy POST /v1/deploy/reconcile", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/deploy POST /v1/deploy/reconcile", zip.Doc{
 		Description: "Renders the configured git source and applies it to the\ncluster, once.\n\nIt runs one full GitOps sync through the embedded engine — render the\nconfigured repo, ref and path, then three-way server-side apply with scoped\nprune — and answers the revision it applied, the source it came from, the\ndeclared/synced/pruned/failed counts and a per-resource result. This is the\nWRITE half of the plane: it mutates live cluster objects and, with prune\nenabled, deletes objects the source no longer declares.\n\nSuperAdmin-only and fail-closed, with the gate INSIDE the op because a typed op\nis also reached by POST /mcp and by the by-name call plane, where no route\nmiddleware runs. The git source is read AS THE PLATFORM, not as the caller: the\ncoordinate is this deployment's own configuration and never a parameter, which\nis why the op reads no request body at all. A deployment with the engine\nswitched off, or with no usable cluster config, answers 503; a failure to\nstart, render or sync is a 502.",
 		Fields: map[string]string{
 			"appliedResource.message":  "Message is the engine's own sentence about this object — the apiserver's\nrefusal on a failure, and typically empty on success. It is for a human\nreading a failed run, not a value to branch on.",

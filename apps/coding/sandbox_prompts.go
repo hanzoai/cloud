@@ -3,7 +3,7 @@ package coding
 import (
 	"cmp"
 	"encoding/json"
-	"github.com/hanzoai/cloud/apps/agents"
+	"hanzo.ai/cloud/apps/agents"
 	"regexp"
 	"slices"
 	"strconv"

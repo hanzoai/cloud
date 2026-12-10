@@ -23,7 +23,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // snapshotCodec produces a durable payload from the bound local database and applies a

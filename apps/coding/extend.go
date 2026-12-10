@@ -25,9 +25,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // ceiling is the longest a run may take, from its start, and the furthest its time may be

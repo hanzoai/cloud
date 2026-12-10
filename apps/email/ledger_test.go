@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/crm"
+	"zap-proto.io/zip"
 )
 
 // day is the first instant of the ledger tests' calendar.

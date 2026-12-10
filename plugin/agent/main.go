@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/agents"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
 )
 
 // agentsMount is the subsystem's own Mount, named here so coding.go can compose

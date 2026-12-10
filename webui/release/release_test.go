@@ -13,7 +13,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/sites"
+	"hanzo.ai/cloud/apps/sites"
 )
 
 // ---- the in-memory bundle ----

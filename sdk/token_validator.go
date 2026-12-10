@@ -20,11 +20,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/principal"
 
-	"github.com/hanzoai/authz"
-	model "github.com/hanzoai/iam/pkg/model"
+	"hanzo.ai/authz"
+	model "hanzo.ai/iam/pkg/model"
 )
 
 // VerifiedIdentity is what a token PROVED, after signature, issuer and expiry all

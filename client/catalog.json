@@ -3546,6 +3546,11 @@
    "read": true
   },
   {
+   "id": "get_iam_health",
+   "doc": "Reports whether this replica holds a live identity store and can\nanswer IAM requests. Returns 200 when ready and 503 iam_no_store otherwise so\nprobes never route live auth traffic to a storeless replica.",
+   "read": true
+  },
+  {
    "id": "get_iam_invitations",
    "doc": "Returns your organization's invitations, newest first — who has\nbeen asked to join, on what terms, and how many seats each invitation still\nhas left.\n\nYou see the invitations of the organization your credentials run, and no one\nelse's: your own, or one you own or administer.",
    "read": true
@@ -3658,6 +3663,11 @@
   {
    "id": "get_iam_workspaces_by_owner_by_name",
    "doc": "Returns one workspace: what it is called and how it is set up.",
+   "read": true
+  },
+  {
+   "id": "iamPublicStats",
+   "doc": "Answers with live aggregate counts of active Hanzo IAM users and\norganizations. Results are cached in-process for 5 minutes and carry public\nedge Cache-Control headers. When the identity store is unavailable, it fails\nclosed with HTTP 503 rather than returning zeroes.",
    "read": true
   },
   {
@@ -6504,6 +6514,11 @@
    "read": true
   },
   {
+   "id": "get_platform_capabilities",
+   "doc": "Reports the capabilities available in this Hanzo Cloud deployment and its\nactive placement mode.\n\nAvailability and streaming support are derived dynamically from the\nauthoritative operation registry and mounted apps, honoring HANZO_PLACEMENT,\nHANZO_AIRGAPPED, and HANZO_LOCAL_ONLY. Internal ports, backend URLs,\nhostnames, credentials, and infrastructure topology are never exposed.\nUnauthenticated so clients and desktop/CLI onboarding can discover available\ncapabilities before sign-in.",
+   "read": true
+  },
+  {
    "id": "get_platform_cd",
    "doc": "Answers every Application the delivery plane holds.\n\nScoped to the namespaces the caller's own validated org owns: the ROLE admits\nthe caller and the tenant boundary is applied inside, so an admin of one org\nnever observes another's.",
    "read": true
@@ -6847,6 +6862,10 @@
    "doc": "Deletes the repo's Pages site. 404 when there is none, so a\ncaller can tell \"turned it off\" from \"there was nothing on\"."
   },
   {
+   "id": "delete_provider_google_calendar_events_by_id",
+   "doc": "Deletes or cancels an event from the signed-in\ncaller's Google Calendar."
+  },
+  {
    "id": "delete_provider_slack_messages",
    "doc": "Takes back one of this app's messages:\nDELETE /v1/provider/slack/messages."
   },
@@ -6921,8 +6940,33 @@
    "read": true
   },
   {
+   "id": "get_provider_google_calendar_events",
+   "doc": "Lists upcoming or matching events on the signed-in\ncaller's Google Calendar (defaulting to the \"primary\" calendar).",
+   "read": true
+  },
+  {
+   "id": "get_provider_google_drive_files",
+   "doc": "Lists or searches files in the signed-in caller's own\nGoogle Drive. Supports optional Drive query expressions, parent folder scoping,\npagination, and Shared Drives.",
+   "read": true
+  },
+  {
+   "id": "get_provider_google_drive_files_by_id",
+   "doc": "Retrieves metadata for one file in the caller's Google Drive\nand optionally exports or downloads its text content (Google Docs as text/plain,\nSheets as text/csv, Slides as text/plain, and text-based files capped at 256 KiB).",
+   "read": true
+  },
+  {
+   "id": "get_provider_google_gmail_messages",
+   "doc": "Lists or searches messages in the signed-in caller's\nGmail mailbox and returns header summaries (subject, from, to, date, snippet).",
+   "read": true
+  },
+  {
+   "id": "get_provider_google_gmail_messages_by_id",
+   "doc": "Reads one full Gmail message (headers and decoded UTF-8\nbody, safely capped at 256 KiB) from the signed-in caller's mailbox.",
+   "read": true
+  },
+  {
    "id": "get_provider_google_user",
-   "doc": "Reports whether the caller has connected their own Google\naccount in the org they act in, and as whom.",
+   "doc": "Reports whether the caller has connected their own Google\nWorkspace account in the org they act in, as whom, and which capabilities\n(Drive, Gmail read/send, Calendar) are granted.",
    "read": true
   },
   {
@@ -6942,7 +6986,11 @@
   },
   {
    "id": "patch_provider_github_repos_by_owner_by_repo_pulls_by_number",
-   "doc": "Edits an existing pull request (title, body, state or base\nbranch) on a connected GitHub repository through the org's Hanzo Platform GitHub\nApp installation (requiring org admin or SuperAdmin) or through the caller's\nconnected personal GitHub account."
+   "doc": "Edits an existing pull request (title, body, state or base\nbranch) on a connected GitHub repository through the org's Hanzo Platform GitHub\nApp installation (requiring org admin, including audited /v1/iam/assume support\nsessions) or through the caller's connected personal GitHub account."
+  },
+  {
+   "id": "patch_provider_google_calendar_events_by_id",
+   "doc": "Updates one or more fields of an existing event on\nthe signed-in caller's Google Calendar."
   },
   {
    "id": "post_connection_by_id_refresh",
@@ -6990,15 +7038,15 @@
   },
   {
    "id": "post_provider_github_repos_by_owner_by_repo_pulls",
-   "doc": "Opens a new pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin\nor SuperAdmin) or through the caller's connected personal GitHub account."
+   "doc": "Opens a new pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin,\nincluding audited /v1/iam/assume support sessions) or through the caller's\nconnected personal GitHub account."
   },
   {
    "id": "post_provider_github_repos_by_owner_by_repo_pulls_by_number_comments",
-   "doc": "Posts a conversation comment on a pull request on a\nconnected GitHub repository through the org's Hanzo Platform GitHub App\ninstallation (requiring org admin or SuperAdmin) or through the caller's\nconnected personal GitHub account."
+   "doc": "Posts a conversation comment on a pull request on a\nconnected GitHub repository through the org's Hanzo Platform GitHub App\ninstallation (requiring org admin, including audited /v1/iam/assume support\nsessions) or through the caller's connected personal GitHub account."
   },
   {
    "id": "post_provider_github_repos_by_owner_by_repo_pulls_by_number_merge",
-   "doc": "Merges one pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin\nor SuperAdmin) or through the caller's connected personal GitHub account."
+   "doc": "Merges one pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin,\nincluding audited /v1/iam/assume support sessions) or through the caller's\nconnected personal GitHub account."
   },
   {
    "id": "post_provider_github_repos_by_repo_pages",
@@ -7029,12 +7077,36 @@
    "doc": "Forgets the caller's GitHub connection in this org: the\ntoken is revoked at GitHub, and the sealed secrets and the row go. It says\nwhether GitHub confirmed the revocation rather than reporting a success it did\nnot see. Disconnecting what is not connected succeeds."
   },
   {
+   "id": "post_provider_google_calendar_events",
+   "doc": "Creates a new event on the signed-in caller's\nGoogle Calendar and records the mutation in the audit trail."
+  },
+  {
+   "id": "post_provider_google_drive_files",
+   "doc": "Uploads a new file or updates an existing file (when\nfileId is provided) in the signed-in caller's Google Drive using multipart\nupload. Accepts either plain UTF-8 text (`content`) or base64 binary\n(`contentBase64`)."
+  },
+  {
+   "id": "post_provider_google_drive_files_by_id_share",
+   "doc": "Grants access to a file or folder in the signed-in\ncaller's Google Drive by email, domain, or anyone-with-link."
+  },
+  {
+   "id": "post_provider_google_drive_folders",
+   "doc": "Creates a folder in the signed-in caller's Google\nDrive, optionally inside a parent folder."
+  },
+  {
+   "id": "post_provider_google_gmail_drafts",
+   "doc": "Creates a draft email in the signed-in caller's Gmail\naccount. The From header is always the caller's connected Google address."
+  },
+  {
+   "id": "post_provider_google_gmail_send",
+   "doc": "Sends an email directly from the signed-in caller's connected\nGmail account. The From header is always derived from the caller's own Google\nconnection and every send is recorded in the audit trail."
+  },
+  {
    "id": "post_provider_google_user_complete",
-   "doc": "Finishes connecting the caller's Google account: it takes\nthe authorization the callback parked, trades it for the person's tokens, and\nseals them. Only the person who started the flow can complete it — another\nperson's grant id is simply not found — and a grant completes once. A grant\nthat leaves out sending mail, or offline access, is refused and nothing is\nkept: a connection that cannot send is not one this surface offers."
+   "doc": "Finishes connecting the caller's Google Workspace account:\nit takes the authorization the callback parked, trades it for the person's\ntokens, and seals them. Only the person who started the flow can complete it —\nanother person's grant id is simply not found — and a grant completes once. A\ngrant that leaves out all Workspace scopes (Drive, Gmail, Calendar), or offline\naccess, is refused and nothing is kept."
   },
   {
    "id": "post_provider_google_user_connect",
-   "doc": "Begins connecting the caller's own Google account: it answers\nGoogle's consent page, asking offline access to send mail as them, carrying a\nstate signed for this org and this person. Every member may connect their own;\nit grants nothing the person does not already hold at Google."
+   "doc": "Begins connecting the caller's own Google Workspace account:\nit answers Google's consent page, asking offline access for Drive, Gmail, and\nCalendar by default (or the caller's selected services/mode), with incremental\nscope inclusion and a state signed for this org and this person. Every member\nmay connect their own; it grants nothing the person does not already hold at\nGoogle."
   },
   {
    "id": "post_provider_google_user_disconnect",
@@ -7412,6 +7484,11 @@
   {
    "id": "get_research_studies",
    "doc": "Returns the caller org's studies — the question each set\nof runs was run to answer and what it found. ?id= narrows to one.",
+   "read": true
+  },
+  {
+   "id": "get_research_summary",
+   "doc": "Returns the caller org overview summary — counts of experiments,\nevidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown,\nand recent verdicts. Org-scoped from the validated principal; ?project= narrows to one project.",
    "read": true
   },
   {

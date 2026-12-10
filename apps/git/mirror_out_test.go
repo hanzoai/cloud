@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/gitcred"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/gitcred"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // github stands in for api.github.com and records each token revoked with itself.

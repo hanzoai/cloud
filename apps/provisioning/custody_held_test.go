@@ -3,7 +3,7 @@ package provisioning
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/kms"
+	"hanzo.ai/cloud/apps/kms"
 )
 
 // A provisioned resource's admin password is sealed at orgs/<org>/<kind>/<name>

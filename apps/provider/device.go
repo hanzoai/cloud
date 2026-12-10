@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // authClient is the shared HTTP client for provider auth-protocol calls

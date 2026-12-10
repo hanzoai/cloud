@@ -20,7 +20,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // A turn's context must name the tenant, or the balance gate refuses it.

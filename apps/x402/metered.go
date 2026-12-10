@@ -35,14 +35,14 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/wallet"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/spec"
-	protocol "github.com/hanzoai/commerce/payment/x402"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/wallet"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/spec"
+	protocol "hanzo.ai/commerce/payment/x402"
+	"zap-proto.io/zip"
 )
 
 const (

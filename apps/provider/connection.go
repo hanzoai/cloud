@@ -35,10 +35,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // connectionRoutes registers the user-plane surface, every route a TYPED op (see

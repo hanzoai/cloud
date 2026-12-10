@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The health probe used to be a closure marshalling a map; it is a typed op

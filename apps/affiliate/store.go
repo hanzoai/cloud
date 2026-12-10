@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/tenure"
 
 	// locus.Open is the ONE opener (on hanzo-sql a schema, otherwise cek + the
 	// single-connection cap); the ONE Hanzo SQLite driver registers "sqlite".
 	// Mirrors clients/referrals / clients/crm — one storage pattern.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	_ "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	_ "hanzo.ai/sqlite"
 )
 
 // Sentinel errors mapped to HTTP status by the handlers:

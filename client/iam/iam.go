@@ -5,9 +5,9 @@ package iam
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // App is the peer's name, which is also the socket it answers on. It is the

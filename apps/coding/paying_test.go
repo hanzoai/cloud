@@ -6,9 +6,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // The run context states the tenant alone; the claim is stated on it beside the

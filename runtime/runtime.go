@@ -9,15 +9,15 @@ import (
 
 	"github.com/hanzoai/ha"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	_ "github.com/hanzoai/cloud/internal/driver"
-	"github.com/hanzoai/cloud/internal/driver/postgres"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/internal/pin"
-	"github.com/hanzoai/cloud/internal/sqlcheck"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	_ "hanzo.ai/cloud/internal/driver"
+	"hanzo.ai/cloud/internal/driver/postgres"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/internal/pin"
+	"hanzo.ai/cloud/internal/sqlcheck"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // PostgresDialTimeoutEnv is the env var controlling postgres seam dial timeout.

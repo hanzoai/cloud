@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/claim"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/claim"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 type ops struct{ s *cloud.Service[*state] }
@@ -29,7 +29,7 @@ type ops struct{ s *cloud.Service[*state] }
 // `knowable`, `contested` and the direction of an edge are exactly the things a
 // bare type does not say.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 func routes(app cloud.Router, s *cloud.Service[*state]) {
 	o := ops{s: s}

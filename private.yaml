@@ -37748,7 +37748,6 @@ components:
         homepageUrl:
           type: string
         id:
-          description: Persisted fields
           type: string
         ipRestriction:
           type: string
@@ -37887,7 +37886,6 @@ components:
         deleted:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         isTriggered:
           type: boolean
@@ -37963,7 +37961,6 @@ components:
         expireTime:
           type: string
         id:
-          description: Persisted fields
           type: string
         name:
           type: string
@@ -38072,7 +38069,6 @@ components:
         hasPrivilegeConsent:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         initScore:
           format: int64
@@ -38303,7 +38299,6 @@ components:
             it looks, because a code that looks random need not be.
           type: boolean
         id:
-          description: Persisted fields
           type: string
         isRegexp:
           type: boolean
@@ -38412,7 +38407,6 @@ components:
             credentials instead of live ones.
           type: string
         id:
-          description: Persisted fields
           type: string
         name:
           type: string
@@ -38620,7 +38614,6 @@ components:
         hasPrivilegeConsent:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         initScore:
           format: int64
@@ -38762,7 +38755,6 @@ components:
         effect:
           type: string
         id:
-          description: Persisted fields
           type: string
         isEnabled:
           type: boolean
@@ -38820,7 +38812,6 @@ components:
         displayName:
           type: string
         id:
-          description: Persisted fields
           type: string
         isDefault:
           type: boolean
@@ -38900,7 +38891,6 @@ components:
             type: string
           type: object
         id:
-          description: Persisted fields
           type: string
         idP:
           type: string
@@ -38978,6 +38968,17 @@ components:
         signupGroup:
           type: string
       type: object
+    iam.PublicStats:
+      properties:
+        organizations:
+          description: Organizations is the total number of Hanzo IAM organizations.
+          format: int64
+          type: integer
+        users:
+          description: Users is the total number of active Hanzo IAM user accounts.
+          format: int64
+          type: integer
+      type: object
     iam.ReleaseOutput:
       properties:
         released:
@@ -39001,7 +39002,6 @@ components:
             type: string
           type: array
         id:
-          description: Persisted fields
           type: string
         isEnabled:
           type: boolean
@@ -39083,7 +39083,6 @@ components:
             omitempty keeps it out of the SQLite JSON blob.
           type: boolean
         id:
-          description: Persisted fields
           type: string
         name:
           type: string
@@ -39188,7 +39187,6 @@ components:
         displayName:
           type: string
         id:
-          description: Persisted fields
           type: string
         isEnabled:
           type: boolean
@@ -39274,7 +39272,6 @@ components:
           format: int64
           type: integer
         id:
-          description: Persisted fields
           type: string
         loginHint:
           description: |-
@@ -39381,7 +39378,6 @@ components:
             founder's cap stays counted after it is deleted.
           type: string
         id:
-          description: Persisted fields
           type: string
         name:
           description: the organization's name
@@ -39477,7 +39473,6 @@ components:
         hasPrivilegeConsent:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         initScore:
           format: int64
@@ -40127,7 +40122,6 @@ components:
         deleted:
           type: boolean
         id:
-          description: Persisted fields
           type: string
         name:
           type: string
@@ -40169,7 +40163,6 @@ components:
         displayName:
           type: string
         id:
-          description: Persisted fields
           type: string
         isDefault:
           type: boolean
@@ -40333,6 +40326,27 @@ components:
           type: integer
         supported:
           type: boolean
+      type: object
+    iam.iamHealthOut:
+      properties:
+        code:
+          description: Code is `iam_no_store` when no identity store is open.
+          type: string
+        error:
+          description: Error states why the identity store is unavailable; absent
+            when ready.
+          type: string
+        ready:
+          description: Ready is whether identity requests will be served rather than
+            refused 503.
+          type: boolean
+        service:
+          description: Service names the subsystem answering, `iam`.
+          type: string
+        status:
+          description: Status is `ok` when the identity store is live and `degraded`
+            otherwise.
+          type: string
       type: object
     iam.identifierBody:
       properties:
@@ -63525,6 +63539,43 @@ components:
           description: 'Status is CD''s verdict on the object: Synced or OutOfSync.'
           type: string
       type: object
+    platform.CapabilitiesDocument:
+      properties:
+        api_version:
+          description: APIVersion is the API contract version ("1").
+          type: string
+        capabilities:
+          additionalProperties:
+            $ref: '#/components/schemas/platform.CapabilityStatus'
+          description: |-
+            Capabilities maps each capability name to its dynamically derived
+            availability status.
+          type: object
+        placement:
+          description: |-
+            Placement is the effective deployment placement mode: cloud, hybrid,
+            private, or sovereign.
+          type: string
+      type: object
+    platform.CapabilityStatus:
+      properties:
+        available:
+          description: |-
+            Available reports whether this capability can currently serve requests in
+            this deployment and placement mode.
+          type: boolean
+        reason:
+          description: |-
+            Reason is a closed-vocabulary reason code when Available is false
+            (not_configured, disabled_by_placement, airgapped, local_only, or
+            unavailable).
+          type: string
+        streaming:
+          description: |-
+            Streaming reports whether any published operation for this capability
+            streams responses (SSE, WebSocket, or streaming completion).
+          type: boolean
+      type: object
     platform.Declaration:
       properties:
         application:
@@ -68561,6 +68612,478 @@ components:
             $ref: '#/components/schemas/provider.gitlabProjectView'
           type: array
       type: object
+    provider.googleCalendarAttendee:
+      properties:
+        displayName:
+          description: DisplayName is the attendee's display name when present.
+          type: string
+        email:
+          description: Email is the attendee's email address.
+          type: string
+        responseStatus:
+          description: ResponseStatus is the attendee's RSVP state ("needsAction",
+            "declined", "tentative", or "accepted").
+          type: string
+      type: object
+    provider.googleCalendarCreateEventIn:
+      properties:
+        attendees:
+          description: Attendees is an optional list of attendee email addresses to
+            invite.
+          items:
+            type: string
+          type: array
+        calendarId:
+          description: CalendarID selects which calendar to create the event in (defaults
+            to "primary").
+          type: string
+        description:
+          description: Description is an optional event description.
+          type: string
+        end:
+          description: End is the event end time as an RFC 3339 timestamp or "YYYY-MM-DD"
+            for an all-day event (required).
+          type: string
+        location:
+          description: Location is an optional event location.
+          type: string
+        start:
+          description: Start is the event start time as an RFC 3339 timestamp (e.g.
+            "2026-12-08T10:00:00Z") or "YYYY-MM-DD" for an all-day event (required).
+          type: string
+        summary:
+          description: Summary is the event title (required).
+          type: string
+        timeZone:
+          description: TimeZone is an optional IANA time zone (e.g. "America/Los_Angeles").
+          type: string
+      type: object
+    provider.googleCalendarDeleteEventOut:
+      properties:
+        calendarId:
+          description: CalendarID is the calendar ID from which the event was deleted.
+          type: string
+        deleted:
+          description: Deleted is true once Google Calendar accepted the deletion.
+          type: boolean
+        id:
+          description: ID is the deleted event identifier.
+          type: string
+      type: object
+    provider.googleCalendarEvent:
+      properties:
+        attendees:
+          description: Attendees are the invited event attendees.
+          items:
+            $ref: '#/components/schemas/provider.googleCalendarAttendee'
+          type: array
+        created:
+          description: Created is when the event was created, RFC 3339 UTC.
+          type: string
+        description:
+          description: Description is the event description or notes.
+          type: string
+        end:
+          description: End is the event end timestamp (RFC 3339) or YYYY-MM-DD for
+            all-day events.
+          type: string
+        htmlLink:
+          description: HTMLLink is the Google Calendar browser link for the event.
+          type: string
+        id:
+          description: ID is Google Calendar's event identifier.
+          type: string
+        location:
+          description: Location is the event location or meeting link.
+          type: string
+        organizer:
+          description: Organizer is the organizer's email address when present.
+          type: string
+        start:
+          description: Start is the event start timestamp (RFC 3339) or YYYY-MM-DD
+            for all-day events.
+          type: string
+        status:
+          description: Status is the event status ("confirmed", "tentative", or "cancelled").
+          type: string
+        summary:
+          description: Summary is the event title.
+          type: string
+        timeZone:
+          description: TimeZone is the IANA time zone recorded on the event start
+            when present.
+          type: string
+        updated:
+          description: Updated is when the event was last modified, RFC 3339 UTC.
+          type: string
+      type: object
+    provider.googleCalendarListEventsOut:
+      properties:
+        calendarId:
+          description: CalendarID is the resolved calendar ID that was queried.
+          type: string
+        events:
+          description: Events are the matching events ordered by start time. Never
+            null.
+          items:
+            $ref: '#/components/schemas/provider.googleCalendarEvent'
+          type: array
+        nextPageToken:
+          description: NextPageToken continues this listing; empty when there are
+            no more pages.
+          type: string
+      type: object
+    provider.googleCalendarUpdateEventIn:
+      properties:
+        attendees:
+          description: Attendees replaces the event attendee email list when present.
+          items:
+            type: string
+          type: array
+        calendarId:
+          description: CalendarID selects which calendar holds the event (defaults
+            to "primary").
+          type: string
+        description:
+          description: Description updates the event description when present.
+          type: string
+        end:
+          description: End updates the event end time (RFC 3339 or YYYY-MM-DD) when
+            non-empty.
+          type: string
+        id:
+          description: ID is the Google Calendar event ID from the :id path parameter.
+          type: string
+        location:
+          description: Location updates the event location when present.
+          type: string
+        start:
+          description: Start updates the event start time (RFC 3339 or YYYY-MM-DD)
+            when non-empty.
+          type: string
+        summary:
+          description: Summary updates the event title when present.
+          type: string
+        timeZone:
+          description: TimeZone is an optional IANA time zone applied to updated start/end
+            timestamps.
+          type: string
+      type: object
+    provider.googleDriveCreateFolderIn:
+      properties:
+        name:
+          description: Name is the folder name to create (required).
+          type: string
+        parentId:
+          description: ParentID is an optional parent folder ID.
+          type: string
+      type: object
+    provider.googleDriveFile:
+      properties:
+        id:
+          description: ID is Google Drive's unique file or folder identifier.
+          type: string
+        mimeType:
+          description: MimeType is the MIME type recorded by Drive (Google Docs/Sheets/Slides/Folders
+            use application/vnd.google-apps.*).
+          type: string
+        modifiedTime:
+          description: ModifiedTime is when the file was last modified, RFC 3339 UTC.
+          type: string
+        name:
+          description: Name is the file or folder display name in Drive.
+          type: string
+        owners:
+          description: Owners are the email addresses of the file's Drive owners.
+          items:
+            type: string
+          type: array
+        parents:
+          description: Parents are the parent folder IDs containing this file.
+          items:
+            type: string
+          type: array
+        size:
+          description: Size is the file size in bytes when reported by Drive (0 for
+            folders and native Google Docs).
+          format: int64
+          type: integer
+        webViewLink:
+          description: WebViewLink is the Google Drive browser URL to view or edit
+            the file.
+          type: string
+      type: object
+    provider.googleDriveFileDetailOut:
+      properties:
+        content:
+          description: Content is the exported or downloaded UTF-8 text content when
+            includeContent is true.
+          type: string
+        contentMimeType:
+          description: ContentMimeType is the MIME type of the returned content (e.g.
+            text/plain or text/csv).
+          type: string
+        file:
+          $ref: '#/components/schemas/provider.googleDriveFile'
+          description: File is the Drive file's metadata.
+        truncated:
+          description: Truncated is true when content exceeded the 256 KiB read limit
+            and was capped.
+          type: boolean
+      type: object
+    provider.googleDriveListFilesOut:
+      properties:
+        files:
+          description: Files are the matching Drive files and folders. Never null.
+          items:
+            $ref: '#/components/schemas/provider.googleDriveFile'
+          type: array
+        nextPageToken:
+          description: NextPageToken continues this listing; empty when there are
+            no more pages.
+          type: string
+      type: object
+    provider.googleDriveShareFileIn:
+      properties:
+        domain:
+          description: Domain is the workspace domain name (required when type is
+            "domain").
+          type: string
+        email:
+          description: Email is the recipient email address (required when type is
+            "user" or "group").
+          type: string
+        id:
+          description: ID is the Google Drive file or folder ID from the :id path
+            parameter.
+          type: string
+        role:
+          description: 'Role is the Drive permission role: "reader" (default), "commenter",
+            or "writer".'
+          type: string
+        type:
+          description: 'Type is the grantee type: "user" (default when email is given),
+            "group", "domain", or "anyone".'
+          type: string
+      type: object
+    provider.googleDriveShareOut:
+      properties:
+        domain:
+          description: Domain is the granted domain when type is "domain".
+          type: string
+        email:
+          description: Email is the granted email address when type is "user" or "group".
+          type: string
+        fileId:
+          description: FileID is the Drive file or folder ID that was shared.
+          type: string
+        permissionId:
+          description: PermissionID is Google Drive's identifier for the created permission.
+          type: string
+        role:
+          description: Role is the granted permission role ("reader", "commenter",
+            or "writer").
+          type: string
+        type:
+          description: Type is the permission grantee type ("user", "group", "domain",
+            or "anyone").
+          type: string
+      type: object
+    provider.googleDriveUploadFileIn:
+      properties:
+        content:
+          description: Content is plain UTF-8 file content (used when contentBase64
+            is omitted).
+          type: string
+        contentBase64:
+          description: ContentBase64 is base64-encoded binary file content (takes
+            precedence over content; max 10 MiB decoded).
+          type: string
+        fileId:
+          description: FileID optionally names an existing Drive file ID to update
+            in place; when empty, creates a new file.
+          type: string
+        mimeType:
+          description: MimeType is the file's MIME type (defaults to text/plain for
+            text content or application/octet-stream for base64).
+          type: string
+        name:
+          description: Name is the file name in Google Drive (required when creating
+            a new file).
+          type: string
+        parentId:
+          description: ParentID is an optional destination folder ID when creating
+            a new file.
+          type: string
+      type: object
+    provider.googleGmailCreateDraftIn:
+      properties:
+        body:
+          description: Body is the plain-text email body (required, max 64 KiB).
+          type: string
+        cc:
+          description: Cc is an optional comma-separated list of CC recipient email
+            addresses.
+          type: string
+        html:
+          description: HTML is an optional HTML alternative body (max 256 KiB).
+          type: string
+        subject:
+          description: Subject is the single-line email subject (required, max 200
+            characters).
+          type: string
+        threadId:
+          description: ThreadID optionally attaches the draft to an existing Gmail
+            thread.
+          type: string
+        to:
+          description: To is the recipient email address or comma-separated list (required).
+          type: string
+      type: object
+    provider.googleGmailDraftOut:
+      properties:
+        from:
+          description: From is the caller's connected Google email used as the From
+            address.
+          type: string
+        id:
+          description: ID is Gmail's draft identifier.
+          type: string
+        messageId:
+          description: MessageID is the underlying Gmail message identifier of the
+            draft.
+          type: string
+        threadId:
+          description: ThreadID is the Gmail thread identifier when present.
+          type: string
+      type: object
+    provider.googleGmailListMessagesOut:
+      properties:
+        messages:
+          description: Messages are the matching message summaries in Gmail's returned
+            order. Never null.
+          items:
+            $ref: '#/components/schemas/provider.googleGmailMessageSummary'
+          type: array
+        nextPageToken:
+          description: NextPageToken continues this search; empty when there are no
+            more pages.
+          type: string
+      type: object
+    provider.googleGmailMessageOut:
+      properties:
+        body:
+          description: Body is the decoded UTF-8 message body (preferring text/plain,
+            falling back to text/html; capped at 256 KiB).
+          type: string
+        bodyMimeType:
+          description: BodyMimeType is the MIME type of the returned body part (e.g.
+            text/plain or text/html).
+          type: string
+        cc:
+          description: Cc is the carbon-copy recipient header when present.
+          type: string
+        date:
+          description: Date is the message Date header.
+          type: string
+        from:
+          description: From is the sender address header.
+          type: string
+        id:
+          description: ID is Gmail's message identifier.
+          type: string
+        labelIds:
+          description: LabelIDs are the Gmail label IDs attached to the message.
+          items:
+            type: string
+          type: array
+        messageId:
+          description: MessageID is the RFC 5322 Message-ID header when present.
+          type: string
+        snippet:
+          description: Snippet is Gmail's short preview snippet.
+          type: string
+        subject:
+          description: Subject is the message Subject header.
+          type: string
+        threadId:
+          description: ThreadID is Gmail's conversation thread identifier.
+          type: string
+        to:
+          description: To is the primary recipient header.
+          type: string
+        truncated:
+          description: Truncated is true when the decoded body exceeded 256 KiB and
+            was capped.
+          type: boolean
+      type: object
+    provider.googleGmailMessageSummary:
+      properties:
+        date:
+          description: Date is the Date header recorded on the message.
+          type: string
+        from:
+          description: From is the sender address header.
+          type: string
+        id:
+          description: ID is Gmail's message identifier.
+          type: string
+        labelIds:
+          description: LabelIDs are the Gmail label IDs attached to the message (e.g.
+            INBOX, UNREAD).
+          items:
+            type: string
+          type: array
+        snippet:
+          description: Snippet is Gmail's short plain-text preview snippet.
+          type: string
+        subject:
+          description: Subject is the decoded Subject header.
+          type: string
+        threadId:
+          description: ThreadID is Gmail's conversation thread identifier.
+          type: string
+        to:
+          description: To is the recipient address header.
+          type: string
+      type: object
+    provider.googleGmailSendIn:
+      properties:
+        body:
+          description: Body is the plain-text email body (required, max 64 KiB).
+          type: string
+        cc:
+          description: Cc is an optional comma-separated list of CC recipient email
+            addresses.
+          type: string
+        html:
+          description: HTML is an optional HTML alternative body (max 256 KiB).
+          type: string
+        subject:
+          description: Subject is the single-line email subject (required, max 200
+            characters).
+          type: string
+        threadId:
+          description: ThreadID optionally sends the message as a reply within an
+            existing Gmail thread.
+          type: string
+        to:
+          description: To is the recipient email address or comma-separated list (required).
+          type: string
+      type: object
+    provider.googleGmailSendOut:
+      properties:
+        from:
+          description: From is the caller's connected Google email used as the From
+            address.
+          type: string
+        id:
+          description: ID is Gmail's sent message identifier.
+          type: string
+        threadId:
+          description: ThreadID is Gmail's thread identifier for the sent message.
+          type: string
+      type: object
     provider.googleUserCompleteIn:
       properties:
         grant:
@@ -68572,6 +69095,12 @@ components:
       type: object
     provider.googleUserConnectIn:
       properties:
+        mode:
+          description: |-
+            Mode optionally narrows requested permissions across selected services:
+            "full" (default), "readonly" (read-only Drive, Gmail, and Calendar), or
+            "file" (uses drive.file instead of full drive).
+          type: string
         return:
           description: |-
             Return is the page the callback sends the person back to, with
@@ -68579,6 +69108,15 @@ components:
             query. It must name one of this deployment's return pages; anything else,
             or nothing, returns to the console's /connectors.
           type: string
+        services:
+          description: |-
+            Services optionally selects which Google Workspace services to request: any
+            subset of "drive", "gmail", and "calendar" (or specific scope suffixes such
+            as "drive.readonly", "drive.file", "gmail.send"). Defaults to all three so
+            one sign-in unlocks Drive, Gmail, and Calendar.
+          items:
+            type: string
+          type: array
       type: object
     provider.googleUserConnectOut:
       properties:
@@ -68607,6 +69145,9 @@ components:
       type: object
     provider.googleUserOut:
       properties:
+        calendar:
+          description: Calendar is whether the grant includes Google Calendar access.
+          type: boolean
         configured:
           description: |-
             Configured is whether this deployment holds the OAuth client. False means
@@ -68620,6 +69161,9 @@ components:
         connectedAt:
           description: ConnectedAt is when the connection was made, RFC 3339 UTC.
           type: string
+        drive:
+          description: Drive is whether the grant includes Google Drive access.
+          type: boolean
         email:
           description: |-
             Email is the Google account they connected: the From of every message sent
@@ -68630,11 +69174,21 @@ components:
             ExpiresAt is when the current access token expires, RFC 3339 UTC. It is
             rotated before it does.
           type: string
+        gmailRead:
+          description: GmailRead is whether the grant includes reading Gmail messages.
+          type: boolean
+        gmailSend:
+          description: GmailSend is whether the grant includes sending Gmail messages.
+          type: boolean
+        scopes:
+          description: Scopes are the Google OAuth scopes currently granted on this
+            connection.
+          items:
+            type: string
+          type: array
         send:
-          description: |-
-            Send is whether the grant lets Hanzo send mail as them. A connection is only
-            kept when it does, so this is Connected unless the person later narrowed
-            the grant at Google.
+          description: Send is whether the grant lets Hanzo send mail as them (legacy
+            alias for gmailSend).
           type: boolean
       type: object
     provider.joinFailure:
@@ -71903,6 +72457,53 @@ components:
             or blocked.'
           type: string
       type: object
+    research.RecentVerdict:
+      properties:
+        id:
+          description: ID is the experiment stable identifier (<kind>:<subject>:<task>
+            by convention).
+          type: string
+        kind:
+          description: Kind is the experiment discriminator (for example benchmark,
+            ab, training, or ablation).
+          type: string
+        metric:
+          description: Metric names the unitless or domain-specific quantity carried
+            in Value.
+          type: string
+        project:
+          description: Project is the project sub-scope inside the org this experiment
+            belongs to.
+          type: string
+        received_at:
+          description: ReceivedAt is the server-assigned unix timestamp in seconds
+            when the version was recorded.
+          format: int64
+          type: integer
+        status:
+          description: Status is the execution status of the experiment (planning,
+            running, complete, or faulted).
+          type: string
+        subject:
+          description: Subject is the model, engine, or arm that was measured.
+          type: string
+        task:
+          description: Task is the benchmark, dataset, or trial evaluated.
+          type: string
+        ts:
+          description: TS is the producer-reported unix timestamp in seconds for the
+            experiment.
+          format: int64
+          type: integer
+        value:
+          description: Value is the recorded measurement in Metric units, unnormalized.
+          format: double
+          type: number
+        verdict:
+          description: Verdict is the classified epistemic verdict (proven, promising_inconclusive,
+            refuted, or inconclusive).
+          type: string
+      type: object
     research.Recommendation:
       properties:
         flips:
@@ -72279,6 +72880,75 @@ components:
             WasReplicated records whether this claim ever achieved independent
             replication prior to a retraction, so XP reversal is auditable.
           type: boolean
+      type: object
+    research.ResearchSummary:
+      properties:
+        active_runs:
+          description: ActiveRuns counts in-flight experiments (planning or running)
+            plus partial benchmark runs.
+          format: int64
+          type: integer
+        benchmarks:
+          description: Benchmarks counts distinct benchmarks covered across benchmark
+            definitions and canonical attempts.
+          format: int64
+          type: integer
+        cost_usd:
+          description: CostUSD is the total spend in US dollars summed across canonical
+            answered experiments.
+          format: double
+          type: number
+        evidence:
+          description: Evidence counts distinct evidence URIs filed in the org store.
+          format: int64
+          type: integer
+        evidence_versions:
+          description: EvidenceVersions counts all retained evidence versions filed
+            across every URI in the org store.
+          format: int64
+          type: integer
+        experiments:
+          description: Experiments counts canonical answered experiments (faulted
+            and failed excluded), matching /v1/research/totals.
+          format: int64
+          type: integer
+        experiments_retained:
+          description: ExperimentsRetained counts every experiment version stored,
+            including superseded and retracted versions.
+          format: int64
+          type: integer
+        project:
+          description: Project echoes the project filter when narrowed. Absent means
+            the summary spans the whole org.
+          type: string
+        projects:
+          description: Projects is the number of distinct projects represented across
+            the org research records.
+          format: int64
+          type: integer
+        recent_verdicts:
+          description: RecentVerdicts lists up to 10 most recent canonical experiments
+            ordered newest-first with classified verdicts.
+          items:
+            $ref: '#/components/schemas/research.RecentVerdict'
+          type: array
+        runs:
+          description: Runs counts canonical benchmark runs recorded in the scope.
+          format: int64
+          type: integer
+        studies:
+          description: Studies counts canonical studies recorded in the scope.
+          format: int64
+          type: integer
+        total_experiments:
+          description: TotalExperiments counts all canonical non-retracted experiments
+            regardless of execution status.
+          format: int64
+          type: integer
+        verdicts:
+          $ref: '#/components/schemas/research.SummaryVerdicts'
+          description: Verdicts is the epistemic verdict breakdown across canonical
+            experiments.
       type: object
     research.ResearchTotals:
       properties:
@@ -72731,6 +73401,29 @@ components:
             When is when the study was opened, RFC3339. Empty means the record does
             not say.
           type: string
+      type: object
+    research.SummaryVerdicts:
+      properties:
+        inconclusive:
+          description: Inconclusive counts canonical experiments with an inconclusive
+            or unset verdict.
+          format: int64
+          type: integer
+        promising_inconclusive:
+          description: PromisingInconclusive counts promising leads and screening-stage
+            lifts not yet qualified.
+          format: int64
+          type: integer
+        proven:
+          description: Proven counts qualified wins (proven/win outside screening,
+            dev, or exploratory stages).
+          format: int64
+          type: integer
+        refuted:
+          description: Refuted counts experiments whose hypothesis was refuted or
+            recorded as a loss.
+          format: int64
+          type: integer
       type: object
     research.XPBalance:
       properties:
@@ -141910,6 +142603,40 @@ paths:
       - iam
       x-app: iam
       x-public: true
+  /v1/iam/health:
+    get:
+      description: |-
+        Reports whether this replica holds a live identity store and can
+        answer IAM requests. Returns 200 when ready and 503 iam_no_store otherwise so
+        probes never route live auth traffic to a storeless replica.
+      operationId: get_iam_health
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.iamHealthOut'
+          description: ok
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.iamHealthOut'
+          description: service unavailable
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Reports whether this replica holds a live identity store and can answer
+        IAM requests.
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
   /v1/iam/impersonate:
     post:
       description: |-
@@ -145449,6 +146176,38 @@ paths:
       - iam
       x-app: iam
       x-public: true
+  /v1/iam/stats:
+    get:
+      description: |-
+        Answers with live aggregate counts of active Hanzo IAM users and
+        organizations. Results are cached in-process for 5 minutes and carry public
+        edge Cache-Control headers. When the identity store is unavailable, it fails
+        closed with HTTP 503 rather than returning zeroes.
+      operationId: iamPublicStats
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/iam.PublicStats'
+          description: ok
+          headers:
+            Cache-Control:
+              description: Set by GET /v1/iam/stats.
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Public aggregate counts of Hanzo IAM users and organizations
+      tags:
+      - iam
+      x-app: iam
+      x-public: true
+      x-tool: true
   /v1/iam/teams:
     get:
       description: |-
@@ -173686,6 +174445,40 @@ paths:
       x-app: platform
       x-public: true
       x-tool: true
+  /v1/platform/capabilities:
+    get:
+      description: |-
+        Reports the capabilities available in this Hanzo Cloud deployment and its
+        active placement mode.
+
+        Availability and streaming support are derived dynamically from the
+        authoritative operation registry and mounted apps, honoring HANZO_PLACEMENT,
+        HANZO_AIRGAPPED, and HANZO_LOCAL_ONLY. Internal ports, backend URLs,
+        hostnames, credentials, and infrastructure topology are never exposed.
+        Unauthenticated so clients and desktop/CLI onboarding can discover available
+        capabilities before sign-in.
+      operationId: get_platform_capabilities
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/platform.CapabilitiesDocument'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      security: []
+      summary: Reports the capabilities available in this Hanzo Cloud deployment and
+        its active placement mode.
+      tags:
+      - platform
+      x-app: platform
+      x-public: true
+      x-tool: true
   /v1/platform/cd:
     get:
       description: |-
@@ -178645,8 +179438,9 @@ paths:
     post:
       description: |-
         Opens a new pull request on a connected GitHub repository
-        through the org's Hanzo Platform GitHub App installation (requiring org admin
-        or SuperAdmin) or through the caller's connected personal GitHub account.
+        through the org's Hanzo Platform GitHub App installation (requiring org admin,
+        including audited /v1/iam/assume support sessions) or through the caller's
+        connected personal GitHub account.
       operationId: post_provider_github_repos_by_owner_by_repo_pulls
       parameters:
       - description: Owner is the GitHub account that holds the repository.
@@ -178708,8 +179502,9 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Opens a new pull request on a connected GitHub repository through the
-        org's Hanzo Platform GitHub App installation (requiring org admin or SuperAdmin)
-        or through the caller's connected personal GitHub account.
+        org's Hanzo Platform GitHub App installation (requiring org admin, including
+        audited /v1/iam/assume support sessions) or through the caller's connected
+        personal GitHub account.
       tags:
       - provider
       x-app: provider
@@ -178798,8 +179593,8 @@ paths:
       description: |-
         Edits an existing pull request (title, body, state or base
         branch) on a connected GitHub repository through the org's Hanzo Platform GitHub
-        App installation (requiring org admin or SuperAdmin) or through the caller's
-        connected personal GitHub account.
+        App installation (requiring org admin, including audited /v1/iam/assume support
+        sessions) or through the caller's connected personal GitHub account.
       operationId: patch_provider_github_repos_by_owner_by_repo_pulls_by_number
       parameters:
       - description: Owner is the GitHub account that holds the repository.
@@ -178868,8 +179663,8 @@ paths:
           description: refused
       summary: Edits an existing pull request (title, body, state or base branch)
         on a connected GitHub repository through the org's Hanzo Platform GitHub App
-        installation (requiring org admin or SuperAdmin) or through the caller's connected
-        personal GitHub account.
+        installation (requiring org admin, including audited /v1/iam/assume support
+        sessions) or through the caller's connected personal GitHub account.
       tags:
       - provider
       x-app: provider
@@ -178880,8 +179675,8 @@ paths:
       description: |-
         Posts a conversation comment on a pull request on a
         connected GitHub repository through the org's Hanzo Platform GitHub App
-        installation (requiring org admin or SuperAdmin) or through the caller's
-        connected personal GitHub account.
+        installation (requiring org admin, including audited /v1/iam/assume support
+        sessions) or through the caller's connected personal GitHub account.
       operationId: post_provider_github_repos_by_owner_by_repo_pulls_by_number_comments
       parameters:
       - description: Owner is the GitHub account that holds the repository.
@@ -178938,8 +179733,8 @@ paths:
           description: refused
       summary: Posts a conversation comment on a pull request on a connected GitHub
         repository through the org's Hanzo Platform GitHub App installation (requiring
-        org admin or SuperAdmin) or through the caller's connected personal GitHub
-        account.
+        org admin, including audited /v1/iam/assume support sessions) or through the
+        caller's connected personal GitHub account.
       tags:
       - provider
       x-app: provider
@@ -178949,8 +179744,9 @@ paths:
     post:
       description: |-
         Merges one pull request on a connected GitHub repository
-        through the org's Hanzo Platform GitHub App installation (requiring org admin
-        or SuperAdmin) or through the caller's connected personal GitHub account.
+        through the org's Hanzo Platform GitHub App installation (requiring org admin,
+        including audited /v1/iam/assume support sessions) or through the caller's
+        connected personal GitHub account.
       operationId: post_provider_github_repos_by_owner_by_repo_pulls_by_number_merge
       parameters:
       - description: Owner is the GitHub account that holds the repository.
@@ -179009,8 +179805,9 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Merges one pull request on a connected GitHub repository through the
-        org's Hanzo Platform GitHub App installation (requiring org admin or SuperAdmin)
-        or through the caller's connected personal GitHub account.
+        org's Hanzo Platform GitHub App installation (requiring org admin, including
+        audited /v1/iam/assume support sessions) or through the caller's connected
+        personal GitHub account.
       tags:
       - provider
       x-app: provider
@@ -179545,22 +180342,708 @@ paths:
       x-app: provider
       x-public: true
       x-tool: true
+  /v1/provider/google/calendar/events:
+    get:
+      description: |-
+        Lists upcoming or matching events on the signed-in
+        caller's Google Calendar (defaulting to the "primary" calendar).
+      operationId: get_provider_google_calendar_events
+      parameters:
+      - description: CalendarID selects which calendar to query (defaults to "primary").
+        example: primary
+        in: query
+        name: calendarId
+        required: false
+        schema:
+          type: string
+      - description: TimeMin is an optional RFC 3339 lower bound (inclusive) for event
+          end times.
+        example: "2026-12-07T00:00:00Z"
+        in: query
+        name: timeMin
+        required: false
+        schema:
+          type: string
+      - description: TimeMax is an optional RFC 3339 upper bound (exclusive) for event
+          start times.
+        in: query
+        name: timeMax
+        required: false
+        schema:
+          type: string
+      - description: Q is an optional free-text search query across summary, description,
+          location, and attendees.
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - description: MaxResults caps how many events are returned per page (1-100,
+          default 25).
+        example: 20
+        in: query
+        name: maxResults
+        required: false
+        schema:
+          format: int64
+          type: integer
+      - description: PageToken continues listing from the previous response's nextPageToken.
+        in: query
+        name: pageToken
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                calendarId: primary
+                events:
+                - end: "2026-12-08T18:00:00Z"
+                  htmlLink: https://calendar.google.com/event?eid=ev1
+                  id: ev1
+                  start: "2026-12-08T17:00:00Z"
+                  status: confirmed
+                  summary: Design Review
+              schema:
+                $ref: '#/components/schemas/provider.googleCalendarListEventsOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Lists upcoming or matching events on the signed-in caller's Google
+        Calendar (defaulting to the "primary" calendar).
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+    post:
+      description: |-
+        Creates a new event on the signed-in caller's
+        Google Calendar and records the mutation in the audit trail.
+      operationId: post_provider_google_calendar_events
+      requestBody:
+        content:
+          application/json:
+            example:
+              attendees:
+              - bob@example.com
+              calendarId: primary
+              end: "2026-12-08T18:00:00Z"
+              start: "2026-12-08T17:00:00Z"
+              summary: Design Review
+            schema:
+              $ref: '#/components/schemas/provider.googleCalendarCreateEventIn'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              example:
+                attendees:
+                - email: bob@example.com
+                  responseStatus: needsAction
+                end: "2026-12-08T18:00:00Z"
+                id: ev1
+                start: "2026-12-08T17:00:00Z"
+                status: confirmed
+                summary: Design Review
+              schema:
+                $ref: '#/components/schemas/provider.googleCalendarEvent'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Creates a new event on the signed-in caller's Google Calendar and records
+        the mutation in the audit trail.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+  /v1/provider/google/calendar/events/{id}:
+    delete:
+      description: |-
+        Deletes or cancels an event from the signed-in
+        caller's Google Calendar.
+      operationId: delete_provider_google_calendar_events_by_id
+      parameters:
+      - description: ID is the Google Calendar event ID from the :id path parameter.
+        example: ev1
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - description: CalendarID selects which calendar holds the event (defaults to
+          "primary").
+        example: primary
+        in: query
+        name: calendarId
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                calendarId: primary
+                deleted: true
+                id: ev1
+              schema:
+                $ref: '#/components/schemas/provider.googleCalendarDeleteEventOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Deletes or cancels an event from the signed-in caller's Google Calendar.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+    patch:
+      description: |-
+        Updates one or more fields of an existing event on
+        the signed-in caller's Google Calendar.
+      operationId: patch_provider_google_calendar_events_by_id
+      parameters:
+      - description: ID is the Google Calendar event ID from the :id path parameter.
+        example: ev1
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              end: "2026-12-08T19:00:00Z"
+              id: ev1
+              start: "2026-12-08T18:00:00Z"
+              summary: Design Review (Moved)
+            schema:
+              $ref: '#/components/schemas/provider.googleCalendarUpdateEventIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                end: "2026-12-08T19:00:00Z"
+                id: ev1
+                start: "2026-12-08T18:00:00Z"
+                status: confirmed
+                summary: Design Review (Moved)
+              schema:
+                $ref: '#/components/schemas/provider.googleCalendarEvent'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Updates one or more fields of an existing event on the signed-in caller's
+        Google Calendar.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+  /v1/provider/google/drive/files:
+    get:
+      description: |-
+        Lists or searches files in the signed-in caller's own
+        Google Drive. Supports optional Drive query expressions, parent folder scoping,
+        pagination, and Shared Drives.
+      operationId: get_provider_google_drive_files
+      parameters:
+      - description: Q is an optional Google Drive query expression, e.g. "name contains
+          'proposal'".
+        example: name contains 'Q4'
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - description: FolderID restricts results to direct children of the given Drive
+          folder ID.
+        in: query
+        name: folderId
+        required: false
+        schema:
+          type: string
+      - description: PageSize caps how many files are returned per page (1-100, default
+          25).
+        example: 20
+        in: query
+        name: pageSize
+        required: false
+        schema:
+          format: int64
+          type: integer
+      - description: PageToken continues listing from the previous response's nextPageToken.
+        in: query
+        name: pageToken
+        required: false
+        schema:
+          type: string
+      - description: IncludeSharedDrives includes items from Shared Drives in addition
+          to My Drive when true.
+        example: true
+        in: query
+        name: includeSharedDrives
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                files:
+                - id: 1a2b3c
+                  mimeType: application/vnd.google-apps.document
+                  modifiedTime: "2026-12-01T12:00:00Z"
+                  name: Q4 Plan
+                  webViewLink: https://docs.google.com/document/d/1a2b3c/edit
+                nextPageToken: ""
+              schema:
+                $ref: '#/components/schemas/provider.googleDriveListFilesOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Lists or searches files in the signed-in caller's own Google Drive.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+    post:
+      description: |-
+        Uploads a new file or updates an existing file (when
+        fileId is provided) in the signed-in caller's Google Drive using multipart
+        upload. Accepts either plain UTF-8 text (`content`) or base64 binary
+        (`contentBase64`).
+      operationId: post_provider_google_drive_files
+      requestBody:
+        content:
+          application/json:
+            example:
+              content: |-
+                # Meeting Notes
+                Action items...
+              mimeType: text/markdown
+              name: notes.md
+            schema:
+              $ref: '#/components/schemas/provider.googleDriveUploadFileIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                id: 1a2b3c
+                mimeType: text/markdown
+                name: notes.md
+                size: 33
+                webViewLink: https://drive.google.com/file/d/1a2b3c/view
+              schema:
+                $ref: '#/components/schemas/provider.googleDriveFile'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Uploads a new file or updates an existing file (when fileId is provided)
+        in the signed-in caller's Google Drive using multipart upload.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+  /v1/provider/google/drive/files/{id}:
+    get:
+      description: |-
+        Retrieves metadata for one file in the caller's Google Drive
+        and optionally exports or downloads its text content (Google Docs as text/plain,
+        Sheets as text/csv, Slides as text/plain, and text-based files capped at 256 KiB).
+      operationId: get_provider_google_drive_files_by_id
+      parameters:
+      - description: ID is the Google Drive file ID from the :id path parameter.
+        example: 1a2b3c
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - description: |-
+          IncludeContent exports or downloads readable text content alongside metadata
+          when true (Google Docs as text/plain, Sheets as text/csv, Slides as text/plain,
+          and plain text/JSON/Markdown/XML files capped at 256 KiB).
+        example: true
+        in: query
+        name: includeContent
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                content: Q4 objectives...
+                contentMimeType: text/plain
+                file:
+                  id: 1a2b3c
+                  mimeType: application/vnd.google-apps.document
+                  modifiedTime: "2026-12-01T12:00:00Z"
+                  name: Q4 Plan
+              schema:
+                $ref: '#/components/schemas/provider.googleDriveFileDetailOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Retrieves metadata for one file in the caller's Google Drive and optionally
+        exports or downloads its text content (Google Docs as text/plain, Sheets as
+        text/csv, Slides as text/plain, and text-based files capped at 256 KiB).
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+  /v1/provider/google/drive/files/{id}/share:
+    post:
+      description: |-
+        Grants access to a file or folder in the signed-in
+        caller's Google Drive by email, domain, or anyone-with-link.
+      operationId: post_provider_google_drive_files_by_id_share
+      parameters:
+      - description: ID is the Google Drive file or folder ID from the :id path parameter.
+        example: 1a2b3c
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              email: partner@example.com
+              id: 1a2b3c
+              role: reader
+              type: user
+            schema:
+              $ref: '#/components/schemas/provider.googleDriveShareFileIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                email: partner@example.com
+                fileId: 1a2b3c
+                permissionId: perm-1
+                role: reader
+                type: user
+              schema:
+                $ref: '#/components/schemas/provider.googleDriveShareOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Grants access to a file or folder in the signed-in caller's Google
+        Drive by email, domain, or anyone-with-link.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+  /v1/provider/google/drive/folders:
+    post:
+      description: |-
+        Creates a folder in the signed-in caller's Google
+        Drive, optionally inside a parent folder.
+      operationId: post_provider_google_drive_folders
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: Board Materials
+              parentId: root
+            schema:
+              $ref: '#/components/schemas/provider.googleDriveCreateFolderIn'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              example:
+                id: 1f2o3l
+                mimeType: application/vnd.google-apps.folder
+                name: Board Materials
+                webViewLink: https://drive.google.com/drive/folders/1f2o3l
+              schema:
+                $ref: '#/components/schemas/provider.googleDriveFile'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Creates a folder in the signed-in caller's Google Drive, optionally
+        inside a parent folder.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+  /v1/provider/google/gmail/drafts:
+    post:
+      description: |-
+        Creates a draft email in the signed-in caller's Gmail
+        account. The From header is always the caller's connected Google address.
+      operationId: post_provider_google_gmail_drafts
+      requestBody:
+        content:
+          application/json:
+            example:
+              body: Hi Bob, following up on our call.
+              subject: Follow up
+              to: bob@example.com
+            schema:
+              $ref: '#/components/schemas/provider.googleGmailCreateDraftIn'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              example:
+                from: ada@example.com
+                id: d1
+                messageId: m2
+                threadId: t2
+              schema:
+                $ref: '#/components/schemas/provider.googleGmailDraftOut'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Creates a draft email in the signed-in caller's Gmail account.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+  /v1/provider/google/gmail/messages:
+    get:
+      description: |-
+        Lists or searches messages in the signed-in caller's
+        Gmail mailbox and returns header summaries (subject, from, to, date, snippet).
+      operationId: get_provider_google_gmail_messages
+      parameters:
+      - description: Q is an optional Gmail search query, e.g. "from:alice@example.com
+          is:unread".
+        example: is:unread
+        in: query
+        name: q
+        required: false
+        schema:
+          type: string
+      - description: MaxResults caps how many messages are returned per page (1-50,
+          default 20).
+        example: 10
+        in: query
+        name: maxResults
+        required: false
+        schema:
+          format: int64
+          type: integer
+      - description: PageToken continues listing from the previous response's nextPageToken.
+        in: query
+        name: pageToken
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                messages:
+                - date: Mon, 07 Dec 2026 12:00:00 +0000
+                  from: ada@example.com
+                  id: m1
+                  snippet: Welcome aboard
+                  subject: Welcome
+                  threadId: t1
+                  to: bob@example.com
+                nextPageToken: ""
+              schema:
+                $ref: '#/components/schemas/provider.googleGmailListMessagesOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Lists or searches messages in the signed-in caller's Gmail mailbox
+        and returns header summaries (subject, from, to, date, snippet).
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+  /v1/provider/google/gmail/messages/{id}:
+    get:
+      description: |-
+        Reads one full Gmail message (headers and decoded UTF-8
+        body, safely capped at 256 KiB) from the signed-in caller's mailbox.
+      operationId: get_provider_google_gmail_messages_by_id
+      parameters:
+      - description: ID is the Gmail message ID from the :id path parameter.
+        example: m1
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                body: |-
+                  Hello Bob,
+                  Welcome aboard!
+                bodyMimeType: text/plain
+                date: Mon, 07 Dec 2026 12:00:00 +0000
+                from: ada@example.com
+                id: m1
+                snippet: Welcome aboard
+                subject: Welcome
+                threadId: t1
+                to: bob@example.com
+              schema:
+                $ref: '#/components/schemas/provider.googleGmailMessageOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Reads one full Gmail message (headers and decoded UTF-8 body, safely
+        capped at 256 KiB) from the signed-in caller's mailbox.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
+  /v1/provider/google/gmail/send:
+    post:
+      description: |-
+        Sends an email directly from the signed-in caller's connected
+        Gmail account. The From header is always derived from the caller's own Google
+        connection and every send is recorded in the audit trail.
+      operationId: post_provider_google_gmail_send
+      requestBody:
+        content:
+          application/json:
+            example:
+              body: Hi Bob, checking in.
+              subject: Hello
+              to: bob@example.com
+            schema:
+              $ref: '#/components/schemas/provider.googleGmailSendIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                from: ada@example.com
+                id: m3
+                threadId: t3
+              schema:
+                $ref: '#/components/schemas/provider.googleGmailSendOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Sends an email directly from the signed-in caller's connected Gmail
+        account.
+      tags:
+      - provider
+      x-app: provider
+      x-public: true
+      x-tool: true
   /v1/provider/google/user:
     get:
       description: |-
         Reports whether the caller has connected their own Google
-        account in the org they act in, and as whom.
+        Workspace account in the org they act in, as whom, and which capabilities
+        (Drive, Gmail read/send, Calendar) are granted.
       operationId: get_provider_google_user
       responses:
         "200":
           content:
             application/json:
               example:
+                calendar: true
                 configured: true
                 connected: true
                 connectedAt: "2026-10-26T12:00:00Z"
+                drive: true
                 email: ada@example.com
                 expiresAt: "2026-10-26T13:00:00Z"
+                gmailRead: true
+                gmailSend: true
+                scopes:
+                - openid
+                - email
+                - https://www.googleapis.com/auth/drive
+                - https://www.googleapis.com/auth/gmail.readonly
+                - https://www.googleapis.com/auth/gmail.compose
+                - https://www.googleapis.com/auth/gmail.send
+                - https://www.googleapis.com/auth/calendar.events
+                - https://www.googleapis.com/auth/calendar.readonly
                 send: true
               schema:
                 $ref: '#/components/schemas/provider.googleUserOut'
@@ -179571,8 +181054,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Reports whether the caller has connected their own Google account in
-        the org they act in, and as whom.
+      summary: Reports whether the caller has connected their own Google Workspace
+        account in the org they act in, as whom, and which capabilities (Drive, Gmail
+        read/send, Calendar) are granted.
       tags:
       - provider
       x-app: provider
@@ -179594,12 +181078,12 @@ paths:
   /v1/provider/google/user/complete:
     post:
       description: |-
-        Finishes connecting the caller's Google account: it takes
-        the authorization the callback parked, trades it for the person's tokens, and
-        seals them. Only the person who started the flow can complete it — another
-        person's grant id is simply not found — and a grant completes once. A grant
-        that leaves out sending mail, or offline access, is refused and nothing is
-        kept: a connection that cannot send is not one this surface offers.
+        Finishes connecting the caller's Google Workspace account:
+        it takes the authorization the callback parked, trades it for the person's
+        tokens, and seals them. Only the person who started the flow can complete it —
+        another person's grant id is simply not found — and a grant completes once. A
+        grant that leaves out all Workspace scopes (Drive, Gmail, Calendar), or offline
+        access, is refused and nothing is kept.
       operationId: post_provider_google_user_complete
       requestBody:
         content:
@@ -179614,11 +181098,24 @@ paths:
           content:
             application/json:
               example:
+                calendar: true
                 configured: true
                 connected: true
                 connectedAt: "2026-10-26T12:00:00Z"
+                drive: true
                 email: ada@example.com
                 expiresAt: "2026-10-26T13:00:00Z"
+                gmailRead: true
+                gmailSend: true
+                scopes:
+                - openid
+                - email
+                - https://www.googleapis.com/auth/drive
+                - https://www.googleapis.com/auth/gmail.readonly
+                - https://www.googleapis.com/auth/gmail.compose
+                - https://www.googleapis.com/auth/gmail.send
+                - https://www.googleapis.com/auth/calendar.events
+                - https://www.googleapis.com/auth/calendar.readonly
                 send: true
               schema:
                 $ref: '#/components/schemas/provider.googleUserOut'
@@ -179629,8 +181126,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: 'Finishes connecting the caller''s Google account: it takes the authorization
-        the callback parked, trades it for the person''s tokens, and seals them.'
+      summary: 'Finishes connecting the caller''s Google Workspace account: it takes
+        the authorization the callback parked, trades it for the person''s tokens,
+        and seals them.'
       tags:
       - provider
       x-app: provider
@@ -179639,16 +181137,22 @@ paths:
   /v1/provider/google/user/connect:
     post:
       description: |-
-        Begins connecting the caller's own Google account: it answers
-        Google's consent page, asking offline access to send mail as them, carrying a
-        state signed for this org and this person. Every member may connect their own;
-        it grants nothing the person does not already hold at Google.
+        Begins connecting the caller's own Google Workspace account:
+        it answers Google's consent page, asking offline access for Drive, Gmail, and
+        Calendar by default (or the caller's selected services/mode), with incremental
+        scope inclusion and a state signed for this org and this person. Every member
+        may connect their own; it grants nothing the person does not already hold at
+        Google.
       operationId: post_provider_google_user_connect
       requestBody:
         content:
           application/json:
             example:
               return: https://hanzo.ai/?at=-/settings/integrations
+              services:
+              - drive
+              - gmail
+              - calendar
             schema:
               $ref: '#/components/schemas/provider.googleUserConnectIn'
         required: true
@@ -179657,7 +181161,7 @@ paths:
           content:
             application/json:
               example:
-                authorizeUrl: https://accounts.google.com/o/oauth2/v2/auth?client_id=...&scope=openid+email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.send&state=...
+                authorizeUrl: https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&client_id=...&include_granted_scopes=true&prompt=consent&scope=...&state=...
               schema:
                 $ref: '#/components/schemas/provider.googleUserConnectOut'
           description: ok
@@ -179667,9 +181171,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: 'Begins connecting the caller''s own Google account: it answers Google''s
-        consent page, asking offline access to send mail as them, carrying a state
-        signed for this org and this person.'
+      summary: 'Begins connecting the caller''s own Google Workspace account: it answers
+        Google''s consent page, asking offline access for Drive, Gmail, and Calendar
+        by default (or the caller''s selected services/mode), with incremental scope
+        inclusion and a state signed for this org and this person.'
       tags:
       - provider
       x-app: provider
@@ -184408,6 +185913,42 @@ paths:
           description: refused
       summary: Records the questions runs were run to answer, and the findings they
         reached.
+      tags:
+      - research
+      x-app: research
+      x-public: true
+      x-tool: true
+  /v1/research/summary:
+    get:
+      description: |-
+        Returns the caller org overview summary — counts of experiments,
+        evidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown,
+        and recent verdicts. Org-scoped from the validated principal; ?project= narrows to one project.
+      operationId: get_research_summary
+      parameters:
+      - description: Project narrows the summary to one project inside the caller
+          org. Empty aggregates the whole org.
+        in: query
+        name: project
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/research.ResearchSummary'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the caller org overview summary — counts of experiments, evidence,
+        studies, runs, and benchmarks, active run count, total cost, verdict breakdown,
+        and recent verdicts.
       tags:
       - research
       x-app: research

@@ -4,10 +4,10 @@ import (
 	"database/sql"
 	"testing"
 
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
+	_ "hanzo.ai/sqlite"
 )
 
 func TestSinglePinsThePool(t *testing.T) {

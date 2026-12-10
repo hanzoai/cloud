@@ -40,8 +40,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/commerce/models/catalogentry"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/commerce/models/catalogentry"
 	"sigs.k8s.io/yaml"
 )
 

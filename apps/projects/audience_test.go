@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/sdk"
-	fiber "github.com/zap-proto/fiber/v3"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/sdk"
+	fiber "zap-proto.io/fiber/v3"
 )
 
 const chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"

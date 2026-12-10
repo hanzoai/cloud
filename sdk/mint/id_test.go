@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 var idRE = regexp.MustCompile(`^run_[0-9a-f]{32}$`)

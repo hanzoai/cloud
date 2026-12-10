@@ -30,21 +30,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/secret"
 	luxlog "github.com/luxfi/log"
 
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 	// clients/kms: its init() registers the in-process KMS client factory
 	// (RegisterKMSClientFactory) BuildDeps needs; it also exports Mount (the
 	// subsystem spec below) + the *kms.Client type these tests assert on.
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/middleware"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/sdk/audit"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/middleware"
 )
 
 // masterKeyB64 returns a fresh random 32-byte master key, base64-encoded as the

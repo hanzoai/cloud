@@ -17,9 +17,9 @@ import (
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	gogitstorage "github.com/go-git/go-git/v5/storage"
 	"github.com/go-git/go-git/v5/storage/memory"
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // linkstore.go — a linked repository is filled from its host INTO the objects store, and

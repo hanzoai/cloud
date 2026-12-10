@@ -3,11 +3,11 @@
 package fanclub
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub GET /v1/fanclub/audit", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub GET /v1/fanclub/audit", zip.Doc{
 		Description: "Returns workspace provenance entries from Cloud Base fc_audit for\nthe caller's validated IAM org.",
 		Fields: map[string]string{
 			"AuditDoc.actor":      "Actor is the IAM-validated actor identifier.",
@@ -20,7 +20,7 @@ func init() {
 			"AuditView.id":        "ID is the authoritative Cloud Base record ID in fc_audit.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub GET /v1/fanclub/config", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub GET /v1/fanclub/config", zip.Doc{
 		Description: "Returns operator-configured public IAM OIDC metadata and honest\ncapability disclosures so the embedded FanClub UI can initiate PKCE sign-in.",
 		Fields: map[string]string{
 			"ConfigOut.allowedRedirectUris":   "AllowedRedirectURIs lists the exact redirect URIs accepted by oauth/exchange.",
@@ -48,7 +48,7 @@ func init() {
 			"Profile.plan":                    "Plan is the illustrative workspace label.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub GET /v1/fanclub/evaluation", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub GET /v1/fanclub/evaluation", zip.Doc{
 		Description: "Computes holdout precision, recall, and accuracy of the\ndeterministic rules baseline over the caller org's Cloud Base fc_members.",
 		Fields: map[string]string{
 			"ConfusionMatrix.fn":       "FN is false negatives.",
@@ -67,7 +67,7 @@ func init() {
 			"EvaluationOut.org":        "Org is the validated IAM organization.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub GET /v1/fanclub/inference/status", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub GET /v1/fanclub/inference/status", zip.Doc{
 		Description: "Reports whether Cloud's AIClient is configured. It is a\nconfiguration statement only, never a readiness claim.",
 		Fields: map[string]string{
 			"InferenceStatusOut.configured":     "Configured is true when Cloud's AIClient has an HTTP or ZAP endpoint configured.",
@@ -78,7 +78,7 @@ func init() {
 			"InferenceStatusOut.transport":      "Transport is \"http\", \"zap\", \"in-process\", or \"\" when unconfigured.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub GET /v1/fanclub/me", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub GET /v1/fanclub/me", zip.Doc{
 		Description: "Returns the IAM-validated organization, user identity, and approval\nauthorization derived exclusively from Cloud's SanitizeIdentity boundary.",
 		Fields: map[string]string{
 			"MeOut.canApprove":   "CanApprove reports whether the principal is authorized to decide proposals.",
@@ -92,7 +92,7 @@ func init() {
 			"MeOut.username":     "Username is the IAM username.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub GET /v1/fanclub/members", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub GET /v1/fanclub/members", zip.Doc{
 		Description: "Reads fc_members from Cloud Base for the caller's validated IAM org.",
 		Fields: map[string]string{
 			"MemberDoc.consent":         "Consent records whether marketing outreach is permitted.",
@@ -124,7 +124,7 @@ func init() {
 			"RiskScore.risk":            "Risk is a bounded deterministic score in [4, 98].",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub GET /v1/fanclub/proposals", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub GET /v1/fanclub/proposals", zip.Doc{
 		Description: "Lists all proposals stored in Cloud Base fc_proposals for the\ncaller's validated IAM org.",
 		Fields: map[string]string{
 			"ProposalDoc.action":                "Action describes the proposed human-reviewed intervention.",
@@ -146,7 +146,7 @@ func init() {
 			"ProposalsOut.proposals":            "Proposals lists proposals newest first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub GET /v1/fanclub/stack", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub GET /v1/fanclub/stack", zip.Doc{
 		Description: "Reports the live configuration posture of Hanzo Cloud primitives\nbacking the caller's FanClub workspace.",
 		Fields: map[string]string{
 			"ComponentStatus.detail": "Detail explains what is live vs. gated.",
@@ -157,7 +157,7 @@ func init() {
 			"StackOut.org":           "Org is the validated IAM organization.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub GET /v1/fanclub/summary", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub GET /v1/fanclub/summary", zip.Doc{
 		Description: "Returns an IAM-scoped read-only workspace summary from Cloud Base.\nRegistered as a typed op so authorized MCP clients can invoke fanclub_summary\nthrough /mcp with identical org isolation.",
 		Fields: map[string]string{
 			"BaseCollectionCount.name":        "Name is the Cloud Base collection name.",
@@ -203,7 +203,7 @@ func init() {
 			"SummaryOut.syntheticDataPresent": "SyntheticDataPresent is true when any record in fc_members carries synthetic=true.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub POST /v1/fanclub/chat", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub POST /v1/fanclub/chat", zip.Doc{
 		Description: "Routes an authenticated analytics question to Cloud's AIClient using\nONLY aggregate org metrics from Cloud Base (zero PII). Fails closed with 503\nwhen unconfigured or on model outage — never substitutes mock answers.",
 		Fields: map[string]string{
 			"ChatIn.model":               "Model optionally overrides Cloud's default model for this request.",
@@ -220,7 +220,7 @@ func init() {
 			"ChatUsage.totalTokens":      "TotalTokens is the total token count reported by the model.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub POST /v1/fanclub/oauth/exchange", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub POST /v1/fanclub/oauth/exchange", zip.Doc{
 		Description: "Exchanges an IAM PKCE authorization code for an access token,\nenforcing an exact registered redirect URI allowlist and validating the\nresulting JWT against Cloud's IAM JWKS validator before returning it.",
 		Fields: map[string]string{
 			"OAuthExchangeIn.code":          "Code is the single-use authorization code returned by Hanzo IAM.",
@@ -239,7 +239,7 @@ func init() {
 			"VerifiedIdentity.username":     "Username is the IAM username.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub POST /v1/fanclub/proposals/:id/decision", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub POST /v1/fanclub/proposals/:id/decision", zip.Doc{
 		Description: "Enforces org-admin / SuperAdmin role authorization, tenant\nownership, consent, and atomic idempotency before updating fc_proposals in\nCloud Base, enqueueing a durable simulation task in Cloud Tasks, and writing\na provenance entry to fc_audit.",
 		Fields: map[string]string{
 			"DecisionIn.action":               "Action is \"approve\" or \"reject\".",
@@ -253,7 +253,7 @@ func init() {
 			"DecisionOut.taskId":              "TaskID is the Cloud Tasks durable simulation task ID minted on approval.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub POST /v1/fanclub/proposals/plan", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub POST /v1/fanclub/proposals/plan", zip.Doc{
 		Description: "Creates Pending simulation-only proposals in Cloud Base\nfc_proposals for eligible consented Active members in the caller's IAM org.",
 		Fields: map[string]string{
 			"PlanProposalsIn.journey":   "Journey is \"retention\", \"return\", or \"growth\".",
@@ -263,7 +263,7 @@ func init() {
 			"PlanProposalsOut.mode":     "Mode is always \"simulation-only\".",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/fanclub POST /v1/fanclub/seed", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/fanclub POST /v1/fanclub/seed", zip.Doc{
 		Description: "Idempotently populates 90 reproducible synthetic member records in Cloud\nBase fc_members for the caller's validated IAM org.",
 		Fields: map[string]string{
 			"Profile.color":     "Color is the UI accent color for this profile.",

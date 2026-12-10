@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/sqlite"
 )
 
 func TestOntologyCatalogCountsAndFilters(t *testing.T) {

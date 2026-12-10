@@ -3,7 +3,7 @@ package sites
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/template"
+	"hanzo.ai/cloud/apps/template"
 )
 
 // TestEveryTemplateDemoIsItsOwnHost ties the public gallery to the site host rules,

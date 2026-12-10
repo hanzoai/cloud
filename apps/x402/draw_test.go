@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
-	protocol "github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
+	protocol "hanzo.ai/commerce/payment/x402"
 )
 
 // A payment the payer's wallet cannot cover is refused with nothing moved: no

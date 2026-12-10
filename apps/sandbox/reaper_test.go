@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // THE POD'S PID 1 REAPS WHAT ITS COMMANDS ORPHAN (hanzo-inc/cloud#553). Run as

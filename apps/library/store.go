@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/orm/tenant"
+	"hanzo.ai/orm/tenant"
 )
 
 // orgKey parks the org a statement acts for. Unexported: only scoped sets it.

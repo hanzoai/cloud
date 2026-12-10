@@ -9,11 +9,11 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/script"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/script"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // mountScript wires the runtime as auto's Mount does: the provider registry is the

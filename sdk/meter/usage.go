@@ -10,8 +10,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/decimal"
-	hz "github.com/hanzoai/money"
+	"hanzo.ai/decimal"
+	hz "hanzo.ai/money"
 )
 
 // OnCapError, when set, is called (best-effort) whenever the cap check reaches no

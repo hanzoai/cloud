@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/projects"
+	"hanzo.ai/cloud/apps/projects"
 )
 
 // The source orgs these tests read repos as: our own software, and the org whose

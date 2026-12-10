@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/vec"
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/internal/vec"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // store.go is where the vector leg keeps its passages: ONE table in the org's own

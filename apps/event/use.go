@@ -23,12 +23,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/types"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/types"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 const (
@@ -132,7 +132,7 @@ func Shutdown(context.Context) error {
 // document and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/analytics openapi`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the analytics surface: the TYPED read ops and the health
 // probe, and the writes as untyped handlers because their shape cannot be declared.

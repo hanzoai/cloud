@@ -26,14 +26,14 @@ import (
 	"sync"
 	"time"
 
-	tasksclient "github.com/hanzoai/tasks/pkg/sdk/client"
-	"github.com/hanzoai/tasks/pkg/sdk/temporal"
-	tasksworker "github.com/hanzoai/tasks/pkg/sdk/worker"
-	"github.com/hanzoai/tasks/pkg/sdk/workflow"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
-	"github.com/zap-proto/zip"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
+	"hanzo.ai/tasks/pkg/sdk/temporal"
+	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
+	"hanzo.ai/tasks/pkg/sdk/workflow"
+	tasks "hanzo.ai/tasks/pkg/tasks"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/dev/loop"
+	"hanzo.ai/cloud/apps/dev/loop"
 )
 
 const (

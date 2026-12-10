@@ -15,7 +15,7 @@ import (
 	"time"
 
 	kv "github.com/hanzokv/go/v9"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // recorder collects what a session was sent. The send func runs on the invoking

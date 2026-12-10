@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/driver/kv/kvtest"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
+	"hanzo.ai/cloud/internal/driver/kv/kvtest"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 )
 
 func each(t *testing.T, f func(t *testing.T, pod func(string) *coord.Coord)) {

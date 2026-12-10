@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/driver/kv/kvtest"
-	"github.com/hanzoai/cloud/internal/runs"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
+	"hanzo.ai/cloud/internal/driver/kv/kvtest"
+	"hanzo.ai/cloud/internal/runs"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 )
 
 // A ROLLING DEPLOY. Pod B boots and sweeps the org's run keys while pod A is still up

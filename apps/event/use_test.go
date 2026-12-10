@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/types"
+	"hanzo.ai/types"
 )
 
 // TestLLMWhereBindsOrgPositionally is THE tenant-isolation proof at the SQL

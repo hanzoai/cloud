@@ -14,19 +14,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/text"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/piece"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/piece"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 const (
@@ -1213,13 +1213,27 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Raw(http.MethodGet, "/github/user/callback", cloud.Handle(s, githubUserCallback))
 	g.Post("/github/user/complete", o.githubUserComplete)
 	g.Post("/github/user/disconnect", o.githubUserDisconnect)
-	// A person's own Google (google_user.go), in the same five shapes: the grant
-	// sends mail as them from their Gmail (google_send.go), and nothing else.
+	// A person's own Google Workspace (google_user.go, google_drive.go,
+	// google_gmail.go, google_calendar.go): unified per-user OAuth across Drive,
+	// Gmail, and Calendar, plus typed per-user Workspace ops projected to REST/MCP/CLI.
 	g.Get("/google/user", o.googleUserStatus)
 	g.Post("/google/user/connect", o.googleUserConnect)
 	g.Raw(http.MethodGet, "/google/user/callback", cloud.Handle(s, googleUserCallback))
 	g.Post("/google/user/complete", o.googleUserComplete)
 	g.Post("/google/user/disconnect", o.googleUserDisconnect)
+	g.Get("/google/drive/files", o.googleDriveListFiles)
+	g.Get("/google/drive/files/:id", o.googleDriveGetFile)
+	g.Post("/google/drive/files", o.googleDriveUploadFile)
+	g.Post("/google/drive/folders", o.googleDriveCreateFolder, zip.WithStatus(http.StatusCreated))
+	g.Post("/google/drive/files/:id/share", o.googleDriveShareFile)
+	g.Get("/google/gmail/messages", o.googleGmailListMessages)
+	g.Get("/google/gmail/messages/:id", o.googleGmailGetMessage)
+	g.Post("/google/gmail/drafts", o.googleGmailCreateDraft, zip.WithStatus(http.StatusCreated))
+	g.Post("/google/gmail/send", o.googleGmailSend)
+	g.Get("/google/calendar/events", o.googleCalendarListEvents)
+	g.Post("/google/calendar/events", o.googleCalendarCreateEvent, zip.WithStatus(http.StatusCreated))
+	g.Patch("/google/calendar/events/:id", o.googleCalendarUpdateEvent)
+	g.Delete("/google/calendar/events/:id", o.googleCalendarDeleteEvent)
 	g.Get("/github/installations", o.githubInstallations)
 	// Bind installations the App already holds to the org the caller acts in.
 	g.Post("/github/claim", o.githubClaim)

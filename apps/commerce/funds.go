@@ -23,9 +23,9 @@ package commerce
 // names nobody is not told.
 
 import (
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/funds"
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/funds"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // told says that kind changed for org.

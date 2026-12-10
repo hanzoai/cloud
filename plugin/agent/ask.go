@@ -34,11 +34,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/apps/coding"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // keepaliveEvery is the gap between two comments on a waiting call's stream,

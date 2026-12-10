@@ -7,12 +7,12 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into
@@ -20,7 +20,7 @@ import (
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/bot describe` and by the Dockerfile before every build.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 const (
 	// gatewayURLEnv configures the browser-facing bot VNC gateway base — the public

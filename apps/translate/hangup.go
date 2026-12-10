@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // hangupEvery is how often the connection is asked whether its peer is still

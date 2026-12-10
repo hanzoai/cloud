@@ -49,8 +49,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // Chunter class ids the responder recognizes. Kept beside the code that reads them

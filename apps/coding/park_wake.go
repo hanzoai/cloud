@@ -12,15 +12,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/funds"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/readiness"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/funds"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/readiness"
+	"zap-proto.io/zip"
 )
 
 var launched func(ctx context.Context, org, subject string, in client.CodingStartIn, log func(msg string, kv ...any), ts string, existing *agents.Session, parked *park) (Accepted, error)

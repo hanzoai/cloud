@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // store.go is the universal sync service's own storage: one database per org (the
@@ -169,6 +169,23 @@ CREATE TABLE IF NOT EXISTS projected (
   id TEXT PRIMARY KEY,
   at BIGINT NOT NULL
 );
+
+-- Durable cross-forge mapping for issues, PRs/MRs, comments, review threads, and
+-- CI commit statuses. Idempotent upsert prevents duplicate mirrors and powers
+-- content-hash diffing for in-place edit propagation with zero echo loops.
+CREATE TABLE IF NOT EXISTS collab_link (
+  sync_id      TEXT NOT NULL,
+  kind         TEXT NOT NULL,
+  src_provider TEXT NOT NULL,
+  src_id       TEXT NOT NULL,
+  dst_provider TEXT NOT NULL,
+  dst_id       TEXT NOT NULL,
+  content_hash TEXT NOT NULL DEFAULT '',
+  updated_at   BIGINT NOT NULL,
+  PRIMARY KEY (sync_id, kind, src_provider, src_id, dst_provider)
+);
+CREATE INDEX IF NOT EXISTS ix_collab_link_dst
+  ON collab_link(sync_id, kind, dst_provider, dst_id);
 `
 
 // dropPreAccount removes table if it is there WITHOUT an account column — the
@@ -344,6 +361,9 @@ func (s *store) Delete(ctx context.Context, org, id string) (bool, error) {
 		if _, err := s.db.ExecContext(ctx, `DELETE FROM projected WHERE id=$1`, id); err != nil {
 			return true, fmt.Errorf("delete projected: %w", err)
 		}
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM collab_link WHERE sync_id=$1`, id); err != nil {
+			return true, fmt.Errorf("delete collab links: %w", err)
+		}
 	}
 	return n > 0, nil
 }
@@ -480,6 +500,143 @@ func (s *store) Mirrors(ctx context.Context, org string, r repo) ([]string, erro
 			return nil, fmt.Errorf("scan mirror: %w", err)
 		}
 		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// ResolveByEndpoint returns the org's syncs of kind where either endpoint matches
+// provider (canonicalizing forge/hanzo-git aliases), so a bidirectional collab or
+// CI sync resolves events arriving from either side.
+func (s *store) ResolveByEndpoint(ctx context.Context, org, kind, provider string) ([]Sync, error) {
+	p1, p2 := providerAliases(provider)
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+syncCols+` FROM sync
+		  WHERE org=$1 AND kind=$2
+		    AND (source_provider IN ($3,$4) OR (target_provider IN ($3,$4) AND direction IN ('both','push')))
+		  ORDER BY id ASC`,
+		org, kind, p1, p2)
+	if err != nil {
+		return nil, fmt.Errorf("resolve endpoint sync: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	return collect(rows)
+}
+
+// ListByLocator returns the org's syncs of kind where either source_locator or
+// target_locator matches locator — used to chain 3-way hub syncs (e.g.
+// GitHub ⇆ Forge ⇆ GitLab) when a hub endpoint receives a change.
+func (s *store) ListByLocator(ctx context.Context, org, kind, locator string) ([]Sync, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+syncCols+` FROM sync
+		  WHERE org=$1 AND kind=$2 AND (source_locator=$3 OR target_locator=$3)
+		  ORDER BY id ASC`,
+		org, kind, locator)
+	if err != nil {
+		return nil, fmt.Errorf("list sync by locator: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	return collect(rows)
+}
+
+func providerAliases(p string) (string, string) {
+	switch canonicalCollabProvider(p) {
+	case provForge:
+		return provForge, provNative
+	default:
+		cp := canonicalCollabProvider(p)
+		return cp, cp
+	}
+}
+
+// ── collab_link: durable cross-forge item mapping ────────────────────────────
+
+// CollabLink maps one canonical item (issue, pr, comment, thread, or status) from
+// a source forge to its mirrored counterpart on a destination forge, carrying the
+// content hash last reconciled so unchanged items are zero-write no-ops.
+type CollabLink struct {
+	SyncID      string
+	Kind        string // "issue" | "pr" | "comment" | "thread" | "status"
+	SrcProvider string
+	SrcID       string
+	DstProvider string
+	DstID       string
+	ContentHash string
+	UpdatedAt   int64
+}
+
+// UpsertCollabLink records or updates a cross-forge item mapping idempotently.
+func (s *store) UpsertCollabLink(ctx context.Context, l CollabLink) error {
+	if err := dialect.Text(l.SyncID, l.Kind, l.SrcProvider, l.SrcID, l.DstProvider, l.DstID, l.ContentHash); err != nil {
+		return fmt.Errorf("upsert collab_link: %w", err)
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO collab_link (sync_id,kind,src_provider,src_id,dst_provider,dst_id,content_hash,updated_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		 ON CONFLICT(sync_id,kind,src_provider,src_id,dst_provider) DO UPDATE SET
+		   dst_id=excluded.dst_id, content_hash=excluded.content_hash, updated_at=excluded.updated_at`,
+		l.SyncID, l.Kind, l.SrcProvider, l.SrcID, l.DstProvider, l.DstID, l.ContentHash, l.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("upsert collab_link: %w", err)
+	}
+	return nil
+}
+
+// GetCollabLink returns the mapping for (syncID, kind, srcProvider, srcID, dstProvider).
+func (s *store) GetCollabLink(ctx context.Context, syncID, kind, srcProvider, srcID, dstProvider string) (CollabLink, bool, error) {
+	var l CollabLink
+	err := s.db.QueryRowContext(ctx,
+		`SELECT sync_id,kind,src_provider,src_id,dst_provider,dst_id,content_hash,updated_at
+		   FROM collab_link
+		  WHERE sync_id=$1 AND kind=$2 AND src_provider=$3 AND src_id=$4 AND dst_provider=$5`,
+		syncID, kind, srcProvider, srcID, dstProvider).
+		Scan(&l.SyncID, &l.Kind, &l.SrcProvider, &l.SrcID, &l.DstProvider, &l.DstID, &l.ContentHash, &l.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return CollabLink{}, false, nil
+	}
+	if err != nil {
+		return CollabLink{}, false, fmt.Errorf("get collab_link: %w", err)
+	}
+	return l, true, nil
+}
+
+// FindCollabLinkByDst resolves a mapping in reverse by destination identity.
+func (s *store) FindCollabLinkByDst(ctx context.Context, syncID, kind, dstProvider, dstID string) (CollabLink, bool, error) {
+	var l CollabLink
+	err := s.db.QueryRowContext(ctx,
+		`SELECT sync_id,kind,src_provider,src_id,dst_provider,dst_id,content_hash,updated_at
+		   FROM collab_link
+		  WHERE sync_id=$1 AND kind=$2 AND dst_provider=$3 AND dst_id=$4
+		  LIMIT 1`,
+		syncID, kind, dstProvider, dstID).
+		Scan(&l.SyncID, &l.Kind, &l.SrcProvider, &l.SrcID, &l.DstProvider, &l.DstID, &l.ContentHash, &l.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return CollabLink{}, false, nil
+	}
+	if err != nil {
+		return CollabLink{}, false, fmt.Errorf("find collab_link by dst: %w", err)
+	}
+	return l, true, nil
+}
+
+// ListCollabLinks lists all mappings for a sync, kind, and directional pair.
+func (s *store) ListCollabLinks(ctx context.Context, syncID, kind, srcProvider, dstProvider string) ([]CollabLink, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT sync_id,kind,src_provider,src_id,dst_provider,dst_id,content_hash,updated_at
+		   FROM collab_link
+		  WHERE sync_id=$1 AND kind=$2 AND src_provider=$3 AND dst_provider=$4
+		  ORDER BY src_id ASC`,
+		syncID, kind, srcProvider, dstProvider)
+	if err != nil {
+		return nil, fmt.Errorf("list collab_link: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []CollabLink
+	for rows.Next() {
+		var l CollabLink
+		if err := rows.Scan(&l.SyncID, &l.Kind, &l.SrcProvider, &l.SrcID, &l.DstProvider, &l.DstID, &l.ContentHash, &l.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan collab_link: %w", err)
+		}
+		out = append(out, l)
 	}
 	return out, rows.Err()
 }

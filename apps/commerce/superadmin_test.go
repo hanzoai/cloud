@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // SuperAdmin is the boundary's verdict and nothing an org name spells. Through the

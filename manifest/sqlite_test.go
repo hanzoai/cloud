@@ -64,7 +64,7 @@ var forbidden = []string{
 // facade dragged one in, which is the duplicate registration this gate exists
 // to prevent.
 var registrants = []string{
-	"github.com/hanzoai/csqlite",
+	"hanzo.ai/csqlite",
 	"modernc.org/sqlite",
 }
 
@@ -106,7 +106,7 @@ func TestOneSQLiteEngine(t *testing.T) {
 		}
 	}
 
-	if !linked["github.com/hanzoai/sqlite"] {
+	if !linked["hanzo.ai/sqlite"] {
 		t.Error("github.com/hanzoai/sqlite is not linked; it is the facade every store is supposed to open through")
 	}
 

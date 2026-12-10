@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/framework"
+	"hanzo.ai/cloud/apps/framework"
 )
 
 // TestHaversine measures the distance function against two known separations: a

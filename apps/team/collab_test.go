@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/team/token"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/team/token"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // collabDocID builds the collaborator-client encodeDocumentId shape, URL-escaped

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/internal/vec"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/vec"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/namespace"
 )
 
 // space_test.go holds the one rule every vector store here keeps: an index is

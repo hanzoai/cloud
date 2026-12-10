@@ -16,7 +16,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	er "github.com/hanzoai/cloud/research/ensoroutellm"
+	er "hanzo.ai/cloud/research/ensoroutellm"
 )
 
 func main() {

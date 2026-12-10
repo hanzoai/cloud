@@ -10,7 +10,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 	"sigs.k8s.io/yaml"
 )
 

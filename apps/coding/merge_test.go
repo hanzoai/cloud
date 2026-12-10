@@ -13,11 +13,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	projectpeer "github.com/hanzoai/cloud/client/project"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	projectpeer "hanzo.ai/cloud/client/project"
+	"hanzo.ai/cloud/forge"
+	"zap-proto.io/zip"
 )
 
 // pullForge holds one repository, owner/site, with the run's pull request #7 and

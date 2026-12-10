@@ -75,7 +75,7 @@ import (
 	"time"
 
 	sprig "github.com/Masterminds/sprig/v3"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"gopkg.in/yaml.v3"
 	syaml "sigs.k8s.io/yaml"
 )

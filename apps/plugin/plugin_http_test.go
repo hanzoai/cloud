@@ -21,12 +21,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	auditstore "github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk"
+	auditstore "hanzo.ai/cloud/sdk/audit"
 	"github.com/hanzoai/ha"
 	luxlog "github.com/luxfi/log"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // app is the name the harness loads a plugin under. It must be one the manifest

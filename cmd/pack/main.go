@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -67,26 +66,55 @@ func pack(o options) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", o.base, err)
 	}
-	names, err := executables(o.bin)
+	items, err := binEntries(o.bin)
 	if err != nil {
 		return "", err
 	}
-	if !slices.Contains(names, host) {
+	hasHost := false
+	for _, it := range items {
+		if it.name == host && it.linkname == "" {
+			hasHost = true
+		}
+	}
+	if !hasHost {
 		return "", fmt.Errorf("%s holds no %s: the host is what the image starts", o.bin, host)
 	}
 
 	// The layers above the runtime, in the order they stack.
-	plan := []spec{{entries: []entry{
+	meta := []entry{
 		{name: "etc/passwd", mode: 0o644, data: []byte(passwd)},
 		{name: "etc/group", mode: 0o644, data: []byte(group)},
-	}}}
+	}
+	if lockBytes, err := os.ReadFile(filepath.Join(o.bin, "plugins.lock")); err == nil && len(lockBytes) > 0 {
+		meta = append(meta, entry{name: "etc/cloud/plugins.lock", mode: 0o644, data: lockBytes})
+	}
+	plan := []spec{{entries: meta}}
+
+	// Multi-call fleet packs (core, ext, fleet) each get their own cached layer
+	// so single-app overrides or host rebuilds never re-compress or re-push them.
+	var packs, links []entry
 	spread := make([][]entry, o.groups)
-	for _, n := range names {
-		if n == host {
+	for _, it := range items {
+		if it.name == host {
 			continue
 		}
-		g := bucket(n, o.groups)
-		spread[g] = append(spread[g], entry{name: n, mode: 0o755, path: filepath.Join(o.bin, n)})
+		if it.linkname != "" {
+			links = append(links, it)
+			continue
+		}
+		switch it.name {
+		case "core", "ext", "fleet":
+			packs = append(packs, it)
+		default:
+			g := bucket(it.name, o.groups)
+			spread[g] = append(spread[g], it)
+		}
+	}
+	for _, p := range packs {
+		plan = append(plan, spec{entries: []entry{p}})
+	}
+	if len(links) > 0 {
+		plan = append(plan, spec{entries: links})
 	}
 	for _, g := range spread {
 		if len(g) > 0 {
@@ -145,24 +173,36 @@ func pack(o options) (string, error) {
 	return ref, nil
 }
 
-// executables are the regular files in dir a process could start, by name.
-func executables(dir string) ([]string, error) {
+// binEntries are the regular executables and symlinks in dir a process could start.
+func binEntries(dir string) ([]entry, error) {
 	des, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []entry
 	for _, de := range des {
+		if strings.HasPrefix(de.Name(), ".") {
+			continue
+		}
+		full := filepath.Join(dir, de.Name())
 		fi, err := de.Info()
 		if err != nil {
 			return nil, err
 		}
-		exec := fi.Mode()&0o111 != 0 || (runtime.GOOS == "windows" && filepath.Ext(de.Name()) == "" && !strings.HasPrefix(de.Name(), "."))
+		if fi.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(full)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, entry{name: de.Name(), linkname: target})
+			continue
+		}
+		exec := fi.Mode()&0o111 != 0 || (runtime.GOOS == "windows" && filepath.Ext(de.Name()) == "")
 		if fi.Mode().IsRegular() && exec {
-			out = append(out, de.Name())
+			out = append(out, entry{name: de.Name(), mode: 0o755, path: full})
 		}
 	}
-	sort.Strings(out)
+	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
 	return out, nil
 }
 

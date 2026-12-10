@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/namespace"
+	"hanzo.ai/orm"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // The rewards store leaves its file for hanzo-sql with the orm's entities in it, and the

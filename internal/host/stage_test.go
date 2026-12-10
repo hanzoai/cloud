@@ -24,14 +24,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/manifest"
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // serveFlags publishes the flag read on the plane, answering from held: the orgs

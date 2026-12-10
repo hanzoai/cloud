@@ -6,8 +6,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // Covers answers read-only whether a payer's active paid plan would issue a

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/authz"
 )
 
 // everywhere pools every boundary, for tests about a fact other than placement.

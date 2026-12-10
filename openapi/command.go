@@ -73,8 +73,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // CommandPath is the command projection's address. House law: /v1/ only, no

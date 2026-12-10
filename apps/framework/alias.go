@@ -3,8 +3,8 @@ package framework
 import (
 	"context"
 
-	"github.com/hanzoai/doctype"
-	engine "github.com/hanzoai/framework"
+	"hanzo.ai/doctype"
+	engine "hanzo.ai/framework"
 )
 
 // alias.go re-exports the engine's vocabulary under this package's name.

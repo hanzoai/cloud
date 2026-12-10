@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
 )
 
 // Store is one org's guide database. Isolation is PHYSICAL: cloud.OrgStore opens a

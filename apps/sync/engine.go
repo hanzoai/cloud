@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // engine.go is the ONE place a sync happens — a reconcile loop, not a noun. For
@@ -73,7 +73,12 @@ func reconcileEvent(ctx context.Context, se cloud.SyncEvent) (cloud.SyncResult, 
 		return cloud.SyncResult{}, err
 	}
 	ev := eventFromClient(se)
-	syncs, err := st.ResolveBySource(ctx, se.Org, se.Kind, ev.Provider)
+	var syncs []Sync
+	if isCollabKind(se.Kind) {
+		syncs, err = st.ResolveByEndpoint(ctx, se.Org, se.Kind, ev.Provider)
+	} else {
+		syncs, err = st.ResolveBySource(ctx, se.Org, se.Kind, ev.Provider)
+	}
 	if err != nil {
 		return cloud.SyncResult{}, err
 	}
@@ -114,9 +119,11 @@ func runOne(ctx context.Context, st *store, sy Sync, ev Event) bool {
 		return false
 	}
 	// Cursor idempotency: an event at a position the cursor already holds is the
-	// identical-fingerprint echo (generalized). Manual runs reconcile regardless.
+	// identical-fingerprint echo (generalized). Manual runs reconcile regardless,
+	// and collab/ci kinds deduplicate per item via collab_link content_hash so
+	// multiple status transitions or thread comments on the same SHA still land.
 	cur := parseCursor(sy.Cursor)
-	if !ev.Manual && ev.Ref != "" && ev.After != "" && cur[ev.Ref] == ev.After {
+	if !ev.Manual && !isCollabKind(sy.Kind) && ev.Ref != "" && ev.After != "" && cur[ev.Ref] == ev.After {
 		return false
 	}
 	changed, err := prov.Reconcile(ctx, sy, ev)
@@ -144,7 +151,36 @@ func runOne(ctx context.Context, st *store, sy Sync, ev Event) bool {
 // straight back is caught by the loop guard / cursor at that hop. Bounded by
 // maxHops (checked at each runOne entry) so a cyclic graph terminates.
 func propagate(ctx context.Context, st *store, sy Sync, ev Event) {
-	if sy.Target.Locator == "" || ev.Hop+1 > maxHops {
+	if ev.Hop+1 > maxHops {
+		return
+	}
+	if isCollabKind(sy.Kind) {
+		seen := map[string]bool{sy.ID: true}
+		for _, ep := range []Endpoint{sy.Target, sy.Source} {
+			if ep.Locator == "" {
+				continue
+			}
+			peers, err := st.ListByLocator(ctx, sy.Org, sy.Kind, ep.Locator)
+			if err != nil {
+				if s := mounted.Load(); s != nil {
+					s.Log.Warn("sync: collab chain lookup", "sync", sy.ID, "err", err)
+				}
+				continue
+			}
+			for _, downstream := range peers {
+				if seen[downstream.ID] {
+					continue
+				}
+				seen[downstream.ID] = true
+				runOne(ctx, st, downstream, Event{
+					Provider: ep.Provider, Org: sy.Org, Locator: ep.Locator,
+					Repo: ev.Repo, Ref: ev.Ref, After: ev.After, Actor: ev.Actor, Hop: ev.Hop + 1,
+				})
+			}
+		}
+		return
+	}
+	if sy.Target.Locator == "" {
 		return
 	}
 	next, err := st.ListBySourceLocator(ctx, sy.Org, sy.Target.Locator)

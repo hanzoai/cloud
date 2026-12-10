@@ -16,19 +16,19 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/hanzoai/cloud/client"
-	basepeer "github.com/hanzoai/cloud/client/base"
-	"github.com/hanzoai/cloud/internal/basetest"
-	"github.com/hanzoai/cloud/internal/kmstest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/plane"
+	api "hanzo.ai/cloud/client"
+	basepeer "hanzo.ai/cloud/client/base"
+	"hanzo.ai/cloud/internal/basetest"
+	"hanzo.ai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/plane"
 	// devmaster keys this test binary: cek opens nothing without a master and a test
 	// process has no KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // lockedBuffer is a log sink a test reads while the server writes it.

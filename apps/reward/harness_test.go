@@ -12,16 +12,16 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/reward/catalog"
-	"github.com/hanzoai/reward/claim"
-	"github.com/hanzoai/reward/engine"
+	"hanzo.ai/reward/catalog"
+	"hanzo.ai/reward/claim"
+	"hanzo.ai/reward/engine"
 
-	clientpkg "github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	clientpkg "hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 	// devmaster keys this test binary: cek opens nothing without a master.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // rig is a mounted reward app on a real SQLite store (a file per test) and the

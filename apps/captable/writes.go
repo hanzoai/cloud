@@ -32,9 +32,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // write is the ONE response path for a body-carrying typed op: refuse a change a

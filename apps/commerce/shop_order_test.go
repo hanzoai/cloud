@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"testing"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	ordermodel "github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/types/currency"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/zap-proto/zip"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	ordermodel "hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/types/currency"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"zap-proto.io/zip"
 )
 
 // placed stores an order of user's in org, paid 30000 cents, in the store the order

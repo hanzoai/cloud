@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/sites"
+	"hanzo.ai/cloud/apps/sites"
 )
 
 // The published-site edge, in the process that actually owns the public port.

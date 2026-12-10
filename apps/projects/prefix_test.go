@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // prefixEdge is an edge that keeps the prefixes it was asked to clear.

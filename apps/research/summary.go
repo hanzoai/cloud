@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 const maxRecentVerdicts = 10

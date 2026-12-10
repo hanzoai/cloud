@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/secret"
 	luxlog "github.com/luxfi/log"
 )
 
@@ -18,7 +18,7 @@ import (
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/world openapi` and by the Dockerfile before every build.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 const (
 	feedCacheTTL = 10 * time.Minute

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // accounts answers the connection question from a fixed table: org → the GitHub

@@ -5,7 +5,7 @@ package space
 import (
 	"context"
 	"errors"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"net/http"
 	"net/url"
 	"path"
@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/fare"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/fare"
+	"hanzo.ai/cloud/sdk"
 )
 
 // presignTTL bounds every presigned upload and download URL. Five minutes: a

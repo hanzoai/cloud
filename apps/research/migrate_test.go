@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	_ "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/locus"
+	_ "hanzo.ai/sqlite"
 )
 
 // These tests cover BOTH migration axes of the orm store:

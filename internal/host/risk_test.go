@@ -10,7 +10,7 @@ package host
 import (
 	"testing"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // resetScorer restores the client after a test, so one test's installed scorer can

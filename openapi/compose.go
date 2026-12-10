@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // Composing: the fleet document is the COMPOSITION of its apps' documents, not a

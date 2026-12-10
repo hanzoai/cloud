@@ -10,13 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/commerce/agentic/seller"
-	"github.com/hanzoai/commerce/agentic/ucp"
-	"github.com/hanzoai/commerce/checkout"
-	"github.com/hanzoai/commerce/checkout/retail"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/payment/processor"
-	commercesecrets "github.com/hanzoai/commerce/secrets"
+	"hanzo.ai/commerce/agentic/seller"
+	"hanzo.ai/commerce/agentic/ucp"
+	"hanzo.ai/commerce/checkout"
+	"hanzo.ai/commerce/checkout/retail"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/payment/processor"
+	commercesecrets "hanzo.ai/commerce/secrets"
 )
 
 func TestRetailErrorStatusCoversSentinels(t *testing.T) {

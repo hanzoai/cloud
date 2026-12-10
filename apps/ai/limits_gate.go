@@ -19,12 +19,12 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/apps/flags"
-	flagsplane "github.com/hanzoai/cloud/client/flag"
-	"github.com/hanzoai/cloud/sdk"
-	aictl "github.com/hanzoai/ai/controllers"
-	aiobject "github.com/hanzoai/ai/object"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/apps/flags"
+	flagsplane "hanzo.ai/cloud/client/flag"
+	"hanzo.ai/cloud/sdk"
+	aictl "hanzo.ai/ai/controllers"
+	aiobject "hanzo.ai/ai/object"
 )
 
 // settleTimeout bounds one plan settle. It runs when a call's usage is recorded,

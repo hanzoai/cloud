@@ -10,17 +10,17 @@ package principals
 import (
 	"context"
 	"errors"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/iam"
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	agentpeer "github.com/hanzoai/cloud/client/agent"
-	companypeer "github.com/hanzoai/cloud/client/company"
-	taxpeer "github.com/hanzoai/cloud/client/tax"
-	walletpeer "github.com/hanzoai/cloud/client/wallet"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	agentpeer "hanzo.ai/cloud/client/agent"
+	companypeer "hanzo.ai/cloud/client/company"
+	taxpeer "hanzo.ai/cloud/client/tax"
+	walletpeer "hanzo.ai/cloud/client/wallet"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // facts are one org's economic facts as their owners answered them.

@@ -25,10 +25,10 @@ import (
 	luxlog "github.com/luxfi/log"
 	"github.com/valyala/fasthttp"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/wsx"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/wsx"
 )
 
 // Heartbeat frames (the client's pingConst/pongConst), carried verbatim inside a

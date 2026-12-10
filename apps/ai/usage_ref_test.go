@@ -9,18 +9,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	aiobject "hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 
 	// devmaster keys this test binary: cek opens no ledger file without a master, and a
 	// test process has no KMS to resolve one from.
-	"github.com/hanzoai/cloud/sdk/kit"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/sdk/kit"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // serveCommerce stands the REAL money peer up on a real socket: the finance ledger the

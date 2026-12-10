@@ -22,8 +22,8 @@ package validator
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // feeEnv is the operator knob: VALIDATORS_FEE_CENTS_NODE, or VALIDATORS_FEE_CENTS

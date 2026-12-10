@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // Platform is a thin client over the LIVE Hanzo Cloud control plane

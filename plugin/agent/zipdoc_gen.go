@@ -5,11 +5,11 @@ package main
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent GET /v1/agent/coding/:session/artifacts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent GET /v1/agent/coding/:session/artifacts", zip.Doc{
 		Description: "Lists what a coding run left, kept after its sandbox is gone: every file it\nadded or changed and its whole change as `changes.patch`, stored beside the run;\nthe ports it served, each a preview while its sandbox is kept; its pull request\nand where its work was published. A run that is still working, or saved\nnothing, answers an empty list.",
 		Fields: map[string]string{
 			"Artifact.kind":             "Kind is file, patch, preview, pull or deploy. A file or a patch is stored,\nand its bytes are read at GET /v1/agent/coding/{session}/artifacts/{name}.",
@@ -27,10 +27,10 @@ func init() {
 		Example:  json.RawMessage(`{"session":"sess_0123456789abcdef0123456789abcdef"}`),
 		Response: json.RawMessage(`{"session":"sess_0123456789abcdef0123456789abcdef","saved":"2026-09-29T18:00:00Z","artifacts":[{"name":"changes.patch","kind":"patch","size":812,"sha256":"…"},{"name":"src/app.ts","kind":"file","size":1042,"sha256":"…"},{"name":"port 5173","kind":"preview","port":5173,"url":"https://sandbox-…-preview-5173.hanzo.app/","sandbox":"m_0123456789abcdef01234567"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent GET /v1/agent/coding/:session/artifacts/+", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent GET /v1/agent/coding/:session/artifacts/+", zip.Doc{
 		Description: "Answers one stored artifact's bytes: text as text/plain, else\napplication/octet-stream, never a type a browser runs, and as an attachment.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent GET /v1/agent/coding/:session/blob", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent GET /v1/agent/coding/:session/blob", zip.Doc{
 		Description: "Returns one file of a coding run's repository, read where the tree is read,\nin the shape GET /v1/git/repos/{name}/blob answers: text verbatim, anything\nelse base64, and a file past the 1 MiB view cap marked truncated with no\ncontent.",
 		Fields: map[string]string{
 			"CodingBlob.binary":    "Binary marks content that is not text; it comes back base64.",
@@ -45,7 +45,7 @@ func init() {
 		Example:  json.RawMessage(`{"session":"sess_0123456789abcdef0123456789abcdef","path":"api/server.go"}`),
 		Response: json.RawMessage(`{"path":"api/server.go","size":29,"encoding":"utf8","content":"package api\n\nvar port = 8080\n","binary":false,"truncated":false}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent GET /v1/agent/coding/:session/changes", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent GET /v1/agent/coding/:session/changes", zip.Doc{
 		Description: "Returns what a coding run changed, read from the forge it pushed its branch\nto: the commits on its branch that the base does not have, newest first; the\nnet change of the branch against its base, one entry per file with that file's\npatch; and its pull request with the reviews it has had, or null while it has\nnone. `steers` lists the instructions said to the run while no pod held it, each\nqueued until the run took it and delivered after.\n\nA run whose branch is not on the forge yet — still working, or finished with\nnothing to change — answers with no commits, no files and no pull request.\nEvery read is made as the caller, so a repository they cannot open on the\nforge is not found here either, whoever can see the run.\n\nOne answer is bounded, and says where it was cut rather than failing: the\nnewest 250 commits (`moreCommits` when there are more), the change up to 8 MiB\nof diff or 3000 files (`moreFiles`, the last file marked truncated), and the\nfirst 50 reviews (`moreReviews`), each body up to 16 KiB and 256 KiB across\nthem (`truncated` on a cut one). A caller has at most two of these reads in\nflight and is answered 429 past that; two asking for the same change at once\nshare one read.",
 		Fields: map[string]string{
 			"CodingChanges.base":        "Base is the branch the run started from: the one it was given, or the\nrepository's default.",
@@ -90,7 +90,7 @@ func init() {
 		Example:  json.RawMessage(`{"session":"sess_0123456789abcdef0123456789abcdef"}`),
 		Response: json.RawMessage(`{"repo":"hanzoai/cloud","base":"main","head":"agent/456789abcdef","commits":[{"sha":"2f1c9e0a7b3d4c5e6f708192a3b4c5d6e7f80912","message":"Fix the port","author":"hanzo-agent","date":"2026-09-27T08:00:00Z"}],"files":[{"path":"api/server.go","status":"modified","additions":1,"deletions":1,"patch":"@@ -1 +1 @@\n-var port = 80\n+var port = 8080\n"}],"pull":null}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent GET /v1/agent/coding/:session/tree", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent GET /v1/agent/coding/:session/tree", zip.Doc{
 		Description: "Lists one directory of a coding run's repository, one level down with\ndirectories first: at the run's own branch once the forge holds it, and at the\nbranch it started from until then — `ref` says which. Walk down a level at a\ntime; an empty path is the root.",
 		Fields: map[string]string{
 			"CodingEntry.name":     "Name is the entry's own name, no directory part.",
@@ -105,7 +105,7 @@ func init() {
 		Example:  json.RawMessage(`{"session":"sess_0123456789abcdef0123456789abcdef","path":"api"}`),
 		Response: json.RawMessage(`{"ref":"agent/456789abcdef","entries":[{"name":"server.go","path":"api/server.go","type":"blob","size":1042}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/coding/publish", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/coding/publish", zip.Doc{
 		Description: "Builds one of the caller's projects from its repository in a\nsandbox and puts it on the project's site. The org is the caller's plane\nidentity, never an argument; the project, its repository and the org's funds\nare checked by the project app before anything is leased.",
 		Fields: map[string]string{
 			"PublishIn.owner":       "Owner and Repo name the repository, when the caller knows it; they must be\nthe project's own. Empty takes it.",
@@ -117,7 +117,7 @@ func init() {
 			"Publishing.status":     "Status is building.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/coding/start", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/coding/start", zip.Doc{
 		Description: "Runs a coding task on a repository: clones it into a sandbox, lets a model read\nand edit the code, run the tests, and push the work to a branch. Say the thing\nyou want done — \"fix the failing auth test in hanzoai/cloud\" — and the run\ninfers the repo, the branch and the plan. No prefix, no ceremony.\n\nName no repo and the run works in an empty workspace of its own: nothing is\ncloned and nothing is pushed, and what it makes is kept in its sandbox and as\nits artifacts. Name a repository the caller can read and not push to — a public\none — and it is cloned read-only, the same way.\n\nIt answers 202 with the run's handle the moment the run is ADMITTED — not when\nit finishes. A coding run takes minutes; holding a request open for one would\ntie a connection to a model loop and give the caller nothing it cannot get\nbetter from the session stream.\n\nThe handle is a session id, and that is deliberate: the session is already the\nrun's durable record and its live stream (/v1/agent/sessions/stream?root=<id>), so\nthis op does not grow a progress endpoint, a status endpoint or a cancel\nendpoint of its own. One way to watch a run, whoever started it.\n\nIt is also how work CONTINUES. Pass an earlier run's session as `after` and\nthis one starts from where that one stopped, so \"now add tests for it\" builds\non the branch already pushed instead of a fresh clone. The follow-up has its\nown session and writes the same branch, so one piece of work is one branch and\none pull request however many instructions it takes.\n\nPass `branch` to name the branch the run writes (`agent/<name>`), and `pull`\nas false to push it without opening a pull request.\n\nPass `requestId`, or the Idempotency-Key header, to make a retry the same\nrequest: one run, whichever pod takes the retry and whatever restarts between,\nand the retry answers the first's handle. The same id with another request is\n422, and an id is at most 256 bytes.",
 		Fields: map[string]string{
 			"CodingStartIn.after":                 "After names a previous run's session, and starts this one from where that\none stopped instead of from the repository's default. It is how a follow-up\ninstruction — \"now add tests for it\" — builds on work already done rather\nthan beginning again on a fresh clone: the follow-up resumes the earlier\nrun's sandbox and works in its tree, files, installs and all, while that\nsandbox is kept; one reaped by then is cloned again from the earlier branch.\n\nThe follow-up writes the SAME branch the earlier run did, on top of its\ncommits, so one piece of work is one branch and one pull request however\nmany instructions it takes. It pushes without force, so it only ever adds to\nthat branch. When the earlier run was on another repository, or kept its work\nlocal, there is no branch to carry on and the follow-up writes a new one.\nBranch names the branch instead.\n\nA caller who already knows the branch may pass Base directly. Base wins if\nboth are given.",
@@ -133,7 +133,7 @@ func init() {
 			"CodingStartIn.effort":                "Effort is how hard that model reasons: low, medium or high. Empty takes the\nmodel's own default. Taken by the dev and codex harnesses, like Model.",
 			"CodingStartIn.instructions":          "Instructions carries per-run developer instructions (such as active skills\nand memories) separate from Prompt so the user's message stays clean;\noptional.",
 			"CodingStartIn.issue":                 "Issue is the issue this run resolves: its number on Repo (`464` or `#464`),\nor `owner/name#464` for an issue in another repository. Its pull request\nsays `Closes <issue>`, so merging the work closes the issue. Empty, or 0, is\na run no issue asked for.",
-			"CodingStartIn.mode":                  "Mode is what the run may do to the repository: `build` edits, commits and\npushes its branch; `plan` reads the repository and answers with a plan,\nwriting nothing — its sandbox is handed a credential that can only read and\nno push step runs, and the plan arrives as the run's final status. `setup`\nis a plan put to one question: its agent explores the checkout, installs and\nchecks what it finds, and ends with the codebase's environment, which is kept\nas the proposal at /v1/environment/{repo} until someone saves it. Empty is\n`build`. A plan or a setup runs in our sandbox only: a claimed machine clones\nand pushes with its own credential, so one routed to a machine is refused.",
+			"CodingStartIn.mode":                  "Mode is what the run may do to the repository: `build` edits, commits and\npushes its branch; `plan` reads the repository and answers with a plan,\nwriting nothing — its sandbox is handed a credential that can only read and\nno push step runs, and the plan arrives as the run's final status. `setup`\nis a plan put to one question: its agent explores the checkout, installs and\nchecks what it finds, and ends with the codebase's environment, which is kept\nas the proposal at /v1/environment/{repo} until someone saves it. Empty is\n`build`. A plan or a setup runs in our sandbox only: a claimed machine runs\nwith its own credentials, so one routed to a machine is refused (for a\nread-only run on a claimed machine, use `build` with `readOnly: true` or\n`sandbox: \"read-only\"`).",
 			"CodingStartIn.model":                 "Model is the model the run's agent thinks with, by the id GET /v1/models\nlists. Empty takes the platform's coding model. The dev and codex harnesses\ntake it; the others do not think with a model we name, so naming one for\nthem is refused.",
 			"CodingStartIn.parallel":              "Parallel forces a fresh isolated sandbox and branch even when After names an\nactive session or a session whose sandbox is occupied by another run.",
 			"CodingStartIn.project":               "Project scopes the run to one board's work when the org keeps more than one.\nEmpty is the org's default.",
@@ -144,6 +144,7 @@ func init() {
 			"CodingStartIn.repo":                  "Repo is what to work on: a repository's name, `owner/name` in the caller's\nown org, or the site a repository serves (`hanzo.ai`), as the person said\nit. The engine resolves it against the org's own repositories — a name that\nmatches none is refused with the nearest ones — and finds the clone URL and\nthe push credential from the org itself, so this says WHICH repository and\nnever how to reach it.\n\nA repository on GitHub is named by GitHub's address, `github.com/owner/name`\n— or `owner/name` when the owner is not the org's own — and runs there\ndirectly: it is admitted when the caller's own connected GitHub may push to\nit, or when the caller administers the org and the org's installation holds\nit, and refused otherwise.\n\nA repository the caller can read and not push to — a public repository, or\none their GitHub reads — is cloned read-only: the run works, commits in its\nworkspace, and pushes nothing; its change is kept as the run's artifacts.\n\nEmpty runs in an empty workspace: a fresh git repository in the sandbox,\nwith nothing cloned and nothing pushed.",
 			"CodingStartIn.requestId":             "RequestID makes a retry of this request the same request: one run for this\ncaller whichever pod takes the retry and whatever restarts between, and the\nretry answers what the first answered. The Idempotency-Key header is the same\nvalue, and wins when both are sent. Optional.",
 			"CodingStartIn.reviewers":             "Reviewers are the GitHub logins asked to review the pull request Pull asks\nfor. GitHub repositories only; a forge repository ignores them.",
+			"CodingStartIn.sandbox":               "Sandbox selects the per-run sandbox policy for a routed machine runner:\n\"read-only\", \"workspace-write\", or \"danger-full-access\". Empty leaves the\nrunner's default (or \"read-only\" when ReadOnly is true).",
 			"CodingStartIn.steer":                 "Steer redirects or queues this prompt into the session named by After when\nthat session is still running or paused, instead of failing 409. When After\nhas already finished, a normal follow-up run starts in its sandbox/branch.",
 			"CodingStartIn.targetId":              "TargetID routes the run to a registered machine the org has claimed instead\nof to a sandbox in our cluster. Empty runs it here, which is the usual case.",
 			"CodingStartIn.task":                  "Task is Prompt under the name a caller asking for work tends to reach for.\nThe two are one field: Prompt wins when both are given.",
@@ -168,7 +169,7 @@ func init() {
 			"Reply.user":                          "User is the platform's id for the person the conversation is with — whose\nrun it is. A run's buttons name them to anyone else who presses one; it is\nnever what decides who may (that is the chat identity).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/coding/steer", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/coding/steer", zip.Doc{
 		Description: "Is how a chat surface redirects a coding run: what the run's person\nsays in its thread while it works, and Continue on a paused run's message.\n\nThe org is the caller's plane identity and never an argument. The subject is\nthe person the surface resolved from the platform's signed identity, and the run\nhas to be theirs (coding.Follow). A run is one process that cannot be told\nanything mid-flight, so it is stopped with its work kept on its branch and a\nfollow-up run starts from there.",
 		Fields: map[string]string{
 			"CodingAck.ok":            "OK means the operation was accepted; it does not imply that an associated coding run has finished.",
@@ -186,10 +187,10 @@ func init() {
 			"Reply.user":              "User is the platform's id for the person the conversation is with — whose\nrun it is. A run's buttons name them to anyone else who presses one; it is\nnever what decides who may (that is the chat identity).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/resolve-target", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/resolve-target", zip.Doc{
 		Description: "Answers with the org's machine, or an error. It returns\nonly the id and the label — never the row — so a caller learns nothing about a\nmachine it did not already name, and a reference that matches nothing in THIS\norg is not found rather than somebody else's target.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/route-run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/route-run", zip.Doc{
 		Description: "Puts the run on the durable engine IN THIS PROCESS.\n\nThat placement is the whole point of the op. The delivery activity offers the\nrun to an in-memory mailbox which the machine long-polls through this app's\nHTTP surface; enqueued anywhere else it would be offered to a mailbox nobody\nreads, and the workflow would spend its entire budget before failing. One\nprocess holds the engine, the mailbox and the completion — this one.",
 		Fields: map[string]string{
 			"CodingAck.ok":            "OK means the operation was accepted; it does not imply that an associated coding run has finished.",
@@ -205,21 +206,21 @@ func init() {
 			"RouteRunIn.readOnly":     "ReadOnly is a run whose harness may not write to the granted folder or checkout,\ncommit, push or open a pull request: it answers as the run's terminal status and\nreports changed:false. It needs a machine advertising readOnlyRuns; one that does\nnot is refused before a run is enqueued, never silently run writable. This\ncontains one harness run; it is NOT a security boundary against the machine's\nowner. It is NOT Read: Read marks a read-only DEPLOY KEY on a platform-made\nworkspace, where the run may still push with the machine's own identity.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/session/close", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/session/close", zip.Doc{
 		Fields: map[string]string{
 			"CodingAck.ok":         "OK means the operation was accepted; it does not imply that an associated coding run has finished.",
 			"CodingAck.queued":     "Queued says the instruction was kept and the run has not taken it yet: it is in the\nrun's inbox, and is delivered when the run's owner reads it. Absent, the run has it.",
 			"SessionCloseIn.error": "Error explains why the session was closed error, when it was.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/session/event", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/session/event", zip.Doc{
 		Fields: map[string]string{
 			"CodingAck.ok":        "OK means the operation was accepted; it does not imply that an associated coding run has finished.",
 			"CodingAck.queued":    "Queued says the instruction was kept and the run has not taken it yet: it is in the\nrun's inbox, and is delivered when the run's owner reads it. Absent, the run has it.",
 			"SessionEventIn.kind": "\"tool-call\" | \"log\" | \"status\"",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/session/open", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/session/open", zip.Doc{
 		Description: "Opens the session. Target is a VALUE of the request, not a\nsecond op: \"no machine\" is what an ordinary sandbox run says, and splitting it\nin two would be two ops onto one OpenSessionOn.",
 		Fields: map[string]string{
 			"SessionOpenIn.actor":        "the linked Hanzo subject the run is attributed to",
@@ -228,7 +229,7 @@ func init() {
 			"SessionOpenIn.target":       "Target tags the session with the machine a ROUTED run was sent to. Empty is\nthe ordinary cloud-sandbox session.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/session/tag", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/session/tag", zip.Doc{
 		Description: "Records run facts on a session: an empty field is left as it\nwas, because a run learns its branch after the session exists, its sandbox\nwhen it leases one, and its pull request only at the end.",
 		Fields: map[string]string{
 			"CodingAck.ok":             "OK means the operation was accepted; it does not imply that an associated coding run has finished.",
@@ -244,7 +245,7 @@ func init() {
 			"SessionTagIn.sandbox":     "Sandbox is the id of the sandbox the run leased, the handle its terminal and\nits screen open with.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /agents/target-gate", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /agents/target-gate", zip.Doc{
 		Description: "Is fail-closed by construction: the only success is a nil\nerror from the gate itself, so a machine that is absent, offline or has no\nlive runner stops the dispatch here rather than downstream.",
 		Fields: map[string]string{
 			"CodingAck.ok":          "OK means the operation was accepted; it does not imply that an associated coding run has finished.",
@@ -253,10 +254,10 @@ func init() {
 			"TargetGateIn.readOnly": "ReadOnly asks whether the machine advertises a harness that can honour a\nread-only run. A true this machine cannot honour is refused 422\nread_only_unsupported before a session opens.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /v1/agent/ask", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /v1/agent/ask", zip.Doc{
 		Description: "Answers one MCP message for the run the ticket names.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /v1/agent/coding", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /v1/agent/coding", zip.Doc{
 		Description: "Runs a coding task on a repository: clones it into a sandbox, lets a model read\nand edit the code, run the tests, and push the work to a branch. Say the thing\nyou want done — \"fix the failing auth test in hanzoai/cloud\" — and the run\ninfers the repo, the branch and the plan. No prefix, no ceremony.\n\nName no repo and the run works in an empty workspace of its own: nothing is\ncloned and nothing is pushed, and what it makes is kept in its sandbox and as\nits artifacts. Name a repository the caller can read and not push to — a public\none — and it is cloned read-only, the same way.\n\nIt answers 202 with the run's handle the moment the run is ADMITTED — not when\nit finishes. A coding run takes minutes; holding a request open for one would\ntie a connection to a model loop and give the caller nothing it cannot get\nbetter from the session stream.\n\nThe handle is a session id, and that is deliberate: the session is already the\nrun's durable record and its live stream (/v1/agent/sessions/stream?root=<id>), so\nthis op does not grow a progress endpoint, a status endpoint or a cancel\nendpoint of its own. One way to watch a run, whoever started it.\n\nIt is also how work CONTINUES. Pass an earlier run's session as `after` and\nthis one starts from where that one stopped, so \"now add tests for it\" builds\non the branch already pushed instead of a fresh clone. The follow-up has its\nown session and writes the same branch, so one piece of work is one branch and\none pull request however many instructions it takes.\n\nPass `branch` to name the branch the run writes (`agent/<name>`), and `pull`\nas false to push it without opening a pull request.\n\nPass `requestId`, or the Idempotency-Key header, to make a retry the same\nrequest: one run, whichever pod takes the retry and whatever restarts between,\nand the retry answers the first's handle. The same id with another request is\n422, and an id is at most 256 bytes.",
 		Fields: map[string]string{
 			"CodingStartIn.after":                 "After names a previous run's session, and starts this one from where that\none stopped instead of from the repository's default. It is how a follow-up\ninstruction — \"now add tests for it\" — builds on work already done rather\nthan beginning again on a fresh clone: the follow-up resumes the earlier\nrun's sandbox and works in its tree, files, installs and all, while that\nsandbox is kept; one reaped by then is cloned again from the earlier branch.\n\nThe follow-up writes the SAME branch the earlier run did, on top of its\ncommits, so one piece of work is one branch and one pull request however\nmany instructions it takes. It pushes without force, so it only ever adds to\nthat branch. When the earlier run was on another repository, or kept its work\nlocal, there is no branch to carry on and the follow-up writes a new one.\nBranch names the branch instead.\n\nA caller who already knows the branch may pass Base directly. Base wins if\nboth are given.",
@@ -272,7 +273,7 @@ func init() {
 			"CodingStartIn.effort":                "Effort is how hard that model reasons: low, medium or high. Empty takes the\nmodel's own default. Taken by the dev and codex harnesses, like Model.",
 			"CodingStartIn.instructions":          "Instructions carries per-run developer instructions (such as active skills\nand memories) separate from Prompt so the user's message stays clean;\noptional.",
 			"CodingStartIn.issue":                 "Issue is the issue this run resolves: its number on Repo (`464` or `#464`),\nor `owner/name#464` for an issue in another repository. Its pull request\nsays `Closes <issue>`, so merging the work closes the issue. Empty, or 0, is\na run no issue asked for.",
-			"CodingStartIn.mode":                  "Mode is what the run may do to the repository: `build` edits, commits and\npushes its branch; `plan` reads the repository and answers with a plan,\nwriting nothing — its sandbox is handed a credential that can only read and\nno push step runs, and the plan arrives as the run's final status. `setup`\nis a plan put to one question: its agent explores the checkout, installs and\nchecks what it finds, and ends with the codebase's environment, which is kept\nas the proposal at /v1/environment/{repo} until someone saves it. Empty is\n`build`. A plan or a setup runs in our sandbox only: a claimed machine clones\nand pushes with its own credential, so one routed to a machine is refused.",
+			"CodingStartIn.mode":                  "Mode is what the run may do to the repository: `build` edits, commits and\npushes its branch; `plan` reads the repository and answers with a plan,\nwriting nothing — its sandbox is handed a credential that can only read and\nno push step runs, and the plan arrives as the run's final status. `setup`\nis a plan put to one question: its agent explores the checkout, installs and\nchecks what it finds, and ends with the codebase's environment, which is kept\nas the proposal at /v1/environment/{repo} until someone saves it. Empty is\n`build`. A plan or a setup runs in our sandbox only: a claimed machine runs\nwith its own credentials, so one routed to a machine is refused (for a\nread-only run on a claimed machine, use `build` with `readOnly: true` or\n`sandbox: \"read-only\"`).",
 			"CodingStartIn.model":                 "Model is the model the run's agent thinks with, by the id GET /v1/models\nlists. Empty takes the platform's coding model. The dev and codex harnesses\ntake it; the others do not think with a model we name, so naming one for\nthem is refused.",
 			"CodingStartIn.parallel":              "Parallel forces a fresh isolated sandbox and branch even when After names an\nactive session or a session whose sandbox is occupied by another run.",
 			"CodingStartIn.project":               "Project scopes the run to one board's work when the org keeps more than one.\nEmpty is the org's default.",
@@ -283,6 +284,7 @@ func init() {
 			"CodingStartIn.repo":                  "Repo is what to work on: a repository's name, `owner/name` in the caller's\nown org, or the site a repository serves (`hanzo.ai`), as the person said\nit. The engine resolves it against the org's own repositories — a name that\nmatches none is refused with the nearest ones — and finds the clone URL and\nthe push credential from the org itself, so this says WHICH repository and\nnever how to reach it.\n\nA repository on GitHub is named by GitHub's address, `github.com/owner/name`\n— or `owner/name` when the owner is not the org's own — and runs there\ndirectly: it is admitted when the caller's own connected GitHub may push to\nit, or when the caller administers the org and the org's installation holds\nit, and refused otherwise.\n\nA repository the caller can read and not push to — a public repository, or\none their GitHub reads — is cloned read-only: the run works, commits in its\nworkspace, and pushes nothing; its change is kept as the run's artifacts.\n\nEmpty runs in an empty workspace: a fresh git repository in the sandbox,\nwith nothing cloned and nothing pushed.",
 			"CodingStartIn.requestId":             "RequestID makes a retry of this request the same request: one run for this\ncaller whichever pod takes the retry and whatever restarts between, and the\nretry answers what the first answered. The Idempotency-Key header is the same\nvalue, and wins when both are sent. Optional.",
 			"CodingStartIn.reviewers":             "Reviewers are the GitHub logins asked to review the pull request Pull asks\nfor. GitHub repositories only; a forge repository ignores them.",
+			"CodingStartIn.sandbox":               "Sandbox selects the per-run sandbox policy for a routed machine runner:\n\"read-only\", \"workspace-write\", or \"danger-full-access\". Empty leaves the\nrunner's default (or \"read-only\" when ReadOnly is true).",
 			"CodingStartIn.steer":                 "Steer redirects or queues this prompt into the session named by After when\nthat session is still running or paused, instead of failing 409. When After\nhas already finished, a normal follow-up run starts in its sandbox/branch.",
 			"CodingStartIn.targetId":              "TargetID routes the run to a registered machine the org has claimed instead\nof to a sandbox in our cluster. Empty runs it here, which is the usual case.",
 			"CodingStartIn.task":                  "Task is Prompt under the name a caller asking for work tends to reach for.\nThe two are one field: Prompt wins when both are given.",
@@ -307,7 +309,7 @@ func init() {
 			"Reply.user":                          "User is the platform's id for the person the conversation is with — whose\nrun it is. A run's buttons name them to anyone else who presses one; it is\nnever what decides who may (that is the chat identity).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /v1/agent/coding/:session/extend", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /v1/agent/coding/:session/extend", zip.Doc{
 		Description: "Gives your running coding run more time. A run is held to the time it was asked\nfor (`timeoutSeconds`) and, when it is up, keeps its work on its branch and\nends; this moves that time later while the run works, so a task expected to\ntake five minutes that is nearly done is given two more rather than restarted.\n`seconds` is added to the time the run has left, as far as the longest a run\nmay be given; the answer says when the run is up now, so asking for more than\nthat reads what you got.\n\nThe run must be yours and still working: a run that is paused or already out\nof time is a conflict (start a new one with `after` set to its session), and\none that is not running is not found. A run sent to a machine of your own\nkeeps that machine's time and cannot be extended.\n\n`requestId`, or the Idempotency-Key header, makes a retry the same request: the\ntime is added once, and the retry answers what the first answered. The same id\nwith another request is 422.",
 		Fields: map[string]string{
 			"CodingExtendIn.requestId": "RequestID makes a retry of this request the same request: the time is added\nonce, and the retry answers what the first answered. The Idempotency-Key\nheader is the same value, and wins when both are sent. Optional.",
@@ -319,7 +321,7 @@ func init() {
 		Example:  json.RawMessage(`{"session":"sess_0123456789abcdef0123456789abcdef","seconds":300}`),
 		Response: json.RawMessage(`{"until":"2026-11-02T12:35:00Z","seconds":480}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /v1/agent/coding/:session/merge", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /v1/agent/coding/:session/merge", zip.Doc{
 		Description: "Merges a coding run's pull request into the branch it proposes into, on the\nforge the run pushed to, and answers the pull request after.\n\nThe caller must be able to read the run: its person, or an admin of its org.\nWhat lands is the run's branch at the commit the forge holds when this asks —\na push after that is refused, not merged unseen — and nothing is forced: a\npull request that conflicts, was closed, or that a rule on its base keeps\nfrom merging is 409 with the forge's reason. One already merged answers as\nit is. `requestId`, or the Idempotency-Key header, makes a retry the same\nrequest, answered as the first was; the same id with another request is 422.",
 		Fields: map[string]string{
 			"CodingMergeIn.requestId": "RequestID makes a retry of this merge the same merge, answered as the first\nwas. The Idempotency-Key header is the same value, and wins when both are sent.\nOptional.",
@@ -332,7 +334,7 @@ func init() {
 		Example:  json.RawMessage(`{"session":"sess_0123456789abcdef0123456789abcdef"}`),
 		Response: json.RawMessage(`{"number":7,"url":"https://git.hanzo.ai/acme/site/pulls/7","state":"merged","base":"main"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /v1/agent/coding/:session/pull", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /v1/agent/coding/:session/pull", zip.Doc{
 		Description: "Opens the pull request for the branch a coding run pushed, as the run's person\nand with no agent run, and answers its number and address.\n\nA run pushes its branch and stops; the pull request is the step after, taken\nwhen the work is ready. A run that already has an open pull request, or a\nbranch that has one on its host, answers with that one, so asking twice is\nsafe. Title, body, base and draft are optional: the title and body come from\nthe run's task, the base is the branch the run started from, and draft opens it\nas one a reviewer cannot merge yet. The run's branch must be on its host: a run\nthat pushed nothing, or has not pushed yet, is 409. Who may is who may read the\nrun, and the pull request is read back at GET /v1/agent/coding/{session}/changes.\n`requestId`, or the Idempotency-Key header, makes a retry the same request,\nanswered as the first was; the same id with another request is 422.",
 		Fields: map[string]string{
 			"CodingPullIn.assignees": "Assignees are the GitHub logins it is assigned to. GitHub repositories only;\na forge repository ignores them.",
@@ -351,7 +353,7 @@ func init() {
 		Example:  json.RawMessage(`{"session":"sess_0123456789abcdef0123456789abcdef","title":"Fix the footer"}`),
 		Response: json.RawMessage(`{"number":7,"url":"https://github.com/acme/site/pull/7","base":"main"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /v1/agent/coding/:session/steer", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /v1/agent/coding/:session/steer", zip.Doc{
 		Description: "Redirect your running or paused coding session. On an active dev turn the\ninstruction is queued into the running turn in place; otherwise the current\nrun keeps its work before starting a follow-up. Ownership comes from the\nauthenticated credential, never the request body.\n\nA run that no pod holds at that moment, between the halves of a rolling restart\nor while it is resumed, keeps the instruction in its inbox and takes it, once and\nin order, when its owner is up; GET /v1/agent/coding/{session}/changes lists these\nas `steers`, queued or delivered, and the answer says `queued` while the run has\nnot taken the instruction. A run that has ended refuses it with 409. `requestId`,\nor the Idempotency-Key header, makes a retry the same instruction: said once,\nwhichever pod takes the retry and whatever restarts between. The same id with\nanother instruction is 422.",
 		Fields: map[string]string{
 			"CodingAck.ok":                "OK means the operation was accepted; it does not imply that an associated coding run has finished.",
@@ -361,7 +363,7 @@ func init() {
 			"codingInstruction.text":      "Text is the new instruction to carry into the running turn or follow-up run.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/plugin/agent POST /v1/agent/mcp/:server", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/plugin/agent POST /v1/agent/mcp/:server", zip.Doc{
 		Description: "Answers one MCP message for the server the path names, for the\nrun the ticket names.",
 	})
 }

@@ -32,14 +32,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	flagplane "github.com/hanzoai/cloud/client/flag"
-	financeclient "github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	flagplane "hanzo.ai/cloud/client/flag"
+	financeclient "hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
 )
 

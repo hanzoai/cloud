@@ -3,11 +3,11 @@
 package security
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/security GET /v1/security/findings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/security GET /v1/security/findings", zip.Doc{
 		Description: "Is the org's findings — rule, severity, path, line, masked preview\nand fingerprint — newest first, across scans or within one.\n\nA minSeverity outside critical|high|medium|low is refused rather than quietly\nignored, so a filter typo cannot read as \"no findings\". Strictly org-scoped, and\na caller with no validated org is refused.",
 		Fields: map[string]string{
 			"findingFilter.limit":       "Limit caps the page.",
@@ -28,7 +28,7 @@ func init() {
 			"findingView.verified":      "Verified reports whether an opt-in read-only credential probe confirmed the\nsecret is live, omitted when verification was not run.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/security GET /v1/security/findings/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/security GET /v1/security/findings/:id", zip.Doc{
 		Description: "Returns a single finding: which rule fired, where (path and line),\nthe masked preview and the SHA-256 fingerprint of the secret — the raw secret is\nnot stored and cannot be read back.\n\nScoped to the caller's org, and a finding belonging to another org is the same\n404 as one that never existed.",
 		Fields: map[string]string{
 			"findingRef.id":           "ID is the finding the URL names.",
@@ -46,14 +46,23 @@ func init() {
 			"findingView.verified":    "Verified reports whether an opt-in read-only credential probe confirmed the\nsecret is live, omitted when verification was not run.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/security GET /v1/security/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/security GET /v1/security/health", zip.Doc{
 		Description: "Reports that the scanning subsystem is serving and how many\nsecret-detection rules the engine holds.\n\nIt has no external dependency — the answer is ok whenever the findings store\nopened — so it measures this process rather than anything downstream. It reads\nno tenant: a prober that sends no principal is answered, not refused.",
 		Fields: map[string]string{
 			"ruleset.rules":  "Rules is how many detection rules the engine holds.",
 			"ruleset.status": "Status is \"ok\" whenever the findings store opened.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/security GET /v1/security/rules", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/security GET /v1/security/pgp/public-key", zip.Doc{
+		Description: "Returns the caller organization's ASCII-armored OpenPGP public\nkey, key ID, fingerprint, and user IDs derived from its KMS-custodied key.\nPrivate key material is never unlocked or returned.",
+		Fields: map[string]string{
+			"pgpPublicKeyView.fingerprint": "Fingerprint is the 40-character uppercase hex primary key fingerprint.",
+			"pgpPublicKeyView.keyId":       "KeyID is the 16-character uppercase hex primary key ID.",
+			"pgpPublicKeyView.publicKey":   "PublicKey is the ASCII-armored OpenPGP public key block.",
+			"pgpPublicKeyView.uids":        "UIDs lists the user IDs bound to the primary key.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/security GET /v1/security/rules", zip.Doc{
 		Description: "Is the secret-detection catalog the engine scans with.\n\nIt returns every rule a scan can fire — the id, name and severity a finding\ncites — so a caller can render or triage results without hard-coding the\ncatalog. It is the same for everyone and discloses nothing tenant-specific, so\nit carries no org scope.",
 		Fields: map[string]string{
 			"RuleView.description": "what kind of secret this rule recognises",
@@ -63,7 +72,7 @@ func init() {
 			"ruleList.data":        "Data is every rule a scan can fire, each with the id, name and severity a\nfinding cites.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/security GET /v1/security/scans", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/security GET /v1/security/scans", zip.Doc{
 		Description: "Is the org's scan history, newest first, each as the same summary the\nsubmission answered — files read, findings fired, tally by severity.\n\nStrictly org-scoped: a caller only ever sees its own scans, and one with no\nvalidated org is refused.",
 		Fields: map[string]string{
 			"scanList.data":      "Data is the caller org's scans, newest first.",
@@ -79,7 +88,7 @@ func init() {
 			"scanView.project":   "Project is the sub-scope the scan was filed under.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/security GET /v1/security/scans/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/security GET /v1/security/scans/:id", zip.Doc{
 		Description: "Returns one scan together with every finding on it, so the detail view\nis one round-trip rather than a list call per scan. The findings carry masked\npreviews and fingerprints, never secrets.\n\nScoped to the caller's org: a scan id belonging to another org is the same 404\nas an id that never existed, so a ruleset learns nothing about what exists\nelsewhere. No validated org is refused.",
 		Fields: map[string]string{
 			"findingView.commit":      "Commit is the git commit SHA that introduced the finding when scanned from\ncommit history, omitted for working-tree file scans.",
@@ -108,7 +117,55 @@ func init() {
 			"scanView.project":        "Project is the sub-scope the scan was filed under.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/security POST /v1/security/scans", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/pgp/decrypt", zip.Doc{
+		Description: "Decrypts an ASCII-armored OpenPGP message using the organization's\nKMS-sealed security key inside the server process, so private key material\nnever leaves KMS/cloud or enters an agent prompt.\n\nRequires org admin, SuperAdmin, or org machine-client authority (such as\nhanzo-grok-bot or hanzo-cyber-security). Every call is recorded in the\norganization's audit trail without storing plaintext or ciphertext.",
+		Fields: map[string]string{
+			"pgpDecryptReq.ciphertext":         "Ciphertext is the ASCII-armored OpenPGP message block (at most 2 MiB).",
+			"pgpDecryptReq.signerPublicKey":    "SignerPublicKey is an optional ASCII-armored public key used to verify an\nembedded signature on the decrypted message.",
+			"pgpDecryptView.fingerprint":       "Fingerprint is the 40-character hex fingerprint of the organization key.",
+			"pgpDecryptView.keyId":             "KeyID is the 16-character hex ID of the organization key that decrypted it.",
+			"pgpDecryptView.plaintext":         "Plaintext is the decrypted UTF-8 message body.",
+			"pgpDecryptView.signed":            "Signed reports whether the decrypted message carried an embedded signature.",
+			"pgpDecryptView.signerFingerprint": "SignerFingerprint is the uppercase hex fingerprint of the verified signer,\nomitted when the message was unsigned or unverified.",
+			"pgpDecryptView.verified":          "Verified reports whether the embedded signature verified against a known\npublic key (the supplied SignerPublicKey or the org's own public key).",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/pgp/encrypt", zip.Doc{
+		Description: "Encrypts plaintext to a recipient's ASCII-armored OpenPGP public\nkey (or the caller organization's own public key when RecipientPublicKey is\nomitted), optionally embedding a signature from the organization's KMS key.",
+		Fields: map[string]string{
+			"pgpEncryptReq.plaintext":          "Plaintext is the message body to encrypt (at most 2 MiB).",
+			"pgpEncryptReq.recipientPublicKey": "RecipientPublicKey is the recipient's ASCII-armored OpenPGP public key.\nOmit it to encrypt to the caller organization's own security key.",
+			"pgpEncryptReq.sign":               "Sign embeds a signature from the caller organization's KMS key when true\n(requires org admin, SuperAdmin, or org machine-client authority).",
+			"pgpEncryptView.ciphertext":        "Ciphertext is the ASCII-armored encrypted OpenPGP message block.",
+			"pgpEncryptView.recipientKeyIds":   "RecipientKeyIDs lists the 16-character hex key IDs the message was encrypted to.",
+			"pgpEncryptView.signed":            "Signed reports whether the encrypted payload carries an org signature.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/pgp/sign", zip.Doc{
+		Description: "Signs a message with the organization's KMS-sealed security key\ninside the server process, returning either a clearsigned block (default) or an\nASCII-armored detached signature.\n\nRequires org admin, SuperAdmin, or org machine-client authority. Every\nsignature is recorded in the audit trail.",
+		Fields: map[string]string{
+			"pgpSignReq.detached":       "Detached produces an ASCII-armored detached signature when true, or a\nclearsigned message block when false (default).",
+			"pgpSignReq.message":        "Message is the plaintext content to sign (at most 2 MiB).",
+			"pgpSignView.detached":      "Detached mirrors whether SignedMessage is a detached signature block.",
+			"pgpSignView.fingerprint":   "Fingerprint is the 40-character hex fingerprint of the signing key.",
+			"pgpSignView.keyId":         "KeyID is the 16-character hex ID of the signing key.",
+			"pgpSignView.signedMessage": "SignedMessage is the ASCII-armored clearsigned message or detached signature.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/pgp/verify", zip.Doc{
+		Description: "Verifies either an ASCII-armored clearsigned message or a plaintext\nmessage paired with a detached ASCII-armored signature against a supplied\npublic key or the caller organization's own KMS key.",
+		Fields: map[string]string{
+			"pgpVerifyReq.message":            "Message is either a full ASCII-armored clearsigned block (when Signature is\nempty) or the original plaintext body (when Signature is provided).",
+			"pgpVerifyReq.publicKey":          "PublicKey is an optional ASCII-armored public key to verify against. Omit\nit to verify against the caller organization's own security key.",
+			"pgpVerifyReq.signature":          "Signature is an optional ASCII-armored detached signature block.",
+			"pgpVerifyView.plaintext":         "Plaintext is the canonical signed text extracted from a clearsigned block.",
+			"pgpVerifyView.reason":            "Reason describes why verification failed when Valid is false.",
+			"pgpVerifyView.signerFingerprint": "SignerFingerprint is the 40-character hex fingerprint of the verified signer.",
+			"pgpVerifyView.signerKeyId":       "SignerKeyID is the 16-character hex key ID of the verified signer.",
+			"pgpVerifyView.valid":             "Valid is true only when the cryptographic signature verified against the\ntrusted public key.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/security POST /v1/security/scans", zip.Doc{
 		Description: "Runs the detection engine over a batch of files and answers 201 with\nthe scan summary: how many files were read, how many findings fired, and the\ntally by severity.\n\nTHE SUBMITTED CONTENT IS NEVER STORED. It is scanned in memory; what persists is\nthe finding — its rule, its path and line, a MASKED preview (first and last\ncharacters kept, the middle starred) and the SHA-256 fingerprint of the raw\nsecret. The fingerprint is what makes the same secret recognisable across scans\nand after rotation without the secret ever being written down.\n\nIt requires a validated org, which scopes the stored scan and every finding on\nit; a caller with no org is refused. Bounded at 500 files and 8 MiB of total\ncontent per submission — split a larger tree across scans. One scan is one\nmetered unit, and the scan is recorded in the audit log with its tally, never\nwith its findings.",
 		Fields: map[string]string{
 			"scan.content":       "Content is the source to scan. It is NEVER stored: what persists is the\nfinding, with a masked preview and a fingerprint.",

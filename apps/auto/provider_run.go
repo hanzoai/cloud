@@ -6,10 +6,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/script"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/script"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // exposeProviderRun publishes the in-process connector run on the plane. Use

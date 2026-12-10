@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"zap-proto.io/zip"
 )
 
 // ── harness ─────────────────────────────────────────────────────────────────────

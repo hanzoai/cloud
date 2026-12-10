@@ -45,8 +45,8 @@ import (
 	"strings"
 	"sync"
 
-	crawlpkg "github.com/hanzoai/cloud/apps/crawl"
-	"github.com/hanzoai/cloud/apps/websearch"
+	crawlpkg "hanzo.ai/cloud/apps/crawl"
+	"hanzo.ai/cloud/apps/websearch"
 )
 
 const (

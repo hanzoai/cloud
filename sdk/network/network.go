@@ -1,6 +1,6 @@
 package network
 
-import "github.com/hanzoai/cloud/sdk/env"
+import "hanzo.ai/cloud/sdk/env"
 
 // WHICH WORLD THIS DEPLOYMENT IS — its chain and its money, stated once.
 //

@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
-	commercemod "github.com/hanzoai/commerce"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	commercesecrets "github.com/hanzoai/commerce/secrets"
+	commercemod "hanzo.ai/commerce"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	commercesecrets "hanzo.ai/commerce/secrets"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // bank is the brand's secret plane in a test: orgs/<org>/… answers only a call

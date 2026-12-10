@@ -35,9 +35,9 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	gogitstorage "github.com/go-git/go-git/v5/storage"
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // branchExists reports whether a branch is present in the repo — what "head must

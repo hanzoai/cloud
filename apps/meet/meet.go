@@ -28,18 +28,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
 	// Aliased: this package's tests already bind `account` to a UUID literal, and
 	// an import that shadows a package-level identifier is a compile error in the
 	// test build only — green `go build`, red `go test`.
-	"github.com/hanzoai/cloud/client"
-	teampeer "github.com/hanzoai/cloud/client/team"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	teampeer "hanzo.ai/cloud/client/team"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 	"gopkg.in/yaml.v3"
 )
 
@@ -425,7 +425,7 @@ func serve(app cloud.Router, deps cloud.Deps, st state) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops binds the mounted Service so a typed op can be a method value — the only
 // bound form cmd/zipdoc can lift prose from.

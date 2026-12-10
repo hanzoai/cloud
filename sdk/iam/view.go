@@ -8,7 +8,7 @@ package iam
 import (
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // View is the caller's org as a payer and payee: who it is, how it is documented

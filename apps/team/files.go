@@ -31,12 +31,12 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/magic"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/internal/magic"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // The prose for the two UNTYPED routes of this plane. upload's request is a

@@ -148,9 +148,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // availabilityIn bounds the trend window. There is no query field and there is

@@ -6,14 +6,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/plane"
 	"github.com/valyala/fasthttp"
-	zaphttp "github.com/zap-proto/http"
-	zapmcp "github.com/zap-proto/mcp"
-	"github.com/zap-proto/zip"
+	zaphttp "zap-proto.io/http"
+	zapmcp "zap-proto.io/mcp"
+	"zap-proto.io/zip"
 )
 
 // At resolves one app to the ENDPOINT it answers on — the address, and the path
@@ -101,8 +103,16 @@ func ask(_ context.Context, at At, name string, req *fasthttp.Request) Answer {
 		return Answer{App: name, Err: err}
 	}
 	do := clientFor(addr).Do
-	if a := zip.Serving(name); a != nil {
-		do = func(r *fasthttp.Request, resp *fasthttp.Response) error { return serveHere(a, r, resp) }
+	var local *zip.App
+	if path == manifest.MCPPath {
+		local = zip.Serving(name)
+	} else if edge := ServingEdge(name); edge != nil {
+		local = edge
+	} else {
+		local = zip.Serving(name)
+	}
+	if local != nil {
+		do = func(r *fasthttp.Request, resp *fasthttp.Response) error { return serveHere(local, r, resp) }
 	}
 	return hop(name, path, req, do)
 }
@@ -172,6 +182,22 @@ func hop(name, path string, req *fasthttp.Request, do func(*fasthttp.Request, *f
 	}
 	if err := do(r, resp); err != nil {
 		return Answer{App: name, Err: fmt.Errorf("%s: %w", name, err)}
+	}
+	// A remote peer mounted as a cloud host answers POST /mcp with a 308
+	// signpost to /v1/mcp (client/mcp.go signpost). Follow at most one relative
+	// path redirect on the SAME transport (never cross-host, never on ZAP
+	// framed plane hops) so POST method, headers, and JSON-RPC body arrive at
+	// the peer's live MCP endpoint.
+	if !frames && resp.StatusCode() == http.StatusPermanentRedirect {
+		loc := strings.TrimSpace(string(resp.Header.Peek("Location")))
+		if strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") && loc != path {
+			r.URI().SetPath(loc)
+			resp.Reset()
+			if err := do(r, resp); err != nil {
+				return Answer{App: name, Err: fmt.Errorf("%s: %w", name, err)}
+			}
+			path = loc
+		}
 	}
 	if code := resp.StatusCode(); code < 200 || code > 299 {
 		return Answer{App: name, Err: fmt.Errorf("%s answered %d for %s", name, code, path)}

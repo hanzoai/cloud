@@ -3,7 +3,7 @@ package marketplace
 import (
 	"bytes"
 
-	"github.com/hanzoai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/internal/kmstest"
 )
 
 // testMaster is the data-plane master a test deployment is given (cloud.Deps.MasterKey).

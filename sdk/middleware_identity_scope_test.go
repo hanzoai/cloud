@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fakeScopeResolver answers ownership from a static project→org map. mine iff the

@@ -3,21 +3,21 @@
 package p2pnet
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/p2pnet GET /v1/p2p/announcements", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/p2pnet GET /v1/p2p/announcements", zip.Doc{
 		Description: "Returns verified, non-expired capability announcements from\nthe local DHT store, optionally filtered to providers advertising a model.",
 		Fields: map[string]string{
 			"announcementsIn.model":      "Model optionally restricts returned announcements to providers serving this model ID.",
 			"announcementsResponse.data": "Data contains verified, non-expired capability announcements sorted by PeerID.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/p2pnet GET /v1/p2p/export", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/p2pnet GET /v1/p2p/export", zip.Doc{
 		Description: "Creates an Ed25519-signed MeshExportBundle snapshot of the\nnode's routing table, bootstrap seeds, and verified announcements for\nsovereign offline verification and zero-Hanzo cold-start forking.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/p2pnet GET /v1/p2p/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/p2pnet GET /v1/p2p/health", zip.Doc{
 		Description: "Reports liveness, peer identity, NAT mode, routing table size, and\nzero-registry sovereignty counters for the mounted P2P node.",
 		Fields: map[string]string{
 			"healthResponse.hanzoCalls":            "HanzoCalls is the count of centralized Hanzo control-plane calls made (0 in P2P mode).",
@@ -32,14 +32,14 @@ func init() {
 			"healthResponse.verifiedAnnouncements": "VerifiedAnnouncements is the count of currently valid announcements in the local DHT store.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/p2pnet GET /v1/p2p/peers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/p2pnet GET /v1/p2p/peers", zip.Doc{
 		Description: "Returns this node's self-certifying PeerID alongside every peer\ncurrently tracked in its 256-bucket XOR Kademlia routing table.",
 		Fields: map[string]string{
 			"peersResponse.peerId": "PeerID is this node's self-certifying Ed25519 peer identifier.",
 			"peersResponse.peers":  "Peers is the deterministic PeerID-sorted snapshot of known routing-table peers.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/p2pnet GET /v1/p2p/providers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/p2pnet GET /v1/p2p/providers", zip.Doc{
 		Description: "Executes an iterative Kademlia FIND_PROVIDERS lookup for a\nmodel and returns every locally verified, non-expired provider announcement.",
 		Fields: map[string]string{
 			"providersIn.model":           "Model is the required model identifier to discover verified providers for.",
@@ -47,10 +47,10 @@ func init() {
 			"providersResponse.providers": "Providers lists verified, non-expired announcements advertising Model.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/p2pnet GET /v1/p2p/telemetry", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/p2pnet GET /v1/p2p/telemetry", zip.Doc{
 		Description: "Returns a thread-safe snapshot of networking, gossip, relay,\nfailover, and cryptographic verification counters for this P2P node.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/p2pnet POST /v1/p2p/announcements", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/p2pnet POST /v1/p2p/announcements", zip.Doc{
 		Description: "Verifies and ingests a signed CapabilityAnnouncement\nfail-closed, enforcing Ed25519 signature checks, anti-replay nonces,\nmonotonic sequences, and live mutual-TLS 1.3 probes for unverified newcomers.",
 		Fields: map[string]string{
 			"submitAnnouncementIn.addrs":              "Addrs lists direct TCP and UDP/QUIC-v1 multiaddrs bound to PeerID.",
@@ -71,7 +71,7 @@ func init() {
 			"submitAnnouncementIn.verification_class": "VerificationClass states the proof class of the announcement.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/p2pnet POST /v1/p2p/route", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/p2pnet POST /v1/p2p/route", zip.Doc{
 		Description: "Discovers verified providers for the requested model via DHT\nand dispatches the inference request end-to-end with automatic failover.",
 		Fields: map[string]string{
 			"routeInferenceIn.client_peer_id":    "ClientPeerID optionally echoes the originating client peer ID.",
@@ -83,7 +83,7 @@ func init() {
 			"routeInferenceIn.timestamp":         "Timestamp is the optional Unix timestamp (seconds) of the request.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/p2pnet POST /v1/p2p/verify-bundle", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/p2pnet POST /v1/p2p/verify-bundle", zip.Doc{
 		Description: "Performs strict offline cryptographic verification of a signed\nMeshExportBundle's exporter PeerID binding, state digest, signature, and\nevery contained capability announcement.",
 		Fields: map[string]string{
 			"verifyBundleIn.announcements":           "Announcements lists the exported verified capability announcements.",

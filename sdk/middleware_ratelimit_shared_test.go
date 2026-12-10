@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/sdk/coord"
+	"zap-proto.io/zip"
 )
 
 // process is one process's ScopeRateLimit and the Coord it counts through.

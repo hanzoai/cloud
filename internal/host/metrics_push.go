@@ -18,8 +18,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/env"
 	luxlog "github.com/luxfi/log"
 	luxmetric "github.com/luxfi/metric"
 	dto "github.com/prometheus/client_model/go"

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/cloud/apps/iam"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/iam"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // Standalone entry for the iam app.
@@ -30,11 +30,12 @@ func main() {
 		return
 	}
 	if err := cloud.Listen([]cloud.Plugin{{
-		Name:     "iam",
-		Price:    cloud.Free,
-		Use:      iam.Use,
-		Shutdown: cloud.CtxShutdown(iam.Shutdown),
-		Prefixes: manifest.PrefixesFor("iam"),
+		Name:       "iam",
+		Price:      cloud.Free,
+		OwnsHealth: true,
+		Use:        iam.Use,
+		Shutdown:   cloud.CtxShutdown(iam.Shutdown),
+		Prefixes:   manifest.PrefixesFor("iam"),
 	}}, []string{"iam"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

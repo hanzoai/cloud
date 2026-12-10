@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
-	model "github.com/hanzoai/iam/pkg/model"
+	"hanzo.ai/authz"
+	model "hanzo.ai/iam/pkg/model"
 )
 
 // TestVerifiedIdentityCarriesOrgs proves a signed `orgs` claim is verified and

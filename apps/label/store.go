@@ -52,7 +52,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // schema is the whole shape of the record plane. Applied on open; idempotent, so

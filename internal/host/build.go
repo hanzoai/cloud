@@ -6,35 +6,36 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"net"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/secret"
 
-	"github.com/hanzoai/cloud/apps/commerce/transport"
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/tenure"
 	"github.com/hanzoai/ha"
-	metrics "github.com/hanzoai/o11y/metrics"
-	sqlitedrv "github.com/hanzoai/sqlite"
-	"github.com/hanzoai/vfs/replica"
+	metrics "hanzo.ai/o11y/metrics"
+	sqlitedrv "hanzo.ai/sqlite"
+	"hanzo.ai/vfs/replica"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk/infer"
 )
 
 // BuildDeps constructs the Deps used by every subsystem's Use(app, deps).
@@ -64,6 +65,10 @@ import (
 // (plane.Call — ZAP bytes on the peer's own socket, addressed by name). JSON
 // happens only at the gateway/ingress edge, through the zip jsonenc helper.
 func buildDeps(cfg *cloud.Config) cloud.Deps {
+	return buildDepsWithCoord(cfg, nil)
+}
+
+func buildDepsWithCoord(cfg *cloud.Config, existing *coord.Coord) cloud.Deps {
 	transport.SetIdentity(carryIdentity)
 	logger := luxlog.New("cloud")
 
@@ -117,7 +122,12 @@ func buildDeps(cfg *cloud.Config) cloud.Deps {
 	// BEFORE the clients: the durable plane reads only cfg and the object store, and
 	// the embedded KMS builds per-org stores that want it. Discovered late, it could
 	// not reach them, and KMS's files were local-only for no reason anyone chose.
-	co := buildCoord(cfg, logger)
+	co := existing
+	if co != nil {
+		coord.SetDefault(co)
+	} else {
+		co = buildCoord(cfg, logger)
+	}
 	deps.Durable, deps.LiveMembers = buildDurability(cfg, co, logger)
 	deps.Peers = peered(cfg)
 	deps.KMS = pickKMSClient(cfg, deps.Durable, logger)
@@ -441,11 +451,12 @@ func pickCompletionsClient(cfg *cloud.Config, log luxlog.Logger) infer.Client {
 	// this process does not carry the app, which is exactly when `ai` is a
 	// sibling. The process that IS `ai` never routes inference back through here.
 	via, base := cloud.AIRoute(cfg)
-	if base != "" && cfg.AIAuthClientID != "" && cfg.AIAuthClientSecret != "" {
+	clientID, clientSecret := aiM2MCreds(cfg)
+	if base != "" && clientID != "" && clientSecret != "" {
 		if tokenURL := aiM2MTokenURL(cfg); tokenURL != "" {
 			log.Info("deps.AI (completions) → IAM M2M", "at", base, "socket", via != nil,
-				"token_url", tokenURL, "client_id", cfg.AIAuthClientID, "default_model", aimodel.DefaultModel)
-			return infer.HTTPM2MOn(base, tokenURL, cfg.AIAuthClientID, cfg.AIAuthClientSecret, defaultModelFor, via)
+				"token_url", tokenURL, "client_id", clientID, "default_model", aimodel.DefaultModel)
+			return infer.HTTPM2MOn(base, tokenURL, clientID, clientSecret, defaultModelFor, via)
 		}
 	}
 	key := strings.TrimSpace(cfg.AIAPIKey)
@@ -472,11 +483,12 @@ func pickCompletionsClient(cfg *cloud.Config, log luxlog.Logger) infer.Client {
 //  3. Otherwise the completions resolution (fail-closed stub).
 func pickEmbedClient(cfg *cloud.Config, log luxlog.Logger) infer.Client {
 	via, base := cloud.AIRoute(cfg)
-	if base != "" && cfg.AIAuthClientID != "" && cfg.AIAuthClientSecret != "" {
+	clientID, clientSecret := aiM2MCreds(cfg)
+	if base != "" && clientID != "" && clientSecret != "" {
 		if tokenURL := aiM2MTokenURL(cfg); tokenURL != "" {
 			log.Info("deps.Embed → IAM M2M", "at", base, "socket", via != nil,
-				"token_url", tokenURL, "client_id", cfg.AIAuthClientID, "default_model", aimodel.DefaultModel)
-			return infer.HTTPM2MOn(base, tokenURL, cfg.AIAuthClientID, cfg.AIAuthClientSecret, defaultModelFor, via)
+				"token_url", tokenURL, "client_id", clientID, "default_model", aimodel.DefaultModel)
+			return infer.HTTPM2MOn(base, tokenURL, clientID, clientSecret, defaultModelFor, via)
 		}
 	}
 	if key := strings.TrimSpace(cfg.AIAPIKey); base != "" && key != "" && !isPlaceholderKey(key) {
@@ -499,9 +511,35 @@ func pickEmbedClient(cfg *cloud.Config, log luxlog.Logger) infer.Client {
 // wired to http://iam.hanzo.svc for JWKS), then the public issuer as a last resort
 // (single-process / no split-horizon deploys). Returns "" only when no identity is
 // resolvable, which keeps the M2M branch off (caller falls through to the stub).
+// aiM2MCreds resolves the IAM client_credentials identity for internal AI calls.
+// In local dev bootstrap mode (IAM_DEV_BOOTSTRAP=1, non-production), when no
+// explicit IAM_CLIENT_ID/SECRET or static AIAPIKey is configured and no remote
+// CLOUD_AI_BASE_URL override is set, it falls back to the local bootstrapped
+// hanzo-console confidential client so agents/knowledge/search work out of the box.
+func aiM2MCreds(cfg *cloud.Config) (string, string) {
+	if cfg.AIAuthClientID != "" && cfg.AIAuthClientSecret != "" {
+		return cfg.AIAuthClientID, cfg.AIAuthClientSecret
+	}
+	if iam.DevBootstrapAllowed() &&
+		strings.TrimSpace(cfg.AIAPIKey) == "" &&
+		strings.TrimSpace(os.Getenv("CLOUD_AI_BASE_URL")) == "" {
+		return iam.DevMintCreds()
+	}
+	return "", ""
+}
+
 func aiM2MTokenURL(cfg *cloud.Config) string {
 	if override := strings.TrimSpace(os.Getenv("CLOUD_AI_IAM_TOKEN_URL")); override != "" {
 		return override
+	}
+	if !iam.External() && iam.DevBootstrapAllowed() && strings.TrimSpace(os.Getenv("CLOUD_IAM_ISSUER")) == "" {
+		port := "8080"
+		if addr := strings.TrimSpace(cfg.ListenAddr); addr != "" {
+			if _, p, err := net.SplitHostPort(addr); err == nil && p != "" {
+				port = p
+			}
+		}
+		return "http://127.0.0.1:" + port + "/v1/iam/oauth/token"
 	}
 	if base := iam.BaseURL(cfg.IAMIssuer); base != "" {
 		return base + "/v1/iam/oauth/token"
@@ -1052,6 +1090,9 @@ type provenStore struct {
 	log   luxlog.Logger
 	now   func() time.Time
 
+	settledFlag atomic.Bool
+	settledErr  error
+
 	mu      sync.Mutex
 	settled bool          // a verdict is in: err is nil (atomic) or non-atomic, for good
 	err     error         // the verdict, or the last failure to reach the store
@@ -1081,6 +1122,9 @@ func proven(store replica.ConditionalStore, log luxlog.Logger) replica.Condition
 // short by that deadline leaves no verdict, so it decides nothing for the callers
 // after it.
 func (p *provenStore) ok(ctx context.Context) error {
+	if p.settledFlag.Load() {
+		return p.settledErr
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.settled || p.now().Before(p.retry) {
@@ -1093,9 +1137,13 @@ func (p *provenStore) ok(ctx context.Context) error {
 			p.log.Info("durability confirmed", "after", p.err)
 		}
 		p.settled, p.err = true, nil
+		p.settledErr = nil
+		p.settledFlag.Store(true)
 	case errors.Is(err, tenure.ErrNonAtomicStore):
 		p.settled = true
 		p.err = fmt.Errorf("object-store conditional-PUT atomicity NOT confirmed — %w", err)
+		p.settledErr = p.err
+		p.settledFlag.Store(true)
 		p.log.Error("durability REFUSED", "why", p.err)
 	default:
 		p.wait = min(max(2*p.wait, probeRetryMin), probeRetryMax)

@@ -13,7 +13,7 @@ package host
 // identity and the correct outcome for every security-relevant request.
 
 import (
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // asAdmin sets the sanitized identity headers a VALIDATED SuperAdmin would

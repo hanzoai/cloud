@@ -14,17 +14,17 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/apps/author"
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/author"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 
-	flagsplane "github.com/hanzoai/cloud/client/flag"
+	flagsplane "hanzo.ai/cloud/client/flag"
 )
 
 // The affiliate economy — ONE place. Amounts are USD minor units (cents); a credits

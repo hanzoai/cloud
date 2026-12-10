@@ -5,9 +5,9 @@ package commerce
 import (
 	"testing"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
+	commercebilling "hanzo.ai/commerce/api/billing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // Whose subscriptions a cancel or a resume may change is the endpoint's to decide,

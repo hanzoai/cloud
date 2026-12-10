@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	sqlitedrv "github.com/hanzoai/sqlite"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 // TestShipSealReEncryptsEnvelope proves the seal the composition root wires

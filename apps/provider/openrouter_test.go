@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/event"
+	"zap-proto.io/zip"
 )
 
 // delivery is one Broadcast POST as OpenRouter sends it: OTLP/JSON carrying a

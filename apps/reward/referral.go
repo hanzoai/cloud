@@ -18,13 +18,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/reward/catalog"
-	"github.com/hanzoai/reward/refuse"
+	"hanzo.ai/authz"
+	"hanzo.ai/reward/catalog"
+	"hanzo.ai/reward/refuse"
 
-	"github.com/hanzoai/cloud/client"
-	referralpeer "github.com/hanzoai/cloud/client/referral"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	referralpeer "hanzo.ai/cloud/client/referral"
+	"hanzo.ai/cloud/sdk"
 )
 
 // edgesFn reads one page of referral edges as the brand, a variable so a test answers it.

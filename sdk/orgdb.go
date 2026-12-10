@@ -18,16 +18,16 @@ import (
 	// cek is the ONE opener: cek derives this database's key from the process
 	// master and the namespace that owns it, and opens the file under it. cloud
 	// holds no key material and no crypto of its own.
-	"github.com/hanzoai/cek"
+	"hanzo.ai/cek"
 
 	// sdk/tenure is the HA-durable substrate: ha election (WHO writes) + vfs
 	// FencedStore ship/hydrate (HOW it ships) + envelope Cipher (at rest). Every
 	// per-org file routes through it when the deployment has one.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
+	sqlitedrv "hanzo.ai/sqlite"
 	luxlog "github.com/luxfi/log"
 )
 

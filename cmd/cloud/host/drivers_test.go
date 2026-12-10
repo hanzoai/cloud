@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // The host takes its place in the deployment over the KV: it must link the drivers,

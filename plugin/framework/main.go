@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/framework"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
 
 	// THE APP LANES, linked for their init() and nothing else.
 	//
@@ -23,8 +23,8 @@ import (
 	// and POST /v1/framework/modules/<m>/install answers for a module the engine
 	// has never heard of. That is what both packages did until now, and erp's own
 	// doc named this line as the fix.
-	_ "github.com/hanzoai/cloud/apps/cms"
-	_ "github.com/hanzoai/cloud/apps/erp"
+	_ "hanzo.ai/cloud/apps/cms"
+	_ "hanzo.ai/cloud/apps/erp"
 
 	// knowledge's init registers the kb module (kb.page/memory/source/connector/
 	// link) the same way — without it, installing kb answers "unknown module" in
@@ -33,13 +33,13 @@ import (
 	// passage store — that is knowledge's own per-org file — and no lexical
 	// store): a knowledge write lands and is picked up by knowledge's own reindex,
 	// which is that subsystem's rebuild path.
-	_ "github.com/hanzoai/cloud/apps/knowledge"
+	_ "hanzo.ai/cloud/apps/knowledge"
 
 	// help's init registers the help module (ticket/article/category/…). The
 	// help subsystem is its own process and reads its center through this one,
 	// so without the import every public knowledge-base read answered 500 for a
 	// doctype the engine had never heard of.
-	_ "github.com/hanzoai/cloud/apps/help"
+	_ "hanzo.ai/cloud/apps/help"
 )
 
 // Standalone entry for the framework app.

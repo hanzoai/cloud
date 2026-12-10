@@ -3,7 +3,7 @@ package host
 import (
 	"testing"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // index installs a boot snapshot for one test and restores the previous one after,

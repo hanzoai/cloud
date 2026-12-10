@@ -5,11 +5,11 @@ package translate
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/translate GET /v1/translate/memory", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/translate GET /v1/translate/memory", zip.Doc{
 		Description: "Returns the org's own translation-memory entries, newest first, optionally\nnarrowed to one target language and/or one position on the review ladder. It is\nthe review lane's read: what a human reviewer works through.\n\nThe org is ALWAYS the validated principal's org, never a request field, so one\ntenant can never read another's memory — the entries hold customer source text.",
 		Fields: map[string]string{
 			"MemoryEntry.actor":            "Actor is the validated user id that last wrote this entry by hand. Empty on an\nentry an engine produced, and on one written before attribution existed.",
@@ -30,10 +30,10 @@ func init() {
 			"MemoryQuery.target":           "Target narrows to one target language tag (BCP-47, e.g. \"es\" or \"pt-BR\").",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/translate POST /v1/translate", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/translate POST /v1/translate", zip.Doc{
 		Description: "Answers POST /v1/translate for the caller's OWN org: resolve every string\nagainst the org's memory, send only the misses to the tier's engine, record what\nthe engine returned intact, and reply in input order.\n\nUNTYPED BY DESIGN — the bulk tier's SPEND DENIAL is the money wire. A gate or\nengine refusal answers cloud.DenyResource (below), the fleet-wide NESTED\n{\"error\":{\"code\",\"message\"}} contract at 402/503 that the console routes to a\ntop-up prompt, and DenyResource writes that object BARE. A typed op's ONLY refusal\nis a returned error, which zip renders as RFC 9457 problem members\n(type/title/status/detail, plus code): the nested body rides Detail intact and\ngains those members beside it. Converting is therefore a change to the MONEY wire,\nowned by whoever owns that wire — the same call apps/agents and apps/guide record.\n\nONE SPAN PER CALL, marked hanzo.feature=translate and carrying the call's tags and\ncounts — never a string the caller sent, which is customer content and lands only\nin the org's own memory. A call the memory answered whole says so: stored 0,\nchunks 0, because it asked no engine and wrote nothing.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/translate PUT /v1/translate/memory", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/translate PUT /v1/translate/memory", zip.Doc{
 		Description: "Records a human decision on one translation-memory entry, and returns the\nentry as stored. A human write always wins over the stored value, and once it lands\nat approved or published no machine write can move it again — which is what makes a\nlocale rebuild safe to run against reviewed work.\n\nThe org is ALWAYS the validated principal's org, never a request field, so a review\ncan only ever land in the caller's own memory.",
 		Fields: map[string]string{
 			"MemoryEntry.actor":            "Actor is the validated user id that last wrote this entry by hand. Empty on an\nentry an engine produced, and on one written before attribution existed.",

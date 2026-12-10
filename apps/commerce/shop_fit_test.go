@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/fitment"
-	"github.com/hanzoai/commerce/models/product"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/models/variant"
-	"github.com/hanzoai/commerce/models/vehicle"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/fitment"
+	"hanzo.ai/commerce/models/product"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/models/variant"
+	"hanzo.ai/commerce/models/vehicle"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 )
 
 // The catalogue half of the shopper surface: a fit is the verdict the merchant

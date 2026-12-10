@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Route is one live route, reduced to what the router actually knows: where a

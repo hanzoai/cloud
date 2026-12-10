@@ -5,12 +5,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/base"
-	basepeer "github.com/hanzoai/cloud/client/base"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/base"
+	basepeer "hanzo.ai/cloud/client/base"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Serve mounts the base app with the embed on and serves the plane as the base

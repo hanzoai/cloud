@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // TestSuperIsOwner drives real JWKS-validated tokens through SanitizeIdentity and

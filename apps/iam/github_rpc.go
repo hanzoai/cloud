@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/authz"
-	iamschema "github.com/hanzoai/iam/pkg/schema"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/authz"
+	iamschema "hanzo.ai/iam/pkg/schema"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 // maxGitHubPeople bounds the ids one call names.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // moveFixture is one project with a key, the host that claims its name, and a star.

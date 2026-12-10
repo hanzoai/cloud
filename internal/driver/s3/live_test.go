@@ -3,8 +3,8 @@ package s3
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/object/objecttest"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object/objecttest"
 )
 
 // TestConformanceAgainstTheConfiguredStore runs the SDK's conformance suite against

@@ -19,9 +19,9 @@ import (
 
 	luxlog "github.com/luxfi/log"
 	natsio "github.com/nats-io/nats.go"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	psembed "github.com/hanzoai/pubsub/embed"
 )
 

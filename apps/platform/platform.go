@@ -16,19 +16,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/k8s"
+	"hanzo.ai/cloud/k8s"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/internal/lock"
-	"github.com/hanzoai/cloud/internal/remote"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/fqdn"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/internal/remote"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/fqdn"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 // slugRE constrains a project/app slug to a DNS/identifier-safe token. It is the
@@ -285,6 +285,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// The probe declares its 503 because it answers a failure with its OWN body —
 	// the real reason and whether the CRD was found — rather than the error envelope.
 	g.Get("/health", o.health, zip.WithStatus(http.StatusOK, http.StatusServiceUnavailable))
+	g.Get("/capabilities", o.capabilities)
 
 	// Container-serverless one-shot: POST /v1/platform/run — create-or-update an
 	// image app (in the org's default project) and deploy it via the SAME Service-CR

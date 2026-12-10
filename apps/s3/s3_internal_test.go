@@ -11,13 +11,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/apps/provisioning"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/apps/provisioning"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestCleanKeyRejectsTraversal: an object key may nest with "/", but must never

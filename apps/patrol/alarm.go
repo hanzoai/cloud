@@ -11,12 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/client"
-	notifypeer "github.com/hanzoai/cloud/client/notify"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/client"
+	notifypeer "hanzo.ai/cloud/client/notify"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 )
 
 // alarm.go is where an activation becomes an incident.

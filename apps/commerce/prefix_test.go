@@ -10,7 +10,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestCommercePrefixesPinned pins the wire paths that MUST reach the commerce gin

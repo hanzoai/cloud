@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	allowancepeer "github.com/hanzoai/cloud/client/allowance"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	allowancepeer "hanzo.ai/cloud/client/allowance"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // plan.go — what a run costs an org.

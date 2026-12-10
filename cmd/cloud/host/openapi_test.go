@@ -37,12 +37,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/yamldoc"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/webui"
+	"hanzo.ai/cloud/internal/yamldoc"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/webui"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	"sigs.k8s.io/yaml"
 )
 
@@ -87,6 +87,7 @@ func host(t *testing.T) *zip.App {
 	}
 	health(app)
 	serveIndex(app, manifest.Names()) // no --enable: the whole fleet, as production runs it
+	capabilities(app, manifest.Names())
 	graphql(app, manifest.Names())
 	useAgent(app, ix)
 	if err := webui.Use(app, consoleBundle()); err != nil {

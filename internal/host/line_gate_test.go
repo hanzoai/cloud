@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	cloud "github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // pooled is a member of a tenant org: every member spends the org's own account,

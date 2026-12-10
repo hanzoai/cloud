@@ -16,10 +16,10 @@ import (
 	// registers the "sqlite" database/sql name. Mirrors clients/crm exactly — the
 	// ONE storage pattern.
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
-	_ "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
+	_ "hanzo.ai/sqlite"
 )
 
 // Sentinel errors mapped to HTTP status by the handlers: errNotFound → 404,

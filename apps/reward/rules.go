@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/reward/catalog"
-	"github.com/hanzoai/reward/rule"
+	"hanzo.ai/reward/catalog"
+	"hanzo.ai/reward/rule"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // publicRule is one active rule as anyone may read it: what earns, how much, and
