@@ -259,6 +259,12 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		planeStop = stop
 	}
 
+	embCtx, embCancel := context.WithCancel(context.Background())
+	durableApp, hasDurable := embeddedDurableApp(seen)
+	if hasDurable {
+		go cloud.InstallDurableIngest(embCtx, deps, durableApp)
+	}
+
 	handle := &EmbeddedHandle{
 		Routes: routesApp,
 		Edge:   edgeApp,
@@ -266,6 +272,7 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		Deps:   deps,
 	}
 	handle.stopFn = func(ctx context.Context) error {
+		embCancel()
 		var errs []error
 		for _, unreg := range unregEdges {
 			unreg()
@@ -286,7 +293,34 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		if err := routesApp.ShutdownWithContext(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			errs = append(errs, err)
 		}
+		if hasDurable {
+			cloud.StopDurable(ctx)
+		}
 		return errors.Join(errs...)
 	}
 	return handle, nil
+}
+
+// embeddedDurableApps lists embedded subsystems that depend on the shared
+// in-process tasks engine, in resolution priority order. "workflow" MUST win
+// over "cloud" because manifest.SQLStores maps "tasks-workflow" (not "tasks-cloud")
+// to the shared PostgreSQL tasks schema.
+var embeddedDurableApps = []string{
+	"workflow",
+	"auto",
+	"ai",
+	"marketing",
+	"git",
+	"sandbox",
+	"coding",
+	"knowledge",
+}
+
+func embeddedDurableApp(seen map[string]bool) (string, bool) {
+	for _, name := range embeddedDurableApps {
+		if seen[name] {
+			return name, true
+		}
+	}
+	return "", false
 }

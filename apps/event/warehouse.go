@@ -114,15 +114,16 @@ func retryDelay(delivered uint64) time.Duration {
 	return min(d, retryMax)
 }
 
-// consumeConcurrency is how many clients pull each durable at once. It bounds how
-// many rows can be in flight for the store to coalesce into one async_insert block,
-// which is what decides throughput here — not the size of any buffer we keep.
-//
-// Every puller holds one message and one open insert, so this is also the ceiling on
-// concurrent inserts per signal. 16 is chosen against MaxAckPending (1000 by default,
-// so nowhere near it) and against the store, which handles this many concurrent
-// inserts comfortably while the materialized-view cascades overlap.
-const consumeConcurrency = 16
+// consumeConcurrency is how many clients pull each durable at once. Keeping this
+// bounded (2 pullers × 6 writers = 12 max concurrent inserts per replica, up to
+// eventBatchMax rows per statement) prevents exceeding ClickHouse's
+// max_concurrent_queries ceiling (100) across multiple replicas while coalescing
+// each batch into a single INSERT.
+const (
+	consumeConcurrency = 2
+	eventBatchMax      = 64
+	eventBatchWait     = 250 * time.Millisecond
+)
 
 // table is WHERE a signal lands and HOW a row is built for it: one name, one column
 // list, one row builder. There are exactly TWO, because there are exactly two grains —
@@ -344,6 +345,10 @@ var maxDeliverAdvisory = "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES." + EventSt
 // rendering it per signal would be five identical strings that a sixth signal could
 // silently make six different ones.
 func (t table) statement() string {
+	return t.statementN(1)
+}
+
+func (t table) statementN(n int) string {
 	ph := make([]string, 0, len(t.columns))
 	for _, c := range t.columns {
 		if c == "el" {
@@ -352,8 +357,22 @@ func (t table) statement() string {
 		}
 		ph = append(ph, "?")
 	}
-	return "INSERT INTO " + t.name + " (" + strings.Join(t.columns, ", ") + ")" +
-		insertSettings + " VALUES (" + strings.Join(ph, ", ") + ")"
+	tuple := "(" + strings.Join(ph, ", ") + ")"
+	prefix := "INSERT INTO " + t.name + " (" + strings.Join(t.columns, ", ") + ")" +
+		insertSettings + " VALUES "
+	if n <= 1 {
+		return prefix + tuple
+	}
+	var b strings.Builder
+	b.Grow(len(prefix) + n*(len(tuple)+2))
+	b.WriteString(prefix)
+	for i := range n {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(tuple)
+	}
+	return b.String()
 }
 
 // write commits ONE fact. It returns an error when the row did not land, which is what
@@ -364,10 +383,21 @@ func (t table) statement() string {
 // exists, and a row with no tenant is readable by every tenant. Fail closed here rather
 // than trust that every future publisher got it right.
 func (w writer) write(ctx context.Context, m message) error {
-	if strings.TrimSpace(m.Org) == "" {
-		return fmt.Errorf("refusing an unattributed %s fact (id %q)", w.signal, m.ID)
+	return w.writeBatch(ctx, []message{m})
+}
+
+func (w writer) writeBatch(ctx context.Context, msgs []message) error {
+	if len(msgs) == 0 {
+		return nil
 	}
-	if err := warehouseExec(ctx, w.table.statement(), w.table.args(m)...); err != nil {
+	args := make([]any, 0, len(msgs)*len(w.table.columns))
+	for _, m := range msgs {
+		if strings.TrimSpace(m.Org) == "" {
+			return fmt.Errorf("refusing an unattributed %s fact (id %q)", w.signal, m.ID)
+		}
+		args = append(args, w.table.args(m)...)
+	}
+	if err := warehouseExec(ctx, w.table.statementN(len(msgs)), args...); err != nil {
 		return err
 	}
 	// The second writer into event.* — the bus drain. It counts on the same
@@ -386,7 +416,7 @@ func (w writer) write(ctx context.Context, m message) error {
 	// already reports for the rows it carries (event.span, event.log). One
 	// string, one series, whichever writer lands the row — exactly as before the
 	// table merged, because the reader's unit never was the table.
-	host.ObserveRows(w.signal.subject(), 1)
+	host.ObserveRows(w.signal.subject(), len(msgs))
 	return nil
 }
 
@@ -530,35 +560,96 @@ func (s *drain) consume(ctx context.Context, cl *infra.PubSubClient) error {
 	}
 }
 
-// pull is one puller on w's durable: it lands each message, acks it once the row is on
-// disk, and otherwise hands it back to the bus to be offered again after retryDelay.
-//
-// THE DELAY IS WHY THIS DOES NOT RIDE infra's ConsumeMessages, which answers every
-// failure with an immediate Nak. An immediate Nak is a redelivery within milliseconds,
-// so a store restart spent every fact's whole maxDeliver budget before the store was
-// back, and the bus abandoned facts the endpoint had already answered 200 for.
+// pull is one puller on w's durable: it fetches up to eventBatchMax messages,
+// lands valid facts in a single INSERT, acks them once on disk, and otherwise
+// naks them with backoff to be offered again after retryDelay.
 func (s *drain) pull(ctx context.Context, cl *infra.PubSubClient, w writer, durable string) error {
 	cons, err := cl.JetStream().Consumer(ctx, EventStream, durable)
 	if err != nil {
 		return fmt.Errorf("bind consumer %s: %w", durable, err)
 	}
-	cc, err := cons.Consume(func(msg jetstream.Msg) {
-		if err := s.land(ctx, w, &infra.StreamMessage{Subject: msg.Subject(), Data: msg.Data()}); err != nil {
-			delivered := uint64(1)
-			if md, err := msg.Metadata(); err == nil {
-				delivered = md.NumDelivered
+	for ctx.Err() == nil {
+		batch, err := cons.Fetch(eventBatchMax, jetstream.FetchMaxWait(eventBatchWait))
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
 			}
-			_ = msg.NakWithDelay(retryDelay(delivered))
-			return
+			return fmt.Errorf("fetch %s: %w", durable, err)
 		}
-		_ = msg.Ack()
-	})
-	if err != nil {
-		return fmt.Errorf("consume %s: %w", durable, err)
+		var msgs []jetstream.Msg
+		for msg := range batch.Messages() {
+			msgs = append(msgs, msg)
+		}
+		if err := batch.Error(); err != nil && !errors.Is(err, jetstream.ErrNoMessages) && !errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("consume %s: %w", durable, err)
+		}
+		if len(msgs) == 0 {
+			continue
+		}
+		s.landBatch(ctx, w, msgs)
 	}
-	<-ctx.Done()
-	cc.Stop()
 	return nil
+}
+
+func (s *drain) landBatch(ctx context.Context, w writer, msgs []jetstream.Msg) {
+	validMsgs := make([]jetstream.Msg, 0, len(msgs))
+	validFacts := make([]message, 0, len(msgs))
+	for _, msg := range msgs {
+		m, err := decodeMessage(msg.Data())
+		switch {
+		case errors.Is(err, errNotAFact):
+			s.log.Debug("event sink: not a fact — acked and left to its own consumer",
+				"subject", msg.Subject())
+			_ = msg.Ack()
+			continue
+		case err != nil:
+			s.log.Error("event sink: undecodable message — acked and dropped, FACT LOST",
+				"subject", msg.Subject(), "lost", lostUndecodable.Add(1), "err", err)
+			_ = msg.Ack()
+			continue
+		}
+		if strings.TrimSpace(m.Org) == "" {
+			s.log.Warn("event sink: refusing unattributed fact", "signal", w.signal, "id", m.ID)
+			nakDelayed(msg)
+			continue
+		}
+		validMsgs = append(validMsgs, msg)
+		validFacts = append(validFacts, m)
+	}
+	if len(validFacts) == 0 {
+		return
+	}
+	if !warehouseReady() {
+		for _, msg := range validMsgs {
+			nakDelayed(msg)
+		}
+		if w.keep {
+			sleep(ctx, keepRetry)
+		}
+		return
+	}
+	if err := w.writeBatch(ctx, validFacts); err != nil {
+		s.log.Warn("event sink: insert failed — will redeliver",
+			"table", w.table.name, "count", len(validFacts), "sample_id", validFacts[0].ID, "err", err)
+		for _, msg := range validMsgs {
+			nakDelayed(msg)
+		}
+		if w.keep {
+			sleep(ctx, keepRetry)
+		}
+		return
+	}
+	for _, msg := range validMsgs {
+		_ = msg.Ack()
+	}
+}
+
+func nakDelayed(msg jetstream.Msg) {
+	delivered := uint64(1)
+	if md, err := msg.Metadata(); err == nil {
+		delivered = md.NumDelivered
+	}
+	_ = msg.NakWithDelay(retryDelay(delivered))
 }
 
 // land commits ONE message and reports whether it may be acked. Returning an error

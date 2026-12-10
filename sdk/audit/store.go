@@ -634,6 +634,9 @@ func (r *Recorder) Close() error {
 	// Synchronous to the sink (bounded), so the independent store's last count is
 	// as fresh as the local chain at the moment of shutdown.
 	r.emitCheckpoint(true)
+	if closer, ok := r.mirror.(interface{ Close() error }); ok {
+		_ = closer.Close()
+	}
 	if r.read != nil && r.read != r.db {
 		_ = r.read.Close()
 	}

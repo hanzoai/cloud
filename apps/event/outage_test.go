@@ -37,12 +37,15 @@ func TestAStoreOutageLosesNoFact(t *testing.T) {
 	ready, exec := warehouseReady, warehouseExec
 	t.Cleanup(func() { warehouseReady, warehouseExec = ready, exec })
 	warehouseReady = up.Load
+	colsPerRow := len(factArgs(message{}))
 	warehouseExec = func(_ context.Context, _ string, args ...any) error {
 		if !up.Load() {
 			return errors.New("dial tcp datastore:9000: connection refused")
 		}
 		mu.Lock()
-		landed[fmt.Sprint(args...)] = true
+		for off := 0; off+colsPerRow <= len(args); off += colsPerRow {
+			landed[fmt.Sprint(args[off:off+colsPerRow]...)] = true
+		}
 		mu.Unlock()
 		return nil
 	}

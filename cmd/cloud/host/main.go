@@ -281,6 +281,18 @@ func run(addr, zapAddr string) (runErr error) {
 	hostCtx, stopHost := context.WithCancel(context.Background())
 	defer stopHost()
 
+	if pprofAddr := env.Or("CLOUD_PPROF_ADDR", ""); pprofAddr != "" {
+		if stopPprof, err := startPprof(hostCtx, pprofAddr, app.Logger()); err != nil {
+			app.Logger().Warn("pprof listener disabled", "addr", pprofAddr, "err", err)
+		} else if stopPprof != nil {
+			defer func() {
+				c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+				stopPprof(c)
+			}()
+		}
+	}
+
 	// halt stops the host and every child, once, and every caller waits for it.
 	// Deferred after the lease so it runs before the lease is released, and on
 	// every return: a boot that fails below has already started the Eager
