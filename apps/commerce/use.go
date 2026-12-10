@@ -90,9 +90,19 @@ var Prefixes = []string{
 // key, and no longer needs the live codec its own dual pool required.
 func seam(dir string, lg luxlog.Logger) commercedb.Seam {
 	return func(ns namespace.Namespace, open func(*sql.DB, bool) (io.Closer, error)) (io.Closer, error) {
-		return locus.Use(context.Background(), lg, ns, tenantSubsystem, dir, func(h *sql.DB) (io.Closer, error) {
-			return open(h, dialect.Of(h).Postgres())
-		})
+		return locus.UseShared(
+			context.Background(),
+			lg,
+			ns,
+			tenantSubsystem,
+			dir,
+			func(shared *sql.DB, schema string) (io.Closer, error) {
+				return commercedb.OpenSharedPostgres(shared, ns, schema)
+			},
+			func(h *sql.DB) (io.Closer, error) {
+				return open(h, dialect.Of(h).Postgres())
+			},
+		)
 	}
 }
 

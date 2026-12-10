@@ -19,7 +19,6 @@ import (
 
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/namespace"
-	"github.com/jackc/pgx/v5"
 	luxlog "github.com/luxfi/log"
 )
 
@@ -124,12 +123,9 @@ func Scratch(ctx context.Context) (Host, func(), error) {
 	return s.host(schema), drop, nil
 }
 
-// host makes pools on schema, in describe-exec mode.
+// host makes pools on schema, multiplexed over the server's bounded describe-exec shared pool.
 func (s *server) host(schema string) Host {
 	return func() (*sql.DB, error) {
-		cfg := s.cfg.Copy()
-		cfg.RuntimeParams["search_path"] = schema
-		cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
-		return pool(cfg, schema), nil
+		return s.described(schema), nil
 	}
 }

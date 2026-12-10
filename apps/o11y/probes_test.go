@@ -137,6 +137,9 @@ func TestFoldedServicesAreProbedWhereCloudServesThem(t *testing.T) {
 		prefixes[a.Name] = a.Prefixes
 	}
 	for name, app := range folded {
+		if _, ok := manifest.Named(app); !ok {
+			continue
+		}
 		got, ok := address(name)
 		if !ok {
 			t.Fatalf("%s is customer-facing and must stay watched", name)

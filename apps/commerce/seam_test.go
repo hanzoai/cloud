@@ -192,10 +192,13 @@ func TestACommerceFileMovesToTheServerAsItIs(t *testing.T) {
 // (*commerce.App).Shutdown's sync.Once and deadlock.
 func stopEmbedded(t *testing.T) {
 	t.Helper()
-	stop, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 	emb := currentEmbedded()
 	PublishEmbedded(nil)
+	if emb == nil {
+		return
+	}
+	stop, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	if err := emb.Stop(stop); err != nil {
 		t.Fatalf("stop: %v", err)
 	}

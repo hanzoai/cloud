@@ -50,8 +50,8 @@ func (engine) Tenants(ctx context.Context, t locus.Tenancy) (*tenant.DB, func() 
 		return nil, nil, false, fmt.Errorf("%s: open the store: %w", t.Name, err)
 	}
 	db.SetMaxOpenConns(min(16, Budget()))
-	db.SetMaxIdleConns(2)
-	db.SetConnMaxIdleTime(poolIdleFor)
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxIdleTime(2 * time.Minute)
 	db.SetConnMaxLifetime(poolLife)
 	st, err := tenant.Open(ctx, tenant.Config{Driver: "pgx", DB: db, Schema: t.Name, Tables: t.Tables, Tenant: t.Tenant, Audit: t.Audit})
 	if err != nil {

@@ -37,6 +37,10 @@ type Engine interface {
 	WhereAt(ns namespace.Namespace, subsystem, path string) (Place, error)
 	// Open opens the store on the server. It is the handle's owner's to close.
 	Open(ns namespace.Namespace, subsystem string) (*sql.DB, error)
+	// Shared ensures the store's schema exists on the server and returns the
+	// host's bounded shared *sql.DB pool together with the validated schema name.
+	// Callers MUST NOT close the returned *sql.DB.
+	Shared(ns namespace.Namespace, subsystem string) (*sql.DB, string, error)
 	// Guard refuses a file for a store the server holds, which would split it.
 	Guard(ns namespace.Namespace, subsystem string) error
 	// Settle moves the store from its file to the server when the policy says to,
