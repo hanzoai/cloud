@@ -23,8 +23,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk/once"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/once"
+	"zap-proto.io/zip"
 )
 
 // keyed runs act at most once per (org, kind, key). With no key it only acts.

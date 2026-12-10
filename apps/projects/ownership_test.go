@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // TestProjectOwnership proves the cross-org ownership SQL that the identity trust

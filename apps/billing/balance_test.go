@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
 )
 
 // fakeFinance is the co-resident finance ledger client (money.FinanceClient). It records

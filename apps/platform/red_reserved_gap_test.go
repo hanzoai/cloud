@@ -29,8 +29,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/namespace"
 )
 
 // legacyTenantOrgs are the orgs whose LIVE fence is still spelled `tenant-<org>`

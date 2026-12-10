@@ -34,10 +34,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/principal"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 type forgeIn struct {

@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // A coding run opened through the session plane names its linked SUBJECT, not a

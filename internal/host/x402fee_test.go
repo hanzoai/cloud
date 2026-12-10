@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/planetest"
+	"zap-proto.io/zip"
 )
 
 // fakeRail serves x402_settle as app "x402" on this test's plane socket and

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 )
 
 // /v1/graph and /v1/graphql are different things and the difference is easy to

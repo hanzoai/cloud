@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // telegram.go is the Telegram transport: envelope normalization from the

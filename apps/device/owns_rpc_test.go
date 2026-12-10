@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // The relay asks this op from another binary: the owner of a live source is

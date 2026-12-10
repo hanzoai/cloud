@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // discord.go is the Discord transport: envelope normalization from the

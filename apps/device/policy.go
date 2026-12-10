@@ -1,17 +1,28 @@
 package device
 
-// Provider policy (HIP-1350, Provider policy). Each account has a set of route
-// classes, fixed by Hanzo from the provider's own terms and enforced here, never
-// chosen by a client. A change to this table is a HIP amendment.
+import "strings"
+
+// Provider policy (HIP-1350, Provider policy & 2026-12-04 amendment). Each account
+// has a set of route classes, fixed by Hanzo from the provider's own terms and
+// enforced here, never chosen by a client. A change to this table is a HIP amendment.
 //
 //	desktop  may run a web session on the linked desktop, executed by the provider's
 //	         unmodified official client on that machine; the credential never leaves it
 //	local    runs only in the app that holds the login; not offered to web sessions
+//	local_ai runs on a local private AI engine hosted on the linked desktop/CLI
 //	key      runs from the user's own API key in KMS, from any session
 const (
 	classDesktop = "desktop"
 	classLocal   = "local"
+	classLocalAI = "local_ai"
 	classKey     = "key"
+
+	// Share scopes (HIP-1350 2026-12-04 opt-in team intelligence sharing).
+	// Default is always "private" (fail-closed, owner only).
+	sharePrivate = "private"
+	shareDevices = "devices"
+	shareTeam    = "team"
+	shareOrg     = "org"
 )
 
 // loginClasses are the subscription logins whose provider ships remote control of
@@ -20,6 +31,20 @@ var loginClasses = map[string][]string{
 	"claude":  {classLocal, classDesktop},
 	"codex":   {classLocal, classDesktop},
 	"copilot": {classLocal, classDesktop},
+}
+
+// localAIProviders are local private AI engines that a desktop or CLI device may
+// host and opt into sharing with the owner's devices or same-org teammates.
+var localAIProviders = map[string]bool{
+	"hanzod":       true,
+	"hanzo-engine": true,
+	"ollama":       true,
+	"zen":          true,
+	"zen-local":    true,
+	"vllm":         true,
+	"lmstudio":     true,
+	"llama-cpp":    true,
+	"mlx":          true,
 }
 
 // keyProviders are the providers a person may keep an API key for. Anything not
@@ -41,6 +66,8 @@ func classes(provider, kind, sourceKind string) []string {
 	switch {
 	case kind == "key" && keyProviders[provider]:
 		return []string{classKey}
+	case (kind == "local_ai" || kind == "login") && (sourceKind == "desktop" || sourceKind == "cli") && localAIProviders[provider]:
+		return []string{classLocal, classDesktop, classLocalAI}
 	case kind == "login" && sourceKind == "desktop":
 		if c, ok := loginClasses[provider]; ok {
 			return append([]string(nil), c...)
@@ -56,4 +83,60 @@ func has(cs []string, c string) bool {
 		}
 	}
 	return false
+}
+
+func isValidShareScope(s string) bool {
+	switch s {
+	case sharePrivate, shareDevices, shareTeam, shareOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+func isTeamShareScope(s string) bool {
+	return s == shareTeam || s == shareOrg
+}
+
+func normalizeShareScope(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return sharePrivate
+	}
+	return s
+}
+
+// ownerLabel returns a safe, non-secret display handle for a device or account owner.
+func ownerLabel(subject string) string {
+	return strings.TrimSpace(subject)
+}
+
+// effectiveProviderShareScope resolves a provider's share scope, inheriting from
+// its device's share_scope when the provider has no explicit override.
+func effectiveProviderShareScope(deviceScope string, p prov) string {
+	deviceScope = normalizeShareScope(deviceScope)
+	if p.ShareScope != "" {
+		return normalizeShareScope(p.ShareScope)
+	}
+	if isTeamShareScope(deviceScope) {
+		if p.Kind == "local_ai" || p.Shared {
+			return deviceScope
+		}
+		return sharePrivate
+	}
+	return deviceScope
+}
+
+// isProviderTeamShared reports whether a teammate in the same org may see and
+// dispatch to provider p on a device whose share_scope is deviceScope.
+// Fail-closed: a device not shared with the team/org exposes no providers, and an
+// explicit provider share_scope of private/devices overrides device sharing.
+func isProviderTeamShared(deviceScope string, p prov) bool {
+	if !isTeamShareScope(normalizeShareScope(deviceScope)) {
+		return false
+	}
+	if p.ShareScope != "" {
+		return isTeamShareScope(normalizeShareScope(p.ShareScope))
+	}
+	return p.Kind == "local_ai" || p.Shared
 }

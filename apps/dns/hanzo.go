@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // The Hanzo DNS control plane (hanzoai/dns, plugin/hanzodns) — the plane this

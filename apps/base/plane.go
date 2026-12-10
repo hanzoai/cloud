@@ -35,15 +35,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	baseapp "github.com/hanzoai/base"
-	"github.com/hanzoai/base/apis"
-	"github.com/hanzoai/base/core"
-	"github.com/hanzoai/base/modules"
-	"github.com/hanzoai/base/tools/search"
-	"github.com/hanzoai/base/tools/types"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	baseapp "hanzo.ai/base"
+	"hanzo.ai/base/apis"
+	"hanzo.ai/base/core"
+	"hanzo.ai/base/modules"
+	"hanzo.ai/base/tools/search"
+	"hanzo.ai/base/tools/types"
+	"zap-proto.io/zip"
 )
 
 // maxUpsert is the most records one upsert writes.

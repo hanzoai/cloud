@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func cacheDo(t *testing.T, app *zip.App, method, target string, headers map[string]string) (*http.Response, string) {

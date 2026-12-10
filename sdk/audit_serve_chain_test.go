@@ -17,7 +17,7 @@ package cloud
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // TestAuditChainIsPerProcess pins the one-writer rule for the audit chain.

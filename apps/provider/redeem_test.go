@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
+	"zap-proto.io/zip"
 )
 
 // A LINK IS SPENT ONCE, AND ONE THE DEPLOYMENT CANNOT CHECK IS A 503. It used to

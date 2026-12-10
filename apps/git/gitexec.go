@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 )

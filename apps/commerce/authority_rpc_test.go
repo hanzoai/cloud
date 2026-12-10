@@ -11,17 +11,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/authz"
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commerceplan "github.com/hanzoai/commerce/models/plan"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/hanzoai/commerce/util/test/ae"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commerceplan "hanzo.ai/commerce/models/plan"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/util/test/ae"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // superAdmin is ctx as a SuperAdmin asks it over the plane.

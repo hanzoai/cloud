@@ -26,10 +26,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // iamPolicy is the auth policy the controller bootstraps to admit only its

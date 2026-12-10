@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // reachedIt records whether the request got past the control.

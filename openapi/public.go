@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // refPrefix is how a JSON Schema names a component in this document.

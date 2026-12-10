@@ -26,18 +26,18 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/internal/consent"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // mountCards registers the card endpoints and the sweep. Called from routes.

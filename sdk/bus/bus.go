@@ -9,11 +9,11 @@ import (
 	neturl "net/url"
 	"strconv"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
 )
 
 // The bus knob, in one place. See the package doc.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // metrics_store.go — where the estate's open source figures live (#456).

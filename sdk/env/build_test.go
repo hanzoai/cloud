@@ -139,7 +139,7 @@ func TestRevisionStampReachesTheLinker(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "revision.test")
 
 	build := exec.Command("go", "test", "-c", "-o", bin,
-		"-ldflags", "-X github.com/hanzoai/cloud/sdk/env.revision="+probeSHA, ".")
+		"-ldflags", "-X hanzo.ai/cloud/sdk/env.revision="+probeSHA, ".")
 	build.Env = append(os.Environ(), "GOWORK=off")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("linking a stamped test binary failed: %v\n%s", err, out)

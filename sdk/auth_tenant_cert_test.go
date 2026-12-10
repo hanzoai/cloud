@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/brand"
 )
 
 // A token signed by an organization's own cert is refused at the boundary, which trusts the

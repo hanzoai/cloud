@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/hanzoai/cloud/boundary"
+	"hanzo.ai/cloud/boundary"
 	"github.com/spf13/cobra"
 )
 

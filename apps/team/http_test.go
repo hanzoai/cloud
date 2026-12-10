@@ -15,17 +15,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk/secret"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	"github.com/hanzoai/cloud/apps/team/token"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/object"
-	model "github.com/hanzoai/iam/pkg/model"
+	"hanzo.ai/cloud/apps/kms"
+	"hanzo.ai/cloud/apps/team/token"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/object"
+	model "hanzo.ai/iam/pkg/model"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 const testSecret = "team-http-test-secret"

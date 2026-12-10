@@ -4,11 +4,11 @@ package social
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/internal/kmstest"
 	"testing"
 
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
 )
 
 // TestMigrateAddsMediaColumnToOldPosts is the regression for a social_posts table

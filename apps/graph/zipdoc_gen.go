@@ -5,11 +5,11 @@ package graph
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/graph GET /v1/graph", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph GET /v1/graph", zip.Doc{
 		Description: "Lists the assertions recorded, every version, oldest first.\n\nIt resolves nothing: a superseded claim and the one that superseded it both\nappear.\n\nTime: as_of keeps statements begun by that instant of the world and as_known\nkeeps what this plane had heard by then; either absent is no bound.",
 		Fields: map[string]string{
 			"graphReadIn.as_known":    "AsKnown bounds the read to what this plane had heard by an instant, RFC\n3339. Absent reads everything it holds.",
@@ -36,7 +36,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"entity":"acme/svc/api","as_known":"2026-09-01T00:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph GET /v1/graph/ontology", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph GET /v1/graph/ontology", zip.Doc{
 		Description: "Lists the entity classes, predicates, classifier features and\nkinship scorecard columns of the personal knowledge graph ontology.\n\nEvery code graph.db and entityTagging.db write on macOS and iOS is here with\nits plain-language reading and the canonical relation key graphApple maps it\nto. Filter by group or by substring q.\n\nTime: it takes no as_of or as_known; the shipped catalog is static.",
 		Fields: map[string]string{
 			"graphOntologyClass.edge":          "Edge is true for the relationship-type classes (CS* and nm_*RelationshipType)\nthat reify a two-row edge sharing a relationshipId in stable_graph.",
@@ -63,7 +63,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"group":"edge","q":"employment"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph GET /v1/graph/search", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph GET /v1/graph/search", zip.Doc{
 		Description: "Finds assertions by their words, where read finds them by their keys,\nbest match first.\n\nEvery word must match, as a prefix. The answer is ordered by bm25, which\nweighs a word by how rare it is and a row by how much of it the words are, so\na limit keeps the best matches rather than the oldest. It resolves nothing, so\na match may be a claim later corrected; ask resolve about what it finds.\n\nTime: as_of and as_known bound it exactly as they bound read; either absent is\nno bound.",
 		Fields: map[string]string{
 			"graphReadOut.assertions": "Assertions are the matching rows: a read's in the order they were written,\noldest first; a search's best match first. Every version is here: this\nresolves nothing and withholds nothing, so a superseded claim and the one\nthat superseded it both appear.",
@@ -89,7 +89,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"q":"billing owner"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph GET /v1/graph/vocabulary", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph GET /v1/graph/vocabulary", zip.Doc{
 		Description: "Lists the relations in use, the schema declared for them and the\nrule that settles a conflict.\n\nTime: it takes no as_of or as_known; the schema is the one in force now.",
 		Fields: map[string]string{
 			"graphDeclared.cardinality":    "Cardinality is how many values the relation holds at once: one, or many.\nAbsent is the default — one for a property, many for an edge.",
@@ -102,14 +102,14 @@ func init() {
 			"graphVocabularyOut.schema":    "Schema is what the organization has declared, in force now: each relation\nwith a domain or range, asserted as (`relation:<name>`, `domain` |\n`range`, `<type>`) and checked against the entities' (`<entity>`, `type`,\n`<type>`). A relation absent here is open.\n\nA decision is an entity of type `decision` by convention, never enforced:\n`scenario`, `reasoning`, `outcome` and `confidence` are its properties;\n`decided_by`, `caused_by`, `influenced` and `precedent` are its edges.\nDeclare their domain and range to make that convention checked; find a\nprecedent with search, then neighbors over `precedent`.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /graph/restate", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /graph/restate", zip.Doc{
 		Description: "Files a restatement into the graph of the org and project the\ncall acts for. The org is the CALLER's plane identity, never the argument, and\nevery assertion it files is by that org.",
 		Fields: map[string]string{
 			"Restate.at":   "At is the instant the statements hold from, RFC 3339.",
 			"Stated.value": "Value is at most 2048 bytes, or 512 when it names an entity.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph", zip.Doc{
 		Description: "Records a batch of assertions and counts what became of each.\n\nEach member is judged alone: one refusal does not discard the rest, and a\nmember this plane already holds is a duplicate, not a refusal. A batch with\nnothing admitted answers 400.\n\nTime: at and until are when the statement was so, which an as_of read is\nbounded by; the server stamps knowable, the later of seen and its own clock,\nwhich an as_known read is bounded by. Nothing is overwritten: a correction is\nthe statement filed again, and the version known latest speaks for it.",
 		Fields: map[string]string{
 			"graphAssertIn.assertions": "Assertions is the batch. Each member is judged on its own: one refusal\ndoes not discard the rest, because a caller redelivering five facts must\nnot lose four of them to one malformed fifth.",
@@ -130,7 +130,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"assertions":[{"entity":"acme/svc/api","relation":"owner","value":"acme/team/core","names":true,"at":"2026-09-01T00:00:00Z","source":"wiki/api","evidence":"wiki/api#1","confidence":0.9}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/answer", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/answer", zip.Doc{
 		Description: "Answers a question from the whole graph and cites the assertions it\nrests on.\n\nIt asks a model what each community's in-force facts say about the question,\nthen asks once more for one answer from those findings. Every cited ID is\nchecked to be a row of this graph, a failed model call fails the answer, and\nthe calls are billed to the calling organization.\n\nTime: as_of and as_known place the graph that is read; either absent is now.",
 		Fields: map[string]string{
 			"graphAnswerIn.as_known":     "AsKnown is how much this plane had heard, RFC 3339: the answer as it would\nhave been given then, which is what makes a past answer reproducible.\nAbsent is now.",
@@ -154,7 +154,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"question":"Which teams own the billing services?"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/apple", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/apple", zip.Doc{
 		Description: "Ingests an Apple Personal Knowledge Graph snapshot — live stable_graph\ntriples, withdrawn expired_stable_graph rows and entityTagging kinship\nscorecards — into the organization's assertion plane.\n\nTwo-row reified edges sharing a relationship_id (one naming a CS*/nm_*\nrelationship type under PS1, the other pointing at the target entity) are\ncollapsed into edges under their canonical relation names while preserving\nthe raw Apple predicate and relationship class in evidence. Withdrawn rows in\nexpired are recorded with until stamped so they remain inspectable in history\nwithout holding as live facts.\n\nTime: at is the snapshot's valid instant, which an as_of read is bounded by;\nthe server stamps knowable at the write, which an as_known read is bounded by.",
 		Fields: map[string]string{
 			"graphAppleIn.at":                         "At is the valid instant of the snapshot, RFC 3339. Required.",
@@ -183,7 +183,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"owner":"me","at":"2026-10-28T00:00:00Z","triples":[{"subject":"9100000000007919","predicate":"PS500","relationship_id":"4412","relationship_predicate":"PS1","object":"CS165","confidence":0.96},{"subject":"9100000000007919","predicate":"PS500","relationship_id":"4412","relationship_predicate":"PS45","object":"9100000000013724","confidence":0.96}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/communities", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/communities", zip.Doc{
 		Description: "Partitions the edge graph into sets of entities more densely\nconnected to each other than to the rest.\n\nThe graph is the one a walk reads, direction dropped, and the partition is\ndeterministic: the same graph at the same point numbers the same communities.\n\nTime: as_of and as_known place the graph that is partitioned; either absent is\nnow.",
 		Fields: map[string]string{
 			"graphCommunitiesIn.as_known":     "AsKnown is how much this plane had heard, RFC 3339: the answer as it would\nhave been given then, which is what makes a past answer reproducible.\nAbsent is now.",
@@ -207,7 +207,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"as_of":"2026-09-01T00:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/convo", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/convo", zip.Doc{
 		Description: "Extracts entity state and relationship assertions from conversation\nturns and updates the graph.\n\nFirst-person statements bind to the turn's speaker, second-person statements\nto its partner, and named subjects to their entity keys. Questions are\nskipped. Single-valued state updates (such as moving cities or changing\nroles) supersede prior values at the turn's timestamp, and explicit\ndepartures (such as leaving an employer) file a retraction ending the prior\nclaim. Set dry_run to inspect what the turns state without writing.\n\nTime: each turn's at (or the batch's at when omitted) is the valid instant of\nthe assertions extracted from it, which an as_of read is bounded by; each\nbecomes knowable at the write, which an as_known read is bounded by.",
 		Fields: map[string]string{
 			"graphConvoIn.at":          "At is the default valid instant for any turn that omits its own At,\nRFC 3339. Required.",
@@ -237,7 +237,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"source":"chat/rev-1","at":"2026-10-28T10:00:00Z","turns":[{"id":"1","speaker":"mara","partner":"tomas","text":"I work at Halden Labs and I live in Berlin."}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/derive", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/derive", zip.Doc{
 		Description: "Concludes what the organization's rules derive from the graph, with a\nproof for every conclusion: the rule, and each support as the assertion in\nforce it rests on or as the derived atom it is.\n\nThe rules are assertions — (`rule:<name>`, `rule`, `<text>`), Datalog over\nthe organization's relations, with recursion, stratified negation and the\nbuiltins = and != — and the graph is read the way resolve reads it, so a\nretraction, an until and a declared cardinality all apply. Nothing derived is\nstored unless an admin asks to file it. Without names assertions to derive\nwithout, and the answer then says what would be lost, and what gained, if\nthey had never been filed.\n\nTime: as_of and as_known place the graph and the rules it is read with, as\nthey place a resolve; either absent is now. Filing takes neither: a filed\nconclusion holds from the instant it was derived.",
 		Fields: map[string]string{
 			"graphAssertOut.duplicate":  "Duplicate is how many members this plane already held. A redelivery\ncollides on its content address and is counted here, not refused: it is\nthe success a retrying caller depends on.",
@@ -280,7 +280,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"predicates":["ancestor"],"as_of":"2026-09-01T00:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/diff", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/diff", zip.Doc{
 		Description: "Reports what came into force, was superseded and was retracted between\ntwo points.\n\nEach point is resolved as resolve would, never read off the rows in between.\nA version that loses the order is invisible here as it is there, and one that\nrepeats what held is agreement, not change.\n\nTime: a point is an as_of and an as_known instant, from and from_known against\nto and to_known. Hold the known instants equal for what happened in the world;\nhold the valid instants equal for what the record learned. to and to_known\ndefault to now, from to to and from_known to to_known, and the two points must\ndiffer.",
 		Fields: map[string]string{
 			"graphChange.now":         "Now is the assertion in force at To: the claim that replaced Was, or,\nfor a retraction, the retraction itself — which is who withdrew it and on\nwhat evidence.",
@@ -316,7 +316,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"entity":"acme/svc/api","from":"2026-08-01T00:00:00Z","to":"2026-09-01T00:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/entity", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/entity", zip.Doc{
 		Description: "Resolves the complete state of one entity at a point: its type, its\nholding properties and edges in both directions, its kinship scorecard and\nthe expired statements it no longer holds.\n\nEach (entity, relation) pair is settled by the same Resolve rule as\ngraphResolve. Statements begun by the point that lost to a retraction, an\nuntil or a newer value are returned in expired rather than discarded.\n\nTime: as_of is the instant of the world asked about and as_known how much this\nplane had heard by then; either absent is now.",
 		Fields: map[string]string{
 			"graphEntityIn.as_known":         "AsKnown is how much this plane had heard, RFC 3339: the answer as it would\nhave been given then. Absent is now.",
@@ -357,7 +357,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"entity":"acme/person/mara","as_of":"2026-09-01T00:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/erase", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/erase", zip.Doc{
 		Description: "Removes every assertion that names an entity and returns a receipt.\n\nIt requires an admin of the organization it acts in; platform sudo is not\nenough, so erasure is never cross-tenant. Nothing is removed while a matching\nassertion is under litigation hold (409) or where the erasure cannot be\nrecorded (503). The audit trail keeps who, when, why, how many and the\nreceipt's digest, never the entity, and holds it before the erasure commits.\n\nTime: erasure is the one act outside the two times. The rows go at every\nas_of and as_known, so no past read recovers them.",
 		Fields: map[string]string{
 			"graphEraseIn.entity":     "Entity is the key to erase. Every assertion ABOUT it and every edge\npointing AT it is removed, under every spelling it may have been filed\nunder — its NFC key, that key decomposed, and the bytes sent — so a subject\nfiled before keys were folded goes with the rest; a property whose scalar\nhappens to spell it is not a reference and stays. Required, 512 bytes at\nmost.",
@@ -378,7 +378,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"entity":"acme/person/42","reason":"DSR-1187, GDPR Art. 17"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/extract", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/extract", zip.Doc{
 		Description: "Reads the relations a source states and returns them, recording\nnothing.\n\nA line `relation:: value` states one; a value written `[[key]]` names an\nentity and makes the relation an edge. The subject is the nearest heading\nabove the line, or the request's subject until a heading names one.\n\nWhat filing would refuse is returned apart, in refused: a declaration from a\ncaller who is not an admin of the organization, and what the declared schema\nrefuses, checked against the store and against the types and declarations the\ndocument itself states that the caller may file.\n\nTime: it records nothing and takes no as_of or as_known; the schema is checked\nas of now.",
 		Fields: map[string]string{
 			"graphExtractOut.refused": "Refused are the relations found that filing would refuse — a subject or\nobject whose type is not the relation's declared domain or range, or a\ndeclaration from a caller who is not an admin — each carrying its reason.\nIngest records none of them.",
@@ -396,7 +396,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"source":"wiki/api","at":"2026-09-01T00:00:00Z","text":"# acme/svc/api\nowner:: [[acme/team/core]]\ntier:: 1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/ingest", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/ingest", zip.Doc{
 		Description: "Reads a source and records what it states, through the same\nadmission as assert.\n\nEach assertion's evidence is the section that stated it, `<source>#<section>`,\nso the same source at the same at records one set of rows however often it is\ndelivered. What extract reports refused is not recorded; it is counted as\nrefused, with its reason, in the order the document states it. A source\nstating no relation is refused whole.\n\nTime: at is the valid time of every assertion recorded, which an as_of read is\nbounded by; each becomes knowable at the write, so a read with an earlier\nas_known does not see it.",
 		Fields: map[string]string{
 			"graphAssertOut.duplicate": "Duplicate is how many members this plane already held. A redelivery\ncollides on its content address and is counted here, not refused: it is\nthe success a retrying caller depends on.",
@@ -410,7 +410,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"source":"wiki/api","at":"2026-09-01T00:00:00Z","text":"# acme/svc/api\nowner:: [[acme/team/core]]\ntier:: 1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/neighbors", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/neighbors", zip.Doc{
 		Description: "Walks the in-force edges from a set of seeds and lists every\nentity reached, bounded.\n\nOnly the edge that holds at the point is a hop: a superseded or retracted\nedge is not, and neither is a property.\n\nTime: as_of walks the graph as it stood at that instant and as_known as this\nplane knew it then; either absent is now.",
 		Fields: map[string]string{
 			"graphNeighborsIn.as_known":   "AsKnown is how much this plane had heard, RFC 3339: the answer as it would\nhave been given then, which is what makes a past answer reproducible.\nAbsent is now.",
@@ -426,7 +426,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"seeds":["acme/svc/api"],"relation":"depends","depth":2}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/path", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/path", zip.Doc{
 		Description: "Finds the shortest chain of in-force edges from one entity to another.\n\nIt is the walk behind neighbors stopped at a goal: the same bound and the same\nrule for which edge is in force. A causal chain is this op with relations\nnaming the relations that mean cause, such as caused_by and influenced.\n\nTime: as_of and as_known place the graph the path is found in; either absent\nis now.",
 		Fields: map[string]string{
 			"graphPathIn.as_known":   "AsKnown is how much this plane had heard, RFC 3339: the answer as it would\nhave been given then, which is what makes a past answer reproducible.\nAbsent is now.",
@@ -460,7 +460,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"from":"acme/svc/api","to":"acme/team/core","direction":"both"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/graph POST /v1/graph/resolve", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/graph POST /v1/graph/resolve", zip.Doc{
 		Description: "Answers what holds for one entity and relation at a point, winner\nfirst, with every weaker account that disagreed.\n\nThe winner is the holding statement begun most recently, then the strongest\nunder the rule vocabulary names. A relation that holds many values answers\neach; a disagreement is reported as contested, never resolved into silence.\n\nTime: as_of is the instant of the world asked about and as_known how much this\nplane had heard; either absent is now.",
 		Fields: map[string]string{
 			"graphResolveIn.as_known":   "AsKnown is how much this plane had heard, RFC 3339: the answer as it would\nhave been given then, which is what makes a past answer reproducible.\nAbsent is now.",

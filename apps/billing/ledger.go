@@ -43,12 +43,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // mountLedger registers the ledger read as a typed op. Called from routes, so it

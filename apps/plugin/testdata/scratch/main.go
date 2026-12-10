@@ -6,7 +6,7 @@ import (
 	"context"
 	"log"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // version is set at build time: -ldflags "-X main.version=v1.0.0".

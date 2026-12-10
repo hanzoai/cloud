@@ -13,22 +13,22 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	baseapp "github.com/hanzoai/base"
-	"github.com/hanzoai/base/apis"
-	"github.com/hanzoai/base/core"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
+	baseapp "hanzo.ai/base"
+	"hanzo.ai/base/apis"
+	"hanzo.ai/base/core"
 	// Every hosted Base offers the CRM: an org admin installs it with
 	// POST /v1/base/modules/crm, a sibling with base_import.
-	_ "github.com/hanzoai/base/modules/crm"
-	"github.com/hanzoai/base/plugins/waitlist"
-	"github.com/zap-proto/zip"
+	_ "hanzo.ai/base/modules/crm"
+	"hanzo.ai/base/plugins/waitlist"
+	"zap-proto.io/zip"
 )
 
 // embedEnv gates activation. Truthy (1/true/yes) embeds the base app; anything
@@ -362,7 +362,7 @@ func Shutdown(context.Context) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time. Run by `make describe`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // baseHealth is the base subsystem's own liveness answer.
 type baseHealth struct {

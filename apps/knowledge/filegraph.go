@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/dialect"
+	"zap-proto.io/zip"
 )
 
 // filegraph.go is the third layer: a graph over the org's files whose nodes are

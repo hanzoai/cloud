@@ -7,9 +7,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/fault"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/fault"
 	luxlog "github.com/luxfi/log"
 )
 

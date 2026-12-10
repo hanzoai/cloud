@@ -7,15 +7,15 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/wallet"
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	marketplacepeer "github.com/hanzoai/cloud/client/marketplace"
-	walletpeer "github.com/hanzoai/cloud/client/wallet"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/wallet"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	marketplacepeer "hanzo.ai/cloud/client/marketplace"
+	walletpeer "hanzo.ai/cloud/client/wallet"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // peer.go — the three things a settlement needs that this process does not own.

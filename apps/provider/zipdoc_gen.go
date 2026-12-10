@@ -5,11 +5,11 @@ package provider
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/provider DELETE /v1/connection/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider DELETE /v1/connection/:id", zip.Doc{
 		Description: "Forgets a connector: every custodied secret, then the row.\nIdempotent — dropping a never-connected id still answers {disconnected:true}\n(disconnect() parity). No provider Revoke: none of the user-plane providers\nexposes a revoke endpoint.",
 		Fields: map[string]string{
 			"connectionRef.id":           "ID is the connector id, provider + \":\" + label (\"openai:default\") — the\nauth-profile-id shape. Another user's id is simply no row, so 404.",
@@ -20,7 +20,7 @@ func init() {
 		Example:  json.RawMessage(`{"id":"openai:work"}`),
 		Response: json.RawMessage(`{"disconnected":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider DELETE /v1/provider/github/repos/:repo/pages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider DELETE /v1/provider/github/repos/:repo/pages", zip.Doc{
 		Description: "Deletes the repo's Pages site. 404 when there is none, so a\ncaller can tell \"turned it off\" from \"there was nothing on\".",
 		Fields: map[string]string{
 			"githubPagesDisabledOut.disabled": "Disabled is always true — a failure is an HTTP error, never this shape.",
@@ -30,14 +30,26 @@ func init() {
 		Example:  json.RawMessage(`{"repo":"widgets"}`),
 		Response: json.RawMessage(`{"repo":"widgets","disabled":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider DELETE /v1/provider/slack/messages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider DELETE /v1/provider/google/calendar/events/:id", zip.Doc{
+		Description: "Deletes or cancels an event from the signed-in\ncaller's Google Calendar.",
+		Fields: map[string]string{
+			"googleCalendarDeleteEventIn.calendarId":  "CalendarID selects which calendar holds the event (defaults to \"primary\").",
+			"googleCalendarDeleteEventIn.id":          "ID is the Google Calendar event ID from the :id path parameter.",
+			"googleCalendarDeleteEventOut.calendarId": "CalendarID is the calendar ID from which the event was deleted.",
+			"googleCalendarDeleteEventOut.deleted":    "Deleted is true once Google Calendar accepted the deletion.",
+			"googleCalendarDeleteEventOut.id":         "ID is the deleted event identifier.",
+		},
+		Example:  json.RawMessage(`{"id":"ev1","calendarId":"primary"}`),
+		Response: json.RawMessage(`{"deleted":true,"id":"ev1","calendarId":"primary"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider DELETE /v1/provider/slack/messages", zip.Doc{
 		Description: "Takes back one of this app's messages:\nDELETE /v1/provider/slack/messages.",
 		Fields: map[string]string{
 			"slackDeleteMessageOut.channel": "Channel is the resolved channel ID the message was in.",
 			"slackDeleteMessageOut.ts":      "TS is the deleted message's timestamp, which now addresses nothing.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/connection", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/connection", zip.Doc{
 		Description: "Lists the caller's OWN connectors across every provider — the set\n`hanzo connector ls` prints. Rows are keyed (org,user), so this can never\nsurface another user's connector, and no secret is in the view.",
 		Fields: map[string]string{
 			"connectionView.account":     "Account is the human label of the connected third-party account (the Slack\nteam name, the GitHub org login). Provider-supplied and sanitized on ingest.",
@@ -53,7 +65,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"connectors":[{"id":"openai:default","provider":"openai","label":"default","account":"me@acme.com","externalId":"u-42","scopes":["api"],"expiresAt":"2026-07-01T11:00:00Z","connectedAt":"2026-07-01T10:00:00Z"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/connection/:id/token", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/connection/:id/token", zip.Doc{
 		Description: "Hands the custodied access token to its owner — the ONE place\ncustody exits. The (org,user)-keyed row IS the same-user gate: another user's\nid is simply \"no row\" → 404. fresh() auto-rotates within the refreshSkew\nwindow; static providers degenerate to a plain kmsGet of Secrets[0]. Refresh\ntokens are NEVER returned — custody keeps the sink. The token is never logged.",
 		Fields: map[string]string{
 			"connectionRef.id":   "ID is the connector id, provider + \":\" + label (\"openai:default\") — the\nauth-profile-id shape. Another user's id is simply no row, so 404.",
@@ -65,7 +77,7 @@ func init() {
 		Example:  json.RawMessage(`{"id":"openai:work"}`),
 		Response: json.RawMessage(`{"token":"<the access token>","provider":"openai","label":"work","expiresAt":"2026-07-01T11:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/connection/providers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/connection/providers", zip.Doc{
 		Description: "Lists the USER-plane provider cards. It is not the org\ncatalog at /v1/provider and the two are not a duplicate of one another: a\nprovider declares its custody plane, and the planes are disjoint, so a\nuser-scoped provider 404s on the org surface and vice versa. Hence the\ncatalog of what a\nuser can connect, and how. Modes derive from capabilities (Device/Adopt/Verify\n— Mount asserts at least one), never from a parallel kind enum.",
 		Fields: map[string]string{
 			"Field.default":              "Default is what an empty input stands for.",
@@ -119,7 +131,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"providers":[{"id":"openai","name":"OpenAI","description":"Use your own OpenAI account.","category":"AI","scopes":["api"],"methods":["device","token"]}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider", zip.Doc{
 		Description: "Returns every registered integration provider together with THIS org's\nconnection status for it — the catalog the console's Integrations page renders.\nOrg-authed: a caller with no validated principal is 403, because the status is\nper-org and there is no org-less answer. User-plane providers (the /v1/connection\nsurface) are omitted; the two planes are disjoint.",
 		Fields: map[string]string{
 			"Field.default":              "Default is what an empty input stands for.",
@@ -173,7 +185,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"providers":[{"id":"slack","name":"Slack","description":"Connect your workspace.","category":"Communication","available":true,"connected":true,"connection":{"account":"Acme","externalId":"T0231","scopes":["chat:write"],"connectedAt":"2026-07-01T10:00:00Z"}}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/:provider", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/:provider", zip.Doc{
 		Description: "Returns ONE provider with this org's connection status — the same view list\ncarries, for a single id. An unknown id is 404, and so is a user-plane provider:\nthe org surface never resolves one.",
 		Fields: map[string]string{
 			"Field.default":              "Default is what an empty input stands for.",
@@ -228,13 +240,13 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"slack"}`),
 		Response: json.RawMessage(`{"id":"slack","name":"Slack","description":"Connect your workspace.","category":"Communication","available":true,"connected":false}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/:provider/callback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/:provider/callback", zip.Doc{
 		Description: "Is the PUBLIC, state-authed OAuth return. It ALWAYS 302s the user back\n(success or a labeled failure) — never a raw JSON dead-end — to the page the\nconnect named, once the state proves which flow this is, and to the console\nbefore that or when it named none. The org comes ONLY from the signed,\nsingle-use state; no header is trusted here.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/:provider/logo", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/:provider/logo", zip.Doc{
 		Description: "Serves a connector's logo from the catalog. PUBLIC: an <img> carries no\nbearer, and a logo is not the org's. It is served from the embedded catalog\nonly, never fetched, with a policy that runs nothing — an SVG opened directly\nis a picture, not a page.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/github/installations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/github/installations", zip.Doc{
 		Description: "Lists the GitHub accounts the caller may see the App\ninstalled on, each confirmed against the App's own list, plus where to add\nanother.\n\nThe confirmation is the point. A connection row holds an installation id, and\nan id whose installation was since removed on GitHub is a row that mints\nnothing — every list and import against it fails with a token error, which\nreads as \"our git integration is broken\" rather than \"that install is gone\".\nChecking the App's view turns that into a fact the caller can act on.\n\nORG-SCOPED for a tenant, deliberately. The App is installed across every\ncustomer, so the raw list is the customer list; a tenant sees only accounts its\nown org has bound. It discovers a NEW account by installing it (InstallURL),\nwhich is GitHub's own consent screen — not by reading ours.\n\nA SUPER ADMIN sees the App's whole install list, because that list is the\nplatform's own inventory rather than any one tenant's data, and platform sudo\nis the single cross-tenant scope this house has. Without it an App installed\nout-of-band — granted straight from GitHub, so no connect flow ever ran and no\nconnection row exists — is invisible to everyone: the console card reads \"not\nconnected\" and an operator asked \"which GitHub orgs do you see\" can only\nanswer for accounts already bound, which is precisely the accounts that were\nnever the question.",
 		Fields: map[string]string{
 			"githubInstallationView.connected":     "Connected reports whether THIS org has already bound this account.",
@@ -247,7 +259,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"installations":[{"login":"hanzoai","type":"Organization","connected":true,"htmlUrl":"https://github.com/hanzoai","grant":"all"}],"installUrl":"https://github.com/apps/hanzo/installations/new"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/github/pulls", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/github/pulls", zip.Doc{
 		Description: "Lists pull requests across the caller's connected GitHub\nrepositories (up to the 20 most-recently-pushed repositories), or narrowed to\none repository via `repo=owner/name`. When the caller has no connected GitHub\naccount or org installation, answers 200 with connected:false and an empty list.",
 		Fields: map[string]string{
 			"githubPull.author":        "Author is the GitHub login of the user who opened the pull request.",
@@ -276,7 +288,7 @@ func init() {
 		Example:  json.RawMessage(`{"state":"open","limit":30}`),
 		Response: json.RawMessage(`{"pulls":[{"number":42,"repo":"hanzoai/cloud","title":"Add pull request endpoints","state":"open","draft":false,"url":"https://github.com/hanzoai/cloud/pull/42","head":"feat/pulls","headRepo":"hanzoai/cloud","base":"main","headSha":"9f2c1e7a","author":"zeekay","authorAvatar":"https://avatars.githubusercontent.com/u/1","body":"","createdAt":"2026-11-28T18:00:00Z","updatedAt":"2026-11-28T18:30:00Z","mergedAt":""}],"connected":true,"total":1}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/github/repos", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/github/repos", zip.Doc{
 		Description: "Lists the GitHub repositories the caller may work on, most\nrecently pushed first, searched and paged on the server.\n\nA person who connected their own GitHub sees what their token reaches in this\nApp's installations. An org admin who has not sees every repository in the\ninstallations their org holds (with connected:true whenever the org holds an\nactive installation, even with zero repositories). Anyone else gets an empty\npage with connected:false, which is the console's cue to ask them to connect.",
 		Fields: map[string]string{
 			"githubRepoItem.codebase":        "Codebase is the name it has in the org's code workspace once brought in\n(POST /v1/provider/github/repos/import): listed by GET /v1/git/repos when\nit is there.",
@@ -300,7 +312,7 @@ func init() {
 		Example:  json.RawMessage(`{"q":"cloud","limit":50}`),
 		Response: json.RawMessage(`{"repos":[{"owner":"hanzoai","name":"cloud","full_name":"hanzoai/cloud","private":false,"default_branch":"main","pushed_at":"2026-09-24T18:00:00Z","installation_id":62000701}],"next":"","total":1,"connected":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/github/repos/:owner/:repo/branches", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/github/repos/:owner/:repo/branches", zip.Doc{
 		Description: "Lists a repository's branches, the default first, with prefix\nsearch. The repository must be one the caller may see — the same set\nGET /v1/provider/github/repos lists — or it is 404.",
 		Fields: map[string]string{
 			"githubBranch.commit":        "Commit is the sha the branch points at.",
@@ -318,7 +330,7 @@ func init() {
 		Example:  json.RawMessage(`{"owner":"hanzoai","repo":"cloud","q":"feat/"}`),
 		Response: json.RawMessage(`{"branches":[{"name":"main","commit":"9f2c1e7a","default":true},{"name":"feat/login","commit":"4b8d0e3f","default":false}],"next":"","total":2}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/github/repos/:owner/:repo/pulls", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/github/repos/:owner/:repo/pulls", zip.Doc{
 		Description: "Lists pull requests on one connected GitHub repository, most\nrecently updated first. The repository must be in the caller's connected set\nor this answers 404.",
 		Fields: map[string]string{
 			"githubPull.author":        "Author is the GitHub login of the user who opened the pull request.",
@@ -348,7 +360,7 @@ func init() {
 		Example:  json.RawMessage(`{"owner":"hanzoai","repo":"cloud","state":"open","limit":30}`),
 		Response: json.RawMessage(`{"pulls":[{"number":42,"repo":"hanzoai/cloud","title":"Add pull request endpoints","state":"open","draft":false,"url":"https://github.com/hanzoai/cloud/pull/42","head":"feat/pulls","headRepo":"hanzoai/cloud","base":"main","headSha":"9f2c1e7a","author":"zeekay","authorAvatar":"https://avatars.githubusercontent.com/u/1","body":"","createdAt":"2026-11-28T18:00:00Z","updatedAt":"2026-11-28T18:30:00Z","mergedAt":""}],"connected":true,"total":1}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/github/repos/:owner/:repo/pulls/:number", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/github/repos/:owner/:repo/pulls/:number", zip.Doc{
 		Description: "Reads one pull request on a connected GitHub repository,\nincluding its changed files, commit statuses, check runs and mergeability.\nThe repository must be in the caller's connected set or this answers 404.",
 		Fields: map[string]string{
 			"githubPullCheck.name":               "Name is the status context or check run name.",
@@ -385,7 +397,7 @@ func init() {
 		Example:  json.RawMessage(`{"owner":"hanzoai","repo":"cloud","number":42}`),
 		Response: json.RawMessage(`{"number":42,"repo":"hanzoai/cloud","title":"Add pull request endpoints","state":"open","draft":false,"url":"https://github.com/hanzoai/cloud/pull/42","head":"feat/pulls","headRepo":"hanzoai/cloud","base":"main","headSha":"9f2c1e7a","author":"zeekay","authorAvatar":"https://avatars.githubusercontent.com/u/1","body":"","createdAt":"2026-11-28T18:00:00Z","updatedAt":"2026-11-28T18:30:00Z","mergedAt":"","mergeable":true,"mergeableState":"clean","additions":120,"deletions":4,"changedFiles":2,"commits":1,"comments":0,"files":["apps/provider/github_pulls.go"],"checks":[{"name":"unit","state":"success"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/github/repos/:repo/pages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/github/repos/:repo/pages", zip.Doc{
 		Description: "Returns the repo's Pages status, live URL, custom domain and build\nsource. The repo is resolved against the org installation's GRANTED set, so a\ncaller can never address a repo the App was not granted; 404 when the repo has no\nPages site.",
 		Fields: map[string]string{
 			"githubPagesSource.branch":      "Branch is the branch the site builds from.",
@@ -403,7 +415,7 @@ func init() {
 		Example:  json.RawMessage(`{"repo":"widgets"}`),
 		Response: json.RawMessage(`{"repo":"widgets","status":"built","url":"https://acme.github.io/widgets/","cname":"docs.acme.com","custom404":false,"buildType":"legacy","httpsEnforced":true,"source":{"branch":"main","path":"/docs"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/github/user", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/github/user", zip.Doc{
 		Description: "Reports whether the caller has connected their own GitHub\naccount in the org they act in, and as whom.",
 		Fields: map[string]string{
 			"githubUserOut.configured":  "Configured is whether this deployment holds the App's OAuth client. False\nmeans nobody can connect here yet, and connect answers 503.",
@@ -414,10 +426,10 @@ func init() {
 		},
 		Response: json.RawMessage(`{"configured":true,"connected":true,"login":"octocat","expiresAt":"2026-09-24T20:00:00Z","connectedAt":"2026-09-24T12:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/github/user/callback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/github/user/callback", zip.Doc{
 		Description: "Is where GitHub returns the person. It verifies the state,\nburns its nonce, and parks the code for the return page to complete; it\nexchanges nothing. PUBLIC and state-authed, like every OAuth return, and raw because it\nanswers a browser with a redirect.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/gitlab/projects", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/gitlab/projects", zip.Doc{
 		Description: "Lists the projects the org's GitLab connection can reach —\nmembership projects, most recently active first.",
 		Fields: map[string]string{
 			"gitlabProjectView.cloneUrl":      "CloneURL is the https remote to clone.",
@@ -433,22 +445,143 @@ func init() {
 		},
 		Response: json.RawMessage(`{"projects":[{"name":"widgets","fullName":"acme/widgets","private":true,"defaultBranch":"main","pushedAt":"2026-07-01T10:00:00Z","cloneUrl":"https://gitlab.com/acme/widgets.git","htmlUrl":"https://gitlab.com/acme/widgets"}],"account":"acme"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/google/user", zip.Doc{
-		Description: "Reports whether the caller has connected their own Google\naccount in the org they act in, and as whom.",
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/calendar/events", zip.Doc{
+		Description: "Lists upcoming or matching events on the signed-in\ncaller's Google Calendar (defaulting to the \"primary\" calendar).",
 		Fields: map[string]string{
+			"googleCalendarAttendee.displayName":        "DisplayName is the attendee's display name when present.",
+			"googleCalendarAttendee.email":              "Email is the attendee's email address.",
+			"googleCalendarAttendee.responseStatus":     "ResponseStatus is the attendee's RSVP state (\"needsAction\", \"declined\", \"tentative\", or \"accepted\").",
+			"googleCalendarEvent.attendees":             "Attendees are the invited event attendees.",
+			"googleCalendarEvent.created":               "Created is when the event was created, RFC 3339 UTC.",
+			"googleCalendarEvent.description":           "Description is the event description or notes.",
+			"googleCalendarEvent.end":                   "End is the event end timestamp (RFC 3339) or YYYY-MM-DD for all-day events.",
+			"googleCalendarEvent.htmlLink":              "HTMLLink is the Google Calendar browser link for the event.",
+			"googleCalendarEvent.id":                    "ID is Google Calendar's event identifier.",
+			"googleCalendarEvent.location":              "Location is the event location or meeting link.",
+			"googleCalendarEvent.organizer":             "Organizer is the organizer's email address when present.",
+			"googleCalendarEvent.start":                 "Start is the event start timestamp (RFC 3339) or YYYY-MM-DD for all-day events.",
+			"googleCalendarEvent.status":                "Status is the event status (\"confirmed\", \"tentative\", or \"cancelled\").",
+			"googleCalendarEvent.summary":               "Summary is the event title.",
+			"googleCalendarEvent.timeZone":              "TimeZone is the IANA time zone recorded on the event start when present.",
+			"googleCalendarEvent.updated":               "Updated is when the event was last modified, RFC 3339 UTC.",
+			"googleCalendarListEventsIn.calendarId":     "CalendarID selects which calendar to query (defaults to \"primary\").",
+			"googleCalendarListEventsIn.maxResults":     "MaxResults caps how many events are returned per page (1-100, default 25).",
+			"googleCalendarListEventsIn.pageToken":      "PageToken continues listing from the previous response's nextPageToken.",
+			"googleCalendarListEventsIn.q":              "Q is an optional free-text search query across summary, description, location, and attendees.",
+			"googleCalendarListEventsIn.timeMax":        "TimeMax is an optional RFC 3339 upper bound (exclusive) for event start times.",
+			"googleCalendarListEventsIn.timeMin":        "TimeMin is an optional RFC 3339 lower bound (inclusive) for event end times.",
+			"googleCalendarListEventsOut.calendarId":    "CalendarID is the resolved calendar ID that was queried.",
+			"googleCalendarListEventsOut.events":        "Events are the matching events ordered by start time. Never null.",
+			"googleCalendarListEventsOut.nextPageToken": "NextPageToken continues this listing; empty when there are no more pages.",
+		},
+		Example:  json.RawMessage(`{"calendarId":"primary","timeMin":"2026-12-07T00:00:00Z","maxResults":20}`),
+		Response: json.RawMessage(`{"calendarId":"primary","events":[{"id":"ev1","status":"confirmed","summary":"Design Review","start":"2026-12-08T17:00:00Z","end":"2026-12-08T18:00:00Z","htmlLink":"https://calendar.google.com/event?eid=ev1"}]}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/drive/files", zip.Doc{
+		Description: "Lists or searches files in the signed-in caller's own\nGoogle Drive. Supports optional Drive query expressions, parent folder scoping,\npagination, and Shared Drives.",
+		Fields: map[string]string{
+			"googleDriveFile.id":                         "ID is Google Drive's unique file or folder identifier.",
+			"googleDriveFile.mimeType":                   "MimeType is the MIME type recorded by Drive (Google Docs/Sheets/Slides/Folders use application/vnd.google-apps.*).",
+			"googleDriveFile.modifiedTime":               "ModifiedTime is when the file was last modified, RFC 3339 UTC.",
+			"googleDriveFile.name":                       "Name is the file or folder display name in Drive.",
+			"googleDriveFile.owners":                     "Owners are the email addresses of the file's Drive owners.",
+			"googleDriveFile.parents":                    "Parents are the parent folder IDs containing this file.",
+			"googleDriveFile.size":                       "Size is the file size in bytes when reported by Drive (0 for folders and native Google Docs).",
+			"googleDriveFile.webViewLink":                "WebViewLink is the Google Drive browser URL to view or edit the file.",
+			"googleDriveListFilesIn.folderId":            "FolderID restricts results to direct children of the given Drive folder ID.",
+			"googleDriveListFilesIn.includeSharedDrives": "IncludeSharedDrives includes items from Shared Drives in addition to My Drive when true.",
+			"googleDriveListFilesIn.pageSize":            "PageSize caps how many files are returned per page (1-100, default 25).",
+			"googleDriveListFilesIn.pageToken":           "PageToken continues listing from the previous response's nextPageToken.",
+			"googleDriveListFilesIn.q":                   "Q is an optional Google Drive query expression, e.g. \"name contains 'proposal'\".",
+			"googleDriveListFilesOut.files":              "Files are the matching Drive files and folders. Never null.",
+			"googleDriveListFilesOut.nextPageToken":      "NextPageToken continues this listing; empty when there are no more pages.",
+		},
+		Example:  json.RawMessage(`{"q":"name contains 'Q4'","pageSize":20,"includeSharedDrives":true}`),
+		Response: json.RawMessage(`{"files":[{"id":"1a2b3c","name":"Q4 Plan","mimeType":"application/vnd.google-apps.document","modifiedTime":"2026-12-01T12:00:00Z","webViewLink":"https://docs.google.com/document/d/1a2b3c/edit"}],"nextPageToken":""}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/drive/files/:id", zip.Doc{
+		Description: "Retrieves metadata for one file in the caller's Google Drive\nand optionally exports or downloads its text content (Google Docs as text/plain,\nSheets as text/csv, Slides as text/plain, and text-based files capped at 256 KiB).",
+		Fields: map[string]string{
+			"googleDriveFile.id":                       "ID is Google Drive's unique file or folder identifier.",
+			"googleDriveFile.mimeType":                 "MimeType is the MIME type recorded by Drive (Google Docs/Sheets/Slides/Folders use application/vnd.google-apps.*).",
+			"googleDriveFile.modifiedTime":             "ModifiedTime is when the file was last modified, RFC 3339 UTC.",
+			"googleDriveFile.name":                     "Name is the file or folder display name in Drive.",
+			"googleDriveFile.owners":                   "Owners are the email addresses of the file's Drive owners.",
+			"googleDriveFile.parents":                  "Parents are the parent folder IDs containing this file.",
+			"googleDriveFile.size":                     "Size is the file size in bytes when reported by Drive (0 for folders and native Google Docs).",
+			"googleDriveFile.webViewLink":              "WebViewLink is the Google Drive browser URL to view or edit the file.",
+			"googleDriveFileDetailOut.content":         "Content is the exported or downloaded UTF-8 text content when includeContent is true.",
+			"googleDriveFileDetailOut.contentMimeType": "ContentMimeType is the MIME type of the returned content (e.g. text/plain or text/csv).",
+			"googleDriveFileDetailOut.file":            "File is the Drive file's metadata.",
+			"googleDriveFileDetailOut.truncated":       "Truncated is true when content exceeded the 256 KiB read limit and was capped.",
+			"googleDriveGetFileIn.id":                  "ID is the Google Drive file ID from the :id path parameter.",
+			"googleDriveGetFileIn.includeContent":      "IncludeContent exports or downloads readable text content alongside metadata\nwhen true (Google Docs as text/plain, Sheets as text/csv, Slides as text/plain,\nand plain text/JSON/Markdown/XML files capped at 256 KiB).",
+		},
+		Example:  json.RawMessage(`{"id":"1a2b3c","includeContent":true}`),
+		Response: json.RawMessage(`{"file":{"id":"1a2b3c","name":"Q4 Plan","mimeType":"application/vnd.google-apps.document","modifiedTime":"2026-12-01T12:00:00Z"},"content":"Q4 objectives...","contentMimeType":"text/plain"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/gmail/messages", zip.Doc{
+		Description: "Lists or searches messages in the signed-in caller's\nGmail mailbox and returns header summaries (subject, from, to, date, snippet).",
+		Fields: map[string]string{
+			"googleGmailListMessagesIn.maxResults":     "MaxResults caps how many messages are returned per page (1-50, default 20).",
+			"googleGmailListMessagesIn.pageToken":      "PageToken continues listing from the previous response's nextPageToken.",
+			"googleGmailListMessagesIn.q":              "Q is an optional Gmail search query, e.g. \"from:alice@example.com is:unread\".",
+			"googleGmailListMessagesOut.messages":      "Messages are the matching message summaries in Gmail's returned order. Never null.",
+			"googleGmailListMessagesOut.nextPageToken": "NextPageToken continues this search; empty when there are no more pages.",
+			"googleGmailMessageSummary.date":           "Date is the Date header recorded on the message.",
+			"googleGmailMessageSummary.from":           "From is the sender address header.",
+			"googleGmailMessageSummary.id":             "ID is Gmail's message identifier.",
+			"googleGmailMessageSummary.labelIds":       "LabelIDs are the Gmail label IDs attached to the message (e.g. INBOX, UNREAD).",
+			"googleGmailMessageSummary.snippet":        "Snippet is Gmail's short plain-text preview snippet.",
+			"googleGmailMessageSummary.subject":        "Subject is the decoded Subject header.",
+			"googleGmailMessageSummary.threadId":       "ThreadID is Gmail's conversation thread identifier.",
+			"googleGmailMessageSummary.to":             "To is the recipient address header.",
+		},
+		Example:  json.RawMessage(`{"q":"is:unread","maxResults":10}`),
+		Response: json.RawMessage(`{"messages":[{"id":"m1","threadId":"t1","subject":"Welcome","from":"ada@example.com","to":"bob@example.com","date":"Mon, 07 Dec 2026 12:00:00 +0000","snippet":"Welcome aboard"}],"nextPageToken":""}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/gmail/messages/:id", zip.Doc{
+		Description: "Reads one full Gmail message (headers and decoded UTF-8\nbody, safely capped at 256 KiB) from the signed-in caller's mailbox.",
+		Fields: map[string]string{
+			"googleGmailGetMessageIn.id":         "ID is the Gmail message ID from the :id path parameter.",
+			"googleGmailMessageOut.body":         "Body is the decoded UTF-8 message body (preferring text/plain, falling back to text/html; capped at 256 KiB).",
+			"googleGmailMessageOut.bodyMimeType": "BodyMimeType is the MIME type of the returned body part (e.g. text/plain or text/html).",
+			"googleGmailMessageOut.cc":           "Cc is the carbon-copy recipient header when present.",
+			"googleGmailMessageOut.date":         "Date is the message Date header.",
+			"googleGmailMessageOut.from":         "From is the sender address header.",
+			"googleGmailMessageOut.id":           "ID is Gmail's message identifier.",
+			"googleGmailMessageOut.labelIds":     "LabelIDs are the Gmail label IDs attached to the message.",
+			"googleGmailMessageOut.messageId":    "MessageID is the RFC 5322 Message-ID header when present.",
+			"googleGmailMessageOut.snippet":      "Snippet is Gmail's short preview snippet.",
+			"googleGmailMessageOut.subject":      "Subject is the message Subject header.",
+			"googleGmailMessageOut.threadId":     "ThreadID is Gmail's conversation thread identifier.",
+			"googleGmailMessageOut.to":           "To is the primary recipient header.",
+			"googleGmailMessageOut.truncated":    "Truncated is true when the decoded body exceeded 256 KiB and was capped.",
+		},
+		Example:  json.RawMessage(`{"id":"m1"}`),
+		Response: json.RawMessage(`{"id":"m1","threadId":"t1","subject":"Welcome","from":"ada@example.com","to":"bob@example.com","date":"Mon, 07 Dec 2026 12:00:00 +0000","snippet":"Welcome aboard","body":"Hello Bob,\nWelcome aboard!","bodyMimeType":"text/plain"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/user", zip.Doc{
+		Description: "Reports whether the caller has connected their own Google\nWorkspace account in the org they act in, as whom, and which capabilities\n(Drive, Gmail read/send, Calendar) are granted.",
+		Fields: map[string]string{
+			"googleUserOut.calendar":    "Calendar is whether the grant includes Google Calendar access.",
 			"googleUserOut.configured":  "Configured is whether this deployment holds the OAuth client. False means\nnobody can connect here yet, and connect answers 503.",
 			"googleUserOut.connected":   "Connected is whether the caller has connected their own Google account in\nthis org.",
 			"googleUserOut.connectedAt": "ConnectedAt is when the connection was made, RFC 3339 UTC.",
+			"googleUserOut.drive":       "Drive is whether the grant includes Google Drive access.",
 			"googleUserOut.email":       "Email is the Google account they connected: the From of every message sent\nas them. Absent when not connected.",
 			"googleUserOut.expiresAt":   "ExpiresAt is when the current access token expires, RFC 3339 UTC. It is\nrotated before it does.",
-			"googleUserOut.send":        "Send is whether the grant lets Hanzo send mail as them. A connection is only\nkept when it does, so this is Connected unless the person later narrowed\nthe grant at Google.",
+			"googleUserOut.gmailRead":   "GmailRead is whether the grant includes reading Gmail messages.",
+			"googleUserOut.gmailSend":   "GmailSend is whether the grant includes sending Gmail messages.",
+			"googleUserOut.scopes":      "Scopes are the Google OAuth scopes currently granted on this connection.",
+			"googleUserOut.send":        "Send is whether the grant lets Hanzo send mail as them (legacy alias for gmailSend).",
 		},
-		Response: json.RawMessage(`{"configured":true,"connected":true,"email":"ada@example.com","send":true,"expiresAt":"2026-10-26T13:00:00Z","connectedAt":"2026-10-26T12:00:00Z"}`),
+		Response: json.RawMessage(`{"configured":true,"connected":true,"email":"ada@example.com","send":true,"drive":true,"gmailRead":true,"gmailSend":true,"calendar":true,"scopes":["openid","email","https://www.googleapis.com/auth/drive","https://www.googleapis.com/auth/gmail.readonly","https://www.googleapis.com/auth/gmail.compose","https://www.googleapis.com/auth/gmail.send","https://www.googleapis.com/auth/calendar.events","https://www.googleapis.com/auth/calendar.readonly"],"expiresAt":"2026-10-26T13:00:00Z","connectedAt":"2026-10-26T12:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/google/user/callback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/google/user/callback", zip.Doc{
 		Description: "Is where Google returns the person. It verifies the state,\nburns its nonce, and parks the code for the return page to complete; it\nexchanges nothing. PUBLIC and state-authed, like every OAuth return, and raw\nbecause it answers a browser with a redirect.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/slack/channels", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/slack/channels", zip.Doc{
 		Description: "Lists Slack conversations for the caller's connected workspace.\nRead next_cursor until empty to discover channels, including private channels\nor group DMs when types requests them and the bot has their read scopes.",
 		Fields: map[string]string{
 			"slackChannelsIn.cursor":       "Cursor continues the previous page's next_cursor.",
@@ -463,13 +596,13 @@ func init() {
 			"slackConversation.name":       "Name is the channel name, without #. DMs may have no name.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/slack/file", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/slack/file", zip.Doc{
 		Description: "Streams one Slack file's bytes to the caller.\n\nThe ORG IS THE CALLER'S, taken from the validated identity and never from the\nrequest, which is the whole tenancy gate: it selects the bot token the read is\nmade with, so a caller cannot name a workspace they have not connected. A file\ntheir workspace's bot cannot see comes back 404 from Slack's own answer, never\nfrom a guess made here.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/slack/install", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/slack/install", zip.Doc{
 		Description: "Is the app's Direct install URL — the address Slack's \"Add to\nSlack\" / Marketplace Install button points at.\n\nIt exists because Slack REFUSES a slack.com URL in that field and requires one\nof OURS that answers 302 to slack.com. That is not an obstacle to work around:\nit is the point. The field is an ATTRIBUTION hook. Routing the click through\nour own address is what lets an install be counted, and forcing the 302 is what\nguarantees the counter cannot become a detour that never reaches consent.\n\nSo this is a redirector and deliberately nothing more. The destination is the\nSAME consent URL every time, built by slackAuthorize from the same scopes the\nconsole's Connect button uses — one source of truth for what we ask a workspace\nto grant, whether the click came from the Marketplace or from the console.\n\nIt carries NO state and binds NO org, and that is correct rather than a gap:\nthe org is resolved where it has always been resolved — the generic\n/v1/provider/:provider/callback, from the signed state a console connect\nminted, or OrgForExternalID for a workspace already connected. An install that\nbegins here finishes there under exactly the rules every other install obeys,\nand the callback's labeled failure already returns the browser to the console\nrather than a raw JSON dead end. Minting a principal here would be inventing an\norg for an anonymous click, which is the one thing the isolation bar forbids.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/slack/messages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/slack/messages", zip.Doc{
 		Description: "Reads recent messages from a named Slack channel such as\n#hanzo-gtm. The bot must be a member and have the relevant history scope.\nSet thread_ts to fetch a parent's replies, and cursor to continue a page.\nChannel history is newest first; thread replies are oldest first.",
 		Fields: map[string]string{
 			"slackFile.id":                 "ID is the file's Slack ID and the handle the file read takes.",
@@ -498,10 +631,10 @@ func init() {
 			"slackMessagesOut.next_cursor": "NextCursor continues this query; never assume one page is the whole history.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/twitter/callback", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/twitter/callback", zip.Doc{
 		Description: "Completes an X consent that arrived on the twitter spelling of the callback.\nThe consent URL this process sends is /v1/provider/x/callback. The X app is\nalso registered at this address, so a browser sent there still finishes the\nsame flow. State is signed for provider x, and the answer is a redirect.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/whatsapp/groups", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/whatsapp/groups", zip.Doc{
 		Description: "Reads the invite link of a group this org's number owns.\n\nOrg admin, for the same reason creating one is: the link admits anyone who\nholds it.",
 		Fields: map[string]string{
 			"whatsappGroupOut.id":          "ID is the group id. A reply addresses it with recipient_type group.",
@@ -509,10 +642,10 @@ func init() {
 			"whatsappInviteIn.group":       "Group is the group id returned when the group was created.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider GET /v1/provider/whatsapp/webhook", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider GET /v1/provider/whatsapp/webhook", zip.Doc{
 		Description: "Answers Meta's subscription challenge.\n\nMeta sends a GET with a mode, the verify token we gave it, and a challenge to\necho. Answering the challenge without checking the token would let anyone\npoint their own app at this endpoint and have it confirm the subscription, so\nthe token is compared before the echo — and in constant time, because it is a\nsecret and a timing oracle on it is a way to learn it.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider PATCH /v1/provider/github/repos/:owner/:repo/pulls/:number", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider PATCH /v1/provider/github/repos/:owner/:repo/pulls/:number", zip.Doc{
 		Description: "Edits an existing pull request (title, body, state or base\nbranch) on a connected GitHub repository through the org's Hanzo Platform GitHub\nApp installation (requiring org admin, including audited /v1/iam/assume support\nsessions) or through the caller's connected personal GitHub account.",
 		Fields: map[string]string{
 			"githubPull.author":         "Author is the GitHub login of the user who opened the pull request.",
@@ -542,16 +675,48 @@ func init() {
 		Example:  json.RawMessage(`{"owner":"hanzoai","repo":"cloud","number":42,"title":"Refine pull request endpoints","state":"open"}`),
 		Response: json.RawMessage(`{"number":42,"repo":"hanzoai/cloud","title":"Refine pull request endpoints","state":"open","draft":false,"url":"https://github.com/hanzoai/cloud/pull/42","head":"feat/pulls","headRepo":"hanzoai/cloud","base":"main","headSha":"9f2c1e7a","author":"zeekay","authorAvatar":"","body":"","createdAt":"2026-11-28T18:00:00Z","updatedAt":"2026-11-28T18:35:00Z","mergedAt":""}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/chat-history", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider PATCH /v1/provider/google/calendar/events/:id", zip.Doc{
+		Description: "Updates one or more fields of an existing event on\nthe signed-in caller's Google Calendar.",
+		Fields: map[string]string{
+			"googleCalendarAttendee.displayName":      "DisplayName is the attendee's display name when present.",
+			"googleCalendarAttendee.email":            "Email is the attendee's email address.",
+			"googleCalendarAttendee.responseStatus":   "ResponseStatus is the attendee's RSVP state (\"needsAction\", \"declined\", \"tentative\", or \"accepted\").",
+			"googleCalendarEvent.attendees":           "Attendees are the invited event attendees.",
+			"googleCalendarEvent.created":             "Created is when the event was created, RFC 3339 UTC.",
+			"googleCalendarEvent.description":         "Description is the event description or notes.",
+			"googleCalendarEvent.end":                 "End is the event end timestamp (RFC 3339) or YYYY-MM-DD for all-day events.",
+			"googleCalendarEvent.htmlLink":            "HTMLLink is the Google Calendar browser link for the event.",
+			"googleCalendarEvent.id":                  "ID is Google Calendar's event identifier.",
+			"googleCalendarEvent.location":            "Location is the event location or meeting link.",
+			"googleCalendarEvent.organizer":           "Organizer is the organizer's email address when present.",
+			"googleCalendarEvent.start":               "Start is the event start timestamp (RFC 3339) or YYYY-MM-DD for all-day events.",
+			"googleCalendarEvent.status":              "Status is the event status (\"confirmed\", \"tentative\", or \"cancelled\").",
+			"googleCalendarEvent.summary":             "Summary is the event title.",
+			"googleCalendarEvent.timeZone":            "TimeZone is the IANA time zone recorded on the event start when present.",
+			"googleCalendarEvent.updated":             "Updated is when the event was last modified, RFC 3339 UTC.",
+			"googleCalendarUpdateEventIn.attendees":   "Attendees replaces the event attendee email list when present.",
+			"googleCalendarUpdateEventIn.calendarId":  "CalendarID selects which calendar holds the event (defaults to \"primary\").",
+			"googleCalendarUpdateEventIn.description": "Description updates the event description when present.",
+			"googleCalendarUpdateEventIn.end":         "End updates the event end time (RFC 3339 or YYYY-MM-DD) when non-empty.",
+			"googleCalendarUpdateEventIn.id":          "ID is the Google Calendar event ID from the :id path parameter.",
+			"googleCalendarUpdateEventIn.location":    "Location updates the event location when present.",
+			"googleCalendarUpdateEventIn.start":       "Start updates the event start time (RFC 3339 or YYYY-MM-DD) when non-empty.",
+			"googleCalendarUpdateEventIn.summary":     "Summary updates the event title when present.",
+			"googleCalendarUpdateEventIn.timeZone":    "TimeZone is an optional IANA time zone applied to updated start/end timestamps.",
+		},
+		Example:  json.RawMessage(`{"id":"ev1","summary":"Design Review (Moved)","start":"2026-12-08T18:00:00Z","end":"2026-12-08T19:00:00Z"}`),
+		Response: json.RawMessage(`{"id":"ev1","status":"confirmed","summary":"Design Review (Moved)","start":"2026-12-08T18:00:00Z","end":"2026-12-08T19:00:00Z"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/chat-history", zip.Doc{
 		Description: "Reads recent channel or thread messages from the platform\nusing the org's custodied bot token.",
 		Fields: map[string]string{
 			"Turn.sender": "Sender is the platform user id, and Self marks the assistant's own turns so a\nreader can tell a question from its answer without parsing either.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/chat-identity", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/chat-identity", zip.Doc{
 		Description: "Answers WHO a chat turn runs as, and never with what.\n\nThe org rides the request rather than the caller's plane identity, for the\nsame reason AgentsRunOnBehalf does: the tenant is the one that connected the\nworkspace, which the adapter resolved from a signed id, and the calling\nplugin's own identity is not it. No token is returned under any branch.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/chat-send", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/chat-send", zip.Doc{
 		Description: "Dispatches to the transport that owns the provider.\n\nThe org rides the request rather than the caller's plane identity, as with the\nother chat ops: the tenant is the one that connected the workspace, resolved\nby the adapter from a signed id. It is safe because the send can only spend\nTHAT org's own token — TokenFor fails closed for an org that never connected —\nand reads nothing across tenants.\n\nSo the org is REQUIRED here, at the boundary, rather than left to each\ntransport to notice. Custody is what the org buys: TokenFor refuses an org that\nnames no store and telegram's chat bind can never match it, so a caller that\nomitted it reached a per-transport error message on two transports and spent a\nshared app credential unchecked on two others. One refusal, named once, and a\ndropped org is loud where it was silent.",
 		Fields: map[string]string{
 			"ChatSendIn.channel":  "channel / conversation / chat id",
@@ -575,7 +740,7 @@ func init() {
 			"Question.text":       "Text is the question itself.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/connect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/connect", zip.Doc{
 		Description: "Initiates a social OAuth flow or verifies and seals a credential\non behalf of the caller's org over the internal plane. It asks who is calling\nthe way the route does (connect): an AdminOnly connector is its org admin's to\nconnect, by the admin bit the caller carries for this org.",
 		Fields: map[string]string{
 			"Field.name":                          "Name is the field's name.",
@@ -593,7 +758,7 @@ func init() {
 			"IntegrationsConnectOut.scopes":       "Scopes are the granted permissions.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/connection", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/connection", zip.Doc{
 		Description: "Answers for the CALLER'S OWN org, which is read from the peer\ncontext and can never be named in an argument — an org a caller could pass is an\norg whose connections a caller could read. A named function, not a closure, so\nzipdoc lifts this prose into the registry.\n\nA provider is connected when ANY of its accounts is, and the ORG-held account is\nthe one described: a caller acting for the org acts as the WORKSPACE, never as\nsome member's personal link. Nothing secret crosses — an app that must ACT on a\nconnection asks this package to act instead of fetching the credential.\n\nNaming an account asks about that account alone, and only the org's own row\nanswers: no other account, and no member's personal link, stands in for it.\nThat is the question a site's namespace asks (projects namespace.go), where\nthe account is a GitHub org whose name the site's storage prefix will carry.",
 		Fields: map[string]string{
 			"Connection.account":   "Account is the id-shaped fact — the provider-side external id (a Slack team\nid, a Discord guild id). AccountLabel is the human name. Never swapped.",
@@ -601,13 +766,13 @@ func init() {
 			"ConnectionIn.account": "Account, when set, asks about that one account of the provider (a GitHub\nlogin) instead of any: connected only if the org itself holds that account.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/account", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/account", zip.Doc{
 		Description: "Lists the repositories the CALLER'S org's installation on\none account grants, read from the peer context and never from an argument —\nthe org decides which installations exist. It is how an account sync learns\nwhich repositories it covers, and it reads the grant as GitHub states it now,\nso a repository created a minute ago is in it.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/contains", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/contains", zip.Doc{
 		Description: "Says whether ref's history holds sha: the comparison of the\ntwo reads ahead or identical. A ref GitHub does not know holds nothing.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/figures", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/figures", zip.Doc{
 		Description: "Answers what GitHub says of up to 100 repositories, named\nowner/name: their stars, forks, open issues and watchers, and the package\nmanifests at their roots.\n\nIt is the platform's and nobody else's: the estate's collector asks it, as the\nplatform, and any other caller is refused. The repositories are an argument\nbecause they name no tenant; the App's key stays here and no credential is\nreturned. A repository GitHub does not publish — gone, renamed away or private\n— is listed as missing and nothing of it is read. A manifest GitHub truncates,\nor larger than 256 KiB, is left out.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"GitHubFigure.files":    "Files are the manifests the repository holds at its root.",
@@ -619,13 +784,13 @@ func init() {
 			"GitHubFile.text":       "Text is the file as GitHub holds it. A file GitHub truncates is not sent.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/grant", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/grant", zip.Doc{
 		Description: "Mints for the CALLER'S OWN org, read from the peer context\nand never from an argument: the org decides which installations exist to mint\non, so an org a caller could name is another tenant's repositories.\n\nThe repository is resolved to where it lives NOW before anything is minted,\nand the answer names it. A transferred repository keeps answering at its old\nname through a redirect, but an installation token names repositories of its\nown account, so a token asked for at the old name reaches nothing.",
 		Fields: map[string]string{
 			"GitHubGrantIn.read": "Read asks for a token that can only read the repository's contents — a\nplan run's — rather than write it and open a pull request.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/issue", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/issue", zip.Doc{
 		Description: "Makes one write to one issue and answers the issue as GitHub\nthen holds it. The comment goes last, so a comment that says \"assigned to you\"\nis posted after the assignment it reports.",
 		Fields: map[string]string{
 			"GitHubIssue.channel":    "Channel is the conversation the issue is bound to, \"\" for none.",
@@ -636,10 +801,10 @@ func init() {
 			"GitHubIssueIn.state":    "State is open or closed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/merge", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/merge", zip.Doc{
 		Description: "Merges the pull request at the head the caller read. A branch\nthat moved, a pull request GitHub will not merge and a draft are conflicts, said\nin GitHub's own words.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/pull", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/pull", zip.Doc{
 		Description: "Answers the pull request as GitHub holds it.",
 		Fields: map[string]string{
 			"GitHubCheck.name":   "Name is the status context or the check run's name.",
@@ -649,14 +814,14 @@ func init() {
 			"GitHubPull.state":   "State is open, closed or merged.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/ref", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/ref", zip.Doc{
 		Description: "Answers whether ref is the repository's default branch, a\nprotected branch, a tag, or a full commit one of those branches contains. It\nreads with the App's installation on the repository, never the caller's.",
 		Fields: map[string]string{
 			"GitHubRef.kind":    "Kind names which of those it is: \"default\", \"protected\", \"tag\" or\n\"commit\". Empty when it is none of them.",
 			"GitHubRef.trusted": "Trusted is true for the default branch, a protected branch, a tag, or a\nfull commit one of those branches contains.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/repo", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/repo", zip.Doc{
 		Description: "Is one repository from the caller's own view — the view the\npaged listing answers from — or 404, whether it does not exist or the caller\nmay not see it. The org, the person and the admin bit are the caller's.",
 		Fields: map[string]string{
 			"GitHubRepo.base":         "Base is the repository's default branch.",
@@ -664,7 +829,7 @@ func init() {
 			"GitHubRepo.personal":     "Personal is whether the caller's own GitHub answered, rather than the\norg's installations on an admin's behalf.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/run", zip.Doc{
 		Description: "Admits the caller to run on owner/repo and mints the token: on\ntheir own GitHub access when it includes push, else as an org admin on an\ninstallation their org holds — IAM's answer at this moment, never a bit the\ncaller carried. It names whose access admitted the run, and refuses — minting\nnothing — when neither does.",
 		Fields: map[string]string{
 			"GitHubRun.base":   "Base is the repository's default branch.",
@@ -672,10 +837,10 @@ func init() {
 			"GitHubRunIn.read": "Read asks for a token that can only read the repository's contents — a\nplan run's. Admission is the same either way: a plan is for someone who\ncould build.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/github/runners", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/github/runners", zip.Doc{
 		Description: "Starts a runner for each job GitHub holds queued, in every\norganization an org connected, that no runner will take: oldest first, as a\ndelivery starts one, until Free have been tried or the cluster refuses one.\nIt answers the finished Jobs holding those jobs' runner names in Reclaim.\n\nIt reads every connected installation, so no org rides the call: the caller\nstates the cluster. A wrong statement starts at most Free runners a pass,\neach for a job GitHub holds queued — Free is that bound, not the cluster's\nceiling, which counts only the runners a node has placed — and two in a row\nstating too few Jobs, none at all at worst, can withdraw a registration whose\nrunner is starting. One reconcile runs at a time, within reconcileTimeout. A\njob whose runner failed to start is tried after the others for failedFor.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/google/send", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/google/send", zip.Doc{
 		Description: "Sends one message from the caller's own Gmail, as them: the\nFrom is the address their connection holds, whatever the request says. A token\nnear its end is rotated first; a token Google refuses is rotated once and the\nsend tried once more; a grant Google no longer honours is dropped, and the\nanswer says to connect again. Whatever happens at Google is an answer\n(GoogleSendOut.Reason), never a transport error, so the caller keeps the reason\non what it sent. A request that is not one message to one recipient is 400.\n\nA named function, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"GoogleSendIn.html":        "HTML is the HTML body, sent beside Text as its alternative. Optional; at most 256 KiB.",
@@ -689,7 +854,7 @@ func init() {
 			"GoogleSendOut.reason":     "Reason is why it did not go, as a code; empty when it went.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/post", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/post", zip.Doc{
 		Description: "Makes one post for the CALLER'S org, read off the peer context and\nnever from the request, with the credential that org connected. A post the\nplatform refused, or an account not connected, is an answer (Error), so the\nrun that asked records why. A named function, so zipdoc lifts this prose.",
 		Fields: map[string]string{
 			"SocialPostIn.account": "Account is the platform id of the connected target. Empty posts the org's\nonly connection of that network. Several connections and no account is a\nrefusal: a post does not guess the first row.",
@@ -700,13 +865,13 @@ func init() {
 			"SocialPostOut.url":    "URL opens the post; empty when it did not go.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/run", zip.Doc{
 		Description: "Runs a connector action for the CALLER'S org, read off the peer\ncontext and never from the request: an org a caller could name is a\ncredential a caller could spend. A failure of the action itself is an\nanswer (Error), not a transport error, so a flow step records why. A named\nfunction, not a closure, so zipdoc lifts this prose into the registry.",
 		Fields: map[string]string{
 			"PieceRunIn.input": "Input is the action's props as a JSON object.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /integrations/slack/send", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /integrations/slack/send", zip.Doc{
 		Description: "Posts one message through the org's own bot token. The ORG is\nthe CALLER's (cloud.Who(ctx).Org, set on the peer context by the caller), never\nan argument — a caller able to name it could post as another tenant. A named\nhandler, not a closure, so zipdoc lifts this prose into the registry.",
 		Fields: map[string]string{
 			"Controls.kind":        "Kind is what the session runs — ControlsTurn or ControlsCoding — which is\nwhat Continue has to start.",
@@ -718,7 +883,7 @@ func init() {
 			"SlackSendIn.update":   "Update, when set, EDITS the message with that timestamp instead of posting a\nnew one. It is a field of the same op rather than a second op because\n\"post\" and \"edit\" are the same act — put this text at this address — and\nthe address is simply more specific in one case.\n\nIt exists for the coding run. Slack has no server-sent stream and a long\nrun reporting each phase as a new message would bury a channel under a\ndozen of them; editing ONE message in the thread is the progress indicator\nthe platform actually offers. APPENDED at the end: the wire is field\nORDER, so a field inserted anywhere else changes what every existing peer\nreads.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/connection/:id/refresh", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/connection/:id/refresh", zip.Doc{
 		Description: "Forces a token rotation for a connected connector, ahead of the\nautomatic rotation a token read would do inside the expiry window. Only\nproviders that declare a Refresh support it.",
 		Fields: map[string]string{
 			"connectionRef.id":           "ID is the connector id, provider + \":\" + label (\"openai:default\") — the\nauth-profile-id shape. Another user's id is simply no row, so 404.",
@@ -737,7 +902,7 @@ func init() {
 		Example:  json.RawMessage(`{"id":"openai:work"}`),
 		Response: json.RawMessage(`{"refreshed":true,"connector":{"id":"openai:work","provider":"openai","label":"work","account":"me@acme.com","externalId":"u-42","scopes":["api"],"expiresAt":"2026-07-01T12:00:00Z","connectedAt":"2026-07-01T10:00:00Z"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/connection/:provider/credential", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/connection/:provider/credential", zip.Doc{
 		Description: "Is the direct intake path: a customer-held token/setup-token\n(Verify) or an externally obtained OAuth bundle from the CLI's local PKCE\n(Adopt). ALWAYS verify-before-store: a bad credential is refused and NOTHING\nis persisted (connectByCredential's fail-closed order).",
 		Fields: map[string]string{
 			"connectionView.account":     "Account is the human label of the connected third-party account (the Slack\nteam name, the GitHub org login). Provider-supplied and sanitized on ingest.",
@@ -763,7 +928,7 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"openai","label":"work","token":"sk-user-owned-key"}`),
 		Response: json.RawMessage(`{"connected":true,"connector":{"id":"openai:work","provider":"openai","label":"work","account":"me@acme.com","externalId":"u-42","scopes":["api"],"expiresAt":"","connectedAt":"2026-07-01T10:00:00Z"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/connection/:provider/device", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/connection/:provider/device", zip.Doc{
 		Description: "Begins a device sign-in and returns the code to show the user plus\nhow to poll for completion. KMS readiness is checked NOW rather than dead-ending\nthe user at poll-done (connect() parity), and the per-provider connector cap is\nchecked before the provider is called. The provider's device code is persisted\nonly in the encrypted grants table and is NEVER returned.",
 		Fields: map[string]string{
 			"deviceStartIn.label":      "Label names this connection so one user can hold several per provider\n(\"work\", \"personal\"). Empty means \"default\". 1-64 of [A-Za-z0-9._-].",
@@ -777,7 +942,7 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"openai","label":"work"}`),
 		Response: json.RawMessage(`{"flow":"g_7f2c","userCode":"WDJB-MJHT","verifyUrl":"https://example.com/device","interval":5,"expiresAt":"2026-07-01T10:15:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/connection/:provider/device/:flow/poll", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/connection/:provider/device/:flow/poll", zip.Doc{
 		Description: "Advances a device sign-in. Terminal outcomes are DATA, not errors\n(verifyConn {active:false} discipline) — the status set is closed:\npending|connected|denied|expired. pollSlow collapses to \"pending\" on the\nwire; the raised cadence rides interval.",
 		Fields: map[string]string{
 			"connectionView.account":     "Account is the human label of the connected third-party account (the Slack\nteam name, the GitHub org login). Provider-supplied and sanitized on ingest.",
@@ -798,10 +963,10 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"openai","flow":"g_7f2c"}`),
 		Response: json.RawMessage(`{"status":"connected","connector":{"id":"openai:work","provider":"openai","label":"work","account":"me@acme.com","externalId":"u-42","scopes":["api"],"expiresAt":"2026-07-01T11:00:00Z","connectedAt":"2026-07-01T10:05:00Z"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/:provider/choose", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/:provider/choose", zip.Doc{
 		Description: "Takes the chooser's answer: one account it offered, or on to the install\npage. PUBLIC and raw like the callback, because it is a browser's form post that\nanswers with a redirect; the token is all it trusts, and its nonce is spent\nbefore anything binds, so one page is one answer.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/:provider/connect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/:provider/connect", zip.Doc{
 		Description: "Acquires the org's credential for one provider. It has TWO paths and the\nREQUEST picks which: a \"token\" key in the body seals that credential directly\n(verify-before-store), and its absence begins the 3-legged OAuth flow — minting a\nsingle-use nonce plus an HMAC-signed state that binds this org to this provider,\nand answering with the provider's authorize URL for the caller to redirect to.\n\nFail-closed order, unchanged: no principal → 403; unknown provider → 404; an\nAdminOnly connector without the caller's own-org admin bit → 403; not configured\n→ 503; KMS not ready → 503 (the flow WILL need to seal a token, so refuse now\nrather than dead-end at the callback).",
 		Fields: map[string]string{
 			"connectIn.accountId":     "AccountID is the provider account the credential should be scoped to, for the\nproviders whose Verify needs one (Cloudflare). Ignored by the OAuth path.",
@@ -819,7 +984,7 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"cloudflare","token":"cf-scoped-api-token","accountId":"a1b2c3"}`),
 		Response: json.RawMessage(`{"connected":true,"provider":"cloudflare","account":"Acme","externalId":"a1b2c3","scopes":[]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/:provider/disconnect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/:provider/disconnect", zip.Doc{
 		Description: "Revokes (best-effort) and forgets an org's connection: it deletes\nevery custodied KMS secret and the connection row. Idempotent — disconnecting a\nprovider that was never connected still returns {disconnected:true}. Symmetric\nwith connect: an AdminOnly connector needs the caller's own-org admin bit.\n\nAn `account` disconnects that one account and leaves the org's others; without\nit every account goes. A provider with an App installation (GitHub) also removes\nthe installation at the provider for each account no other org still holds, so\nconnecting that account again is a fresh install rather than GitHub's Configure\npage, which returns nothing the connect can bind.",
 		Fields: map[string]string{
 			"disconnectIn.account":       "Account names ONE account to disconnect — the label the connection carries\n(a GitHub login, for the App) or its platform id (a Page, a channel, a\nboard). Empty disconnects every account the org holds for the provider. An\naccount the org does not hold disconnects nothing.",
@@ -831,7 +996,7 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"github","account":"acme"}`),
 		Response: json.RawMessage(`{"disconnected":true,"accounts":["acme"],"uninstalled":["acme"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/:provider/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/:provider/run", zip.Doc{
 		Description: "Runs one action of a connector as the caller's org, with the credential\nthe org connected, and answers what the action returned. The credential is\nread from the org's KMS namespace here and never leaves this service. An\naction that ran and failed is ok:false with the reason; an unknown connector\nis 404, an action that does not run on this deployment 422, and a connector\nthe org has not connected 424.",
 		Fields: map[string]string{
 			"runIn.action":   "Action is the action's name, as GET /v1/provider/{provider} lists it.",
@@ -844,7 +1009,7 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"bitly","action":"create_bitlink","input":{"long_url":"https://hanzo.ai"}}`),
 		Response: json.RawMessage(`{"ok":true,"output":{"link":"https://bit.ly/3xyz"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/:provider/verify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/:provider/verify", zip.Doc{
 		Description: "Re-checks a CONNECTED apikey connector's stored credential against the\nprovider, live (`hanzo connector verify`). Org-scoped (any member may check\nstatus); the credential is read from KMS, verified, and NEVER returned or logged.\nA verification failure is reported as {active:false}, not an error — the console/\nCLI renders it. Only apikey providers support verify (OAuth tokens are checked at\nuse, not re-verified here).",
 		Fields: map[string]string{
 			"providerRef.provider": "Provider is the registry id of the connector — \"slack\", \"github\",\n\"cloudflare\". Unknown ids are 404, as are the user-plane (/v1/connection)\nproviders, which this surface never resolves.",
@@ -858,13 +1023,13 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"cloudflare"}`),
 		Response: json.RawMessage(`{"provider":"cloudflare","active":true,"account":"Acme","externalId":"a1b2c3","scopes":["zone:read"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/discord/interactions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/discord/interactions", zip.Doc{
 		Description: "Is the Interactions endpoint (the app's Interactions Endpoint\nURL). It Ed25519-verifies the request, answers PING, and routes /hanzo to an\non-behalf-of agent run acked with a deferred ephemeral response and edited async.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/forge/webhook", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/forge/webhook", zip.Doc{
 		Description: "Verifies a delivery and turns a queued job into a runner.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/claim", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/claim", zip.Doc{
 		Description: "Binds installations the App ALREADY holds to the org the caller is\nacting in — the reconciliation for a grant that happened outside our connect\nflow.\n\nAn installation IS the grant: GitHub recorded the consent when the App was\ninstalled, and our connection row is bookkeeping that never got written because\nnobody came through our callback. This writes that row from the App's own view,\nso 23 accounts granted straight from GitHub stop reading as nothing.\n\nThe org is taken from the VALIDATED PRINCIPAL and never from the body, because\nit is the one part GitHub cannot tell us. An installation carries an account\nlogin, a type and a repository selection — nothing that names a Hanzo org. So\nthe binding cannot be DERIVED, only asserted, and the only unforgeable assertion\navailable is the org the caller is already acting in. Inferring one from the\naccount name would be a guess the store cannot catch: its key is\n(org,provider,owner), so a wrong org is a valid row, and a valid row is a\nmirror pointed at the wrong tenant.\n\nSUPER ADMIN only, for that same reason. A tenant's proof that an account is\ntheirs is GitHub's own consent screen — the connect flow — and without it any\norg could claim any account the App holds. Platform sudo is already the scope\nthat reads the whole install list, so it is the scope that may bind from it;\ngiving a tenant this verb would hand it every other tenant's repositories.\n\nIdempotent: the row is keyed (org,provider,owner) and connected_at survives an\nupsert, so claiming twice rebinds the same account to the same org and reports\nit under `already`. Re-claiming also REFRESHES the installation id, so an\naccount reinstalled on GitHub — new id, same login — self-heals instead of\nminting tokens against a dead installation.\n\nClaiming an account another org holds ADDS this org's row and leaves theirs\nstanding, so no org loses an integration it is using.",
 		Fields: map[string]string{
 			"githubClaimIn.accounts": "Accounts names GitHub logins the App is installed on (\"hanzoai\"). Matched\ncase-insensitively, since GitHub logins are. Ignored when all is true.",
@@ -874,7 +1039,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"claimed":["hanzoai","luxfi"],"already":["zooai"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/fork", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/fork", zip.Doc{
 		Description: "Forks either an owner-qualified repository (\"owner/repo\", using the\ncaller's connected personal GitHub OAuth token or a matching installation grant)\nor a bare repository name granted to the org's installation.\n\nGitHub's fork is ASYNCHRONOUS: it answers 202 with the target repo and\npopulates it in the background, and it answers the same 202 when the fork\nalready exists. So this reports what GitHub said rather than waiting — a call\nthat blocked until the clone finished would time out on a large repository and\ntell the caller nothing it does not already know.",
 		Fields: map[string]string{
 			"githubForkOut.clone_url":      "CloneURL is the fork's https git remote. GitHub populates a new fork in the\nbackground, so a clone issued the moment this answers can still find it empty.",
@@ -889,7 +1054,7 @@ func init() {
 		Example:  json.RawMessage(`{"repo":"hanzoai/cloud","name":"my-cloud"}`),
 		Response: json.RawMessage(`{"full_name":"acme/my-cloud","html_url":"https://github.com/acme/my-cloud","clone_url":"https://github.com/acme/my-cloud.git","default_branch":"main","existing":false}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/issues/backfill", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/issues/backfill", zip.Doc{
 		Description: "Seeds the native todo with the EXISTING issues across the\norg's granted repos (default state=open); the webhook keeps them live thereafter.\nOrg-scoped by the validated principal — a caller only ever backfills its OWN org.\nSynchronous + bounded (a total time budget and an issue cap) so it returns the\ncounts directly; idempotent by ExtRef, so a re-run continues where a truncated\npass left off and never duplicates.",
 		Fields: map[string]string{
 			"githubBackfillIn.repo":          "Repo narrows the pass to ONE granted repository, named `owner/name` or\nbare `name` (case-insensitive). Empty walks every granted repository. A\nproject page syncs its own issues with this; the org-wide pass stays the\ndefault. A name the connection does not grant is a 404, never a silent\nempty pass that reads as \"this repository has no issues\".",
@@ -904,7 +1069,7 @@ func init() {
 		Example:  json.RawMessage(`{"state":"all","repo":"acme/api"}`),
 		Response: json.RawMessage(`{"repos":12,"issues":430,"created":410,"updated":20,"failed":0}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/repos", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/repos", zip.Doc{
 		Description: "Creates a repository on GitHub under the caller's connected\npersonal GitHub account (when org is omitted) or under a GitHub organization\n(when org is set).\n\nCreating under a personal account uses the caller's connected GitHub user OAuth\ntoken (/v1/provider/github/user/connect). Creating under a GitHub organization\nprefers the caller's connected GitHub user token and falls back to the org's\nbound GitHub App installation token when that installation is an Organization.\nIf a repository with the same name already exists on the target account (422),\nthe existing repository is fetched and returned idempotently with existing:true.\nWhen link_repo is set, the repository's clone URL is also registered as an\noutbound mirror target on that Hanzo Git repository.",
 		Fields: map[string]string{
 			"githubCreateRepoOut.clone_url":      "CloneURL is the repository's https git remote.",
@@ -924,7 +1089,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"my-app","description":"Starter app","private":false,"link_repo":"my-app"}`),
 		Response: json.RawMessage(`{"full_name":"octocat/my-app","html_url":"https://github.com/octocat/my-app","clone_url":"https://github.com/octocat/my-app.git","default_branch":"main","private":false,"existing":false,"linked":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/repos/:owner/:repo/pulls", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/repos/:owner/:repo/pulls", zip.Doc{
 		Description: "Opens a new pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin,\nincluding audited /v1/iam/assume support sessions) or through the caller's\nconnected personal GitHub account.",
 		Fields: map[string]string{
 			"githubPull.author":        "Author is the GitHub login of the user who opened the pull request.",
@@ -954,7 +1119,7 @@ func init() {
 		Example:  json.RawMessage(`{"owner":"hanzoai","repo":"cloud","title":"Add pull request endpoints","head":"feat/pulls","base":"main","body":"Implements PR read and write endpoints.","draft":false}`),
 		Response: json.RawMessage(`{"number":42,"repo":"hanzoai/cloud","title":"Add pull request endpoints","state":"open","draft":false,"url":"https://github.com/hanzoai/cloud/pull/42","head":"feat/pulls","headRepo":"hanzoai/cloud","base":"main","headSha":"9f2c1e7a","author":"hanzo-platform[bot]","authorAvatar":"","body":"Implements PR read and write endpoints.","createdAt":"2026-11-28T18:00:00Z","updatedAt":"2026-11-28T18:00:00Z","mergedAt":""}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/repos/:owner/:repo/pulls/:number/comments", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/repos/:owner/:repo/pulls/:number/comments", zip.Doc{
 		Description: "Posts a conversation comment on a pull request on a\nconnected GitHub repository through the org's Hanzo Platform GitHub App\ninstallation (requiring org admin, including audited /v1/iam/assume support\nsessions) or through the caller's connected personal GitHub account.",
 		Fields: map[string]string{
 			"githubPullCommentIn.body":       "Body is the Markdown comment text to post (required).",
@@ -970,7 +1135,7 @@ func init() {
 		Example:  json.RawMessage(`{"owner":"hanzoai","repo":"cloud","number":42,"body":"LGTM, merging now."}`),
 		Response: json.RawMessage(`{"id":987654321,"url":"https://github.com/hanzoai/cloud/pull/42#issuecomment-987654321","body":"LGTM, merging now.","author":"hanzo-platform[bot]","createdAt":"2026-11-28T18:40:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/repos/:owner/:repo/pulls/:number/merge", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/repos/:owner/:repo/pulls/:number/merge", zip.Doc{
 		Description: "Merges one pull request on a connected GitHub repository\nthrough the org's Hanzo Platform GitHub App installation (requiring org admin,\nincluding audited /v1/iam/assume support sessions) or through the caller's\nconnected personal GitHub account.",
 		Fields: map[string]string{
 			"githubPullMergeIn.message":  "Message optionally overrides the merge commit body.",
@@ -991,7 +1156,7 @@ func init() {
 		Example:  json.RawMessage(`{"owner":"hanzoai","repo":"cloud","number":42,"method":"squash","sha":"9f2c1e7a"}`),
 		Response: json.RawMessage(`{"merged":true,"sha":"a1b2c3d4","message":"Pull Request successfully merged","number":42,"repo":"hanzoai/cloud","url":"https://github.com/hanzoai/cloud/pull/42","method":"squash"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/repos/:repo/pages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/repos/:repo/pages", zip.Doc{
 		Description: "Creates the repo's Pages site and answers 201 Created with it.\nWith buildType \"workflow\" the site builds via GitHub Actions; otherwise it builds\nfrom a branch source, defaulting to the repo's own default branch when none is\ngiven. Only \"/\" and \"/docs\" are legal source paths (GitHub's rule).",
 		Fields: map[string]string{
 			"githubPagesEnableReq.branch":    "Branch is the legacy source branch; empty defaults to the repo's own default\nbranch. Ignored when buildType is \"workflow\".",
@@ -1012,7 +1177,7 @@ func init() {
 		Example:  json.RawMessage(`{"repo":"widgets","branch":"main","path":"/docs"}`),
 		Response: json.RawMessage(`{"repo":"widgets","status":"building","url":"https://acme.github.io/widgets/","custom404":false,"buildType":"legacy","httpsEnforced":true,"source":{"branch":"main","path":"/docs"}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/repos/:repo/pages/builds", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/repos/:repo/pages/builds", zip.Doc{
 		Description: "Requests a Pages rebuild and returns the queued build's status.\nThe build is queued AT GITHUB, not completed here, so the answer is 202 Accepted\nand its status is the one GitHub reported at queue time. 404 when the repository\nhas no Pages site, or when the org's installation was not granted it.",
 		Fields: map[string]string{
 			"githubPagesBuildOut.repo":   "Repo is the repository the build was queued for.",
@@ -1023,7 +1188,7 @@ func init() {
 		Example:  json.RawMessage(`{"repo":"widgets"}`),
 		Response: json.RawMessage(`{"repo":"widgets","status":"queued","url":"https://api.github.com/repos/acme/widgets/pages/builds/1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/repos/import", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/repos/import", zip.Doc{
 		Description: "Imports the selected (or all) granted repos into git.hanzo.ai. The\nselection is intersected with the installation's GRANTED set, so a client can\nnever import a repo the App was not granted (org isolation + a grant check). The\nimport runs in a bounded background worker (don't block the request), so the\nanswer is 202 Accepted; poll GET /v1/git/repos for each repository to appear\non git.hanzo.ai.",
 		Fields: map[string]string{
 			"githubImportIn.all":        "All imports every repository the installation grants, instead of naming\nthem. Archived and disabled repositories are skipped either way — they\ncannot be fetched.",
@@ -1035,7 +1200,7 @@ func init() {
 		Example:  json.RawMessage(`{"repos":["widgets"]}`),
 		Response: json.RawMessage(`{"queued":1,"repos":["widgets"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/search", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/search", zip.Doc{
 		Description: "Finds repositories on GitHub.\n\nThis reads the PUBLIC index and returns nothing an installation unlocks: it is\nhow you find a repository to fork, not a way to see inside one. The org's own\ntoken is used only so the query is rate-limited against the installation\nrather than anonymously — the results are the same ones anyone would get.",
 		Fields: map[string]string{
 			"githubSearchHit.clone_url":      "CloneURL is the repository's https git remote.",
@@ -1054,7 +1219,7 @@ func init() {
 		Example:  json.RawMessage(`{"q":"language:go raft","limit":5}`),
 		Response: json.RawMessage(`{"repos":[{"full_name":"hashicorp/raft","stars":8000,"language":"Go"}],"count":1}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/user/complete", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/user/complete", zip.Doc{
 		Description: "Finishes connecting the caller's GitHub account: it takes\nthe authorization the callback parked, trades it for the person's token, and\nseals it. Only the person who started the flow can complete it — another\nperson's grant id is simply not found — and a grant completes once.",
 		Fields: map[string]string{
 			"githubUserCompleteIn.grant": "Grant is the id the callback handed the console in its redirect. It is\nsingle-use, lives ten minutes, and is readable only by the person who\nstarted the flow.",
@@ -1067,7 +1232,7 @@ func init() {
 		Example:  json.RawMessage(`{"grant":"9f2c1e7a4b8d0e3f6a5b2c1d0e9f8a7b"}`),
 		Response: json.RawMessage(`{"configured":true,"connected":true,"login":"octocat","expiresAt":"2026-09-24T20:00:00Z","connectedAt":"2026-09-24T12:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/user/connect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/user/connect", zip.Doc{
 		Description: "Begins connecting the caller's own GitHub account: it answers\nthe App's authorization page, carrying a state signed for this org and this\nperson. Every member may connect their own; it grants nothing the person does\nnot already hold on GitHub. The page shows GitHub's account picker (githubPick),\nso a connect after a Disconnect can choose another account: GitHub otherwise\nskips the page for anyone who authorized the App before.",
 		Fields: map[string]string{
 			"githubUserConnectIn.return":        "Return is the page the callback sends the person back to, with\ncomplete=github&grant=<id> (or error=github&reason=<why>) added to its\nquery. It must name one of this deployment's return pages (on\napi.hanzo.ai: https://hanzo.ai/?at=-/settings/integrations,\nhttps://console.hanzo.ai/connectors, https://platform.hanzo.ai/connectors);\nanything else, or nothing, returns to the console's /connectors.",
@@ -1076,7 +1241,7 @@ func init() {
 		Example:  json.RawMessage(`{"return":"https://hanzo.ai/?at=-/settings/integrations"}`),
 		Response: json.RawMessage(`{"authorizeUrl":"https://github.com/login/oauth/authorize?client_id=Iv23li3SYLoq40ExR6EN&prompt=select_account&redirect_uri=...&state=..."}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/user/disconnect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/user/disconnect", zip.Doc{
 		Description: "Forgets the caller's GitHub connection in this org: the\ntoken is revoked at GitHub, and the sealed secrets and the row go. It says\nwhether GitHub confirmed the revocation rather than reporting a success it did\nnot see. Disconnecting what is not connected succeeds.",
 		Fields: map[string]string{
 			"githubUserDisconnectOut.disconnected": "Disconnected is always true: the sealed token and the connection are gone\nfrom this deployment. A custody failure is an HTTP error instead.",
@@ -1084,33 +1249,160 @@ func init() {
 		},
 		Response: json.RawMessage(`{"disconnected":true,"revoked":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/github/webhook", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/webhook", zip.Doc{
 		Description: "Verifies + processes an inbound GitHub webhook. It ALWAYS answers a\nbenign 200 for events it does not act on (ping, non-push, tag/non-branch ref,\nbranch delete, unknown installation) so GitHub does not retry-storm — only a bad\nsignature (401) and an internal sync failure (502) are non-200.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/google/user/complete", zip.Doc{
-		Description: "Finishes connecting the caller's Google account: it takes\nthe authorization the callback parked, trades it for the person's tokens, and\nseals them. Only the person who started the flow can complete it — another\nperson's grant id is simply not found — and a grant completes once. A grant\nthat leaves out sending mail, or offline access, is refused and nothing is\nkept: a connection that cannot send is not one this surface offers.",
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/google/calendar/events", zip.Doc{
+		Description: "Creates a new event on the signed-in caller's\nGoogle Calendar and records the mutation in the audit trail.",
+		Fields: map[string]string{
+			"googleCalendarAttendee.displayName":      "DisplayName is the attendee's display name when present.",
+			"googleCalendarAttendee.email":            "Email is the attendee's email address.",
+			"googleCalendarAttendee.responseStatus":   "ResponseStatus is the attendee's RSVP state (\"needsAction\", \"declined\", \"tentative\", or \"accepted\").",
+			"googleCalendarCreateEventIn.attendees":   "Attendees is an optional list of attendee email addresses to invite.",
+			"googleCalendarCreateEventIn.calendarId":  "CalendarID selects which calendar to create the event in (defaults to \"primary\").",
+			"googleCalendarCreateEventIn.description": "Description is an optional event description.",
+			"googleCalendarCreateEventIn.end":         "End is the event end time as an RFC 3339 timestamp or \"YYYY-MM-DD\" for an all-day event (required).",
+			"googleCalendarCreateEventIn.location":    "Location is an optional event location.",
+			"googleCalendarCreateEventIn.start":       "Start is the event start time as an RFC 3339 timestamp (e.g. \"2026-12-08T10:00:00Z\") or \"YYYY-MM-DD\" for an all-day event (required).",
+			"googleCalendarCreateEventIn.summary":     "Summary is the event title (required).",
+			"googleCalendarCreateEventIn.timeZone":    "TimeZone is an optional IANA time zone (e.g. \"America/Los_Angeles\").",
+			"googleCalendarEvent.attendees":           "Attendees are the invited event attendees.",
+			"googleCalendarEvent.created":             "Created is when the event was created, RFC 3339 UTC.",
+			"googleCalendarEvent.description":         "Description is the event description or notes.",
+			"googleCalendarEvent.end":                 "End is the event end timestamp (RFC 3339) or YYYY-MM-DD for all-day events.",
+			"googleCalendarEvent.htmlLink":            "HTMLLink is the Google Calendar browser link for the event.",
+			"googleCalendarEvent.id":                  "ID is Google Calendar's event identifier.",
+			"googleCalendarEvent.location":            "Location is the event location or meeting link.",
+			"googleCalendarEvent.organizer":           "Organizer is the organizer's email address when present.",
+			"googleCalendarEvent.start":               "Start is the event start timestamp (RFC 3339) or YYYY-MM-DD for all-day events.",
+			"googleCalendarEvent.status":              "Status is the event status (\"confirmed\", \"tentative\", or \"cancelled\").",
+			"googleCalendarEvent.summary":             "Summary is the event title.",
+			"googleCalendarEvent.timeZone":            "TimeZone is the IANA time zone recorded on the event start when present.",
+			"googleCalendarEvent.updated":             "Updated is when the event was last modified, RFC 3339 UTC.",
+		},
+		Example:  json.RawMessage(`{"calendarId":"primary","summary":"Design Review","start":"2026-12-08T17:00:00Z","end":"2026-12-08T18:00:00Z","attendees":["bob@example.com"]}`),
+		Response: json.RawMessage(`{"id":"ev1","status":"confirmed","summary":"Design Review","start":"2026-12-08T17:00:00Z","end":"2026-12-08T18:00:00Z","attendees":[{"email":"bob@example.com","responseStatus":"needsAction"}]}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/google/drive/files", zip.Doc{
+		Description: "Uploads a new file or updates an existing file (when\nfileId is provided) in the signed-in caller's Google Drive using multipart\nupload. Accepts either plain UTF-8 text (`content`) or base64 binary\n(`contentBase64`).",
+		Fields: map[string]string{
+			"googleDriveFile.id":                    "ID is Google Drive's unique file or folder identifier.",
+			"googleDriveFile.mimeType":              "MimeType is the MIME type recorded by Drive (Google Docs/Sheets/Slides/Folders use application/vnd.google-apps.*).",
+			"googleDriveFile.modifiedTime":          "ModifiedTime is when the file was last modified, RFC 3339 UTC.",
+			"googleDriveFile.name":                  "Name is the file or folder display name in Drive.",
+			"googleDriveFile.owners":                "Owners are the email addresses of the file's Drive owners.",
+			"googleDriveFile.parents":               "Parents are the parent folder IDs containing this file.",
+			"googleDriveFile.size":                  "Size is the file size in bytes when reported by Drive (0 for folders and native Google Docs).",
+			"googleDriveFile.webViewLink":           "WebViewLink is the Google Drive browser URL to view or edit the file.",
+			"googleDriveUploadFileIn.content":       "Content is plain UTF-8 file content (used when contentBase64 is omitted).",
+			"googleDriveUploadFileIn.contentBase64": "ContentBase64 is base64-encoded binary file content (takes precedence over content; max 10 MiB decoded).",
+			"googleDriveUploadFileIn.fileId":        "FileID optionally names an existing Drive file ID to update in place; when empty, creates a new file.",
+			"googleDriveUploadFileIn.mimeType":      "MimeType is the file's MIME type (defaults to text/plain for text content or application/octet-stream for base64).",
+			"googleDriveUploadFileIn.name":          "Name is the file name in Google Drive (required when creating a new file).",
+			"googleDriveUploadFileIn.parentId":      "ParentID is an optional destination folder ID when creating a new file.",
+		},
+		Example:  json.RawMessage(`{"name":"notes.md","mimeType":"text/markdown","content":"# Meeting Notes\nAction items..."}`),
+		Response: json.RawMessage(`{"id":"1a2b3c","name":"notes.md","mimeType":"text/markdown","size":33,"webViewLink":"https://drive.google.com/file/d/1a2b3c/view"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/google/drive/files/:id/share", zip.Doc{
+		Description: "Grants access to a file or folder in the signed-in\ncaller's Google Drive by email, domain, or anyone-with-link.",
+		Fields: map[string]string{
+			"googleDriveShareFileIn.domain":    "Domain is the workspace domain name (required when type is \"domain\").",
+			"googleDriveShareFileIn.email":     "Email is the recipient email address (required when type is \"user\" or \"group\").",
+			"googleDriveShareFileIn.id":        "ID is the Google Drive file or folder ID from the :id path parameter.",
+			"googleDriveShareFileIn.role":      "Role is the Drive permission role: \"reader\" (default), \"commenter\", or \"writer\".",
+			"googleDriveShareFileIn.type":      "Type is the grantee type: \"user\" (default when email is given), \"group\", \"domain\", or \"anyone\".",
+			"googleDriveShareOut.domain":       "Domain is the granted domain when type is \"domain\".",
+			"googleDriveShareOut.email":        "Email is the granted email address when type is \"user\" or \"group\".",
+			"googleDriveShareOut.fileId":       "FileID is the Drive file or folder ID that was shared.",
+			"googleDriveShareOut.permissionId": "PermissionID is Google Drive's identifier for the created permission.",
+			"googleDriveShareOut.role":         "Role is the granted permission role (\"reader\", \"commenter\", or \"writer\").",
+			"googleDriveShareOut.type":         "Type is the permission grantee type (\"user\", \"group\", \"domain\", or \"anyone\").",
+		},
+		Example:  json.RawMessage(`{"id":"1a2b3c","email":"partner@example.com","role":"reader","type":"user"}`),
+		Response: json.RawMessage(`{"fileId":"1a2b3c","permissionId":"perm-1","type":"user","role":"reader","email":"partner@example.com"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/google/drive/folders", zip.Doc{
+		Description: "Creates a folder in the signed-in caller's Google\nDrive, optionally inside a parent folder.",
+		Fields: map[string]string{
+			"googleDriveCreateFolderIn.name":     "Name is the folder name to create (required).",
+			"googleDriveCreateFolderIn.parentId": "ParentID is an optional parent folder ID.",
+			"googleDriveFile.id":                 "ID is Google Drive's unique file or folder identifier.",
+			"googleDriveFile.mimeType":           "MimeType is the MIME type recorded by Drive (Google Docs/Sheets/Slides/Folders use application/vnd.google-apps.*).",
+			"googleDriveFile.modifiedTime":       "ModifiedTime is when the file was last modified, RFC 3339 UTC.",
+			"googleDriveFile.name":               "Name is the file or folder display name in Drive.",
+			"googleDriveFile.owners":             "Owners are the email addresses of the file's Drive owners.",
+			"googleDriveFile.parents":            "Parents are the parent folder IDs containing this file.",
+			"googleDriveFile.size":               "Size is the file size in bytes when reported by Drive (0 for folders and native Google Docs).",
+			"googleDriveFile.webViewLink":        "WebViewLink is the Google Drive browser URL to view or edit the file.",
+		},
+		Example:  json.RawMessage(`{"name":"Board Materials","parentId":"root"}`),
+		Response: json.RawMessage(`{"id":"1f2o3l","name":"Board Materials","mimeType":"application/vnd.google-apps.folder","webViewLink":"https://drive.google.com/drive/folders/1f2o3l"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/google/gmail/drafts", zip.Doc{
+		Description: "Creates a draft email in the signed-in caller's Gmail\naccount. The From header is always the caller's connected Google address.",
+		Fields: map[string]string{
+			"googleGmailCreateDraftIn.body":     "Body is the plain-text email body (required, max 64 KiB).",
+			"googleGmailCreateDraftIn.cc":       "Cc is an optional comma-separated list of CC recipient email addresses.",
+			"googleGmailCreateDraftIn.html":     "HTML is an optional HTML alternative body (max 256 KiB).",
+			"googleGmailCreateDraftIn.subject":  "Subject is the single-line email subject (required, max 200 characters).",
+			"googleGmailCreateDraftIn.threadId": "ThreadID optionally attaches the draft to an existing Gmail thread.",
+			"googleGmailCreateDraftIn.to":       "To is the recipient email address or comma-separated list (required).",
+			"googleGmailDraftOut.from":          "From is the caller's connected Google email used as the From address.",
+			"googleGmailDraftOut.id":            "ID is Gmail's draft identifier.",
+			"googleGmailDraftOut.messageId":     "MessageID is the underlying Gmail message identifier of the draft.",
+			"googleGmailDraftOut.threadId":      "ThreadID is the Gmail thread identifier when present.",
+		},
+		Example:  json.RawMessage(`{"to":"bob@example.com","subject":"Follow up","body":"Hi Bob, following up on our call."}`),
+		Response: json.RawMessage(`{"id":"d1","messageId":"m2","threadId":"t2","from":"ada@example.com"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/google/gmail/send", zip.Doc{
+		Description: "Sends an email directly from the signed-in caller's connected\nGmail account. The From header is always derived from the caller's own Google\nconnection and every send is recorded in the audit trail.",
+		Fields: map[string]string{
+			"googleGmailSendIn.body":      "Body is the plain-text email body (required, max 64 KiB).",
+			"googleGmailSendIn.cc":        "Cc is an optional comma-separated list of CC recipient email addresses.",
+			"googleGmailSendIn.html":      "HTML is an optional HTML alternative body (max 256 KiB).",
+			"googleGmailSendIn.subject":   "Subject is the single-line email subject (required, max 200 characters).",
+			"googleGmailSendIn.threadId":  "ThreadID optionally sends the message as a reply within an existing Gmail thread.",
+			"googleGmailSendIn.to":        "To is the recipient email address or comma-separated list (required).",
+			"googleGmailSendOut.from":     "From is the caller's connected Google email used as the From address.",
+			"googleGmailSendOut.id":       "ID is Gmail's sent message identifier.",
+			"googleGmailSendOut.threadId": "ThreadID is Gmail's thread identifier for the sent message.",
+		},
+		Example:  json.RawMessage(`{"to":"bob@example.com","subject":"Hello","body":"Hi Bob, checking in."}`),
+		Response: json.RawMessage(`{"id":"m3","threadId":"t3","from":"ada@example.com"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/google/user/complete", zip.Doc{
+		Description: "Finishes connecting the caller's Google Workspace account:\nit takes the authorization the callback parked, trades it for the person's\ntokens, and seals them. Only the person who started the flow can complete it —\nanother person's grant id is simply not found — and a grant completes once. A\ngrant that leaves out all Workspace scopes (Drive, Gmail, Calendar), or offline\naccess, is refused and nothing is kept.",
 		Fields: map[string]string{
 			"googleUserCompleteIn.grant": "Grant is the id the callback handed the page in its redirect. It is\nsingle-use, lives ten minutes, and is readable only by the person who\nstarted the flow.",
+			"googleUserOut.calendar":     "Calendar is whether the grant includes Google Calendar access.",
 			"googleUserOut.configured":   "Configured is whether this deployment holds the OAuth client. False means\nnobody can connect here yet, and connect answers 503.",
 			"googleUserOut.connected":    "Connected is whether the caller has connected their own Google account in\nthis org.",
 			"googleUserOut.connectedAt":  "ConnectedAt is when the connection was made, RFC 3339 UTC.",
+			"googleUserOut.drive":        "Drive is whether the grant includes Google Drive access.",
 			"googleUserOut.email":        "Email is the Google account they connected: the From of every message sent\nas them. Absent when not connected.",
 			"googleUserOut.expiresAt":    "ExpiresAt is when the current access token expires, RFC 3339 UTC. It is\nrotated before it does.",
-			"googleUserOut.send":         "Send is whether the grant lets Hanzo send mail as them. A connection is only\nkept when it does, so this is Connected unless the person later narrowed\nthe grant at Google.",
+			"googleUserOut.gmailRead":    "GmailRead is whether the grant includes reading Gmail messages.",
+			"googleUserOut.gmailSend":    "GmailSend is whether the grant includes sending Gmail messages.",
+			"googleUserOut.scopes":       "Scopes are the Google OAuth scopes currently granted on this connection.",
+			"googleUserOut.send":         "Send is whether the grant lets Hanzo send mail as them (legacy alias for gmailSend).",
 		},
 		Example:  json.RawMessage(`{"grant":"9f2c1e7a4b8d0e3f6a5b2c1d0e9f8a7b"}`),
-		Response: json.RawMessage(`{"configured":true,"connected":true,"email":"ada@example.com","send":true,"expiresAt":"2026-10-26T13:00:00Z","connectedAt":"2026-10-26T12:00:00Z"}`),
+		Response: json.RawMessage(`{"configured":true,"connected":true,"email":"ada@example.com","send":true,"drive":true,"gmailRead":true,"gmailSend":true,"calendar":true,"scopes":["openid","email","https://www.googleapis.com/auth/drive","https://www.googleapis.com/auth/gmail.readonly","https://www.googleapis.com/auth/gmail.compose","https://www.googleapis.com/auth/gmail.send","https://www.googleapis.com/auth/calendar.events","https://www.googleapis.com/auth/calendar.readonly"],"expiresAt":"2026-10-26T13:00:00Z","connectedAt":"2026-10-26T12:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/google/user/connect", zip.Doc{
-		Description: "Begins connecting the caller's own Google account: it answers\nGoogle's consent page, asking offline access to send mail as them, carrying a\nstate signed for this org and this person. Every member may connect their own;\nit grants nothing the person does not already hold at Google.",
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/google/user/connect", zip.Doc{
+		Description: "Begins connecting the caller's own Google Workspace account:\nit answers Google's consent page, asking offline access for Drive, Gmail, and\nCalendar by default (or the caller's selected services/mode), with incremental\nscope inclusion and a state signed for this org and this person. Every member\nmay connect their own; it grants nothing the person does not already hold at\nGoogle.",
 		Fields: map[string]string{
+			"googleUserConnectIn.mode":          "Mode optionally narrows requested permissions across selected services:\n\"full\" (default), \"readonly\" (read-only Drive, Gmail, and Calendar), or\n\"file\" (uses drive.file instead of full drive).",
 			"googleUserConnectIn.return":        "Return is the page the callback sends the person back to, with\ncomplete=google&grant=<id> (or error=google&reason=<why>) added to its\nquery. It must name one of this deployment's return pages; anything else,\nor nothing, returns to the console's /connectors.",
+			"googleUserConnectIn.services":      "Services optionally selects which Google Workspace services to request: any\nsubset of \"drive\", \"gmail\", and \"calendar\" (or specific scope suffixes such\nas \"drive.readonly\", \"drive.file\", \"gmail.send\"). Defaults to all three so\none sign-in unlocks Drive, Gmail, and Calendar.",
 			"googleUserConnectOut.authorizeUrl": "AuthorizeURL is Google's consent page. Google returns the browser to the\ncallback, which parks the answer and sends it on with\ncomplete=google&grant=<id> — to the return page the connect named, or the\nconsole's /connectors — and that page POSTs the grant to\n/v1/provider/google/user/complete.",
 		},
-		Example:  json.RawMessage(`{"return":"https://hanzo.ai/?at=-/settings/integrations"}`),
-		Response: json.RawMessage(`{"authorizeUrl":"https://accounts.google.com/o/oauth2/v2/auth?client_id=...&scope=openid+email+https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.send&state=..."}`),
+		Example:  json.RawMessage(`{"return":"https://hanzo.ai/?at=-/settings/integrations","services":["drive","gmail","calendar"]}`),
+		Response: json.RawMessage(`{"authorizeUrl":"https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&client_id=...&include_granted_scopes=true&prompt=consent&scope=...&state=..."}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/google/user/disconnect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/google/user/disconnect", zip.Doc{
 		Description: "Forgets the caller's Google connection in this org: the\ngrant is revoked at Google, and the sealed secrets and the row go. It says\nwhether Google confirmed the revocation rather than reporting a success it did\nnot see. Disconnecting what is not connected succeeds.",
 		Fields: map[string]string{
 			"googleUserDisconnectOut.disconnected": "Disconnected is always true: the sealed tokens and the connection are gone\nfrom this deployment. A custody failure is an HTTP error instead.",
@@ -1118,7 +1410,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"disconnected":true,"revoked":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/linear/claim", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linear/claim", zip.Doc{
 		Description: "Binds the caller's Linear organization to the org and seals the\nwebhook secret. The organization is READ from the caller's own key, never taken\nfrom the body: a person can only bind an organization they are a member of. An\norganization another org already holds is refused.",
 		Fields: map[string]string{
 			"linearClaimIn.secret":        "Secret is the signing secret configured on the webhook in Linear. Claiming\nagain with a new value rotates it.",
@@ -1129,7 +1421,7 @@ func init() {
 		Example:  json.RawMessage(`{"secret":"whsec_…"}`),
 		Response: json.RawMessage(`{"organization":"6f0b…","name":"acme","path":"/v1/provider/linear/webhook"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/linear/comments", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linear/comments", zip.Doc{
 		Description: "Posts a comment on a Linear issue with the caller's own key, so it\ncarries their name. This is the op an agent is offered when it should answer in\nLinear rather than in chat.",
 		Fields: map[string]string{
 			"linearCommentIn.body":  "Body is the comment, Markdown.",
@@ -1140,7 +1432,7 @@ func init() {
 		Example:  json.RawMessage(`{"issue":"ENG-123","body":"Reproduced on main; fix in #482."}`),
 		Response: json.RawMessage(`{"id":"c0f1…","url":"https://linear.app/acme/issue/ENG-123#comment-c0f1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/linear/issues/backfill", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linear/issues/backfill", zip.Doc{
 		Description: "Seeds the native todo with the EXISTING Linear issues the\ncaller's key can see (default state=open); the webhook keeps them live\nthereafter. Synchronous and bounded, idempotent by ExtRef.",
 		Fields: map[string]string{
 			"linearBackfillIn.state":         "State is the set of issues to walk: \"open\" (the default), \"closed\" or \"all\".",
@@ -1153,19 +1445,19 @@ func init() {
 		Example:  json.RawMessage(`{"state":"all"}`),
 		Response: json.RawMessage(`{"issues":430,"created":410,"updated":20,"failed":0}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/linear/webhook", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/linear/webhook", zip.Doc{
 		Description: "Verifies and processes one delivery. It answers a benign 200 for\neverything it does not act on (unknown organization, other types, a remove) so\nLinear does not retry-storm; a bad or stale signature is 401, a sink failure 502.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/openrouter/webhook", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/openrouter/webhook", zip.Doc{
 		Description: "Admits one Broadcast delivery and files its generations.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/slack/commands", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/slack/commands", zip.Doc{
 		Description: "Handles a Slack slash command (application/x-www-form-urlencoded)\nat https://{domain}/v1/provider/slack/commands. Same HMAC gate; deduped on\ntrigger_id; acks within Slack's 3s budget (empty 200) and posts the answer\nasynchronously via the command's response_url on the channel.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/slack/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/slack/events", zip.Doc{
 		Description: "Is the Slack Events API webhook (the app's request_url:\nhttps://{domain}/v1/provider/slack/events). It HMAC-verifies the raw body,\nanswers the url_verification challenge, and routes @mentions / DMs — acking FAST\n(empty 200) and doing the billed work async on the channel under the bounded pool,\ndeduped durably on event_id. There is one flow: the turn's own tools reach the\nsandbox when the model picks that tool.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/slack/join", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/slack/join", zip.Doc{
 		Description: "Joins every public channel in the caller org's workspace.\n\nOrg admin, because it changes what the whole workspace sees: after it the agent\nis a member of every public room and answers in all of them.",
 		Fields: map[string]string{
 			"joinFailure.channel":  "Channel is Slack's id for the room that refused.",
@@ -1177,7 +1469,7 @@ func init() {
 			"slackJoinOut.listed":  "Listed is every public, unarchived channel the workspace has.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/slack/messages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/slack/messages", zip.Doc{
 		Description: "Posts as Hanzo to the caller's connected Slack workspace.\nUse channel from a message read and thread_ts to reply to a specific message.\nRequires chat:write; this operation does not join channels automatically.",
 		Fields: map[string]string{
 			"slackSendMessageIn.channel":   "Channel is a Slack channel ID, name (#hanzo-gtm), or Slack channel mention.",
@@ -1187,7 +1479,7 @@ func init() {
 			"slackSendMessageOut.ts":       "TS is the posted message's exact Slack timestamp.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/slack/reactions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/slack/reactions", zip.Doc{
 		Description: "Adds an emoji reaction: POST /v1/provider/slack/reactions.",
 		Fields: map[string]string{
 			"slackReactIn.channel":  "Channel is a Slack channel ID, name (#hanzo-gtm), or channel mention.",
@@ -1198,7 +1490,7 @@ func init() {
 			"slackReactOut.ts":      "TS is the reacted-to message's exact Slack timestamp.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/slack/search", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/slack/search", zip.Doc{
 		Description: "Answers a workspace question: POST /v1/provider/slack/search.\n\nSlack's search.messages wants a USER token for a person's own view of a\nworkspace; a bot token searches what the app can see. Whichever the install\ngranted, the token custodied for this org is the one sent.",
 		Fields: map[string]string{
 			"slackSearchHit.channel":      "Channel is the conversation ID the match sits in.",
@@ -1217,20 +1509,20 @@ func init() {
 			"slackSearchOut.total":        "Total is how many messages matched, across every page.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/teams/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/teams/events", zip.Doc{
 		Description: "Is the Bot Framework messaging webhook. It parses the activity (to\nobtain serviceUrl), verifies the Bot Framework JWT (audience-bound + serviceurl-\nbound), and routes a message to an on-behalf-of agent run — acking 200 fast and\nreplying proactively via the Bot Connection async, deduped durably on activity id.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/telegram/connect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/telegram/connect", zip.Doc{
 		Description: "Mints a short, single-use deep-link code bound to the caller's\norg and returns the t.me link the console navigates to. Org-authed: a caller with\nno validated principal is 403 (same gate as the framework connect). The code is\nstored as an oauth_nonce (org,telegram); the webhook's /start handler claims it to\nbind chat→org. It is short (128-bit hex) so it fits Telegram's 64-char `start`\npayload limit.",
 		Fields: map[string]string{
 			"authorizeOut.authorizeUrl": "AuthorizeURL is the provider consent (or bot deep-link) URL.",
 		},
 		Response: json.RawMessage(`{"authorizeUrl":"https://t.me/hanzo_bot?start=9f3c1d2e4b5a6c7d8e9f0a1b2c3d4e5f"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/telegram/webhook", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/telegram/webhook", zip.Doc{
 		Description: "Is the Bot API webhook (setWebhook url:\nhttps://{domain}/v1/provider/telegram/webhook). It constant-time-verifies the\nsecret token, parses the update, and either binds a chat (/start <code>) or routes\nan @hanzo trigger to an on-behalf-of agent run — always acking 200 fast and doing\nbilled work async, deduped durably on update_id.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/whatsapp/groups", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/whatsapp/groups", zip.Doc{
 		Description: "Creates a group on the org's WhatsApp number and returns\nits invite link.\n\nOrg admin, because the group speaks as the org's number and the invite link\nadmits anyone who holds it.",
 		Fields: map[string]string{
 			"whatsappGroupIn.description":  "Description is the group's description. Optional, at most 2048 characters.",
@@ -1239,10 +1531,10 @@ func init() {
 			"whatsappGroupOut.invite_link": "InviteLink is the link a person opens to join. Anyone holding it can join,\nso it is answered only to an org admin.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider POST /v1/provider/whatsapp/webhook", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/whatsapp/webhook", zip.Doc{
 		Description: "Takes one delivery from Meta.\n\nIt answers 200 for anything it cannot act on. Meta retries a non-2xx with\nbackoff and eventually disables the subscription, so a status callback or an\nunbound number must not read as a delivery failure. It refuses an unconfigured\nendpoint and a bad signature, which are ours to fix rather than Meta's to\nretry, and a message it could not take, which is exactly what a redelivery\nrepairs.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider PUT /v1/provider/github/repos/:repo/pages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider PUT /v1/provider/github/repos/:repo/pages", zip.Doc{
 		Description: "Sets or clears the custom domain (cname) and updates HTTPS\nenforcement, build type, or source. ONLY the provided fields are sent to GitHub,\nso an update never resets a setting the caller did not mention.",
 		Fields: map[string]string{
 			"githubPagesUpdateReq.branch":        "Branch switches the legacy source branch. Empty leaves the source alone.",
@@ -1257,7 +1549,7 @@ func init() {
 		Example:  json.RawMessage(`{"repo":"widgets","cname":"docs.acme.com","httpsEnforced":true}`),
 		Response: json.RawMessage(`{"repo":"widgets","updated":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/provider PUT /v1/provider/slack/messages", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider PUT /v1/provider/slack/messages", zip.Doc{
 		Description: "Rewrites one of this app's messages:\nPUT /v1/provider/slack/messages. Slack refuses a message the token did not\npost, and that refusal is reported as it arrives.",
 		Fields: map[string]string{
 			"slackUpdateMessageIn.channel":  "Channel is a Slack channel ID, name (#hanzo-gtm), or channel mention.",

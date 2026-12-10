@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The site edge asks projects which published site a host belongs to.

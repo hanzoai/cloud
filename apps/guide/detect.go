@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/datastore"
+	"hanzo.ai/cloud/datastore"
 )
 
 // Detector reports whether a step's done-criterion is satisfied by the org's real

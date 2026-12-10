@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/apps/guide"
-	"github.com/hanzoai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/apps/guide"
+	"hanzo.ai/cloud/apps/provider"
 )
 
 // The growth-OBSERVE client guide owns, wired in ITS OWN composition root.

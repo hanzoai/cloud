@@ -40,7 +40,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"net/http"
 	"regexp"
 	"slices"
@@ -49,9 +49,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // Release guards. The object-count and total-byte caps are the SAME budget the

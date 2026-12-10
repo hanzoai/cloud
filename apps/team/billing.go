@@ -25,11 +25,11 @@ import (
 	"path"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/team/wallet"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/apps/team/wallet"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // The prose for the two UNTYPED /ui routes. They serve the embedded page's

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // Durable, provider-keyed event de-duplication on the existing integrations Store

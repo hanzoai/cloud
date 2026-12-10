@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cloud/piece/catalog"
-	"github.com/hanzoai/cloud/script"
+	"hanzo.ai/cloud/piece/catalog"
+	"hanzo.ai/cloud/script"
 )
 
 // The generated files agree with each other: every piece marked runnable has a

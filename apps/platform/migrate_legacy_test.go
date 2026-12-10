@@ -6,8 +6,8 @@ import (
 	"io"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/migratetest"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/migratetest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // legacyPlatformAppsDDL is the platform_apps table BEFORE the /v1/platform/run autoscaling

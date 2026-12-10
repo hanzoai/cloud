@@ -23,19 +23,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	"github.com/google/uuid"
 	luxlog "github.com/luxfi/log"
-	fiber "github.com/zap-proto/fiber/v3"
-	"github.com/zap-proto/zip"
+	fiber "zap-proto.io/fiber/v3"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/apps/team/token"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/cloud/sdk/text"
-	model "github.com/hanzoai/iam/pkg/model"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/apps/team/token"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/text"
+	model "hanzo.ai/iam/pkg/model"
 )
 
 // authCookie is the cookie the SPA's PUT/DELETE /cookie manage; RPC itself rides

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // Query is one position in one file of one repository — the value every op here
@@ -181,7 +181,7 @@ var relations = []string{"definition", "reference", "type", "implementation"}
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/lsp describe`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // hover renders the type and documentation of the symbol at a position, as the
 // language server itself renders it.

@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // Ledger is the books a metered act is weighed against and written to. Authorize,

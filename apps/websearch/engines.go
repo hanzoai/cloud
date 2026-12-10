@@ -21,11 +21,11 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/hanzoai/cloud/client"
-	settings "github.com/hanzoai/cloud/client/settings"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	settings "hanzo.ai/cloud/client/settings"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
+	"zap-proto.io/zip"
 )
 
 // maxKey bounds a key. Vendor keys are tens of bytes; this is a bound on what a

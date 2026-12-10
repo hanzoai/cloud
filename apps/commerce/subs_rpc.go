@@ -19,10 +19,10 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	billingapi "github.com/hanzoai/commerce/api/billing"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	billingapi "hanzo.ai/commerce/api/billing"
+	"zap-proto.io/zip"
 )
 
 // planeSubs lists the caller org's subscriptions — which plan, what state, and

@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/contract"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/contract"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // build_on_push.go is the NATIVE CI/CD orchestrator: a git-lifecycle reactor that

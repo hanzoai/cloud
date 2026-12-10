@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // telegram_link.go is Telegram's per-user account link: a transplant-safe browser

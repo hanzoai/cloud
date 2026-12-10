@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"zap-proto.io/zip"
 )
 
 // head drives one request and returns the status, the response headers and the

@@ -1,4 +1,4 @@
-module github.com/hanzoai/cloud
+module hanzo.ai/cloud
 
 go 1.27.1
 
@@ -28,49 +28,23 @@ require (
 	github.com/google/go-github/v52 v52.0.0
 	github.com/google/uuid v1.6.1-0.20241114170450-2d3c2a9cc518
 	github.com/hanzo-ds/go v1.0.1
-	github.com/hanzoai/account v0.3.3
-	github.com/hanzoai/agent v1.0.16
-	github.com/hanzoai/ai v1.833.388-0.20261125103029-7d0b01733783
 	github.com/hanzoai/amqp v0.4.3
-	github.com/hanzoai/authz v1.10.47
-	github.com/hanzoai/base v1.5.111
 	github.com/hanzoai/captable v1.0.1
 	github.com/hanzoai/cd/gitops-engine v0.7.3
-	github.com/hanzoai/cek v0.2.11
-	github.com/hanzoai/commerce v1.50.276
 	github.com/hanzoai/dataroom v1.1.8
-	github.com/hanzoai/dbx v1.17.4
-	github.com/hanzoai/decimal v0.1.2
 	github.com/hanzoai/dev/go v0.7.28
-	github.com/hanzoai/doctype v0.1.5
 	github.com/hanzoai/esign v1.13.4
 	github.com/hanzoai/flags/go v0.1.1
 	github.com/hanzoai/flow/core v0.1.0
-	github.com/hanzoai/form v0.1.4
-	github.com/hanzoai/framework v0.1.13
 	github.com/hanzoai/go-openai v1.41.0
 	github.com/hanzoai/ha v0.2.0
-	github.com/hanzoai/iam v1.34.202
 	github.com/hanzoai/kafka v1.3.6
-	github.com/hanzoai/money v0.2.5
-	github.com/hanzoai/namespace v1.2.0
 	github.com/hanzoai/notify v1.7.3
-	github.com/hanzoai/o11y v1.5.98-0.20261125033100-f39f912065b5
-	github.com/hanzoai/orm v0.6.45
-	github.com/hanzoai/outbound v1.0.0
 	github.com/hanzoai/personas v1.3.2
 	github.com/hanzoai/pubsub v1.4.6
 	github.com/hanzoai/pubsub-go v1.53.0
-	github.com/hanzoai/reward v0.1.8
-	// The object store plugin/s3 embeds. Only that binary links it — the host
-	// imports no subsystem, and this require does not change what cmd/cloud links.
-	github.com/hanzoai/s3 v1.0.29
 	github.com/hanzoai/semantic v0.3.1
-	github.com/hanzoai/sqlite v0.5.10
-	github.com/hanzoai/tasks v1.53.12
 	github.com/hanzoai/trust v0.2.5
-	github.com/hanzoai/types v0.1.1
-	github.com/hanzoai/vfs v0.6.6
 	github.com/hanzokv/go/v9 v9.22.0
 	github.com/hanzos3/go v1.0.3
 	github.com/hanzozt/edge-api v0.27.7
@@ -105,12 +79,6 @@ require (
 	github.com/twmb/franz-go v1.21.5
 	github.com/valyala/fasthttp v1.74.0
 	github.com/vulcand/oxy/v2 v2.2.0
-	github.com/zap-proto/fiber/v3 v3.2.1
-	github.com/zap-proto/go v1.8.3
-	github.com/zap-proto/http v0.3.12
-	github.com/zap-proto/mcp v1.0.6
-	github.com/zap-proto/md v0.1.0
-	github.com/zap-proto/zip v1.37.44
 	go.opentelemetry.io/otel v1.44.0
 	go.opentelemetry.io/otel/exporters/prometheus v0.65.0
 	go.opentelemetry.io/otel/metric v1.44.0
@@ -128,13 +96,44 @@ require (
 	golang.org/x/tools v0.52.0
 	gopkg.in/yaml.v2 v2.4.0
 	gopkg.in/yaml.v3 v3.0.1
+	hanzo.ai/account v0.3.4
+	hanzo.ai/agent v1.0.17
+	hanzo.ai/ai v1.833.389
+	hanzo.ai/authz v1.10.48
+	hanzo.ai/base v1.5.112
+	hanzo.ai/cek v0.2.12
 	hanzo.ai/ci v1.0.134-0.20261114032131-e71377ee80a3
+	hanzo.ai/commerce v1.50.281
+	hanzo.ai/dbx v1.17.6
+	hanzo.ai/decimal v0.1.3
+	hanzo.ai/doctype v0.1.6
+	hanzo.ai/form v0.1.5
+	hanzo.ai/framework v0.1.14
+	hanzo.ai/iam v1.34.205
+	hanzo.ai/money v0.2.6
+	hanzo.ai/namespace v1.2.1
+	hanzo.ai/o11y v1.5.98
+	hanzo.ai/orm v0.6.46
+	hanzo.ai/outbound v1.0.1
+	hanzo.ai/reward v0.1.9
+	// The object store plugin/s3 embeds. Only that binary links it — the host
+	// imports no subsystem, and this require does not change what cmd/cloud links.
+	hanzo.ai/s3 v1.0.43
+	hanzo.ai/sqlite v0.5.12
+	hanzo.ai/tasks v1.53.13
+	hanzo.ai/types v0.1.2
+	hanzo.ai/vfs v0.7.2
 	k8s.io/api v0.36.2
 	k8s.io/apimachinery v0.36.2
 	k8s.io/client-go v0.36.2
 	rsc.io/pdf v0.1.1
 	sigs.k8s.io/yaml v1.6.0
+	zap-proto.io/fiber/v3 v3.4.2
 	zap-proto.io/go v1.9.5
+	zap-proto.io/http v0.3.13
+	zap-proto.io/mcp v1.0.7
+	zap-proto.io/md v0.1.1
+	zap-proto.io/zip v1.37.50
 )
 
 require (
@@ -159,7 +158,7 @@ require (
 	github.com/Masterminds/goutils v1.1.1 // indirect
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
-	github.com/ProtonMail/go-crypto v1.1.6 // indirect
+	github.com/ProtonMail/go-crypto v1.1.6
 	github.com/Shopify/sarama v1.38.1 // indirect
 	github.com/ThinkInAIXYZ/go-mcp v0.2.24 // indirect
 	github.com/ThreeDotsLabs/watermill v1.5.1 // indirect
@@ -380,6 +379,7 @@ require (
 	github.com/hanzo-ds/native v0.72.0 // indirect
 	github.com/hanzo-ds/sqlbuilder v1.42.2 // indirect
 	github.com/hanzo-ds/sqlparser v0.4.17 // indirect
+	github.com/hanzoai/authz v1.10.37 // indirect
 	github.com/hanzoai/csqlite v0.1.2 // indirect
 	github.com/hanzoai/dashscopego v0.6.0 // indirect
 	github.com/hanzoai/go-cosyvoice v1.0.0 // indirect
@@ -393,11 +393,12 @@ require (
 	github.com/hanzoai/govaluate v0.1.0 // indirect
 	github.com/hanzoai/otel-collector v1.2.0 // indirect
 	github.com/hanzoai/pdf v1.2.0 // indirect
-	github.com/hanzoai/plugin v0.1.1 // indirect
 	github.com/hanzoai/search-go v0.36.0 // indirect
 	github.com/hanzoai/sendgrid-go v1.3.1 // indirect
 	github.com/hanzoai/sqlcipher v0.1.1 // indirect
+	github.com/hanzoai/sqlite v0.5.2 // indirect
 	github.com/hanzoai/thinking v0.1.1 // indirect
+	github.com/hanzoai/vfs v0.6.6 // indirect
 	github.com/hanzoai/voice v0.1.1 // indirect
 	github.com/hanzoai/wasm v0.0.0-20260919121249-5b3376fa4533 // indirect
 	github.com/hanzokv/go/extra/kvcmd/v9 v9.22.0 // indirect
@@ -690,7 +691,7 @@ require (
 	github.com/yuin/goldmark v1.7.16 // indirect
 	github.com/yuin/gopher-lua v1.1.1 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
-	github.com/zap-proto/zap2pb v0.2.0 // indirect
+	github.com/zap-proto/zip v1.37.44 // indirect
 	github.com/zeebo/blake3 v0.2.4 // indirect
 	github.com/zitadel/logging v0.7.0 // indirect
 	github.com/zitadel/oidc/v3 v3.45.4 // indirect
@@ -788,6 +789,9 @@ require (
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/telebot.v3 v3.3.8 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
+	hanzo.ai/csqlite v0.1.4 // indirect
+	hanzo.ai/plugin v0.1.2 // indirect
+	hanzo.ai/sqlcipher v0.1.2 // indirect
 	k8s.io/apiextensions-apiserver v0.36.2 // indirect
 	k8s.io/apiserver v0.36.2 // indirect
 	k8s.io/cli-runtime v0.36.2 // indirect
@@ -813,6 +817,7 @@ require (
 	sigs.k8s.io/kustomize/kyaml v0.21.1 // indirect
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/structured-merge-diff/v6 v6.3.2 // indirect
+	zap-proto.io/zap2pb v0.2.1 // indirect
 )
 
 replace github.com/apache/thrift => github.com/apache/thrift v0.16.0

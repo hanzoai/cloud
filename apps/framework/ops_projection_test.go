@@ -22,7 +22,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // typedOps is every route registered with zip.<Verb>(g, …) in Mount. A route

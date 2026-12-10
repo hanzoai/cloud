@@ -9,13 +9,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/client/commerce"
-	gitpeer "github.com/hanzoai/cloud/client/git"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/client/commerce"
+	gitpeer "hanzo.ai/cloud/client/git"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/authz"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // sweeps serves a stand-in commerce on its socket whose two sweeps answer what the

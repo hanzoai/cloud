@@ -5,10 +5,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/planetest"
+	"zap-proto.io/zip"
 )
 
 // A SuperAdmin supporting a tenant (HIP-0527 §2): IAM's assume re-mints their

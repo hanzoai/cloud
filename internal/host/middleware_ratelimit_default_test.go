@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // floorApp wires an app with ONLY the scope rate limiter — no commerce, no

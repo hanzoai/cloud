@@ -37,12 +37,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 	"golang.org/x/sync/singleflight"
 )
 

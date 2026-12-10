@@ -28,10 +28,10 @@ import (
 	"path"
 	"strings"
 
-	"github.com/hanzoai/cloud/internal/fare"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/internal/fare"
+	"hanzo.ai/cloud/sdk/spec"
 	s3 "github.com/hanzos3/go"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // maxBlob bounds one streamed body. The presigned path has no such ceiling —

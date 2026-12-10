@@ -1,6 +1,6 @@
 package principals
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 import (
 	"context"
@@ -10,13 +10,13 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 // state is the app's own data; the shared deps live in the embedded cloud.Base.

@@ -28,18 +28,18 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/tenant"
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/tenant"
+	"hanzo.ai/account"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 
-	aipeer "github.com/hanzoai/cloud/client/ai"
-	flagsplane "github.com/hanzoai/cloud/client/flag"
+	aipeer "hanzo.ai/cloud/client/ai"
+	flagsplane "hanzo.ai/cloud/client/flag"
 )
 
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into
@@ -47,7 +47,7 @@ import (
 // the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/allowance openapi` and by the Dockerfile before every build.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // meter is one thing a plan lets a subject do without paying: its switches, its
 // shipped ceilings, and the rows it counts in. There are three: free AI calls,

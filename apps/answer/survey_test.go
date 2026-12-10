@@ -21,9 +21,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/infer"
 
-	"github.com/hanzoai/cloud/internal/planetest"
+	"hanzo.ai/cloud/internal/planetest"
 )
 
 // ── harness ───────────────────────────────────────────────────────────────────

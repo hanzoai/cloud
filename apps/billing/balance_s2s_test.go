@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/finance"
+	"zap-proto.io/zip"
 )
 
 // noFinance is the PLUGIN-PROCESS shape: no co-resident ledger at all. It is not

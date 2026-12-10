@@ -4,7 +4,7 @@ import (
 	"context"
 	"sort"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 )
 
 // crossorg.go holds the only two reads in this package that legitimately span

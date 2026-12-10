@@ -29,20 +29,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/account"
-	commercemod "github.com/hanzoai/commerce"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/account"
+	commercemod "hanzo.ai/commerce"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
 )
 
 // gateCents is what [gateBody] asks to charge, as a number. The body states it as

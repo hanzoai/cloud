@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/event"
+	"hanzo.ai/cloud/apps/event"
 )
 
 // linkedin.go forwards conversions to the LinkedIn Conversions API (server-side).

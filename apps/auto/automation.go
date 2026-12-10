@@ -16,14 +16,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/client"
-	projectpeer "github.com/hanzoai/cloud/client/project"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/client"
+	projectpeer "hanzo.ai/cloud/client/project"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // automation.go — the Automation: a task that runs itself on a schedule, or

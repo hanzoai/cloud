@@ -44,15 +44,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
+	"hanzo.ai/authz"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The two surfaces under test. One is priced, one is not, and the second exists

@@ -29,9 +29,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // Line is the org's own account as its books state it: what it holds, what it owes,

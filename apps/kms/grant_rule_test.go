@@ -25,16 +25,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/kms"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/middleware"
+	"hanzo.ai/cloud/apps/kms"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/middleware"
 )
 
 // grantDoc is a slice of the migration's declaration: the operator's charted

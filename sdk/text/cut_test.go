@@ -4,7 +4,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // TestToNeverSplitsACharacter is the whole point: cutting on the byte offset alone

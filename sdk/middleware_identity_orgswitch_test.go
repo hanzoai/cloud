@@ -26,9 +26,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // memberClaims is a normal human token: home org `owner`, plus the signed `orgs`

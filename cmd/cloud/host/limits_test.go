@@ -2,14 +2,14 @@ package host
 
 import (
 	"bytes"
-	_ "github.com/hanzoai/cloud/internal/host"
+	_ "hanzo.ai/cloud/internal/host"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/geo"
 )
 
 // fourMiB is fasthttp's default request-body ceiling. It is the number this test

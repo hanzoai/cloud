@@ -36,10 +36,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/escrow"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/internal/escrow"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tenure"
 )
 
 // errNotFound is the store's one "no such row" sentinel; the API layer maps it to 404.

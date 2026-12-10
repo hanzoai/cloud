@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	planeops "github.com/hanzoai/cloud/client"
-	projectpeer "github.com/hanzoai/cloud/client/project"
-	"github.com/hanzoai/cloud/sdk"
+	planeops "hanzo.ai/cloud/client"
+	projectpeer "hanzo.ai/cloud/client/project"
+	"hanzo.ai/cloud/sdk"
 )
 
 // planeKeys resolves a beacon's publishable ingest key by asking the app that

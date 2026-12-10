@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/cek"
-	sqlitedrv "github.com/hanzoai/sqlite"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/cek"
+	sqlitedrv "hanzo.ai/sqlite"
+	"hanzo.ai/vfs/replica"
 )
 
 // memory is an object store in memory: compare-and-set, and a listing.

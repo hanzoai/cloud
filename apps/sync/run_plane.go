@@ -3,9 +3,9 @@ package sync
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // run_plane.go carries a reconcile trigger across a PROCESS boundary.

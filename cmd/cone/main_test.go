@@ -170,10 +170,10 @@ func wantWith(mods []string) []string {
 }
 
 // TestApps: a newly spawned app is a binary the base does not have; a newly
-// coresident one is not, and the manifest stays an ordinary package.
+// coresident or embedded one is not, and the manifest stays an ordinary package.
 func TestApps(t *testing.T) {
 	tree(t, base)
-	got := rewrite(t, map[string]string{"manifest/apps.go": "package manifest\n\nvar Apps = []App{\n\t{Name: \"pay\"},\n\t{Name: \"zen\", Coresident: true},\n\t{Name: \"doc\"},\n\t{Name: \"kv\", Coresident: true},\n}\n"})
+	got := rewrite(t, map[string]string{"manifest/apps.go": "package manifest\n\nvar Apps = []App{\n\t{Name: \"pay\"},\n\t{Name: \"zen\", Coresident: true},\n\t{Name: \"doc\"},\n\t{Name: \"kv\", Coresident: true},\n\t{Name: \"commerce\", Embedded: true},\n}\n"})
 	if want := []string{"app:doc", "manifest"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("dirs = %v, want %v", got, want)
 	}

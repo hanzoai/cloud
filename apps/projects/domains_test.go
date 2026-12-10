@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/apps/sites/cloudflare"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/fqdn"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/apps/sites/cloudflare"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/fqdn"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // caller is one identity as the trust boundary presents it: the effective org plus

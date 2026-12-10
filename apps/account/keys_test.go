@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // serveKeys models IAM's key collection the way IAM serves it: rows keyed by

@@ -8,13 +8,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // annApp mounts the native annotation-queue routes over a temp-dir SQLite store,

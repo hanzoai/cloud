@@ -1,6 +1,6 @@
 package auditlog
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 import (
 	"context"
@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // state is auditlog's own data; shared deps live in the embedded cloud.Base.
@@ -161,7 +161,7 @@ func (o ops) list(ctx context.Context, in *trailQuery) (*trailPage, error) {
 	rows, total, err := s.State.store.Query(ctx, in.filter(org))
 	if err != nil {
 		s.Log.Warn("org audit query failed", "org", org, "err", err)
-		return nil, zip.Errorf(http.StatusBadGateway, "audit query failed")
+		return nil, storeDown(err)
 	}
 
 	out := make([]audit.Wire, 0, len(rows))
@@ -209,4 +209,16 @@ func (in *trailQuery) filter(org string) audit.Filter {
 		}
 	}
 	return f
+}
+
+// storeDown answers a failed read of the org's own audit store. It is a 503, not
+// a 502: the store is this service's own, not an upstream it gateways to, and a
+// 503 tells a client (the CLI, the console) that a retry can succeed. The detail
+// says which failure it was, so `hanzo audit` prints a reason rather than a bare
+// "502" (hanzo-inc/cloud#1213). The raw error stays in the log, never the wire.
+func storeDown(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return zip.Errorf(http.StatusServiceUnavailable, "the audit store did not answer in time; retry shortly")
+	}
+	return zip.Errorf(http.StatusServiceUnavailable, "the audit store is unavailable; retry shortly")
 }

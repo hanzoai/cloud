@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 )
 
 // declare_secret_test.go — nothing credential-shaped may reach a values file.

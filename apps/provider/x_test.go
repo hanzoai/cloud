@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/iam/pkg/pkce"
+	"hanzo.ai/iam/pkg/pkce"
 )
 
 // TestXPKCEAuthorizeURL proves the authorize URL carries an S256 code_challenge

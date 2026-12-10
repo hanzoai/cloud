@@ -4,12 +4,12 @@ package host
 
 import (
 	"context"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // Who a money READ is for, and how a caller's identity crosses the in-process hop

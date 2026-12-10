@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
+	"hanzo.ai/vfs/replica"
 )
 
 func testMaster() []byte {

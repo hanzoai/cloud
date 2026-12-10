@@ -1767,6 +1767,51 @@
         "x-public": true
       }
     },
+    "/v1/iam/health": {
+      "get": {
+        "operationId": "get_iam_health",
+        "summary": "Reports whether this replica holds a live identity store and can answer IAM requests.",
+        "description": "Reports whether this replica holds a live identity store and can\nanswer IAM requests. Returns 200 when ready and 503 iam_no_store otherwise so\nprobes never route live auth traffic to a storeless replica.",
+        "tags": [
+          "iam"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.iamHealthOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.iamHealthOut"
+                }
+              }
+            },
+            "description": "service unavailable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/iam/impersonate": {
       "post": {
         "operationId": "post_iam_impersonate",
@@ -5952,6 +5997,48 @@
         "x-public": true
       }
     },
+    "/v1/iam/stats": {
+      "get": {
+        "operationId": "iamPublicStats",
+        "summary": "Public aggregate counts of Hanzo IAM users and organizations",
+        "description": "Answers with live aggregate counts of active Hanzo IAM users and\norganizations. Results are cached in-process for 5 minutes and carry public\nedge Cache-Control headers. When the identity store is unavailable, it fails\nclosed with HTTP 503 rather than returning zeroes.",
+        "tags": [
+          "iam"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/iam.PublicStats"
+                }
+              }
+            },
+            "description": "ok",
+            "headers": {
+              "Cache-Control": {
+                "description": "Set by GET /v1/iam/stats.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/iam/teams": {
       "get": {
         "operationId": "get_iam_teams",
@@ -8079,7 +8166,6 @@
             "type": "string"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "ipRestriction": {
@@ -8275,7 +8361,6 @@
             "type": "boolean"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "isTriggered": {
@@ -8386,7 +8471,6 @@
             "type": "string"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "name": {
@@ -8521,7 +8605,6 @@
             "type": "boolean"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "initScore": {
@@ -8843,7 +8926,6 @@
             "type": "boolean"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "isRegexp": {
@@ -8950,7 +9032,6 @@
             "type": "string"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "name": {
@@ -9201,7 +9282,6 @@
             "type": "boolean"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "initScore": {
@@ -9400,7 +9480,6 @@
             "type": "string"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "isEnabled": {
@@ -9478,7 +9557,6 @@
             "type": "string"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "isDefault": {
@@ -9597,7 +9675,6 @@
             "type": "object"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "idP": {
@@ -9715,6 +9792,21 @@
         },
         "type": "object"
       },
+      "iam.PublicStats": {
+        "properties": {
+          "organizations": {
+            "description": "Organizations is the total number of Hanzo IAM organizations.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "users": {
+            "description": "Users is the total number of active Hanzo IAM user accounts.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "iam.ReleaseOutput": {
         "properties": {
           "released": {
@@ -9748,7 +9840,6 @@
             "type": "array"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "isEnabled": {
@@ -9864,7 +9955,6 @@
             "type": "boolean"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "name": {
@@ -10023,7 +10113,6 @@
             "type": "string"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "isEnabled": {
@@ -10129,7 +10218,6 @@
             "type": "integer"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "loginHint": {
@@ -10232,7 +10320,6 @@
             "type": "string"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "name": {
@@ -10346,7 +10433,6 @@
             "type": "boolean"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "initScore": {
@@ -11187,7 +11273,6 @@
             "type": "boolean"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "name": {
@@ -11248,7 +11333,6 @@
             "type": "string"
           },
           "id": {
-            "description": "Persisted fields",
             "type": "string"
           },
           "isDefault": {
@@ -11491,6 +11575,31 @@
           },
           "supported": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "iam.iamHealthOut": {
+        "properties": {
+          "code": {
+            "description": "Code is `iam_no_store` when no identity store is open.",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error states why the identity store is unavailable; absent when ready.",
+            "type": "string"
+          },
+          "ready": {
+            "description": "Ready is whether identity requests will be served rather than refused 503.",
+            "type": "boolean"
+          },
+          "service": {
+            "description": "Service names the subsystem answering, `iam`.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is `ok` when the identity store is live and `degraded` otherwise.",
+            "type": "string"
           }
         },
         "type": "object"

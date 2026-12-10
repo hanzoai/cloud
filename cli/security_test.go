@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/security/detect"
+	"hanzo.ai/cloud/apps/security/detect"
 )
 
 // runSecurity executes `security <args>` through the real root command with an

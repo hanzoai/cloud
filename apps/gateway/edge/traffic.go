@@ -81,7 +81,7 @@ import (
 
 	"hash/maphash"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 const (

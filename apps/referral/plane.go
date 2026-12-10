@@ -6,9 +6,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // exposeCode publishes an org's referral code on the internal plane. Marketing

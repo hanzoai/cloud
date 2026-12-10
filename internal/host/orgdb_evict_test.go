@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // recordingStore is a ConditionalStore in memory that COUNTS writes, which is how

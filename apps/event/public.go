@@ -107,9 +107,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/geo"
+	"zap-proto.io/zip"
 )
 
 // There is no reserved anonymous tenant. Rows used to land under a `$public`

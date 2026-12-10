@@ -14,11 +14,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	environmentpeer "github.com/hanzoai/cloud/client/environment"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/client"
+	environmentpeer "hanzo.ai/cloud/client/environment"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // Prepared is what one sandbox run carries of its codebase's environment. A setup

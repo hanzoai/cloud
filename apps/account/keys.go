@@ -44,12 +44,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	aipeer "github.com/hanzoai/cloud/client/ai"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	aipeer "hanzo.ai/cloud/client/ai"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/plane"
+	"zap-proto.io/zip"
 )
 
 // The key TYPES, as the product names them. A key's type says what the key may

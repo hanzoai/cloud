@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/campaign"
+	"hanzo.ai/cloud/apps/campaign"
 )
 
 // campaign_paid_test.go is the END-TO-END proof of the paid GTM channel: the SAME

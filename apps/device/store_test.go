@@ -8,11 +8,11 @@ import (
 	"time"
 
 	// devmaster keys this test binary: cek opens nothing without a master.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
 	luxlog "github.com/luxfi/log"
 )
 
@@ -133,7 +133,7 @@ func TestStoreIsolationAndRevoke(t *testing.T) {
 			t.Fatalf("alice Get: %+v %v", g, err)
 		}
 
-		if err := s.Beat(ctx, "alice", a.ID, beat{At: 100, Version: "1", Providers: []prov{{"claude", "claude-1", "login", "ready", "max", false}}}, t0); err != nil {
+		if err := s.Beat(ctx, "alice", a.ID, beat{At: 100, Version: "1", Providers: []prov{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max"}}}, t0); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Revoke(ctx, "alice", a.ID, t0.Add(time.Hour)); err != nil {
@@ -164,7 +164,7 @@ func TestStoreBeat(t *testing.T) {
 		ctx := context.Background()
 		s := testStore(t)
 		a, _, _ := link(t, s, "alice", 1, t0)
-		one := []prov{{"claude", "claude-1", "login", "ready", "max", false}, {"openai", "key-1", "key", "limited", "", false}}
+		one := []prov{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max"}, {Provider: "openai", Instance: "key-1", Kind: "key", State: "limited"}}
 		cases := []struct {
 			name string
 			b    beat

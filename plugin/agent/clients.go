@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/apps/coding"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Everything a coding run needs from agents, published on the internal plane.

@@ -59,16 +59,16 @@ import (
 	"strings"
 	"time"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commercecurrency "github.com/hanzoai/commerce/models/types/currency"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commercecurrency "hanzo.ai/commerce/models/types/currency"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	eventpeer "github.com/hanzoai/cloud/client/event"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/network"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	eventpeer "hanzo.ai/cloud/client/event"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/network"
 )
 
 // orderCompleted is the name the sale is filed under, and it is a CONSTANT because

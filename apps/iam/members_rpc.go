@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	iamschema "github.com/hanzoai/iam/pkg/schema"
-	iamstore "github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	iamschema "hanzo.ai/iam/pkg/schema"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 // Who may act in one scope of an org, and who may be added — published on the

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // liveAllowlist is the shape of the production CLOUD_CORS_ORIGINS: brand-zone

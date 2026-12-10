@@ -35,7 +35,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"math/big"
 	"net/http"
@@ -48,15 +48,15 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/authz"
-	zapmcp "github.com/zap-proto/mcp"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	zapmcp "zap-proto.io/mcp"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // Floor is the least a caller must be for a route to let it in.

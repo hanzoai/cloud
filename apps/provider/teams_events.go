@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // teams_events.go is ADAPTER #3 of the ChatBridge core: the Microsoft Teams / Bot

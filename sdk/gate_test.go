@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	cloud "hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // The rule is one expression, so it gets one truth table. Every (scope,

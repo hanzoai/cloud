@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // agentToken is what IAM mints for <org>-agent under client_credentials: the

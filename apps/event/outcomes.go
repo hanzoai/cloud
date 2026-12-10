@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
+	"hanzo.ai/cloud/datastore"
 )
 
 // SubjectOutcome is one subject's (distinct_id's) participation in an experiment

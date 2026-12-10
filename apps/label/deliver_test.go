@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/tenant"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/tenant"
+	"zap-proto.io/zip"
 )
 
 // recorder stands in for the warehouse and remembers what it was asked to take.

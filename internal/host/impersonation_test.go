@@ -9,7 +9,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	adminpeer "github.com/hanzoai/cloud/client/admin"
-	cloud "github.com/hanzoai/cloud/sdk"
+	adminpeer "hanzo.ai/cloud/client/admin"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // supportRefused is every write the table refuses, spelled as a client addresses it.

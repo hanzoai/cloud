@@ -3,11 +3,11 @@
 package triage
 
 import (
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/triage GET /v1/admin/triage/config", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/triage GET /v1/admin/triage/config", zip.Doc{
 		Description: "Is the settings as saved.",
 		Fields: map[string]string{
 			"Config.actor":     "Actor is the IAM subject every autonomous act is done and audited as.",
@@ -28,16 +28,16 @@ func init() {
 			"Runs.seconds":     "Seconds is the budget of one run.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/triage GET /v1/admin/triage/faults", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/triage GET /v1/admin/triage/faults", zip.Doc{
 		Description: "Is the ledger: every fingerprint counted, and the state of its issue.",
 		Fields: map[string]string{
 			"Site.stack": "Stack is the top frames, crash site first, `*` marking the platform's own.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/triage GET /v1/admin/triage/work", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/triage GET /v1/admin/triage/work", zip.Doc{
 		Description: "Is every issue handed to a run, and where the run stands.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/triage POST /triage/github", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/triage POST /triage/github", zip.Doc{
 		Fields: map[string]string{
 			"GitHubDelivery.body":     "Body is the delivery's JSON body, verbatim.",
 			"GitHubDelivery.delivery": "Delivery is GitHub's X-GitHub-Delivery id, kept for the log.",
@@ -45,7 +45,7 @@ func init() {
 			"TriageTold.acted":        "Acted names what it did: \"queued\", \"proposed\", \"merged\", \"refused\", \"closed\",\nor \"\" for a delivery that was no work of its own.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/triage PUT /v1/admin/triage/config", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/triage PUT /v1/admin/triage/config", zip.Doc{
 		Description: "Saves the settings. The change is on the audit trail before it is made,\nand turning the kill switch on ends every live run.",
 		Fields: map[string]string{
 			"Config.actor":     "Actor is the IAM subject every autonomous act is done and audited as.",

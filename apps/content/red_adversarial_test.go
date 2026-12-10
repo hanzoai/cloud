@@ -22,12 +22,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"zap-proto.io/zip"
 )
 
 // ── counting commerce meter ───────────────────────────────────────────────────────

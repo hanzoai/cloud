@@ -37,7 +37,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // cacheTTL is how long an engine's answer for a query stands. Long enough that a

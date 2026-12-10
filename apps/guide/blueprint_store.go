@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 	// locus.Open is the ONE opener: it names the database in the system
 	// namespace, opens it encrypted under the key cek derives from the process
 	// master (or as a schema on hanzo-sql), and applies the single-connection cap
 	// the SQLite store's atomicity rests on.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 )
 
 // blueprint_store.go is the SHARED, platform-scoped store for the brand blueprint —

@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 
-	iamserver "github.com/hanzoai/iam/server"
+	iamserver "hanzo.ai/iam/server"
 )
 
 // realDB opens a throwaway embedded IAM store so the guard tests can exercise the

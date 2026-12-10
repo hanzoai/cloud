@@ -24,9 +24,9 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // appToken signs a client_credentials token as IAM mints one: the client is the

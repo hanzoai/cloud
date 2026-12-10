@@ -14,7 +14,7 @@
 
 package manifest
 
-import "github.com/hanzoai/cloud/sdk/mcp"
+import "hanzo.ai/cloud/sdk/mcp"
 
 // The fleet's agent MCP server, as ONE fact — for the same reason PrefixesFor
 // exists. The addresses themselves live in the leaf package mcp, which openapi

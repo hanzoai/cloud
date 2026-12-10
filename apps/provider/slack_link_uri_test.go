@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 )
 
 // The hanzo.ai leg of the Slack link redirects to the address the hanzo-slack

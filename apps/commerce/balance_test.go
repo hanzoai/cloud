@@ -6,11 +6,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/commerce"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/cloud/apps/commerce"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 )
 
 // seedDeposit writes a raw iam-user deposit into org's namespace — the SAME ledger + ancestor

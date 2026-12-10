@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // defaultUpstream is the in-cluster Service of the flow deployment (the
@@ -108,7 +108,7 @@ type ops struct{ s *cloud.Service[state] }
 // document and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/flow generate` (a prerequisite of build).
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the served /v1/flow surface: eight typed ops, nothing
 // untyped. Ops are declared on the GROUP, so each op's path is the group's

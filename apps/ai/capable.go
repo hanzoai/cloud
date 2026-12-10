@@ -32,12 +32,12 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/apps/ai/capability"
-	"github.com/hanzoai/cloud/apps/settings"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/ai/capability"
+	"hanzo.ai/cloud/apps/settings"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // The headers a request asks for more than its org's policy with.

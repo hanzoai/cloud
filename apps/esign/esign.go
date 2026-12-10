@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/object"
 	signbundle "github.com/hanzoai/esign"
 	luxlog "github.com/luxfi/log"
 )

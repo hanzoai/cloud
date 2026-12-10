@@ -12,17 +12,17 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op — and off each field of its In
 // and Out — into zipdoc_gen.go, which hands them to zip.Describe at init.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // apiTimeout bounds one JetStream management call so a wedged broker cannot
 // hold a request open; pulls carry their own caller-chosen wait instead.

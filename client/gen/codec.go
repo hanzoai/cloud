@@ -51,7 +51,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"github.com/hanzoai/cloud/client/layout"
+	"hanzo.ai/cloud/client/layout"
 )
 
 // target is one package that may declare a wire: where it is, what it is called,
@@ -163,7 +163,7 @@ func codecsOf(root string, t target) ([]string, error) {
 	if uses("strings.") {
 		fmt.Fprint(&buf, "\t\"strings\"\n")
 	}
-	fmt.Fprint(&buf, "\n\tzap \"github.com/zap-proto/go\"\n\t\"github.com/zap-proto/zip\"\n)\n\n")
+	fmt.Fprint(&buf, "\n\tzap \"zap-proto.io/go\"\n\t\"zap-proto.io/zip\"\n)\n\n")
 	if uses("planeWide(") {
 		fmt.Fprint(&buf, wideHelper)
 	}

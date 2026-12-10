@@ -6,4 +6,4 @@
 // Analytics.
 package analytics
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc

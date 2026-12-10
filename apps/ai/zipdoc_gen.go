@@ -5,14 +5,14 @@ package ai
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/ai DELETE /v1/decisions/:decision/corrections/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai DELETE /v1/decisions/:decision/corrections/:id", zip.Doc{
 		Description: "Deletes one correction of one of the org's decisions.\nA capability already taught from it keeps its versions.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai GET /v1/ai/limits", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai GET /v1/ai/limits", zip.Doc{
 		Description: "Reads the caller's plan usage: for each class of model the plan includes, the\nshare used of the billing period and of its short window, who pays for the next\nrequest, and whether the caller is in limited mode and why; the share used of the\nsession and the day; and the ways on. Shares only, never amounts.",
 		Fields: map[string]string{
 			"aiClass.paying":         "Paying is plan, prepaid, credits, or none.",
@@ -44,7 +44,7 @@ func init() {
 			"aiWindow.state":         "State is ok, near (four fifths used) or limited (used up).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai GET /v1/ai/limits/rate", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai GET /v1/ai/limits/rate", zip.Doc{
 		Description: "Reads the per-minute limit as it governs the organization the caller acts in: the\nmodel requests one person may make in a minute on every surface — the API, chat,\ncoding runs, bots and MCP — the platform's default, which is the most the\norganization may set, and the organization's own setting. Any member may read it.",
 		Fields: map[string]string{
 			"aiRate.default": "Default is the platform's requests a minute, the most the organization may set.",
@@ -54,7 +54,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"org":"acme","rpm":30,"default":40,"own":30}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai GET /v1/ai/mcp/models", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai GET /v1/ai/mcp/models", zip.Doc{
 		Description: "Searches the model catalog — the one GET /v1/models lists, every OpenRouter model\namong it as last synced — by text, class, family, capability or free, and answers\neach match with its class, family, whether it is free, its list price (per token\nand per million; variable for a router billed at the answering model's price; a\nresold model's every vendor rate and conditional rate as billed), context window,\noutput bound, expiry and capabilities.",
 		Fields: map[string]string{
 			"aiModel.capabilities":       "Capabilities are tools, vision and reasoning, those the model supports.",
@@ -88,7 +88,7 @@ func init() {
 			"aiPrice.variable":           "Variable is true for a router that bills each answer at the price of the\nmodel that gave it; the figures above are then that router's ceiling.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai GET /v1/ai/mcp/tools", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai GET /v1/ai/mcp/tools", zip.Doc{
 		Description: "Reports what THIS PROCESS's MCP server carries: how many tools its own\nregistry projects, optionally their names, and which subsystems this process\ncomposed. It is the answer to \"is this MCP server up and does it have anything\nbehind it\" — a question a status code cannot answer, since an empty server and\na full one are both 200. What the FLEET's server carries is the fleet server's\nown answer: POST /v1/mcp, tools/list, which asks every subsystem and names the\nones that did not reply.",
 		Fields: map[string]string{
 			"aiMCPApp.name":      "Name is the subsystem, as the manifest names it.",
@@ -99,7 +99,7 @@ func init() {
 			"aiMCPSurface.tools": "Tools is how many tools THIS PROCESS's MCP server carries: its own typed-op\nregistry, projected. It is the only number a subsystem can state honestly —\nwhat the FLEET's server carries is a question only the host can ask, and it\nasks it by asking every subsystem (POST /v1/mcp, tools/list).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai GET /v1/decisions/:decision/corrections", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai GET /v1/decisions/:decision/corrections", zip.Doc{
 		Description: "Answers one of the org's decisions' corrections, each\ncaptured (it can teach) or missing (the decision was made with capture off).",
 		Fields: map[string]string{
 			"Captured.answered":     "Answered is the label the caller was answered: the org's capability's when\none answered, else Kai's own.",
@@ -108,33 +108,33 @@ func init() {
 			"Corrections.questions": "Questions are the decision's captured questions, by key; none when it was\nmade with capture off.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/chat", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/chat", zip.Doc{
 		Description: "Buys one chat completion from the model API for the caller and\nanswers with the model API's own status and body, so a refusal reads as it\ndoes over HTTP.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/chat/stream", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/chat/stream", zip.Doc{
 		Description: "Binds the socket a streamed completion is answered on and buys\nthe completion when the caller connects.",
 		Fields: map[string]string{
 			"Streamed.expiresIn": "ExpiresIn is how long the socket waits for its one connection, in seconds.",
 			"Streamed.socket":    "Socket is a unix socket path. Connect once, within ExpiresIn seconds; what\nis written to it reaches the port and what the port writes is read from it,\nuntouched. It closes when either end does, or when the sandbox's lease ends.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/embed", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/embed", zip.Doc{
 		Description: "Buys embeddings of the caller's inputs from the model API for the\ncaller and answers with the model API's own status and body.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/media", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/media", zip.Doc{
 		Description: "Buys one media call from the model API for the caller and answers\nwith the model API's own status and body. Co-resident zen gets first refusal on\nPOST media routes so Zen creative SKUs (iro, koe, uta, oto, koma, mori) are\nserved in-process on the stated tenant.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/plan/covers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/plan/covers", zip.Doc{
 		Description: "Answers (read-only) whether a payer's active paid plan currently\ncovers a call to the requested model with remaining allowance. Returns false on\nany error or absent limiter so callers fail closed onto the wallet balance gate.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/pool", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/pool", zip.Doc{
 		Description: "Answers the standing of the pool the Free plan is served from: whether the\nplatform's vendor accounts for free models are available, busy or exhausted,\nand when the pool refills.\n\nIt is what the accounts' own answers said and nothing else: an account is out\nonly after the vendor refused it for its free quota, and back when the vendor\nsaid it would be. It names no key, no key id and no count of accounts, and it\nreads no tenant's data — the pool is one, shared by every free caller — so it\nneeds no org.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Pool.resets": "Resets is when the pool refills, unix seconds: set when it is exhausted,\nand when it is busy for less than a minute. Absent otherwise.",
 			"Pool.state":  "State is \"available\" (every account takes free requests), \"busy\" (some\naccount is at its vendor limit, or all are and one is back within a minute)\nor \"exhausted\" (none is until Resets).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/rates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/rates", zip.Doc{
 		Description: "Answers each Enso tier's one price, dollars a million tokens by class, and the\nmodels the family serves free: none, and never a router id. A router id among\nModels is quoted too, at the price of the tier a request that states no depth is\nserved at, which is the price /v1/models lists it at; any other model among them\nat the row the model API bills it from, which is what the in-process meter holds\na call at before it is made. Admin adds how each price\nwas set (the upstream the model typically routes to, its list price and the\nmultiple), each model's route held to its price, why a model is refused, and the\nday's ledger, which name upstreams: the caller sets it for a SuperAdmin alone.\n\nIt reads no org's data: the prices are the platform's.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Price.cacheRead":          "CacheRead is a prompt token read from the provider's cache, dollars a\nmillion; \"\" where the price states none.",
@@ -186,10 +186,10 @@ func init() {
 			"RatesIn.models":           "Models are ids to price beside the tiers: a router id among them (enso,\nenso-auto, hanzo/enso) is quoted at the price of the tier a request that states\nno depth is served at, as /v1/models lists it, and any other id at the row the\nmodel API bills it from. An id no row prices is not quoted.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/rerank", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/rerank", zip.Doc{
 		Description: "Buys the caller's documents ordered against a query from the model\nAPI for the caller and answers with the model API's own status and body.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/routing", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/routing", zip.Doc{
 		Description: "Answers one family's routing catalog as the family serves it: the catalog, the\nnewest version applied to it, whether it serves that version, and whether it\nserves a deployment that version was not made over. A family that cannot be read\nanswers its reason in error, never an empty catalog. A SuperAdmin's alone.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"Routing.catalog":    "Catalog is the family's admin catalog (its models, each one's route of\nupstreams, providers and costs), JSON; empty when the family could not be read.",
@@ -200,7 +200,7 @@ func init() {
 			"Routing.version":    "Version is the newest applied version's id, 0 before the first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/routing/apply", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/routing/apply", zip.Doc{
 		Description: "Proposes or applies an edited catalog for one family. Dry answers the diff\nagainst what the family serves, the version it would be made from, and why the\nfamily's price guard would refuse it; nothing is applied. Otherwise the catalog\nis applied against the version it was made from and recorded as a version, its\nactor the caller: refused 409 when another version was applied since, 400 when\nthe guard would refuse it or the family refuses it, 502 when the family cannot\nbe read. A SuperAdmin's alone.",
 		Fields: map[string]string{
 			"RoutingApplied.base":    "Base is the version the edit was made from (a proposal: the newest).",
@@ -214,13 +214,13 @@ func init() {
 			"RoutingApplyIn.note":    "Note is why, kept with the version.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/spend", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/spend", zip.Doc{
 		Description: "Answers what each named API key of the caller's org has spent on models, this\ncalendar month (UTC) and in all, in cents rounded up. A key that has spent\nnothing answers zeros. The org is the caller's, from the plane, so one org can\nnever read another's keys.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /ai/transcribe", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /ai/transcribe", zip.Doc{
 		Description: "Buys the caller's recording put into words from the model API for\nthe caller — the multipart body as it would cross HTTP — and answers with the\nmodel API's own status and body.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /v1/ai/limits/reset", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/ai/limits/reset", zip.Doc{
 		Description: "Resets the caller's active AI usage counters (session, day, rolling window, and\nperiod spend) once every 7 days for free. Protected by CSRF verification and\nrecorded on the audit trail when configured. Returns 429 when the caller's\nweekly free reset has already been used within the last 7 days.",
 		Fields: map[string]string{
 			"aiClass.paying":         "Paying is plan, prepaid, credits, or none.",
@@ -252,7 +252,7 @@ func init() {
 			"aiWindow.state":         "State is ok, near (four fifths used) or limited (used up).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /v1/ai/mcp/chat", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/ai/mcp/chat", zip.Doc{
 		Description: "Asks one model one prompt and answers the reply, which model served it and who\npaid. The call is the caller's own POST /v1/chat/completions, run as the caller,\nso it is gated, billed and refused exactly as that route is; a refusal names its\ncode and what lifts it, never an amount. An empty model asks the deployment's\ndefault Hanzo model.",
 		Fields: map[string]string{
 			"aiChat.answer":       "Answer is the model's reply.",
@@ -271,7 +271,7 @@ func init() {
 			"aiReceipt.usage":     "Usage is where that class stands for the payer: ok, near or limited\n(X-Hanzo-Usage).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /v1/ai/mcp/decisions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/ai/mcp/decisions", zip.Doc{
 		Description: "Runs one decision — the caller's own POST /v1/decisions, gated and billed\nexactly as that route is — and answers the decision, which model served it and\nwho paid. A refusal names its code and what lifts it, never an amount.",
 		Fields: map[string]string{
 			"aiDecideIn.handle":    "Handle decides over a state this org observed earlier, in place of State and\nQuestions.",
@@ -290,7 +290,7 @@ func init() {
 			"aiReceipt.usage":      "Usage is where that class stands for the payer: ok, near or limited\n(X-Hanzo-Usage).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /v1/decisions/:decision/corrections", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/decisions/:decision/corrections", zip.Doc{
 		Description: "Files a correction of one question of one of the org's Kai\ndecisions: the right answer, which must be one of that question's options and\nnot what Kai answered, and why. A decision Kai captured can teach a capability\nof its question (/v1/capabilities); one made with capture off is kept with\nstate missing and cannot. The org's first correction turns capture on, so its\nnext decisions can teach. Refused: 409 not_wrong when the answer is Kai's own,\n409 corrected when the question already has a correction, 404 when the\ndecision captured no such question.",
 		Fields: map[string]string{
 			"CorrectIn.answer":   "Answer is the right option label; a score's level may be named by its\nindex.",
@@ -303,7 +303,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"question":"intent","answer":"refund","note":"the customer asked for their money back"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /v1/frame", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/frame", zip.Doc{
 		Description: "Alias for POST /v1/frame/generations: generates a layered Hyperframe graphic\ncomposite (strictly text-free diffusion background plus pixel-perfect\n@hanzo/font typography and HTML/UI layers). Prefer POST /v1/frame/generations\nto create composites and POST /v1/frame/edits for ~15ms zero-diffusion layer\nedits. For layered HyperFrames motion/video compositions (MP4/WebM), use\nPOST /v1/studio/runs with render.composition, video.edit, or video.generate.\nprompt is required: a request without one is a 400 and no model is asked.",
 		Fields: map[string]string{
 			"aiFrameIn.accent":          "Accent is the secondary muted headline line.",
@@ -333,7 +333,7 @@ func init() {
 			"aiReceipt.usage":           "Usage is where that class stands for the payer: ok, near or limited\n(X-Hanzo-Usage).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /v1/frame/edits", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/frame/edits", zip.Doc{
 		Description: "Edits an existing Hyperframe composite or its layer stack (POST /v1/frame/edits):\npass background_b64 and layers (or headline, layout, theme, terminal, instruction,\nor layer_patches) to redesign text, reposition panels, swap themes (light, glass,\ndark), or add custom card/HTML layers in ~15ms with zero diffusion cost; or set\nedit_background=true (with qwen-image-edit or iro) to redo the visual background\nwhile keeping all typography and UI layers intact. background_b64 or layers is\nrequired, plus something to change: a request without them is a 400 and no model\nis asked.",
 		Fields: map[string]string{
 			"aiFrameIn.accent":          "Accent is the secondary muted headline line.",
@@ -363,7 +363,7 @@ func init() {
 			"aiReceipt.usage":           "Usage is where that class stands for the payer: ok, near or limited\n(X-Hanzo-Usage).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai POST /v1/frame/generations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai POST /v1/frame/generations", zip.Doc{
 		Description: "Generates a Hyperframe graphic composite (POST /v1/frame/generations): strips\nall copy and text triggers from the diffusion prompt so the image model (iro,\nqwen-image, z-image-turbo, flux-3) renders a strictly text-free background,\nauto-detects the dark hardware/terminal surface bounding box, and layers\npixel-perfect @hanzo/font (Zen + Zen Mono) typography and interactive HTML/UI\nelements on top. Returns the composited PNG (b64_json), the clean diffusion\nbackground (background_b64), self-contained Hyperframe HTML (html), and the\neditable layers stack (layers). prompt is required: a request without one is a\n400 and no model is asked.",
 		Fields: map[string]string{
 			"aiFrameIn.accent":          "Accent is the secondary muted headline line.",
@@ -393,7 +393,7 @@ func init() {
 			"aiReceipt.usage":           "Usage is where that class stands for the payer: ok, near or limited\n(X-Hanzo-Usage).",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/ai PUT /v1/ai/limits/rate", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/ai PUT /v1/ai/limits/rate", zip.Doc{
 		Description: "Sets the model requests one person may make in a minute acting in the\norganization the caller acts in, on every surface: 1 up to the platform's\ndefault, never more, or 0 to hold its people to the default. An owner or admin of\nthe organization, or a SuperAdmin, may; a member may not, and a shared sign-up\norg, which has no admin to speak for its people, is refused. A change a page made\nwith the caller's cookie, not the caller (cloud.CSRF), is refused (403). Live at\nonce for every model request. On the audit trail before the write (ai.limits.rate.attempt)\nand with its outcome (ai.limits.rate), the setting before and after; a trail that\ndoes not take the attempt refuses the change (503), and nothing moves.",
 		Fields: map[string]string{
 			"aiRate.default": "Default is the platform's requests a minute, the most the organization may set.",

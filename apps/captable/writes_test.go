@@ -31,7 +31,7 @@ package captable
 import (
 	"context"
 	"encoding/json"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,10 +39,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // bundleWrite runs a bundle route WITH a body straight on the tenant's store,

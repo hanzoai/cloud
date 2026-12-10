@@ -5,11 +5,11 @@ package referral
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/referral GET /v1/admin/referral/bonuses", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/referral GET /v1/admin/referral/bonuses", zip.Doc{
 		Description: "Returns every referral edge in the directory with a fleet summary.\n\nSuperAdmin only, fail-closed. This is the ATTRIBUTION directory — who referred\nwhom and whether that referee became a customer. It carries no amounts because\nthis package issues none. The cross-tenant referral ANALYTICS board (top\nreferrers, conversion) is a different surface, GET /v1/admin/affiliate/referrals,\nowned by the affiliates subsystem over the shared attribution spine.",
 		Fields: map[string]string{
 			"adminBonusDirectory.referrals": "Referrals is every referral in the directory, both orgs exposed.",
@@ -30,7 +30,7 @@ func init() {
 			"adminSummary.total":            "Total is every referral in the directory.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/referral GET /v1/referral", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/referral GET /v1/referral", zip.Doc{
 		Description: "Returns the caller's referral code, share link and the referrals they have made.\n\nThe code is a stable, deterministic function of the org, so the link in this\nresponse is the same one every time. Each row carries the referee and the status\nof that attribution.\n\nIT IS A PURE READ. It advances no referral, grants nothing and deposits nothing\n— a GET reports state, it never changes it. Qualification is the admin sweep's\njob (POST /v1/admin/referral/sweep). The one row this handler can write is the\ncaller's OWN code-directory entry (EnsureCode), which materialises a value\nderiveCode already computes deterministically from the org id so the code has an\nO(1) reverse lookup; it carries no money, no referral state and no other tenant.",
 		Fields: map[string]string{
 			"myReferralView.createdAt":   "CreatedAt is when the referral was recorded, as a Unix timestamp.",
@@ -47,14 +47,14 @@ func init() {
 			"statusCounts.total":         "Total is every referral this org has made.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/referral POST /referral/code", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/referral POST /referral/code", zip.Doc{
 		Fields: map[string]string{
 			"ReferralLink.code": "Code is the org's referral code, as its ?ref= link spells it.",
 			"ReferralLink.link": "Link is the brand's share link carrying the code.",
 			"ReferralOrg.org":   "Org is the org the code belongs to.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/referral POST /referral/edges", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/referral POST /referral/edges", zip.Doc{
 		Description: "Pages every referral edge for the rewards capability (apps/reward), which\nstates a referral's activation and retention to the rules engine from the\nreferee org's usage. It answers the two orgs, where the edge stands and when,\nand no code.\n\nIt reads across tenants, so only the platform asks: the brand or the admin org.",
 		Fields: map[string]string{
 			"ReferralEdge.status":    "Status is signup or qualified.",
@@ -62,14 +62,14 @@ func init() {
 			"ReferralEdgesIn.offset": "Offset is how many edges to skip.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/referral POST /referral/series", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/referral POST /referral/series", zip.Doc{
 		Description: "Lists the moments referred orgs signed up since in.Since, for the public\npulse. Like tally it reads across tenants, so only the platform asks, and it\nanswers times alone.",
 		Fields: map[string]string{
 			"ReferralSeriesIn.since": "Since is the earliest moment wanted, in Unix seconds.",
 			"ReferralSignups.at":     "At holds one Unix time, in seconds, per referred org that signed up since the\nmoment asked for. At most 100,000.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/referral POST /referral/tallies", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/referral POST /referral/tallies", zip.Doc{
 		Description: "Counts each named org's referrals for the beta leaderboard\n(apps/leaderboard beta.go), which ranks the waitlist by them. It answers counts\nand nothing else: no referee, no code, no time.\n\nIt reads across tenants, so only the platform asks it: the brand whose\nwaitlist it is, or the admin org. A tenant's own count is GET /v1/referral.",
 		Fields: map[string]string{
 			"ReferralOrgTally.org":       "Org is the referrer org.",
@@ -79,7 +79,7 @@ func init() {
 			"ReferralTallyIn.orgs":       "Orgs are the referrer orgs, at most 1000.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/referral POST /v1/admin/referral/sweep", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/referral POST /v1/admin/referral/sweep", zip.Doc{
 		Description: "Qualify-checks every pending referral and advances the ones that now qualify.\n\nSuperAdmin only, fail-closed. This is the cron path, and the ONLY path that\nadvances a referral: a referee QUALIFIES once they have made metered spend — the\nhonest signal that they actually used the product rather than merely signing up.\n\nQualifying moves NO money. It records that an attribution became a real customer;\nwhat is owed for that is an affiliate payable in commerce, settled by wire or to a\nconnected wallet. One pass is bounded, so a large backlog drains over several runs\ninstead of wedging one request, and the latch makes the transition at-most-once\nunder a concurrent sweep.\n\nIt reads nothing from the caller — the counters it returns are the whole result.",
 		Fields: map[string]string{
 			"sweepEnvelope.data":    "Data is the sweep's counters.",
@@ -89,7 +89,7 @@ func init() {
 			"sweepResult.swept":     "Swept is how many pending referrals were checked.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/referral POST /v1/referral/claim", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/referral POST /v1/referral/claim", zip.Doc{
 		Description: "Records that the caller's org signed up through a referral code.\n\nThe REFEREE is the validated caller, never a client field, and the referrer is\nresolved from the code — so a caller can only ever attach THEMSELVES to someone\nelse's code. Referring yourself is 400 and an unknown code is 404.\n\nIt is idempotent and first-touch: an org can be referred once, ever. A repeat\ncall returns the referral already on file with created=false and 200, where the\nfirst call answers 201.\n\nRecording a referral grants nothing, and neither does anything downstream of it:\nthe edge later advances to qualified when the referee makes metered spend\n(POST /v1/admin/referral/sweep), and that is the end of it. No credit is ever\nissued from this package.",
 		Fields: map[string]string{
 			"claimRequest.code":   "Code is the referrer's referral code, as it appeared in their ?ref= link.\nCase and surrounding whitespace do not matter.",
@@ -102,7 +102,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"code":"H4NZ0ABC"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/referral PUT /v1/referral", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/referral PUT /v1/referral", zip.Doc{
 		Description: "Updates the caller's referral code and returns the updated referral summary.",
 		Fields: map[string]string{
 			"myReferralView.createdAt":   "CreatedAt is when the referral was recorded, as a Unix timestamp.",

@@ -11,11 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/authz"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fixture is the command list the resolver is read against: a handful of commands

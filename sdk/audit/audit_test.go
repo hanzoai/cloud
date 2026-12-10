@@ -11,17 +11,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/dialect"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 )
 
 // openTemp opens a Recorder backed by a fresh on-disk database, and reports the

@@ -18,7 +18,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // withStatus sets a CD Application's sync and health verdicts.

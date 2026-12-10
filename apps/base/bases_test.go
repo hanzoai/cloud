@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // reqOrgs is req with a membership set, which is what the listing reads. The

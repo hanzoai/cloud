@@ -10,9 +10,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/internal/consent"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk/geo"
+	"zap-proto.io/zip"
 	"go.opentelemetry.io/otel"
 	attr "go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -77,7 +77,7 @@ func stamp(evs []CaptureEvent, v visit) (out []CaptureEvent, local int) {
 	dec := Policy.Decide(country, v.region, v.refused)
 	out = evs[:0:0]
 	for _, e := range evs {
-		if !e.keepLocal && fromLocal(e.URL, origin) {
+		if !e.keepLocal && !isUserFeedback(e) && fromLocal(e.URL, origin) {
 			local++
 			continue
 		}
@@ -148,27 +148,42 @@ func stamp(evs []CaptureEvent, v visit) (out []CaptureEvent, local int) {
 	return out, local
 }
 
+func isUserFeedback(e CaptureEvent) bool {
+	if strings.EqualFold(strings.TrimSpace(e.Event), "user_feedback") {
+		return true
+	}
+	fb, _ := e.Properties["feedback"].(bool)
+	return fb
+}
+
 // fromLocal reports whether the page an event came from is on the sender's own machine.
 // The event's url names the page; the request's Origin answers for an event with none.
+// Packaged Tauri desktop WebViews (`tauri://localhost` on macOS/Linux,
+// `http(s)://tauri.localhost` on Windows) are shipped apps, never dev servers.
 func fromLocal(rawURL, origin string) bool {
 	for _, raw := range []string{rawURL, origin} {
-		if h := hostOfURL(raw); h != "" {
-			return localHost(h)
+		scheme, h := schemeAndHostOfURL(raw)
+		if h == "" {
+			continue
 		}
+		if strings.EqualFold(scheme, "tauri") || strings.EqualFold(h, "tauri.localhost") {
+			return false
+		}
+		return localHost(h)
 	}
 	return false
 }
 
-func hostOfURL(raw string) string {
+func schemeAndHostOfURL(raw string) (string, string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || !strings.Contains(raw, "://") {
-		return ""
+		return "", ""
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	return u.Hostname()
+	return u.Scheme, u.Hostname()
 }
 
 func localHost(h string) bool {
@@ -191,7 +206,7 @@ var (
 // observeLocal counts the events dropped as local. A counter, never a row.
 func observeLocal(n int) {
 	localOnce.Do(func() {
-		localCounter, _ = otel.Meter("github.com/hanzoai/cloud/apps/event").Int64Counter("hanzo_ingest_local_dropped_total",
+		localCounter, _ = otel.Meter("hanzo.ai/cloud/apps/event").Int64Counter("hanzo_ingest_local_dropped_total",
 			metric.WithDescription("Events dropped at ingest because the page was on the sender's own machine."))
 	})
 	if localCounter != nil {
@@ -207,7 +222,7 @@ var (
 // observeWithheld counts the events not kept because their purpose was not granted.
 func observeWithheld(n int) {
 	withheldOnce.Do(func() {
-		withheldCounter, _ = otel.Meter("github.com/hanzoai/cloud/apps/event").Int64Counter("hanzo_ingest_consent_withheld_total",
+		withheldCounter, _ = otel.Meter("hanzo.ai/cloud/apps/event").Int64Counter("hanzo_ingest_consent_withheld_total",
 			metric.WithDescription("Events not kept at ingest because the visitor had not granted analytics."))
 	})
 	if withheldCounter != nil {

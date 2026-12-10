@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // pdfBytes and textBytes are the two type outcomes: bytes magic will name, and

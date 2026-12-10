@@ -10,12 +10,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/kmstest"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/kmstest"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The post lifecycle is one path for every org. These tests drive the REAL publish

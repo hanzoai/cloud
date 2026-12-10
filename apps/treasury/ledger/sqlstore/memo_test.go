@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/cek"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/cek"
+	"hanzo.ai/namespace"
 )
 
 const (

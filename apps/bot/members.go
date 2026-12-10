@@ -14,11 +14,11 @@ package bot
 import (
 	"context"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	peer "github.com/hanzoai/cloud/client"
-	teampeer "github.com/hanzoai/cloud/client/team"
-	"github.com/hanzoai/cloud/sdk"
+	peer "hanzo.ai/cloud/client"
+	teampeer "hanzo.ai/cloud/client/team"
+	"hanzo.ai/cloud/sdk"
 )
 
 type memberOps struct{}

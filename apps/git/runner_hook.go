@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
 )
 

@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/brand"
 )
 
 // Run executes the `secret` verb. args is everything after the verb itself.

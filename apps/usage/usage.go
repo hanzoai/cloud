@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/decimal"
-	"github.com/hanzoai/types"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/decimal"
+	"hanzo.ai/types"
+	"zap-proto.io/zip"
 )
 
 // maxLedgerRows bounds the ledger read backing the category/series breakdown. The
@@ -58,7 +58,7 @@ func build(b cloud.Base) (state, error) {
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/usage openapi` and by the Dockerfile before every build.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops binds the mounted Service so each op can be a method value — the only bound
 // form cmd/zipdoc can lift prose from. It carries STATE and no logic: every op

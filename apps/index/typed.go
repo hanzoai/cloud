@@ -33,7 +33,7 @@ package index
 // SDKs stop offering a document upload with nowhere to put the documents.
 // typed_wire_test.go holds that as a closed, measured ledger.
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 import (
 	"context"
@@ -43,9 +43,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // ops binds the service to the typed index ops. A TypedHandler takes no service

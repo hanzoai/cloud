@@ -18,12 +18,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/account"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeLink publishes the plan-link ops. Use calls it.

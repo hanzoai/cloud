@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/gateway/edge"
 )
 
 // REGRESSION — a block hold was evaded five times out of five by rotating the

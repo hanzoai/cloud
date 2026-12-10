@@ -38,7 +38,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
+	"hanzo.ai/cloud/datastore"
 )
 
 const (

@@ -19,12 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/o11y/pkg/types/alertmanagertypes"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/o11y/pkg/types/alertmanagertypes"
 	"github.com/prometheus/common/model"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 func ruled(name, severity string, since time.Time, labels model.LabelSet) *alertmanagertypes.DeprecatedGettableAlert {

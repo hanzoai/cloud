@@ -10,7 +10,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 func TestConcurrentMaintenanceKeepsRepositoryReadable(t *testing.T) {

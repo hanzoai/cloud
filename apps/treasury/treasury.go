@@ -11,21 +11,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 
-	"github.com/hanzoai/cloud/apps/treasury/formance"
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/apps/treasury/ledger/sqlstore"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/money"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/treasury/formance"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/apps/treasury/ledger/sqlstore"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/money"
+	"zap-proto.io/zip"
 )
 
 // Program identifiers for backed payouts — the ONE place the growth loops name
@@ -181,7 +181,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // drops comments at compile time, so this build-time pass is the ONLY way that
 // prose reaches the published document, the MCP tool list and the generated SDKs.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops carries the subsystem's state onto every typed op. A typed handler takes a
 // context and its decoded In and nothing else, so the state rides on the receiver.

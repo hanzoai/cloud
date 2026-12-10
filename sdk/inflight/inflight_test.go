@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The drain ends when the last handler returns, while a stream the client is

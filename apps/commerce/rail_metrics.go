@@ -12,30 +12,29 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositledger"
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	commercensctx "github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
 	luxlog "github.com/luxfi/log"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 const (
 	defaultConfirmingSLA = 30 * time.Minute
 	defaultMaxLagBlocks  = uint64(500)
+	watcherSweepInterval = 10 * time.Minute
 )
 
 // WatcherHealthConfig tunes stalled-deposit and cursor-lag detection.
@@ -48,6 +47,8 @@ type WatcherHealthConfig struct {
 	Audit          *audit.Recorder
 	Pods           *coord.Coord
 	AlertWindowKey string
+
+	preloadedIntents []orgIntent
 }
 
 // AssetHealth is one watched asset's cursor and lag state.
@@ -329,53 +330,46 @@ func CheckDepositWatcherHealth(ctx context.Context, cfg WatcherHealthConfig) Wat
 	}
 
 	// Scan intents across orgs for confirming (or sighted pending) deposits exceeding SLA.
-	orgs := make([]*organization.Organization, 0)
-	if _, err := organization.Query(commercedatastore.New(context.Background())).GetAll(&orgs); err == nil {
-		for _, o := range orgs {
-			name := strings.TrimSpace(o.Name)
-			if name == "" {
-				continue
-			}
-			db := commercedatastore.New(commercensctx.WithNamespace(context.Background(), name))
-			rows := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
-			keys, qerr := cryptopaymentintent.Query(db).GetAll(&rows)
-			if qerr != nil {
-				continue
-			}
-			for idx, in := range rows {
-				intentID := in.Id()
-				if intentID == "" && idx < len(keys) {
-					intentID = db.EncodeKey(keys[idx])
-				}
-				sightedPending := in.Status == cryptopaymentintent.Pending && strings.TrimSpace(in.TxHash) != ""
-				if in.Status != cryptopaymentintent.Confirming && !sightedPending {
-					continue
-				}
-				refTime := in.UpdatedAt
-				if refTime.IsZero() {
-					refTime = in.CreatedAt
-				}
-				if refTime.IsZero() {
-					continue
-				}
-				age := now.Sub(refTime)
-				if age < sla {
-					continue
-				}
-				rep.Healthy = false
-				sd := StalledDeposit{
-					Org:      name,
-					IntentID: intentID,
-					Chain:    string(in.Chain),
-					Token:    in.Token,
-					Status:   string(in.Status),
-					AgeSec:   int64(age.Seconds()),
-					Reason:   fmt.Sprintf("deposit %s in %s for %ds exceeds %s SLA", intentID, in.Status, int64(age.Seconds()), sla),
-				}
-				rep.StalledDeposits = append(rep.StalledDeposits, sd)
-				rep.Problems = append(rep.Problems, sd.Reason)
-			}
+	// Reuse any preloaded snapshot from healAllWatchedCollisions when present.
+	intents := cfg.preloadedIntents
+	if intents == nil {
+		if scanned, err := listAllIntentsAllOrgs(ctx); err == nil {
+			intents = scanned
 		}
+	}
+	for _, item := range intents {
+		in := item.intent
+		if in == nil {
+			continue
+		}
+		intentID := item.intentID()
+		sightedPending := in.Status == cryptopaymentintent.Pending && strings.TrimSpace(in.TxHash) != ""
+		if in.Status != cryptopaymentintent.Confirming && !sightedPending {
+			continue
+		}
+		refTime := in.UpdatedAt
+		if refTime.IsZero() {
+			refTime = in.CreatedAt
+		}
+		if refTime.IsZero() {
+			continue
+		}
+		age := now.Sub(refTime)
+		if age < sla {
+			continue
+		}
+		rep.Healthy = false
+		sd := StalledDeposit{
+			Org:      item.org,
+			IntentID: intentID,
+			Chain:    string(in.Chain),
+			Token:    in.Token,
+			Status:   string(in.Status),
+			AgeSec:   int64(age.Seconds()),
+			Reason:   fmt.Sprintf("deposit %s in %s for %ds exceeds %s SLA", intentID, in.Status, int64(age.Seconds()), sla),
+		}
+		rep.StalledDeposits = append(rep.StalledDeposits, sd)
+		rep.Problems = append(rep.Problems, sd.Reason)
 	}
 
 	if !rep.Healthy {
@@ -469,17 +463,18 @@ func startWatcherHealthMonitor(parent context.Context, lg luxlog.Logger, trail *
 
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(2 * time.Minute)
-		defer ticker.Stop()
+		timer := time.NewTimer(jitteredWatcherDelay(watcherSweepInterval))
+		defer timer.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case now := <-ticker.C:
-				healAllWatchedCollisions(ctx)
+			case now := <-timer.C:
+				snapshot := healAllWatchedCollisions(ctx)
 				rep := CheckDepositWatcherHealth(ctx, WatcherHealthConfig{
-					Now:   now.UTC(),
-					Audit: trail,
+					Now:              now.UTC(),
+					Audit:            trail,
+					preloadedIntents: snapshot,
 				})
 				if !rep.Healthy {
 					lg.Warn("crypto deposit watcher health degraded",
@@ -487,9 +482,16 @@ func startWatcherHealthMonitor(parent context.Context, lg luxlog.Logger, trail *
 						"stalled_deposits", len(rep.StalledDeposits),
 						"problems", len(rep.Problems))
 				}
+				timer.Reset(jitteredWatcherDelay(watcherSweepInterval))
 			}
 		}
 	}()
+}
+
+func jitteredWatcherDelay(base time.Duration) time.Duration {
+	// ±20% jitter avoids cross-pod herd alignment on Postgres every sweep interval.
+	delta := float64(base) * 0.20
+	return time.Duration(float64(base) + (rand.Float64()*2-1)*delta)
 }
 
 func cleanLabel(s, fallback string) string {

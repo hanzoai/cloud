@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 func (d Dispatcher) Run(ctx context.Context, req Req) Result {

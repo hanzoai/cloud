@@ -17,7 +17,7 @@ package consent
 import (
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // OptedOut reports whether the request carries Global Privacy Control or Do Not

@@ -3,7 +3,7 @@ package platform
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/brand"
 )
 
 // The defect this fixes: selfGitHost was deps.Domain verbatim ("api.hanzo.ai"),

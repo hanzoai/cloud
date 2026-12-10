@@ -34,13 +34,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 )
 
 // Public-plane safety limits — an unauthenticated surface, so bound everything.
@@ -93,7 +93,7 @@ func publicOrg(brand string) string {
 // and the MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/help openapi` and by the Dockerfile before every build.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops binds the mounted Service so each op can be a method value — the only bound
 // form cmd/zipdoc can lift prose from. It carries STATE and no logic.

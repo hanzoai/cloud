@@ -1,10 +1,10 @@
 package cloud
 
 import (
-	"github.com/hanzoai/cloud/sdk/object"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/secret"
 
-	"github.com/hanzoai/cloud/sdk/tenure"
+	"hanzo.ai/cloud/sdk/tenure"
 	luxlog "github.com/luxfi/log"
 )
 

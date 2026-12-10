@@ -9,9 +9,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // catalog_rpc.go — the brand's skills, answered to the tool plane over the plane.

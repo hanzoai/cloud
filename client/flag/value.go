@@ -6,7 +6,7 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // Int and Bool are what a caller outside the flags binary asks, and they exist so

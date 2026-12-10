@@ -37,11 +37,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // The reset windows a cap may carry. Calendar-aligned in UTC, so "month" means

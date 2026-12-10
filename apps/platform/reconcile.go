@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 

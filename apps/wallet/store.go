@@ -17,14 +17,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
 
 	// The ONE Hanzo SQLite driver (registers "sqlite" under both build tags),
 	// identical to every other clients/* store.
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // The names an owner gave its accounts and wallets (accounts.name, wallets.name) are

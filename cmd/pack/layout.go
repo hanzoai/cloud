@@ -82,10 +82,11 @@ type config struct {
 
 // entry is one file of a layer: bytes given here, or a file to read.
 type entry struct {
-	name string
-	mode int64
-	data []byte
-	path string
+	name     string
+	mode     int64
+	data     []byte
+	path     string
+	linkname string
 }
 
 // spec is a layer to build: its files.
@@ -307,6 +308,10 @@ func (l *layout) take(d descriptor, r io.Reader) error {
 func key(s spec) (string, error) {
 	h := sha256.New()
 	for _, e := range s.entries {
+		if e.linkname != "" {
+			fmt.Fprintf(h, "%s link %s\n", e.name, e.linkname)
+			continue
+		}
 		if e.path == "" {
 			fmt.Fprintf(h, "%s %o data %x\n", e.name, e.mode, sha256.Sum256(e.data))
 			continue
@@ -380,6 +385,16 @@ type counter struct{ n int64 }
 func (c *counter) Write(p []byte) (int, error) { c.n += int64(len(p)); return len(p), nil }
 
 func put(tw *tar.Writer, e entry) error {
+	if e.linkname != "" {
+		return tw.WriteHeader(&tar.Header{
+			Typeflag: tar.TypeSymlink,
+			Name:     e.name,
+			Linkname: e.linkname,
+			Mode:     0o777,
+			ModTime:  time.Unix(0, 0),
+			Format:   tar.FormatPAX,
+		})
+	}
 	h := &tar.Header{Typeflag: tar.TypeReg, Name: e.name, Mode: e.mode, ModTime: time.Unix(0, 0), Format: tar.FormatPAX}
 	if e.path == "" {
 		h.Size = int64(len(e.data))

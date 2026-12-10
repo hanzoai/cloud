@@ -8,9 +8,9 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/client"
-	skillspeer "github.com/hanzoai/cloud/client/skills"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	skillspeer "hanzo.ai/cloud/client/skills"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The brand's skills, listed by the process that does not hold them.

@@ -21,14 +21,14 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/hanzoai/cloud/client/commerce"
-	cloud "github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client/commerce"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/apps/commerce/transport"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/kit"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // servePlaneRules serves the scope-rules op as app "commerce" on this process's

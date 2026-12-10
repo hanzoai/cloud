@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // A reversal puts the wallet back where it was before the deposit, as a negative

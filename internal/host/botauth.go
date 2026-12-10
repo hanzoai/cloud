@@ -9,10 +9,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/botauth"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/botauth"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // botKeyRef is the key set's KMS reference beneath the brand's org: one Ed25519

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/namespace"
 )
 
 // With no server named a store is its SQLite file under the data directory, and a

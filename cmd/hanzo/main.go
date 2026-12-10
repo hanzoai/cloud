@@ -5,7 +5,7 @@ import (
 	"os"
 	"runtime/debug"
 
-	"github.com/hanzoai/cloud/cli"
+	"hanzo.ai/cloud/cli"
 )
 
 // version is stamped at link time by the Makefile's `hanzo` target,

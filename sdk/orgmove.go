@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
 )
 
 // onDisk is a store of this subsystem that has a file.

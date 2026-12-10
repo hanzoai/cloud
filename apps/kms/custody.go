@@ -85,6 +85,9 @@ var custodied = map[string]holding{
 	"platform": {app: "platform", sync: true},
 	// apps/link: a connected account's sealed credential.
 	"providers": {app: "link"},
+	// apps/security (pgp.go): an org's OpenPGP private key and passphrase under
+	// orgs/<org>/security/*@prod.
+	"security": {app: "security"},
 	// apps/settings: a product's secret settings, masked on every read.
 	"settings": {app: "settings"},
 	// apps/tools: an org MCP server's credential, read by the tool relay.

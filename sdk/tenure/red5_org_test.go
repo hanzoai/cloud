@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	s3driver "github.com/hanzoai/cloud/internal/driver/s3"
-	"github.com/hanzoai/vfs/replica"
+	s3driver "hanzo.ai/cloud/internal/driver/s3"
+	"hanzo.ai/vfs/replica"
 )
 
 // red5 probes for the Owned()-reads-the-lease change (8e7b132a32).

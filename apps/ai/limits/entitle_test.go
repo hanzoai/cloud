@@ -21,9 +21,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/ai/capability"
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/apps/ai/capability"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // fable is every name a request reaches Claude Fable 5.2 by: OpenRouter's slug, its

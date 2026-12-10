@@ -26,11 +26,11 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/auditlog"
-	"github.com/hanzoai/cloud/apps/catalog"
-	"github.com/hanzoai/cloud/apps/commerce"
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/auditlog"
+	"hanzo.ai/cloud/apps/catalog"
+	"hanzo.ai/cloud/apps/commerce"
+	cloud "hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // composed is every subsystem whose program this test builds the way the binary

@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // raw fires a request with full control of headers — no key, a wrong key, a forged

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func do(t *testing.T, app *zip.App, method, origin string) *http.Response {

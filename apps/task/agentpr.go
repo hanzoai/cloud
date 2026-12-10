@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // agentpr.go is the IN-PROCESS entry point for opening a native "PR" work item

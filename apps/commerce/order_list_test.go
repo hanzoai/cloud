@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	cartmodel "github.com/hanzoai/commerce/models/cart"
-	"github.com/hanzoai/commerce/models/lineitem"
-	ordermodel "github.com/hanzoai/commerce/models/order"
-	"github.com/hanzoai/commerce/models/types/currency"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	cartmodel "hanzo.ai/commerce/models/cart"
+	"hanzo.ai/commerce/models/lineitem"
+	ordermodel "hanzo.ai/commerce/models/order"
+	"hanzo.ai/commerce/models/types/currency"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // shop is a store with two orgs' sales in it, served as the routes serve them: each

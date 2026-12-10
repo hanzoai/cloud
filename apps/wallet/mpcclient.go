@@ -38,7 +38,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 const (

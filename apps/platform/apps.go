@@ -55,13 +55,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 // appsRoutes registers the delivery surface. It takes BOTH services because the

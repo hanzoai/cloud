@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // A re-executed test binary plays one pod: COORD_TEST_POD names it, and the KV and

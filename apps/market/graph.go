@@ -19,7 +19,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // page is how many rows one query asks for, matching the interface's own PAGE. The

@@ -20,8 +20,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"zap-proto.io/zip"
 )
 
 // asCaller builds the context an endpoint hands Start. Only the SUBJECT matters now —

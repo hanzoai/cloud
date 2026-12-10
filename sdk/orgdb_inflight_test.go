@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	sqlitedrv "github.com/hanzoai/sqlite"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tenure"
+	sqlitedrv "hanzo.ai/sqlite"
 )
 
 // A failed open must not wedge the namespace it failed on.

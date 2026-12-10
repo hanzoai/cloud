@@ -6,11 +6,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/commerce/datastore"
-	cartmodel "github.com/hanzoai/commerce/models/cart"
-	"github.com/hanzoai/commerce/models/lineitem"
-	"github.com/hanzoai/commerce/models/types/currency"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/commerce/datastore"
+	cartmodel "hanzo.ai/commerce/models/cart"
+	"hanzo.ai/commerce/models/lineitem"
+	"hanzo.ai/commerce/models/types/currency"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 )
 
 // The cart's WIRE PROJECTION, which every cart address answers through and none

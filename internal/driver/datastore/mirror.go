@@ -24,18 +24,39 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	datastore "github.com/hanzo-ds/go"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/audit"
 	luxlog "github.com/luxfi/log"
 )
 
-// mirror writes audit records to a datastore MergeTree table.
+const (
+	mirrorQueueSize   = 1024
+	mirrorBatchMax    = 128
+	mirrorFlushEvery  = 500 * time.Millisecond
+	mirrorFlushWithin = 10 * time.Second
+	mirrorDropLogMin  = 10 * time.Second
+)
+
+// mirror writes audit records to a datastore MergeTree table in bounded async batches.
 type mirror struct {
-	conn  datastore.Conn
-	table string
-	log   luxlog.Logger
+	conn       datastore.Conn
+	table      string
+	log        luxlog.Logger
+	ch         chan audit.Record
+	done       chan struct{}
+	stopOnce   sync.Once
+	closeMu    sync.RWMutex
+	closed     bool
+	dropped    atomic.Int64
+	lastDropNs atomic.Int64
+	flushFn    func(context.Context, []audit.Record) error
+	breaker    *Breaker
+	flushEvery time.Duration
+	batchMax   int
 }
 
 // newAuditMirror builds the OLAP mirror from operator config, or returns nil when
@@ -90,15 +111,54 @@ func New(log luxlog.Logger) (audit.Mirror, error) {
 	}
 
 	qualified := db + "." + table
-	m := &mirror{conn: conn, table: qualified, log: log}
+	m := newMirror(conn, qualified, log, nil)
 	if err := m.ensureTable(ctx); err != nil {
-		_ = conn.Close()
+		_ = m.Close()
 		return nil, err
 	}
 	if log != nil {
 		log.Info("audit OLAP mirror connected", "addr", addr, "table", qualified)
 	}
 	return m, nil
+}
+
+type mirrorConfig struct {
+	flushEvery time.Duration
+	batchMax   int
+	breaker    *Breaker
+}
+
+func newMirror(conn datastore.Conn, table string, log luxlog.Logger, flushFn func(context.Context, []audit.Record) error) *mirror {
+	return newMirrorWithConfig(conn, table, log, flushFn, mirrorConfig{})
+}
+
+func newMirrorWithConfig(conn datastore.Conn, table string, log luxlog.Logger, flushFn func(context.Context, []audit.Record) error, cfg mirrorConfig) *mirror {
+	if cfg.flushEvery <= 0 {
+		cfg.flushEvery = mirrorFlushEvery
+	}
+	if cfg.batchMax <= 0 {
+		cfg.batchMax = mirrorBatchMax
+	}
+	if cfg.breaker == nil {
+		cfg.breaker = sharedBreaker
+	}
+	m := &mirror{
+		conn:       conn,
+		table:      table,
+		log:        log,
+		ch:         make(chan audit.Record, mirrorQueueSize),
+		done:       make(chan struct{}),
+		breaker:    cfg.breaker,
+		flushEvery: cfg.flushEvery,
+		batchMax:   cfg.batchMax,
+	}
+	if flushFn != nil {
+		m.flushFn = flushFn
+	} else {
+		m.flushFn = m.flushBatch
+	}
+	go m.loop()
+	return m
 }
 
 // ensureTable creates the append-only audit table if it does not exist. MergeTree
@@ -137,13 +197,126 @@ ORDER BY (actor_org, ts, seq)`, m.table)
 	return nil
 }
 
-// Append writes one record to the OLAP mirror via the canonical batch idiom. The
-// before/after diffs are DELIBERATELY not mirrored — the OLAP copy is for
+// Append queues one record for best-effort batched delivery to the OLAP mirror.
+// The before/after diffs are DELIBERATELY not mirrored — the OLAP copy is for
 // query/analytics over the event stream, and keeping the (already-redacted but
 // still payload-bearing) diffs out of the fleet warehouse minimizes the blast
 // radius of a warehouse compromise. The full record (with diffs) lives only in
 // the local, access-controlled chain.
-func (m *mirror) Append(ctx context.Context, r audit.Record) error {
+func (m *mirror) Append(_ context.Context, r audit.Record) error {
+	if m == nil {
+		return nil
+	}
+	m.closeMu.RLock()
+	defer m.closeMu.RUnlock()
+	if m.closed {
+		return nil
+	}
+	select {
+	case m.ch <- r:
+		return nil
+	default:
+		n := m.dropped.Add(1)
+		m.logDrop(n)
+		return nil
+	}
+}
+
+// Close flushes queued audit mirror records and closes the datastore connection.
+func (m *mirror) Close() error {
+	if m == nil {
+		return nil
+	}
+	var closeErr error
+	m.stopOnce.Do(func() {
+		m.closeMu.Lock()
+		m.closed = true
+		close(m.ch)
+		m.closeMu.Unlock()
+		<-m.done
+		if m.conn != nil {
+			closeErr = m.conn.Close()
+		}
+	})
+	return closeErr
+}
+
+func (m *mirror) loop() {
+	defer close(m.done)
+	batch := make([]audit.Record, 0, m.batchMax)
+	timer := time.NewTimer(m.flushEvery)
+	if !timer.Stop() {
+		select {
+		case <-timer.C:
+		default:
+		}
+	}
+	for {
+		r, ok := <-m.ch
+		if !ok {
+			return
+		}
+		batch = append(batch[:0], r)
+		timer.Reset(m.flushEvery)
+		closed := false
+		for len(batch) < m.batchMax {
+			select {
+			case next, ok := <-m.ch:
+				if !ok {
+					closed = true
+					goto flush
+				}
+				batch = append(batch, next)
+			case <-timer.C:
+				goto flush
+			}
+		}
+	flush:
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		if err := m.breaker.Allow(); err != nil {
+			if closed {
+				return
+			}
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), mirrorFlushWithin)
+		if err := m.flushFn(ctx, batch); err != nil {
+			tripped, shouldLog, suppressed, cooldown := m.breaker.RecordFailure(err)
+			if m.log != nil && shouldLog {
+				m.log.Warn("audit OLAP mirror batch flush failed",
+					"count", len(batch),
+					"tripped", tripped,
+					"cooldown", cooldown.Round(time.Millisecond),
+					"suppressed", suppressed,
+					"err", err)
+			}
+		} else {
+			m.breaker.RecordSuccess()
+		}
+		cancel()
+		if closed {
+			return
+		}
+	}
+}
+
+func (m *mirror) logDrop(total int64) {
+	if m.log == nil {
+		return
+	}
+	now := time.Now().UnixNano()
+	prev := m.lastDropNs.Load()
+	if now-prev >= int64(mirrorDropLogMin) && m.lastDropNs.CompareAndSwap(prev, now) {
+		m.log.Warn("audit OLAP mirror queue full; dropping best-effort mirror record", "dropped_total", total)
+	}
+}
+
+func (m *mirror) flushBatch(ctx context.Context, recs []audit.Record) error {
 	batch, err := m.conn.PrepareBatch(ctx, "INSERT INTO "+m.table+` (
   seq, ts, actor_org, actor_sub, actor_email, action, res_type, res_id,
   auth_method, is_admin, result, status, reason, source_ip, user_agent,
@@ -151,16 +324,18 @@ func (m *mirror) Append(ctx context.Context, r audit.Record) error {
 	if err != nil {
 		return fmt.Errorf("audit mirror: prepare: %w", err)
 	}
-	if err := batch.Append(
-		r.Seq, r.Time.UTC(), r.Actor.Org, r.Actor.Sub, r.Actor.Email,
-		r.Action, r.Resource.Type, r.Resource.ID,
-		r.Auth.Method, boolToUint8(r.Auth.IsAdmin),
-		r.Outcome.Result, uint16(r.Outcome.Status), r.Outcome.Reason,
-		r.SourceIP, r.UserAgent, r.RequestID, r.Method, r.Path,
-		r.PrevHash, r.Hash,
-	); err != nil {
-		_ = batch.Abort()
-		return fmt.Errorf("audit mirror: append: %w", err)
+	for _, r := range recs {
+		if err := batch.Append(
+			r.Seq, r.Time.UTC(), r.Actor.Org, r.Actor.Sub, r.Actor.Email,
+			r.Action, r.Resource.Type, r.Resource.ID,
+			r.Auth.Method, boolToUint8(r.Auth.IsAdmin),
+			r.Outcome.Result, uint16(r.Outcome.Status), r.Outcome.Reason,
+			r.SourceIP, r.UserAgent, r.RequestID, r.Method, r.Path,
+			r.PrevHash, r.Hash,
+		); err != nil {
+			_ = batch.Abort()
+			return fmt.Errorf("audit mirror: append: %w", err)
+		}
 	}
 	return batch.Send()
 }

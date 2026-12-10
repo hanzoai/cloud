@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // transcripts is the session table: which credential opened each live id.

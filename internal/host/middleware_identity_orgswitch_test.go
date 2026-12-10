@@ -21,17 +21,17 @@ package host
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 )
 
 // walletProbe signs claims into a real token, drives it through SanitizeIdentity

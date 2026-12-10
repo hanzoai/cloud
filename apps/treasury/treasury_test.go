@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/apps/treasury/ledger/sqlstore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/apps/treasury/ledger/sqlstore"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // testMaster is the data-plane master a test deployment is given (cloud.Deps.MasterKey).

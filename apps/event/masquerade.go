@@ -37,7 +37,7 @@ import (
 	"cmp"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The attributes only the server writes.

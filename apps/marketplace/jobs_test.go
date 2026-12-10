@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/x402"
-	"github.com/hanzoai/cloud/client"
-	x402peer "github.com/hanzoai/cloud/client/x402"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	protocol "github.com/hanzoai/commerce/payment/x402"
+	"hanzo.ai/cloud/apps/x402"
+	"hanzo.ai/cloud/client"
+	x402peer "hanzo.ai/cloud/client/x402"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	protocol "hanzo.ai/commerce/payment/x402"
 )
 
 const (

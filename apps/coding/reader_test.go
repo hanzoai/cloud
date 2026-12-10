@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // A clone the agent holds a read-only token for keeps every commit and no tree, with the helper that

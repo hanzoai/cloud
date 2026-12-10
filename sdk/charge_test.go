@@ -23,13 +23,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/driver/kv/kvtest"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/driver/kv/kvtest"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/account"
 )
 
 // ledger is a commerce double with a balance and a debit endpoint whose latency

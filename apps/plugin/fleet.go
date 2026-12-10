@@ -9,15 +9,15 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/internal/pin"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/internal/pin"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/principal"
 	"github.com/hanzoai/ha"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 const (

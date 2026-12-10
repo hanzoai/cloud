@@ -26,7 +26,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/commerce/infra"
 	luxlog "github.com/luxfi/log"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"

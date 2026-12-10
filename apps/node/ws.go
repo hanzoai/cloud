@@ -75,10 +75,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/geo"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/wsx"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/wsx"
 )
 
 const (

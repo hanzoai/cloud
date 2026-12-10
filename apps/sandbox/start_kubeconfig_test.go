@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/k8s"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/k8s"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/account"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"

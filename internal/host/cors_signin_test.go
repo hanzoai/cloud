@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	cloud "hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // liveAllowlist is the shape of the production CLOUD_CORS_ORIGINS: brand-zone

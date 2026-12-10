@@ -18,19 +18,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	commercebilling "github.com/hanzoai/commerce/api/billing"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/hanzoai/commerce/types"
+	commercebilling "hanzo.ai/commerce/api/billing"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"hanzo.ai/commerce/types"
 
-	"github.com/hanzoai/cloud/client"
-	flagplane "github.com/hanzoai/cloud/client/flag"
-	notifypeer "github.com/hanzoai/cloud/client/notify"
-	cloudds "github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/client"
+	flagplane "hanzo.ai/cloud/client/flag"
+	notifypeer "hanzo.ai/cloud/client/notify"
+	cloudds "hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
 )
 

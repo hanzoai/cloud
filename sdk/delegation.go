@@ -31,7 +31,7 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/iam"
 	"golang.org/x/oauth2"
 )
 

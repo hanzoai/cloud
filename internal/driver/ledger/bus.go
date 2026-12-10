@@ -31,13 +31,13 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/internal/driver/pubsub/stream"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/internal/driver/pubsub/stream"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 const (

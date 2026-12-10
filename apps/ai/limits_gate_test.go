@@ -22,12 +22,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
-	aiobject "github.com/hanzoai/ai/object"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
+	aiobject "hanzo.ai/ai/object"
 
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // payer is one org as the limiter sees it: on plan (none when empty), paid as

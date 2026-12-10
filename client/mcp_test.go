@@ -29,12 +29,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/mcp"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/mcp"
+	"zap-proto.io/zip"
 )
 
 // child is one subsystem: a zip app with its own typed ops, serving its own MCP

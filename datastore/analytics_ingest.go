@@ -696,8 +696,8 @@ func ReadAnalyticsOrgBalances(ctx context.Context) (map[string]OrgBalanceState, 
 			argMax(credit_minor, version) AS credit_minor,
 			argMax(limit_minor, version) AS limit_minor,
 			argMax(owed_minor, version) AS owed_minor,
-			max(version) AS version,
-			max(updated_at) AS updated_at
+			max(version) AS latest_version,
+			max(updated_at) AS latest_updated_at
 		FROM `+AnalyticsStateOrgBalancesTable+`
 		GROUP BY org, currency`)
 	if err != nil {
@@ -713,6 +713,14 @@ func ReadAnalyticsOrgBalances(ctx context.Context) (map[string]OrgBalanceState, 
 		if cur == "" {
 			cur = "usd"
 		}
+		ver := dsUint64(r["latest_version"])
+		if ver == 0 {
+			ver = dsUint64(r["version"])
+		}
+		updAt := dsTime(r["latest_updated_at"])
+		if updAt.IsZero() {
+			updAt = dsTime(r["updated_at"])
+		}
 		curState := OrgBalanceState{
 			Org:         org,
 			Currency:    cur,
@@ -721,8 +729,8 @@ func ReadAnalyticsOrgBalances(ctx context.Context) (map[string]OrgBalanceState, 
 			CreditMinor: dsInt64(r["credit_minor"]),
 			LimitMinor:  dsInt64(r["limit_minor"]),
 			OwedMinor:   dsInt64(r["owed_minor"]),
-			Version:     dsUint64(r["version"]),
-			UpdatedAt:   dsTime(r["updated_at"]),
+			Version:     ver,
+			UpdatedAt:   updAt,
 		}
 		if prev, exists := out[org]; !exists || cur == "usd" || prev.Currency != "usd" {
 			out[org] = curState
@@ -776,7 +784,7 @@ func ReadWatermark(ctx context.Context, pipeline string) (Watermark, bool, error
 			argMax(reconcile_drift_minor, updated_at) AS reconcile_drift_minor,
 			argMax(status, updated_at) AS status,
 			argMax(detail, updated_at) AS detail,
-			max(updated_at) AS updated_at
+			max(updated_at) AS latest_updated_at
 		FROM `+AnalyticsWatermarksTable+`
 		WHERE pipeline = ?
 		GROUP BY pipeline`, pipeline)
@@ -791,6 +799,10 @@ func ReadWatermark(ctx context.Context, pipeline string) (Watermark, bool, error
 	if wmTS.IsZero() {
 		return Watermark{}, false, nil
 	}
+	updAt := dsTime(r["latest_updated_at"])
+	if updAt.IsZero() {
+		updAt = dsTime(r["updated_at"])
+	}
 	return Watermark{
 		Pipeline:            pipeline,
 		Source:              dsString(r["source"]),
@@ -800,7 +812,7 @@ func ReadWatermark(ctx context.Context, pipeline string) (Watermark, bool, error
 		ReconcileDriftMinor: dsInt64(r["reconcile_drift_minor"]),
 		Status:              dsString(r["status"]),
 		Detail:              dsString(r["detail"]),
-		UpdatedAt:           dsTime(r["updated_at"]),
+		UpdatedAt:           updAt,
 	}, true, nil
 }
 

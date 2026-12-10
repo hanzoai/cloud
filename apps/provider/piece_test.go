@@ -9,10 +9,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/piece"
-	data "github.com/hanzoai/cloud/piece/catalog"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/piece"
+	data "hanzo.ai/cloud/piece/catalog"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The test binary installs the generated catalog as plugin/provider does at its

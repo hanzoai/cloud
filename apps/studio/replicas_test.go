@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/orm/pgtest"
-	"github.com/hanzoai/orm/tenant"
+	"hanzo.ai/account"
+	"hanzo.ai/orm/pgtest"
+	"hanzo.ai/orm/tenant"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // wallet is the money one payer has, which the gate weighs a reservation against.

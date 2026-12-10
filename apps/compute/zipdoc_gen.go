@@ -5,18 +5,18 @@ package compute
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/compute DELETE /v1/compute/clusters/:clusterId/pools/:poolId", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/clusters/:clusterId/pools/:poolId", zip.Doc{
 		Description: "Removes a node pool from one of the caller org's clusters. The owner\nscopes the delete to the caller's tenant; provider+clusterId drive the\nprovider-side removal. Answers 204.",
 		Fields: map[string]string{
 			"poolRef.clusterId": "ClusterID and PoolID address the pool, from the URL path.",
 			"poolRef.provider":  "Provider is the cloud the cluster lives on, from ?provider=. Required.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute DELETE /v1/compute/clusters/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/clusters/:id", zip.Doc{
 		Description: "Removes a BYO cluster from the caller org's fleet. It only ever\ntouches BYO clusters — a managed cluster's nodes are removed through the node-pool\nroutes — and answers 404 when the name is not in this org's fleet.",
 		Fields: map[string]string{
 			"clusterDetached.detached": "Detached is the lower-cased fleet name that was removed.",
@@ -24,25 +24,25 @@ func init() {
 		},
 		Response: json.RawMessage(`{"detached":"lab"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute DELETE /v1/compute/k8s/clusters/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/k8s/clusters/:id", zip.Doc{
 		Description: "Destroys a DOKS cluster by id and answers 204. ADMIN-GATED, like\ncreate. Visor scopes the delete to the org (refuses a foreign id), so this can\nonly ever remove the caller org's own cluster.",
 		Fields: map[string]string{
 			"k8sClusterRef.id": "ID is the provider's DOKS cluster id. Visor scopes the lookup to the caller's\norg, so another tenant's id resolves to not-found rather than their cluster.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute DELETE /v1/compute/machines/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/machines/:id", zip.Doc{
 		Description: "Terminates one of the caller org's machines. Visor takes the\nmachine identity as owner+name, and the owner is the validated principal, so a\ncaller can only ever terminate its own tenant's machine. Answers 204.",
 		Fields: map[string]string{
 			"machineRef.id": "ID is the machine's org-scoped NAME — the stable key Visor addresses a\nmachine by (owner/name), not the ephemeral provider id.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute DELETE /v1/compute/machines/:id/agent", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/machines/:id/agent", zip.Doc{
 		Description: "Detaches the agent runtime from one of the caller org's\nmachines. The machine stays — this halts the bot, it does not terminate the\ncompute. Answers 204.",
 		Fields: map[string]string{
 			"machineRef.id": "ID is the machine's org-scoped NAME — the stable key Visor addresses a\nmachine by (owner/name), not the ephemeral provider id.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/clusters", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/clusters", zip.Doc{
 		Description: "Returns the caller org's clusters from both sources: the managed\nclusters projected from Visor's node pools, and the BYO clusters attached to the\ncaller's project. A Visor outage costs the managed half only — the BYO half\nstill lists, because a page that 502s on an optional provider is worse than a\npage that shows what it can.",
 		Fields: map[string]string{
 			"clusterList.clusters":      "Clusters is the merged fleet — kind \"managed\" for Visor-provisioned, \"byo\"\nfor an attached kubeconfig.",
@@ -71,7 +71,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"clusters":[{"doksClusterId":"cl-1","name":"prod","status":"running","nodePools":[{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":2}],"nodeSize":"gpu-h100x8-640gb","nodeCount":2,"kind":"managed"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/fleet", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet", zip.Doc{
 		Description: "Returns every compute unit the caller's org has, from every source, each\ncarrying its latest utilization: agent run-targets, the BYO machines that dialed\nin, attached BYO clusters and Visor-provisioned machines.\n\nA unit with a live snapshot of its own keeps it; the rest are overlaid from the\nutilization series, and only when the sample agrees about the SOURCE — two planes\ncould mint the same unit id, and a board must never show one machine's load on\nanother's row. BYO GPU units also carry their gpu-jobs queue depth. Every source\nis folded in independently: a broken one costs its own rows and nothing else.",
 		Fields: map[string]string{
 			"fleetBoard.units":     "Units is the union across sources — agent run-targets, BYO workers, BYO\nclusters and Visor machines — each row naming the source it came from.",
@@ -100,7 +100,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"units":[{"source":"byo","unit":"spark","kind":"worker","label":"spark","host":"spark","status":"online","spec":{"os":"linux","arch":"arm64","cpus":20,"gpus":1,"gpuModel":"NVIDIA GB10"},"metrics":{"gpuUtil":0.42,"at":"2026-07-27T09:00:00Z"},"sessions":0,"running":1,"queued":2}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/fleet/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet/jobs", zip.Doc{
 		Description: "Returns the caller org's gpu-jobs render queue, each row tagged with\nthe GPU it targets (empty = the shared any-GPU lane) and the node claiming it,\noptionally narrowed to one GPU's queue and/or one status.\n\nA job whose worker died — STARTED with an elapsed lease and not yet reclaimed —\nreads \"stalled\", not \"running\". Fail-soft: an unavailable tasks engine yields an\nempty queue rather than an error.",
 		Fields: map[string]string{
 			"gpuJob.attempt":       "Attempt is which try this is, counting from 1. Above 1 means the job was\nretried after a failed or abandoned run.",
@@ -123,7 +123,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"jobs":[{"id":"job-1","runId":"job-1","type":"studio.render","status":"running","gpu":"spark","worker":"spark","label":"hero","attempt":1}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/fleet/jobs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet/jobs/:id", zip.Doc{
 		Description: "Returns one job from the caller org's `gpu-jobs` queue by id,\nincluding its normalized status, claiming worker, `failureCause` when failed,\nand `result` JSON once completed — the poll companion to `submitFleetJob`.",
 		Fields: map[string]string{
 			"gpuJob.attempt":       "Attempt is which try this is, counting from 1. Above 1 means the job was\nretried after a failed or abandoned run.",
@@ -144,7 +144,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"id":"job-1","runId":"job-1","type":"research.bench","status":"completed","gpu":"dgx","worker":"dgx","attempt":1,"result":{"exitCode":0}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/fleet/samples", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet/samples", zip.Doc{
 		Description: "Returns the caller org's utilization series, oldest first.\n\nA rejected narrower is a 400 carrying its own reason (the vocabulary is ours and\nsafe to echo); a warehouse failure is logged and answered 503 \"unavailable\",\nbecause a chart that silently reads \"no load\" when the truth is \"we cannot tell\"\nis worse than one that says so. An ABSENT warehouse is different again: it returns\nan empty series, which renders honestly as \"no samples yet\".",
 		Fields: map[string]string{
 			"sampleList.samples":       "Samples are the readings, OLDEST first — the order a chart plots.",
@@ -190,7 +190,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"samples":[{"source":"byo","unit":"spark","kind":"worker","host":"spark","at":"2026-07-27T09:00:00Z","gpuUtil":0.42,"gpus":1,"gpuModel":"GB10"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/fleet/workers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet/workers", zip.Doc{
 		Description: "Returns the caller org's BYO machines — the ones that dialed in\nvia `hanzo link` — with everything each host reported about itself. The Machines\nand GPUs pages fold the same data into their normalized shapes; this is the\ncanonical raw list a fleet view (or the CLI's `status`) reads.",
 		Fields: map[string]string{
 			"byoGPU.arch":                "Arch is the card's native compile target (\"gfx1151\"), which is what a kernel\nhas to be built for. AMD reports one; NVIDIA cards leave it empty.",
@@ -233,7 +233,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"workers":[{"id":"spark","hostname":"spark","provider":"byo","location":"on-prem","status":"online","gpus":[{"name":"NVIDIA GB10","memoryTotal":"122880 MiB"}],"arch":"arm64","cpus":20}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/gpus", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/gpus", zip.Doc{
 		Description: "Returns one row per physical accelerator the caller's org has, derived\nfrom its real GPU machines (the size slug says how many cards a node holds) and\nfrom the accelerators BYO workers report through nvidia-smi.\n\nLive telemetry is absent on Visor rows because Visor's machine object carries\nnone — an honest omission the console renders as \"—\", never a fabricated 0.",
 		Fields: map[string]string{
 			"gpuList.gpus":     "GPUs is every accelerator the org has, from Visor GPU droplets and from BYO\nworkers alike.",
@@ -249,14 +249,14 @@ func init() {
 		},
 		Response: json.RawMessage(`{"gpus":[{"id":"gpu-1#0","name":"gpu-1","model":"H100","region":"nyc2","status":"running","machine":"gpu-1","provider":"digitalocean"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/gpus/alerts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/gpus/alerts", zip.Doc{
 		Description: "Is an HONEST empty surface: Visor exposes no GPU alert inventory, so\nthis returns [] rather than fabricating alerts. It stays a real, tenant-gated\nroute so the console's alerts fetch resolves (200 [], not a 404) — an honest\n\"no alerts\", the same discipline the rest of the surface follows.",
 		Fields: map[string]string{
 			"gpuAlertList.alerts": "Alerts is always empty, and typed as a raw list because Visor exposes no\nalert inventory for this surface to shape: there is nothing to describe\nuntil there is something to return.",
 		},
 		Response: json.RawMessage(`{"alerts":[]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/k8s/clusters", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/k8s/clusters", zip.Doc{
 		Description: "Lists the org's DOKS clusters (Visor, house account) folded with\nthe org's BYO clusters — ONE fleet cluster view under the unified k8s noun. A Visor\noutage is logged and skipped so a down optional provider never hides the BYO list.",
 		Fields: map[string]string{
 			"clusterList.clusters":      "Clusters is the merged fleet — kind \"managed\" for Visor-provisioned, \"byo\"\nfor an attached kubeconfig.",
@@ -285,7 +285,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"clusters":[{"doksClusterId":"cl-1","doClusterId":"cl-1","name":"prod","region":"nyc3","status":"running","nodePools":[],"nodeCount":0,"kind":"managed"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/k8s/clusters/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/k8s/clusters/:id", zip.Doc{
 		Description: "Returns one cluster's detail: node pools + worker nodes. Visor scopes\nthe lookup to the org (a foreign or missing id resolves to not-found), so a tenant\ncan never read another tenant's cluster by guessing an id.",
 		Fields: map[string]string{
 			"agentBinding.agentName":    "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
@@ -340,7 +340,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"doksClusterId":"cl-1","name":"prod","region":"nyc3","status":"running","nodePools":[{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":1}],"nodeSize":"gpu-h100x8-640gb","nodeCount":1,"kind":"managed","nodes":[{"id":"node-1","name":"node-1","status":"active"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/k8s/nodes", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/k8s/nodes", zip.Doc{
 		Description: "Returns every DOKS worker node in the org's clusters as a machine —\nthe SAME set the fleet folds in (managedMachines), exposed directly under the k8s\nnoun. House account (hanzo-org cluster tag) + BYOC, deduped by Visor.",
 		Fields: map[string]string{
 			"agentBinding.agentName":   "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
@@ -375,7 +375,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"nodes":[{"id":"node-1","name":"node-1","region":"nyc3","type":"s-4vcpu-8gb","status":"active","vcpu":4}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/machines", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/machines", zip.Doc{
 		Description: "Returns every machine the caller's org has — Visor's registry, the\nlive DigitalOcean droplets and the DOKS worker nodes (deduped into one union),\nplus the BYO machines that dialed in via `hanzo link` (provider \"byo\").\n\nA source Visor cannot answer for is logged and skipped, never an error: one\nwedged upstream must not hide the machines the other sources can see.",
 		Fields: map[string]string{
 			"agentBinding.agentName":   "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
@@ -410,7 +410,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"machines":[{"id":"web-1","name":"Web 1","region":"sfo3","type":"s-2vcpu-4gb","status":"running","provider":"digitalocean","publicIp":"1.2.3.4","vcpu":2,"mem":"4 GB"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/machines/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/machines/:id", zip.Doc{
 		Description: "Returns one of the caller org's machines by its org-scoped name.\nVisor keys the lookup by owner/name, so an id belonging to another tenant\nresolves to not-found rather than another org's machine.",
 		Fields: map[string]string{
 			"agentBinding.agentName":   "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
@@ -445,7 +445,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"id":"web-1","name":"Web 1","region":"sfo3","type":"s-2vcpu-4gb","status":"running","publicIp":"1.2.3.4","vcpu":2}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/machines/:id/agent", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/machines/:id/agent", zip.Doc{
 		Description: "Returns the agent binding of one of the caller org's\nmachines, or 404 when the machine runs no bot runtime.",
 		Fields: map[string]string{
 			"agentBinding.agentName":   "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
@@ -464,7 +464,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"machineId":"drop-a","agentName":"bot-a","status":"running","botVersion":"1.4.0"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/machines/agents", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/machines/agents", zip.Doc{
 		Description: "Returns every agent↔machine binding in the caller's org — which\nmachines are running which cloud Agent, with vm's own reconciled status.",
 		Fields: map[string]string{
 			"agentBinding.agentName":    "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",
@@ -483,14 +483,14 @@ func init() {
 		},
 		Response: json.RawMessage(`{"agentBindings":[{"machineId":"drop-a","agentName":"bot-a","status":"running","publicIp":"1.2.3.4"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/regions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/regions", zip.Doc{
 		Description: "Lists the regions a machine can be launched in.\n\nThe catalog is GLOBAL — identical for every tenant — so no owner is forwarded\nupstream. It is still org-gated, because a catalog is a map of what this\ndeployment can spend money in and an anonymous caller has no business reading it.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute GET /v1/compute/sizes", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/sizes", zip.Doc{
 		Description: "Lists the machine sizes available to launch, with their specifications.\n\nGlobal and org-gated, exactly as the region catalog is, and for the same reasons.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /compute/machines/list", zip.Doc{})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /v1/compute/clusters", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /compute/machines/list", zip.Doc{})
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/clusters", zip.Doc{
 		Description: "Attaches a BYO cluster to the caller's org — the kubeconfig is\nvalidated, KMS-sealed and added to the fleet — and answers 201 with the cluster\nas it now appears on GET /v1/compute/clusters. Billed the nominal management fee: the\ncustomer brings the compute, Hanzo meters the management plane.",
 		Fields: map[string]string{
 			"clusterAttach.default":     "Default marks this the org's default cluster for scheduling.",
@@ -520,7 +520,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"lab","kubeconfig":"apiVersion: v1\nkind: Config\n...","provider":"on-prem","default":false}`),
 		Response: json.RawMessage(`{"name":"lab","region":"on-prem","status":"attached","nodePools":[],"nodeCount":3,"kind":"byo","nvidiaGpu":2}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /v1/compute/clusters/:clusterId/pools", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/clusters/:clusterId/pools", zip.Doc{
 		Description: "Adds a node pool to one of the caller org's clusters and answers 201\nwith the created pool. Only the CreateNodePoolSpec fields are forwarded;\nowner/provider/clusterId ride in the query exactly as Visor expects them.",
 		Fields: map[string]string{
 			"nodePoolView.autoScale": "AutoScale reports whether the provider's cluster autoscaler owns this pool's\nsize, moving Count between MinNodes and MaxNodes as workloads demand. False\nmeans Count changes only when someone scales the pool.",
@@ -542,7 +542,7 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"digitalocean","name":"gpu","size":"gpu-h100x8-640gb","count":2,"autoScale":false}`),
 		Response: json.RawMessage(`{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":2}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /v1/compute/clusters/:clusterId/pools/:poolId/scale", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/clusters/:clusterId/pools/:poolId/scale", zip.Doc{
 		Description: "Resizes a node pool to an absolute node count and returns the pool as\nVisor reports it after the change.",
 		Fields: map[string]string{
 			"nodePoolView.autoScale": "AutoScale reports whether the provider's cluster autoscaler owns this pool's\nsize, moving Count between MinNodes and MaxNodes as workloads demand. False\nmeans Count changes only when someone scales the pool.",
@@ -560,7 +560,7 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"digitalocean","count":4}`),
 		Response: json.RawMessage(`{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":4}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /v1/compute/fleet/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/fleet/jobs", zip.Doc{
 		Description: "Enqueues a job onto the caller org's `gpu-jobs` fleet queue —\ntargeting a specific linked node (`gpu: \"dgx\"` → queue `gpu:dgx`) or broadcasting\non `gpu-jobs` when `gpu` is omitted. `type` defaults to `research.bench` when\nomitted. Idempotent on `id`: re-submitting an existing job id returns that job\nwithout duplicating or resetting an active claim.",
 		Fields: map[string]string{
 			"jobSubmit.attempts":       "Attempts is the maximum number of claim attempts before permanent failure (default 1, max 10).",
@@ -578,7 +578,7 @@ func init() {
 		Example:  json.RawMessage(`{"gpu":"dgx","type":"research.bench","input":{"name":"gb10-probe","command":["nvidia-smi"]}}`),
 		Response: json.RawMessage(`{"id":"job-1","runId":"job-1","type":"research.bench","status":"queued","gpu":"dgx"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /v1/compute/fleet/jobs/:id/cancel", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/fleet/jobs/:id/cancel", zip.Doc{
 		Description: "Cancels a queued or running render in the caller's org. The engine\ncancel is org-scoped, so a tenant can only ever cancel its OWN job: a job in\nanother tenant's shard is 404, exactly like one that never existed. An\nalready-finished job is 409.",
 		Fields: map[string]string{
 			"jobCancel.id":         "ID is the job (activity) id, from the URL path.",
@@ -590,7 +590,7 @@ func init() {
 		Example:  json.RawMessage(`{"reason":"superseded"}`),
 		Response: json.RawMessage(`{"canceled":"job-1","run":"job-1"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /v1/compute/fleet/samples", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/fleet/samples", zip.Doc{
 		Description: "Records a BYO worker's live GPU utilization into the SAME series the\nfleet board overlays. The org is the validated principal and source/kind are fixed\nserver-side, so a worker names only its own metrics — never another tenant or\nanother source. Answers 202: the warehouse write is DETACHED (its own bounded\ncontext, never in the response path), so a slow or absent warehouse cannot stall a\nheartbeat.",
 		Fields: map[string]string{
 			"sampleAccepted.recorded": "Recorded is always true: the response is an acknowledgement, and the\nwarehouse write is detached, so it reports acceptance, not durability.",
@@ -605,7 +605,7 @@ func init() {
 		Example:  json.RawMessage(`{"unit":"spark","host":"spark","gpuUtil":0.42,"gpus":1,"gpuModel":"GB10","memUsed":100,"memFree":200}`),
 		Response: json.RawMessage(`{"recorded":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /v1/compute/k8s/clusters", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/k8s/clusters", zip.Doc{
 		Description: "Provisions a DOKS cluster for the caller's org and answers 201.\nADMIN-GATED — a SuperAdmin, or an OrgAdmin of the caller's own org — because\nprovisioning spends real infrastructure on the house account. The request is\nvalidated at this boundary, then Visor owns provisioning and the hanzo-org\nownership tag.",
 		Fields: map[string]string{
 			"clusterView.amdGpu":        "AmdGPU is the same count for `amd.com/gpu`: AMD accelerators across the BYO\ncluster's nodes, as of the attach.",
@@ -635,13 +635,13 @@ func init() {
 		Example:  json.RawMessage(`{"name":"prod","region":"nyc3","nodePool":{"name":"gpu","size":"gpu-h100x8-640gb","count":2}}`),
 		Response: json.RawMessage(`{"doksClusterId":"cl-1","doClusterId":"cl-1","name":"prod","region":"nyc3","status":"provisioning","nodePools":[],"nodeCount":0,"kind":"managed"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /v1/compute/machines", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/machines", zip.Doc{
 		Description: "Quotes (dryRun) or launches a metered, per-org machine. It fronts\nVisor's resell launch (POST /v1/machines), which owns the balance gate and\nper-hour metering — cloud never bills compute itself; it forwards the tenant.\nA dryRun returns Visor's price quote verbatim (spends nothing); a real launch\nreturns the launched machine as a clean machineView.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute POST /v1/compute/machines/:id/:action", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/machines/:id/:action", zip.Doc{
 		Description: "Dispatches /v1/compute/machines/:id/:action. message routes to the\nAGENT path, computer to the MACHINE's local hanzod (through Visor — see\ncomputer.go), and stop/pause both halt the bot's agent runtime (one honest\ncapability — see the package doc). An unknown action is a clean 400, never a\nsilent no-op.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/compute PUT /v1/compute/machines/:id/agent", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute PUT /v1/compute/machines/:id/agent", zip.Doc{
 		Description: "Binds a cloud Agent to one of the caller org's machines: the\nmachine is recorded as running that Agent's @hanzo/bot runtime. The owning org is\nthe validated tenant, never a client field.",
 		Fields: map[string]string{
 			"agentBinding.agentName":   "AgentName is the cloud Agent (/v1/agent) this machine runs — the agent a\nmessage to the bot is actually run against. It is the one field that decides\nwhat the bot DOES.",

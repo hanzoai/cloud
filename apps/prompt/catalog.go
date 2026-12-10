@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // catalog.json is the Hanzo starter prompt library (source of truth:

@@ -21,7 +21,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // crGVR is the KMSSecret custom resource the operator reconciles.

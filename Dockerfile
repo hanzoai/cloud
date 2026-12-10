@@ -1,11 +1,20 @@
 # syntax=docker/dockerfile:1
-# Multi-arch OSS container build for github.com/hanzoai/cloud (ghcr.io/hanzoai/cloud:main).
+# Multi-arch OSS container build for github.com/hanzoai/cloud
+# (oci.hanzo.ai/hanzoai/cloud & ghcr.io/hanzoai/cloud).
 #
-# Ships the light-host router (/cloud) plus one static pure-Go binary per OSS
-# subsystem in /, using ONLY unauthenticated public Go modules verified against sum.golang.org.
-# Pure-Go CGO_ENABLED=0 links github.com/hanzoai/sqlite's pure-Go SQLCipher VFS
-# (-tags "sqlite_fts5 sqlite_math_functions") so at-rest encryption works out of
-# the box with CLOUD_KMS_MASTER_KEY_REF and zero C shared libraries.
+# Slim layered multi-call architecture (HIP-0106):
+#   - /cloud          host router with native in-process embedded plugins (Commerce
+#                     statically linked once in-process, zero /commerce child PID) —
+#                     TOP layer, changes per commit.
+#   - /core           (~95 MB compressed) single shared-core multi-call binary for all
+#                     spawned Eager + core local-dev subsystems (1x Go runtime/SDK/SQLite/k8s,
+#                     zero 139x duplication) + relative symlinks /<app> -> core.
+#                     Each non-embedded app runs in its own isolated OS process via fork/exec.
+#   - /ext (optional) remaining lazy specialty subsystems: fetched progressively on-demand
+#                     by SHA-256 via /etc/cloud/plugins.lock in the default slim image
+#                     (FLEET=core), or baked in for air-gapped deploys (FLEET=full).
+#   - Pure-Go CGO_ENABLED=0 links github.com/hanzoai/sqlite's pure-Go SQLCipher VFS
+#     (-tags "sqlite_fts5 sqlite_math_functions") with zero C shared libraries.
 
 ARG ALPINE_BASE=docker.io/library/alpine:3.22@sha256:14358309a308569c32bdc37e2e0e9694be33a9d99e68afb0f5ff33cc1f695dce
 
@@ -14,17 +23,23 @@ ARG TARGETOS=linux
 ARG TARGETARCH
 ARG VERSION=dev
 ARG REVISION=unknown
+# FLEET=core (default): slim image (~105 MB) with core/eager apps offline + lazy apps on-demand via plugins.lock.
+# FLEET=full:           air-gapped image (~200 MB) baking both /core and /ext offline.
+ARG FLEET=core
 
 ENV GOTOOLCHAIN=auto \
     GOENV=off \
     GOWORK=off \
-    GOPROXY=https://proxy.golang.org \
+    GOPROXY=https://proxy.golang.org,direct \
     GOSUMDB=sum.golang.org \
+    GONOSUMDB=github.com/luxfi/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/* \
     GOFLAGS=-mod=readonly \
     CGO_ENABLED=0
 
 WORKDIR /src
 COPY go.mod go.sum ./
+RUN apk add --no-cache git && \
+    for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://forge.hanzo.ai/${org}/".insteadOf "https://github.com/${org}/"; done
 RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
     go mod download
 
@@ -32,17 +47,32 @@ COPY . .
 RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
     --mount=type=cache,id=cloud-gobuild,target=/root/.cache/go-build \
     set -eu; \
-    mkdir -p /out; \
-    GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
+    mkdir -p /meta/etc/cloud /core-layer /ext-layer /links-layer; \
+    printf 'root:x:0:0:root:/root:/sbin/nologin\nnobody:x:65534:65534:nobody:/:/sbin/nologin\nnonroot:x:65532:65532:nonroot:/home/nonroot:/sbin/nologin\n' > /meta/etc/passwd; \
+    printf 'root:x:0:root\nnobody:x:65534:\nnonroot:x:65532:nonroot\n' > /meta/etc/group; \
+    GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -buildvcs=false \
       -tags "sqlite_fts5 sqlite_math_functions" \
-      -ldflags="-s -w -X github.com/hanzoai/cloud/sdk/env.version=${VERSION} -X github.com/hanzoai/cloud/sdk/env.revision=${REVISION}" \
-      -o /out/cloud ./cmd/cloud; \
-    spawned="$(sed -n '/Coresident: *true/d; s/.*{Name: "\([^"]*\)".*/\1/p' manifest/apps.go)"; \
-    GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
+      -ldflags="-s -w" -o /meta/ ./cmd/kmsfetch ./plugin/smoke; \
+    go run ./cmd/fleet -group core \
+      -goos "${TARGETOS}" -goarch "${TARGETARCH}" -cgo 0 \
+      -tags "sqlite_fts5 sqlite_math_functions" -ldflags="-s -w" \
+      -o /core-layer/core -links /links-layer; \
+    if [ "${FLEET}" = "full" ]; then \
+      go run ./cmd/fleet -group ext \
+        -goos "${TARGETOS}" -goarch "${TARGETARCH}" -cgo 0 \
+        -tags "sqlite_fts5 sqlite_math_functions" -ldflags="-s -w" \
+        -o /ext-layer/ext -links /links-layer; \
+    fi; \
+    if [ -s internal/pin/plugins.lock ]; then \
+      cp internal/pin/plugins.lock /meta/etc/cloud/plugins.lock; \
+    fi; \
+    GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -buildvcs=false \
       -tags "sqlite_fts5 sqlite_math_functions" \
-      -ldflags="-s -w" \
-      -o /out/ ./cmd/kmsfetch ./plugin/smoke $(printf './plugin/%s ' $spawned); \
-    touch -d @0 /out/*
+      -ldflags="-s -w -X hanzo.ai/cloud/sdk/env.version=${VERSION} -X hanzo.ai/cloud/sdk/env.revision=${REVISION}" \
+      -o /cloud ./cmd/cloud; \
+    touch -h -d @0 /cloud /meta/kmsfetch /meta/smoke /meta/etc/passwd /meta/etc/group /core-layer/core /links-layer/*; \
+    [ ! -f /ext-layer/ext ] || touch -d @0 /ext-layer/ext; \
+    [ ! -f /meta/etc/cloud/plugins.lock ] || touch -d @0 /meta/etc/cloud/plugins.lock
 
 # ── runtime rootfs: distroless Alpine package closure (no shell, no apk) ───────
 FROM ${ALPINE_BASE} AS rootfs
@@ -50,8 +80,9 @@ RUN set -eu; \
     apk add --no-cache --root /rootfs --initdb \
       --keys-dir /etc/apk/keys --repositories-file /etc/apk/repositories \
       ca-certificates-bundle tzdata git tini alpine-release; \
-    mkdir -p /rootfs/var/lib/cloud/run; \
+    mkdir -p /rootfs/var/lib/cloud/run /rootfs/var/lib/cloud/plugins; \
     chown -R 65532:65532 /rootfs/var/lib/cloud; \
+    test -s /rootfs/etc/ssl/certs/ca-certificates.crt; \
     test -x /rootfs/sbin/tini; \
     test -x /rootfs/usr/bin/git; \
     test -s /rootfs/etc/os-release; \
@@ -62,8 +93,6 @@ RUN set -eu; \
     [ ! -e /rootfs/bin/sh ] || { echo "DISTROLESS-GATE FAIL: /bin/sh is in runtime rootfs"; exit 1; }
 
 # ── runtime: base image for `make local` (`cmd/pack` lays local binaries on top) ─
-# Includes gcompat so purego consumers (`ai`) resolve glibc loader symbols when
-# compiled on the workstation with CGO_ENABLED=0.
 FROM rootfs AS shimmed
 RUN set -eu; \
     apk add --no-cache --root /rootfs \
@@ -74,27 +103,30 @@ FROM scratch AS runtime
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     CLOUD_LISTEN=:8080 \
     CLOUD_DATA_DIR=/var/lib/cloud \
-    ZIP_RUNTIME_DIR=/var/lib/cloud/run
+    ZIP_RUNTIME_DIR=/var/lib/cloud/run \
+    GOGC=20
 COPY --link --from=shimmed /rootfs/ /
 
 # ── release image (`docker build .`) ───────────────────────────────────────────
-FROM ${ALPINE_BASE}
-RUN apk add --no-cache ca-certificates tzdata git tini && \
-    addgroup -g 65532 -S nonroot && \
-    adduser -u 65532 -S nonroot -G nonroot && \
-    mkdir -p /var/lib/cloud/run && \
-    chown -R 65532:65532 /var/lib/cloud
-
+FROM scratch
 LABEL org.opencontainers.image.source="https://github.com/hanzoai/cloud" \
       org.opencontainers.image.title="Hanzo Cloud (OSS)" \
-      org.opencontainers.image.description="Light-host ZAP plugin router and OSS Cloud fleet (HIP-0106)" \
+      org.opencontainers.image.description="Light-host ZAP plugin router and slim multi-call OSS Cloud fleet (HIP-0106)" \
       org.opencontainers.image.licenses="Apache-2.0 OR MIT"
 
-COPY --from=build --chown=65532:65532 /out/ /
-
-ENV CLOUD_LISTEN=:8080 \
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    CLOUD_LISTEN=:8080 \
     CLOUD_DATA_DIR=/var/lib/cloud \
-    ZIP_RUNTIME_DIR=/var/lib/cloud/run
+    ZIP_RUNTIME_DIR=/var/lib/cloud/run \
+    GOGC=20
+
+COPY --link --from=rootfs /rootfs/ /
+COPY --link --from=build /meta/ /
+COPY --link --from=build /core-layer/ /
+COPY --link --from=build /ext-layer/ /
+COPY --link --from=build /links-layer/ /
+# Host LAST so per-commit VERSION/REVISION changes never invalidate lower layers.
+COPY --link --from=build /cloud /cloud
 
 EXPOSE 8080 9090 9653 9092 5672
 USER 65532:65532

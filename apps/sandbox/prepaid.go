@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/hanzoai/cloud/client"
-	allowancepeer "github.com/hanzoai/cloud/client/allowance"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	allowancepeer "hanzo.ai/cloud/client/allowance"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // prepaid.go is the question asked BEFORE a sandbox runs: can this wallet pay for

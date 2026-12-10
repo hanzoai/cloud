@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/tenure"
-	"github.com/hanzoai/namespace"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/dialect"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/tenure"
+	"hanzo.ai/namespace"
+	"zap-proto.io/zip"
 )
 
 const table = "test_keys"

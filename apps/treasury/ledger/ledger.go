@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // Canonical chart-of-accounts ids. ONE shared reserve pool with per-program payout

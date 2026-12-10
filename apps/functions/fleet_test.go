@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 )
 
 type fakeView struct {

@@ -25,10 +25,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/spec"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func app() *zip.App {

@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/authz"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/authz"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // Every org's subscriptions, in one read: an org past the readers' first batch is

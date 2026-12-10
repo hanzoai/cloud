@@ -16,17 +16,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/lock"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
+	"hanzo.ai/namespace"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fakeObjects stands in for S3: a grant is a URL naming the key, and an object is

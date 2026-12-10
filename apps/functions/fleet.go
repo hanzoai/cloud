@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	tasksengine "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/sdk"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 )
 
 const (

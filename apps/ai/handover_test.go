@@ -18,8 +18,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/apps/flags"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/apps/flags"
 )
 
 // The handover is on as shipped, for every class, so the apps serve the Free plan as

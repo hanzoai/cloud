@@ -32,10 +32,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/yamldoc"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/openapi"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/internal/yamldoc"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/openapi"
+	"hanzo.ai/cloud/sdk/spec"
 	"sigs.k8s.io/yaml"
 )
 
@@ -350,7 +350,7 @@ func TestComposeNamesTheRegistryBehindEachOperation(t *testing.T) {
 	doc, err := openapi.Compose([]openapi.Part{
 		{App: "ai", Doc: &spec.Document{Paths: map[string]spec.PathItem{
 			"/v1/ai/health":        {"get": {OperationID: "a"}},
-			"/v1/chat/completions": {"post": {OperationID: "b", App: "github.com/hanzoai/ai"}},
+			"/v1/chat/completions": {"post": {OperationID: "b", App: "hanzo.ai/ai"}},
 		}}},
 	})
 	if err != nil {
@@ -359,7 +359,7 @@ func TestComposeNamesTheRegistryBehindEachOperation(t *testing.T) {
 	if got := doc.Paths["/v1/ai/health"]["get"].App; got != "ai" {
 		t.Errorf("x-app = %q, want the app that contributed the part", got)
 	}
-	if got := doc.Paths["/v1/chat/completions"]["post"].App; got != "github.com/hanzoai/ai" {
+	if got := doc.Paths["/v1/chat/completions"]["post"].App; got != "hanzo.ai/ai" {
 		t.Errorf("x-app = %q, want the module behind the relay — the compose overwrote a registry that had already named itself", got)
 	}
 }
@@ -373,7 +373,7 @@ func TestComposeGivesTheSpecificRouteWhatTheMatcherGivesIt(t *testing.T) {
 		"/v1/search": {"post": {OperationID: "provisioningSearch"}},
 	}}}
 	relayed := openapi.Part{App: "ai", Doc: &spec.Document{Paths: map[string]spec.PathItem{
-		"/v1/search": {"post": {OperationID: "aiSearch", App: "github.com/hanzoai/ai"}},
+		"/v1/search": {"post": {OperationID: "aiSearch", App: "hanzo.ai/ai"}},
 	}}}
 	for _, order := range [][]openapi.Part{{specific, relayed}, {relayed, specific}} {
 		doc, err := openapi.Compose(order)
@@ -393,7 +393,7 @@ func TestComposeGivesTheSpecificRouteWhatTheMatcherGivesIt(t *testing.T) {
 			"/v1/x": {"get": {OperationID: "get_" + app, App: src}},
 		}}}
 	}
-	_, err := openapi.Compose([]openapi.Part{both("ai", "github.com/hanzoai/ai"), both("iam", "github.com/hanzoai/iam")})
+	_, err := openapi.Compose([]openapi.Part{both("ai", "hanzo.ai/ai"), both("iam", "hanzo.ai/iam")})
 	var c *spec.Conflict
 	if !errors.As(err, &c) || c.Kind != "operation" {
 		t.Fatalf("Compose = %v, want an operation Conflict between two relays", err)

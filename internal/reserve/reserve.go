@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // reserveFor is how long a hold stands without being given back. The longest a request

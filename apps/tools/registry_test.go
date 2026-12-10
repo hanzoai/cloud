@@ -6,9 +6,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/money"
 )
 
 // fakeProvider is a test source: a fixed tool list and a dispatch that echoes which

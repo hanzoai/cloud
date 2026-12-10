@@ -25,10 +25,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/reward/emblem"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/reward/emblem"
+	"zap-proto.io/zip"
 )
 
 const (

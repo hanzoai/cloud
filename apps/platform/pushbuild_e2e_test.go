@@ -38,12 +38,12 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/go-git/go-git/v5/storage/memory"
-	gitforge "github.com/hanzoai/cloud/apps/git"
-	"github.com/hanzoai/cloud/apps/git/objects"
-	"github.com/hanzoai/cloud/sdk"
+	gitforge "hanzo.ai/cloud/apps/git"
+	"hanzo.ai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // e2ePushOrg carries the org the in-process go-git client sends. go-git v5.19's

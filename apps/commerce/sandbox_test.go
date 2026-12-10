@@ -3,9 +3,9 @@ package commerce
 import (
 	"testing"
 
-	"github.com/hanzoai/commerce/models/organization"
+	"hanzo.ai/commerce/models/organization"
 
-	"github.com/hanzoai/cloud/sdk/network"
+	"hanzo.ai/cloud/sdk/network"
 )
 
 // THE GATE ONLY EVER FORCES SANDBOX, NEVER LIVE.

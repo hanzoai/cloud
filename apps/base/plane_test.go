@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/base/core"
-	"github.com/hanzoai/base/tools/types"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/base/core"
+	"hanzo.ai/base/tools/types"
+	"zap-proto.io/zip"
 )
 
 func statusOf(err error) int {

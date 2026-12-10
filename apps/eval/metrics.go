@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // metrics.go serves the AI OBSERVABILITY DASHBOARD aggregation behind

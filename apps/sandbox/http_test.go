@@ -9,10 +9,10 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/sdk"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 
 // mountHTTP mounts the sandbox app as its plugin does, on a data directory of the

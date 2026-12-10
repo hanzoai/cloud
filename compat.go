@@ -1,8 +1,8 @@
 // Package cloud provides root-level HIP-0106 compatibility types for legacy
-// standalone subsystems that import "github.com/hanzoai/cloud" directly.
+// standalone subsystems that import "hanzo.ai/cloud" directly.
 //
-// New subsystems and plugins import "github.com/hanzoai/cloud/sdk" (and the
-// light-host router lives in "github.com/hanzoai/cloud/cmd/cloud/host").
+// New subsystems and plugins import "hanzo.ai/cloud/sdk" (and the
+// light-host router lives in "hanzo.ai/cloud/cmd/cloud/host").
 package cloud
 
 import (
@@ -10,8 +10,8 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/types"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/types"
 )
 
 // Deps is the legacy HIP-0106 dependency bundle kept at the module root so

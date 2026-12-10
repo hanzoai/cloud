@@ -1,6 +1,6 @@
 package erp
 
-import "github.com/hanzoai/cloud/apps/framework"
+import "hanzo.ai/cloud/apps/framework"
 
 // Module is the framework module tag every ERP DocType carries. The console's ERP
 // surface is the generic DocType renderer scoped to this module.

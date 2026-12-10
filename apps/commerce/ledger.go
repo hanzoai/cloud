@@ -7,10 +7,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/commerce/billing/creditledger"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/commerce/billing/creditledger"
 )
 
 // ledger implements commerce's creditledger.CreditLedger over cloud's native

@@ -1,8 +1,8 @@
 package patrol
 
 import (
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // compose stands in for the composer. A production binary is built by cloud.App,

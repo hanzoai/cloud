@@ -6,9 +6,9 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // lexBody wraps text in a minimal Lexical EditorState so the after_save hook's

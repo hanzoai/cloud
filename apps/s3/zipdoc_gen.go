@@ -5,24 +5,24 @@ package s3
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 DELETE /v1/s3/buckets/:bucket", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 DELETE /v1/s3/buckets/:bucket", zip.Doc{
 		Description: "Removes an EMPTY bucket and answers 204.\n\nIt requires an admin of the org, or a SuperAdmin, as creating one does; anyone\nelse is refused 403 with nothing deleted.\n\nA non-empty bucket is 409 rather than a cascade: deleting a tenant's objects\nbehind a single bucket call is not a thing this surface will do silently. A\nbucket the caller's org does not own is the same 404 an unknown name gives.\n\nBilled per call: the balance is checked BEFORE anything is touched, so an\nunfunded org is refused with nothing deleted, and the debit lands only once the\nbucket is gone.",
 		Fields: map[string]string{
 			"bucketRef.bucket": "Bucket is the bucket's friendly name, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 DELETE /v1/s3/buckets/:bucket/objects/+", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 DELETE /v1/s3/buckets/:bucket/objects/+", zip.Doc{
 		Description: "Removes one object and answers 204.\n\nIt removes ONE object and never a prefix: a key that looks like a folder deletes\nthe placeholder at that key, not the objects beneath it. The key is path-cleaned\nfirst, so the delete cannot reach outside the bucket it names, and a bucket the\ncaller's org does not own is the same 404 an unknown name gives.\n\nBilled per call: the balance is checked BEFORE anything is touched, so an\nunfunded org is refused with nothing deleted, and the debit lands only once the\nobject is gone.",
 		Fields: map[string]string{
 			"objectRef.bucket": "Bucket is the bucket's friendly name, from the path.",
 			"objectRef.key":    "Key is the object's key within the bucket — everything after that bucket's\n/objects/. It MAY contain \"/\", because a key is a path and this segment is\ncaptured whole: \"2019/summer/a.jpg\" is one key, not three. It is\npath-cleaned before use, so \"../\" reaches nothing outside the bucket, and a\nkey that is empty, absolute or a bare folder marker is refused 400.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 DELETE /v1/s3/buckets/:bucket/uploads/:upload", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 DELETE /v1/s3/buckets/:bucket/uploads/:upload", zip.Doc{
 		Description: "Aborts a multipart upload and deletes the parts it stored. The\nobject it would have become is never created.",
 		Fields: map[string]string{
 			"uploadGone.upload": "Upload is the id of the upload abandoned; its stored parts are deleted.",
@@ -31,7 +31,7 @@ func init() {
 			"uploadRef.upload":  "Upload is the upload's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 GET /v1/s3/buckets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 GET /v1/s3/buckets", zip.Doc{
 		Description: "Lists the caller org's own buckets.\n\nOnly the caller's: every bucket is physically named under a per-org prefix and\nthe listing strips that prefix, so a tenant sees friendly names and another\ntenant's buckets are not in the answer at all. Another org's bucket is not\nrefused but INVISIBLE, so this cannot be used to learn that a name is taken\nelsewhere.\n\nBilled per call: the balance is checked BEFORE anything is touched, so an\nunfunded org is refused with nothing done, and the debit lands only once the\nwork has succeeded.",
 		Fields: map[string]string{
 			"bucketItem.createdAt": "unix seconds",
@@ -40,10 +40,10 @@ func init() {
 			"bucketList.total":     "Total is how many buckets this org has. It equals len(buckets): the listing\nis not paged, because an org's bucket count is small by construction.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 GET /v1/s3/buckets/:bucket/blob/+", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 GET /v1/s3/buckets/:bucket/blob/+", zip.Doc{
 		Description: "Answers one object's bytes.\n\nServed INERT — octet-stream, attachment, nosniff — because the type would\notherwise be the uploader's claim about someone else's download, and a store\nthis general holds whatever an org put in it. The same rule apps/team applies\nto a space blob, for the same reason.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 GET /v1/s3/buckets/:bucket/objects", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 GET /v1/s3/buckets/:bucket/objects", zip.Doc{
 		Description: "Lists one folder level of a bucket.\n\nFolder-style by default: sub-prefixes come back as directory entries, which is\nthe file-manager view. `?recursive=true` lists every key flat under the prefix\ninstead. Keys are RELATIVE to `?prefix=`, and the listing is bounded so a huge\nbucket cannot exhaust memory — Total is what came back, not what the bucket\nholds.\n\nBilled per call: the balance is checked BEFORE anything is touched, so an\nunfunded org is refused with nothing read, and the debit lands only once the\nlisting has succeeded.",
 		Fields: map[string]string{
 			"listIn.bucket":           "Bucket is the bucket to list, from the path.",
@@ -58,7 +58,7 @@ func init() {
 			"objectList.total":        "Total is how many entries came back. The listing is BOUNDED, so a bucket\nwith more keys than the cap answers the cap and this says so — it is not a\ncount of what the bucket holds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 GET /v1/s3/buckets/:bucket/objects/+", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 GET /v1/s3/buckets/:bucket/objects/+", zip.Doc{
 		Description: "Mints a presigned GET URL the caller downloads from DIRECTLY.\n\nThe bytes never pass through this binary and the admin credential never leaves\nthe server: the URL is signed against the PUBLIC host, scoped to exactly this\nbucket and key, and expires. It carries a content disposition of attachment\nnaming the object's file name, so a browser following it saves the object rather\nthan rendering it in place. A deployment with no public endpoint configured\ncannot mint one and answers 503 rather than a URL that will not work.\n\nBilled per call — for MINTING the URL, which is the work this operation does;\nthe download that follows it comes straight from the store and is not seen here.\nThe balance is checked BEFORE anything is touched, so an unfunded org is refused\nwith no URL issued.",
 		Fields: map[string]string{
 			"objectRef.bucket":          "Bucket is the bucket's friendly name, from the path.",
@@ -69,7 +69,7 @@ func init() {
 			"presignResponse.url":       "presigned URL the browser follows directly",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 GET /v1/s3/buckets/:bucket/uploads/:upload", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 GET /v1/s3/buckets/:bucket/uploads/:upload", zip.Doc{
 		Description: "Answers the parts a multipart upload already holds, in order: what\na client resuming after a dropped connection reads to send only the rest.",
 		Fields: map[string]string{
 			"storedPart.etag":    "ETag is the store's tag for its bytes, quotes stripped.",
@@ -83,7 +83,7 @@ func init() {
 			"uploadRef.upload":   "Upload is the upload's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 GET /v1/s3/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 GET /v1/s3/health", zip.Doc{
 		Description: "Reports whether this deployment can serve object storage.\n\nIt is a REAL probe rather than a constant: 200 when admin credentials are\npresent, so the store is reachable in principle, and 503 with the reason when\nthey are not. It is deliberately NOT gated — liveness has to be probe-able\nwithout a token — so it is the one operation here that names no bucket and\nbills nothing.",
 		Fields: map[string]string{
 			"s3Health.error":   "Error is why the probe is degraded, in plain words. Absent when it is not.",
@@ -93,7 +93,7 @@ func init() {
 			"s3Health.status":  "Status is \"ok\" when the store is reachable in principle, \"degraded\" when it\nis not. It is the field to read; the HTTP status carries the same fact for a\ncaller that only looks at the code.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 POST /s3/share-links", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 POST /s3/share-links", zip.Doc{
 		Description: "Signs read links for objects in a bucket of the caller's org, each\nshown inline under its own name. The org is the plane caller's; no input names\none, so a link can only reach the caller's own bucket. Nothing is checked to\nexist: a link to a missing object answers the store's 404 to whoever follows it.",
 		Fields: map[string]string{
 			"ShareLinks.expiry":   "Expiry is how long every link is good for, in seconds.",
@@ -102,7 +102,7 @@ func init() {
 			"ShareLinksIn.keys":   "Keys are the objects, at most 50.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 POST /s3/upload-form", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 POST /s3/upload-form", zip.Doc{
 		Description: "Signs a POST form for one object in a bucket of the caller's org: the\nkey is fixed, the content type is fixed, and the size is bounded, so the form a\nbrowser is handed can carry nothing else. The bucket is made private when it is\nmissing. The org is the plane caller's; no input names one.",
 		Fields: map[string]string{
 			"FormField.name":           "Name is the field's name.",
@@ -117,7 +117,7 @@ func init() {
 			"UploadFormIn.maxBytes":    "MaxBytes bounds the upload.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 POST /v1/s3/buckets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 POST /v1/s3/buckets", zip.Doc{
 		Description: "Makes a new bucket for the caller's org and answers 201 with it.\n\nIt requires an admin of the org, a SuperAdmin, or the org's own application\n(CI makes its cache bucket on first use): every member of the org uses\nits buckets, and only an admin makes or removes one. Anyone else is refused 403\nwith nothing created.\n\nThe physical name is derived from the caller's validated org, so a tenant can\nonly ever create inside its own namespace and no request field can redirect\nthat. A name already taken in the org is 409.\n\nBilled per call: the balance is checked BEFORE anything is touched, so an\nunfunded org is refused with nothing created, and the debit lands only once the\nbucket exists.",
 		Fields: map[string]string{
 			"bucketIn.name":        "Name is the bucket's friendly name, matching\n^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$. It is validated AS GIVEN and never\nlower-cased for you: a client that creates \"Photos\" and then lists \"photos\"\nwould be reading a bucket it did not make, so mixed case is a clean 400.",
@@ -125,7 +125,7 @@ func init() {
 			"bucketItem.name":      "friendly name",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 POST /v1/s3/buckets/:bucket/objects", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 POST /v1/s3/buckets/:bucket/objects", zip.Doc{
 		Description: "Mints a presigned PUT URL the caller uploads to DIRECTLY.\n\nThe bytes never pass through this binary and the admin credential never leaves\nthe server: the URL is signed against the PUBLIC host, scoped to exactly this\nbucket and key, and expires. A deployment with no public endpoint configured\ncannot mint one and answers 503 rather than a URL that will not work.\n\nBilled per call — for MINTING the URL, which is the work this operation does;\nthe upload that follows it goes straight to the store and is not seen here. The\nbalance is checked BEFORE anything is touched, so an unfunded org is refused\nwith no URL issued.",
 		Fields: map[string]string{
 			"presignResponse.expiresIn": "seconds until the URL expires",
@@ -136,7 +136,7 @@ func init() {
 			"uploadIn.key":              "Key is the object key relative to the bucket root. It is path-cleaned, so a\n\"../\" cannot escape the bucket, and an empty or unclean key is 400.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 POST /v1/s3/buckets/:bucket/uploads", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 POST /v1/s3/buckets/:bucket/uploads", zip.Doc{
 		Description: "Begins a multipart upload of a large file into one of the caller's\norg buckets. Then mint presigned URLs for its parts with POST\n.../uploads/{upload}/parts, PUT each part's bytes to its URL — every part but\nthe last exactly partSize bytes — and assemble the object with POST\n.../uploads/{upload}/complete. A dropped connection loses nothing:\nGET .../uploads/{upload} lists the parts already stored, so only the rest are\nsent again. Use this for anything over a few megabytes; a small file takes the\nsingle presigned PUT of POST /v1/s3/buckets/{bucket}/objects.",
 		Fields: map[string]string{
 			"uploadStart.bucket":     "Bucket is the bucket to upload into, from the path.",
@@ -148,7 +148,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"key":"chat/backup.tar","type":"application/x-tar"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 POST /v1/s3/buckets/:bucket/uploads/:upload/complete", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 POST /v1/s3/buckets/:bucket/uploads/:upload/complete", zip.Doc{
 		Description: "Assembles a multipart upload into its object from every part the\nstore holds, in order. The parts must run 1, 2, 3 … with no gap; a gap is 409,\nnaming the first part missing, and the upload stays open to send it.",
 		Fields: map[string]string{
 			"uploadDone.etag":  "ETag is the assembled object's tag, quotes stripped.",
@@ -160,7 +160,7 @@ func init() {
 			"uploadRef.upload": "Upload is the upload's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 POST /v1/s3/buckets/:bucket/uploads/:upload/parts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 POST /v1/s3/buckets/:bucket/uploads/:upload/parts", zip.Doc{
 		Description: "Answers presigned PUT URLs for some parts of a multipart upload, at\nmost 64 a call, each valid for minutes: mint them as the upload reaches them.\nPUT a part's bytes to its URL as they are — no headers are signed — and the\nstore answers the part's ETag, which completing does not need.",
 		Fields: map[string]string{
 			"partURL.part":       "Part is the part number.",
@@ -173,7 +173,7 @@ func init() {
 			"uploadParts.upload": "Upload is the upload's id, from the path.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/s3 PUT /v1/s3/buckets/:bucket/blob/+", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/s3 PUT /v1/s3/buckets/:bucket/blob/+", zip.Doc{
 		Description: "Writes a request body into one object.\n\nThe org comes from the admission this handler is wrapped in, never from the\nrequest, so the bucket a caller names is resolved inside their own tenant and a\nkey cannot address another's.",
 	})
 }

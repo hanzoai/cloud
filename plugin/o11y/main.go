@@ -7,11 +7,11 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/o11y"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	"github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/o11y"
+	_ "hanzo.ai/cloud/internal/driver"
+	"hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // listenEnv names the address to serve on when this binary is run DIRECTLY

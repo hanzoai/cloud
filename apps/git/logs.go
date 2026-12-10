@@ -20,7 +20,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/git/objects"
+	"hanzo.ai/cloud/apps/git/objects"
 )
 
 // legacyChunk names the carried file's object. It sorts before the first chunk that can

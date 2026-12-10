@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // callRoute drives a request like call() but also returns the response headers,

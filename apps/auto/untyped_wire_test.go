@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // Three /v1/auto routes are deliberately NOT typed ops, and routes() names the

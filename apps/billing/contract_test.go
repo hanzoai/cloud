@@ -3,8 +3,8 @@ package billing
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/authztest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/authztest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // TestAuthorizationContract holds billing's routes and tools to the shared

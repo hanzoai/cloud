@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/botauth"
-	"github.com/hanzoai/outbound"
+	"hanzo.ai/cloud/sdk/botauth"
+	"hanzo.ai/outbound"
 )
 
 // site is a page URL on a public address literal, so escalation passes the

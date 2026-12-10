@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // RunDirEnv overrides where app sockets live. Default: {CLOUD_DATA_DIR}/run.

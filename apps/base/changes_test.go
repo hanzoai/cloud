@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/base/core"
+	"hanzo.ai/base/core"
 	luxlog "github.com/luxfi/log"
 )
 

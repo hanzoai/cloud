@@ -81,7 +81,7 @@ const (
 	attrOrg = "hanzo.org"
 )
 
-const tracerName = "github.com/hanzoai/cloud/sdk/activation"
+const tracerName = "hanzo.ai/cloud/sdk/activation"
 
 // Clock is one activation being timed. It is started where the session is asked
 // for, told what the activation turned out to be where that is decided (Is), and

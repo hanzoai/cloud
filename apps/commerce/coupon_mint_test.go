@@ -4,15 +4,15 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/commerce/api/promo"
-	"github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/types/currency"
-	"github.com/hanzoai/commerce/util/test/ae"
+	"hanzo.ai/authz"
+	"hanzo.ai/commerce/api/promo"
+	"hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/types/currency"
+	"hanzo.ai/commerce/util/test/ae"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 )
 
 // mintOf mints one coupon as the platform and reads it back where commerce keeps it.

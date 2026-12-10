@@ -8,15 +8,15 @@ package meet
 // already handed out is a seat already taken, whatever the ledger says afterwards.
 
 import (
-	"github.com/hanzoai/cloud/sdk/oidctest"
+	"hanzo.ai/cloud/sdk/oidctest"
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/iamtest"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/iamtest"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // billedUse is mountWith plus a ledger: the same real identity boundary and the

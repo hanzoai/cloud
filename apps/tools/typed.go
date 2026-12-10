@@ -36,10 +36,10 @@ package tools
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into
@@ -47,7 +47,7 @@ import (
 // and the MCP tool list — Go drops comments at compile time. Run by `make -C
 // apps/tools openapi` and by the Dockerfile's `go generate -run zipdoc ./...`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // toolOps is the receiver every typed op of this package hangs off. A method
 // value is the only bound form cmd/zipdoc can lift prose from — a closure

@@ -16,10 +16,10 @@ import (
 	"testing"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/kit"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/kit"
 )
 
 // gatewayStub is a fake OpenAI-compatible gateway + IAM token endpoint. It records

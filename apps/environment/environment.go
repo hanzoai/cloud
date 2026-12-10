@@ -10,17 +10,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op and each In/Out field into
 // zipdoc_gen.go, which is the only way that prose reaches the published document
 // and the MCP tool list.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Environment is one codebase's environment as the API answers it.
 type Environment struct {

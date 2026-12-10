@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
+	"hanzo.ai/cloud/apps/event"
 )
 
 // TestTranslateStandardMapping verifies the canonical EVENTS vocabulary maps onto the

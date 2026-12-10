@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/doctype"
+	"hanzo.ai/doctype"
 )
 
 // testFixtures is a tiny two-DocType lane used to exercise the generic install

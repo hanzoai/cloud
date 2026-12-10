@@ -33,7 +33,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 

@@ -17,14 +17,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/commerce"
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/internal/host"
-	cloud "github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/apps/commerce"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/internal/host"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // shortRun points the plane at a SHORT directory, for the reason plane_stale_test

@@ -24,10 +24,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/manifest"
-	cloud "github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/manifest"
+	cloud "hanzo.ai/cloud/sdk"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 type speakIn struct {

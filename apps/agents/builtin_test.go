@@ -6,10 +6,10 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/manifest"
 )
 
 // An org that connected Slack and did nothing else has NO agent rows, and the

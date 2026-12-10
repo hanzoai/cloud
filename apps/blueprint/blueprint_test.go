@@ -11,7 +11,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // TestEmbeddedBlueprintsValidateAndPrice: every shipped blueprint parses, yields a

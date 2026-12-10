@@ -25,11 +25,11 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/remote"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/remote"
+	"hanzo.ai/cloud/sdk"
 )
 
 // exposeLink publishes the link on the internal plane. Called from Mount.

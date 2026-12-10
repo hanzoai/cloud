@@ -6,7 +6,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // selfServer is a test Server whose self domains are hanzo.ai + hanzo.app — the

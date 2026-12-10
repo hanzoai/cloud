@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	eventpeer "github.com/hanzoai/cloud/client/event"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	eventpeer "hanzo.ai/cloud/client/event"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 func TestPreparedFromEventsAcrossRails(t *testing.T) {

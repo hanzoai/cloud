@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // chain is the request path chainOf builds, with what a test reaches into: how many

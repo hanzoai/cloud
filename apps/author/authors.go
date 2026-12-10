@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 
-	"github.com/hanzoai/cloud/internal/remote"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/internal/remote"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // The author economy — ONE place. Amounts are USD minor units (cents); a credits
@@ -699,9 +699,9 @@ func (s *authorProgramSummary) add(a Author) {
 }
 
 // badgeMarkdown builds the ready-to-paste "Deploy on Hanzo" README snippet for a repo
-// — the button image links to the one-click template import.
+// — the button image links to the live one-click deploy flow on hanzo.app.
 func badgeMarkdown(badgeBase, repoURL string) string {
-	return fmt.Sprintf("[![Deploy on Hanzo](%s/deploy-badge.svg)](%s/new?template=https://%s)",
+	return fmt.Sprintf("[![Deploy on Hanzo](%s/badges/deploy-with-hanzo.svg)](%s/dev/open?repo=%s&action=deploy)",
 		badgeBase, badgeBase, repoURL)
 }
 

@@ -41,7 +41,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/pdftext"
+	"hanzo.ai/cloud/internal/pdftext"
 )
 
 // looksPDF reports whether the body is a PDF.

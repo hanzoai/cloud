@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/tools"
+	"hanzo.ai/cloud/apps/tools"
 )
 
 // agentToolProvider registers an org's agents, a retired built-in aside, into the

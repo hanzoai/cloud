@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
+	"hanzo.ai/cloud/datastore"
 )
 
 // rollupTable is the ONE derived per-day usage rollup the leaderboard + activity

@@ -5,9 +5,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/botauth"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/botauth"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // keyVault is a secret.Store that records which ref each call named and which org

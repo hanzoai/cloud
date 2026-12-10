@@ -12,7 +12,7 @@ package cloud
 import (
 	"database/sql"
 	"fmt"
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 	"net"
 	"os"
 	"strings"
@@ -21,11 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/driver/postgres"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/internal/driver/postgres"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/namespace"
 )
 
 // openCounted is a subsystem's open func: one table, a migration that counts how

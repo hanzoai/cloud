@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hanzoai/commerce/models/transaction/util"
-	cur "github.com/hanzoai/commerce/models/types/currency"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
+	"hanzo.ai/commerce/models/transaction/util"
+	cur "hanzo.ai/commerce/models/types/currency"
+	commerceorg "hanzo.ai/commerce/pkg/org"
 )
 
 // BalanceCents returns subject's available prepaid balance (USD cents) in org, read

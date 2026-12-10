@@ -26,10 +26,10 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // ── fakes ────────────────────────────────────────────────────────────────────

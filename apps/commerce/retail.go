@@ -22,17 +22,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/commerce/agentic/basket"
-	"github.com/hanzoai/commerce/agentic/seller"
-	"github.com/hanzoai/commerce/checkout"
-	"github.com/hanzoai/commerce/checkout/retail"
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/organization"
-	commercepayment "github.com/hanzoai/commerce/payment"
-	"github.com/hanzoai/commerce/payment/processor"
-	ct "github.com/hanzoai/commerce/types"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/commerce/agentic/basket"
+	"hanzo.ai/commerce/agentic/seller"
+	"hanzo.ai/commerce/checkout"
+	"hanzo.ai/commerce/checkout/retail"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/organization"
+	commercepayment "hanzo.ai/commerce/payment"
+	"hanzo.ai/commerce/payment/processor"
+	ct "hanzo.ai/commerce/types"
+	"zap-proto.io/zip"
 )
 
 // defaultRetailProcessors hydrates the seller org's own KMS Stripe and Square

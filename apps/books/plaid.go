@@ -37,8 +37,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // plaidTimeout bounds every Plaid call so a slow upstream can never wedge a sync.

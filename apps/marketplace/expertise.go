@@ -37,7 +37,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 const (

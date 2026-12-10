@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/script"
+	"hanzo.ai/cloud/script"
 )
 
 func TestAPIKeyConnectorsAreRunnableAndShopifyExecutes(t *testing.T) {

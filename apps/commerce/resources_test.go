@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/manifest"
-	commerceresources "github.com/hanzoai/commerce/api/resources"
+	"hanzo.ai/cloud/manifest"
+	commerceresources "hanzo.ai/commerce/api/resources"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // boundLeaves is the set of first segments under /v1/commerce that the merchant

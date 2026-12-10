@@ -13,7 +13,7 @@ package dataroom
 import (
 	"context"
 	"encoding/json"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,11 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/goja"
-	"github.com/hanzoai/cloud/sdk"
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
+	"hanzo.ai/cloud/goja"
+	"hanzo.ai/cloud/sdk"
+	_ "hanzo.ai/cloud/sdk/kit/master"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // mountMCPApp mounts dataroom on an app whose MCP server is reachable, the way

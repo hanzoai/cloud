@@ -58,11 +58,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/orm"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/orm"
+	"zap-proto.io/zip"
 )
 
 // The closed vocabularies a write is checked against.

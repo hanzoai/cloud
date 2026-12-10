@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/cloud/internal/driver/kv/kvtest"
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/internal/driver/kv/kvtest"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // TestPeeredIsWhatTheDeploymentDeclares. A deployment may run more than one writer

@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	marketplacepeer "github.com/hanzoai/cloud/client/marketplace"
-	x402peer "github.com/hanzoai/cloud/client/x402"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/client"
+	marketplacepeer "hanzo.ai/cloud/client/marketplace"
+	x402peer "hanzo.ai/cloud/client/x402"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // The payment rail reached from a process that does not contain it.

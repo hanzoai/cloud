@@ -11,6 +11,12 @@
 # second boot path, and the two would agree only until someone edited one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [ -f .env ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+fi
 
 CONFIG="${1:-dev/hanzo.config.js}"
 [ -f "$CONFIG" ] || { echo "no $CONFIG — declare the project first"; exit 1; }

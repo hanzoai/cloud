@@ -13,14 +13,14 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	workflowpeer "github.com/hanzoai/cloud/client/workflow"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/plane"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/client"
+	workflowpeer "hanzo.ai/cloud/client/workflow"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/plane"
+	tasks "hanzo.ai/tasks/pkg/tasks"
 )
 
 // linked is an engine where acme has a GPU lane — a worker linked and registered it.

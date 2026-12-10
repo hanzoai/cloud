@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/samples"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/samples"
 )
 
 // targetsample_test.go covers the FIRST emitter: a run-target heartbeat also

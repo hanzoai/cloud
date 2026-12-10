@@ -5,18 +5,18 @@ package library
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/library DELETE /v1/library/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library DELETE /v1/library/:id", zip.Doc{
 		Description: "Deletes one of your items and its bytes. Only its owner deletes an\nitem.",
 		Fields: map[string]string{
 			"itemRef.id": "ID is the item, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"lib_0f3c…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/library GET /v1/library", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library GET /v1/library", zip.Doc{
 		Description: "Lists what you made and what members of your organization shared\nwith you, newest first. Narrow it by kind, source, ref, project, a name search\nand a time range; `scope` mine keeps only yours and shared only what others\nshared. Each item carries signed URLs that work for an hour.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",
@@ -45,7 +45,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"kind":"image","source":"studio","limit":24}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/library GET /v1/library/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library GET /v1/library/:id", zip.Doc{
 		Description: "Reads one item with fresh signed URLs. An item that is not yours and\nwas not shared with your organization answers 404, as one that does not exist.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",
@@ -64,7 +64,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"lib_0f3c…"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/library GET /v1/library/unowned", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library GET /v1/library/unowned", zip.Doc{
 		Description: "ListUnowned reads, for a SuperAdmin alone, the organization's items that record\nno owner. Such an item is nobody's: no member lists it, reads it\nor changes it, and this view neither changes it nor signs its bytes. Every\nread of it is written to the audit trail.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",
@@ -84,7 +84,7 @@ func init() {
 			"unownedQuery.limit":          "Limit bounds the page: default 60, at most 200.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/library PATCH /v1/library/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library PATCH /v1/library/:id", zip.Doc{
 		Description: "Renames one of your items, shares it with your organization or\nstops sharing it, moves it to a project, or commits a reserved upload. Only\nits owner changes an item; a member's shared item answers 404 here as one\nthat does not exist.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",
@@ -107,7 +107,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"lib_0f3c…","shared":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/library POST /library/commit", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library POST /library/commit", zip.Doc{
 		Description: "Makes a reserved item ready once its bytes are there, held to the size\nreserved.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",
@@ -124,7 +124,7 @@ func init() {
 			"LibraryUpload.headers":       "Headers are the ones the PUT must carry.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/library POST /library/get", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library POST /library/get", zip.Doc{
 		Description: "Reads one item for a sibling, as GET /v1/library/:id does for a person.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",
@@ -141,7 +141,7 @@ func init() {
 			"LibraryUpload.headers":       "Headers are the ones the PUT must carry.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/library POST /library/put", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library POST /library/put", zip.Doc{
 		Description: "Keeps one item: its bytes, then its row. The same (owner, source, key)\nanswers the item already made, and a race between two writes of one key\nanswers the one that won.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",
@@ -171,7 +171,7 @@ func init() {
 			"LibraryUpload.headers":       "Headers are the ones the PUT must carry.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/library POST /library/reserve", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library POST /library/reserve", zip.Doc{
 		Description: "Opens an item whose bytes the caller PUTs itself.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",
@@ -201,7 +201,7 @@ func init() {
 			"LibraryUpload.headers":       "Headers are the ones the PUT must carry.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/library POST /v1/library", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/library POST /v1/library", zip.Doc{
 		Description: "Keeps one thing you made in your Library: its bytes go to your own\nprefix of the Library's store, and it is listed to you alone until you share\nit. Send `data` up to 10 MiB inline, or send `bytes` up to 2 GiB to reserve\na signed `upload` PUT and finish it with `PATCH /v1/library/:id` `{\"commit\": true}`.\nA save with the `key` of one already kept answers that item. Source `studio`\nis Studio's own, written over the plane, and is refused here with 403.",
 		Fields: map[string]string{
 			"Field.name":                  "Name is the field's name.",

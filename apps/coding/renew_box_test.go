@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
 )
 
 func TestARenewalTheBoxDidNotTakeIsNotAdopted(t *testing.T) {

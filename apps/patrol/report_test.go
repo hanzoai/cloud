@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"zap-proto.io/zip"
 )
 
 // report_test.go reads what a filed account says. A report is composed once from

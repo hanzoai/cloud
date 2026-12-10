@@ -10,8 +10,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // discord_link.go is Discord's per-user account link: the PLATFORM-IDENTIFY leg is

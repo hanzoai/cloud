@@ -21,9 +21,9 @@ import (
 	"sync/atomic"
 
 	"github.com/google/go-containerregistry/pkg/name"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // compose installs what a host installs. A subsystem never installs cloud.Bridge:

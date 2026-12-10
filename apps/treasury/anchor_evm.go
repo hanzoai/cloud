@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/treasury/ledger"
-	"github.com/hanzoai/cloud/apps/wallet"
+	"hanzo.ai/cloud/apps/treasury/ledger"
+	"hanzo.ai/cloud/apps/wallet"
 	"github.com/luxfi/crypto"
 	"github.com/luxfi/geth/common"
 	"github.com/luxfi/geth/core/types"

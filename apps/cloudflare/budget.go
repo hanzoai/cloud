@@ -26,7 +26,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/supply"
+	"hanzo.ai/cloud/sdk/supply"
 )
 
 // Cloudflare's documented codes for a budget stop.

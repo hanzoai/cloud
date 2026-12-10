@@ -12,9 +12,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
 // listingRuns are five runs over three benchmarks, carrying measures in nested

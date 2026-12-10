@@ -7,9 +7,9 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 // Every plugin binary serves through cloud.Listen, so linking the ledger here links it

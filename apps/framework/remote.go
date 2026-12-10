@@ -7,9 +7,9 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	frameworkpeer "github.com/hanzoai/cloud/client/framework"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/client"
+	frameworkpeer "hanzo.ai/cloud/client/framework"
+	"hanzo.ai/cloud/sdk"
 )
 
 // remote.go — the exported reads and writes reach the framework wherever it

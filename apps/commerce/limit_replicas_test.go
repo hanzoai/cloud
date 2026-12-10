@@ -12,13 +12,13 @@ import (
 	"sync"
 	"testing"
 
-	commercelimit "github.com/hanzoai/commerce/models/limit"
-	"github.com/zap-proto/zip"
+	commercelimit "hanzo.ai/commerce/models/limit"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/lock"
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // rowsOf is how many rows the store holds under one slug: a limit is one row.

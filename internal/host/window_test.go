@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 
-	"github.com/hanzoai/ai/address"
+	"hanzo.ai/ai/address"
 )
 
 // fullSite leaves w with addr's /64 full for short and its /48 full for long, by

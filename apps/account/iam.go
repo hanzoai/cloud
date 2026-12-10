@@ -37,10 +37,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/iam"
 )
 
 // iamMaxBody bounds an IAM response read — these are small JSON envelopes (a key,

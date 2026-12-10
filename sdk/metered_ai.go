@@ -32,13 +32,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/decimal"
-	hz "github.com/hanzoai/money"
+	"hanzo.ai/decimal"
+	hz "hanzo.ai/money"
 
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/account"
 	luxlog "github.com/luxfi/log"
 )
 

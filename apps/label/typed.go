@@ -39,8 +39,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"zap-proto.io/zip"
 )
 
 // zipdoc lifts the doc comment off each typed op AND off every In/Out field into
@@ -48,7 +48,7 @@ import (
 // and the MCP tool description a model reads to pick the tool — Go drops comments
 // at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops binds the service to the typed ops. A TypedHandler is
 // func(context.Context, *In) (*Out, error) and has no parameter for the service,

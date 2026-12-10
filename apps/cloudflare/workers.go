@@ -17,9 +17,9 @@ import (
 	"net/textproto"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // WorkerScriptPut is the upload request for a Workers module script: the script's

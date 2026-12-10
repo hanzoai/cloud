@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/forge"
+	"hanzo.ai/cloud/forge"
 	luxlog "github.com/luxfi/log"
 )
 

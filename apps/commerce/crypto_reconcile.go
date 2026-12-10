@@ -17,24 +17,24 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/commerce/billing/depositledger"
-	"github.com/hanzoai/commerce/billing/depositwatch"
-	"github.com/hanzoai/commerce/billing/engine"
-	commercedatastore "github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/mintauth"
-	"github.com/hanzoai/commerce/models/cryptopaymentintent"
-	"github.com/hanzoai/commerce/models/organization"
-	"github.com/hanzoai/commerce/models/paymentorg"
-	commerceplan "github.com/hanzoai/commerce/models/plan"
-	"github.com/hanzoai/commerce/models/subscription"
-	"github.com/hanzoai/commerce/models/transaction"
-	"github.com/hanzoai/commerce/models/types/currency"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	commercetypes "github.com/hanzoai/commerce/types"
-	commercensctx "github.com/hanzoai/commerce/util/nscontext"
+	"hanzo.ai/commerce/billing/depositledger"
+	"hanzo.ai/commerce/billing/depositwatch"
+	"hanzo.ai/commerce/billing/engine"
+	commercedatastore "hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/mintauth"
+	"hanzo.ai/commerce/models/cryptopaymentintent"
+	"hanzo.ai/commerce/models/organization"
+	"hanzo.ai/commerce/models/paymentorg"
+	commerceplan "hanzo.ai/commerce/models/plan"
+	"hanzo.ai/commerce/models/subscription"
+	"hanzo.ai/commerce/models/transaction"
+	"hanzo.ai/commerce/models/types/currency"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	commercetypes "hanzo.ai/commerce/types"
+	commercensctx "hanzo.ai/commerce/util/nscontext"
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/internal/funds"
+	"hanzo.ai/cloud/internal/funds"
 )
 
 var (
@@ -79,12 +79,31 @@ type DepositReceiptOut struct {
 type orgIntent struct {
 	org    string
 	db     *commercedatastore.Datastore
+	id     string
+	key    commercedatastore.Key
 	intent *cryptopaymentintent.CryptoPaymentIntent
 }
 
+func (o orgIntent) intentID() string {
+	if o.intent != nil {
+		if id := o.intent.Id(); id != "" {
+			return id
+		}
+	}
+	return o.id
+}
+
+func listAllIntentsAllOrgs(ctx context.Context) ([]orgIntent, error) {
+	return queryAllOrgIntents(ctx, "", "")
+}
+
 func listAssetIntentsAllOrgs(chain, token string) ([]orgIntent, error) {
+	return queryAllOrgIntents(context.Background(), chain, token)
+}
+
+func queryAllOrgIntents(ctx context.Context, chain, token string) ([]orgIntent, error) {
 	orgs := make([]*organization.Organization, 0)
-	if _, err := organization.Query(commercedatastore.New(context.Background())).GetAll(&orgs); err != nil {
+	if _, err := organization.Query(commercedatastore.New(ctx)).GetAll(&orgs); err != nil {
 		return nil, err
 	}
 	names := make([]string, 0, len(orgs))
@@ -128,18 +147,25 @@ func listAssetIntentsAllOrgs(chain, token string) ([]orgIntent, error) {
 		go func() {
 			defer wg.Done()
 			for name := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
 				mu.Lock()
 				failed := firstErr != nil
 				mu.Unlock()
 				if failed {
 					return
 				}
-				db := commercedatastore.New(commercensctx.WithNamespace(context.Background(), name))
+				db := commercedatastore.New(commercensctx.WithNamespace(ctx, name))
 				rows := make([]*cryptopaymentintent.CryptoPaymentIntent, 0)
-				keys, err := cryptopaymentintent.Query(db).
-					Filter("Chain=", cleanChain).
-					Filter("Token=", cleanToken).
-					GetAll(&rows)
+				q := cryptopaymentintent.Query(db)
+				if cleanChain != "" {
+					q = q.Filter("Chain=", cleanChain)
+				}
+				if cleanToken != "" {
+					q = q.Filter("Token=", cleanToken)
+				}
+				keys, err := q.GetAll(&rows)
 				if err != nil {
 					mu.Lock()
 					if firstErr == nil {
@@ -152,15 +178,17 @@ func listAssetIntentsAllOrgs(chain, token string) ([]orgIntent, error) {
 					continue
 				}
 				local := make([]orgIntent, 0, len(rows))
-				for idx := range rows {
-					if idx >= len(keys) {
-						break
+				for idx, row := range rows {
+					var key commercedatastore.Key
+					var id string
+					if idx < len(keys) {
+						key = keys[idx]
+						id = db.EncodeKey(keys[idx])
 					}
-					loaded := cryptopaymentintent.New(db)
-					if gerr := loaded.GetById(db.EncodeKey(keys[idx])); gerr != nil {
-						continue
+					if row.Id() != "" {
+						id = row.Id()
 					}
-					local = append(local, orgIntent{org: name, db: db, intent: loaded})
+					local = append(local, orgIntent{org: name, db: db, id: id, key: key, intent: row})
 				}
 				if len(local) > 0 {
 					mu.Lock()
@@ -189,7 +217,7 @@ func addressClaimedInList(all []orgIntent, listErr error, asset depositwatch.Ass
 	target := asset.Identity(address, "")
 	for _, item := range all {
 		r := item.intent
-		if r.Id() == exceptID || strings.TrimSpace(r.DepositAddress) == "" {
+		if item.intentID() == exceptID || strings.TrimSpace(r.DepositAddress) == "" {
 			continue
 		}
 		if asset.Identity(r.DepositAddress, r.AddressTag) != target {
@@ -241,29 +269,65 @@ func isAssetAmbiguousInList(asset depositwatch.Asset, all []orgIntent, listErr e
 	return false
 }
 
+type assetBucketKey struct {
+	chain string
+	token string
+}
+
 // healAllWatchedCollisions retires unfunded, expired duplicate Kraken shared-address
-// intents across all currently watched assets so depositledger's RPC scanner never
-// stays wedged behind stale exchange-address rotations.
-func healAllWatchedCollisions(ctx context.Context) {
+// intents across all currently watched assets in a single cross-org snapshot pass
+// so depositledger's RPC scanner never stays wedged behind stale rotations without
+// rescanning every organization once per asset.
+func healAllWatchedCollisions(ctx context.Context) []orgIntent {
 	svc := depositledger.Default()
 	if svc == nil {
-		return
+		return nil
+	}
+	all, err := listAllIntentsAllOrgs(ctx)
+	if err != nil || len(all) == 0 {
+		return all
+	}
+	byAsset := make(map[assetBucketKey][]orgIntent)
+	for _, item := range all {
+		if item.intent == nil || strings.TrimSpace(item.intent.DepositAddress) == "" {
+			continue
+		}
+		k := assetBucketKey{
+			chain: strings.ToLower(strings.TrimSpace(string(item.intent.Chain))),
+			token: strings.ToLower(strings.TrimSpace(item.intent.Token)),
+		}
+		byAsset[k] = append(byAsset[k], item)
 	}
 	for _, a := range svc.Assets() {
-		healExpiredSharedAddresses(ctx, a.Chain, a.Token)
+		k := assetBucketKey{
+			chain: strings.ToLower(strings.TrimSpace(a.Chain)),
+			token: strings.ToLower(strings.TrimSpace(a.Token)),
+		}
+		if group := byAsset[k]; len(group) >= 2 {
+			healExpiredSharedAddressesInList(ctx, a.Chain, a.Token, group)
+		}
 	}
+	return all
 }
 
 // healExpiredSharedAddresses detaches DepositAddress (archiving it in Metadata) on
 // unfunded, zero-tx exchange-shared intents when multiple subjects hold the same
 // address, keeping the primary/funded holder intact so the address remains watched.
-func healExpiredSharedAddresses(_ context.Context, chain, token string) int {
+func healExpiredSharedAddresses(ctx context.Context, chain, token string) int {
 	asset := depositwatch.Asset{Chain: strings.ToLower(strings.TrimSpace(chain)), Token: strings.ToLower(strings.TrimSpace(token))}
 	if asset.Pooled() {
 		return 0
 	}
 	all, err := listAssetIntentsAllOrgs(asset.Chain, asset.Token)
 	if err != nil || len(all) < 2 {
+		return 0
+	}
+	return healExpiredSharedAddressesInList(ctx, asset.Chain, asset.Token, all)
+}
+
+func healExpiredSharedAddressesInList(_ context.Context, chain, token string, all []orgIntent) int {
+	asset := depositwatch.Asset{Chain: strings.ToLower(strings.TrimSpace(chain)), Token: strings.ToLower(strings.TrimSpace(token))}
+	if asset.Pooled() || len(all) < 2 {
 		return 0
 	}
 
@@ -330,16 +394,27 @@ func healExpiredSharedAddresses(_ context.Context, chain, token string) int {
 			if !isKraken && !isExpired {
 				continue
 			}
-			if in.Metadata == nil {
-				in.Metadata = commercetypes.Map{}
+			// Reload the keyed entity only when we actually need to mutate it,
+			// avoiding N+1 GetById queries during the fleet-wide scan.
+			loaded := in
+			if id := item.intentID(); id != "" && item.db != nil {
+				fresh := cryptopaymentintent.New(item.db)
+				if gerr := fresh.GetById(id); gerr == nil {
+					loaded = fresh
+				}
 			}
-			in.Metadata["retiredSharedAddress"] = in.DepositAddress
-			in.DepositAddress = ""
-			in.Status = cryptopaymentintent.Expired
-			if err := in.Update(); err == nil {
+			if loaded.Metadata == nil {
+				loaded.Metadata = commercetypes.Map{}
+			}
+			loaded.Metadata["retiredSharedAddress"] = loaded.DepositAddress
+			loaded.DepositAddress = ""
+			loaded.Status = cryptopaymentintent.Expired
+			if err := loaded.Update(); err == nil {
+				in.DepositAddress = ""
+				in.Status = cryptopaymentintent.Expired
 				retired++
 				luxlog.Default().Info("retired duplicate unfunded shared deposit intent",
-					"org", item.org, "intent", in.Id(), "chain", chain, "token", token)
+					"org", item.org, "intent", loaded.Id(), "chain", chain, "token", token)
 			}
 		}
 	}

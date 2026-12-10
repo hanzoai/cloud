@@ -11,7 +11,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // maintenance.go keeps a hosted repo fast to CLONE. A repo populated by fetch /

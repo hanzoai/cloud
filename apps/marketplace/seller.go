@@ -25,16 +25,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	eventpeer "github.com/hanzoai/cloud/client/event"
-	principalpeer "github.com/hanzoai/cloud/client/principal"
-	taxpeer "github.com/hanzoai/cloud/client/tax"
-	walletpeer "github.com/hanzoai/cloud/client/wallet"
-	"github.com/hanzoai/cloud/money"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
+	"hanzo.ai/cloud/client"
+	eventpeer "hanzo.ai/cloud/client/event"
+	principalpeer "hanzo.ai/cloud/client/principal"
+	taxpeer "hanzo.ai/cloud/client/tax"
+	walletpeer "hanzo.ai/cloud/client/wallet"
+	"hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 	"github.com/luxfi/crypto"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 const (

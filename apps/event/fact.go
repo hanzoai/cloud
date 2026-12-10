@@ -63,7 +63,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/fault"
+	"hanzo.ai/cloud/sdk/fault"
 )
 
 // plane is the database, the subject root and — with the case NATS conventionally

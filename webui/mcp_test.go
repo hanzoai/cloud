@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/manifest"
-	zapmcp "github.com/zap-proto/mcp"
-	zip "github.com/zap-proto/zip"
+	"hanzo.ai/cloud/manifest"
+	zapmcp "zap-proto.io/mcp"
+	zip "zap-proto.io/zip"
 )
 
 // These tests pin the thing a status code cannot see: WHICH BYTES come back.

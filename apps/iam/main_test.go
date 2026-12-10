@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // TestMain resolves this test process's data-plane key the way the binary does.

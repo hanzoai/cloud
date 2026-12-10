@@ -38,13 +38,13 @@ import (
 	"strings"
 
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/settings"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/settings"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // mountCalls registers the three ops on the app whose router answers them.

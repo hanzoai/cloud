@@ -12,10 +12,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	trainpeer "github.com/hanzoai/cloud/client/train"
-	"github.com/hanzoai/cloud/money"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	trainpeer "hanzo.ai/cloud/client/train"
+	"hanzo.ai/cloud/money"
+	"zap-proto.io/zip"
 )
 
 // Licenses are the open-source and commercial licenses a capability listing may

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 )
 
 // threadTTL is how long a summons or an answer keeps a Slack thread the agent's.

@@ -18,8 +18,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/hanzoai/cloud/manifest"
-	zapmcp "github.com/zap-proto/mcp"
+	"hanzo.ai/cloud/manifest"
+	zapmcp "zap-proto.io/mcp"
 )
 
 // serveMCP answers the two MCP addresses when — and only when — no route claimed

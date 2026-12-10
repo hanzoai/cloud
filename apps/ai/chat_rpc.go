@@ -47,14 +47,14 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/hanzoai/cloud/apps/ai/limits"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
-	aimod "github.com/hanzoai/ai"
-	aictl "github.com/hanzoai/ai/controllers"
-	aiobject "github.com/hanzoai/ai/object"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/ai/limits"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
+	aimod "hanzo.ai/ai"
+	aictl "hanzo.ai/ai/controllers"
+	aiobject "hanzo.ai/ai/object"
+	"zap-proto.io/zip"
 )
 
 // modelAPI is hanzoai/ai's own app entered directly for a stated caller: the edge

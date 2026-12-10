@@ -31,7 +31,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/client"
 )
 
 // billingWire is every type the billing family sends or receives. A type added

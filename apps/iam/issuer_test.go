@@ -10,14 +10,14 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/iam/pkg/model"
-	"github.com/hanzoai/iam/pkg/store"
-	"github.com/hanzoai/orm"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/iam/pkg/model"
+	"hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
 )
 
 // Each brand issues as itself. `iss` is what a relying party pins, so one issuer

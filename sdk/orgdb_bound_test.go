@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/principal"
 	luxlog "github.com/luxfi/log"
 	"golang.org/x/sync/errgroup"
 )

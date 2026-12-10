@@ -7,10 +7,10 @@ import (
 	"os"
 	"strings"
 
-	commercesecrets "github.com/hanzoai/commerce/secrets"
+	commercesecrets "hanzo.ai/commerce/secrets"
 
-	"github.com/hanzoai/cloud/sdk/network"
-	"github.com/hanzoai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/network"
+	"hanzo.ai/cloud/sdk/secret"
 )
 
 // envSecrets is the secret plane commerce reads through, with this network's KMS environment put

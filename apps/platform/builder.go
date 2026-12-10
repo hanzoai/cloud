@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/k8s"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/k8s"
+	"hanzo.ai/cloud/sdk/env"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8stypes "k8s.io/apimachinery/pkg/types"

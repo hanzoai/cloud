@@ -209,7 +209,7 @@ func kindOf(e ast.Expr) string {
 // SQLite store and the envelope keys behind it. One import would take the money's private
 // vocabulary and its whole dependency tree into the package every peer call links.
 func TestThePlaneCannotNameTheMetersUsage(t *testing.T) {
-	const forbidden = `"github.com/hanzoai/cloud/sdk/meter"`
+	const forbidden = `"hanzo.ai/cloud/sdk/meter"`
 	fset := token.NewFileSet()
 	// Counted, because a gate that reads nothing reads as a gate that passed. This
 	// walk named "plane" for a while after the package moved into client/, and a

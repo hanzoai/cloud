@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/secret"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/secret"
 )
 
 // iamToken discovers readiness before exchanging a credential. auto is a staged

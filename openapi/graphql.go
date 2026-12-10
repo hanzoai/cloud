@@ -28,7 +28,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // JSON is the escape hatch, declared once. JSON Schema is an open vocabulary and

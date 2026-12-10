@@ -9,14 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/security/detect"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/security/detect"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
+	"zap-proto.io/zip"
 )
 
 // meterKind is the commerce meter key for a scan (product=security). One scan =
@@ -55,6 +56,7 @@ type state struct {
 	store *Store
 	audit *audit.Recorder
 	bill  *cloud.Meter
+	kms   secret.Store
 }
 
 // mounted is the process-wide handle so Shutdown can flush the store (mirrors
@@ -83,6 +85,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			store: store,
 			audit: deps.Audit,
 			bill:  cloud.NewMeter(deps, meterKind),
+			kms:   deps.KMS,
 		},
 	}
 	mounted = s
@@ -104,7 +107,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // zipdoc_gen.go, which is the only way prose reaches the published registry — Go
 // drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	g := app.Group("/v1/security")
 	// cloud.DenyEnvelope BEFORE the leaves, because fiber runs middleware in
@@ -117,6 +120,11 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 
 	g.Get("/health", o.health)
 	g.Get("/rules", o.listRules)
+	g.Get("/pgp/public-key", o.pgpPublicKey)
+	g.Post("/pgp/decrypt", o.pgpDecrypt)
+	g.Post("/pgp/sign", o.pgpSign)
+	g.Post("/pgp/encrypt", o.pgpEncrypt)
+	g.Post("/pgp/verify", o.pgpVerify)
 	g.Post("/scans", o.submitScan, zip.WithStatus(http.StatusCreated))
 	g.Get("/scans", o.listScans)
 	g.Get("/findings", o.listFindings)

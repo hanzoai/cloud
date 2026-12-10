@@ -17,8 +17,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/supply"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/supply"
 )
 
 // spendPolicy is one Cloudflare spend policy, the fields this read uses.

@@ -16,7 +16,7 @@ package auto
 import (
 	"encoding/json"
 
-	"github.com/hanzoai/cloud/apps/provider"
+	"hanzo.ai/cloud/apps/provider"
 )
 
 // ── Flow (flows/flow.ts) ────────────────────────────────────────────────────

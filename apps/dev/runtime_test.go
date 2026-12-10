@@ -15,18 +15,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cek"
+	"hanzo.ai/cek"
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/go/transport/quic"
 
-	"github.com/hanzoai/cloud/apps/dev/loop"
-	"github.com/hanzoai/cloud/client"
-	sandboxpeer "github.com/hanzoai/cloud/client/sandbox"
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/kit"
-	tasks "github.com/hanzoai/tasks/pkg/tasks"
+	"hanzo.ai/cloud/apps/dev/loop"
+	"hanzo.ai/cloud/client"
+	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/kit"
+	tasks "hanzo.ai/tasks/pkg/tasks"
 )
 
 // model is a gateway that says what it is told to.

@@ -8,7 +8,7 @@ import (
 	"context"
 	"sync/atomic"
 
-	sdkedge "github.com/hanzoai/cloud/sdk/edge"
+	sdkedge "hanzo.ai/cloud/sdk/edge"
 )
 
 type corsOrigins struct {

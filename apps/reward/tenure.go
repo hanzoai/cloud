@@ -15,9 +15,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/reward/catalog"
+	"hanzo.ai/reward/catalog"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 var (

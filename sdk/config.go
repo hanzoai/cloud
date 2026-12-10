@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/edge"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/hanzoai/cloud/sdk/role"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/edge"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/role"
 )
 
 // Config is the cloud binary's startup configuration. Drives which
@@ -382,7 +382,7 @@ func LoadConfig() *Config {
 		// binary's own IAM identity (IAM_CLIENT_ID / IAM_CLIENT_SECRET) — no static
 		// key, no expiry cliff. Never plaintext.
 		AIBaseURL:          env.Or("CLOUD_AI_BASE_URL", "https://api.hanzo.ai/v1"),
-		AIAPIKey:           env.Or("CLOUD_AI_API_KEY", ""),
+		AIAPIKey:           devFallbackAIKey(),
 		AIAuthClientID:     env.Or("IAM_CLIENT_ID", ""),
 		AIAuthClientSecret: env.Or("IAM_CLIENT_SECRET", ""),
 	}
@@ -397,17 +397,29 @@ func LoadConfig() *Config {
 	// representable now. Empty still means all, which is what production has
 	// always run.
 	flagsOnce.Do(func() {
-		flag.StringVar(&cfg.Brand, "brand", cfg.Brand, "white-label brand")
-		flag.StringVar(&cfg.Domain, "domain", cfg.Domain, "primary domain")
-		flag.StringVar(&cfg.IAMIssuer, "iam-issuer", cfg.IAMIssuer, "JWKS issuer")
+		if flag.Lookup("brand") == nil {
+			flag.StringVar(&cfg.Brand, "brand", cfg.Brand, "white-label brand")
+		}
+		if flag.Lookup("domain") == nil {
+			flag.StringVar(&cfg.Domain, "domain", cfg.Domain, "primary domain")
+		}
+		if flag.Lookup("iam-issuer") == nil {
+			flag.StringVar(&cfg.IAMIssuer, "iam-issuer", cfg.IAMIssuer, "JWKS issuer")
+		}
 		// The master key is NOT offered as a flag. Its value is what would become
 		// flag.DefValue, and usage prints defaults — on -h and on any parse error —
 		// so registering it puts the key on stderr, which is the pod log. Offering
 		// it would also invite it onto a command line, where /proc and ps keep it.
 		// The environment is the one way in, and it is what the chart sets.
-		flag.StringVar(&cfg.DataDir, "data-dir", cfg.DataDir, "data root")
-		flag.StringVar(&cfg.ListenAddr, "listen", cfg.ListenAddr, "HTTP listener")
-		flag.Parse()
+		if flag.Lookup("data-dir") == nil {
+			flag.StringVar(&cfg.DataDir, "data-dir", cfg.DataDir, "data root")
+		}
+		if flag.Lookup("listen") == nil {
+			flag.StringVar(&cfg.ListenAddr, "listen", cfg.ListenAddr, "HTTP listener")
+		}
+		if !flag.Parsed() {
+			flag.Parse()
+		}
 	})
 
 	// White-label by brand (HIP-0111): when the operator does not pin
@@ -740,4 +752,16 @@ func (c *Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+// devFallbackAIKey resolves CLOUD_AI_API_KEY, falling back to HANZO_API_KEY
+// only in non-production local dev bootstrap mode (IAM_DEV_BOOTSTRAP=1).
+func devFallbackAIKey() string {
+	if k := env.Or("CLOUD_AI_API_KEY", ""); k != "" {
+		return k
+	}
+	if iam.DevBootstrapAllowed() {
+		return env.Or("HANZO_API_KEY", "")
+	}
+	return ""
 }

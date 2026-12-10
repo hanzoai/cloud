@@ -13,7 +13,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // ideas returns the canonical conception entries, oldest append first.

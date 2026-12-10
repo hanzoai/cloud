@@ -34,12 +34,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/authz"
-	"github.com/hanzoai/authz/edge"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/authz"
+	"hanzo.ai/authz/edge"
 
-	"github.com/hanzoai/cloud/sdk/scrub"
+	"hanzo.ai/cloud/sdk/scrub"
 )
 
 // idClaims is what a token proved, plus the one thing cloud resolves itself.

@@ -14,11 +14,11 @@
 package driver
 
 import (
-	_ "github.com/hanzoai/cloud/internal/driver/datastore"
-	_ "github.com/hanzoai/cloud/internal/driver/kv"
-	_ "github.com/hanzoai/cloud/internal/driver/ledger"
-	_ "github.com/hanzoai/cloud/internal/driver/postgres"
-	_ "github.com/hanzoai/cloud/internal/driver/pubsub"
-	_ "github.com/hanzoai/cloud/internal/driver/pubsub/stream"
-	_ "github.com/hanzoai/cloud/internal/driver/s3"
+	_ "hanzo.ai/cloud/internal/driver/datastore"
+	_ "hanzo.ai/cloud/internal/driver/kv"
+	_ "hanzo.ai/cloud/internal/driver/ledger"
+	_ "hanzo.ai/cloud/internal/driver/postgres"
+	_ "hanzo.ai/cloud/internal/driver/pubsub"
+	_ "hanzo.ai/cloud/internal/driver/pubsub/stream"
+	_ "hanzo.ai/cloud/internal/driver/s3"
 )

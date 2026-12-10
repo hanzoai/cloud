@@ -9,9 +9,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/account"
 )
 
 // fakeAI is a test double for the extraction model: it returns a fixed completion body,

@@ -21,7 +21,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/money"
+	"hanzo.ai/cloud/money"
 )
 
 // where the price list lives, and how long this package will wait for it.

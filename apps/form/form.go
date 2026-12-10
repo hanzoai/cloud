@@ -12,26 +12,26 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/crm"
-	"github.com/hanzoai/cloud/client"
-	basepeer "github.com/hanzoai/cloud/client/base"
-	eventpeer "github.com/hanzoai/cloud/client/event"
-	marketingpeer "github.com/hanzoai/cloud/client/marketing"
-	notifypeer "github.com/hanzoai/cloud/client/notify"
-	"github.com/hanzoai/cloud/internal/consent"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/secret"
-	"github.com/hanzoai/cloud/sdk/spec"
-	addr "github.com/hanzoai/ai/address"
-	"github.com/hanzoai/authz"
-	forms "github.com/hanzoai/form"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/crm"
+	"hanzo.ai/cloud/client"
+	basepeer "hanzo.ai/cloud/client/base"
+	eventpeer "hanzo.ai/cloud/client/event"
+	marketingpeer "hanzo.ai/cloud/client/marketing"
+	notifypeer "hanzo.ai/cloud/client/notify"
+	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/secret"
+	"hanzo.ai/cloud/sdk/spec"
+	addr "hanzo.ai/ai/address"
+	"hanzo.ai/authz"
+	forms "hanzo.ai/form"
+	"zap-proto.io/zip"
 )
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // The two public operations need no credential: a form is read and answered by
 // whoever its page is open in. Each is declared by method, never by prefix.

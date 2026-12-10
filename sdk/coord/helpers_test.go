@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/vfs/replica"
+	"hanzo.ai/vfs/replica"
 )
 
 // The periods every Coord of these tests keeps (fast), so a test sees a lease change

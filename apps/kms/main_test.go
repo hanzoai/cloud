@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/sdk"
 )
 
 // testMaster is this package's throwaway data-plane key: 32 bytes, dev only.

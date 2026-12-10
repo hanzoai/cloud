@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/client"
-	commercepeer "github.com/hanzoai/cloud/client/commerce"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/kit"
-	"github.com/hanzoai/cloud/sdk/plane"
-	"github.com/hanzoai/cloud/tenant"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/client"
+	commercepeer "hanzo.ai/cloud/client/commerce"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/tenant"
+	"zap-proto.io/zip"
 )
 
 // tiered builds a service whose tier reader always answers name/err, with NO store:

@@ -14,7 +14,7 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/manifest"
+	"hanzo.ai/cloud/manifest"
 )
 
 // lazyApp stands in for zip's App.Start over one lazy child: the first call

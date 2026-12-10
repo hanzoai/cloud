@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // The transport is exercised over a real loopback socket rather than a fake

@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/vec"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/account"
+	"hanzo.ai/cloud/internal/vec"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/account"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // fakeEmbedder is a deterministic, offline embedder: it hashes each code token

@@ -42,9 +42,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/meter"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // Rule is the decision EVERY operation this program serves answers to, wherever it

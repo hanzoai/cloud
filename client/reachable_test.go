@@ -35,12 +35,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/ask"
-	"github.com/hanzoai/cloud/apps/crawl"
-	"github.com/hanzoai/cloud/apps/exec"
-	"github.com/hanzoai/cloud/apps/websearch"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/ask"
+	"hanzo.ai/cloud/apps/crawl"
+	"hanzo.ai/cloud/apps/exec"
+	"hanzo.ai/cloud/apps/websearch"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 )
 
 // reach is one capability the agent needs, and the operation that is its entry point.

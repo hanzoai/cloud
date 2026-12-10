@@ -13,16 +13,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/bus"
-	"github.com/hanzoai/commerce/infra"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/bus"
+	"hanzo.ai/commerce/infra"
 	nats "github.com/hanzoai/pubsub-go"
 	"github.com/hanzoai/pubsub-go/jetstream"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 type state struct {

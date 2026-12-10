@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/authz"
+	"hanzo.ai/authz"
 )
 
 // EVERY identity header cloud's boundary writes must be a name the estate strips.

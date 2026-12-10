@@ -24,15 +24,15 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/orm/tenant"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/orm/tenant"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/internal/aimodel"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/mint"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
+	"hanzo.ai/cloud/internal/aimodel"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
 )
 
 // marker separates the assistant's prose from its plan.

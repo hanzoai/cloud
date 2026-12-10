@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/apps/commerce"
-	"github.com/hanzoai/cloud/client"
+	"hanzo.ai/cloud/apps/commerce"
+	"hanzo.ai/cloud/client"
 )
 
 // A plan is bought where the catalog is on sale. On a brand's host that sells

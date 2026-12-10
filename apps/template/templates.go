@@ -16,7 +16,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 //go:embed catalog.json
@@ -188,7 +188,7 @@ func Mount(app *zip.App, deps Deps) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document
 // and the MCP tool list — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // routes registers the whole gallery surface as TYPED ops: one registry entry
 // each, which is what the document, the MCP tool, the CLI command and the

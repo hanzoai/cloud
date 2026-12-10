@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/flags"
+	"hanzo.ai/cloud/apps/flags"
 )
 
 // L1 was already per-affiliate (Affiliate.RateBps, negotiated and stored on the row).

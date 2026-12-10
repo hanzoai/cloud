@@ -9,18 +9,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/tools"
-	"github.com/hanzoai/cloud/apps/x402"
-	"github.com/hanzoai/cloud/client"
-	toolpeer "github.com/hanzoai/cloud/client/tool"
-	trainpeer "github.com/hanzoai/cloud/client/train"
-	"github.com/hanzoai/cloud/internal/lock"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/tools"
+	"hanzo.ai/cloud/apps/x402"
+	"hanzo.ai/cloud/client"
+	toolpeer "hanzo.ai/cloud/client/tool"
+	trainpeer "hanzo.ai/cloud/client/train"
+	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 const (
@@ -138,7 +138,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // zipdoc_gen.go, which is the ONLY way that prose reaches the published document,
 // the MCP tool list and the generated SDK — Go drops comments at compile time.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // marketOps binds the service to marketplace's typed ops. A TypedHandler is
 // func(context.Context, *In) (*Out, error) — no parameter for the service — so it

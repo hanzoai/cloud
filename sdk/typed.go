@@ -47,8 +47,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 )
 
 // bound is everything Bridge carries for one request: the request itself, and

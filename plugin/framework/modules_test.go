@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/framework"
+	"hanzo.ai/cloud/apps/framework"
 )
 
 // The app lanes are LINKED, and a blank import is the only thing that says so.

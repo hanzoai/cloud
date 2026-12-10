@@ -5,7 +5,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/team/token"
+	"hanzo.ai/cloud/apps/team/token"
 )
 
 // bufSink captures frames a collabConn writes — the test double for the

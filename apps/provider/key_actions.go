@@ -19,7 +19,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/script"
+	"hanzo.ai/cloud/script"
 )
 
 var (

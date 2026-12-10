@@ -17,10 +17,10 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/iam"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/iam"
+	"zap-proto.io/zip"
 )
 
 // exposeEntity publishes the entity read. Use calls it.

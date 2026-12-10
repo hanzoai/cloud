@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/env"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"zap-proto.io/zip"
 )
 
 // Config configures an analytics Service instance. Zero values pick production defaults.

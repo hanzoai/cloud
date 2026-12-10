@@ -18,7 +18,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // apiKeySecret is the canonical KMS slot a single customer-held key seals into,

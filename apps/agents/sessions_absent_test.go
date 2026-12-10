@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // The defect: agents ships as its own binary, so the link process that revokes a

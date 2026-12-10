@@ -12,10 +12,10 @@ import (
 	"testing"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/iam/pkg/model"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/iam/pkg/model"
 )
 
 func TestPublicStatsCountsLiveUsersAndOrgs(t *testing.T) {

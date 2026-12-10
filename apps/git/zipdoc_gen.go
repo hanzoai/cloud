@@ -5,25 +5,25 @@ package git
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/git DELETE /v1/git/keys/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/keys/:id", zip.Doc{
 		Description: "Removes a key; a push or fetch with it fails from the next connection.\nAnswers 204. The person who registered it or an org admin may remove it; any\nother caller, and an id that is not this org's, is not found.",
 		Fields: map[string]string{
 			"keyRef.id": "ID is the key's identifier, from the :id path segment.",
 		},
 		Example: json.RawMessage(`{"id":"key_7c2e"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git DELETE /v1/git/repos/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/repos/:name", zip.Doc{
 		Description: "Removes a repo's metadata and purges its storage. Answers 204 with\nno body. The metadata row is the source of truth for existence, so a storage\npurge that fails is logged and the delete still succeeds — and a second call\nis a 404, not a second delete. A repository this app does not hold is looked\nfor where getRepo looks next, the org's made workspace on the forge, so a\ncustomer's own repository (or the copy a GitHub link made there) is one a\ndelete can reach, as their list already shows it.",
 		Fields: map[string]string{
 			"repoRef.name": "Name is the repo's org-unique handle, from the :name path segment. A\ntrailing \".git\" is stripped.",
 		},
 		Example: json.RawMessage(`{"name":"widgets"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git DELETE /v1/git/repos/:name/subscriptions/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/repos/:name/subscriptions/:id", zip.Doc{
 		Description: "Removes one Slack subscription from a repo; the notifier stops\nposting that repo's events to that channel. Answers 204 with no body. An id\nthat is not this repo's subscription is not found.",
 		Fields: map[string]string{
 			"childRef.id":   "ID is the row to remove, from the :id path segment.",
@@ -31,7 +31,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","id":"sub_7c2e"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git DELETE /v1/git/repos/:name/targets/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/repos/:name/targets/:id", zip.Doc{
 		Description: "Removes one outbound mirror target; later pushes stop being\nforwarded to it. Answers 204 with no body. Nothing is done to the downstream\nremote itself — only this repo's intent to push there is dropped.",
 		Fields: map[string]string{
 			"childRef.id":   "ID is the row to remove, from the :id path segment.",
@@ -39,7 +39,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","id":"mir_2d90"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/admin/git/metrics", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/admin/git/metrics", zip.Doc{
 		Description: "Answers the estate's open source figures over a window as series,\none per group and metric: by entity, org or ecosystem, per day or per month.\nA running total (stars) takes each entity's last day in a month, a daily count\n(downloads) sums its days, and a group sums its entities. A window or a match\ntoo wide to answer whole is refused, never cut. SuperAdmin only.",
 		Fields: map[string]string{
 			"getMetricsIn.by":           "By groups the series: \"name\" (the default, one per entity), \"org\" or\n\"ecosystem\".",
@@ -64,7 +64,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"metric":"downloads","granularity":"month","by":"ecosystem","from":"2025-05-01"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git", zip.Doc{
 		Description: "Returns the repositories on the forge (git.hanzo.ai) the caller can\nread, in every forge namespace their org owns or in the one named, most\nrecently updated first.\n\nEach is named owner/name, the coordinate `repos get`, `runs`, `workflows` and\nthe browse reads take. The read is the caller's own forge login, so a private\nrepository they are not given on the forge is not listed. The repositories\nthis app holds are `repos list`.",
 		Fields: map[string]string{
 			"forgeQuery.owner":         "Owner lists one forge namespace of the caller's org, such as hanzo-inc.\nEmpty lists every namespace the org owns.",
@@ -95,13 +95,13 @@ func init() {
 		},
 		Example: json.RawMessage(`{"owner":"hanzo-inc"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/:org/:project/:repo/info/refs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/:org/:project/:repo/info/refs", zip.Doc{
 		Description: "Serves GET /info/refs — the ref-advertisement phase. The service is\nselected by the ?service= query param; both upload-pack (fetch) and\nreceive-pack (push) advertise here.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/:org/:repo/info/refs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/:org/:repo/info/refs", zip.Doc{
 		Description: "Serves GET /info/refs — the ref-advertisement phase. The service is\nselected by the ?service= query param; both upload-pack (fetch) and\nreceive-pack (push) advertise here.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/activity", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/activity", zip.Doc{
 		Description: "Answers the estate's last 365 days: distinct commits, merges,\nactive repositories and contributors, for the whole estate, each group and\neach org, a commit count per day, the newest public commits, and one page of\npublic repositories. Public: private repositories are counted and never named.",
 		Fields: map[string]string{
 			"activityCommit.at":            "At is the commit time, RFC 3339 UTC.",
@@ -183,7 +183,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"group":"lux","page":1,"limit":20}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/keys", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/keys", zip.Doc{
 		Description: "Reads the keys the caller may see: their own, or every key of the org\nfor an org admin. `repo` narrows to one repository's deploy keys.",
 		Fields: map[string]string{
 			"keyList.data":        "Data holds the keys.",
@@ -198,7 +198,7 @@ func init() {
 			"keyView.title":       "Title is the label given at registration.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/pools", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/pools", zip.Doc{
 		Description: "Returns the capacity this org has declared and how many daemons have\nentered each pool.",
 		Fields: map[string]string{
 			"poolList.data":      "Data is the org's declared pools, by name.",
@@ -208,7 +208,7 @@ func init() {
 			"poolView.runners":   "Runners is how many daemons have entered the pool. Zero means the\ncapacity is declared and nothing has turned up to provide it.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos", zip.Doc{
 		Description: "Returns the repos in the caller's scope, most recently updated\nfirst. The scope is the request principal's — the gateway-minted org and its\noptional project — never anything off the wire, so a caller only ever sees its\nown. Rows carry no branches or HEAD; read one repo for those.",
 		Fields: map[string]string{
 			"link.cloneUrl":            "CloneURL is the address its history is fetched from and pushed to.",
@@ -239,7 +239,7 @@ func init() {
 		Example:  json.RawMessage(`{}`),
 		Response: json.RawMessage(`{"data":[{"id":"repo_9f3c","org":"acme","name":"widgets","defaultBranch":"main","public":false,"cloneUrl":"https://api.hanzo.ai/v1/git/acme/widgets.git","sshUrl":"git@git.hanzo.ai:acme/widgets.git","sizeBytes":4096,"createdAt":"2026-07-01T10:00:00Z"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name", zip.Doc{
 		Description: "Returns one repo with its live ref state: every branch name and the\nresolved HEAD commit. Both are read from the object store on each call, so an\nempty repo reports no branches and an empty head rather than failing. A repo\noutside the caller's scope is not found.\n\nA name with an owner, hanzo-inc/cloud, is the repository on the forge\n(git.hanzo.ai), its one home, read there as the caller in a forge namespace\ntheir org owns; the tree and blob reads take the same coordinate.",
 		Fields: map[string]string{
 			"link.cloneUrl":            "CloneURL is the address its history is fetched from and pushed to.",
@@ -269,7 +269,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"hanzo-inc/cloud"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/blob", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/blob", zip.Doc{
 		Description: "Returns one file's bytes at one revision. Text comes back verbatim,\nbinary comes back base64, and a file past the 1 MiB view cap comes back marked\ntruncated with NO content — the client is expected to clone instead. A\nrepository in the organization's own code workspace on the forge is read from\nthere.",
 		Fields: map[string]string{
 			"blobJSON.binary":    "Binary marks content git could not treat as text; it comes back base64.",
@@ -285,7 +285,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets","ref":"main","path":"go.mod"}`),
 		Response: json.RawMessage(`{"path":"go.mod","size":42,"encoding":"utf8","content":"module widgets\n","binary":false,"truncated":false}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/commits", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/commits", zip.Doc{
 		Description: "Walks a ref's history newest first, or one path's history when a\npath is given. There is no cursor: the page is the newest `limit` commits.",
 		Fields: map[string]string{
 			"commitJSON.authorEmail": "AuthorEmail is the commit author's email.",
@@ -303,7 +303,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets","ref":"main","limit":2}`),
 		Response: json.RawMessage(`{"commits":[{"sha":"a1b2c3d4e5f6","shortSha":"a1b2c3d","message":"add the widget service","authorName":"Ada","authorEmail":"ada@hanzo.ai","date":"2026-07-01T10:00:00Z"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/commits/:sha/statuses", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/commits/:sha/statuses", zip.Doc{
 		Description: "Reads what a commit's contexts say, and the one word they say\ntogether.",
 		Fields: map[string]string{
 			"combinedStatus.sha":      "SHA is the commit.",
@@ -323,7 +323,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","sha":"7dca5a5c406040cceafbaa147e0e27b3734ad576"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/files", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/files", zip.Doc{
 		Description: "Returns every file a glob selects at one revision, WITH its bytes\nand the revision they came from. It is the read a delivery generator makes:\none call answers \"what is the inventory at this commit, and what does it say\",\nwhere listing and then fetching would be a request per file.\n\nReturning the resolved revision matters as much as the bytes. A generator that\nlists at `main` and then reads at `main` can straddle a push and assemble half\nits inventory from one commit and half from the next; resolving once makes the\nwhole read consistent by construction.\n\nA file past the read cap comes back Truncated with no content rather than\nbeing dropped. A caller building a desired set has to know the difference\nbetween \"this file is empty\" and \"this file was not read\" — silently omitting\nit is how a pruning reconcile deletes what the missing file declared.",
 		Fields: map[string]string{
 			"fileJSON.content":   "Content is the file's bytes, empty when Truncated.",
@@ -339,7 +339,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"universe","ref":"main","glob":"charts/app/values/*/*.yaml"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/pulls", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/pulls", zip.Doc{
 		Description: "Returns a repo's pull requests, newest number first — what is\nwaiting to be reviewed, and what has already landed. Narrow it with\n?state=open or ?state=merged; omit state for every proposal.",
 		Fields: map[string]string{
 			"pullFilter.name":    "Name is the repo, from the :name path segment.",
@@ -360,7 +360,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets","state":"open"}`),
 		Response: json.RawMessage(`{"data":[{"number":4,"repo":"widgets","title":"cache the catalog read","head":"agent/cache-catalog","base":"main","state":"open","createdAt":"2026-08-07T10:00:00Z","updatedAt":"2026-08-07T10:00:00Z"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/pulls/:number", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/pulls/:number", zip.Doc{
 		Description: "Returns one pull request by its per-repo number. A number belonging to\nanother tenant's repo is not found, exactly as the repo itself is not.",
 		Fields: map[string]string{
 			"pullRef.name":       "Name is the repo, from the :name path segment.",
@@ -379,7 +379,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","number":4}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/readme", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/readme", zip.Doc{
 		Description: "Returns the README at the tree root as plain text — unrendered, so\nthe caller decides how to present it. A repo with no README is not found.",
 		Fields: map[string]string{
 			"readmeJSON.content":  "Content is the file's text, verbatim and unrendered.",
@@ -391,7 +391,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets","ref":"main"}`),
 		Response: json.RawMessage(`{"path":"README.md","content":"# widgets\n","encoding":"utf8"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/refs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/refs", zip.Doc{
 		Description: "Lists a repo's branches, tags and default branch — what a branch\npicker needs in one call. Unlike the other read ops it tolerates a repo with no\ncommits: the ref sets come back empty and the default branch is still named.",
 		Fields: map[string]string{
 			"refJSON.name":      "Name is the short ref name (\"main\", \"v1.2.0\"), not the full refs/… path.",
@@ -404,7 +404,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets"}`),
 		Response: json.RawMessage(`{"branches":[{"name":"main","sha":"a1b2c3d4"}],"tags":[],"default":"main"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/subscriptions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/subscriptions", zip.Doc{
 		Description: "Returns a repo's Slack subscriptions — which channels the\nlifecycle notifier posts this repo's push and deploy events to.",
 		Fields: map[string]string{
 			"repoRef.name":               "Name is the repo's org-unique handle, from the :name path segment. A\ntrailing \".git\" is stripped.",
@@ -418,7 +418,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets"}`),
 		Response: json.RawMessage(`{"data":[{"id":"sub_7c2e","repo":"widgets","channel":"#builds","events":["push.landed"],"createdAt":"2026-07-01T10:00:00Z"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/targets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/targets", zip.Doc{
 		Description: "Returns a repo's outbound mirror targets — the downstream remotes\nthe mirror reactor pushes to whenever a push lands here.",
 		Fields: map[string]string{
 			"mirrorList.data":            "Data holds the repo's outbound mirror targets.",
@@ -432,7 +432,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets"}`),
 		Response: json.RawMessage(`{"data":[{"id":"mir_2d90","repo":"widgets","host":"github.com","url":"https://github.com/acme/widgets.git","createdAt":"2026-07-01T10:00:00Z"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/repos/:name/tree", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/repos/:name/tree", zip.Doc{
 		Description: "Lists the immediate children of one directory at one revision,\ndirectories before files. It does not recurse — walk down a level at a time.\nA repository in the organization's own code workspace on the forge is listed\nfrom there.",
 		Fields: map[string]string{
 			"pathRef.name":       "Name is the repo to read, from the :name path segment.",
@@ -448,7 +448,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets","ref":"main","path":"cmd"}`),
 		Response: json.RawMessage(`{"entries":[{"name":"server","path":"cmd/server","type":"tree","size":0,"mode":"040000"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/runners", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/runners", zip.Doc{
 		Description: "Returns the runners that can run the caller's work, each with\nwhen it was last heard from, and the health of every pool.\n\nFirst the forge's: the runners registered on git.hanzo.ai, which run every\nrepository whose home is there — the platform starts one for each job the\nforge queues, labelled as the job asked. Then the daemons registered into this\norg's own declared pools. Pools groups the forge's by label set, with the\ncaller's jobs queued on each, so a label set with work waiting and no runner\nonline — a dead pool — is visible.\n\nThe forge's runners serve every tenant and are named for the repository whose\njob they took, so they are listed by name to a SuperAdmin; anyone else sees\nthe pools their own queued jobs wait on — the jobs of repositories the forge\nlets them read — with how many runners carry each and when one was last heard.",
 		Fields: map[string]string{
 			"poolHealth.busy":       "Busy is how many of those are executing a job now.",
@@ -473,7 +473,7 @@ func init() {
 			"runnerView.version":    "Version is the runner build the daemon last reported.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/runs", zip.Doc{
 		Description: "Returns this org's runs, newest first.\n\nA repository named owner/name is on the forge, and its runs are the forge's:\nthe newest, or, when a ref is named, every run on the commit it resolves to,\neach with its jobs and steps and the ref's verdict in State.",
 		Fields: map[string]string{
 			"runJob.endedAt":        "EndedAt is when it finished, RFC 3339; absent until it has.",
@@ -514,7 +514,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"repo":"hanzo-inc/cloud","ref":"v8.5.1131"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/runs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/runs/:id", zip.Doc{
 		Description: "Returns one run with its jobs and their steps.\n\nA run of a forge repository is addressed by its id on the forge and the\nrepository, owner/name; one this app scheduled by its id alone.",
 		Fields: map[string]string{
 			"runJob.endedAt":        "EndedAt is when it finished, RFC 3339; absent until it has.",
@@ -551,7 +551,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"17677","repo":"hanzo-inc/cloud"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/runs/:id/logs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/runs/:id/logs", zip.Doc{
 		Description: "Returns what a run's jobs wrote: one job's log, named by its id\nor its name, or by default the log of every job that failed, with the lines\nin each that say what failed picked out.\n\nA run of a forge repository is addressed by its id on the forge and the\nrepository, owner/name; one this app scheduled by its id alone.",
 		Fields: map[string]string{
 			"jobLog.cut":            "Cut says the log is longer than 32 MiB and was read no further, so Log\nends where the read stopped rather than where the job's output did.",
@@ -600,7 +600,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"17647","repo":"hanzo-inc/cloud","job":"unit"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/usage", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/usage", zip.Doc{
 		Description: "Returns per-repo and total storage bytes for the caller's org — the\nqueryable, per-tenant number commerce and o11y meter on. It spans EVERY\nproject sub-scope, unlike the repo list, so a billing consumer sees the whole\ntenant footprint in one call. Sizes are last-measured values (create, push,\nmirror and gc each re-measure), not a live walk of the disk.",
 		Fields: map[string]string{
 			"usageRepo.name":       "Name is the repo's org-unique handle.",
@@ -613,7 +613,7 @@ func init() {
 		Example:  json.RawMessage(`{}`),
 		Response: json.RawMessage(`{"org":"acme","totalBytes":12288,"repos":[{"name":"widgets","sizeBytes":4096},{"name":"site","project":"web","sizeBytes":8192}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git GET /v1/git/workflows", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/workflows", zip.Doc{
 		Description: "Reports the workflows a repository declares at a ref and which\ndeclared pool would execute each job — the answer to \"would a push here run,\nand where\".\n\nA repository named owner/name is read from the forge, at the commit the ref\nresolves to, in the same two directories the forge reads (.hanzo/workflows,\nthen .github/workflows).",
 		Fields: map[string]string{
 			"jobView.name":        "Name is the job's id in the workflow document.",
@@ -631,7 +631,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"repo":"hanzo-inc/cloud","ref":"main"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git PATCH /v1/git/repos/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git PATCH /v1/git/repos/:name", zip.Doc{
 		Description: "Flips a repo's public bit, the one mutable repo setting today.\nPublic grants ANONYMOUS fetch only; push and the whole control plane stay\norg-authed. Returns the updated repo.",
 		Fields: map[string]string{
 			"link.cloneUrl":            "CloneURL is the address its history is fetched from and pushed to.",
@@ -662,13 +662,13 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","public":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /git/figures", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /git/figures", zip.Doc{
 		Description: "Answers the caller's own org-wide git rollup: how many\nrepositories, their total on-disk footprint, how many moved inside\n[activeWindow], and which one moved last.\n\nThe org is the CALLER's plane identity — the same rule every op in this app\nfollows, and here it is structural rather than checked: [client.FiguresIn]\ncarries no field at all, so there is nothing to validate and nothing an\nargument could widen. Anonymous is refused, never defaulted.\n\nAn org with no repositories answers a figure of zero, not an error. \"You have\nno repositories\" is a true and useful answer; only a failure to find out is an\nerror.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /git/files", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /git/files", zip.Doc{
 		Description: "Reads the glob-selected files of one of the caller's repos at one\nrevision, returning the resolved commit and each file's path and contents.\nThe org is the CALLER's plane identity, never the argument — an anonymous\ncaller is refused — and the whole reply is read at one resolved commit, so a\ncaller can never assemble half an inventory from each side of a push. A named\nhandler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /git/landed", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /git/landed", zip.Doc{
 		Description: "Takes a push its caller verified on a repository's host — the\nprovider app, from GitHub's signed push webhook — for the caller's org. Every\nrepository of the org linked to that host address reads the push on its next\nread, and a push to its default branch goes to the code index and the skills\n(arrive). A ref that is not a branch, or a branch that is not the default of\na cache already here, moves nothing else. The org is the caller's plane\nidentity, never an argument, so a push one org's installation reported can\nnever reach another org's repositories.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"LandedIn.after":    "After is the ref's tip after the push.",
@@ -677,7 +677,7 @@ func init() {
 			"LandedIn.ref":      "Ref is the FULL ref the push moved, e.g. refs/heads/main.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /git/metrics/collect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /git/metrics/collect", zip.Doc{
 		Description: "Reads the estate's open source figures from GitHub and the package\nregistries and writes them to the forge's metrics store: each public\nrepository's stars, forks, open issues and watchers, the packages its root\nmanifest names, and those packages' downloads and a Docker Hub namespace's\npulls.\n\nIt is the platform's and nobody else's: the cron app asks it by name, as the\nplatform, and any other caller is refused. It is not an HTTP operation and no\nSuperAdmin request reaches it. Running it again replaces the figures it wrote,\nso a repeated run never counts twice. A source that fails or runs out of time\nis named in the answer and the rest is written; a run that wrote nothing is an\nerror.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"MetricsCollected.failed":   "Failed names each source that failed or ran out of time, and why. What the\nother sources read is written regardless.",
@@ -686,20 +686,20 @@ func init() {
 			"MetricsCollected.repos":    "Repos is how many repositories GitHub answered for.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /git/mirror", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /git/mirror", zip.Doc{
 		Description: "Registers (Enabled) or removes (!Enabled) one outbound mirror\ntarget on a repo of the CALLER's org, idempotently either way.\n\nIt declares the target and nothing more: the pushing stays with the mirror_out\nreactor on the native push lifecycle, so a mirror that exists is a fact about\nthis repo rather than a job somebody has to keep running. EnsureMirror is the\nsame func the in-process controller exposes, so the URL crossing the plane\npasses the identical validateMirrorTarget gate — https, no userinfo, host on\nthe outbound allowlist — and a remote caller cannot register a push to an\ninternal host that a local one could not.\n\nThe error is returned as it comes: a rejected URL is already an HTTPError(400)\nand survives the crossing whole, while a store failure carries no status and\nlands as the 500 it is. Wrapping both would turn the caller's own mistake into\nour fault.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"MirrorIn.enabled": "Enabled registers the target when true and removes it when false.",
 			"MirrorIn.url":     "URL is the outbound target to push to.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /git/publish", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /git/publish", zip.Doc{
 		Description: "Reconciles a project's canonical repo to the project's published\nvisibility: it provisions the repo on first publish and thereafter flips only\nthe public bit, then keeps the GitHub replica's visibility in step.\nIdempotent, so projects can fire it on every create, visibility change and\nmoderation event. The org is the CALLER's plane identity, never the argument —\na caller that could name the org would be publishing into another tenant's\nrepos — and an anonymous caller is refused. A named handler, not a closure, so\nzipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /git/rev", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /git/rev", zip.Doc{
 		Description: "Resolves one of the caller's repos at one ref to the commit it names,\nreturning that commit and the branch or tag label it was reached by. The org is\nthe CALLER's plane identity, never the argument — an anonymous caller is\nrefused. A named handler, not a closure, so zipdoc can lift this prose into the\nregistry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/admin/git/metrics", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/admin/git/metrics", zip.Doc{
 		Description: "Writes one batch of the estate's open source figures and package\nregistrations, whole or not at all. A figure already held for the same date,\necosystem, name and metric is replaced, so re-sending a window is safe.\nSuperAdmin only.",
 		Fields: map[string]string{
 			"metricRowIn.date":       "Date is the UTC day the figure is for, YYYY-MM-DD. At most tomorrow.",
@@ -719,19 +719,19 @@ func init() {
 		},
 		Example: json.RawMessage(`{"rows":[{"date":"2026-11-09","kind":"repo","ecosystem":"github","org":"hanzoai","name":"hanzoai/ui","metric":"stars","value":412}],"packages":[{"ecosystem":"npm","name":"@hanzo/ui","upstream":"github.com/hanzoai/ui"}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/:org/:project/:repo/git-receive-pack", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/:org/:project/:repo/git-receive-pack", zip.Doc{
 		Description: "Serves POST /git-receive-pack — the push phase. The heavy data is\nthe INBOUND pack (request body → `git receive-pack --stateless-rpc` stdin →\nindex-pack to disk); the RESPONSE is only the small report-status, so it runs\nSYNCHRONOUSLY: apply the pack, then re-meter storage and fire push-to-deploy\nfor every branch the push advanced (branch-tip diff), then return the report —\nthe SAME side effects an SSH push produces, deterministic before the client's\npush returns. Memory stays bounded: the pack streams to disk, only the tiny\nreport is buffered.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/:org/:project/:repo/git-upload-pack", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/:org/:project/:repo/git-upload-pack", zip.Doc{
 		Description: "Serves POST /git-upload-pack — the clone/fetch phase. The RESPONSE\nis the packfile (potentially multi-GB), so it STREAMS: the request body feeds\n`git upload-pack --stateless-rpc` stdin and git's stdout is handed to fasthttp\nas the response body — no pack bytes are buffered in this process.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/:org/:repo/git-receive-pack", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/:org/:repo/git-receive-pack", zip.Doc{
 		Description: "Serves POST /git-receive-pack — the push phase. The heavy data is\nthe INBOUND pack (request body → `git receive-pack --stateless-rpc` stdin →\nindex-pack to disk); the RESPONSE is only the small report-status, so it runs\nSYNCHRONOUSLY: apply the pack, then re-meter storage and fire push-to-deploy\nfor every branch the push advanced (branch-tip diff), then return the report —\nthe SAME side effects an SSH push produces, deterministic before the client's\npush returns. Memory stays bounded: the pack streams to disk, only the tiny\nreport is buffered.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/:org/:repo/git-upload-pack", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/:org/:repo/git-upload-pack", zip.Doc{
 		Description: "Serves POST /git-upload-pack — the clone/fetch phase. The RESPONSE\nis the packfile (potentially multi-GB), so it STREAMS: the request body feeds\n`git upload-pack --stateless-rpc` stdin and git's stdout is handed to fasthttp\nas the response body — no pack bytes are buffered in this process.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/keys", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/keys", zip.Doc{
 		Description: "Registers an SSH public key: the caller's own, or — with `repo` — a deploy\nkey for one repository. Answers 201. A key already registered anywhere is a 409,\nand a repository outside the caller's scope is not found. Deploy keys are an\nadmin's to register; a user key authenticates its owner into this org only.",
 		Fields: map[string]string{
 			"keyIn.key":           "Key is the public key as one authorized_keys line (\"ssh-ed25519 AAAA… comment\"). Required.",
@@ -749,7 +749,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"title":"laptop","key":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… me@laptop"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/link", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/link", zip.Doc{
 		Description: "Links every repository of the caller's org that holds no history\nhere and names no link to github.com/<owner>/<name>, where GitHub lets the\ncaller read it. A repository with no such namesake is listed and left alone,\nand one holding history here is listed and never touched. Nothing is fetched:\na linked repository's cache fills on its first read. Org admins only.",
 		Fields: map[string]string{
 			"link.cloneUrl":            "CloneURL is the address its history is fetched from and pushed to.",
@@ -785,7 +785,7 @@ func init() {
 		Example:  json.RawMessage(`{"owner":"acme"}`),
 		Response: json.RawMessage(`{"linked":[{"id":"repo_9f3c","org":"acme","name":"widgets","defaultBranch":"main","public":false,"cloneUrl":"https://api.hanzo.ai/v1/git/acme/widgets.git","sshUrl":"git@git.hanzo.ai:acme/widgets.git","sizeBytes":0,"link":{"provider":"github","owner":"acme","name":"widgets","cloneUrl":"https://github.com/acme/widgets.git"},"createdAt":"2026-10-08T10:00:00Z"}],"unmatched":[{"name":"scratch","reason":"acme/scratch is not readable as you on GitHub: connect your GitHub account, or ask an org admin"}],"held":["native"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/pools", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/pools", zip.Doc{
 		Description: "Records the capacity an org has, and answers with the secret a\nrunner daemon presents to enter it.\n\nDeclaring is the ONLY way capacity comes to exist: a daemon cannot register\nagainst a pool nobody declared, because the secret it would have to present\ndoes not exist until this runs. Re-declaring an existing pool replaces its\nlabels and mints a fresh secret; runners already inside it keep working.",
 		Fields: map[string]string{
 			"poolDeclare.labels":  "Labels are what a workflow's `runs-on:` selects this pool by. A job is\nassigned to a pool that carries EVERY label it asked for.",
@@ -799,7 +799,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"evo","labels":["ubuntu-latest","linux/amd64"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos", zip.Doc{
 		Description: "Provisions an empty bare repository in the caller's scope and\nreturns it with its clone URLs. Answers 201. The name must be unique within\nthe scope — a repeat is a 409, never a silent overwrite of an existing repo.\nThe org comes from the validated principal, so a repo is always born owned by\nthe caller's own tenant.",
 		Fields: map[string]string{
 			"createReq.description":    "Description is a free-form blurb, max 4KiB.",
@@ -832,7 +832,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","description":"the widget service"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos/:name/commits/:sha/statuses", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/commits/:sha/statuses", zip.Doc{
 		Description: "States a commit's status. Answers 201. Stating a context that already\nspoke replaces its word. A repository outside the caller's scope is not found.",
 		Fields: map[string]string{
 			"statusIn.context":       "Context names what is speaking (\"ci/lint\"). Stating the same context again\nreplaces its earlier word. Defaults to \"default\".",
@@ -852,7 +852,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","sha":"7dca5a5c406040cceafbaa147e0e27b3734ad576","state":"success","context":"ci/lint","description":"lint passed"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos/:name/gc", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/gc", zip.Doc{
 		Description: "Repacks a repo into one bitmapped pack and rewrites its commit-graph, so\nthe next clone reuses the bitmap instead of walking the whole object graph.\nIdempotent, and safe to interrupt — git swaps both artifacts atomically. It\nruns under one pack slot with the same memory bounds as a clone, so it can\nblock behind heavy pack traffic rather than compete with it. Storage usage is\nre-measured afterwards, since a repack reclaims space.",
 		Fields: map[string]string{
 			"gcOut.maintained": "Maintained is always true; the call fails rather than reporting false.",
@@ -863,7 +863,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets"}`),
 		Response: json.RawMessage(`{"repo":"widgets","sizeBytes":3072,"maintained":true}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos/:name/home", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/home", zip.Doc{
 		Description: "Moves a repository whose history is HERE to the forge (git.hanzo.ai),\nthe one home of a repository no other host holds, and links it there: the\nrepository is made in the org's own namespace on the forge, every branch and\ntag is pushed to it, the forge's refs are read back and must equal these, and\nonly then does the row name the forge as its link, so this copy becomes the\ncache it can be fetched back into. A forge repository of that name that\nalready exists is refused, never overwritten. Org admins only.",
 		Fields: map[string]string{
 			"homeReq.name":             "Name is the repository, from the :name path segment.",
@@ -894,7 +894,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets"}`),
 		Response: json.RawMessage(`{"id":"repo_9f3c","org":"acme","name":"widgets","defaultBranch":"main","public":false,"cloneUrl":"https://api.hanzo.ai/v1/git/acme/widgets.git","sshUrl":"git@git.hanzo.ai:acme/widgets.git","sizeBytes":4096,"link":{"provider":"forge","owner":"acme","name":"widgets","cloneUrl":"https://git.hanzo.ai/acme/widgets.git"},"createdAt":"2026-10-08T10:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos/:name/link", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/link", zip.Doc{
 		Description: "Records that a repository's history lives on another host, making\nthe repository first when the org has none of that name. Nothing is copied:\na read is served from a cache filled from the host, as the host lets the\ncaller read, and a push goes to the host. A repository whose history is HERE\nis refused (409): a link would hide what only this store holds.",
 		Fields: map[string]string{
 			"link.cloneUrl":            "CloneURL is the address its history is fetched from and pushed to.",
@@ -927,7 +927,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets","source":"https://github.com/acme/widgets.git"}`),
 		Response: json.RawMessage(`{"id":"repo_9f3c","org":"acme","name":"widgets","defaultBranch":"main","public":false,"cloneUrl":"https://api.hanzo.ai/v1/git/acme/widgets.git","sshUrl":"git@git.hanzo.ai:acme/widgets.git","sizeBytes":0,"link":{"provider":"github","owner":"acme","name":"widgets","cloneUrl":"https://github.com/acme/widgets.git"},"createdAt":"2026-10-08T10:00:00Z"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos/:name/pulls", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/pulls", zip.Doc{
 		Description: "Proposes a branch for merging and returns it with its number. Answers\n201. Both branches must already exist — a proposal naming a branch nobody\npushed is a typo, not a plan — and base defaults to the repo's default branch.\n\nProposing the same head into the same base twice is a 409 while the first\nproposal is still open, so a retried agent run leaves ONE thing to review\nrather than a pile of identical ones. A repo outside the caller's scope is a\n404, exactly as reading it is.",
 		Fields: map[string]string{
 			"openReq.base":       "Base is the branch the work is proposed INTO, by short name. Defaults to\nthe repo's default branch, which is where a proposal goes when nobody says\notherwise.",
@@ -949,7 +949,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","title":"cache the catalog read","head":"agent/cache-catalog","base":"main"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos/:name/pulls/:number/merge", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/pulls/:number/merge", zip.Doc{
 		Description: "Merges an open pull request by FAST-FORWARDING base to head, and\nanswers the proposal in its merged state with the revision base now points at.\n\nIt merges only when base is already an ancestor of head — the case where head\ncontains every commit base has, so moving the branch loses nothing and invents\nnothing. When base has moved on independently, this REFUSES with 409 and says\nso: a real three-way merge is not implemented here, and reporting one would\nclaim a result these bytes do not produce. Rebase head onto base and merge\nagain.\n\nThe move is judged by the same ref policy a `git push` of it would face, and\nfires the same build and notify reactions, so merging is not a way around\neither. Merging an already-merged proposal is a 409.",
 		Fields: map[string]string{
 			"pullRef.name":       "Name is the repo, from the :name path segment.",
@@ -968,7 +968,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","number":4}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos/:name/push", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/push", zip.Doc{
 		Description: "Lands a set of files as one commit without a git client — the\nhanzo.app builder's push. The repo is CREATED on first push, the files are\nmerged onto the branch tip (unlisted files survive), and the same\npush-to-deploy hook a real receive-pack fires is fired, so downstream this is\nindistinguishable from a `git push`.\n\nIt is for generated content. Changing CI through it needs an org admin (403\notherwise), and a workflow whose newest change came in through it is not run\nautomatically; CI written through git runs as usual.",
 		Fields: map[string]string{
 			"pushFile.content":  "Content is the file's bytes, carried per Encoding.",
@@ -986,7 +986,7 @@ func init() {
 		Example:  json.RawMessage(`{"name":"widgets","branch":"main","message":"generated build","files":[{"path":"index.html","content":"<h1>hi</h1>"}]}`),
 		Response: json.RawMessage(`{"commit":"a1b2c3d4e5f6","branch":"main","cloneUrl":"https://api.hanzo.ai/v1/git/acme/widgets.git","sshUrl":"git@git.hanzo.ai:acme/widgets.git"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos/:name/subscriptions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/subscriptions", zip.Doc{
 		Description: "Binds a Slack channel to a repo, so the lifecycle notifier posts\nthat repo's push and deploy events there. Answers 201. The same channel twice\non one repo is a 409; a repo outside the caller's scope is a 404, exactly as\nreading it is.",
 		Fields: map[string]string{
 			"subscribeReq.channel":       "Channel is the Slack channel the notifier posts to — an id (C…/G…), a\n#name, or a bare name. Required.",
@@ -1000,7 +1000,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","channel":"#builds","events":["push.landed"]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/repos/:name/targets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/repos/:name/targets", zip.Doc{
 		Description: "Registers a downstream remote the repo's advanced refs are pushed to\nwhenever a push lands here. Answers 201. The URL must be https to a host on the\nmirror allowlist (github.com / gitlab.com): the same set the mirror credential\nmay be sent to, so a target can never capture the shared token or point the push\nat an internal service. Any embedded userinfo is stripped — credentials ride\nenv-only at push time and never enter the stored URL. One mirror per host per\nrepo; a second is a 409.",
 		Fields: map[string]string{
 			"mirrorTargetReq.host":       "Host is an optional assertion of the target's hostname. The authoritative\nhost is the one in URL; a value that disagrees with it is refused.",
@@ -1014,7 +1014,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"widgets","url":"https://github.com/acme/widgets.git"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/runs", zip.Doc{
 		Description: "Runs a repository's workflows at a ref, on demand.\n\nIt takes the SAME path a push takes: the request is recorded in the journal\nand delivered from there, so an explicit run and a pushed one are one\nmechanism with one idempotency rule and not two that can disagree. Asking\ntwice for the same commit yields the same run.",
 		Fields: map[string]string{
 			"runJob.endedAt":        "EndedAt is when it finished, RFC 3339; absent until it has.",
@@ -1054,10 +1054,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"repo":"widgets","ref":"main"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/webhook", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/webhook", zip.Doc{
 		Description: "Answers every delivery 410 Gone, saying where push-to-deploy lives. It\nreads no body: there is nothing here to authenticate and nothing to parse.\n\n410, not 404: the address was real and its meaning moved, which is exactly the\ndistinction 410 carries. 404 would say \"no such route\" about a route this\nbinary still serves, and is indistinguishable here from the /api/v1 prefix\nmistake, since Hanzo Git serves /v1.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/git POST /v1/git/workspace", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/workspace", zip.Doc{
 		Description: "Sets the org's code workspace up for the caller and answers it:\nthe namespace, made when the org has none, and the caller's forge account and\nseat there. Idempotent. The estate's namespace is answered from the closed\ntable and nobody is enrolled in it. A seat is a person's: an API key or an\napplication is refused, and a SuperAdmin acting in another org reads the\nworkspace as it is and makes nothing.",
 		Fields: map[string]string{
 			"workspaceView.login": "Login is the caller's forge account in a made workspace.",

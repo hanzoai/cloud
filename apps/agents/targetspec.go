@@ -5,7 +5,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // targetspec.go is the machine-capability value plane for a run-target: two orthogonal

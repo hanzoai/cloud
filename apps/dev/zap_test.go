@@ -20,15 +20,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/account"
+	"hanzo.ai/account"
 	dev "github.com/hanzoai/dev/go"
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/go/transport/quic"
 
-	"github.com/hanzoai/cloud/internal/planetest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 type accepts map[string]cloud.VerifiedIdentity

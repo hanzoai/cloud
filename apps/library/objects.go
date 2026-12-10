@@ -14,15 +14,15 @@ package library
 import (
 	"bytes"
 	"context"
-	"github.com/hanzoai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/object"
 	"mime"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 const (

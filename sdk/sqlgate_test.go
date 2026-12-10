@@ -46,7 +46,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/sqlcheck"
+	"hanzo.ai/cloud/internal/sqlcheck"
 )
 
 // portedDirs are the packages whose SQL is held to the shared dialect: the stores

@@ -38,10 +38,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/flags"
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/dialect"
-	"github.com/hanzoai/cloud/sdk/principal"
+	"hanzo.ai/cloud/apps/flags"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/principal"
 )
 
 // CodeRate is what a request past the per-minute limit is refused with: 429, and

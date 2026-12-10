@@ -24,9 +24,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
 )
 
 // live tracks the grants this process is holding right now, so a shutdown can

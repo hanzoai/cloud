@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/hanzoai/cloud/forge"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/apps/template"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/apps/template"
+	"zap-proto.io/zip"
 )
 
 // projectsFork is the body of POST /v1/project/fork: which parent to fork and,

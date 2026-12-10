@@ -5,11 +5,11 @@ package event
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/admin/event/:org/:name", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/admin/event/:org/:name", zip.Doc{
 		Description: "Returns one person's events across every tenant, newest first: what they\ndid and the errors they hit, each with the org it was filed under, its session,\npage and product, and whether a platform operator wrote it acting as them.\n\nThe person is the IAM account <org>/<name>, matched by their IAM id, by\n<org>/<name>, and by every anonymous visitor id an identify row linked to them —\nso the visit before they signed in is in the history too. Default window 30d;\ntenant narrows to one org; pages by keyset, so pass next back as cursor.\nSuperAdmin only.",
 		Fields: map[string]string{
 			"historyIn.cursor":           "Cursor continues a listing: pass back the previous page's next. Omit it for\nthe first page.",
@@ -53,7 +53,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"status":"ok","msg":"","data":{"person":{"owner":"acme","name":"ada","id":"9f2…","email":"ada@acme.com","ids":["9f2…","acme/ada","0190…"]},"events":[{"id":"e1","timestamp":"2026-10-06T12:00:00.123Z","org":"hanzo","signal":"act","event":"page_viewed","type":"page","sessionId":"0192…","product":"site","url":"https://hanzo.ai/pricing","path":"/pricing","distinctId":"9f2…","impersonated":false}]},"next":""}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/admin/event/:org/:name/sessions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/admin/event/:org/:name/sessions", zip.Doc{
 		Description: "Returns one person's visits across every tenant, the most recent first:\nwhen each began and ended, how many events and pages it held, the page it began\non, whether a platform operator acted in it as them, and its session replay when\none was recorded — the recording's length, activity, size and first page. Open a\nrecorded visit at /sessions/{session} to replay it.\n\nThe person and the window are History's. SuperAdmin only.",
 		Fields: map[string]string{
 			"personID.email":           "Email is the account's address as IAM holds it. Empty when IAM did not answer\nor holds none.",
@@ -98,7 +98,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"status":"ok","msg":"","person":{"owner":"acme","name":"ada","ids":["9f2…","acme/ada"]},"data":[{"id":"0192…","orgs":["hanzo"],"start":"2026-10-06T12:00:00Z","end":"2026-10-06T12:09:30Z","events":14,"pages":5,"product":"site","url":"https://hanzo.ai/","impersonated":false,"recording":null}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/admin/event/:org/:name/sessions/:session", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/admin/event/:org/:name/sessions/:session", zip.Doc{
 		Description: "Session returns one visit of one person, ready to replay: the visit, every event\nthe person sent in it oldest first, and the recording — each stored block and\nwhether it could be read, and the rrweb frames in order, verbatim, for an rrweb\nplayer. A visit that was not recorded answers with its events and no frames.\n\nThe visit must be the person's: a session id the plane holds none of their events\nunder is 404, whoever else it belongs to. A recording is read only from the\nreplay pipeline's own bucket, and an answer carries at most 32 MiB of frames —\npast that, truncated is true. SuperAdmin only.",
 		Fields: map[string]string{
 			"personEvent.attested":       "Attested is true when the identity boundary verified the writer as this\nperson — their IAM id or <owner>/<name>. False means a client named them,\nwhich any holder of a publishable key can: a visitor before sign-in, or a\nclaim nobody vouched for.",
@@ -164,7 +164,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"status":"ok","msg":"","data":{"person":{"owner":"acme","name":"ada","ids":["9f2…","acme/ada"]},"session":{"id":"0192…","orgs":["hanzo"],"start":"2026-10-06T12:00:00Z","end":"2026-10-06T12:09:30Z","events":14,"pages":5,"impersonated":false,"recording":null},"events":[],"blocks":[],"frames":[],"truncated":false}}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/event/economic", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/event/economic", zip.Doc{
 		Description: "Returns, oldest first and paged, the payments the caller's org made or received in\na year, with the ones a correction restates named and what either party disputes\n— for the org's admins.",
 		Fields: map[string]string{
 			"EconomicDispute.at":          "At is when the dispute was filed, unix seconds.",
@@ -203,7 +203,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"year":2026,"rail":"x402"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/event/errors", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/event/errors", zip.Doc{
 		Description: "Returns the caller org's most recently captured errors, newest first. The\nerror-tracking read view over event.error — the plane table the write core's error\nfacts land in (errors are DELIBERATELY not on event.event) — each with its captured\nexception surfaced from the attributes map as a first-class field.\n\nThe org is the validated principal's — never a parameter — and this read requires a\nreal bearer, NEVER the write-only publishable key: pk- can attribute a write and can\nread nothing. 401 without a validated bearer, 503 when the warehouse is unreachable.",
 		Fields: map[string]string{
 			"capturedError.distinctId":     "DistinctID is the person/visitor the error is attributed to. Omitted when the\nrow carries none.",
@@ -223,7 +223,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"limit":100}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/event/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/event/health", zip.Doc{
 		Description: "Reports whether the event plane can take a write and the warehouse can\nanswer a read.\n\nIt reports the analytics subsystem's own liveness in BOTH directions: plane is\nthe event plane it WRITES (the bus and the JetStream stream every accepted\nevent is published to, both named in the report), and datastore is the\nwarehouse it READS, with each read lens's table reported as it is provisioned\n(the LLM usage ledger and the product-event table).\n\nEITHER ONE DOWN IS A 503, and the report says WHICH — they are probed\nindependently and never collapse into a single bit. A readiness gate on this\nendpoint therefore gates on the write path as well as the read path: it\nanswers ready only when POST /v1/event can publish.\n\nplane.ready IS A REAL PROBE and walks the ingest path itself — the same\nconnection and the same stream a publish uses — so it cannot answer ready while\na publish would 503. plane.reason carries the plane's own error text when it is\nfalse.\n\ndatastore IS NOT PROBED WITH A QUERY. It is the state of the process's own\nshared client — established, and not since closed — so a warehouse accepting\nconnections and failing reads still reports true. Degraded CARRIES the report\n(status, the failing half, reason) as its body rather than an error envelope,\nso a gate reads the cause off the same object it got at 200.\n\nA MISSING LENS TABLE IS NOT A FAILURE and never moves the status: a lens\nreported available:false answers honest-empty rather than erroring, so a fresh\ndeployment whose collector has not emitted yet is legitimately 200 with the\nproduct-event lens unavailable. The lens block is reported whenever the\nwarehouse is REACHABLE — including on a report degraded by the plane, where the\ntables genuinely were probed — and is absent only when the warehouse is not,\nhaving nothing to say about tables it could not reach.\n\nUnauthenticated on purpose — liveness has to be probe-able — and it reads NO\ntenant data: table existence and stream presence only, never a row and never an\nevent.",
 		Fields: map[string]string{
 			"healthLens.available":   "Available reports whether that table exists in the warehouse right now.",
@@ -246,7 +246,7 @@ func init() {
 			"loss.undecodable":       "Undecodable counts messages acked without landing because they did not parse.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/event/insights/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/event/insights/events", zip.Doc{
 		Description: "Returns the caller org's most recent product events, newest first.\nThe console's raw-event view over event.event — the same table the capture endpoints\nfill — one row per stored event, with the row's attributes returned as the\nproperties object.\n\nWhat a platform operator did acting as someone else is left out unless impersonated\nasks for it; such a row carries impersonated and impersonated_by in its properties.\n\nThe org is the validated principal's — never a parameter — and a read requires a\nreal bearer, never the write-only publishable key. 401 without a validated bearer,\n400 on an unknown impersonated value, 503 when the warehouse is unreachable.",
 		Fields: map[string]string{
 			"eventList.data":           "Data is the events, newest first. Empty rather than absent when there are none.",
@@ -265,7 +265,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"limit":100}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/event/insights/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/event/insights/health", zip.Doc{
 		Description: "Reports that the unified insights surface is serving. It reads no\ntenant data and consults no dependency, so it answers 200 unconditionally and needs\nno principal — liveness must be probe-able. The warehouse-connectivity probe is a\ndifferent question and lives at GET /v1/event/health.",
 		Fields: map[string]string{
 			"insightsStatus.engine":  "Engine names the engine serving the surface: hanzo-analytics.",
@@ -273,7 +273,7 @@ func init() {
 			"insightsStatus.surface": "Surface is the path prefix this status covers: /v1/event/insights.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/event/overview", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/event/overview", zip.Doc{
 		Description: "Returns the caller org's analytics KPIs for one time window. Three lenses\nover one warehouse: llm is the live per-org LLM usage ledger (requests, tokens,\nspend, models, providers, errors) and is always real; web (pageviews, visitors,\nsessions) and commerce (orders, revenue, AOV) read the product-event table and\nreport available=false rather than fabricating zeros when it holds nothing yet.\n\nThe web and commerce lenses count the tenant's own traffic: what a platform\noperator did while acting as someone else is left out unless impersonated asks for\nit (include, or only). The LLM lens reads the usage ledger, which carries no such\nmark, and counts every call.\n\nThe org is the validated principal's — never a parameter — so a caller can only\never read its own tenant. 401 without a validated bearer, 400 on an unknown range\nor impersonated value, 503 when the warehouse is unreachable.",
 		Fields: map[string]string{
 			"CommerceOverview.aov":         "AOV is average order value — Revenue/Orders, rounded to two places. Zero when\nthere were no orders.",
@@ -316,10 +316,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"range":"7d"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/event/tag.js", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/event/tag.js", zip.Doc{
 		Description: "Writes the tag. Public and unauthenticated by construction — it\ncarries no secret (the key is supplied by the PAGE, not by us) and a script a\nbrowser cannot fetch anonymously is a script that never runs.\n\nNative, not adapted. Everything this reads and writes is a plain [zip.Ctx]\nmethod — one request header, four response headers, a status and bytes — so\nthe net/http adapter it used to wear bought nothing and cost a goroutine, an\nio.Pipe and a header map per request. It stays UNTYPED because the body is\nJavaScript and a typed op ends in c.JSON, and because 304 is defined to carry\nno body at all; that is a different fact from the adapter, and typed_wire_test.go\nis where it is stated.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/event/timeseries", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/event/timeseries", zip.Doc{
 		Description: "Returns the caller org's LLM usage over time as an evenly-spaced series.\nOne point per hour or per day — the bucket the window implies, 24h giving hours and\n7d/30d giving days — carrying requests, total tokens and spend in cents. Empty\nbuckets are filled with zeros so a client charts a continuous line.\n\nThe org is the validated principal's — never a parameter. 401 without a validated\nbearer, 400 on an unknown range, 503 when the warehouse is unreachable.",
 		Fields: map[string]string{
 			"Scope.org":             "Org is the IAM org slug the rows were read under: the validated principal's,\nresolved server-side.",
@@ -340,7 +340,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"range":"30d"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event GET /v1/event/top", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event GET /v1/event/top", zip.Doc{
 		Description: "Returns the caller org's ranked lenses for one window, five of them at once.\nmodels ranks LLM models by spend and is always real; products ranks commerce orders\nby revenue; topPages ranks requested paths, topReferrers the external referrer\ndomains (\"(direct)\" for a missing or same-origin one) and topSources the utm_source\ncampaigns (\"(none)\" when absent), each by pageviews. Every lens carries each row's\nshare of the in-window total, so a top-N honestly shows the long tail.\n\nThe four event lenses report available=false rather than fabricating zeros when the\nproduct-event table holds nothing yet, and count the tenant's own traffic: what a\nplatform operator did acting as someone else is left out unless impersonated asks\nfor it (include, or only). Models reads the usage ledger, which carries no such\nmark. The org is the validated principal's — never a parameter. 401 without a\nvalidated bearer, 400 on an unknown range or impersonated value, 503 when the\nwarehouse is unreachable.",
 		Fields: map[string]string{
 			"Breakdown.available":    "Available is false when the product-event table could not be read.",
@@ -387,7 +387,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"range":"7d","limit":25}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event POST /event/capture", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event POST /event/capture", zip.Doc{
 		Description: "Captures ONE occurrence onto the calling organisation's own event plane — the\nsame plane the HTTP endpoint fills and /v1/event/insights reads back, through the\nSAME write core.\n\nThe organisation is the CALLER's, minted from the plane principal and never\nfrom this body, which carries no field that could name one. A peer that states\nno principal writes nothing: an unidentified caller has no partition, and\ndefaulting one would be a shared store with a tenant anybody can reach.\n\nA name is REQUIRED and is refused rather than defaulted. Every other route into\nthis core has a server-chosen default name for the signal it carries (a page\nview, an error, a span); a peer's occurrence is a tracked act, and a tracked\nact with no name is unroutable by the plane's own rule — so the refusal is the\nnormalizer's, said at the boundary where the caller can still be told.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
 			"EventCaptured.accepted": "Accepted is how many occurrences were admitted and published.",
@@ -403,7 +403,7 @@ func init() {
 			"EventIn.subject":        "Subject is whom the occurrence concerned, as the value the emitter is\nwilling to have stored: the row's distinct id. An identifying value belongs\nhere only in an opaque form — the plane is a SHARED store read by every lens\nthe organisation has, not the emitter's private record.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event POST /event/economic", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event POST /event/economic", zip.Doc{
 		Description: "States one payment a rail recorded onto both parties' event plane, as the rail's\nowner answers it, and answers whether both parties' rows have landed.",
 		Fields: map[string]string{
 			"EconomicNotice.proof":  "Proof is the rail's own reference for it.",
@@ -412,7 +412,7 @@ func init() {
 			"EconomicStated.landed": "Landed is whether both parties' rows are already in the warehouse. Until it\nis true the rail still owes the statement and states it again.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event POST /event/economics", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event POST /event/economics", zip.Doc{
 		Description: "Lists, oldest first, the economic events the caller's org is a party to in a window.",
 		Fields: map[string]string{
 			"EconomicDispute.at":          "At is when the dispute was filed, unix seconds.",
@@ -451,10 +451,10 @@ func init() {
 			"EconomicsIn.to":              "To is the exclusive end of the window, unix seconds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event POST /event/move", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event POST /event/move", zip.Doc{
 		Description: "Copies one product's facts from the source org's partition into the org the call\nacts for, and answers how many it added.\n\nThe org the call acts for IS the destination: a call that names any other is\nrefused, so a peer can only write into the partition it is acting in, which is\nthe plane's rule for every write. The source is named in the body because it is\nwhat the caller read, never what the caller may choose to write. A repeat call\ncopies what has arrived at the source since, and nothing else.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event POST /v1/event/economic/dispute", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event POST /v1/event/economic/dispute", zip.Doc{
 		Description: "Records that the caller's org disputes one payment it is party to — for the org's\nadmins. A dispute is a record both parties read beside the payment, and it changes\nnothing about it: the amount, the parties and the tax year stay as the rail stated\nthem, because only the rail that moved the money restates a payment.",
 		Fields: map[string]string{
 			"EconomicDispute.at":     "At is when the dispute was filed, unix seconds.",
@@ -466,7 +466,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"event":"econ_4f1c…","reason":"the service was never delivered"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/event POST /v1/event/replay", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/event POST /v1/event/replay", zip.Doc{
 		Description: "Is the handler: admission, then bounds, then the one produce.\n\nThe ORDER is the wire and is chosen for the same reason public.go's is — a caller\nmust be told the FIRST thing that is wrong with its request, and the first thing\nis always whether anybody vouched for it. Credential, then size, then shape, then\nthe tenant's configuration, then the produce.",
 	})
 }

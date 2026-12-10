@@ -20,12 +20,12 @@ package captable
 
 import (
 	"encoding/json"
-	"github.com/hanzoai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/internal/sqltest"
 	"net/http"
 	"slices"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // bundleJSON is the Content-Type the untyped relay sent and bundleEnvelope keeps:

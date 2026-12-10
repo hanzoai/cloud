@@ -5,11 +5,11 @@ package tax
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/filings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/filings", zip.Doc{
 		Description: "Lists the caller org's IRS return exports and where each stands, without their\nfiles. Org admins only.",
 		Fields: map[string]string{
 			"Filing.createdAt":  "CreatedAt is when it was exported, unix seconds.",
@@ -34,7 +34,7 @@ func init() {
 			"filingList.data":   "Data are the filings, oldest first, without their files.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/filings/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/filings/:id", zip.Doc{
 		Description: "Reads one IRS return export WITH its files, rebuilt from the sealed forms and\nproven identical to what was exported. The files carry full TINs: org admins of\nthe payer only — a SuperAdmin is refused — and every read is on the audit trail.",
 		Fields: map[string]string{
 			"Filing.createdAt":  "CreatedAt is when it was exported, unix seconds.",
@@ -59,7 +59,7 @@ func init() {
 			"filingRef.id":      "ID is the filing id, \"iris_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/forms", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/forms", zip.Doc{
 		Description: "Lists the 1099s the caller org prepared as payer, oldest first, voided and\nsuperseded ones included — a return that was furnished stays on the record.\nOrg admins only.",
 		Fields: map[string]string{
 			"Address.city":         "City is the city or town.",
@@ -111,7 +111,7 @@ func init() {
 			"formsIn.year":         "Year narrows the list to one tax year; absent lists every year.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/forms/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/forms/:id", zip.Doc{
 		Description: "Reads one 1099 the caller org prepared as payer, every box and both parties,\nTINs masked. Org admins only; another org's form is not found.",
 		Fields: map[string]string{
 			"Address.city":         "City is the city or town.",
@@ -162,10 +162,10 @@ func init() {
 			"formRef.id":           "ID is the form id, \"f1099_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/forms/:id/pdf", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/forms/:id/pdf", zip.Doc{
 		Description: "Answers a form the caller's org prepared, as the payer's copy or Copy B.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/inbox", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/inbox", zip.Doc{
 		Description: "Lists the Copy B statements furnished to the caller org — every 1099 a payer on\nHanzo delivered to it electronically, corrected ones beside the ones they\nsupersede. Any member may read it; nothing here can be changed or removed.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -204,7 +204,7 @@ func init() {
 			"statementList.data":     "Data are the statements, oldest first.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/inbox/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/inbox/:id", zip.Doc{
 		Description: "Reads one Copy B furnished to the caller org. Any member may read it; another\norg's statement is not found.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -242,10 +242,10 @@ func init() {
 			"formRef.id":             "ID is the form id, \"f1099_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/inbox/:id/pdf", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/inbox/:id/pdf", zip.Doc{
 		Description: "Answers a Copy B furnished to the caller's org.",
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/payments", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/payments", zip.Doc{
 		Description: "Returns the caller org's tax year as a PAYER: every payment it made to another\norg in that calendar year, on any rail, as the event plane records it, each\nclassified — reportable or not, in which 1099 box, and the rule that decided it,\nwith its source — and each payee's totals tested against the year's threshold.\n\nThe rules applied: a payment settled by a card or a third-party settlement\nnetwork is reported on Form 1099-K by the settlement entity, not here; a payment\nfor merchandise is not reported; a payment to a corporation is generally not\nreported, except for legal services; a payment in a digital asset is reported at\nits fair market value on the date paid; a box is reported only at or above the\nyear's threshold — $600 through 2025, $2,000 for 2026 under P.L. 119-21, and not\nguessed for a year the IRS has not yet published. A payee's classification comes\nonly from a W-9 it granted the caller; without one, nothing establishes an\nexemption.\n\nOrg admins only. It reads; it prepares nothing and files nothing.",
 		Fields: map[string]string{
 			"Currency.Code":         "ISO-4217 alpha code or custom (\"USD\", \"HUSD\")",
@@ -281,7 +281,7 @@ func init() {
 			"yearIn.year":           "Year is the calendar year the payments were made in, e.g. 2026.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/profile", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/profile", zip.Doc{
 		Description: "Returns the caller org's own tax profile — every line of its Form W-9, W-8BEN or\nW-8BEN-E, every number masked to its last four characters, where the\ncertification stands, whether a W-8 is valid and when it expires, and whether\nthe org consents to receive its 1099s electronically.\n\nAny member may read it. 404 until an admin writes one. No full number is ever in\nthis answer.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -335,7 +335,7 @@ func init() {
 			"W8.treaty":              "Treaty is the claim of treaty benefits (W-8BEN Part II lines 9-10, W-8BEN-E\nPart III lines 14-15), when one is made.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/w9", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/w9", zip.Doc{
 		Description: "Lists the caller org's W-9 relationships on both sides: the W-9s it asked its\npayees for, with where each stands, and the requests other orgs made for its\nown W-9. Org admins only. No W-9 content is in the list; read one to see it.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -404,7 +404,7 @@ func init() {
 			"w9List.asPayer":         "AsPayer are the W-9s the caller asked for.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/w9/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/w9/:id", zip.Doc{
 		Description: "Reads one W-9 relationship from the caller's side. Org admins only.\n\nAs the PAYER, the answer carries the payee's W-9 — every line, the TIN masked\nto its last four digits, and whether it is certified — but only while the\npayee's grant is live; before it is granted, and after it is declined or\nrevoked, there is no W-9 in the answer. As the PAYEE, it is the request and\nwhere it stands.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -472,7 +472,7 @@ func init() {
 			"w9Ref.id":               "ID is the relationship's id, \"w9_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax GET /v1/tax/w9/:id/tin", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax GET /v1/tax/w9/:id/tin", zip.Doc{
 		Description: "Reads a payee's TIN in full — and, for a payee on a W-8, its foreign TIN, which\nthe payer's Form 1042-S carries. Only an org admin of the PAYER, only while the\npayee's grant is live, and every read is on the audit trail before a number is\nanswered — a read the trail cannot record is refused.\n\nThis is the one place a TIN leaves the platform in full, apart from the IRS\nfiling export. SuperAdmin is not admitted: platform authority is not a reason\nto read a company's TIN.",
 		Fields: map[string]string{
 			"tinOut.foreignTin": "ForeignTIN is a W-8 payee's foreign tax identifying number as issued, which\nForm 1042-S carries for a foreign recipient.",
@@ -481,7 +481,7 @@ func init() {
 			"w9Ref.id":          "ID is the relationship's id, \"w9_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /tax/inbox", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /tax/inbox", zip.Doc{
 		Description: "Answers the Copy B statements furnished to the caller — every 1099 a payer on\nHanzo delivered to it, oldest first — without their figures: who furnished each,\nits kind and year, and whether a correction replaced it. GET /v1/tax/inbox reads\nthe figures.",
 		Fields: map[string]string{
 			"Received.corrected":  "Corrected is true for a statement that corrects an earlier one.",
@@ -493,7 +493,7 @@ func init() {
 			"Received.year":       "Year is the calendar year of the payments.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /tax/payee", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /tax/payee", zip.Doc{
 		Description: "Answers what the caller, as a payer, holds for one payee: where its request for\nthe payee's form stands, and — only while the payee's grant is live — the\npayee's form, every number masked. The grant is read in the payee's own file, on\nthe replica that is its elected writer.",
 		Fields: map[string]string{
 			"PayeeForm.form":         "Form is the payee's form — present only while the grant is live.",
@@ -525,7 +525,7 @@ func init() {
 			"Treaty.rateBps":         "RateBps is the claimed withholding rate in basis points: 0 is exempt,\n1000 is 10%.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /tax/standing", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /tax/standing", zip.Doc{
 		Description: "Answers the caller's own tax form — its W-9, W-8BEN or W-8BEN-E — every number\nmasked, with whether it is certified for its current facts and, for a W-8,\nwhether it is valid today and when it expires. An org with no profile answers\nan empty form, which is a fact and not an error. Read only on the replica that\nis the org's elected writer, so a revoked or rewritten form is never answered\nfrom a stale copy.",
 		Fields: map[string]string{
 			"TaxForm.address":        "Address is the address on the form, one line.",
@@ -555,7 +555,7 @@ func init() {
 			"Treaty.rateBps":         "RateBps is the claimed withholding rate in basis points: 0 is exempt,\n1000 is 10%.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/filings", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/filings", zip.Doc{
 		Description: "Exports the caller org's return for a tax year and form, as the files the IRIS\nTaxpayer Portal takes, and records the export. Org admins of the payer only: the\nfiles carry TINs in full, so a SuperAdmin acting inside the org is refused here\nexactly as at the TIN read.\n\nIt carries every furnished (or owed) form of that year and kind not already in\nan earlier export that IRIS did not reject — a rejected submission filed\nnothing, so its forms go out again as originals. Originals are in one set of\nfiles and corrections of forms already exported in another, at most 250 records\na file, each written to every rule Pub 5717 §3.5 sets and checked against them\nbefore it is answered. The files carry full TINs: the export is on the audit\ntrail and the files are not stored, only rebuilt from the sealed forms when read\nagain.\n\nIt DOES NOT FILE WITH THE IRS. Submitting through IRIS needs the payer's own\nTransmitter Control Code and a person at the portal; the answer lists those\nsteps, and POST /v1/tax/filings/{id}/receipt records what IRIS answered.",
 		Fields: map[string]string{
 			"Filing.createdAt":  "CreatedAt is when it was exported, unix seconds.",
@@ -582,7 +582,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"year":2026,"kind":"1099-NEC"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/filings/:id/receipt", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/filings/:id/receipt", zip.Doc{
 		Description: "Records what IRIS answered for an exported return — the Receipt ID on\nsubmission, then the acknowledgment. Org admins only.\n\nThis is the payer's report of its own act at the IRIS portal, made under its\nown Transmitter Control Code; nothing here reaches IRIS, and a status is only\never what the payer recorded. Moves: exported → submitted (with the Receipt ID\nand TCC) → accepted, accepted_with_errors or rejected.",
 		Fields: map[string]string{
 			"Filing.createdAt":    "CreatedAt is when it was exported, unix seconds.",
@@ -611,7 +611,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"status":"submitted","receiptId":"2026-12345678901-abc123def","tcc":"D1234"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/forms", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/forms", zip.Doc{
 		Description: "Prepares the caller org's 1099 drafts for a tax year, as the PAYER: one\n1099-NEC and/or 1099-MISC per payee whose reportable payments on Hanzo's rails\nreach the year's threshold, from the same derivation GET /v1/tax/payments\nanswers. Org admins only.\n\nEach draft carries the payee as its W-9 names it — under a live grant, and\notherwise only its org id — its boxes, box 4, the due dates, the payments it\nsums, and backup withholding at 24% when the payer holds no TIN for the payee\n(IRC §3406(a)(1)(A)) — an uncertified W-9 is stated as a warning, not a\nwithholding, because these payments do not require the certification. Preparing\nagain refreshes a draft or reviewed form in place (a reviewed one goes back to\ndraft, to be reviewed again); one payee has at most one live form per kind and\nyear, so a second preparation racing the first is refused, never doubled. A form\nalready furnished is left alone and named in skipped — change it by correcting\nit. Nothing is furnished to anyone and nothing is filed with the IRS.",
 		Fields: map[string]string{
 			"Address.city":         "City is the city or town.",
@@ -666,7 +666,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"year":2026}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/forms/:id/correct", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/forms/:id/correct", zip.Doc{
 		Description: "Corrects a furnished (or owed) 1099 with a NEW form that supersedes it. Org\nadmins only.\n\nThe furnished form is never changed: the correction is a second form, marked\nCORRECTED, carrying the original's account number and naming the form it\nsupersedes, and it goes through review and furnishing like any other. State the\ncorrected boxes, or omit them to derive the year again from the payments and the\npayee's current W-9. A form already superseded is corrected by correcting its\nsuccessor. It files nothing with the IRS.",
 		Fields: map[string]string{
 			"Address.city":         "City is the city or town.",
@@ -720,7 +720,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"reason":"a December settlement was refunded","boxes":[{"box":"1a","cents":250000}]}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/forms/:id/furnish", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/forms/:id/furnish", zip.Doc{
 		Description: "Furnishes Copy B of a reviewed 1099 to its payee. Org admins only.\n\nWhen the payee's tax profile consents to electronic delivery, Copy B is\ndelivered into the payee's /v1/tax/inbox and the form is furnished. Otherwise it\nis OWED on paper at the payee's address: mailing it is the payer's, and\nPOST /v1/tax/forms/{id}/mailed records it. Either way the statement is final\nfrom this call — the form can no longer change, only be corrected. Calling it\nagain on a form furnished electronically re-delivers Copy B if the inbox lacks\nit, and changes nothing else.\n\nIt does not file anything with the IRS, and it does not send the notice of\nposting Pub 1099 Part M asks a furnisher to give an electronic recipient; the\nstatement is in the recipient's inbox, and telling them so is the payer's.",
 		Fields: map[string]string{
 			"Address.city":         "City is the city or town.",
@@ -771,7 +771,7 @@ func init() {
 			"formRef.id":           "ID is the form id, \"f1099_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/forms/:id/mailed", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/forms/:id/mailed", zip.Doc{
 		Description: "Records that the payer mailed a paper Copy B it owed. Org admins only.\n\nMailing is the payer's act, done outside Hanzo; this is the record of it, made\nby the person who did it and kept on the audit trail. Nothing here mails\nanything.",
 		Fields: map[string]string{
 			"Address.city":         "City is the city or town.",
@@ -822,7 +822,7 @@ func init() {
 			"formRef.id":           "ID is the form id, \"f1099_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/forms/:id/review", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/forms/:id/review", zip.Doc{
 		Description: "Marks a draft 1099 reviewed — a person has checked it. Only a reviewed form can\nbe furnished. Org admins only.",
 		Fields: map[string]string{
 			"Address.city":         "City is the city or town.",
@@ -873,7 +873,7 @@ func init() {
 			"formRef.id":           "ID is the form id, \"f1099_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/forms/:id/void", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/forms/:id/void", zip.Doc{
 		Description: "Voids a draft or reviewed 1099, which is then never furnished or filed. A form\nalready furnished cannot be voided: it is corrected, and a correction to zero\nis how a furnished return is withdrawn (Pub 1099 Part H). Org admins only.",
 		Fields: map[string]string{
 			"Address.city":         "City is the city or town.",
@@ -924,7 +924,7 @@ func init() {
 			"formRef.id":           "ID is the form id, \"f1099_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/profile/certify", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/profile/certify", zip.Doc{
 		Description: "Signs the caller org's certification — Form W-9 Part II, Form W-8BEN Part III or\nForm W-8BEN-E Part XXX — through /v1/legal's e-signature. The org's own admins\nonly, and the admin is the signer: a SuperAdmin acting inside the org is not a\nperson who can certify for it.\n\nThe first call renders the certification — the IRS's own certification text over\nthis profile's facts, every number truncated — as a /v1/legal document and opens\nits signature request with the calling admin as signer; the answer is `pending` with\nthe document id. The signer completes it where every /v1/legal signature is\ncompleted (POST /v1/legal/documents/{id}/sign/complete). Calling this again then\nasks legal whether the document is signed and by whom: signed by the signer, the\nprofile is recorded certified; not yet signed, it answers `pending` again; signed\nby anyone else — another member, a key — or voided, it is not the signer's\ncertification, and a fresh request is opened in its place.\n\nA certification covers one profile version: writing any fact on the form\nafterwards voids it. A certified W-8 is valid through the last day of the third\ncalendar year after the year it was signed (Instructions for Form W-8BEN and\nW-8BEN-E, Rev. 10-2021); certifying it again after that renews it. It is not a\nstatement that a TIN matches IRS records — that is IRS TIN Matching, which only\na payer enrolled in IRS e-Services can run.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -978,7 +978,7 @@ func init() {
 			"W8.treaty":              "Treaty is the claim of treaty benefits (W-8BEN Part II lines 9-10, W-8BEN-E\nPart III lines 14-15), when one is made.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/w9", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/w9", zip.Doc{
 		Description: "Asks another org for its W-9, as the org that pays it. Org admins only.\n\nA request is refused unless the caller has paid that org on Hanzo's rails, or\nhas asked /v1/principal whether it may — a W-9 is asked for by a payer, of a payee,\nand the payments, or a payment the caller is about to make, are what say which\ncompanies those are. The form is needed BEFORE the first payment: withholding\nis decided when a payment is made, not when it is reported. The request lands with the payee, whose admin grants or\ndeclines it; until it is granted the caller sees its status and nothing of the\npayee's W-9. Asking again updates the category, and re-opens a request the\npayee declined or revoked.\n\nCategory is the caller's statement of what it pays this payee for, and decides\nthe 1099 box: services and attorney go to 1099-NEC box 1a, rents, royalties\nand other to 1099-MISC boxes 1, 2 and 3; merchandise is not reported.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -1048,7 +1048,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"payee":"acme","category":"services"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/w9/:id/decline", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/w9/:id/decline", zip.Doc{
 		Description: "Declines a request for this org's W-9. The payer keeps seeing only the status.\nOrg admins of the payee only.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -1116,7 +1116,7 @@ func init() {
 			"w9Ref.id":               "ID is the relationship's id, \"w9_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/w9/:id/grant", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/w9/:id/grant", zip.Doc{
 		Description: "Grants the payer that asked a live read of this org's W-9 — every line, the TIN\nmasked, and the full TIN to that payer's org admins alone, each read audited.\nOrg admins of the payee only. Needs a tax profile to grant.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -1184,7 +1184,7 @@ func init() {
 			"w9Ref.id":               "ID is the relationship's id, \"w9_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/w9/:id/match", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/w9/:id/match", zip.Doc{
 		Description: "Records the result of IRS TIN Matching for a payee, as the payer. Org admins of\nthe payer only, on a live grant.\n\nIt does not run TIN Matching. That is an IRS e-Services program a payer enrolls\nin and runs itself, on the name and TIN it holds; this records what the IRS\nanswered so it sits beside the W-9 and on the audit trail. Nothing here ever\nrecords a match the payer did not report.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -1254,7 +1254,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"result":"matched"}`),
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax POST /v1/tax/w9/:id/revoke", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax POST /v1/tax/w9/:id/revoke", zip.Doc{
 		Description: "Revokes a W-9 this org granted. From the moment it is revoked the payer reads\nnothing of the W-9 and no full TIN. A 1099 the payer already prepared keeps the\nTIN it was prepared with — the payer must keep it to file — and that TIN is\nnever answered in full outside the payer's IRS filing export. Org admins of the\npayee only.",
 		Fields: map[string]string{
 			"Address.city":           "City is the city or town.",
@@ -1322,7 +1322,7 @@ func init() {
 			"w9Ref.id":               "ID is the relationship's id, \"w9_\"-prefixed.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cloud/apps/tax PUT /v1/tax/profile", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/tax PUT /v1/tax/profile", zip.Doc{
 		Description: "Writes the caller org's tax profile — its Form W-9, or its Form W-8BEN or\nW-8BEN-E when it is a foreign person — and answers it, every number masked. Org\nadmins only.\n\nA U.S. TIN is validated before it is kept — nine digits; an EIN's prefix must be\none the IRS assigns; an SSN never begins 000, 666 or 9xx and has no zero group\nor serial; an ITIN's middle digits are in the IRS ranges. A foreign TIN is the\nissuing jurisdiction's and is checked only for its characters. Every number is\nsealed under this org's own data key before it is written. Validating the\nFORMAT is all this does: whether the IRS has the number on file under this name\nis IRS TIN Matching, which a payer runs through IRS e-Services.\n\nA W-8 is refused where the form itself says it is the wrong one: a U.S. citizen,\na U.S. permanent residence or an entity organized in the United States is a U.S.\nperson and files a W-9. A treaty claim needs a U.S. or foreign TIN on the form\n(Instructions for Form W-8BEN, line 5; for Form W-8BEN-E, line 8), and names the\ncountry of the permanent residence address.\n\nChanging any fact on the form makes a new version, and the certification no\nlonger covers it: certify again. For a W-8 that is the \"change in circumstances\"\nthe instructions end its validity on. Changing only the consent does not.",
 		Fields: map[string]string{
 			"Address.city":                "City is the city or town.",

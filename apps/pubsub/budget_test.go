@@ -10,7 +10,7 @@ import (
 
 	natsio "github.com/nats-io/nats.go"
 
-	"github.com/hanzoai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/bus"
 	"github.com/hanzoai/pubsub/server"
 )
 

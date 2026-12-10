@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // anon_wire_integrity_test.go — the two ways the ONE endpoint lost a caller's events

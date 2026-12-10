@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzoai/cloud/datastore"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/datastore"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // Sources — the CLOSED vocabulary of compute planes that feed the series. Closed

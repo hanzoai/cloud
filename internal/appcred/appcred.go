@@ -1,6 +1,6 @@
 package appcred
 
-import "github.com/hanzoai/cloud/sdk/env"
+import "hanzo.ai/cloud/sdk/env"
 
 // Pair is one id and the secret that belongs with it. They are read together:
 // a client id from one pair is never sent with the secret of another.

@@ -38,13 +38,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/client/iam"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/hanzoai/cloud/sdk/text"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/client/iam"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/text"
+	"zap-proto.io/zip"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -92,7 +92,7 @@ func build(b cloud.Base) (state, error) {
 // MCP tool list — Go drops comments at compile time. Run by
 // `make -C apps/patrol generate`.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // ops binds the mounted Service so each op is a method value, the one bound form
 // cmd/zipdoc lifts prose from. It carries state and no logic.

@@ -11,7 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 	"maps"
 	"net/http"
 	"net/http/httptest"

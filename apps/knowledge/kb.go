@@ -1,6 +1,6 @@
 package knowledge
 
-import "github.com/hanzoai/cloud/apps/framework"
+import "hanzo.ai/cloud/apps/framework"
 
 // Module is the framework module tag every KB DocType carries. The console's KB
 // surface is the generic DocType renderer scoped to this module (a page-tree

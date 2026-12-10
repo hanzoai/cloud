@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/internal/sqltest"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/fault"
-	"github.com/hanzoai/cloud/sdk/mint"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/fault"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // A RUN THAT ENDS IN ERROR IS STATED ONCE, WITH ITS REASON. The first write that

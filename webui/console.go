@@ -12,10 +12,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/brand"
-	fiber "github.com/zap-proto/fiber/v3"
-	zapmcp "github.com/zap-proto/mcp"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/brand"
+	fiber "zap-proto.io/fiber/v3"
+	zapmcp "zap-proto.io/mcp"
+	"zap-proto.io/zip"
 )
 
 // apiPrefixes are the request-path prefixes the console catch-all must NEVER

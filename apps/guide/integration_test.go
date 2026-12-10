@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/hanzoai/cloud/apps/auto"
-	"github.com/hanzoai/cloud/apps/content"
-	"github.com/hanzoai/cloud/apps/framework"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/infer"
+	"hanzo.ai/cloud/apps/auto"
+	"hanzo.ai/cloud/apps/content"
+	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/infer"
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // integration_test.go is the end-to-end proof of the module-install wiring fix: a

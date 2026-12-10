@@ -5,9 +5,9 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/gateway/edge"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/authz"
+	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/authz"
 )
 
 // The edge's two shared handles, one of each per process: the runtime-mutable

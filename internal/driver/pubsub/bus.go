@@ -13,9 +13,9 @@ import (
 	"sync"
 
 	"github.com/nats-io/nats.go"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/bus"
+	"hanzo.ai/cloud/sdk/bus"
 )
 
 func init() {

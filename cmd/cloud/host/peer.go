@@ -7,12 +7,12 @@ import (
 	"net"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
-	"github.com/hanzoai/cloud/sdk/edge"
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/edge"
+	"hanzo.ai/cloud/sdk/env"
 	luxlog "github.com/luxfi/log"
 	"github.com/valyala/fasthttp"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // peerScheme is the transport this host serves its peers on: the same router as

@@ -54,10 +54,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/client"
-	teampeer "github.com/hanzoai/cloud/client/team"
+	"hanzo.ai/cloud/client"
+	teampeer "hanzo.ai/cloud/client/team"
 )
 
 // teamEvent is ONE element of the team SPA's wire. Four fields; a retried batch also

@@ -24,10 +24,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/knowledge/notion"
-	"github.com/hanzoai/cloud/client"
-	autopeer "github.com/hanzoai/cloud/client/auto"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/knowledge/notion"
+	"hanzo.ai/cloud/client"
+	autopeer "hanzo.ai/cloud/client/auto"
+	"hanzo.ai/cloud/sdk"
 )
 
 // providerRun runs one connector action in auto's runtime. A value so a test can

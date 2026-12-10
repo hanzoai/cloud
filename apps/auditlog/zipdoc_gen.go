@@ -5,11 +5,11 @@ package auditlog
 import (
 	"encoding/json"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func init() {
-	zip.Describe("github.com/hanzoai/cloud/apps/auditlog GET /v1/audit", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auditlog GET /v1/audit", zip.Doc{
 		Description: "Reads the caller's OWN org audit trail, newest first, with the total the\nfilter matched so a console can page it.\n\nEvery filter is optional and applies WITHIN the caller's org — the org itself is\nthe validated principal's and can never be widened by a request. Fails closed:\nan absent principal is a true \"not signed in\" (401), and a deployment with no\nlocal tamper-evident store answers an honest 501 rather than silently serving\nsomebody else's trail.",
 		Fields: map[string]string{
 			"Act.name":              "Name is the operator's IAM username.",

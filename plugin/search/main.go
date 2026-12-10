@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hanzoai/cloud/apps/search"
-	_ "github.com/hanzoai/cloud/internal/driver"
-	_ "github.com/hanzoai/cloud/internal/host"
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/apps/search"
+	_ "hanzo.ai/cloud/internal/driver"
+	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // Standalone entry for the search app — the org-scoped hybrid query surface at

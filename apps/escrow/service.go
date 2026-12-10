@@ -9,7 +9,7 @@ import (
 	"net/http"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // Mount exposes the compute escrow HTTP operations on app under /v1/escrow.

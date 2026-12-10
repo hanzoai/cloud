@@ -26,8 +26,8 @@ package wallet
 import (
 	"context"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/meter"
 )
 
 // feeEnv is the operator knob: CLOUD_WALLETS_FEE_CENTS_KEYGEN / _SIGN / _PROPOSE

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hanzoai/cloud/apps/provider"
-	"github.com/hanzoai/cloud/piece/catalog"
-	"github.com/hanzoai/cloud/script"
+	"hanzo.ai/cloud/apps/provider"
+	"hanzo.ai/cloud/piece/catalog"
+	"hanzo.ai/cloud/script"
 )
 
 // The connector catalog, wired in THIS composition root because this is the

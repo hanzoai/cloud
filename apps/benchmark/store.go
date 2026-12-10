@@ -28,16 +28,16 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/dialect"
 	// locus.Use is the ONE opener: on hanzo-sql the store is a schema of the system
 	// namespace, moved there from its file when the deployment's policy says to; without
 	// a DSN the database is born encrypted under the key cek derives from the process
 	// master and that namespace, with the single-connection cap already applied.
-	"github.com/hanzoai/cloud/sdk/locus"
-	"github.com/hanzoai/namespace"
+	"hanzo.ai/cloud/sdk/locus"
+	"hanzo.ai/namespace"
 
 	// The ONE Hanzo SQLite driver (registers "sqlite" under both build tags).
-	_ "github.com/hanzoai/sqlite"
+	_ "hanzo.ai/sqlite"
 )
 
 // subsystem names the store in the system namespace; manifest.SQLStores lists it.

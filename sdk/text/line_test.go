@@ -5,7 +5,7 @@ import (
 	"testing"
 	"unicode"
 
-	"github.com/hanzoai/cloud/sdk/text"
+	"hanzo.ai/cloud/sdk/text"
 )
 
 // OneLine: a subject or an answer line never carries a line break of any script, nor

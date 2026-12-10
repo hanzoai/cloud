@@ -1,7 +1,7 @@
 package postgres
 
 import (
-	"github.com/hanzoai/cloud/sdk/locus"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // What the SDK's store package names, spelled here as this driver reads it.

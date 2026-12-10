@@ -11,15 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/env"
 )
 
 // GitLab is an OAuth2 provider on the SAME registry as Slack/Google/GitHub. It
 // custodies a GitLab access token (and refresh token) in the org's KMS namespace
 // under "access_token"/"refresh_token" — the names the git-sync channel reads via
 // provider.TokenFor(org,"gitlab","access_token"). One GitLab connection, one
-// token; login (openid/profile/email), the API (read_api), and repo import + the
-// native↔GitLab mirror (read_repository/write_repository) all ride it.
+// token; login (openid/profile/email), API read+write (api/read_api) for 3-way
+// issues, merge requests, discussion notes, and CI commit statuses, and repo
+// import + mirror (read_repository/write_repository) all ride it.
 //
 // Creds are ENV-injected (KMS-synced, never in code): GITLAB_CLIENT_ID +
 // GITLAB_CLIENT_SECRET. Until both are present Configured() is false: the card
@@ -29,8 +30,9 @@ import (
 // SCOPES: we request only the least-privilege set below. A GitLab app may be
 // granted broader scopes at creation, but the token receives only the intersection
 // of requested + app-allowed — so requesting the minimal set is what actually
-// bounds the token, regardless of how the app was provisioned. We deliberately do
-// NOT request api/sudo/admin_mode/k8s_proxy/*_runner/*_registry.
+// bounds the token, regardless of how the app was provisioned. We request api
+// so 3-way sync can write issues, MRs, discussion notes, and commit statuses,
+// and deliberately do NOT request sudo/admin_mode/k8s_proxy/*_runner/*_registry.
 func init() {
 	register(&Provider{
 		ID:           "gitlab",
@@ -69,12 +71,14 @@ func gitlabTokenURL() string  { return gitlabBase + "/oauth/token" }
 func gitlabRevokeURL() string { return gitlabBase + "/oauth/revoke" }
 func gitlabUserURL() string   { return gitlabBase + "/api/v4/user" }
 
-// gitlabScopes — least privilege: OIDC login (openid/profile/email), read the API
-// to list groups/projects (read_api), and repo read+write for import + mirror.
+// gitlabScopes — OIDC login (openid/profile/email), API access (api, read_api)
+// for 3-way issues/MRs/discussion notes/commit statuses, and repo read+write
+// for import + mirror.
 var gitlabScopes = []string{
 	"openid",
 	"profile",
 	"email",
+	"api",
 	"read_api",
 	"read_repository",
 	"write_repository",

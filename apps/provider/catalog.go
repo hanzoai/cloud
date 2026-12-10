@@ -44,12 +44,15 @@ var catalog = []grant{
 		expand:          expandLinkedIn,
 		identify:        identifyOIDC("https://api.linkedin.com/v2/userinfo"),
 	},
+	// Facebook and Instagram ask for business_management: a Page in a business
+	// portfolio is absent from /me/accounts without it, and both find their
+	// accounts there (TestMetaConnectAsksForBusinessPages).
 	{
 		id: "facebook", name: "Facebook", desc: "Publish to the Facebook Pages you manage.",
 		category:        "Social",
 		authURL:         "https://www.facebook.com/v21.0/dialog/oauth",
 		tokenURL:        "https://graph.facebook.com/v21.0/oauth/access_token",
-		scopes:          []string{"pages_manage_posts", "pages_read_engagement", "pages_show_list"},
+		scopes:          []string{"pages_manage_posts", "pages_read_engagement", "pages_show_list", "business_management"},
 		scopeSep:        ",",
 		clientIDEnv:     "FACEBOOK_CLIENT_ID",
 		clientSecretEnv: "FACEBOOK_CLIENT_SECRET",
@@ -64,7 +67,7 @@ var catalog = []grant{
 		// Basic Display: same dialog, same graph, different scopes.
 		authURL:         "https://www.facebook.com/v21.0/dialog/oauth",
 		tokenURL:        "https://graph.facebook.com/v21.0/oauth/access_token",
-		scopes:          []string{"instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement"},
+		scopes:          []string{"instagram_basic", "instagram_content_publish", "pages_show_list", "pages_read_engagement", "business_management"},
 		scopeSep:        ",",
 		clientIDEnv:     "INSTAGRAM_CLIENT_ID",
 		clientSecretEnv: "INSTAGRAM_CLIENT_SECRET",
@@ -261,14 +264,15 @@ func identifyTikTok(ctx context.Context, token string) (identity, error) {
 			User struct {
 				OpenID string `json:"open_id"`
 				Name   string `json:"display_name"`
-				User   string `json:"username"`
 			} `json:"user"`
 		} `json:"data"`
 	}
-	if err := getJSON(ctx, "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username", token, &u); err != nil {
+	// user.info.basic covers these fields only; username needs user.info.profile,
+	// and asking for it is refused (TestTikTokIdentityAsksOnlyForBasicFields).
+	if err := getJSON(ctx, tiktokAPI+"/v2/user/info/?fields=open_id,display_name", token, &u); err != nil {
 		return identity{}, err
 	}
-	return identity{ExternalID: u.Data.User.OpenID, Label: firstNonEmpty(u.Data.User.User, u.Data.User.Name)}, nil
+	return identity{ExternalID: u.Data.User.OpenID, Label: u.Data.User.Name}, nil
 }
 
 func identifyThreads(ctx context.Context, token string) (identity, error) {

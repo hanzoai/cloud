@@ -19,13 +19,13 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzoai/cloud/client"
-	financeclient "github.com/hanzoai/cloud/finance"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/commerce/datastore"
-	"github.com/hanzoai/commerce/models/transaction"
-	commerceorg "github.com/hanzoai/commerce/pkg/org"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	financeclient "hanzo.ai/cloud/finance"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/commerce/datastore"
+	"hanzo.ai/commerce/models/transaction"
+	commerceorg "hanzo.ai/commerce/pkg/org"
+	"zap-proto.io/zip"
 )
 
 func exposeSource() {

@@ -15,10 +15,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/hanzoai/cloud/client"
-	"github.com/hanzoai/cloud/sdk"
-	aictl "github.com/hanzoai/ai/controllers"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
+	aictl "hanzo.ai/ai/controllers"
+	"zap-proto.io/zip"
 )
 
 // exposePool publishes the pool's standing on the internal plane. Use calls it.

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // send posts a raw usage body with a signature header.

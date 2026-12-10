@@ -74,12 +74,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hanzoai/cloud/sdk/audit"
-	"github.com/hanzoai/cloud/sdk/geo"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/principal"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/sdk/scrub"
+	"hanzo.ai/cloud/sdk/scrub"
 )
 
 // AuditTrail returns the audit middleware bound to rec. A nil rec makes it a

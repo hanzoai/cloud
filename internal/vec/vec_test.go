@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hanzoai/cloud/internal/vec"
+	"hanzo.ai/cloud/internal/vec"
 )
 
 // reference is the obvious answer Top must agree with: sort everything by score,

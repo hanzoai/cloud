@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // OrgAdmin says the caller administers the org the call was for. Pointing the

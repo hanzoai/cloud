@@ -30,10 +30,10 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 
-	"github.com/hanzoai/cloud/manifest"
-	"github.com/hanzoai/cloud/sdk"
+	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk"
 )
 
 // endpoint is the framework's default MCP path. This file asserts what is BEHIND the

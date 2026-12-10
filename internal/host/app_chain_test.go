@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unsafe"
 
-	cloud "github.com/hanzoai/cloud/sdk"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // TestAppMiddlewareChain pins the order and the members of the middleware chain App

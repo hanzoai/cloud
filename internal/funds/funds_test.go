@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord/coordtest"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 )
 
 // An event is heard by every listener, in the process that told it and on the other pods,

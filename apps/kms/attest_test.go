@@ -10,7 +10,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 func forbidden(t *testing.T, err error, why string) {

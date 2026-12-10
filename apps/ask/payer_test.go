@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/infer"
-	"github.com/hanzoai/account"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/account"
+	"zap-proto.io/zip"
 )
 
 // payerAI records the completion request the narration sent, so a test can read

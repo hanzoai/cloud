@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/sites"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/sites"
+	"zap-proto.io/zip"
 )
 
 // Prefix is where the router hands a preview request to the sandbox app.

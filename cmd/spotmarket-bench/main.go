@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hanzoai/cloud/apps/spotmarket"
+	"hanzo.ai/cloud/apps/spotmarket"
 )
 
 func main() {
@@ -192,7 +192,7 @@ func renderReadme(r spotmarket.BenchmarkReport) string {
 	buf.WriteString("- **Signed Provider Offers (`SignedOffer`)**: Providers advertise hardware specs (`H100-SXM5-80GB`, `A100-80GB`, `MI300X-192GB`, `L40S-48GB`, `RTX-4090-24GB`), available VRAM, supported models, region/jurisdiction constraints, integer microdollar pricing, SLO commitments, expiry, and monotonic nonces signed over a canonical domain-separated SHA-256 commitment using `secp256k1` with strict **EIP-2 low-S** normalization and bound provider signing keys.\n")
 	buf.WriteString("- **Neutral Enso Multi-Dimensional Selector (`RankCandidates`)**: Ranks eligible bids by normalized price, measured TTFT latency, observed Laplace-smoothed reliability, and explicit buyer policy constraints (model, VRAM, allowed/blocked jurisdictions, max price, max TTFT, optional verifier-backed hardware attestation). Provider `OperatorClass` labels (`hanzo` vs `independent` vs `community`) are never read by the selector; verified via bit-identical score parity tests (`ZeroHanzoPreferenceVerified = true`).\n")
 	buf.WriteString("- **Reverse-Auction Lifecycle & Deterministic Ledger**: `Order -> SignedBid -> Lease -> SettlementReceipt` supporting multi-provider partial fills, mid-lease crash failover, collateral slashing on bait-and-switch or latency/throughput SLA breach, checked 128-bit integer cost/bond arithmetic, and exact integer microdollar ledger conservation (`0` microdollar drift).\n")
-	buf.WriteString("- **Dual-Surface HTTP API**: Mounted on `github.com/zap-proto/zip` via strictly typed operations (`Mount`, projecting into OpenAPI/MCP/CLI/SDKs) with host-validated principal binding, plus a standalone standard-library `net/http` (`Handler`) surface.\n")
+	buf.WriteString("- **Dual-Surface HTTP API**: Mounted on `zap-proto.io/zip` via strictly typed operations (`Mount`, projecting into OpenAPI/MCP/CLI/SDKs) with host-validated principal binding, plus a standalone standard-library `net/http` (`Handler`) surface.\n")
 	buf.WriteString("- **Sovereignty & Permissionless Gossip**: Exposes a deterministic `GossipSnapshot` and cryptographically signed `MarketExportBundle` covering complete lease terms, pending orders/bids, provider key bindings, and receipts for offline verification and cold-start forking.\n\n")
 
 	buf.WriteString("## 2. Threat Model & Explicit Verification Boundaries\n\n")

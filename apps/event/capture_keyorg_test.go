@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // These tests cover the project-API-key → org resolution on the deprecated PostHog

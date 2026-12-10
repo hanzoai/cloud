@@ -20,9 +20,9 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/event"
-	"github.com/hanzoai/o11y/pkg/identn/iamidentn"
-	"github.com/hanzoai/o11y/pkg/types/llmobstypes"
+	"hanzo.ai/cloud/apps/event"
+	"hanzo.ai/o11y/pkg/identn/iamidentn"
+	"hanzo.ai/o11y/pkg/types/llmobstypes"
 )
 
 // llmSpan is a fully-stated LLM span as the analytics fan-out hands it over.

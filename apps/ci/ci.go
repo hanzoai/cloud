@@ -12,10 +12,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/authz"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/authz"
+	"zap-proto.io/zip"
 	upstream "hanzo.ai/ci"
 )
 
@@ -102,7 +102,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 
 type ops struct{ h http.Handler }
 
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // estateNamespaces maps an estate IAM org to the forge namespaces it owns on
 // git.hanzo.ai (mirrors forge/workspace.go owners). A non-estate org owns only

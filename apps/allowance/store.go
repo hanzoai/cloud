@@ -20,7 +20,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/hanzoai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord"
 )
 
 // Store counts what each subject has taken, per window, on the KV every pod of the

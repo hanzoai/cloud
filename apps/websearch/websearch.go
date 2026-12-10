@@ -11,11 +11,11 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
-	"github.com/hanzoai/cloud/apps/crawl"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/principal"
-	"github.com/hanzoai/cloud/sdk/spec"
-	"github.com/zap-proto/zip"
+	"hanzo.ai/cloud/apps/crawl"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/spec"
+	"zap-proto.io/zip"
 )
 
 // ── SearXNG-shaped search: native keyless meta-search, in-process ────────────
@@ -40,7 +40,7 @@ func searchNative(c *zip.Ctx) error {
 // either, so the gap is invisible to every gate and visible in every SDK. A
 // search tool a model cannot read is a search tool it will not reach for.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // Path is the address the native search answers at, spelled once so the
 // registration and the prose cannot disagree.

@@ -19,17 +19,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/cloud/apps/agents"
-	"github.com/hanzoai/cloud/client"
-	projectpeer "github.com/hanzoai/cloud/client/project"
-	providerpeer "github.com/hanzoai/cloud/client/provider"
-	"github.com/hanzoai/cloud/sdk"
-	"github.com/hanzoai/cloud/sdk/plane"
+	"hanzo.ai/cloud/apps/agents"
+	"hanzo.ai/cloud/client"
+	projectpeer "hanzo.ai/cloud/client/project"
+	providerpeer "hanzo.ai/cloud/client/provider"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
 
 	// devmaster keys this test binary: the machine registry is an org database,
 	// which opens nothing without a master, and a test process has no KMS.
-	_ "github.com/hanzoai/cloud/sdk/kit/master"
-	"github.com/zap-proto/zip"
+	_ "hanzo.ai/cloud/sdk/kit/master"
+	"zap-proto.io/zip"
 )
 
 // machines is the agents app — its HTTP surface, where a person links a machine
