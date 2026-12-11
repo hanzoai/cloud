@@ -200,6 +200,7 @@ func mountAlerts(a *zip.App) {
 	// Raw: the replay serves text/plain lines for an operator's tail, not JSON.
 	g.Raw(http.MethodGet, "/last", replay)
 	g.Get("/heartbeat", handleHeartbeat)
+	a.Get("/v1/o11y/incidents", handleIncidents)
 	// Raw: this speaks Alertmanager's webhook protocol, whose unparseable body
 	// must reach the handler rather than be refused — a typed op would decode
 	// first and answer 400, while receive records the raw payload and answers
@@ -223,7 +224,13 @@ func receive(c *zip.Ctx) error {
 	// A watchdog alert is the alert path proving it is alive. It is recorded as a
 	// heartbeat and goes to no human: an always-firing alert on a person's pager
 	// is how the alerts that matter get ignored.
-	var as []alert
+	var (
+		as          []alert
+		notifyList  []alert
+		aggregated  int
+	)
+	ctx, cancel := context.WithTimeout(c.Context(), egressBudget)
+	defer cancel()
 	for _, a := range alerts(&p) {
 		if a.Labels["watchdog"] == "true" {
 			beat(c.Path(), &p, a)
@@ -231,14 +238,24 @@ func receive(c *zip.Ctx) error {
 		}
 		record(receipt(c.Path(), &p, a))
 		as = append(as, a)
+		inc, shouldNotify, transition := incidents.evaluate(c.Path(), &p, a)
+		if shouldNotify && claimCrossPeerNotify(ctx, c.Path(), inc, transition) {
+			syncIncidentInbox(ctx, inc, transition)
+			notifyList = append(notifyList, a)
+		} else {
+			aggregated++
+			record(fmt.Sprintf("ALERT-AGGREGATED path=%s receiver=%s fingerprint=%s dependency=%s transition=%s occurrences=%d",
+				c.Path(), or(p.Receiver, "?"), inc.Fingerprint, inc.Dependency, transition, inc.Occurrences))
+		}
 	}
 	if len(as) == 0 {
 		return c.String(http.StatusOK, "ok")
 	}
+	if len(notifyList) == 0 {
+		return c.String(http.StatusOK, "ok")
+	}
 
-	ctx, cancel := context.WithTimeout(c.Context(), egressBudget)
-	defer cancel()
-	via, failures := deliver(ctx, &p, as)
+	via, failures := deliver(ctx, &p, notifyList)
 
 	// A failure is recorded even when a later egress succeeded: an egress that
 	// hides behind a working one is the failure mode this file exists to end.
@@ -251,14 +268,14 @@ func receive(c *zip.Ctx) error {
 	if via == "" {
 		why := reason(failures)
 		record(fmt.Sprintf("ALERT-UNDELIVERED receiver=%s alerts=%d :: %s",
-			or(p.Receiver, "?"), len(as), why))
+			or(p.Receiver, "?"), len(notifyList), why))
 		// 503, not 200. Alertmanager retries this and counts it, which is the
 		// only way the outside world can learn that paging is broken.
 		return c.String(http.StatusServiceUnavailable, "undelivered: "+why)
 	}
 	host.ObserveAlertDelivery(via, "delivered")
 	record(fmt.Sprintf("ALERT-DELIVERED via=%s receiver=%s alerts=%d",
-		via, or(p.Receiver, "?"), len(as)))
+		via, or(p.Receiver, "?"), len(notifyList)))
 	return c.String(http.StatusOK, "ok")
 }
 

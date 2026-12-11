@@ -154,28 +154,14 @@ func start(ctx context.Context, log luxlog.Logger) {
 		log.Error("cron: dial engine", "err", err)
 		return
 	}
-	w := tasksworker.New(cli, taskQueue, tasksworker.Options{})
-	w.RegisterWorkflow(PokeWorkflow)
-	w.RegisterWorkflow(JobWorkflow)
-	w.RegisterWorkflow(ReconcileWorkflow)
-	w.RegisterActivity(PokeActivity)
-	w.RegisterActivity(RunJobActivity)
-	w.RegisterActivity(ReconcileActivity)
 	k := defaultKube()
 	setWiring(k, log, steady)
-	if err := w.Start(); err != nil {
-		cli.Close()
-		log.Error("cron: worker start", "err", err)
-		return
-	}
 	cronMu.Lock()
 	if ctx.Err() != nil {
 		cronMu.Unlock()
-		w.Stop()
 		cli.Close()
 		return
 	}
-	cronWorker = w
 	cronClient = cli
 	cronMu.Unlock()
 	// Publish what the engine believes about its own schedules, and ship it: this
@@ -203,6 +189,88 @@ func start(ctx context.Context, log luxlog.Logger) {
 	}
 	log.Info("platform cron live on the durable tasks engine",
 		"org", org(), "namespace", namespace, "queue", taskQueue, "reconcile", reconcileEvery)
+	// Gate the worker on loop leadership so non-leader replicas never claim
+	// cloud-cron activities from the shared tasks store only to fail them with
+	// coord.ErrNotHeld.
+	runLeaderWorker(ctx, cli, lead, log)
+}
+
+// workerSyncInterval is how often a replica reconciles its cron worker against
+// loop leadership. Swappable in tests.
+var workerSyncInterval = time.Second
+
+func newCronWorker(cli tasksclient.Client) tasksworker.Worker {
+	w := tasksworker.New(cli, taskQueue, tasksworker.Options{})
+	w.RegisterWorkflow(PokeWorkflow)
+	w.RegisterWorkflow(JobWorkflow)
+	w.RegisterWorkflow(ReconcileWorkflow)
+	w.RegisterActivity(PokeActivity)
+	w.RegisterActivity(RunJobActivity)
+	w.RegisterActivity(ReconcileActivity)
+	return w
+}
+
+// runLeaderWorker starts the cloud-cron tasks worker ONLY while this process
+// holds loop leadership (or when l == nil in single-process tests) and stops it
+// immediately on leadership loss or shutdown.
+func runLeaderWorker(ctx context.Context, cli tasksclient.Client, l *coord.Leader, log luxlog.Logger) {
+	var active tasksworker.Worker
+	stopActive := func(reason string) {
+		if active == nil {
+			return
+		}
+		w := active
+		active = nil
+		cronMu.Lock()
+		if cronWorker == w {
+			cronWorker = nil
+		}
+		cronMu.Unlock()
+		w.Stop()
+		if log != nil && reason != "" {
+			log.Info("cron: worker stopped", "reason", reason)
+		}
+	}
+	defer stopActive("")
+
+	syncOnce := func() {
+		held := l == nil || l.Hold(ctx) == nil
+		if held && active == nil {
+			w := newCronWorker(cli)
+			if err := w.Start(); err != nil {
+				if log != nil {
+					log.Error("cron: leader worker start", "err", err)
+				}
+				return
+			}
+			cronMu.Lock()
+			if ctx.Err() != nil {
+				cronMu.Unlock()
+				w.Stop()
+				return
+			}
+			cronWorker = w
+			cronMu.Unlock()
+			active = w
+			if log != nil {
+				log.Info("cron: acquired leadership — worker started", "queue", taskQueue)
+			}
+		} else if !held && active != nil {
+			stopActive("leadership lost")
+		}
+	}
+
+	syncOnce()
+	t := time.NewTicker(workerSyncInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			syncOnce()
+		}
+	}
 }
 
 // waitEngine waits event-driven for the shared engine wired by serve.go after UseAll.
