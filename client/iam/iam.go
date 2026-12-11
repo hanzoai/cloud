@@ -23,6 +23,7 @@ const App = "iam"
 var Ops = []string{
 	client.IAMApproval,
 	client.IAMDirectory,
+	client.IAMDirectoryChanges,
 	client.IAMEmail,
 	client.IAMFederated,
 	client.IAMGitHubPeople,
@@ -48,6 +49,13 @@ func IAMApproval(ctx context.Context) (*client.Approval, error) {
 // Calls client.IAMDirectory on iam over the peer plane.
 func IAMDirectory(ctx context.Context) (*client.Directory, error) {
 	return plane.Call[struct{}, client.Directory](ctx, App, client.IAMDirectory, &struct{}{})
+}
+
+// IAMDirectoryChanges incremental versioned directory changes after a cursor, or an initial snapshot.
+//
+// Calls client.IAMDirectoryChanges on iam over the peer plane.
+func IAMDirectoryChanges(ctx context.Context, in *client.DirectoryChangesIn) (*client.DirectoryChanges, error) {
+	return plane.Call[client.DirectoryChangesIn, client.DirectoryChanges](ctx, App, client.IAMDirectoryChanges, in)
 }
 
 // IAMEmail the caller's address, and whether they have proved it.

@@ -210,6 +210,11 @@ const (
 	// tenant at once, which no org-scoped caller may read.
 	IAMDirectory = "iam_directory"
 
+	// IAMDirectoryChanges streams incremental versioned directory deltas after a
+	// resumable cursor, or an authoritative initial/reset snapshot when the
+	// cursor is empty or has fallen behind retained change history. Platform-only.
+	IAMDirectoryChanges = "iam_directory_changes"
+
 	// NotifySend delivers ONE message on the org's configured provider (Twilio for
 	// SMS today). It is on the plane because the alternative was a credential: a
 	// sibling subsystem calling the HTTP send surface must authenticate as a
@@ -1932,6 +1937,38 @@ type Directory struct {
 	Orgs    []DirectoryOrg    `json:"orgs"`
 	Users   []DirectoryUser   `json:"users"`
 	Members []DirectoryMember `json:"members"`
+}
+
+// DirectoryChangesIn requests incremental directory mutations strictly after
+// Since, or a full authoritative snapshot when Since is empty.
+type DirectoryChangesIn struct {
+	Since string `json:"since,omitempty"` // opaque resumable cursor from a previous response; empty requests a snapshot
+	Limit int    `json:"limit,omitempty"` // maximum delta records to return (default 500, capped at 2000)
+}
+
+// DirectoryChange is one idempotent mutation to an organization, user, or
+// membership record in the identity directory. Carries no credentials.
+type DirectoryChange struct {
+	Cursor string           `json:"cursor"`           // monotonic durable cursor of this change event
+	Kind   string           `json:"kind"`             // "org", "user", or "member"
+	Op     string           `json:"op"`               // "upsert" or "delete"
+	Key    string           `json:"key"`              // org name, "<owner>/<name>", or "<user>|<org>|<role>"
+	Org    *DirectoryOrg    `json:"org,omitempty"`    // populated when Kind=="org" && Op=="upsert"
+	User   *DirectoryUser   `json:"user,omitempty"`   // populated when Kind=="user" && Op=="upsert"
+	Member *DirectoryMember `json:"member,omitempty"` // populated when Kind=="member" && Op=="upsert"
+}
+
+// DirectoryChanges carries either a full authoritative snapshot (Snapshot==true)
+// or an ordered batch of incremental changes since the caller's cursor.
+type DirectoryChanges struct {
+	Cursor   string            `json:"cursor"`             // resumable checkpoint cursor to pass as Since on the next call
+	Snapshot bool              `json:"snapshot,omitempty"` // true when Orgs/Users/Members hold a full authoritative snapshot
+	Reset    bool              `json:"reset,omitempty"`    // true when Since fell behind retained history and a full snapshot was served
+	HasMore  bool              `json:"hasMore,omitempty"`  // true when additional incremental events remain after Changes
+	Orgs     []DirectoryOrg    `json:"orgs,omitempty"`     // populated only when Snapshot==true
+	Users    []DirectoryUser   `json:"users,omitempty"`    // populated only when Snapshot==true
+	Members  []DirectoryMember `json:"members,omitempty"`  // populated only when Snapshot==true
+	Changes  []DirectoryChange `json:"changes,omitempty"`  // populated only when Snapshot==false
 }
 
 // ---- notify.send -----------------------------------------------------------
