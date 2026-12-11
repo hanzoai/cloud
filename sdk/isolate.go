@@ -1,0 +1,290 @@
+// Copyright © 2026 Hanzo AI. MIT License.
+
+package cloud
+
+import (
+	"context"
+	"fmt"
+	"math/rand/v2"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	luxlog "github.com/luxfi/log"
+	"hanzo.ai/cloud/sdk/readiness"
+	"zap-proto.io/zip"
+)
+
+// Configurable failure-isolation and circuit-breaker parameters for non-required
+// plugins. Package vars so tests can tune deadlines/backoffs down to milliseconds
+// while production keeps conservative bounds.
+var (
+	// PluginInitTimeout bounds synchronous mount time for a non-required plugin
+	// so a hung upstream (e.g. unreachable S3) cannot stall Cloud boot.
+	PluginInitTimeout = 15 * time.Second
+	// PluginRetryInitial is the initial backoff before probing a degraded plugin.
+	PluginRetryInitial = 2 * time.Second
+	// PluginRetryMax caps exponential backoff for degraded plugin recovery.
+	PluginRetryMax = 60 * time.Second
+	// PluginBreakerThreshold is the consecutive failure count that trips the
+	// reconnect circuit breaker from closed to open.
+	PluginBreakerThreshold = 3
+)
+
+// BreakerState describes a degraded plugin supervisor's circuit breaker state.
+type BreakerState string
+
+const (
+	BreakerClosed   BreakerState = "closed"
+	BreakerOpen     BreakerState = "open"
+	BreakerHalfOpen BreakerState = "half-open"
+)
+
+type mountOutcome struct {
+	def            *zip.App
+	err            error
+	compositionErr error
+}
+
+// tryMountWithDeadline executes spec.Use and prefix confinement check within
+// deadline. Composition violations (held) return compositionErr so programmer
+// mistakes still fail closed; runtime/dependency failures and timeouts return err
+// so the caller can degrade the plugin safely.
+func tryMountWithDeadline(spec Plugin, deps Deps, prefixes []string, deadline time.Duration) (*zip.App, error, error) {
+	if deadline <= 0 {
+		deadline = 15 * time.Second
+	}
+	ch := make(chan mountOutcome, 1)
+	go func() {
+		def := zip.New(zip.Config{AppName: spec.Name, Logger: luxlog.Default(), DisableStartupMessage: true})
+		if err := spec.Use(def, deps); err != nil {
+			ch <- mountOutcome{err: err}
+			return
+		}
+		if err := held(def, prefixes); err != nil {
+			ch <- mountOutcome{compositionErr: err}
+			return
+		}
+		ch <- mountOutcome{def: def}
+	}()
+
+	timer := time.NewTimer(deadline)
+	defer timer.Stop()
+	select {
+	case out := <-ch:
+		return out.def, out.err, out.compositionErr
+	case <-timer.C:
+		return nil, fmt.Errorf("init deadline exceeded (%s)", deadline), nil
+	}
+}
+
+// degradedSlot holds an atomically swappable child *zip.App for a non-required
+// plugin that failed to mount at boot, plus its circuit-broken reconnect loop.
+type degradedSlot struct {
+	spec     Plugin
+	deps     Deps
+	prefixes []string
+	logger   luxlog.Logger
+
+	live     atomic.Pointer[zip.App]
+	lastErr  atomic.Pointer[string]
+	state    atomic.Value // BreakerState
+	attempts atomic.Int64
+
+	mu       sync.Mutex
+	shutdown ShutdownFunc
+	cancel   context.CancelFunc
+	done     chan struct{}
+}
+
+func installDegradedSlot(app *zip.App, spec Plugin, deps Deps, prefixes []string, initErr error, logger luxlog.Logger) {
+	readiness.Degraded(spec.Name, initErr)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	slot := &degradedSlot{
+		spec:     spec,
+		deps:     deps,
+		prefixes: prefixes,
+		logger:   logger,
+		cancel:   cancel,
+		done:     make(chan struct{}),
+	}
+	msg := initErr.Error()
+	slot.lastErr.Store(&msg)
+	slot.state.Store(BreakerClosed)
+
+	// Dedicated /v1/<name>/health endpoint reporting degraded state until live
+	// (skip if the host already registered a generic liveness route at this path).
+	healthPath := "/v1/" + spec.Name + "/health"
+	if !app.Declares(http.MethodGet, healthPath) {
+		app.Raw(http.MethodGet, healthPath, slot.serveHealth)
+	}
+
+	// Swappable route handlers covering every declared prefix of the plugin.
+	for _, p := range prefixes {
+		clean := strings.TrimRight(p, "/")
+		if clean == "" {
+			continue
+		}
+		app.Raw(zip.MethodAll, clean, slot.serve)
+		app.Raw(zip.MethodAll, clean+"/*", slot.serve)
+	}
+
+	app.OnShutdown(func(sdCtx context.Context) error {
+		slot.cancel()
+		<-slot.done
+		readiness.Clear(spec.Name)
+		slot.mu.Lock()
+		sd := slot.shutdown
+		slot.shutdown = nil
+		slot.mu.Unlock()
+		if sd != nil {
+			return sd(sdCtx)
+		}
+		return nil
+	})
+
+	logger.Warn("subsystem degraded at boot; starting circuit-broken reconnect supervisor",
+		"name", spec.Name, "err", initErr, "prefixes", prefixes)
+	go slot.supervise(ctx)
+}
+
+func (s *degradedSlot) reason() string {
+	if p := s.lastErr.Load(); p != nil {
+		return *p
+	}
+	return "unavailable"
+}
+
+func (s *degradedSlot) breakerState() BreakerState {
+	if v, ok := s.state.Load().(BreakerState); ok {
+		return v
+	}
+	return BreakerClosed
+}
+
+func (s *degradedSlot) serveHealth(c *zip.Ctx) error {
+	if live := s.live.Load(); live != nil {
+		if live.Declares(http.MethodGet, "/v1/"+s.spec.Name+"/health") {
+			live.Fiber().Handler()(c.Fiber().RequestCtx())
+			return nil
+		}
+		return c.JSON(http.StatusOK, map[string]any{
+			"service": s.spec.Name,
+			"status":  "ok",
+		})
+	}
+	return c.JSON(http.StatusOK, map[string]any{
+		"service": s.spec.Name,
+		"status":  "degraded",
+		"reason":  s.reason(),
+		"breaker": string(s.breakerState()),
+	})
+}
+
+func (s *degradedSlot) serve(c *zip.Ctx) error {
+	if live := s.live.Load(); live != nil {
+		live.Fiber().Handler()(c.Fiber().RequestCtx())
+		return nil
+	}
+	return c.JSON(http.StatusServiceUnavailable, map[string]any{
+		"error":     fmt.Sprintf("%s unavailable: degraded", s.spec.Name),
+		"subsystem": s.spec.Name,
+		"status":    "degraded",
+	})
+}
+
+// supervise runs a circuit-broken (closed -> open -> half-open) reconnect loop
+// with jittered exponential backoff until the plugin recovers or ctx cancels.
+func (s *degradedSlot) supervise(ctx context.Context) {
+	defer close(s.done)
+
+	base := PluginRetryInitial
+	if base <= 0 {
+		base = 2 * time.Second
+	}
+	maxBackoff := PluginRetryMax
+	if maxBackoff < base {
+		maxBackoff = base
+	}
+	threshold := PluginBreakerThreshold
+	if threshold <= 0 {
+		threshold = 3
+	}
+
+	backoff := base
+	consecutiveFailures := 1 // initial boot failure already occurred
+
+	for {
+		if consecutiveFailures >= threshold {
+			s.state.Store(BreakerOpen)
+		}
+
+		wait := jitteredBackoff(backoff)
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+
+		if s.breakerState() == BreakerOpen {
+			s.state.Store(BreakerHalfOpen)
+		}
+
+		s.attempts.Add(1)
+		def, err, compErr := tryMountWithDeadline(s.spec, s.deps, s.prefixes, PluginInitTimeout)
+		if compErr != nil {
+			err = compErr
+		}
+		if err == nil {
+			if buildErr := def.Build(); buildErr != nil {
+				err = fmt.Errorf("build recovered app: %w", buildErr)
+			}
+		}
+		if err != nil {
+			consecutiveFailures++
+			msg := err.Error()
+			s.lastErr.Store(&msg)
+			if consecutiveFailures >= threshold {
+				s.state.Store(BreakerOpen)
+			}
+			s.logger.Warn("degraded subsystem reconnect failed; backing off",
+				"name", s.spec.Name, "err", err, "breaker", s.breakerState(),
+				"consecutive_failures", consecutiveFailures, "next_backoff", backoff)
+			backoff *= 2
+			if backoff > maxBackoff {
+				backoff = maxBackoff
+			}
+			continue
+		}
+
+		s.mu.Lock()
+		if s.spec.Shutdown != nil {
+			s.shutdown = s.spec.Shutdown
+		}
+		s.mu.Unlock()
+
+		s.live.Store(def)
+		s.state.Store(BreakerClosed)
+		readiness.Clear(s.spec.Name)
+		s.logger.Info("degraded subsystem recovered and hot-mounted", "name", s.spec.Name)
+		return
+	}
+}
+
+// jitteredBackoff applies ±25% full-range jitter to prevent synchronized retry storms.
+func jitteredBackoff(d time.Duration) time.Duration {
+	if d <= 0 {
+		return time.Millisecond
+	}
+	quarter := int64(d) / 4
+	if quarter <= 0 {
+		return d
+	}
+	delta := rand.Int64N(2*quarter+1) - quarter
+	return time.Duration(int64(d) + delta)
+}

@@ -47,7 +47,12 @@ test:
   - name: oss-qualification-race
     run: |
       set -euo pipefail
-      GOWORK=off go test -race ./cmd/cloud/... ./manifest/... ./sdk/coord/... ./apps/iam ./apps/event -count=1
+      GOWORK=off go test -race ./cmd/cloud/... ./manifest/... ./sdk/coord/... ./sdk/readiness/... ./apps/iam ./apps/event -count=1
+  - name: failure-injection-race
+    run: |
+      set -euo pipefail
+      GOWORK=off go test -race -count=1 -run 'TestFailureInjection|TestOpsListener|TestHealthBody' ./internal/host/...
+      GOWORK=off go test -race -count=1 ./sdk/readiness/... ./apps/base/...
   - name: commercial-lifecycle
     run: |
       set -euo pipefail

@@ -63,6 +63,7 @@ var (
 			Name:       "iam",
 			Price:      cloud.Free,
 			OwnsHealth: true,
+			Required:   true,
 			Use:        iam.Use,
 			Shutdown:   cloud.CtxShutdown(iam.Shutdown),
 			Prefixes:   manifest.PrefixesFor("iam"),
