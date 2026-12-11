@@ -26,7 +26,6 @@ import (
 const (
 	fleetNamespace = "gpu-jobs"
 	fleetJobType   = "fn.run"
-	fleetPoll      = 500 * time.Millisecond
 )
 
 // Terminal ACTIVITY_TASK_STATE_* values (the engine's status family).
@@ -51,7 +50,7 @@ var engineView = func(org string) (fleetView, error) {
 type fleetView interface {
 	RegisterNamespace(ns tasksengine.Namespace) error
 	StartActivity(ns, activityID, runID string, typ tasksengine.TypeRef, taskQueue string, input any, retry *tasksengine.RetryPolicy, scheduleToClose, scheduleToStart, startToClose, heartbeat string, identity, requestID string) (*tasksengine.StandaloneActivity, error)
-	DescribeActivity(ns, activityID, runID string) (*tasksengine.StandaloneActivity, bool, error)
+	WaitActivity(ctx context.Context, ns, activityID, runID string) (*tasksengine.StandaloneActivity, error)
 }
 
 // fleetRun executes one fleet-targeted function invocation and maps the job
@@ -86,28 +85,25 @@ func fleetRun(ctx context.Context, org string, f Function, input string) (execRe
 		return execResult{}, fmt.Errorf("fleet enqueue: %w", err)
 	}
 
-	deadline := time.NewTimer(time.Duration(timeout) * time.Second)
-	defer deadline.Stop()
-	tick := time.NewTicker(fleetPoll)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
+	waitCtx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
+	defer cancel()
+	act, err := v.WaitActivity(waitCtx, fleetNamespace, id, id)
+	if err != nil {
+		if ctx.Err() != nil {
 			return execResult{}, ctx.Err()
-		case <-deadline.C:
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
 			return execResult{StatusCode: 504, Errout: "fleet job timed out (no worker or job overran)"}, nil
-		case <-tick.C:
 		}
-		act, ok, err := v.DescribeActivity(fleetNamespace, id, id)
-		if err != nil || !ok {
-			continue // transient read miss — the deadline bounds us
-		}
-		switch act.Status {
-		case fleetStateCompleted:
-			return fleetResult(act.Result), nil
-		case fleetStateFailed, fleetStateCanceled:
-			return execResult{StatusCode: 500, Errout: strings.TrimSpace(act.FailureCause)}, nil
-		}
+		return execResult{}, fmt.Errorf("fleet wait: %w", err)
+	}
+	switch act.Status {
+	case fleetStateCompleted:
+		return fleetResult(act.Result), nil
+	case fleetStateFailed, fleetStateCanceled:
+		return execResult{StatusCode: 500, Errout: strings.TrimSpace(act.FailureCause)}, nil
+	default:
+		return execResult{StatusCode: 504, Errout: "fleet job did not finish"}, nil
 	}
 }
 

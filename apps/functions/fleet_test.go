@@ -18,13 +18,9 @@ func (f *fakeView) StartActivity(_, id, _ string, _ tasksengine.TypeRef, _ strin
 	f.started = &tasksengine.StandaloneActivity{}
 	return f.started, nil
 }
-func (f *fakeView) DescribeActivity(_, _, _ string) (*tasksengine.StandaloneActivity, bool, error) {
-	if f.i >= len(f.states) {
-		f.i = len(f.states) - 1
-	}
-	a := f.states[f.i]
-	f.i++
-	return &a, true, nil
+func (f *fakeView) WaitActivity(_ context.Context, _, _, _ string) (*tasksengine.StandaloneActivity, error) {
+	a := f.states[len(f.states)-1]
+	return &a, nil
 }
 
 // TestFleetRunCompletes — a completed job maps output + exit code onto the
