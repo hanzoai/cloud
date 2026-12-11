@@ -174,6 +174,11 @@ type projectsProject struct {
 	// LastPurgeAt is when the edge cache was last cleared, as Unix seconds, so a
 	// console can say how fresh what readers see actually is. Absent means never.
 	LastPurgeAt int64 `json:"lastPurgeAt,omitempty"`
+	// EdgePurged reports whether the CDN edge accepted the invalidation on a
+	// POST /v1/project/:slug/purge call (true when URL or cache-tag purge
+	// succeeded; false when the edge is unconfigured or every purge failed).
+	// Absent on non-purge project responses.
+	EdgePurged *bool `json:"edgePurged,omitempty"`
 	// Analytics is whether the web-analytics beacon is injected into this site's
 	// pages. It is ON by default — a project has to opt out — and it is what the
 	// static builder reads to decide whether to inject at all.
@@ -351,19 +356,22 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		wakeBuilds:  make(chan struct{}, 1),
 	}}
 	mounted = s
+	edgeReady := func(ctx context.Context) bool { return edgeConfigured(ctx, s.State.edge) }
+	s.State.blob.edgeConfigured = edgeReady
 
 	// Inject the store as the site server's slug→project resolver. This is what
 	// lights up `<slug>.hanzo.app` (host-routed at the compose root, ahead of the
 	// API pipeline) — it resolves the validated subdomain to its authoritative
 	// org + S3 prefix through THIS store. Set once at mount; the site middleware
 	// reads it per request.
-	sites.SetResolver(siteResolver{store: store})
+	resolver := siteResolver{store: store, edgeConfigured: edgeReady}
+	sites.SetResolver(resolver)
 
 	// ...and publish the SAME resolver on the internal plane, because in
 	// production the edge is never in this process (the pod boots ~25 single-app
 	// processes, so the registry above is nil wherever it is read). Keep both:
 	// co-resident takes the in-process answer with no hop, split takes the plane.
-	setResolverForPlane(siteResolver{store: store})
+	setResolverForPlane(resolver)
 	exposeSites()
 
 	// The ingest endpoint's key→project resolver, on both paths for the same reason.

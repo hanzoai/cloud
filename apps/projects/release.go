@@ -248,9 +248,9 @@ func releaseID(objs []releaseObject) string {
 // the guarantee survives a backend that ignores the conditional header.
 //
 // Metadata is REPLACED on the destination with the same content-type and cache
-// policy the artifact upload path writes (sites.CacheControlFor), so a promoted
+// policy the artifact upload path writes (sites.CacheControlForEdge), so a promoted
 // site and an uploaded one serve identically.
-func copyRelease(ctx context.Context, cli object.Store, bucket, src, dst, htmlOverride string, objs []releaseObject) error {
+func copyRelease(ctx context.Context, cli object.Store, bucket, src, dst, htmlOverride string, edgePurgeConfigured bool, objs []releaseObject) error {
 	for _, o := range objs {
 		ct := sites.ContentType(o.rel)
 		if ct == "" {
@@ -262,7 +262,7 @@ func copyRelease(ctx context.Context, cli object.Store, bucket, src, dst, htmlOv
 			object.Copy{
 				Replace:      true,
 				ContentType:  ct,
-				CacheControl: sites.CacheControlFor(o.rel, htmlOverride),
+				CacheControl: sites.CacheControlForEdge(o.rel, htmlOverride, edgePurgeConfigured),
 				IfMatch:      o.etag,
 			})
 		if err != nil {
@@ -327,7 +327,7 @@ func promote(s *cloud.Service[state], ctx context.Context, org string, p Project
 	}
 
 	dst := releasePrefix(p.Namespace, p.Slug, id)
-	if err := copyRelease(ctx, cli, s.State.blob.bucket, src, dst, p.CacheControl, objs); err != nil {
+	if err := copyRelease(ctx, cli, s.State.blob.bucket, src, dst, p.CacheControl, edgeConfigured(ctx, s.State.edge), objs); err != nil {
 		return Release{}, err
 	}
 

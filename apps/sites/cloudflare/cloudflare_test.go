@@ -258,3 +258,192 @@ func TestPurgePrefixesNamesURLsByPrefix(t *testing.T) {
 		t.Errorf("second body = %v, want the two tags and no prefixes", bodies[1])
 	}
 }
+
+func TestPurgeURLsBatchesFilesInChunksOf30(t *testing.T) {
+	var mu sync.Mutex
+	var batches [][]string
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		var body map[string][]string
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		if len(body["tags"]) != 0 || len(body["prefixes"]) != 0 {
+			t.Errorf("unexpected non-files payload: %v", body)
+		}
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		batches = append(batches, body["files"])
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+
+	urls := make([]string, 0, 70)
+	for i := range 65 {
+		urls = append(urls, fmt.Sprintf("https://markets.hanzo.app/p%d", i))
+	}
+	// Duplicates and blanks must be ignored so they do not waste quota.
+	urls = append(urls, "https://markets.hanzo.app/p0", "", "   ", "https://markets.hanzo.app/p64")
+
+	p := testEdge("tok", "zone123", srv.URL, srv.Client())
+	defer p.Stop()
+	if err := p.PurgeURLs(context.Background(), urls...); err != nil {
+		t.Fatalf("PurgeURLs: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(batches) != 3 {
+		t.Fatalf("batches = %d, want 3 (30 + 30 + 5)", len(batches))
+	}
+	wantLens := []int{30, 30, 5}
+	for i, want := range wantLens {
+		if len(batches[i]) != want {
+			t.Errorf("batch %d len = %d, want %d", i, len(batches[i]), want)
+		}
+		if paths[i] != "/zones/zone123/purge_cache" {
+			t.Errorf("batch %d path = %q, want /zones/zone123/purge_cache", i, paths[i])
+		}
+	}
+	if batches[0][0] != "https://markets.hanzo.app/p0" || batches[2][4] != "https://markets.hanzo.app/p64" {
+		t.Errorf("unexpected batch boundary URLs: first=%q last=%q", batches[0][0], batches[2][4])
+	}
+}
+
+func TestPurgeURLsRoutesByHostZoneAndSkipsUnknownZones(t *testing.T) {
+	var mu sync.Mutex
+	lookups := map[string]int{}
+	purged := map[string][]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == http.MethodGet && r.URL.Path == "/zones" {
+			name := r.URL.Query().Get("name")
+			lookups[name]++
+			switch name {
+			case "hanzo.app":
+				_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"zone-app"}]}`))
+			case "hanzo.ai":
+				_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"zone-ai"}]}`))
+			case "lux.network":
+				_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"zone-lux"}]}`))
+			default:
+				_, _ = w.Write([]byte(`{"success":true,"result":[]}`))
+			}
+			return
+		}
+		if r.Method == http.MethodPost {
+			var body map[string][]string
+			b, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(b, &body)
+			zone := path.Base(path.Dir(r.URL.Path))
+			purged[zone] = append(purged[zone], body["files"]...)
+			_, _ = w.Write([]byte(`{"success":true}`))
+			return
+		}
+		t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+	}))
+	defer srv.Close()
+
+	p := testEdge("tok", "", srv.URL, srv.Client())
+	defer p.Stop()
+
+	urls := []string{
+		"https://markets.hanzo.app/",
+		"https://markets.hanzo.app/index.html",
+		"https://markets.hanzo.ai/",
+		"https://app.lux.network/",
+		"https://non-cf.external.invalid/",
+	}
+	if err := p.PurgeURLs(context.Background(), urls...); err != nil {
+		t.Fatalf("PurgeURLs: %v", err)
+	}
+	// Second call must hit cached zones (including negative cache for external.invalid).
+	if err := p.PurgeURLs(context.Background(), "https://app.lux.network/index.html", "https://non-cf.external.invalid/index.html"); err != nil {
+		t.Fatalf("second PurgeURLs: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if got := purged["zone-app"]; len(got) != 2 || got[0] != "https://markets.hanzo.app/" || got[1] != "https://markets.hanzo.app/index.html" {
+		t.Errorf("zone-app files = %v", got)
+	}
+	if got := purged["zone-ai"]; len(got) != 1 || got[0] != "https://markets.hanzo.ai/" {
+		t.Errorf("zone-ai files = %v", got)
+	}
+	if got := purged["zone-lux"]; len(got) != 2 || got[0] != "https://app.lux.network/" || got[1] != "https://app.lux.network/index.html" {
+		t.Errorf("zone-lux files = %v", got)
+	}
+	if lookups["lux.network"] != 1 || lookups["external.invalid"] != 1 {
+		t.Errorf("custom domain lookups should be cached once per process, got %v", lookups)
+	}
+}
+
+func TestPurgeURLsUnconfiguredAndEmptyAreNoops(t *testing.T) {
+	p := testEdge("", "", "http://127.0.0.1:0", &http.Client{Timeout: time.Second})
+	if err := p.PurgeURLs(context.Background(), "https://markets.hanzo.app/"); err != nil {
+		t.Fatalf("unconfigured PurgeURLs returned error: %v", err)
+	}
+	p2 := testEdge("tok", "zone", "http://127.0.0.1:0", &http.Client{Timeout: time.Second})
+	if err := p2.PurgeURLs(context.Background()); err != nil {
+		t.Fatalf("empty PurgeURLs returned error: %v", err)
+	}
+}
+
+// TestPurgeURLsWithPinnedZoneRoutesOtherApexToDiscoveredZone proves that even
+// when CF_ZONE_ID is pinned to hanzo.app, PurgeURLs matches each URL's hostname
+// against discovered zones so hanzo.ai and custom domains on the account still
+// purge against their own Cloudflare zone instead of failing with HTTP 400 on
+// the pinned zone.
+func TestPurgeURLsWithPinnedZoneRoutesOtherApexToDiscoveredZone(t *testing.T) {
+	var mu sync.Mutex
+	purged := map[string][]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == http.MethodGet && r.URL.Path == "/zones" {
+			switch r.URL.Query().Get("name") {
+			case "hanzo.app":
+				_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"zone-app"}]}`))
+			case "hanzo.ai":
+				_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"zone-ai"}]}`))
+			default:
+				_, _ = w.Write([]byte(`{"success":true,"result":[]}`))
+			}
+			return
+		}
+		var body map[string][]string
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		zone := path.Base(path.Dir(r.URL.Path))
+		purged[zone] = append(purged[zone], body["files"]...)
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+
+	p := testEdge("tok", "zone-app", srv.URL, srv.Client())
+	defer p.Stop()
+	if err := p.PurgeURLs(context.Background(),
+		"https://markets.hanzo.app/",
+		"https://markets.hanzo.ai/",
+		"https://not-on-cf.example.invalid/",
+	); err != nil {
+		t.Fatalf("PurgeURLs: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if got := purged["zone-app"]; len(got) != 1 || got[0] != "https://markets.hanzo.app/" {
+		t.Errorf("zone-app files = %v, want [https://markets.hanzo.app/]", got)
+	}
+	if got := purged["zone-ai"]; len(got) != 1 || got[0] != "https://markets.hanzo.ai/" {
+		t.Errorf("zone-ai files = %v, want [https://markets.hanzo.ai/]", got)
+	}
+	if len(purged) != 2 {
+		t.Errorf("unexpected extra zones purged: %v", purged)
+	}
+}

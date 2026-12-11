@@ -109,8 +109,10 @@ type Project struct {
 	CurrentRelease string
 	// CacheControl is the per-project override for the HTML/document Cache-Control
 	// header applied to deployed objects (and honored by the site server). Empty =
-	// the honest default (public, max-age=60, s-maxage=86400). Content-hashed
-	// assets are always immutable regardless of this override.
+	// the edge-aware default (public, max-age=0, s-maxage=86400, must-revalidate
+	// when CDN edge purge is configured; failing safe to public, max-age=0,
+	// must-revalidate when edge purge is unconfigured). Content-hashed assets are
+	// always immutable regardless of this override.
 	CacheControl string
 	// LastPurgeAt is the unix time of the last successful (or attempted) edge
 	// edge purge for this site. Surfaced on the API so a console can show cache freshness.

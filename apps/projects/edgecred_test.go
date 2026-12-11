@@ -21,10 +21,11 @@ import (
 )
 
 type stubEdge struct {
-	token  string
-	zone   string
-	mu     sync.Mutex
-	purged [][]string
+	token      string
+	zone       string
+	mu         sync.Mutex
+	purged     [][]string
+	purgedURLs [][]string
 }
 
 func (e *stubEdge) Name() string     { return "cloudflare" }
@@ -39,6 +40,12 @@ func (e *stubEdge) PurgeTags(_ context.Context, tags ...string) error {
 	return nil
 }
 func (e *stubEdge) PurgePrefixes(context.Context, ...string) error { return nil }
+func (e *stubEdge) PurgeURLs(_ context.Context, urls ...string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.purgedURLs = append(e.purgedURLs, append([]string(nil), urls...))
+	return nil
+}
 
 func stubProviderTokenFor(t *testing.T, fn func(context.Context, string, string, string) ([]byte, error)) {
 	t.Helper()

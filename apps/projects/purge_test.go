@@ -10,10 +10,15 @@ package projects
 // purge is a warn-only no-op that must still succeed.
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
+	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/internal/sqltest"
 )
 
@@ -38,10 +43,14 @@ func TestPurge_StampsLastPurgeAt_DraftProject(t *testing.T) {
 		var pv struct {
 			Slug        string `json:"slug"`
 			LastPurgeAt int64  `json:"lastPurgeAt"`
+			EdgePurged  *bool  `json:"edgePurged"`
 		}
 		mustJSON(t, body, &pv)
 		if pv.Slug != "draftflush" || pv.LastPurgeAt <= 0 {
 			t.Fatalf("purge must stamp lastPurgeAt: %+v", pv)
+		}
+		if pv.EdgePurged == nil || *pv.EdgePurged {
+			t.Fatalf("unconfigured edge must report edgePurged=false, got %v", pv.EdgePurged)
 		}
 	})
 }
@@ -133,4 +142,111 @@ func TestPurgePrefix_RefusesAnUnscopedPrefix(t *testing.T) {
 	if _, ok := f.body(testBucket, "acme/shop/index.html"); !ok {
 		t.Fatal("an unscoped purge deleted real objects")
 	}
+}
+
+type recordingEdge struct {
+	sites.NoEdge
+	configured bool
+	tagErr     error
+	urlErr     error
+	mu         sync.Mutex
+	tags       []string
+	urls       []string
+}
+
+func (e *recordingEdge) Name() string     { return "cloudflare" }
+func (e *recordingEdge) Configured() bool { return e.configured }
+func (e *recordingEdge) PurgeTags(_ context.Context, tags ...string) error {
+	e.mu.Lock()
+	e.tags = append(e.tags, tags...)
+	e.mu.Unlock()
+	return e.tagErr
+}
+func (e *recordingEdge) PurgeURLs(_ context.Context, urls ...string) error {
+	e.mu.Lock()
+	e.urls = append(e.urls, urls...)
+	e.mu.Unlock()
+	return e.urlErr
+}
+
+// TestPurge_InvokesPurgeURLsForLiveAndCustomDomains_SurvivesNonEnterpriseTagFailure
+// proves the Free/Pro/Business Cloudflare zone fix: when PurgeTags fails with a
+// non-Enterprise rejection, PurgeURLs still runs for liveUrl + all verified
+// custom domains (/, /index.html, /404.html, /config.json) and reports
+// edgePurged=true.
+func TestPurge_InvokesPurgeURLsForLiveAndCustomDomains_SurvivesNonEnterpriseTagFailure(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		startFakeS3(t)
+		bs := &billServer{available: 1000000}
+		app := mountSites(t, &fakeAI{content: okManifest()}, bs.start(t))
+
+		if url := deployVia(t, app, "acme", "markets"); url != "https://markets.hanzo.app" {
+			t.Fatalf("deploy url=%q", url)
+		}
+		if err := mounted.State.store.BindHost(t.Context(), "markets.example.com", "acme", "markets", 1); err != nil {
+			t.Fatalf("BindHost verified custom domain: %v", err)
+		}
+		// A pending (unverified) claim must NOT be purged.
+		if err := mounted.State.store.ClaimHost(t.Context(), "pending.example.com", "acme", "markets", "tok-1", 1); err != nil {
+			t.Fatalf("ClaimHost pending domain: %v", err)
+		}
+
+		edge := &recordingEdge{
+			configured: true,
+			tagErr:     errors.New("cf purge zone z1: status 400: Only Enterprise zones can purge by tag"),
+		}
+		mounted.State.edge = edge
+
+		code, body := doSite(t, app, http.MethodPost, "/v1/project/markets/purge", "acme", nil)
+		if code != http.StatusOK {
+			t.Fatalf("purge want 200, got %d (%s)", code, body)
+		}
+		var pv struct {
+			LastPurgeAt int64 `json:"lastPurgeAt"`
+			EdgePurged  *bool `json:"edgePurged"`
+		}
+		mustJSON(t, body, &pv)
+		if pv.LastPurgeAt <= 0 {
+			t.Fatalf("lastPurgeAt = %d, want > 0", pv.LastPurgeAt)
+		}
+		if pv.EdgePurged == nil || !*pv.EdgePurged {
+			t.Fatalf("edgePurged = %v, want true when PurgeURLs succeeded", pv.EdgePurged)
+		}
+
+		wantURLs := []string{
+			"https://markets.hanzo.app/",
+			"https://markets.hanzo.app/index.html",
+			"https://markets.hanzo.app/404.html",
+			"https://markets.hanzo.app/config.json",
+			"https://markets.example.com/",
+			"https://markets.example.com/index.html",
+			"https://markets.example.com/404.html",
+			"https://markets.example.com/config.json",
+		}
+		edge.mu.Lock()
+		gotURLs := append([]string(nil), edge.urls...)
+		gotTags := append([]string(nil), edge.tags...)
+		edge.mu.Unlock()
+		if !slices.Equal(gotTags, []string{"site-acme-markets"}) {
+			t.Errorf("PurgeTags = %v, want [site-acme-markets]", gotTags)
+		}
+		if !slices.Equal(gotURLs, wantURLs) {
+			t.Errorf("PurgeURLs = %v, want %v", gotURLs, wantURLs)
+		}
+
+		// When BOTH tag and URL purges fail, edgePurged must honestly report false.
+		edge.urlErr = errors.New("cf purge zone z1: status 500")
+		code, body = doSite(t, app, http.MethodPost, "/v1/project/markets/purge", "acme", nil)
+		if code != http.StatusOK {
+			t.Fatalf("failing purge want 200 (non-fatal), got %d (%s)", code, body)
+		}
+		pv = struct {
+			LastPurgeAt int64 `json:"lastPurgeAt"`
+			EdgePurged  *bool `json:"edgePurged"`
+		}{}
+		mustJSON(t, body, &pv)
+		if pv.EdgePurged == nil || *pv.EdgePurged {
+			t.Fatalf("edgePurged = %v, want false when both PurgeTags and PurgeURLs failed", pv.EdgePurged)
+		}
+	})
 }

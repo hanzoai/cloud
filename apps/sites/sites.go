@@ -52,12 +52,19 @@ type Site struct {
 	// the project's declared WebGL game-engine framework), never the request.
 	CrossOriginIsolation bool
 	// CacheControl is the site's own Cache-Control policy for its DOCUMENTS, or
-	// empty for the default. It is the htmlOverride argument of CacheControlFor,
+	// empty for the default. It is the htmlOverride argument of CacheControlForEdge,
 	// carried here so the serving path composes the override with the class policy
 	// itself instead of reading a header back off the object — which is what let a
 	// client that wrote the bytes decide how the edge caches them. Server-owned:
 	// the resolver reads it from the project row, never from the request.
 	CacheControl string
+	// EdgePurgeConfigured reports whether the deployment's CDN edge holds
+	// credentials to purge cached HTML on deploy. When true, default HTML uses
+	// edge caching with instant purge ("public, max-age=0, s-maxage=86400,
+	// must-revalidate"); when false, HTML fails safe to
+	// "public, max-age=0, must-revalidate" so a site can never get pinned on
+	// stale HTML referencing deleted content-hashed JS/CSS chunks.
+	EdgePurgeConfigured bool
 }
 
 // Resolver maps a validated subdomain slug to its authoritative Site. It is the
@@ -117,6 +124,8 @@ type PlaneSite struct {
 	Prefix               string `json:"prefix"`
 	Status               string `json:"status"`
 	CrossOriginIsolation bool   `json:"crossOriginIsolation"`
+	CacheControl         string `json:"cacheControl,omitempty"`
+	EdgePurgeConfigured  bool   `json:"edgePurgeConfigured,omitempty"`
 }
 
 // PlaneSiteIn names the site to resolve. Org is set only on the first-party
@@ -141,6 +150,8 @@ func SiteOf(out *PlaneSite) (Site, bool) {
 		Prefix:               out.Prefix,
 		Status:               out.Status,
 		CrossOriginIsolation: out.CrossOriginIsolation,
+		CacheControl:         out.CacheControl,
+		EdgePurgeConfigured:  out.EdgePurgeConfigured,
 	}, true
 }
 
@@ -666,7 +677,7 @@ func (s *Server) streamSite(c *zip.Ctx, site Site) error {
 		// the one rule rather than a value smuggled through object metadata, and
 		// changing it takes effect on the next request instead of on the next
 		// redeploy.
-		cc := CacheControlFor(key, site.CacheControl)
+		cc := CacheControlForEdge(key, site.CacheControl, site.EdgePurgeConfigured)
 		ct := contentType(key)
 		if ct == "" {
 			ct = info.ContentType
@@ -1058,24 +1069,44 @@ func cors(isolated bool, contentType string) [][2]string {
 	return [][2]string{{"Access-Control-Allow-Origin", "*"}}
 }
 
-// CacheControlFor is the ONE canonical cache policy by asset class, used both when
-// WRITING an object at deploy (projects/blob.go) and when SERVING one here, so a
-// site's TTL is identical on the site-server path and the direct-S3 path.
+// CacheControlFor is the ONE canonical cache policy by asset class when edge
+// purge availability is unknown: equivalent to CacheControlForEdge(key,
+// htmlOverride, false), failing safe to "public, max-age=0, must-revalidate"
+// for HTML documents so an unpurged CDN POP can never pin a stale index.html.
+func CacheControlFor(key, htmlOverride string) string {
+	return CacheControlForEdge(key, htmlOverride, false)
+}
+
+// CacheControlForEdge is the edge-aware canonical cache policy by asset class,
+// used both when WRITING an object at deploy (projects/blob.go, release.go) and
+// when SERVING one here, so a site's TTL is identical on the site-server path
+// and the direct-S3 path.
 //
-//   - HTML documents  → short browser TTL + long shared-cache TTL: a redeploy is
-//     seen fast (60s), while the CDN holds it for a day (purged instantly on
-//     redeploy by cache-tag). htmlOverride, when non-empty, replaces this for a
-//     project (the per-project cacheControl knob); it applies to documents only.
+//   - HTML documents:
+//     • htmlOverride, when non-empty, replaces the default for a project (the
+//       per-project cacheControl knob); it applies to documents only.
+//     • when edgePurgeConfigured is true: "public, max-age=0, s-maxage=86400,
+//       must-revalidate" — browsers always revalidate against the edge (seeing
+//       redeploys immediately after purge), while Cloudflare POPs serve cached
+//       HTML fast for up to 24h and drop it instantaneously via PurgeURLs /
+//       PurgeTags on deploy.
+//     • when edgePurgeConfigured is false: fails safe to "public, max-age=0,
+//       must-revalidate" so mutable SPA entrypoints (index.html) can never stay
+//       pinned for 24h referencing deleted fingerprinted JS/CSS chunks when no
+//       edge purge is configured.
 //   - content-hashed / immutable assets → cache for a year (a new build changes
 //     the hash, so the URL is safe forever). NOT overridable — always correct.
 //   - everything else → a conservative middle TTL.
-func CacheControlFor(key, htmlOverride string) string {
+func CacheControlForEdge(key, htmlOverride string, edgePurgeConfigured bool) string {
 	switch ext := strings.ToLower(path.Ext(key)); {
 	case ext == ".html" || ext == ".htm":
 		if strings.TrimSpace(htmlOverride) != "" {
 			return htmlOverride
 		}
-		return "public, max-age=60, s-maxage=86400"
+		if edgePurgeConfigured {
+			return "public, max-age=0, s-maxage=86400, must-revalidate"
+		}
+		return "public, max-age=0, must-revalidate"
 	case Immutable(key):
 		return "public, max-age=31536000, immutable"
 	default:

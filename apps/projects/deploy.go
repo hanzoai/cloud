@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -72,41 +73,135 @@ func claimHost(s *cloud.Service[state], ctx context.Context, org string, p *Proj
 
 func onPublish(s *cloud.Service[state], ctx context.Context, org string, p *Project) (live, note string) {
 	live, note = claimHost(s, ctx, org, p)
+	if live != "" {
+		p.LiveURL = live
+	}
 	purgeEdge(s, ctx, p)
 	return live, note
 }
 
-// purgeTag flushes the edge cache-tag site-<namespace>-<slug> for a project's site,
-// the tag every edge that serves the site's prefix stamps on its pages. It is
-// the ONE place that derives the cache-tag and issues the purge, so every purge
-// site — deploy (onPublish), domain-bind (setDomains), delete (del), and the
-// dedicated POST /v1/project/:slug/purge — shares one tag and one failure policy.
-// Best-effort by construction: PurgeTags is a warn-only no-op when the edge (CF) is
-// unconfigured, and a purge miss is logged, never fatal — the S3 origin keeps
-// serving and the edge self-heals when the short HTML TTL lapses.
-func purgeTag(s *cloud.Service[state], ctx context.Context, p Project) {
-	if err := s.State.edge.PurgeTags(ctx, sites.CacheTag(cmp.Or(p.Namespace, p.Org), p.Slug)); err != nil {
-		s.Log.Warn("edge cache-tag purge failed (continuing)", "org", p.Org, "namespace", p.Namespace, "slug", p.Slug, "err", err)
+// purgeEntryPaths are the mutable entrypoint files invalidated on every host of
+// a published site via Cloudflare's universal {"files": [...]} purge API (which
+// works on Free, Pro, Business, and Enterprise zones alike). Fingerprinted
+// assets (/assets/*, _next/static/*) change filename on every build and never
+// need invalidation.
+var purgeEntryPaths = []string{"/", "/index.html", "/404.html", "/config.json"}
+
+func hostFromURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
 	}
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Host), "."))
 }
 
-// purgeEdge purges the project's edge cache-tag and stamps LastPurgeAt = now. It is
-// the shared core of the two content-freshness paths — the go-live side effects
-// (onPublish) and the dedicated purge handler — so purge + stamp happen ONE way. It
-// does NOT persist: the caller writes p in its own UpdateProject.
-func purgeEdge(s *cloud.Service[state], ctx context.Context, p *Project) {
-	purgeTag(s, ctx, *p)
+// projectPurgeURLs builds the deduplicated list of full entrypoint URLs to
+// purge for a project: its canonical liveUrl host, every verified custom domain
+// bound to the project, and any extraHosts (such as a just-released domain).
+func projectPurgeURLs(s *cloud.Service[state], ctx context.Context, p Project, extraHosts ...string) []string {
+	var hosts []string
+	seen := make(map[string]bool)
+	addHost := func(raw string) {
+		h := hostFromURL(raw)
+		if h == "" || seen[h] {
+			return
+		}
+		seen[h] = true
+		hosts = append(hosts, h)
+	}
+	addHost(p.LiveURL)
+	if s.State.store != nil && p.Org != "" && p.Slug != "" {
+		if custom, err := s.State.store.ListHostsForProject(ctx, p.Org, p.Slug); err == nil {
+			for _, h := range custom {
+				addHost(h)
+			}
+		} else {
+			s.Log.Warn("list custom domains for edge URL purge failed (continuing with liveUrl)", "org", p.Org, "slug", p.Slug, "err", err)
+		}
+	}
+	for _, h := range extraHosts {
+		addHost(h)
+	}
+	if len(hosts) == 0 {
+		return nil
+	}
+	urls := make([]string, 0, len(hosts)*len(purgeEntryPaths))
+	for _, h := range hosts {
+		for _, ep := range purgeEntryPaths {
+			urls = append(urls, "https://"+h+ep)
+		}
+	}
+	return urls
+}
+
+// purgeTag flushes the project's edge cache using BOTH cache-tag invalidation
+// (site-<namespace>-<slug>, which purges every tagged object on Enterprise
+// zones) AND universal URL invalidation (PurgeURLs for /, /index.html,
+// /404.html, /config.json on liveUrl + all verified custom domains, which works
+// on Free, Pro, Business, and Enterprise zones alike).
+//
+// If PurgeTags fails (for example on a non-Enterprise Cloudflare zone),
+// PurgeURLs still runs and clears the mutable HTML entrypoints cleanly. Returns
+// true when the edge is configured and at least one invalidation succeeded.
+// Best-effort by construction: never fails a deploy or release activation.
+func purgeTag(s *cloud.Service[state], ctx context.Context, p Project, extraHosts ...string) bool {
+	configured := edgeConfigured(ctx, s.State.edge)
+	tagErr := s.State.edge.PurgeTags(ctx, sites.CacheTag(cmp.Or(p.Namespace, p.Org), p.Slug))
+	urls := projectPurgeURLs(s, ctx, p, extraHosts...)
+	var urlErr error
+	if len(urls) > 0 {
+		urlErr = s.State.edge.PurgeURLs(ctx, urls...)
+	}
+	if !configured {
+		s.Log.Warn("edge purge skipped (edge unconfigured)", "org", p.Org, "namespace", p.Namespace, "slug", p.Slug)
+		return false
+	}
+	urlOK := len(urls) > 0 && urlErr == nil
+	tagOK := tagErr == nil
+	if tagErr != nil {
+		if urlOK {
+			s.Log.Info("edge cache-tag purge failed (non-Enterprise zone?); URL purge succeeded",
+				"org", p.Org, "namespace", p.Namespace, "slug", p.Slug, "urls", len(urls), "err", tagErr)
+		} else {
+			s.Log.Warn("edge cache-tag purge failed (continuing)", "org", p.Org, "namespace", p.Namespace, "slug", p.Slug, "err", tagErr)
+		}
+	}
+	if urlErr != nil {
+		s.Log.Warn("edge URL purge failed (continuing)", "org", p.Org, "namespace", p.Namespace, "slug", p.Slug, "urls", len(urls), "err", urlErr)
+	}
+	return urlOK || tagOK
+}
+
+// purgeEdge purges the project's edge cache (tags + entrypoint URLs) and stamps
+// LastPurgeAt = now. It is the shared core of the two content-freshness paths —
+// the go-live side effects (onPublish) and the dedicated purge handler — so
+// purge + stamp happen ONE way. It does NOT persist: the caller writes p in its
+// own UpdateProject.
+func purgeEdge(s *cloud.Service[state], ctx context.Context, p *Project) bool {
+	purged := purgeTag(s, ctx, *p)
 	p.LastPurgeAt = time.Now().Unix()
+	return purged
 }
 
 // PurgeProject flushes the site's edge cache without redeploying anything.
 //
-// It invalidates the edge cache-tag `site-<namespace>-<slug>` and stamps `lastPurgeAt`
-// (unix seconds), and it NEVER writes or deletes the S3 origin — the live build
-// keeps serving; only stale copies held at the edge drop, so the next request
-// re-fetches the current artifact from origin. Idempotent, and an edge that is
-// unconfigured or failing is not fatal: `lastPurgeAt` is still stamped and the
-// answer is still the updated project.
+// It invalidates the edge cache-tag `site-<namespace>-<slug>` and purges the
+// project's mutable entrypoint URLs (`/`, `/index.html`, `/404.html`,
+// `/config.json`) on `liveUrl` and all verified custom domains, stamps
+// `lastPurgeAt` (unix seconds), and sets `edgePurged` to report whether the
+// edge actually accepted the invalidation. It NEVER writes or deletes the S3
+// origin — the live build keeps serving; only stale copies held at the edge
+// drop, so the next request re-fetches the current artifact from origin.
+// Idempotent, and an edge that is unconfigured or failing is not fatal:
+// `lastPurgeAt` is still stamped, `edgePurged` reports false, and the answer is
+// still the updated project.
 //
 // Scope: a validated principal is required (401 without one) and the project is
 // resolved within that principal's org, so another tenant's slug is a 404.
@@ -115,12 +210,13 @@ func (o ops) purge(ctx context.Context, in *projectsRef) (*projectsProject, erro
 	if err != nil {
 		return nil, err
 	}
-	purgeEdge(o.s, ctx, &p)
+	purged := purgeEdge(o.s, ctx, &p)
 	p.UpdatedAt = time.Now().Unix()
 	if err := o.s.State.store.UpdateProject(ctx, p); err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "update: %v", err)
 	}
 	out := toProject(p)
+	out.EdgePurged = &purged
 	return &out, nil
 }
 

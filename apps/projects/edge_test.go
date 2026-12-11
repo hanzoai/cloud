@@ -79,12 +79,13 @@ func TestEdgeReportsWhetherAPublishReachesReaders(t *testing.T) {
 			if tc.wantStatus == "ok" && len(got.Reach) == 0 {
 				t.Error("a configured edge reports no reach; that is the question this endpoint exists to answer")
 			}
-			// The policy is DERIVED from CacheControlFor, so it cannot drift from
+			// The policy is DERIVED from CacheControlForEdge, so it cannot drift from
 			// what the server actually serves — assert it matches at the source.
-			if got.Policy["document"] != sites.CacheControlFor("index.html", "") {
-				t.Errorf("document policy = %q, want the canonical one", got.Policy["document"])
+			configured := tc.wantStatus == "ok"
+			if got.Policy["document"] != sites.CacheControlForEdge("index.html", "", configured) {
+				t.Errorf("document policy = %q, want %q", got.Policy["document"], sites.CacheControlForEdge("index.html", "", configured))
 			}
-			if got.Policy["immutable"] != sites.CacheControlFor("app.4f3a9c21.js", "") {
+			if got.Policy["immutable"] != sites.CacheControlForEdge("app.4f3a9c21.js", "", configured) {
 				t.Errorf("immutable policy = %q, want the canonical one", got.Policy["immutable"])
 			}
 		})

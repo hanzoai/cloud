@@ -89,6 +89,9 @@ func (p *Edge) zones(ctx context.Context) []string {
 	}
 	p.zoneTried = true
 
+	if p.zoneMap == nil {
+		p.zoneMap = make(map[string]string)
+	}
 	for _, name := range zoneNames() {
 		id, err := p.lookupZone(ctx, name)
 		switch {
@@ -98,8 +101,10 @@ func (p *Edge) zones(ctx context.Context) []string {
 		case id == "":
 			// Not an error: a deployment need not own every apex it is
 			// configured with, and one it does not own has nothing to purge.
+			p.zoneMap[name] = ""
 			p.log.Info("cloudflare account holds no zone by that name; skipping it", "zone", name)
 		default:
+			p.zoneMap[name] = id
 			p.zoneIDs = append(p.zoneIDs, id)
 			p.log.Info("cloudflare zone discovered", "zone", name, "id", id)
 		}
@@ -108,6 +113,100 @@ func (p *Edge) zones(ctx context.Context) []string {
 		p.log.Warn("cloudflare resolved no zone at all; publishes are live only after the edge TTL")
 	}
 	return p.zoneIDs
+}
+
+// maxCachedZones bounds the process-wide hostname→zone cache so arbitrary
+// customer custom domains cannot grow it without limit.
+const maxCachedZones = 1024
+
+// zoneLookupErr is stored in zoneMap when GET /zones failed (e.g. token lacks
+// Zone:Read). It prevents repeated failed lookups and allows a pinned
+// CF_ZONE_ID to fall back gracefully.
+const zoneLookupErr = "\x00err"
+
+// zoneForHost returns the Cloudflare zone ID that owns host, or "" when no zone
+// in this Cloudflare account serves it.
+//
+// It matches already-discovered zones first (zero API calls for cached zones),
+// then lazily looks up candidate apexes once per process. When CF_ZONE_ID is
+// pinned, matching a host's true zone still routes hanzo.ai / custom-domain
+// URLs to their own zone instead of sending them to the wrong zone (which
+// Cloudflare rejects with 400); if Zone:Read is unavailable (lookup error), it
+// falls back gracefully to the pinned CF_ZONE_ID.
+func (p *Edge) zoneForHost(ctx context.Context, host string) string {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if host == "" {
+		return ""
+	}
+	if p.zoneID == "" {
+		// Ensure the default apex zones (hanzo.app, hanzo.ai) are discovered first
+		// so every standard site URL hits memory with zero extra lookups.
+		_ = p.zones(ctx)
+	}
+
+	candidates := hostZoneCandidates(host)
+	if len(candidates) == 0 {
+		return ""
+	}
+	p.zoneMu.Lock()
+	defer p.zoneMu.Unlock()
+	if p.zoneMap == nil {
+		p.zoneMap = make(map[string]string)
+	}
+	// Fast path: match any already-discovered zone (longest suffix first).
+	for i := len(candidates) - 1; i >= 0; i-- {
+		if id := p.zoneMap[candidates[i]]; id != "" && id != zoneLookupErr {
+			return id
+		}
+	}
+	if p.token == "" {
+		return ""
+	}
+	// Discover the host's owning zone: try candidate apexes from shortest
+	// (2-label) upward, skipping any candidate already cached.
+	hadErr := false
+	for _, cand := range candidates {
+		if prev, seen := p.zoneMap[cand]; seen {
+			if prev == zoneLookupErr {
+				hadErr = true
+			}
+			continue
+		}
+		id, err := p.lookupZone(ctx, cand)
+		if err != nil {
+			hadErr = true
+			p.log.Warn("cloudflare zone lookup failed for url purge", "zone", cand, "err", err)
+			if len(p.zoneMap) < maxCachedZones {
+				p.zoneMap[cand] = zoneLookupErr
+			}
+			continue
+		}
+		if len(p.zoneMap) < maxCachedZones {
+			p.zoneMap[cand] = id
+		}
+		if id != "" {
+			p.log.Info("cloudflare zone discovered for url purge", "zone", cand, "id", id)
+			return id
+		}
+	}
+	if hadErr && p.zoneID != "" {
+		return p.zoneID
+	}
+	return ""
+}
+
+// hostZoneCandidates returns domain suffixes of host with at least two labels,
+// ordered shortest-first (e.g. "markets.hanzo.app" -> ["hanzo.app", "markets.hanzo.app"]).
+func hostZoneCandidates(host string) []string {
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return nil
+	}
+	out := make([]string, 0, len(labels)-1)
+	for i := len(labels) - 2; i >= 0; i-- {
+		out = append(out, strings.Join(labels[i:], "."))
+	}
+	return out
 }
 
 // lookupZone asks which zone serves a name. It reads the FIRST match: a

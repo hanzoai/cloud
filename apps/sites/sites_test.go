@@ -311,8 +311,9 @@ func TestMiddlewareNoResolverIs404(t *testing.T) {
 
 func TestCacheControlFor(t *testing.T) {
 	cases := map[string]string{
-		"index.html":                "public, max-age=60, s-maxage=86400",
-		"about/index.html":          "public, max-age=60, s-maxage=86400",
+		"index.html":                "public, max-age=0, must-revalidate",
+		"about/index.html":          "public, max-age=0, must-revalidate",
+		"legacy.htm":                "public, max-age=0, must-revalidate",
 		"assets/app.4f3a9c21.js":    "public, max-age=31536000, immutable",
 		"assets/style.a1b2c3d4.css": "public, max-age=31536000, immutable",
 		"logo.svg":                  "public, max-age=3600", // not fingerprinted
@@ -422,7 +423,7 @@ func TestBuildOutputIsImmutableWhateverTheBasename(t *testing.T) {
 
 	// HTML policy is untouched: a document is a document, wherever it sits.
 	for _, key := range []string{"index.html", "404.html", "docs/index.html"} {
-		if got := CacheControlFor(key, ""); got != "public, max-age=60, s-maxage=86400" {
+		if got := CacheControlFor(key, ""); got != "public, max-age=0, must-revalidate" {
 			t.Errorf("CacheControlFor(%q) = %q — the document policy must not move", key, got)
 		}
 	}
@@ -1006,5 +1007,92 @@ func TestNotFoundAndErrorsAreNoStore(t *testing.T) {
 	}
 	if got := resp.Header.Get("Cache-Control"); got != "no-store, max-age=0" {
 		t.Errorf("custom 404 Cache-Control = %q, want %q", got, "no-store, max-age=0")
+	}
+}
+
+func TestCacheControlForEdge(t *testing.T) {
+	// Edge purge configured: Cloudflare caches HTML at the edge for 24h while
+	// browsers always revalidate (seeing instant purges immediately).
+	for _, doc := range []string{"index.html", "about/index.html", "legacy.htm"} {
+		if got, want := CacheControlForEdge(doc, "", true), "public, max-age=0, s-maxage=86400, must-revalidate"; got != want {
+			t.Errorf("CacheControlForEdge(%q, \"\", true) = %q, want %q", doc, got, want)
+		}
+		if got, want := CacheControlForEdge(doc, "", false), "public, max-age=0, must-revalidate"; got != want {
+			t.Errorf("CacheControlForEdge(%q, \"\", false) = %q, want %q", doc, got, want)
+		}
+		if got, want := CacheControlForEdge(doc, "public, max-age=30", true), "public, max-age=30"; got != want {
+			t.Errorf("CacheControlForEdge(%q, override, true) = %q, want %q", doc, got, want)
+		}
+		if got, want := CacheControlForEdge(doc, "public, max-age=30", false), "public, max-age=30"; got != want {
+			t.Errorf("CacheControlForEdge(%q, override, false) = %q, want %q", doc, got, want)
+		}
+	}
+	// Immutable assets stay 1-year immutable regardless of edge purge or override.
+	for _, configured := range []bool{false, true} {
+		if got, want := CacheControlForEdge("assets/index-CDMdd2-E.js", "public, max-age=10", configured), "public, max-age=31536000, immutable"; got != want {
+			t.Errorf("immutable asset (configured=%v) = %q, want %q", configured, got, want)
+		}
+	}
+}
+
+func TestSiteServerEmitsEdgeAwareHTMLCacheControl(t *testing.T) {
+	st := startStore(t)
+	st.put("sites/o/markets/index.html", []byte("<!doctype html>ok"))
+	st.put("sites/o/markets/assets/app.4f3a9c21.js", []byte("console.log(1)"))
+
+	for _, tc := range []struct {
+		name     string
+		site     Site
+		wantHTML string
+	}{
+		{
+			name:     "edge purge unconfigured fails safe",
+			site:     Site{Org: "o", Namespace: "o", Slug: "markets", Bucket: "sites", Prefix: "o/markets", Status: "live", EdgePurgeConfigured: false},
+			wantHTML: "public, max-age=0, must-revalidate",
+		},
+		{
+			name:     "edge purge configured enables 24h edge s-maxage",
+			site:     Site{Org: "o", Namespace: "o", Slug: "markets", Bucket: "sites", Prefix: "o/markets", Status: "live", EdgePurgeConfigured: true},
+			wantHTML: "public, max-age=0, s-maxage=86400, must-revalidate",
+		},
+		{
+			name:     "explicit project override wins",
+			site:     Site{Org: "o", Namespace: "o", Slug: "markets", Bucket: "sites", Prefix: "o/markets", Status: "live", EdgePurgeConfigured: true, CacheControl: "public, max-age=15"},
+			wantHTML: "public, max-age=15",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			SetResolver(&fakeResolver{site: tc.site, found: true})
+			defer SetResolver(nil)
+			app := newTestApp(withStore(testServer()))
+
+			req := httptest.NewRequest(http.MethodGet, "http://markets.hanzo.app/", nil)
+			resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+			if err != nil {
+				t.Fatalf("GET /: %v", err)
+			}
+			if got := resp.Header.Get("Cache-Control"); got != tc.wantHTML {
+				t.Errorf("GET / Cache-Control = %q, want %q", got, tc.wantHTML)
+			}
+
+			reqJS := httptest.NewRequest(http.MethodGet, "http://markets.hanzo.app/assets/app.4f3a9c21.js", nil)
+			respJS, err := app.Test(reqJS, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+			if err != nil {
+				t.Fatalf("GET js: %v", err)
+			}
+			if got := respJS.Header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+				t.Errorf("GET js Cache-Control = %q, want immutable", got)
+			}
+		})
+	}
+
+	// Plane projection preserves both CacheControl and EdgePurgeConfigured across
+	// split-plugin ZAP resolution.
+	projected, ok := SiteOf(&PlaneSite{
+		Found: true, Org: "o", Slug: "markets", Bucket: "sites", Prefix: "o/markets", Status: "live",
+		CacheControl: "public, max-age=20", EdgePurgeConfigured: true,
+	})
+	if !ok || projected.CacheControl != "public, max-age=20" || !projected.EdgePurgeConfigured {
+		t.Fatalf("SiteOf dropped cache fields: %+v ok=%v", projected, ok)
 	}
 }
