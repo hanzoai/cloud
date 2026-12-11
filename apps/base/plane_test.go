@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/internal/sqltest"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/base/core"
@@ -329,4 +331,24 @@ func TestPlaneInstallsTheCRMOnEitherEngine(t *testing.T) {
 			t.Fatalf("list the people: %v %+v", err, got)
 		}
 	})
+}
+
+func TestPlaneOpeningReturns503(t *testing.T) {
+	mountApp(t)
+	prevWait := openWait
+	openWait = 20 * time.Millisecond
+	t.Cleanup(func() { openWait = prevWait })
+
+	seg := goja.TenantSegment("sloworg")
+	o, ok := mounted.pool.begin(seg)
+	if !ok {
+		t.Fatal("failed to start in-flight opening")
+	}
+	t.Cleanup(func() { mounted.pool.end(seg, o, nil, errors.New("canceled")) })
+
+	ctx := plane.For(context.Background(), "sloworg")
+	_, err := planeList(ctx, &client.BaseListIn{Collection: "people"})
+	if got := statusOf(err); got != http.StatusServiceUnavailable {
+		t.Fatalf("planeList while Base is opening: status=%d err=%v, want 503", got, err)
+	}
 }

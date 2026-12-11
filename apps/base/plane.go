@@ -131,6 +131,9 @@ func withOrgBase(ctx context.Context, fn func(app *baseapp.Base) error) error {
 	}
 	app, release, err := s.pool.pin(org)
 	if err != nil {
+		if errors.Is(err, errOpening) {
+			return zip.Errorf(http.StatusServiceUnavailable, "base: open the org's Base: %v", err)
+		}
 		return fmt.Errorf("base: open the org's Base: %w", err)
 	}
 	defer release()
