@@ -523,6 +523,9 @@ func (s *Store) Open(ctx context.Context, r Run, jobs []Job) (Run, bool, error) 
 	if err := tx.Commit(); err != nil {
 		return Run{}, false, err
 	}
+	if created, err := s.Tasks(ctx, r.ID); err == nil && len(created) > 0 {
+		enqueueTasksActivities(r.Org, created)
+	}
 	return r, true, nil
 }
 
@@ -554,6 +557,43 @@ func (s *Store) Lease(ctx context.Context, r Runner) (Task, Run, bool, error) {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return Task{}, Run{}, false, nil // another runner won it
+	}
+	t, err := taskAt(ctx, tx, id)
+	if err != nil {
+		return Task{}, Run{}, false, err
+	}
+	run, err := runAt(ctx, tx, t.Run)
+	if err != nil {
+		return Task{}, Run{}, false, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE run SET status=$1, updated_at=$2 WHERE id=$3`,
+		Running, time.Now().Unix(), run.ID); err != nil {
+		return Task{}, Run{}, false, err
+	}
+	run.Status = Running
+	if err := tx.Commit(); err != nil {
+		return Task{}, Run{}, false, err
+	}
+	return t, run, true, nil
+}
+
+// LeaseByID claims a specific waiting task row (named by a hanzoai/tasks activity)
+// atomically for runner r.
+func (s *Store) LeaseByID(ctx context.Context, r Runner, id int64) (Task, Run, bool, error) {
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return Task{}, Run{}, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx,
+		`UPDATE task SET status=$1, runner=$2, started=$3 WHERE id=$4 AND org=$5 AND pool=$6 AND status=$7`,
+		Running, r.UUID, time.Now().UnixNano(), id, r.Org, r.Pool, Waiting)
+	if err != nil {
+		return Task{}, Run{}, false, fmt.Errorf("claim task by id: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return Task{}, Run{}, false, nil
 	}
 	t, err := taskAt(ctx, tx, id)
 	if err != nil {
