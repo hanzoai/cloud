@@ -48,16 +48,18 @@ func (s *store) Delegate() (object.Delegation, bool) { return s.admin.Delegate()
 
 func (s *store) Ensure(ctx context.Context, bucket string) error {
 	ok, err := s.cli.BucketExists(ctx, bucket)
-	if err == nil && ok {
+	if err != nil {
+		return wrap(err)
+	}
+	if ok {
 		return nil
 	}
-	if err == nil {
-		err = s.cli.MakeBucket(ctx, bucket, hs3.MakeBucketOptions{Region: s.admin.region})
-	}
-	if err != nil {
+	if err := s.cli.MakeBucket(ctx, bucket, hs3.MakeBucketOptions{Region: s.admin.region}); err != nil {
 		// A bucket made by someone else in the meantime is the outcome asked for.
-		if ex, e2 := s.cli.BucketExists(ctx, bucket); e2 == nil && ex {
-			return nil
+		if ctx.Err() == nil {
+			if ex, e2 := s.cli.BucketExists(ctx, bucket); e2 == nil && ex {
+				return nil
+			}
 		}
 		return wrap(err)
 	}

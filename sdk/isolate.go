@@ -48,23 +48,41 @@ type mountOutcome struct {
 	compositionErr error
 }
 
+func cleanupMountApp(def *zip.App) {
+	if def == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = def.ShutdownWithContext(ctx)
+}
+
 // tryMountWithDeadline executes spec.Use and prefix confinement check within
 // deadline. Composition violations (held) return compositionErr so programmer
 // mistakes still fail closed; runtime/dependency failures and timeouts return err
-// so the caller can degrade the plugin safely.
+// so the caller can degrade the plugin safely. Any partial resources registered
+// via def.OnShutdown are always torn down on error, composition refusal, or late
+// return after deadline expiry.
 func tryMountWithDeadline(spec Plugin, deps Deps, prefixes []string, deadline time.Duration) (*zip.App, error, error) {
 	if deadline <= 0 {
 		deadline = 15 * time.Second
 	}
 	ch := make(chan mountOutcome, 1)
+	var abandoned atomic.Bool
 	go func() {
 		def := zip.New(zip.Config{AppName: spec.Name, Logger: luxlog.Default(), DisableStartupMessage: true})
 		if err := spec.Use(def, deps); err != nil {
+			cleanupMountApp(def)
 			ch <- mountOutcome{err: err}
 			return
 		}
 		if err := held(def, prefixes); err != nil {
+			cleanupMountApp(def)
 			ch <- mountOutcome{compositionErr: err}
+			return
+		}
+		if abandoned.Load() {
+			cleanupMountApp(def)
 			return
 		}
 		ch <- mountOutcome{def: def}
@@ -76,6 +94,12 @@ func tryMountWithDeadline(spec Plugin, deps Deps, prefixes []string, deadline ti
 	case out := <-ch:
 		return out.def, out.err, out.compositionErr
 	case <-timer.C:
+		abandoned.Store(true)
+		select {
+		case out := <-ch:
+			cleanupMountApp(out.def)
+		default:
+		}
 		return nil, fmt.Errorf("init deadline exceeded (%s)", deadline), nil
 	}
 }
@@ -111,7 +135,10 @@ func installDegradedSlot(app *zip.App, spec Plugin, deps Deps, prefixes []string
 		cancel:   cancel,
 		done:     make(chan struct{}),
 	}
-	msg := initErr.Error()
+	msg := readiness.SanitizeError(initErr)
+	if msg == "" {
+		msg = "unavailable"
+	}
 	slot.lastErr.Store(&msg)
 	slot.state.Store(BreakerClosed)
 
@@ -140,14 +167,22 @@ func installDegradedSlot(app *zip.App, spec Plugin, deps Deps, prefixes []string
 		sd := slot.shutdown
 		slot.shutdown = nil
 		slot.mu.Unlock()
-		if sd != nil {
-			return sd(sdCtx)
+		var firstErr error
+		if live := slot.live.Swap(nil); live != nil {
+			if err := live.ShutdownWithContext(sdCtx); err != nil {
+				firstErr = err
+			}
 		}
-		return nil
+		if sd != nil {
+			if err := sd(sdCtx); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+		return firstErr
 	})
 
 	logger.Warn("subsystem degraded at boot; starting circuit-broken reconnect supervisor",
-		"name", spec.Name, "err", initErr, "prefixes", prefixes)
+		"name", spec.Name, "err", msg, "prefixes", prefixes)
 	go slot.supervise(ctx)
 }
 
@@ -242,18 +277,22 @@ func (s *degradedSlot) supervise(ctx context.Context) {
 		}
 		if err == nil {
 			if buildErr := def.Build(); buildErr != nil {
+				cleanupMountApp(def)
 				err = fmt.Errorf("build recovered app: %w", buildErr)
 			}
 		}
 		if err != nil {
 			consecutiveFailures++
-			msg := err.Error()
+			msg := readiness.SanitizeError(err)
+			if msg == "" {
+				msg = "unavailable"
+			}
 			s.lastErr.Store(&msg)
 			if consecutiveFailures >= threshold {
 				s.state.Store(BreakerOpen)
 			}
 			s.logger.Warn("degraded subsystem reconnect failed; backing off",
-				"name", s.spec.Name, "err", err, "breaker", s.breakerState(),
+				"name", s.spec.Name, "err", msg, "breaker", s.breakerState(),
 				"consecutive_failures", consecutiveFailures, "next_backoff", backoff)
 			backoff *= 2
 			if backoff > maxBackoff {

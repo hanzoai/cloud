@@ -309,7 +309,9 @@ func mountPlaneIngest(deps cloud.Deps) error {
 		log.Warn("plane ingest not started: no datastore DSN (needs O11Y_DATASTORE_DSN)")
 		return nil
 	}
-	sink, err := newDatastoreSink(context.Background(), dsn)
+	pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	sink, err := newDatastoreSink(pingCtx, dsn)
+	pingCancel()
 	if err != nil {
 		log.Warn("plane ingest init failed; spans/logs stay unwritten", "err", err)
 		return nil // fail-soft
