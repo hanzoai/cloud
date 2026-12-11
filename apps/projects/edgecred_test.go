@@ -296,3 +296,129 @@ func TestEdgeCoResidentProviderAndEnvFallbacks(t *testing.T) {
 		}
 	})
 }
+
+// TestEdgeMissingCredentialEmitsDeduplicatedTodoAndAutoResolves proves that
+// when Cloudflare edge credentials are missing, lazyEdge emits a single
+// deduplicated Inbox to-do card bound to edgeOrg ("hanzo") over the ZAP peer
+// plane (action: "hanzo provider connect cloudflare") instead of only returning
+// silent 503s, and automatically resolves the card once the credential is
+// configured.
+func TestEdgeMissingCredentialEmitsDeduplicatedTodoAndAutoResolves(t *testing.T) {
+	t.Setenv("CF_API_TOKEN", "")
+	t.Setenv("CF_ZONE_ID", "zone-pinned")
+	t.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(t))
+
+	stubProviderTokenFor(t, func(context.Context, string, string, string) ([]byte, error) {
+		return nil, errors.New("integrations: not mounted")
+	})
+
+	type recorded struct {
+		org string
+		in  client.InboxTodoSyncIn
+	}
+	var mu sync.Mutex
+	var calls []recorded
+	openCard := ""
+
+	autoApp := zip.New(zip.Config{AppName: "auto", Logger: luxlog.New("test")})
+	autoApp.Post("/auto/inbox/todo/sync", func(ctx context.Context, in *client.InboxTodoSyncIn) (*client.InboxTodoSyncOut, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		org := cloud.Who(ctx).Org
+		calls = append(calls, recorded{org: org, in: *in})
+		if in.Resolved {
+			if openCard == "" {
+				return &client.InboxTodoSyncOut{Status: "answered"}, nil
+			}
+			id := openCard
+			openCard = ""
+			return &client.InboxTodoSyncOut{CardID: id, Status: "answered", ResolvedCount: 1}, nil
+		}
+		if openCard != "" {
+			return &client.InboxTodoSyncOut{CardID: openCard, Status: "needs_you", Created: false}, nil
+		}
+		openCard = "card_edge_cf_1"
+		return &client.InboxTodoSyncOut{CardID: openCard, Status: "needs_you", Created: true}, nil
+	}, zip.WithOperationID(client.AutoInboxTodoSync))
+	go func() { _ = autoApp.Listen(zip.SocketPath("auto")) }()
+	t.Cleanup(func() { _ = autoApp.Shutdown() })
+	waitForSocket(t, "auto")
+
+	store := kmstest.New()
+	now := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+
+	l := newLazyEdge(
+		context.Background(),
+		"zone-pinned",
+		luxlog.New("test"),
+		func(ctx context.Context) (string, string) { return resolveEdgeToken(ctx, store) },
+		func(tok, zone string) sites.Edge { return &stubEdge{token: tok, zone: zone} },
+	)
+	l.now = func() time.Time { return now }
+	l.lastTry = now
+
+	// Repeated /v1/project/edge checks from a foreign org return 503 AND never
+	// duplicate the todo card or leak the caller's org.
+	foreignCtx := cloud.For(context.Background(), "acme")
+	o := ops{s: serviceWithEdge(t, l)}
+	for i := 0; i < 3; i++ {
+		now = now.Add(edgeRetryInterval + time.Second)
+		st, err := o.edge(foreignCtx, nil)
+		if err != nil {
+			t.Fatalf("ops.edge %d: %v", i, err)
+		}
+		if st.Configured || st.StatusCode() != http.StatusServiceUnavailable {
+			t.Fatalf("call %d: got configured=%v code=%d, want false / 503", i, st.Configured, st.StatusCode())
+		}
+	}
+
+	mu.Lock()
+	if len(calls) != 1 {
+		mu.Unlock()
+		t.Fatalf("auto todo calls while unconfigured = %d, want 1 (deduplicated)", len(calls))
+	}
+	first := calls[0]
+	mu.Unlock()
+	if first.org != edgeOrg {
+		t.Fatalf("todo acting org = %q, want %q", first.org, edgeOrg)
+	}
+	if first.in.Resolved {
+		t.Fatalf("first todo call resolved = true, want false")
+	}
+	if first.in.Action != "hanzo provider connect cloudflare" || first.in.Scope != edgeTodoScope || first.in.DedupeKey != edgeTodoDedupeKey {
+		t.Fatalf("unexpected todo payload: %+v", first.in)
+	}
+
+	// Operator connects Cloudflare -> token sealed in KMS -> next bounded check
+	// returns 200 ok AND auto-resolves the open Inbox to-do card.
+	if err := store.PutSecret(cloud.For(context.Background(), edgeOrg), edgeTokenRef, []byte("cf-recovered-token")); err != nil {
+		t.Fatalf("PutSecret: %v", err)
+	}
+	now = now.Add(edgeRetryInterval + time.Second)
+	st, err := o.edge(foreignCtx, nil)
+	if err != nil {
+		t.Fatalf("ops.edge after connect: %v", err)
+	}
+	if !st.Configured || st.Status != "ok" || st.StatusCode() != http.StatusOK {
+		t.Fatalf("ops.edge after connect = %+v (code %d), want 200 ok", st, st.StatusCode())
+	}
+
+	// Subsequent calls hit the configured cache and emit zero extra auto calls.
+	now = now.Add(5 * edgeRetryInterval)
+	if !l.Configured() {
+		t.Fatal("Configured() = false after recovery")
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(calls) != 2 {
+		t.Fatalf("total auto todo calls = %d, want 2 (1 open + 1 resolve)", len(calls))
+	}
+	res := calls[1]
+	if res.org != edgeOrg || !res.in.Resolved || res.in.DedupeKey != edgeTodoDedupeKey || res.in.Scope != edgeTodoScope {
+		t.Fatalf("unexpected resolve call: %+v", res)
+	}
+	if openCard != "" {
+		t.Fatalf("openCard = %q after resolve, want empty", openCard)
+	}
+}

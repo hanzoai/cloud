@@ -88,8 +88,14 @@ func (e *edgeState) StatusCode() int {
 // It asks the edge and nothing else. There is no live call to the provider here:
 // Configured is a local fact, it is the fact that was missing, and a health check
 // that spends a third-party API call is one an operator learns not to run.
-func (o ops) edge(_ context.Context, _ *cloud.Unit) (*edgeState, error) {
-	if o.s.State.edge.Configured() {
+func (o ops) edge(ctx context.Context, _ *cloud.Unit) (*edgeState, error) {
+	var configured bool
+	if cc, ok := o.s.State.edge.(interface{ ConfiguredContext(context.Context) bool }); ok {
+		configured = cc.ConfiguredContext(ctx)
+	} else {
+		configured = o.s.State.edge.Configured()
+	}
+	if configured {
 		return &edgeState{
 			Provider:   o.s.State.edge.Name(),
 			Reach:      o.s.State.edge.Reach(),

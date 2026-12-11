@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/mint"
 )
@@ -889,6 +890,124 @@ func (s *Store) HomeSnapshot(ctx context.Context, orgs []string, workspace strin
 	_ = schedRows.Close()
 
 	return out, nil
+}
+
+// SyncTodoCard idempotently ensures one open org- and scope-bound todo card
+// exists for (org, DedupeKey, Scope) when Resolved is false, or atomically
+// auto-resolves any open matching todo cards when Resolved is true.
+func (s *Store) SyncTodoCard(ctx context.Context, org string, in client.InboxTodoSyncIn) (client.InboxTodoSyncOut, error) {
+	if err := dialect.Text(org, in.Workspace, in.DedupeKey, in.Scope, in.Action, in.Title, in.Summary, in.Why, in.Agent); err != nil {
+		return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo: %w", err)
+	}
+	now := time.Now().UnixMilli()
+
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if in.Resolved {
+		var firstID string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id FROM automations_inbox_cards
+WHERE org=$1 AND type=$2 AND task_id=$3 AND scope=$4 AND status=$5
+ORDER BY created_at ASC, id ASC LIMIT 1`,
+			org, CardTypeTodo, in.DedupeKey, in.Scope, CardStatusNeedsYou,
+		).Scan(&firstID)
+		if errors.Is(err, sql.ErrNoRows) {
+			if err := tx.Commit(); err != nil {
+				return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo resolve commit: %w", err)
+			}
+			return client.InboxTodoSyncOut{Status: CardStatusAnswered}, nil
+		}
+		if err != nil {
+			return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo resolve lookup: %w", err)
+		}
+
+		res, err := tx.ExecContext(ctx,
+			`UPDATE automations_inbox_cards
+SET status=$1, resolution='completed', decided_by='system:self-heal', decided_at=$2, priority=$3, updated_at=$2
+WHERE org=$4 AND type=$5 AND task_id=$6 AND scope=$7 AND status=$8`,
+			CardStatusAnswered, now, cardPriority(CardTypeTodo, CardStatusAnswered),
+			org, CardTypeTodo, in.DedupeKey, in.Scope, CardStatusNeedsYou,
+		)
+		if err != nil {
+			return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo resolve update: %w", err)
+		}
+		n, _ := res.RowsAffected()
+		if err := tx.Commit(); err != nil {
+			return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo resolve commit: %w", err)
+		}
+		return client.InboxTodoSyncOut{
+			CardID:        firstID,
+			Status:        CardStatusAnswered,
+			ResolvedCount: int(n),
+		}, nil
+	}
+
+	var existingID, existingStatus string
+	err = tx.QueryRowContext(ctx,
+		`SELECT id, status FROM automations_inbox_cards
+WHERE org=$1 AND type=$2 AND task_id=$3 AND scope=$4 AND status=$5
+ORDER BY created_at ASC, id ASC LIMIT 1`,
+		org, CardTypeTodo, in.DedupeKey, in.Scope, CardStatusNeedsYou,
+	).Scan(&existingID, &existingStatus)
+	if err == nil {
+		if err := tx.Commit(); err != nil {
+			return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo existing commit: %w", err)
+		}
+		return client.InboxTodoSyncOut{
+			CardID:  existingID,
+			Status:  existingStatus,
+			Created: false,
+		}, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo lookup: %w", err)
+	}
+
+	agent := strings.TrimSpace(in.Agent)
+	if agent == "" {
+		agent = "hanzo-cloud"
+	}
+	card := inboxCardRow{
+		ID:                mint.ID("card"),
+		Org:               org,
+		Workspace:         strings.TrimSpace(in.Workspace),
+		Type:              CardTypeTodo,
+		Title:             strings.TrimSpace(in.Title),
+		Summary:           strings.TrimSpace(in.Summary),
+		Agent:             agent,
+		TaskID:            strings.TrimSpace(in.DedupeKey),
+		EvidenceJSON:      "[]",
+		RecommendedAction: strings.TrimSpace(in.Action),
+		Why:               strings.TrimSpace(in.Why),
+		Scope:             strings.TrimSpace(in.Scope),
+		Status:            CardStatusNeedsYou,
+		Priority:          cardPriority(CardTypeTodo, CardStatusNeedsYou),
+		CreatedAt:         now,
+		UpdatedAt:         now,
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO automations_inbox_cards (`+inboxCardCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)`,
+		card.ID, card.Org, card.Workspace, card.Owner, card.Type, card.Title, card.Summary,
+		card.Agent, card.SessionID, card.TaskID, card.WorkflowRunID, card.ApprovalID,
+		card.EvidenceJSON, card.RecommendedAction, card.Why, card.Scope, card.Status,
+		card.Resolution, card.ParamsDigest, card.PolicyVersion, card.ExpiresAt,
+		card.DecidedBy, card.DecidedAt, card.ReadAt, card.ReceiptCardID, card.BuildJobID,
+		card.BuildReceiptJSON, card.Priority, card.CreatedAt, card.UpdatedAt,
+	); err != nil {
+		return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo insert: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return client.InboxTodoSyncOut{}, fmt.Errorf("sync inbox todo commit: %w", err)
+	}
+	return client.InboxTodoSyncOut{
+		CardID:  card.ID,
+		Status:  card.Status,
+		Created: true,
+	}, nil
 }
 
 // orgInClause constructs `col IN ($start,$start+1,...)` safely for multi-org queries.
