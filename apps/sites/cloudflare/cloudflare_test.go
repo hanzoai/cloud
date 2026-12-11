@@ -264,6 +264,10 @@ func TestPurgeURLsBatchesFilesInChunksOf30(t *testing.T) {
 	var batches [][]string
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		var body map[string][]string
 		b, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(b, &body)
@@ -387,5 +391,59 @@ func TestPurgeURLsUnconfiguredAndEmptyAreNoops(t *testing.T) {
 	p2 := testEdge("tok", "zone", "http://127.0.0.1:0", &http.Client{Timeout: time.Second})
 	if err := p2.PurgeURLs(context.Background()); err != nil {
 		t.Fatalf("empty PurgeURLs returned error: %v", err)
+	}
+}
+
+// TestPurgeURLsWithPinnedZoneRoutesOtherApexToDiscoveredZone proves that even
+// when CF_ZONE_ID is pinned to hanzo.app, PurgeURLs matches each URL's hostname
+// against discovered zones so hanzo.ai and custom domains on the account still
+// purge against their own Cloudflare zone instead of failing with HTTP 400 on
+// the pinned zone.
+func TestPurgeURLsWithPinnedZoneRoutesOtherApexToDiscoveredZone(t *testing.T) {
+	var mu sync.Mutex
+	purged := map[string][]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == http.MethodGet && r.URL.Path == "/zones" {
+			switch r.URL.Query().Get("name") {
+			case "hanzo.app":
+				_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"zone-app"}]}`))
+			case "hanzo.ai":
+				_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"zone-ai"}]}`))
+			default:
+				_, _ = w.Write([]byte(`{"success":true,"result":[]}`))
+			}
+			return
+		}
+		var body map[string][]string
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		zone := path.Base(path.Dir(r.URL.Path))
+		purged[zone] = append(purged[zone], body["files"]...)
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+
+	p := testEdge("tok", "zone-app", srv.URL, srv.Client())
+	defer p.Stop()
+	if err := p.PurgeURLs(context.Background(),
+		"https://markets.hanzo.app/",
+		"https://markets.hanzo.ai/",
+		"https://not-on-cf.example.invalid/",
+	); err != nil {
+		t.Fatalf("PurgeURLs: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if got := purged["zone-app"]; len(got) != 1 || got[0] != "https://markets.hanzo.app/" {
+		t.Errorf("zone-app files = %v, want [https://markets.hanzo.app/]", got)
+	}
+	if got := purged["zone-ai"]; len(got) != 1 || got[0] != "https://markets.hanzo.ai/" {
+		t.Errorf("zone-ai files = %v, want [https://markets.hanzo.ai/]", got)
+	}
+	if len(purged) != 2 {
+		t.Errorf("unexpected extra zones purged: %v", purged)
 	}
 }

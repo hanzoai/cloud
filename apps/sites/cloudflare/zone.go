@@ -119,24 +119,35 @@ func (p *Edge) zones(ctx context.Context) []string {
 // customer custom domains cannot grow it without limit.
 const maxCachedZones = 1024
 
+// zoneLookupErr is stored in zoneMap when GET /zones failed (e.g. token lacks
+// Zone:Read). It prevents repeated failed lookups and allows a pinned
+// CF_ZONE_ID to fall back gracefully.
+const zoneLookupErr = "\x00err"
+
 // zoneForHost returns the Cloudflare zone ID that owns host, or "" when no zone
-// in this Cloudflare account serves it. A pinned CF_ZONE_ID always returns that
-// zone without network lookups. Otherwise it checks already-discovered zones
-// first (zero API calls for hanzo.app / hanzo.ai hosts) and lazily looks up
-// custom-domain apexes once per process.
+// in this Cloudflare account serves it.
+//
+// It matches already-discovered zones first (zero API calls for cached zones),
+// then lazily looks up candidate apexes once per process. When CF_ZONE_ID is
+// pinned, matching a host's true zone still routes hanzo.ai / custom-domain
+// URLs to their own zone instead of sending them to the wrong zone (which
+// Cloudflare rejects with 400); if Zone:Read is unavailable (lookup error), it
+// falls back gracefully to the pinned CF_ZONE_ID.
 func (p *Edge) zoneForHost(ctx context.Context, host string) string {
 	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
 	if host == "" {
 		return ""
 	}
-	if p.zoneID != "" {
-		return p.zoneID
+	if p.zoneID == "" {
+		// Ensure the default apex zones (hanzo.app, hanzo.ai) are discovered first
+		// so every standard site URL hits memory with zero extra lookups.
+		_ = p.zones(ctx)
 	}
-	// Ensure the default apex zones (hanzo.app, hanzo.ai) are discovered first
-	// so every standard site URL hits memory with zero extra lookups.
-	_ = p.zones(ctx)
 
 	candidates := hostZoneCandidates(host)
+	if len(candidates) == 0 {
+		return ""
+	}
 	p.zoneMu.Lock()
 	defer p.zoneMu.Unlock()
 	if p.zoneMap == nil {
@@ -144,24 +155,29 @@ func (p *Edge) zoneForHost(ctx context.Context, host string) string {
 	}
 	// Fast path: match any already-discovered zone (longest suffix first).
 	for i := len(candidates) - 1; i >= 0; i-- {
-		if id := p.zoneMap[candidates[i]]; id != "" {
+		if id := p.zoneMap[candidates[i]]; id != "" && id != zoneLookupErr {
 			return id
 		}
 	}
 	if p.token == "" {
 		return ""
 	}
-	// Custom domain lookup: try candidate apexes from shortest (2-label) upward,
-	// skipping any candidate already negatively cached.
+	// Discover the host's owning zone: try candidate apexes from shortest
+	// (2-label) upward, skipping any candidate already cached.
+	hadErr := false
 	for _, cand := range candidates {
-		if _, seen := p.zoneMap[cand]; seen {
+		if prev, seen := p.zoneMap[cand]; seen {
+			if prev == zoneLookupErr {
+				hadErr = true
+			}
 			continue
 		}
 		id, err := p.lookupZone(ctx, cand)
 		if err != nil {
-			p.log.Warn("cloudflare custom-domain zone lookup failed", "zone", cand, "err", err)
+			hadErr = true
+			p.log.Warn("cloudflare zone lookup failed for url purge", "zone", cand, "err", err)
 			if len(p.zoneMap) < maxCachedZones {
-				p.zoneMap[cand] = ""
+				p.zoneMap[cand] = zoneLookupErr
 			}
 			continue
 		}
@@ -169,9 +185,12 @@ func (p *Edge) zoneForHost(ctx context.Context, host string) string {
 			p.zoneMap[cand] = id
 		}
 		if id != "" {
-			p.log.Info("cloudflare custom-domain zone discovered", "zone", cand, "id", id)
+			p.log.Info("cloudflare zone discovered for url purge", "zone", cand, "id", id)
 			return id
 		}
+	}
+	if hadErr && p.zoneID != "" {
+		return p.zoneID
 	}
 	return ""
 }

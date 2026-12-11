@@ -182,10 +182,10 @@ const maxFilesPerPurge = 30
 // PurgePrefixes (which require Cloudflare Enterprise), PurgeURLs works on every
 // Cloudflare zone plan (Free, Pro, Business, Enterprise).
 //
-// When CF_ZONE_ID is pinned, every batch is posted to that zone. Otherwise URLs
-// are grouped by their host's discovered Cloudflare zone so a URL for one zone
-// never causes a 400 rejection on another zone, and non-Cloudflare custom
-// domains are skipped cleanly.
+// Each URL is routed to its host's matching Cloudflare zone so hanzo.app,
+// hanzo.ai, and custom domains on the account all purge cleanly even when
+// CF_ZONE_ID is pinned to a single zone (falling back gracefully to CF_ZONE_ID
+// if Zone:Read is unavailable, and skipping non-Cloudflare hosts cleanly).
 func (p *Edge) PurgeURLs(ctx context.Context, urls ...string) error {
 	clean := make([]string, 0, len(urls))
 	seen := make(map[string]bool, len(urls))
@@ -203,9 +203,6 @@ func (p *Edge) PurgeURLs(ctx context.Context, urls ...string) error {
 	if !p.Configured() {
 		p.log.Warn("cloudflare purge skipped (CF_API_TOKEN/CF_ZONE_ID unset)", byFiles, clean)
 		return nil
-	}
-	if p.zoneID != "" {
-		return p.purgeFilesInBatches(ctx, p.zoneID, clean)
 	}
 	var zoneOrder []string
 	byZone := make(map[string][]string)
