@@ -70,6 +70,10 @@ func startPostizPoller(s *cloud.Service[state]) func() {
 		s.Log.Info("social postiz poller disabled", "env", postizPollerIntervalEnv)
 		return func() {}
 	}
+	if s.KMS == nil {
+		s.Log.Info("social postiz poller idle: KMS unavailable")
+		return func() {}
+	}
 	p := &postizPoller{s: s, cl: &http.Client{Timeout: 60 * time.Second}}
 	lead := s.Coord.Lead(postizPollerLoop)
 	done := make(chan struct{})

@@ -59,7 +59,7 @@ func callerOf(c *zip.Ctx, org string) caller {
 	ip, _ := netip.ParseAddr(strings.TrimSpace(geo.IP(c)))
 	ip = ip.Unmap()
 	ua := c.Header("User-Agent")
-	return caller{ip: ip, agent: AgentFamily(ua), bot: robot(ua) || clouds.Load().has(ip), member: member(c, org)}
+	return caller{ip: ip, agent: AgentFamily(ua), bot: robot(ua) || cloudRanges().has(ip), member: member(c, org)}
 }
 
 func (k caller) audience(networks []string) string {

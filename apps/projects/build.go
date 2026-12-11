@@ -82,19 +82,53 @@ const buildLife = grantTTL + 5*time.Minute
 // buildSweep is how often abandoned builds are looked for.
 const buildSweep = time.Minute
 
-// watchBuilds ends abandoned builds every buildSweep until life ends.
+// notifyBuildOpened wakes watchBuilds when a sandbox build enters building state.
+func notifyBuildOpened(s *cloud.Service[state]) {
+	if s == nil || s.State.wakeBuilds == nil {
+		return
+	}
+	select {
+	case s.State.wakeBuilds <- struct{}{}:
+	default:
+	}
+}
+
+// watchBuilds ends abandoned builds every buildSweep while any build is open,
+// suspending with zero timers and zero DB queries when no builds are in flight.
 func watchBuilds(s *cloud.Service[state], life context.Context) {
-	t := time.NewTicker(buildSweep)
-	defer t.Stop()
+	active, err := s.State.store.HasOpenBuilds(life)
+	if err != nil && life.Err() == nil {
+		// On a transient boot read error, keep one sweep armed so crash recovery runs.
+		active = true
+	}
 	for {
-		select {
-		case <-life.Done():
-			return
-		case <-t.C:
-			if n, err := expireBuilds(s, life, time.Now()); err != nil && life.Err() == nil {
-				s.Log.Warn("abandoned builds were not ended", "ended", n, "err", err)
+		if !active {
+			select {
+			case <-life.Done():
+				return
+			case <-s.State.wakeBuilds:
+				active = true
 			}
 		}
+		t := time.NewTicker(buildSweep)
+		for active {
+			select {
+			case <-life.Done():
+				t.Stop()
+				return
+			case <-s.State.wakeBuilds:
+			case <-t.C:
+				if n, err := expireBuilds(s, life, time.Now()); err != nil && life.Err() == nil {
+					s.Log.Warn("abandoned builds were not ended", "ended", n, "err", err)
+					continue
+				}
+				open, err := s.State.store.HasOpenBuilds(life)
+				if err == nil && !open {
+					active = false
+				}
+			}
+		}
+		t.Stop()
 	}
 }
 
@@ -211,6 +245,7 @@ func planeSiteOpen(ctx context.Context, in *client.SiteOpenIn) (*client.SiteOpen
 		}
 	}
 	emitProjectLifecycle(ctx, cloud.LifecycleBuildStarted, org, p, d, "building "+p.Slug)
+	notifyBuildOpened(s)
 	return &client.SiteOpened{
 		ID: d.ID, Owner: owner, Repo: repo, Branch: cmp.Or(strings.TrimSpace(p.RepoBranch), "main"),
 		Upload: client.SiteUpload{

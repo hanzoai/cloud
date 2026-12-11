@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"hanzo.ai/cloud/internal/escrow"
@@ -57,10 +58,25 @@ var accountKey = []string{"org", "id"}
 // Its SQL is the dialect both engines share (sdk/dialect) and its tests run
 // on both (internal/sqltest).
 type Store struct {
-	db     *sql.DB
-	d      dialect.Dialect
-	fields *tenure.Fields // opens a token a file held before KMS; nil on a process with no data-plane master
-	esc    *escrow.Escrow // keeps the tokens
+	db          *sql.DB
+	d           dialect.Dialect
+	fields      *tenure.Fields // opens a token a file held before KMS; nil on a process with no data-plane master
+	esc         *escrow.Escrow // keeps the tokens
+	onScheduled atomic.Pointer[func()]
+}
+
+func (s *Store) setOnScheduled(fn func()) {
+	if fn == nil {
+		s.onScheduled.Store(nil)
+		return
+	}
+	s.onScheduled.Store(&fn)
+}
+
+func (s *Store) notifyScheduled() {
+	if p := s.onScheduled.Load(); p != nil && *p != nil {
+		(*p)()
+	}
 }
 
 // openStore opens the database and moves what it held before KMS into KMS. master is
@@ -920,6 +936,9 @@ func (s *Store) CreatePost(ctx context.Context, p socialPost) (socialPost, error
 	if p.Media == nil {
 		p.Media = []string{}
 	}
+	if p.Status == statusScheduled {
+		s.notifyScheduled()
+	}
 	return p, nil
 }
 
@@ -983,7 +1002,11 @@ func (s *Store) UpdatePost(ctx context.Context, p socialPost) (socialPost, error
 		}
 		return socialPost{}, errNotFound
 	}
-	return s.GetPost(ctx, p.Org, p.ID)
+	saved, err := s.GetPost(ctx, p.Org, p.ID)
+	if err == nil && saved.Status == statusScheduled {
+		s.notifyScheduled()
+	}
+	return saved, err
 }
 
 // ListPostsFiltered lists an org's posts filtered optionally by status,
@@ -1237,6 +1260,22 @@ func (s *Store) DueScheduled(ctx context.Context, now int64, limit int) ([]OrgPo
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+// NextScheduledAt returns the earliest schedule_at across all 'scheduled' posts
+// (ok=false when no posts are scheduled). Used by the scheduler to sleep with
+// zero DB queries while idle and arm a single next-due timer when work exists.
+func (s *Store) NextScheduledAt(ctx context.Context) (int64, bool, error) {
+	var minAt sql.NullInt64
+	err := s.db.QueryRowContext(ctx,
+		`SELECT MIN(schedule_at) FROM social_posts WHERE status='scheduled'`).Scan(&minAt)
+	if err != nil {
+		return 0, false, fmt.Errorf("next scheduled: %w", err)
+	}
+	if !minAt.Valid {
+		return 0, false, nil
+	}
+	return minAt.Int64, true, nil
 }
 
 // RecoverStuckPublishing resets a post left in the transient 'publishing' state by a

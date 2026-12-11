@@ -22,6 +22,9 @@ type state struct {
 	// restart. It is per-PROCESS state, not per-request: a client is an HTTP
 	// client and a token, and the thing worth not repeating is the KMS read.
 	forge *forge.Source
+	// wakeSched activates the periodic reconcile scheduler on demand when a
+	// tenant store is touched so an idle host runs zero periodic sweeps.
+	wakeSched chan struct{}
 }
 
 // mounted is the active service, read by the reconcile func (registered as the
@@ -53,6 +56,12 @@ func storeFor(s *cloud.Service[state], org string) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.State.wakeSched != nil {
+		select {
+		case s.State.wakeSched <- struct{}{}:
+		default:
+		}
+	}
 	return s.State.stores.For(ns)
 }
 
@@ -67,8 +76,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 	b := cloud.NewBase(deps, "sync")
 	s := &cloud.Service[state]{Base: b, State: state{
-		stores: cloud.NewOrgStore(b, "sync", openStore),
-		forge:  &forge.Source{},
+		stores:    cloud.NewOrgStore(b, "sync", openStore),
+		forge:     &forge.Source{},
+		wakeSched: make(chan struct{}, 1),
 	}}
 	mounted.Store(s)
 

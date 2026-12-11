@@ -124,6 +124,9 @@ type hub struct {
 	// filled is whether the durable lines have been read in.
 	filled bool
 
+	// wake signals the minute reader when subscribers transition from 0 -> 1.
+	wake chan struct{}
+
 	// reading makes one read of what changed at a time.
 	reading sync.Mutex
 
@@ -165,7 +168,7 @@ func stopHub() {
 }
 
 func newHub(st *optinStore, log reader) *hub {
-	return &hub{st: st, log: log, subs: map[chan FeedLine]struct{}{}, tokens: map[string]int64{}, points: map[string]int{}, tried: map[string]bool{}}
+	return &hub{st: st, log: log, subs: map[chan FeedLine]struct{}{}, wake: make(chan struct{}, 1), tokens: map[string]int64{}, points: map[string]int{}, tried: map[string]bool{}}
 }
 
 // say adds a line about org, named the way the standing names it, and pushes it to
@@ -432,10 +435,18 @@ func (h *hub) fill(ctx context.Context) {
 // subscribe adds a reader and gives it the last lines.
 func (h *hub) subscribe() (replay []FeedLine, live chan FeedLine, leave func()) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	live = make(chan FeedLine, feedBacklog)
+	wasEmpty := len(h.subs) == 0
 	h.subs[live] = struct{}{}
-	return slices.Clone(h.ring), live, func() {
+	replay = slices.Clone(h.ring)
+	h.mu.Unlock()
+	if wasEmpty && h.wake != nil {
+		select {
+		case h.wake <- struct{}{}:
+		default:
+		}
+	}
+	return replay, live, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		if _, ok := h.subs[live]; ok {
@@ -498,17 +509,29 @@ func (h *hub) run() {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		tick := time.NewTicker(feedEvery)
-		defer tick.Stop()
 		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-				if h.watching() > 0 {
-					h.read(ctx)
+			// Zero subscribers: suspend with zero active tickers until a viewer connects.
+			if h.watching() == 0 {
+				select {
+				case <-ctx.Done():
+					return
+				case <-h.wake:
+				}
+				continue
+			}
+			tick := time.NewTicker(feedEvery)
+			for h.watching() > 0 {
+				select {
+				case <-ctx.Done():
+					tick.Stop()
+					return
+				case <-tick.C:
+					if h.watching() > 0 {
+						h.read(ctx)
+					}
 				}
 			}
+			tick.Stop()
 		}
 	}()
 }

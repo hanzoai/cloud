@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"sync"
 	"time"
 
@@ -34,6 +35,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/apps/dev/loop"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 const (
@@ -99,16 +101,27 @@ func newDurable(rt *Runtime, engine func() *tasks.Embedded) *durable {
 // boot waits for the engine, which the process installs after mounting, then starts
 // the worker, which resumes every drive the engine recovered.
 func (d *durable) boot() {
-	tick := time.NewTicker(250 * time.Millisecond)
-	defer tick.Stop()
-	for d.engine() == nil {
-		select {
-		case <-d.ctx.Done():
+	var eng *tasks.Embedded
+	if d.engine == nil || reflect.ValueOf(d.engine).Pointer() == reflect.ValueOf(cloud.EmbeddedTasks).Pointer() {
+		eng = cloud.WaitEmbeddedTasks(d.ctx)
+		if eng == nil {
 			return
-		case <-tick.C:
+		}
+	} else {
+		tick := time.NewTicker(250 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			if eng = d.engine(); eng != nil {
+				break
+			}
+			select {
+			case <-d.ctx.Done():
+				return
+			case <-tick.C:
+			}
 		}
 	}
-	if err := d.attach(d.engine()); err != nil {
+	if err := d.attach(eng); err != nil {
 		d.rt.log("dev: the drive worker did not start; turns wait for it", err)
 	}
 }

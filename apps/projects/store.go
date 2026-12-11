@@ -1761,6 +1761,22 @@ func (s *Store) StaleBuilds(ctx context.Context, before int64) ([]Built, error) 
 	return out, rows.Err()
 }
 
+// HasOpenBuilds reports whether any sandbox-built deployment is currently in the
+// building state across all orgs. Used by watchBuilds to suspend its periodic
+// ticker completely when idle.
+func (s *Store) HasOpenBuilds(ctx context.Context) (bool, error) {
+	var one int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT 1 FROM deployments WHERE source=$1 AND status='building' LIMIT 1`, sourceBuild).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("open builds: %w", err)
+	}
+	return true, nil
+}
+
 // ListDeployments returns deployments for a project, newest version first.
 func (s *Store) ListDeployments(ctx context.Context, org, projectID string) ([]Deployment, error) {
 	rows, err := s.db.QueryContext(ctx,

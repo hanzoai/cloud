@@ -81,31 +81,57 @@ func hourMicros(bytes, perGBMonth int64) int64 {
 	return n.Quo(n, d).Int64()
 }
 
-// run sweeps every sweepEvery until life ends.
+// run sweeps every sweepEvery while any owned store is non-idle, suspending
+// with zero active tickers when all stores are idle and waking on tenant access.
 func run(s *cloud.Service[state], life context.Context) {
 	cloud.SayDurability(s.Log, s.Base, "train meter")
 	o := ops{s: s}
-	t := time.NewTicker(sweepEvery)
-	defer t.Stop()
+	wake := s.State.wakeSweep
+	if wake == nil {
+		wake = make(chan struct{}, 1)
+	}
+	active := true // run one initial pass on boot for crash/billing recovery
 	for {
-		select {
-		case <-life.Done():
-			return
-		case <-t.C:
-			o.sweep(life, unix())
+		if !active {
+			select {
+			case <-life.Done():
+				return
+			case <-wake:
+				active = true
+			}
 		}
+		t := time.NewTicker(sweepEvery)
+		for active {
+			select {
+			case <-life.Done():
+				t.Stop()
+				return
+			case <-wake:
+			case <-t.C:
+				if !o.sweepHasWork(life, unix()) {
+					active = false
+				}
+			}
+		}
+		t.Stop()
 	}
 }
 
 // sweep is one pass over the orgs this process owns.
 func (o ops) sweep(ctx context.Context, now int64) {
+	_ = o.sweepHasWork(ctx, now)
+}
+
+func (o ops) sweepHasWork(ctx context.Context, now int64) bool {
 	perGB := storageRate(ctx)
+	hasWork := false
 	_ = o.s.State.stores.Each(func(ns namespace.Namespace, st *store, err error) {
 		if ctx.Err() != nil {
 			return
 		}
 		if err != nil {
 			o.s.Log.Warn("train sweep: open store", "namespace", ns, "err", err)
+			hasWork = true
 			return
 		}
 		if !o.s.State.stores.Owned(ns) {
@@ -115,6 +141,7 @@ func (o ops) sweep(ctx context.Context, now int64) {
 		org := ns.ID()
 		if err := st.expire(ctx, now, o.s.State.ttl); err != nil {
 			o.s.Log.Warn("train sweep: expire", "org", org, "err", err)
+			hasWork = true
 			return
 		}
 		if cs, err := st.owed(ctx); err == nil && len(cs) > 0 {
@@ -136,8 +163,11 @@ func (o ops) sweep(ctx context.Context, now int64) {
 		}
 		if idle, err := st.idle(ctx); err == nil && idle {
 			o.s.State.stores.Settle(ns, began)
+		} else {
+			hasWork = true
 		}
 	})
+	return hasWork
 }
 
 // bill charges each payer of the org the span since it was last billed, at the

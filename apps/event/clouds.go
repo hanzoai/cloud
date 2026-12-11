@@ -48,24 +48,85 @@ var providers = []provider{
 // clouds is the set every request asks. Empty until the first load lands.
 var clouds atomic.Pointer[ranges]
 
-var watching sync.Once
+var (
+	cloudsMu     sync.Mutex
+	cloudsLog    luxlog.Logger
+	cloudsCancel context.CancelFunc
+	cloudsDone   chan struct{}
+)
 
-// WatchClouds loads the published ranges now and every day after, for the life of
-// the process. Idempotent: the processes that classify a request (ingest here, the
-// tag config in apps/projects) each call it at mount.
+// WatchClouds registers the logger for published cloud IP range refreshes.
+// Refreshing activates lazily on the first audience classification read rather
+// than eagerly at mount so an idle host spawns zero goroutines and zero outbound
+// fetches.
 func WatchClouds(log luxlog.Logger) {
-	watching.Do(func() {
-		go func() {
-			last := map[string][]netip.Prefix{}
-			for {
-				wait := 24 * time.Hour
-				if !refresh(context.Background(), log, last) {
-					wait = time.Hour
-				}
-				time.Sleep(wait)
+	cloudsMu.Lock()
+	if log != nil {
+		cloudsLog = log
+	}
+	cloudsMu.Unlock()
+}
+
+// cloudRanges returns the loaded cloud IP ranges, lazily activating the daily
+// background refresh on first classification call when WatchClouds was configured.
+func cloudRanges() *ranges {
+	if r := clouds.Load(); r != nil {
+		return r
+	}
+	ensureWatchClouds()
+	return clouds.Load()
+}
+
+func ensureWatchClouds() {
+	cloudsMu.Lock()
+	if cloudsCancel != nil || cloudsLog == nil {
+		cloudsMu.Unlock()
+		return
+	}
+	log := cloudsLog
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	cloudsCancel = cancel
+	cloudsDone = done
+	cloudsMu.Unlock()
+
+	go func() {
+		defer close(done)
+		last := map[string][]netip.Prefix{}
+		for {
+			wait := 24 * time.Hour
+			if !refresh(ctx, log, last) {
+				wait = time.Hour
 			}
-		}()
-	})
+			if ctx.Err() != nil {
+				return
+			}
+			t := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-t.C:
+			}
+		}
+	}()
+}
+
+// stopWatchClouds cancels any active cloud-range refresh loop and waits for exit.
+func stopWatchClouds() {
+	cloudsMu.Lock()
+	cancel := cloudsCancel
+	done := cloudsDone
+	cloudsCancel = nil
+	cloudsDone = nil
+	cloudsLog = nil
+	cloudsMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		<-done
+	}
 }
 
 // refresh loads every provider into last, keeping a provider's previous ranges when it

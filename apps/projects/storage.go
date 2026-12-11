@@ -609,7 +609,6 @@ func meterStorage(s *cloud.Service[state], life context.Context) {
 	emit := func(org string, u meter.Usage) {
 		s.State.bill.Record(account.Org(org), storageKind, u)
 	}
-	lead := s.Coord.Lead("projects:storage-meter")
 	t := time.NewTicker(storageSweep)
 	defer t.Stop()
 	for {
@@ -617,6 +616,7 @@ func meterStorage(s *cloud.Service[state], life context.Context) {
 		case <-life.Done():
 			return
 		case <-t.C:
+			lead := s.Coord.Lead("projects:storage-meter")
 			lead.Do(life, func(ctx context.Context) {
 				n, err := sweepStorage(ctx, s.State.store, time.Now().Unix(), storageRate(ctx), list, lead.Hold, emit)
 				if err != nil && ctx.Err() == nil {

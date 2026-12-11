@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -216,6 +217,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// rendered by visor, which embeds a different engine entirely.
 	exposeActivities()
 	return nil
+}
+
+// Shutdown stops the workflow cron sub-mount cleanly. Idempotent.
+func Shutdown(ctx context.Context) error {
+	return cron.Shutdown(ctx)
 }
 
 // engine resolves the ONE shared engine (durable.go). It is a var because Serve

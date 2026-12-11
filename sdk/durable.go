@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	luxlog "github.com/luxfi/log"
@@ -65,6 +66,31 @@ func gatedAddr() string {
 // subsystem may wait for it from a goroutine Use started, before Serve installs it.
 var embeddedTasks atomic.Pointer[tasksengine.Embedded]
 
+var (
+	embeddedTasksMu    sync.Mutex
+	embeddedTasksReady = make(chan struct{})
+)
+
+func signalEmbeddedTasksReady() {
+	embeddedTasksMu.Lock()
+	select {
+	case <-embeddedTasksReady:
+	default:
+		close(embeddedTasksReady)
+	}
+	embeddedTasksMu.Unlock()
+}
+
+func resetEmbeddedTasksReady() {
+	embeddedTasksMu.Lock()
+	select {
+	case <-embeddedTasksReady:
+		embeddedTasksReady = make(chan struct{})
+	default:
+	}
+	embeddedTasksMu.Unlock()
+}
+
 // EmbeddedTasks returns the ONE in-process tasks engine, or nil until
 // InstallDurableIngest has run (or if it failed to start). The Tasks HTTP/UI surface
 // (apps/tasks, mounted at /v1/tasks/*) serves on THIS shared engine — there is
@@ -72,6 +98,29 @@ var embeddedTasks atomic.Pointer[tasksengine.Embedded]
 // product surface, never a second Embed. The surface resolves it lazily (per
 // request) because subsystem Mount runs during UseAll, before InstallDurableIngest.
 func EmbeddedTasks() *tasksengine.Embedded { return embeddedTasks.Load() }
+
+// WaitEmbeddedTasks blocks until the in-process tasks engine is installed or ctx is
+// canceled, returning nil if ctx ends first. Unlike polling EmbeddedTasks on a timer,
+// waiting consumes zero CPU and zero wakeups while idle.
+func WaitEmbeddedTasks(ctx context.Context) *tasksengine.Embedded {
+	for {
+		if emb := embeddedTasks.Load(); emb != nil {
+			return emb
+		}
+		embeddedTasksMu.Lock()
+		if emb := embeddedTasks.Load(); emb != nil {
+			embeddedTasksMu.Unlock()
+			return emb
+		}
+		ch := embeddedTasksReady
+		embeddedTasksMu.Unlock()
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ch:
+		}
+	}
+}
 
 // InstallDurableIngest embeds the ONE hanzoai/tasks engine IN-PROCESS — the unified durable
 // queue (there is no second async system; tasks/CONTRACT) — and injects a per-org
@@ -129,6 +178,7 @@ func InstallDurableIngest(ctx context.Context, deps Deps, app string) {
 	}
 	embeddedTasks.Store(emb)
 	embeddedTasksDB.Store(db)
+	signalEmbeddedTasksReady()
 	if hear != nil {
 		stop := hear(emb)
 		embeddedTasksFeed.Store(&stop)
@@ -260,6 +310,7 @@ func StopDurable(ctx context.Context) {
 			luxlog.Default().Warn("durable tasks: the engine did not stop cleanly", "err", err)
 		}
 	}
+	resetEmbeddedTasksReady()
 	if db := embeddedTasksDB.Swap(nil); db != nil {
 		_ = db.Close()
 	}

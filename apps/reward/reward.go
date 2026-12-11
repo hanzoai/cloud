@@ -69,36 +69,81 @@ func Shutdown(context.Context) error {
 	return nil
 }
 
-// start runs the loops under the deployment's leases, so each runs on one replica
-// at a time, and returns the func that stops them and waits for a pass in flight.
+// start runs the feeder loops under their deployment leases on a single coalesced
+// timer goroutine (instead of one ticker goroutine per loop), and returns the func
+// that stops it and waits for any pass in flight.
 func (s *state) start() func() {
 	done := make(chan struct{})
 	var wg sync.WaitGroup
-	loop := func(name string, every time.Duration, passes ...func(context.Context) error) {
-		lead := s.base.Coord.Lead("reward:" + name)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			t := time.NewTicker(every)
-			defer t.Stop()
-			for {
-				select {
-				case <-done:
-					return
-				case <-t.C:
-					_ = lead.Do(context.Background(), func(ctx context.Context) {
-						for _, pass := range passes {
-							if err := pass(ctx); err != nil {
-								s.base.Log.Warn("reward: a feeder pass failed; it is tried again", "loop", name, "err", err)
-							}
-						}
-					})
+
+	type job struct {
+		name   string
+		every  time.Duration
+		next   time.Time
+		lead   interface{ Do(context.Context, func(context.Context)) error }
+		passes []func(context.Context) error
+	}
+	now := time.Now()
+	jobs := []*job{
+		{
+			name:   "usage",
+			every:  feedEvery,
+			next:   now.Add(feedEvery),
+			lead:   s.base.Coord.Lead("reward:usage"),
+			passes: []func(context.Context) error{s.sweepUsage, s.sweepModels, s.sweepReferrals},
+		},
+		{
+			name:   "milestones",
+			every:  postEvery,
+			next:   now.Add(postEvery),
+			lead:   s.base.Coord.Lead("reward:milestones"),
+			passes: []func(context.Context) error{s.daily("tenure", s.sweepTenure), s.daily("streak", s.sweepStreaks), s.daily("founders", s.sweepFounders)},
+		},
+		{
+			name:   "posts",
+			every:  postEvery,
+			next:   now.Add(postEvery),
+			lead:   s.base.Coord.Lead("reward:posts"),
+			passes: []func(context.Context) error{func(ctx context.Context) error { s.sweepPosts(ctx); return nil }},
+		},
+	}
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			earliest := jobs[0].next
+			for _, j := range jobs[1:] {
+				if j.next.Before(earliest) {
+					earliest = j.next
 				}
 			}
-		}()
-	}
-	loop("usage", feedEvery, s.sweepUsage, s.sweepModels, s.sweepReferrals)
-	loop("milestones", postEvery, s.daily("tenure", s.sweepTenure), s.daily("streak", s.sweepStreaks), s.daily("founders", s.sweepFounders))
-	loop("posts", postEvery, func(ctx context.Context) error { s.sweepPosts(ctx); return nil })
+			wait := time.Until(earliest)
+			if wait < 0 {
+				wait = 0
+			}
+			t := time.NewTimer(wait)
+			select {
+			case <-done:
+				t.Stop()
+				return
+			case <-t.C:
+			}
+			now := time.Now()
+			for _, j := range jobs {
+				if now.Before(j.next) {
+					continue
+				}
+				_ = j.lead.Do(context.Background(), func(ctx context.Context) {
+					for _, pass := range j.passes {
+						if err := pass(ctx); err != nil {
+							s.base.Log.Warn("reward: a feeder pass failed; it is tried again", "loop", j.name, "err", err)
+						}
+					}
+				})
+				j.next = time.Now().Add(j.every)
+			}
+		}
+	}()
 	return func() { close(done); wg.Wait() }
 }

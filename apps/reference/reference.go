@@ -230,6 +230,7 @@ func Shutdown() error {
 func tend(s *cloud.Service[state]) {
 	defer s.State.work.done.Done()
 	warm := time.NewTicker(settle)
+	warmC := warm.C
 	defer warm.Stop()
 	pulse := time.NewTicker(beat)
 	defer pulse.Stop()
@@ -242,6 +243,9 @@ func tend(s *cloud.Service[state]) {
 			cancel()
 			if err == nil {
 				loaded = true
+				// Stop the 30s settle ticker once hydrated so idle pods never wake every settle.
+				warm.Stop()
+				warmC = nil
 				s.Log.Info("reference hydrated", "sets", len(s.State.plane.all()))
 				sweep(s)
 			}
@@ -249,7 +253,7 @@ func tend(s *cloud.Service[state]) {
 		select {
 		case <-s.State.work.stop:
 			return
-		case <-warm.C:
+		case <-warmC:
 			continue
 		case <-pulse.C:
 			sweep(s)
