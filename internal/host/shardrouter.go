@@ -101,8 +101,10 @@ type shardRouter struct {
 	// holds no master key to derive the authority from, and then it forwards nothing.
 	tls *tls.Config
 
-	mu      sync.Mutex
-	clients map[string]*fasthttp.HostClient // addr → pooled streaming client, lazily built
+	mu        sync.Mutex
+	clients   map[string]*fasthttp.HostClient // addr → pooled streaming client, lazily built
+	breaker   *cloud.PeerBreaker              // fast-fails requests to peers with sustained dial failures
+	warnLimit *cloud.LogLimiter               // caps repeated forward-failure logs to <=1/sec per peer
 }
 
 // newShardRouter builds the router, or returns nil when routing is off (single pod) so the
@@ -120,11 +122,26 @@ func newShardRouter(cfg *cloud.Config, log luxlog.Logger, live func() []ha.Membe
 		if self == "" {
 			return nil // no stable id ⇒ cannot decide "do I own this org"; single-pod path.
 		}
-		r = &shardRouter{self: self, peers: peers, members: live, log: log, clients: map[string]*fasthttp.HostClient{}}
+		r = &shardRouter{
+			self:      self,
+			peers:     peers,
+			members:   live,
+			log:       log,
+			clients:   map[string]*fasthttp.HostClient{},
+			breaker:   cloud.NewPeerBreaker(3, 2*time.Second, 30*time.Second),
+			warnLimit: cloud.NewLogLimiter(time.Second),
+		}
 	case len(peers) < 2 || self == "" || !peersContain(peers, self):
 		return nil
 	default:
-		r = &shardRouter{self: self, peers: peers, log: log, clients: map[string]*fasthttp.HostClient{}}
+		r = &shardRouter{
+			self:      self,
+			peers:     peers,
+			log:       log,
+			clients:   map[string]*fasthttp.HostClient{},
+			breaker:   cloud.NewPeerBreaker(3, 2*time.Second, 30*time.Second),
+			warnLimit: cloud.NewLogLimiter(time.Second),
+		}
 	}
 	t, err := coord.Default().ClientTLS()
 	if err != nil {
@@ -216,6 +233,16 @@ func (r *shardRouter) forward(c *zip.Ctx, owner ha.Member, slug string) error {
 		resp.SetBodyString(`{"error":{"code":"shard_owner_unreachable","message":"this pod holds no key to reach the org's owner"}}`)
 		return nil
 	}
+	if !r.breaker.Allow(owner.Addr) {
+		if ok, sup := r.warnLimit.Allow("breaker:" + owner.Addr); ok {
+			r.log.Warn("shard forward fast-failed (peer circuit open)", "org_slug", slug, "owner", owner.ID, "addr", owner.Addr, "suppressed", sup)
+		}
+		resp.Reset()
+		resp.SetStatusCode(fasthttp.StatusBadGateway)
+		resp.Header.SetContentType("application/json")
+		resp.SetBodyString(`{"error":{"code":"shard_owner_unavailable","message":"shard owner unavailable"}}`)
+		return nil
+	}
 	req.Header.Set(shardHopHeader, r.self)
 	// The hop is TLS whatever the caller's leg was, and the client refuses a request
 	// whose scheme disagrees with its connection.
@@ -228,14 +255,21 @@ func (r *shardRouter) forward(c *zip.Ctx, owner ha.Member, slug string) error {
 	for {
 		err := hc.Do(req, resp)
 		if err == nil {
+			r.breaker.RecordSuccess(owner.Addr)
 			return nil // resp (status + headers + streaming body) is fiber's; it flushes it
 		}
+		dialErr := isPeerDialError(err)
 		// Only a never-delivered dial is retried (the request cannot have executed on
 		// the peer, so a retried non-idempotent POST is safe). Anything else — or the
 		// budget exhausted — fails closed with a 502; a shard owner that is down is an
 		// honest upstream error, never a silent local (wrong-shard) fallback.
-		if !isPeerDialError(err) || time.Now().After(deadline) {
-			r.log.Warn("shard forward failed", "org_slug", slug, "owner", owner.ID, "addr", owner.Addr, "err", err)
+		if !dialErr || time.Now().After(deadline) {
+			if dialErr {
+				r.breaker.RecordFailure(owner.Addr)
+			}
+			if ok, sup := r.warnLimit.Allow("forward:" + owner.Addr); ok {
+				r.log.Warn("shard forward failed", "org_slug", slug, "owner", owner.ID, "addr", owner.Addr, "suppressed", sup, "err", err)
+			}
 			resp.Reset()
 			resp.SetStatusCode(fasthttp.StatusBadGateway)
 			resp.Header.SetContentType("application/json")
@@ -245,7 +279,7 @@ func (r *shardRouter) forward(c *zip.Ctx, owner ha.Member, slug string) error {
 		select {
 		case <-c.Context().Done():
 			return c.Context().Err()
-		case <-time.After(backoff):
+		case <-time.After(cloud.JitteredDuration(backoff)):
 		}
 		if backoff < 2*time.Second {
 			backoff *= 2

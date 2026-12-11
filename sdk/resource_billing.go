@@ -241,12 +241,21 @@ func (rm *Meter) record(payer account.Account, kind string, u meter.Usage, poste
 		// and nothing else. See metrics_usage.go.
 		observeDebit(product, u, res, err)
 		if err != nil && log != nil {
-			log.Error("resource debit failed (resource created, not billed)",
-				"payer", payer.Subject(), "books", payer.Org(), "kind", kind, "provider", u.Provider,
-				"cents", u.AmountCents, "env", env, "err", err)
+			if ok, sup := billingLogLimiter.Allow("debit:" + payer.Org() + ":" + kind); ok {
+				log.Error("resource debit failed (resource created, not billed)",
+					"payer", payer.Subject(), "books", payer.Org(), "kind", kind, "provider", u.Provider,
+					"cents", u.AmountCents, "env", env, "suppressed", sup, "err", err)
+			}
 		}
 	})
 }
+
+var (
+	// ledgerSem bounds concurrent detached debit goroutines so a slow/unavailable
+	// finance ledger cannot exhaust memory/goroutines across the process.
+	ledgerSem         = make(chan struct{}, 256)
+	billingLogLimiter = NewLogLimiter(time.Second)
+)
 
 // ErrNoMeter is a debit asked of a meter that was never constructed. Record
 // swallows it, because a fire-and-forget caller has nobody to tell; Debit
@@ -342,18 +351,35 @@ func (rm *Meter) stamp(payer account.Account, u meter.Usage) (meter.Usage, bool)
 //
 // posted is [hold.release], which is once-only, so the late arrival is harmless.
 func settle(posted func(), log luxlog.Logger, org, kind string, record func()) {
+	select {
+	case ledgerSem <- struct{}{}:
+	default:
+		if log != nil {
+			if ok, sup := billingLogLimiter.Allow("saturated:" + kind); ok {
+				log.Warn("ledger debit queue saturated; releasing commitment without spawning unbounded workers",
+					"org", org, "kind", kind, "cap", cap(ledgerSem), "suppressed", sup)
+			}
+		}
+		posted()
+		return
+	}
 	go func() {
 		done := make(chan struct{})
 		go func() {
-			defer close(done)
+			defer func() {
+				<-ledgerSem
+				close(done)
+			}()
 			record()
 		}()
 		select {
 		case <-done:
 		case <-time.After(ledgerCallTimeout):
 			if log != nil {
-				log.Warn("ledger slow: commitment released before the debit landed",
-					"org", org, "kind", kind, "after", ledgerCallTimeout.String())
+				if ok, sup := billingLogLimiter.Allow("slow:" + org + ":" + kind); ok {
+					log.Warn("ledger slow: commitment released before the debit landed",
+						"org", org, "kind", kind, "after", ledgerCallTimeout.String(), "suppressed", sup)
+				}
 			}
 		}
 		posted() // the hold ends where the money lands, or where we stop waiting for it.

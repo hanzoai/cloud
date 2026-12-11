@@ -137,7 +137,10 @@ type retryTransport struct {
 	budget          time.Duration
 	maxBufferedBody int64
 	log             luxlog.Logger
+	breaker         *cloud.PeerBreaker
 }
+
+var errWriterCircuitOpen = errors.New("writer circuit open")
 
 func newRetryTransport(budget time.Duration, log luxlog.Logger) *retryTransport {
 	if budget <= 0 {
@@ -148,10 +151,16 @@ func newRetryTransport(budget time.Duration, log luxlog.Logger) *retryTransport 
 		budget:          budget,
 		maxBufferedBody: 8 << 20, // 8 MiB — above this a request is a single attempt (never buffered)
 		log:             log,
+		breaker:         cloud.NewPeerBreaker(3, 2*time.Second, 30*time.Second),
 	}
 }
 
 func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	peerKey := req.URL.Host
+	if !t.breaker.Allow(peerKey) {
+		return nil, errWriterCircuitOpen
+	}
+
 	// Make the body replayable. If it is already rewindable (GetBody set by the
 	// proxy for small bodies) use that; otherwise buffer up to the cap. A body
 	// larger than the cap is sent once with no retry (never silently truncated).
@@ -166,7 +175,13 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			// Too large to safely rebuffer: single attempt with what we read.
 			req.Body = io.NopCloser(bytes.NewReader(buf))
 			req.ContentLength = int64(len(buf))
-			return t.base.RoundTrip(req)
+			resp, err := t.base.RoundTrip(req)
+			if err == nil {
+				t.breaker.RecordSuccess(peerKey)
+			} else if isDialError(err) {
+				t.breaker.RecordFailure(peerKey)
+			}
+			return resp, err
 		}
 		body := buf
 		getBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
@@ -187,16 +202,21 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		resp, err := t.base.RoundTrip(req)
 		if err == nil {
+			t.breaker.RecordSuccess(peerKey)
 			return resp, nil
 		}
+		dialErr := isDialError(err)
 		// Only a dial failure (request never delivered) is safely retryable.
-		if !isDialError(err) || time.Now().After(deadline) {
+		if !dialErr || time.Now().After(deadline) {
+			if dialErr {
+				t.breaker.RecordFailure(peerKey)
+			}
 			return nil, err
 		}
 		select {
 		case <-req.Context().Done():
 			return nil, req.Context().Err()
-		case <-time.After(backoff):
+		case <-time.After(cloud.JitteredDuration(backoff)):
 		}
 		if backoff < 2*time.Second {
 			backoff *= 2
