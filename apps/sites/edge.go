@@ -33,6 +33,12 @@ type Edge interface {
 	// path with no scheme: what carries no tag to be named by. Non-fatal as above.
 	PurgePrefixes(ctx context.Context, prefixes ...string) error
 
+	// PurgeURLs invalidates specific full URLs (e.g. https://markets.hanzo.app/,
+	// https://markets.hanzo.app/index.html). Unlike tag and prefix purges, which
+	// require Cloudflare Enterprise, URL ("files") purge works on every zone plan
+	// (Free, Pro, Business, Enterprise). Non-fatal as above.
+	PurgeURLs(ctx context.Context, urls ...string) error
+
 	// Name is the provider behind this edge, lowercase, for an operator reading a
 	// status page. It is the ONE place a vendor name is allowed to reach an API
 	// response: everything else about the provider stays on its side of the client,
@@ -83,6 +89,9 @@ func (NoEdge) PurgeTags(context.Context, ...string) error { return nil }
 
 // PurgePrefixes has nothing to purge either.
 func (NoEdge) PurgePrefixes(context.Context, ...string) error { return nil }
+
+// PurgeURLs has nothing to purge either.
+func (NoEdge) PurgeURLs(context.Context, ...string) error { return nil }
 func (NoEdge) Configured() bool                               { return false }
 func (NoEdge) EnsureVerbatim(context.Context)                 {}
 

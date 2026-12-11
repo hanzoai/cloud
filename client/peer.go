@@ -4433,6 +4433,8 @@ type Site struct {
 	Prefix               string `json:"prefix"`
 	Status               string `json:"status"`
 	CrossOriginIsolation bool   `json:"crossOriginIsolation"`
+	CacheControl         string `json:"cacheControl,omitempty"`
+	EdgePurgeConfigured  bool   `json:"edgePurgeConfigured,omitempty"`
 }
 
 // NameIn is a name in the public namespace and what holds it for the CALLER's

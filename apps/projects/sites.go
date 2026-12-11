@@ -13,7 +13,17 @@ import (
 // `<slug>.hanzo.app` request to its authoritative org + S3 location through
 // the ONE project store. projects imports sites (not the reverse) — sites stays
 // a leaf that cloud's serve.go can wire without an import cycle.
-type siteResolver struct{ store *Store }
+type siteResolver struct {
+	store          *Store
+	edgeConfigured func(context.Context) bool
+}
+
+func (r siteResolver) isEdgeConfigured(ctx context.Context) bool {
+	if r.edgeConfigured == nil {
+		return false
+	}
+	return r.edgeConfigured(ctx)
+}
 
 // Resolve maps a validated subdomain slug to its Site. The org, bucket, and
 // prefix are read ONLY from the store binding (site_hosts → projects), never from
@@ -45,6 +55,7 @@ func (r siteResolver) Resolve(ctx context.Context, slug string) (sites.Site, boo
 		Status:               p.Status,
 		CrossOriginIsolation: crossOriginIsolated(p.Framework),
 		CacheControl:         p.CacheControl,
+		EdgePurgeConfigured:  r.isEdgeConfigured(ctx),
 	}, true, nil
 }
 
@@ -68,6 +79,7 @@ func (r siteResolver) ResolveOrg(ctx context.Context, org, slug string) (sites.S
 		Status:               p.Status,
 		CrossOriginIsolation: crossOriginIsolated(p.Framework),
 		CacheControl:         p.CacheControl,
+		EdgePurgeConfigured:  r.isEdgeConfigured(ctx),
 	}, true, nil
 }
 

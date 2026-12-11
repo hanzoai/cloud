@@ -68237,6 +68237,13 @@ components:
             DropLocal is whether events a developer's own machine sends (localhost, 127.0.0.1,
             *.local) are dropped at ingest. ON by default.
           type: boolean
+        edgePurged:
+          description: |-
+            EdgePurged reports whether the CDN edge accepted the invalidation on a
+            POST /v1/project/:slug/purge call (true when URL or cache-tag purge
+            succeeded; false when the edge is unconfigured or every purge failed).
+            Absent on non-purge project responses.
+          type: boolean
         forkedFrom:
           description: |-
             ForkedFrom is the parent this project was forked from ("<org>/<slug>" of a
@@ -183311,12 +183318,16 @@ paths:
       description: |-
         Flushes the site's edge cache without redeploying anything.
 
-        It invalidates the edge cache-tag `site-<namespace>-<slug>` and stamps `lastPurgeAt`
-        (unix seconds), and it NEVER writes or deletes the S3 origin — the live build
-        keeps serving; only stale copies held at the edge drop, so the next request
-        re-fetches the current artifact from origin. Idempotent, and an edge that is
-        unconfigured or failing is not fatal: `lastPurgeAt` is still stamped and the
-        answer is still the updated project.
+        It invalidates the edge cache-tag `site-<namespace>-<slug>` and purges the
+        project's mutable entrypoint URLs (`/`, `/index.html`, `/404.html`,
+        `/config.json`) on `liveUrl` and all verified custom domains, stamps
+        `lastPurgeAt` (unix seconds), and sets `edgePurged` to report whether the
+        edge actually accepted the invalidation. It NEVER writes or deletes the S3
+        origin — the live build keeps serving; only stale copies held at the edge
+        drop, so the next request re-fetches the current artifact from origin.
+        Idempotent, and an edge that is unconfigured or failing is not fatal:
+        `lastPurgeAt` is still stamped, `edgePurged` reports false, and the answer is
+        still the updated project.
 
         Scope: a validated principal is required (401 without one) and the project is
         resolved within that principal's org, so another tenant's slug is a 404.

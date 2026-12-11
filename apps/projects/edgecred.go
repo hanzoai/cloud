@@ -251,6 +251,10 @@ func (l *lazyEdge) PurgePrefixes(ctx context.Context, prefixes ...string) error 
 	return l.current(ctx).PurgePrefixes(ctx, prefixes...)
 }
 
+func (l *lazyEdge) PurgeURLs(ctx context.Context, urls ...string) error {
+	return l.current(ctx).PurgeURLs(ctx, urls...)
+}
+
 func (l *lazyEdge) EnsureVerbatim(ctx context.Context) {
 	l.current(ctx).EnsureVerbatim(ctx)
 }

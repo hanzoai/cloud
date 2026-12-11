@@ -1142,7 +1142,7 @@
       "post": {
         "operationId": "post_project_by_slug_purge",
         "summary": "Flushes the site's edge cache without redeploying anything.",
-        "description": "Flushes the site's edge cache without redeploying anything.\n\nIt invalidates the edge cache-tag `site-\u003cnamespace\u003e-\u003cslug\u003e` and stamps `lastPurgeAt`\n(unix seconds), and it NEVER writes or deletes the S3 origin — the live build\nkeeps serving; only stale copies held at the edge drop, so the next request\nre-fetches the current artifact from origin. Idempotent, and an edge that is\nunconfigured or failing is not fatal: `lastPurgeAt` is still stamped and the\nanswer is still the updated project.\n\nScope: a validated principal is required (401 without one) and the project is\nresolved within that principal's org, so another tenant's slug is a 404.",
+        "description": "Flushes the site's edge cache without redeploying anything.\n\nIt invalidates the edge cache-tag `site-\u003cnamespace\u003e-\u003cslug\u003e` and purges the\nproject's mutable entrypoint URLs (`/`, `/index.html`, `/404.html`,\n`/config.json`) on `liveUrl` and all verified custom domains, stamps\n`lastPurgeAt` (unix seconds), and sets `edgePurged` to report whether the\nedge actually accepted the invalidation. It NEVER writes or deletes the S3\norigin — the live build keeps serving; only stale copies held at the edge\ndrop, so the next request re-fetches the current artifact from origin.\nIdempotent, and an edge that is unconfigured or failing is not fatal:\n`lastPurgeAt` is still stamped, `edgePurged` reports false, and the answer is\nstill the updated project.\n\nScope: a validated principal is required (401 without one) and the project is\nresolved within that principal's org, so another tenant's slug is a 404.",
         "tags": [
           "project"
         ],
@@ -2061,6 +2061,10 @@
           },
           "dropLocal": {
             "description": "DropLocal is whether events a developer's own machine sends (localhost, 127.0.0.1,\n*.local) are dropped at ingest. ON by default.",
+            "type": "boolean"
+          },
+          "edgePurged": {
+            "description": "EdgePurged reports whether the CDN edge accepted the invalidation on a\nPOST /v1/project/:slug/purge call (true when URL or cache-tag purge\nsucceeded; false when the edge is unconfigured or every purge failed).\nAbsent on non-purge project responses.",
             "type": "boolean"
           },
           "forkedFrom": {

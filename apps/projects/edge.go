@@ -60,14 +60,26 @@ type edgeState struct {
 	Error string `json:"error,omitempty"`
 }
 
+// edgeConfigured reports whether e holds credentials to purge the CDN edge,
+// honouring ctx cancellation on lazy KMS/peer lookups. A nil edge is false.
+func edgeConfigured(ctx context.Context, e sites.Edge) bool {
+	if e == nil {
+		return false
+	}
+	if cc, ok := e.(interface{ ConfiguredContext(context.Context) bool }); ok {
+		return cc.ConfiguredContext(ctx)
+	}
+	return e.Configured()
+}
+
 // policy answers the TTL question for each class the edge distinguishes, by
 // asking the same function that serves them. Representative keys, not a table:
 // a table here would be the copy that drifts.
-func policy() map[string]string {
+func policy(edgePurgeConfigured bool) map[string]string {
 	return map[string]string{
-		"document":  sites.CacheControlFor("index.html", ""),
-		"immutable": sites.CacheControlFor("app.4f3a9c21.js", ""),
-		"asset":     sites.CacheControlFor("logo.svg", ""),
+		"document":  sites.CacheControlForEdge("index.html", "", edgePurgeConfigured),
+		"immutable": sites.CacheControlForEdge("app.4f3a9c21.js", "", edgePurgeConfigured),
+		"asset":     sites.CacheControlForEdge("logo.svg", "", edgePurgeConfigured),
 	}
 }
 
@@ -89,20 +101,15 @@ func (e *edgeState) StatusCode() int {
 // Configured is a local fact, it is the fact that was missing, and a health check
 // that spends a third-party API call is one an operator learns not to run.
 func (o ops) edge(ctx context.Context, _ *cloud.Unit) (*edgeState, error) {
-	var configured bool
-	if cc, ok := o.s.State.edge.(interface{ ConfiguredContext(context.Context) bool }); ok {
-		configured = cc.ConfiguredContext(ctx)
-	} else {
-		configured = o.s.State.edge.Configured()
-	}
+	configured := edgeConfigured(ctx, o.s.State.edge)
 	if configured {
 		return &edgeState{
 			Provider:   o.s.State.edge.Name(),
 			Reach:      o.s.State.edge.Reach(),
 			Status:     "ok",
 			Configured: true,
-			Freshness:  "a publish is live at the edge immediately (purged by cache-tag)",
-			Policy:     policy(),
+			Freshness:  "a publish is live at the edge immediately (purged by URL and cache-tag)",
+			Policy:     policy(true),
 		}, nil
 	}
 	return &edgeState{
@@ -110,8 +117,8 @@ func (o ops) edge(ctx context.Context, _ *cloud.Unit) (*edgeState, error) {
 		Reach:      o.s.State.edge.Reach(),
 		Status:     "degraded",
 		Configured: false,
-		Freshness:  "a publish is live only after the edge TTL expires",
-		Policy:     policy(),
+		Freshness:  "edge purge unconfigured; HTML documents always revalidate with origin (max-age=0, must-revalidate)",
+		Policy:     policy(false),
 		Error:      "the edge holds no credentials, so every purge is a no-op",
 	}, nil
 }

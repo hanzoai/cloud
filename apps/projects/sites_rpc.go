@@ -242,5 +242,7 @@ func planeSite(s sites.Site, ok bool) *client.Site {
 		Prefix:               s.Prefix,
 		Status:               s.Status,
 		CrossOriginIsolation: s.CrossOriginIsolation,
+		CacheControl:         s.CacheControl,
+		EdgePurgeConfigured:  s.EdgePurgeConfigured,
 	}
 }

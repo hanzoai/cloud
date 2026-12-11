@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -58,8 +59,9 @@ type Edge struct {
 	pods    *coord.Coord  // the deployment's; nil is this process's default
 
 	zoneMu    sync.Mutex
-	zoneTried bool     // one discovery attempt per process
-	zoneIDs   []string // every zone a purge must reach, discovered once
+	zoneTried bool              // one discovery attempt per process
+	zoneIDs   []string          // every zone a purge must reach, discovered once
+	zoneMap   map[string]string // zone name -> zone id ("" = known absent in this account)
 
 	mu      sync.Mutex
 	pending map[string]*purgeState
@@ -150,8 +152,9 @@ func (p *Edge) Configured() bool { return p.token != "" }
 
 // PurgeTags purges every listed cache-tag. A no-op (warn-only) when unconfigured,
 // so callers invoke it unconditionally after a publish. A purge failure is
-// returned so the caller can log it, but callers treat it as non-fatal: the new
-// content still becomes visible when the short HTML TTL lapses.
+// returned so the caller can log it, but callers treat it as non-fatal: default
+// HTML documents always revalidate ("public, max-age=0, must-revalidate") and
+// any non-HTML asset or custom override TTL becomes visible once its TTL lapses.
 //
 // A COALESCED call returns nil: being folded into the burst's trailing purge is
 // not a failure, and the tag will be purged.
@@ -169,10 +172,86 @@ func (p *Edge) PurgePrefixes(ctx context.Context, prefixes ...string) error {
 	return p.purge(ctx, byPrefix, prefixes)
 }
 
+// maxFilesPerPurge is Cloudflare's API limit on the number of URLs per
+// {"files": [...]} purge_cache request (applies on Free, Pro, Business, and
+// Enterprise plans alike).
+const maxFilesPerPurge = 30
+
+// PurgeURLs purges specific full URLs using Cloudflare's {"files": [...]} API,
+// batched in chunks of at most 30 URLs per request. Unlike PurgeTags and
+// PurgePrefixes (which require Cloudflare Enterprise), PurgeURLs works on every
+// Cloudflare zone plan (Free, Pro, Business, Enterprise).
+//
+// When CF_ZONE_ID is pinned, every batch is posted to that zone. Otherwise URLs
+// are grouped by their host's discovered Cloudflare zone so a URL for one zone
+// never causes a 400 rejection on another zone, and non-Cloudflare custom
+// domains are skipped cleanly.
+func (p *Edge) PurgeURLs(ctx context.Context, urls ...string) error {
+	clean := make([]string, 0, len(urls))
+	seen := make(map[string]bool, len(urls))
+	for _, raw := range urls {
+		raw = strings.TrimSpace(raw)
+		if raw == "" || seen[raw] {
+			continue
+		}
+		seen[raw] = true
+		clean = append(clean, raw)
+	}
+	if len(clean) == 0 {
+		return nil
+	}
+	if !p.Configured() {
+		p.log.Warn("cloudflare purge skipped (CF_API_TOKEN/CF_ZONE_ID unset)", byFiles, clean)
+		return nil
+	}
+	if p.zoneID != "" {
+		return p.purgeFilesInBatches(ctx, p.zoneID, clean)
+	}
+	var zoneOrder []string
+	byZone := make(map[string][]string)
+	for _, raw := range clean {
+		u, err := url.Parse(raw)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		z := p.zoneForHost(ctx, u.Hostname())
+		if z == "" {
+			continue
+		}
+		if _, exists := byZone[z]; !exists {
+			zoneOrder = append(zoneOrder, z)
+		}
+		byZone[z] = append(byZone[z], raw)
+	}
+	var firstErr error
+	for _, z := range zoneOrder {
+		if err := p.purgeFilesInBatches(ctx, z, byZone[z]); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func (p *Edge) purgeFilesInBatches(ctx context.Context, zone string, urls []string) error {
+	var firstErr error
+	for start := 0; start < len(urls); start += maxFilesPerPurge {
+		end := min(start+maxFilesPerPurge, len(urls))
+		batch := urls[start:end]
+		if !p.admit(zone, byFiles, batch) {
+			continue
+		}
+		if err := p.callZone(ctx, zone, byFiles, batch); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
 // What a purge names its objects by: the field of Cloudflare's purge_cache body.
 const (
 	byTag    = "tags"
 	byPrefix = "prefixes"
+	byFiles  = "files"
 )
 
 func (p *Edge) purge(ctx context.Context, by string, tags []string) error {
@@ -183,7 +262,7 @@ func (p *Edge) purge(ctx context.Context, by string, tags []string) error {
 		p.log.Warn("cloudflare purge skipped (CF_API_TOKEN/CF_ZONE_ID unset)", by, tags)
 		return nil
 	}
-	if !p.admit(by, tags) {
+	if !p.admit("", by, tags) {
 		return nil // folded into this burst's trailing purge
 	}
 	return p.call(ctx, by, tags)
@@ -193,8 +272,8 @@ func (p *Edge) purge(ctx context.Context, by string, tags []string) error {
 // edge of a quiet period it says yes. Inside the window it says no and — unless
 // one is already scheduled — arms a single trailing purge, so a burst costs two
 // API calls and still ends with the final state purged.
-func (p *Edge) admit(by string, tags []string) bool {
-	key := by + "\x00" + strings.Join(tags, "\x00")
+func (p *Edge) admit(zone, by string, tags []string) bool {
+	key := by + "\x00" + zone + "\x00" + strings.Join(tags, "\x00")
 	now := time.Now()
 
 	p.mu.Lock()
@@ -214,7 +293,7 @@ func (p *Edge) admit(by string, tags []string) bool {
 	}
 	if st.timer == nil {
 		tagsCopy := append([]string(nil), tags...)
-		st.timer = time.AfterFunc(p.window-now.Sub(st.last), func() { p.flush(key, by, tagsCopy) })
+		st.timer = time.AfterFunc(p.window-now.Sub(st.last), func() { p.flush(key, zone, by, tagsCopy) })
 	}
 	return false
 }
@@ -235,7 +314,7 @@ func (p *Edge) sweepLocked(now time.Time) {
 
 // flush runs a burst's trailing purge on its own bounded context — the request
 // that scheduled it is long gone, so its context must not govern this call.
-func (p *Edge) flush(key, by string, tags []string) {
+func (p *Edge) flush(key, zone, by string, tags []string) {
 	p.mu.Lock()
 	st, ok := p.pending[key]
 	if !ok || p.stopped {
@@ -248,9 +327,25 @@ func (p *Edge) flush(key, by string, tags []string) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := p.call(ctx, by, tags); err != nil {
+	var err error
+	if zone != "" {
+		err = p.callZone(ctx, zone, by, tags)
+	} else {
+		err = p.call(ctx, by, tags)
+	}
+	if err != nil {
 		p.log.Warn("coalesced cloudflare purge failed (serving stale until TTL)", by, tags, "err", err)
 	}
+}
+
+// callZone performs a single-zone purge API request subject to the deployment-wide ceiling.
+func (p *Edge) callZone(ctx context.Context, zone, by string, items []string) error {
+	if !p.takeToken(ctx) {
+		p.log.Warn("cloudflare purge ceiling reached (serving stale until TTL)",
+			by, items, "perMinute", p.ceiling)
+		return nil
+	}
+	return p.purgeZone(ctx, zone, by, items)
 }
 
 // takeToken admits a real API call only while the deployment's bucket has a token,

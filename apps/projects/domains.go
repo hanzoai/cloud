@@ -289,7 +289,7 @@ func (o ops) releaseDomain(ctx context.Context, in *projectsDomainRef) (*cloud.U
 		return nil, zip.Errorf(http.StatusInternalServerError, "release %q: %v", host, err)
 	}
 	// The host stops routing here, so drop anything the edge still holds for it.
-	purgeTag(o.s, ctx, p)
+	purgeTag(o.s, ctx, p, host)
 	o.s.Log.Info("site custom domain released", "org", org, "slug", p.Slug, "host", host)
 	return nil, nil
 }

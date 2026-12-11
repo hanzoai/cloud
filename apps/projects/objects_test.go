@@ -409,6 +409,7 @@ func TestUploadSiteRetainsRecentFingerprintedChunksAndPinsMIME(t *testing.T) {
 type tagEdge struct {
 	sites.NoEdge
 	tags    []string
+	urls    []string
 	onPurge func(tags []string)
 }
 
@@ -417,6 +418,11 @@ func (e *tagEdge) PurgeTags(_ context.Context, tags ...string) error {
 	if e.onPurge != nil {
 		e.onPurge(tags)
 	}
+	return nil
+}
+
+func (e *tagEdge) PurgeURLs(_ context.Context, urls ...string) error {
+	e.urls = append(e.urls, urls...)
 	return nil
 }
 
@@ -452,6 +458,19 @@ func TestCompletionPurgesEdgeAfterCommitForRootAndSubpathSites(t *testing.T) {
 		want := []string{"site-hanzo-hanzo-ai", "site-hanzo-pay-hanzo-ai"}
 		if !slices.Equal(edge.tags, want) {
 			t.Fatalf("purged tags = %v, want %v", edge.tags, want)
+		}
+		wantURLs := []string{
+			"https://hanzo-ai.hanzo.app/",
+			"https://hanzo-ai.hanzo.app/index.html",
+			"https://hanzo-ai.hanzo.app/404.html",
+			"https://hanzo-ai.hanzo.app/config.json",
+			"https://pay-hanzo-ai.hanzo.app/",
+			"https://pay-hanzo-ai.hanzo.app/index.html",
+			"https://pay-hanzo-ai.hanzo.app/404.html",
+			"https://pay-hanzo-ai.hanzo.app/config.json",
+		}
+		if !slices.Equal(edge.urls, wantURLs) {
+			t.Fatalf("purged urls = %v, want %v", edge.urls, wantURLs)
 		}
 	})
 }

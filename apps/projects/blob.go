@@ -66,12 +66,20 @@ func configuredUploadWorkers() int {
 // process-wide path (sdk/object, the SAME store the /v1/s3 file-manager and the
 // whole cloud binary use); blobStore adds only the projects-specific bucket on top.
 type blobStore struct {
-	store         object.Store
-	bucket        string
-	made          object.Made
-	uploadWorkers int           // configurable upper bound [1..uploadWorkers]; 0 => configuredUploadWorkers()
-	slowThreshold time.Duration // latency above which adaptive concurrency halves; 0 => uploadSlowThreshold
-	retryBase     time.Duration // base backoff for transient S3 retries; 0 => uploadRetryBase
+	store          object.Store
+	bucket         string
+	made           object.Made
+	uploadWorkers  int                        // configurable upper bound [1..uploadWorkers]; 0 => configuredUploadWorkers()
+	slowThreshold  time.Duration              // latency above which adaptive concurrency halves; 0 => uploadSlowThreshold
+	retryBase      time.Duration              // base backoff for transient S3 retries; 0 => uploadRetryBase
+	edgeConfigured func(context.Context) bool // reports whether edge cache purge is configured; nil => false (fail-safe)
+}
+
+func (b *blobStore) isEdgeConfigured(ctx context.Context) bool {
+	if b.edgeConfigured == nil {
+		return false
+	}
+	return b.edgeConfigured(ctx)
 }
 
 // objects is the object store the blob store keeps sites in: the process's own
@@ -511,6 +519,7 @@ func (b *blobStore) uploadSite(ctx context.Context, namespace, slug, htmlOverrid
 	slowLimit := b.uploadSlowLimit()
 	retryBase := b.uploadRetryDelay()
 
+	edgePurge := b.isEdgeConfigured(ctx)
 	putOne := func(pctx context.Context, rel string) error {
 		if err := pctx.Err(); err != nil {
 			return err
@@ -522,7 +531,7 @@ func (b *blobStore) uploadSite(ctx context.Context, namespace, slug, htmlOverrid
 			ct = "application/octet-stream"
 		}
 		_, err := b.store.Put(pctx, b.bucket, key, bytes.NewReader(data), int64(len(data)),
-			object.Put{ContentType: ct, CacheControl: sites.CacheControlFor(rel, htmlOverride)})
+			object.Put{ContentType: ct, CacheControl: sites.CacheControlForEdge(rel, htmlOverride, edgePurge)})
 		if err != nil {
 			return fmt.Errorf("put %q: %w", key, err)
 		}
