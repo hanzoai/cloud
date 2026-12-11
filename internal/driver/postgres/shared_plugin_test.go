@@ -20,10 +20,17 @@ func TestPluginSubprocessIdleCap(t *testing.T) {
 	if !isPluginSubprocess() {
 		t.Fatal("expected plugin subprocess when ZIP_ADDR is set")
 	}
-	if got := sharedMaxIdle(); got != pluginSharedMaxIdle {
-		t.Fatalf("plugin sharedMaxIdle() = %d, want %d (must override inherited CLOUD_SQL_MAX_IDLE)", got, pluginSharedMaxIdle)
+	if got := sharedMaxIdle(); got != 0 {
+		t.Fatalf("plugin sharedMaxIdle() = %d, want 0 (0 idle backends in plugin subprocesses)", got)
 	}
 	if got := sharedIdleTime(); got != pluginSharedIdleFor {
 		t.Fatalf("plugin sharedIdleTime() = %v, want %v", got, pluginSharedIdleFor)
+	}
+}
+
+func TestSchemaConnIsValidAlwaysFalse(t *testing.T) {
+	sc := &schemaConn{}
+	if sc.IsValid() {
+		t.Fatal("schemaConn.IsValid() must always return false so database/sql returns physical connections to server.shared immediately even if callers set MaxIdleConns > 0")
 	}
 }
