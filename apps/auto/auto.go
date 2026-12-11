@@ -70,8 +70,9 @@ var orgRunLimiter = newConcurrencyLimiter(maxConcurrentPerOrg)
 // state is automations' own data; shared deps (per-org billing meter, logger) live
 // in the embedded cloud.Base, reached as s.Bill / s.Log.
 type state struct {
-	store *Store
-	audit *audit.Recorder
+	store   *Store
+	audit   *audit.Recorder
+	flights *flightGroup
 	// stop ends resumeWorkers.
 	stop context.CancelFunc
 }
@@ -105,9 +106,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	b.Bill = cloud.NewMeter(deps, "automations")
 	resume, stop := context.WithCancel(context.Background())
 	s := &cloud.Service[state]{Base: b, State: state{
-		store: store,
-		audit: deps.Audit,
-		stop:  stop,
+		store:   store,
+		audit:   deps.Audit,
+		flights: newFlightGroup(),
+		stop:    stop,
 	}}
 	mounted = s
 	go resumeWorkers(resume, s)
@@ -220,6 +222,18 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// unaddressable over MCP and the call plane, where the In is the whole message.
 	// See resumeRun.
 	g.Raw(http.MethodPost, "/runs/:id/resume", cloud.Handle(s, resumeRun))
+
+	// Home + Inbox (+ Pulse): unified attention cards (decision/todo/read),
+	// Home summary counts, and durable pause/resume scoped Factory build loop
+	// (inbox.go, inbox_http.go). All typed ops under /v1/auto.
+	g.Get("/home", o.homeSummary)
+	g.Get("/inbox", o.listInbox)
+	g.Post("/inbox", o.createInboxCard, zip.WithStatus(http.StatusCreated))
+	g.Get("/inbox/tasks/:taskId", o.getTaskContinuation)
+	g.Get("/inbox/:id", o.getInboxCard)
+	g.Post("/inbox/:id/approve", o.approveInboxCard)
+	g.Post("/inbox/:id/deny", o.denyInboxCard)
+	g.Post("/inbox/:id/read", o.ackInboxCard)
 
 	// Inbound event sink (IFTTT): an authenticated producer POSTs an event and every
 	// enabled flow whose WEBHOOK trigger matches (source,event) fires. Distinct
