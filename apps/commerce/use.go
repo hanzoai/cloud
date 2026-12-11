@@ -399,7 +399,8 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// Unconditional, exactly like the standalone bundle: IAMTokenRequired
 	// no-ops gracefully when IAM is not initialized.
 	commerceV1.Use(iammiddleware.IAMTokenRequired())
-	commercestore.Route(commerceV1, commercemid.TokenRequired())
+	commercestore.RouteCore(commerceV1, commercemid.TokenRequired())
+	exposeStorefront(app)
 
 	// Platform-admin catalog CMS on the SAME group: GET/POST/PUT/DELETE
 	// /v1/commerce/catalog/entries + POST /v1/commerce/catalog/seed. setupRoutes wires only the

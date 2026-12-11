@@ -66,6 +66,7 @@ func surfaceApp(t *testing.T) *zip.App {
 		t.Fatal("the commerce embed did not boot, so this router is the fail-closed 503 wildcard " +
 			"and not the served surface — every assertion in this file would measure the wrong table")
 	}
+	t.Cleanup(func() { stopEmbedded(t) })
 	return app
 }
 
@@ -487,22 +488,6 @@ func init() {
 		"PUT /v1/commerce/production-job/{productionjobid}",
 		"PUT /v1/commerce/supply-source/{supplysourceid}",
 	)
-
-	// Storefront read surface added in hanzo.ai/commerce v1.50.283 (api/store).
-	add(typingOwed, "the storefront catalog/region/shipping read surface (hanzo.ai/commerce/api/store). "+moduleHandler,
-		"GET /v1/commerce/store/collections",
-		"GET /v1/commerce/store/collections/{collectionid}",
-		"GET /v1/commerce/store/locales",
-		"GET /v1/commerce/store/payment-providers",
-		"GET /v1/commerce/store/product-categories",
-		"GET /v1/commerce/store/product-variants/{variantid}",
-		"GET /v1/commerce/store/products",
-		"GET /v1/commerce/store/products/{productid}",
-		"GET /v1/commerce/store/regions",
-		"GET /v1/commerce/store/regions/{regionid}",
-		"GET /v1/commerce/store/search-index",
-		"GET /v1/commerce/store/shipping-options",
-	)
 }
 
 // owed builds a ledger; add extends one. Both exist so a family states its reason
@@ -613,12 +598,14 @@ func TestTheLedgersSumToTheServedSurface(t *testing.T) {
 	// (19) were mounted onto commerceV1 in use.go so storefront vehicle fitment and
 	// merchant inventory, fulfilment and made-to-order operations are reachable on
 	// the embedded cloud surface without duplicating module handlers.
-	// owedCeil rose 265 → 277 (+12) when hanzo.ai/commerce was bumped to v1.50.283
-	// (3c6af9a1), which mounted 12 storefront catalog/region/shipping read routes
-	// under /v1/commerce/store/* inside the upstream module.
+	// typedFloor rose 14 → 36 (+10 shopper ops in shop*.go, +12 storefront read
+	// ops in storefront.go) and owedCeil returned 277 → 265 (-12) when all 12
+	// GET /v1/commerce/store/* storefront catalog/region/shipping read routes
+	// were converted into first-class typed operations backed by
+	// hanzo.ai/commerce/api/store's exported value-taking core (v1.50.286).
 	const (
-		typedFloor = 14
-		owedCeil   = 277
+		typedFloor = 36
+		owedCeil   = 265
 	)
 	if len(typed) < typedFloor {
 		t.Errorf("typed ops fell to %d, below the floor of %d — a typed op was removed or stopped "+

@@ -55,8 +55,7 @@ const (
 	// connection to the shared pool; exceeding it discards the backend.
 	resetTimeout = 500 * time.Millisecond
 
-	isolationShared    = "shared"
-	isolationDescribed = "described"
+	isolationShared = "shared"
 )
 
 var (
@@ -139,6 +138,38 @@ func openSharedPool(dsn, isolationClass string, base *pgx.ConnConfig, execMode p
 	sharedCfgsMu.Unlock()
 
 	return poolRegistry().Get(key)
+}
+
+// openTenantPool registers (if needed) and returns the single bounded
+// ormpool.ManagedPool for an app's dedicated RLS database (tenants.go), obeying
+// the process-wide connection budget limiter and reporting in SharedMetrics.
+func openTenantPool(dsn, appName string) (*ormpool.ManagedPool, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("%s: parse store DSN: %w", appName, err)
+	}
+	if err := requireTLS(cfg); err != nil {
+		return nil, err
+	}
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+	key, err := ormpool.KeyFromDSN(dsn, "tenant:"+appName)
+	if err != nil {
+		return nil, err
+	}
+
+	sharedCfgsMu.Lock()
+	if _, exists := sharedCfgs[key]; !exists {
+		sharedCfgs[key] = cfg
+	}
+	sharedCfgsMu.Unlock()
+
+	mp, err := poolRegistry().Get(key)
+	if err != nil {
+		return nil, err
+	}
+	mp.DB().SetMaxOpenConns(min(16, Budget()))
+	mp.DB().SetMaxIdleConns(min(1, sharedMaxIdle()))
+	return mp, nil
 }
 
 // Shared ensures the store (ns, subsystem) exists on hanzo-sql and returns the

@@ -47,5 +47,6 @@ func TestANewOrgIsBornInTheNetworksKind(t *testing.T) {
 			t.Errorf("network=%s: new org %q born Live=%v TestMode=%v, want Live=%v",
 				tc.net, tc.org, o.Live, o.TestMode(), tc.live)
 		}
+		stopEmbedded(t)
 	}
 }

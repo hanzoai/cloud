@@ -465,3 +465,31 @@ Orders are order.go's projection (`orderAnswer`) narrowed to the caller.
   public intake, which serves one deployment org; a merchant-desk filing op belongs in
   apps/help, reachable through `client/`), and voice (no storefront voice contract).
   Do not stub any of them.
+
+## The storefront read surface: `/v1/commerce/store/*` (`storefront.go`)
+
+Twelve read-only typed operations registered via `exposeStorefront(commerceV1)` alongside
+`commercestore.RouteCore` (each projected into REST, OpenAPI schema + prose, MCP tools, CLI
+and typed SDKs) and backed by `hanzo.ai/commerce/api/store`'s value-taking core (`v1.50.286`):
+
+| op | route |
+|---|---|
+| `listStoreRegions` / `getStoreRegion` | `GET /v1/commerce/store/regions`, `GET /v1/commerce/store/regions/:regionid` |
+| `listStoreProducts` / `getStoreProduct` | `GET /v1/commerce/store/products`, `GET /v1/commerce/store/products/:productid` |
+| `getStoreSearchIndex` | `GET /v1/commerce/store/search-index` |
+| `listStoreCollections` / `getStoreCollection` | `GET /v1/commerce/store/collections`, `GET /v1/commerce/store/collections/:collectionid` |
+| `listStoreCategories` | `GET /v1/commerce/store/product-categories` |
+| `getStoreVariant` | `GET /v1/commerce/store/product-variants/:variantid` |
+| `listStoreLocales` | `GET /v1/commerce/store/locales` |
+| `listStorePaymentProviders` | `GET /v1/commerce/store/payment-providers` |
+| `listStoreShippingOptions` | `GET /v1/commerce/store/shipping-options` |
+
+- **Auth & Tenant Isolation.** HTTP calls pass through `TokenRequired(Admin, Published, ReadStore)`
+  and `Namespace()`. Anonymous requests answer 401; publishable storefront keys
+  (`x-publishable-api-key`) bind strictly to their owning org (ignoring forged `X-Org-Id`) and
+  are read-only (writes answer 403). Non-HTTP typed callers (MCP / call plane) resolve only the
+  caller's validated org through `existingOrgOf` without creating an org on a pure read.
+- **Caching.** `listStoreProducts` and `getStoreSearchIndex` emit `Cache-Control: no-store, private`
+  when an `Authorization` header or session cookie is present, and `private, max-age=…`,
+  `CDN-Cache-Control: no-store`, `Vary`, `ETag` and `X-Catalog-Version` on publishable-key reads.
+- Tests: `storefront_test.go`, `typed_wire_test.go`.

@@ -194,6 +194,9 @@ func stopEmbedded(t *testing.T) {
 	t.Helper()
 	emb := currentEmbedded()
 	PublishEmbedded(nil)
+	if cur := planLinks.Swap(nil); cur != nil {
+		_ = cur.Close()
+	}
 	if emb == nil {
 		return
 	}

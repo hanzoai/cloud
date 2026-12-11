@@ -96,15 +96,14 @@ func Schema(ns namespace.Namespace, subsystem string) (string, error) {
 // server is one hanzo-sql this process has proven it may use: it connects as a role
 // that is not a superuser, it is bound to this deployment, and the registry is there.
 type server struct {
-	cfg             *pgx.ConnConfig
-	admin           *sql.DB              // provisioning, leases and registry reads; idle-closing like every pool here
-	shared          *ormpool.ManagedPool // ONE bounded shared pool for all tenant/subsystem stores on this server
-	describedShared *ormpool.ManagedPool // ONE bounded shared pool in describe-exec mode (for dynamic-DDL engines)
-	made            sync.Map             // schema -> struct{}: provisioned by this process, so the round trip is paid once
-	moved           sync.Map             // schema -> struct{}: registered as moved, which never reverses while this process lives
-	inMove          sync.Map             // schema -> struct{}: moving in this process right now
-	mover           chan struct{}        // 1-slot gate: at most one move runs in this process at a time
-	locks           lockPool
+	cfg    *pgx.ConnConfig
+	admin  *sql.DB              // provisioning, leases and registry reads; idle-closing like every pool here
+	shared *ormpool.ManagedPool // ONE bounded shared pool for all tenant/subsystem stores on this server
+	made   sync.Map             // schema -> struct{}: provisioned by this process, so the round trip is paid once
+	moved  sync.Map             // schema -> struct{}: registered as moved, which never reverses while this process lives
+	inMove sync.Map             // schema -> struct{}: moving in this process right now
+	mover  chan struct{}        // 1-slot gate: at most one move runs in this process at a time
+	locks  lockPool
 }
 
 // entry is what the process knows of one DSN: the server once it has been proven, or
@@ -243,22 +242,17 @@ func dial(dsn string) (*server, error) {
 		return nil, err
 	}
 	// Register the ONE bounded shared pool per trust boundary (lazy: dials zero
-	// connections until first store query) and its describe-exec sibling.
+	// connections until first store query).
 	// QueryExecModeDescribeExec describes parameter types (required for JSONB []byte
-	// bindings) while using unnamed statements so pgx never caches server-side
-	// prepared statement OIDs across schemas.
+	// bindings and dynamic-DDL engines like hanzoai/base) while using unnamed
+	// statements so pgx never caches server-side prepared statement OIDs across
+	// tenant schemas.
 	sharedPool, err := openSharedPool(dsn, isolationShared, cfg, pgx.QueryExecModeDescribeExec)
 	if err != nil {
 		_ = s.admin.Close()
 		return nil, err
 	}
-	describedPool, err := openSharedPool(dsn, isolationDescribed, cfg, pgx.QueryExecModeDescribeExec)
-	if err != nil {
-		_ = s.admin.Close()
-		return nil, err
-	}
 	s.shared = sharedPool
-	s.describedShared = describedPool
 	return s, nil
 }
 
@@ -494,7 +488,7 @@ func (s *server) pool(schema string) *sql.DB {
 // server's ONE bounded describe-exec shared pool for engines that alter tables
 // as they run (hanzoai/base).
 func (s *server) described(schema string) *sql.DB {
-	return multiplexedPool(s.describedShared, schema)
+	return multiplexedPool(s.shared, schema)
 }
 
 // Described opens the schema of the store (ns, subsystem) on hanzo-sql for an engine

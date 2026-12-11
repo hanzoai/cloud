@@ -292,7 +292,13 @@ func TestConfirmedCryptoDepositIsSpendableCash(t *testing.T) {
 	}
 
 	// The key is the EVENT: a second transfer in the same transaction is its own
-	// money and credits once too.
+	// money and credits once too (while event 3 stays deduplicated even under a
+	// fresh pending intent for the same custody address).
+	svc.Start()
+	if _, err := planeCryptoMint(in, &client.CryptoMintIn{Payer: payer, Chain: "base", Token: "usdc", AmountCents: 1000}); err != nil {
+		t.Fatalf("mint second intent: %v", err)
+	}
+	svc.Stop()
 	ch.land(1000, 4999, "0xfeedface", 4)
 	pass("a second event in the same transaction")
 	pass("its repeat")

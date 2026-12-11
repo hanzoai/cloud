@@ -90,6 +90,7 @@ func authorityHarness(t *testing.T) (*zip.App, *audit.Recorder, func(authz.Claim
 	if currentEmbedded() == nil {
 		t.Fatal("the commerce embed did not boot, so these routes are the fail-closed wildcard")
 	}
+	t.Cleanup(func() { stopEmbedded(t) })
 
 	sign := func(c authz.Claims) string {
 		t.Helper()
