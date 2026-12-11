@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
 	"hanzo.ai/cloud/sdk/env"
 
@@ -55,22 +54,12 @@ func embedEnabled() bool {
 	}
 }
 
-var (
-	platformRetryInitial = time.Second
-	platformRetryMax     = 30 * time.Second
-)
-
 // subsystem is the mounted state, retained package-globally so Shutdown can
 // release the platform app + every pooled per-org app.
 type subsystem struct {
-	pool    *pool
-	stopBus context.CancelFunc
-
-	platformMu      sync.RWMutex
-	platform        *baseapp.Base
-	platformHandler zip.Handler
-	platformErr     error
-	platformDone    chan struct{}
+	pool     *pool
+	platform *platformWaitlist
+	stopBus  context.CancelFunc
 }
 
 // mounted is the active subsystem (nil until Mount succeeds with the embed on).
@@ -171,6 +160,31 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 
 	root := filepath.Join(cloud.DataDir(), "base")
+	busCtx, stopBus := context.WithCancel(context.Background())
+
+	// LANE 1 — platform waitlist app (public /v1/waitlist/*). Raw because it
+	// relays the embedded Base engine's own bytes verbatim — the routes, shapes
+	// and refusals are that program's, not this package's to declare.
+	//
+	// Boot degrades non-fatally when storage (e.g. S3 bucket creation) is
+	// temporarily unavailable: /v1/waitlist/* answers 503 with Retry-After while
+	// background and request-triggered retries recover the app once storage
+	// returns, without crashing embedded KMS, IAM, or Platform startup.
+	pw := newPlatformWaitlist(busCtx, filepath.Join(root, platformSeg), log)
+	bootCtx, bootCancel := context.WithTimeout(busCtx, platformBootTimeout)
+	if err := pw.ensure(bootCtx, true); err != nil {
+		log.Warn("base: platform waitlist app unavailable at boot; /v1/waitlist/* will return 503 and recover lazily when storage returns", "err", err)
+		pw.startRetry(busCtx)
+	}
+	bootCancel()
+
+	// The second prefix this app holds, opened here rather than beside the hosting
+	// group: with the embed off there are no routes beneath it, and a group that
+	// declares middleware over nothing refuses to compose.
+	waitlist := app.Group("/v1/waitlist")
+	waitlist.Use(cloud.Bridge())
+	waitlist.Raw(zip.MethodAll, "", pw.serve)
+	waitlist.Raw(zip.MethodAll, "/*", pw.serve)
 
 	// LANE 2 — per-org Base hosting (authenticated /v1/base/*). Raw for the same
 	// reason as the waitlist lane: each request is answered by the org's own Base
@@ -186,39 +200,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// So the org still comes from the validated principal, for both, because there
 	// is one handler and one prefix.
 	p := newPool(root, deps, log)
-	busCtx, stopBus := context.WithCancel(context.Background())
 	p.changes = newChanges(busCtx, log, capture)
 	// The "sweep" policy moves the Bases still files in the background.
 	go p.sweep(busCtx)
-
-	s := &subsystem{pool: p, stopBus: stopBus}
-
-	// LANE 1 — platform waitlist app (public /v1/waitlist/*). Raw because it
-	// relays the embedded Base engine's own bytes verbatim — the routes, shapes
-	// and refusals are that program's, not this package's to declare.
-	//
-	// If S3/storage is temporarily unreachable at boot (e.g. connection reset or
-	// 503 during bucket Ensure), degrade gracefully instead of crashing the host
-	// binary so independent APIs (/v1/models, /v1/iam, /v1/billing/plans, /healthz)
-	// remain available while the platform waitlist retries in the background with
-	// exponential backoff.
-	platformDir := filepath.Join(root, platformSeg)
-	if platformApp, h, err := newPlatformApp(platformDir); err != nil {
-		s.platformErr = err
-		s.platformDone = make(chan struct{})
-		log.Warn("platform waitlist app degraded at boot; retrying in background", "err", err)
-		go s.retryPlatform(busCtx, platformDir, log)
-	} else {
-		s.platform = platformApp
-		s.platformHandler = h
-	}
-	// The second prefix this app holds, opened here rather than beside the hosting
-	// group: with the embed off there are no routes beneath it, and a group that
-	// declares middleware over nothing refuses to compose.
-	waitlist := app.Group("/v1/waitlist")
-	waitlist.Use(cloud.Bridge())
-	waitlist.Raw(zip.MethodAll, "", s.serveWaitlist)
-	waitlist.Raw(zip.MethodAll, "/*", s.serveWaitlist)
 
 	hosting.Raw(zip.MethodAll, "/*", func(c *zip.Ctx) error {
 		org, ok := principal.Org(c)
@@ -233,7 +217,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return p.serve(org, c)
 	})
 
-	mounted = s
+	mounted = &subsystem{pool: p, platform: pw, stopBus: stopBus}
 
 	// Host-as-project-ref (HIP-0014, gated by CLOUD_BASE_PUBLIC_HOST, default OFF):
 	// let a published site host serve /v1/base, /v1/realtime and /_/ scoped to the
@@ -283,11 +267,14 @@ func publicHostEnabled() bool {
 // (see waitlist Config.resolve): TURNSTILE_SECRET_KEY, WAITLIST_ADMIN_SECRET,
 // WAITLIST_AWARD_SECRET, WAITLIST_DEFAULT_SLUGS, WAITLIST_ACCESS_CAPACITY,
 // WAITLIST_OPEN — secrets injected from KMS, never in code.
-func newPlatformApp(dir string) (*baseapp.Base, zip.Handler, error) {
+func newPlatformApp(ctx context.Context, log luxlog.Logger, dir string) (*baseapp.Base, zip.Handler, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, nil, fmt.Errorf("mkdir %s: %w", dir, err)
 	}
-	cfg, err := configure(context.Background(), luxlog.Default().New("subsystem", "base"), "", dir)
+	if log == nil {
+		log = luxlog.Default().New("subsystem", "base")
+	}
+	cfg, err := configure(ctx, log, "", dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("place: %w", err)
 	}
@@ -359,62 +346,6 @@ func handler(app core.App) (zip.Handler, http.Handler, error) {
 	return zip.AdaptNetHTTP(mux), mux, nil
 }
 
-func (s *subsystem) serveWaitlist(c *zip.Ctx) error {
-	s.platformMu.RLock()
-	h := s.platformHandler
-	err := s.platformErr
-	s.platformMu.RUnlock()
-	if h != nil {
-		return h(c)
-	}
-	return c.JSON(http.StatusServiceUnavailable, map[string]any{
-		"error":   "platform waitlist unavailable: storage degraded",
-		"service": "base",
-		"status":  "degraded",
-		"detail":  fmt.Sprint(err),
-	})
-}
-
-func (s *subsystem) retryPlatform(ctx context.Context, dir string, log luxlog.Logger) {
-	defer close(s.platformDone)
-	backoff := platformRetryInitial
-	if backoff <= 0 {
-		backoff = time.Second
-	}
-	maxBackoff := platformRetryMax
-	if maxBackoff < backoff {
-		maxBackoff = backoff
-	}
-	for {
-		timer := time.NewTimer(backoff)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-		platformApp, h, err := newPlatformApp(dir)
-		if err != nil {
-			s.platformMu.Lock()
-			s.platformErr = err
-			s.platformMu.Unlock()
-			log.Warn("platform waitlist retry failed; backing off", "err", err, "next_retry", backoff)
-			backoff *= 2
-			if backoff > maxBackoff {
-				backoff = maxBackoff
-			}
-			continue
-		}
-		s.platformMu.Lock()
-		s.platform = platformApp
-		s.platformHandler = h
-		s.platformErr = nil
-		s.platformMu.Unlock()
-		log.Info("platform waitlist app recovered")
-		return
-	}
-}
-
 // Shutdown releases the platform app + every pooled per-org app. Idempotent.
 func Shutdown(context.Context) error {
 	s := mounted
@@ -425,22 +356,14 @@ func Shutdown(context.Context) error {
 	if s.stopBus != nil {
 		s.stopBus()
 	}
-	if s.platformDone != nil {
-		<-s.platformDone
-	}
 	var firstErr error
 	if s.pool != nil {
 		if err := s.pool.closeAll(); err != nil {
 			firstErr = err
 		}
 	}
-	s.platformMu.Lock()
-	platform := s.platform
-	s.platform = nil
-	s.platformHandler = nil
-	s.platformMu.Unlock()
-	if platform != nil {
-		if err := platform.ResetBootstrapState(); err != nil && firstErr == nil {
+	if s.platform != nil {
+		if err := s.platform.close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -470,12 +393,8 @@ type baseHealth struct {
 // prober that sends no principal is answered rather than refused.
 func health(context.Context, *cloud.Unit) (*baseHealth, error) {
 	status := "ok"
-	if s := mounted; s != nil {
-		s.platformMu.RLock()
-		if s.platformErr != nil && s.platformHandler == nil {
-			status = "degraded"
-		}
-		s.platformMu.RUnlock()
+	if s := mounted; s != nil && s.platform != nil && s.platform.degraded() {
+		status = "degraded"
 	}
 	return &baseHealth{Service: "base", Status: status}, nil
 }
