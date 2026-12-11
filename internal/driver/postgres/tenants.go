@@ -45,20 +45,17 @@ func (engine) Tenants(ctx context.Context, t locus.Tenancy) (*tenant.DB, func() 
 	if err != nil {
 		return nil, nil, false, err
 	}
-	db, err := sql.Open("pgx", dsn)
+	mp, err := openTenantPool(dsn, t.Name)
 	if err != nil {
 		return nil, nil, false, fmt.Errorf("%s: open the store: %w", t.Name, err)
 	}
-	db.SetMaxOpenConns(min(16, Budget()))
-	db.SetMaxIdleConns(1)
-	db.SetConnMaxIdleTime(2 * time.Minute)
-	db.SetConnMaxLifetime(poolLife)
-	st, err := tenant.Open(ctx, tenant.Config{Driver: "pgx", DB: db, Schema: t.Name, Tables: t.Tables, Tenant: t.Tenant, Audit: t.Audit})
+	st, err := tenant.Open(ctx, tenant.Config{Driver: "pgx", DB: mp.DB(), Schema: t.Name, Tables: t.Tables, Tenant: t.Tenant, Audit: t.Audit})
 	if err != nil {
-		_ = db.Close()
 		return nil, nil, false, err
 	}
-	return st, db.Close, true, nil
+	// The underlying *sql.DB is owned by poolRegistry() and shared across callers
+	// of this app's DSN, so individual shutdown hooks do not close the shared pool.
+	return st, func() error { return nil }, true, nil
 }
 
 // adminURL reads the administrator's DSN as the URL pgx dials. The estate keeps
@@ -95,6 +92,8 @@ func provision(ctx context.Context, admin, name string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: reach hanzo-sql: %w", name, err)
 	}
+	super.SetMaxOpenConns(1)
+	super.SetMaxIdleConns(0)
 	defer func() { _ = super.Close() }()
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()

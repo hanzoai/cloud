@@ -449,7 +449,7 @@ func TestNothingFollowsASecretRef(t *testing.T) {
 		}
 	}
 	wantFiles := []string{"routing_rpc.go", "../../client/billing.go"}
-	if _, err := os.Stat("../admin"); err == nil {
+	if _, err := os.Stat("../admin/routing.go"); err == nil {
 		wantFiles = append(wantFiles, "../admin/routing.go")
 	}
 	for _, want := range wantFiles {

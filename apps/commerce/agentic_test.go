@@ -148,6 +148,7 @@ func agenticApp(t *testing.T, kms secret.Store) *zip.App {
 	if currentEmbedded() == nil {
 		t.Fatal("the commerce embed did not boot, so nothing agentic was asked to mount")
 	}
+	t.Cleanup(func() { stopEmbedded(t) })
 	return app
 }
 

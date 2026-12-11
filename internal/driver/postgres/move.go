@@ -42,13 +42,14 @@ import (
 	"io"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/sqlite"
 
 	"hanzo.ai/namespace"
+	ormpool "hanzo.ai/orm/pool"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
 	luxlog "github.com/luxfi/log"
 
 	"hanzo.ai/cloud/sdk/dialect"
@@ -66,14 +67,29 @@ const (
 // helped by trying at every open. A variable so this package's own tests can shorten it.
 var moveBackoff = 10 * time.Minute
 
-// session is one dedicated server connection, outside any store's pool, drawing on the
-// process's connection budget like every other.
+// session is one dedicated server connection borrowed from the server's shared
+// bounded pool (zero extra *sql.DB pools), discarded on Close so PostgreSQL
+// drops any session advisory lock immediately.
 type session struct {
 	*sql.Conn
-	db *sql.DB
+	lease *ormpool.Lease
+	once  sync.Once
 }
 
-func (s *session) Close() error { return errors.Join(s.Conn.Close(), s.db.Close()) }
+func (s *session) Close() error {
+	var err error
+	s.once.Do(func() {
+		defer s.lease.Release()
+		_ = s.Conn.Raw(func(driverConn any) error {
+			if sc, ok := driverConn.(*slotConn); ok {
+				return sc.Close()
+			}
+			return nil
+		})
+		err = s.Conn.Close()
+	})
+	return err
+}
 
 // pgx hands f the connection as pgx has it, which COPY needs.
 func (s *session) pgx(f func(*pgx.Conn) error) error {
@@ -87,14 +103,16 @@ func (s *session) pgx(f func(*pgx.Conn) error) error {
 }
 
 func (s *server) dedicated(ctx context.Context) (*session, error) {
-	db := sql.OpenDB(connector{inner: stdlib.GetConnector(*s.cfg), lim: limit()})
-	db.SetMaxOpenConns(1)
-	c, err := db.Conn(ctx)
+	lease, err := s.shared.Acquire(ctx, "move", "move")
 	if err != nil {
-		_ = db.Close()
 		return nil, err
 	}
-	return &session{Conn: c, db: db}, nil
+	c, err := s.shared.DB().Conn(ctx)
+	if err != nil {
+		lease.Release()
+		return nil, err
+	}
+	return &session{Conn: c, lease: lease}, nil
 }
 
 // lockMove takes the store's move lock for as long as the session lives.

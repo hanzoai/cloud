@@ -49,3 +49,24 @@ func TestOpenRefusesAHanzoSQLDeploymentWithoutTheAdministrator(t *testing.T) {
 		t.Fatalf("a refused open left %d files in the data directory", len(entries))
 	}
 }
+
+// TestOpenTenantPoolSharesOneBoundedPoolPerAppDSN verifies that Tenants() shares
+// ONE bounded ormpool.ManagedPool per app DSN instead of spawning redundant
+// *sql.DB pools on repeated opens, and enforces TLS for non-local endpoints.
+func TestOpenTenantPoolSharesOneBoundedPoolPerAppDSN(t *testing.T) {
+	dsn := "postgres://library:secret@localhost:5432/library?sslmode=disable"
+	p1, err := openTenantPool(dsn, "library")
+	if err != nil {
+		t.Fatalf("openTenantPool first: %v", err)
+	}
+	p2, err := openTenantPool(dsn, "library")
+	if err != nil {
+		t.Fatalf("openTenantPool second: %v", err)
+	}
+	if p1 != p2 || p1.DB() != p2.DB() {
+		t.Fatalf("openTenantPool spawned redundant pools for identical DSN (%p vs %p)", p1, p2)
+	}
+	if _, err := openTenantPool("postgres://library:secret@db.example.com:5432/library?sslmode=disable", "library"); err == nil {
+		t.Fatal("openTenantPool allowed plaintext non-local Postgres DSN; want TLS error")
+	}
+}
