@@ -124,6 +124,10 @@ func startScheduler(s *cloud.Service[state]) func() {
 	//
 	// Delayed by settle rather than immediate: a pod that has just started is still
 	// mounting stores, and every replica in a rollout would otherwise fetch at once.
+	wake := s.State.wakeSched
+	if wake == nil {
+		wake = make(chan struct{}, 1)
+	}
 	go func() {
 		defer close(done)
 		// SETTLE ONCE, THEN SWEEP AND KEEP SWEEPING — the shape apps/risk/baseline
@@ -140,22 +144,55 @@ func startScheduler(s *cloud.Service[state]) func() {
 			return
 		case <-settleFirst.C:
 		}
-		t := time.NewTicker(interval)
-		defer t.Stop()
-		for {
+		idleCh := make(chan bool, 1)
+		active := true
+		runDue := func() {
 			if !running.CompareAndSwap(false, true) {
 				s.Log.Warn("sync reconcile: previous sweep still running — skipping tick")
-			} else {
-				inflight.Go(func() {
-					defer running.Store(false)
-					sweep(s, ctx)
-				})
-			}
-			select {
-			case <-ctx.Done():
 				return
-			case <-t.C:
 			}
+			inflight.Go(func() {
+				defer running.Store(false)
+				hasWork := sweepHasWork(s, ctx)
+				select {
+				case idleCh <- hasWork:
+				default:
+					select {
+					case <-idleCh:
+					default:
+					}
+					idleCh <- hasWork
+				}
+			})
+		}
+		for {
+			if !active {
+				// Zero pollable syncs across owned stores: suspend with zero active tickers.
+				select {
+				case <-ctx.Done():
+					return
+				case <-wake:
+					active = true
+				}
+			}
+			runDue()
+			t := time.NewTicker(interval)
+			for active {
+				select {
+				case <-ctx.Done():
+					t.Stop()
+					return
+				case <-wake:
+					// A store was touched while active; keep the ticker armed.
+				case hasWork := <-idleCh:
+					if !hasWork {
+						active = false
+					}
+				case <-t.C:
+					runDue()
+				}
+			}
+			t.Stop()
 		}
 	}()
 	s.Log.Info("sync reconcile scheduler started", "interval", interval, "firstSweepIn", firstSweep(interval))
@@ -181,14 +218,20 @@ func startScheduler(s *cloud.Service[state]) func() {
 // failure is logged and never aborts the sweep; ctx cancellation (Shutdown) stops
 // enqueuing and the pass waits for in-flight reconciles before returning.
 func sweep(s *cloud.Service[state], ctx context.Context) {
+	_ = sweepHasWork(s, ctx)
+}
+
+func sweepHasWork(s *cloud.Service[state], ctx context.Context) bool {
 	var wg sync.WaitGroup
 	var candidates, reconciled int64
+	hadErr := false
 	err := s.State.stores.Each(func(ns namespace.Namespace, st *store, openErr error) {
 		if ctx.Err() != nil {
 			return
 		}
 		if openErr != nil {
 			s.Log.Warn("sync reconcile: open store", "namespace", ns, "err", openErr)
+			hadErr = true
 			return
 		}
 		if !s.State.stores.Owned(ns) {
@@ -198,6 +241,7 @@ func sweep(s *cloud.Service[state], ctx context.Context) {
 		syncs, err := st.ListAll(ctx)
 		if err != nil {
 			s.Log.Warn("sync reconcile: list", "namespace", ns, "err", err)
+			hadErr = true
 			return
 		}
 		if !slices.ContainsFunc(syncs, pollable) {
@@ -233,6 +277,7 @@ func sweep(s *cloud.Service[state], ctx context.Context) {
 	wg.Wait()
 	if err != nil {
 		s.Log.Warn("sync reconcile: enumerate orgs", "err", err)
+		hadErr = true
 	}
 	if candidates > 0 {
 		s.Log.Info("sync reconcile sweep", "candidates", candidates, "reconciled", reconciled)
@@ -240,6 +285,7 @@ func sweep(s *cloud.Service[state], ctx context.Context) {
 	if removed, left := trimTransit(s.DataDir, transitBytes()); removed > 0 {
 		s.Log.Info("sync transit trimmed", "removed", removed, "bytes", left)
 	}
+	return candidates > 0 || hadErr
 }
 
 // pollable reports whether a sync is the scheduler's to drive: a git sync that is not

@@ -330,14 +330,8 @@ func orgEngineClient(org string) (tasksclient.Client, error) {
 // engine, which the process installs after Use (cloud serve.go
 // installDurableIngest), and stops with the app.
 func resumeWorkers(ctx context.Context, s *cloud.Service[state]) {
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
-	for cloud.EmbeddedTasks() == nil {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
+	if cloud.WaitEmbeddedTasks(ctx) == nil {
+		return
 	}
 	orgs, err := s.State.store.ActiveOrgs(ctx)
 	if err != nil {

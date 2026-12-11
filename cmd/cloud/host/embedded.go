@@ -68,9 +68,10 @@ var (
 			Prefixes:   manifest.PrefixesFor("iam"),
 		},
 		"workflow": {
-			Name:  "workflow",
-			Price: cloud.Free,
-			Use:   workflow.Use,
+			Name:     "workflow",
+			Price:    cloud.Free,
+			Use:      workflow.Use,
+			Shutdown: workflow.Shutdown,
 		},
 		"task": {
 			Name:     "task",

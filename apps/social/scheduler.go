@@ -76,20 +76,89 @@ func startScheduler(s *cloud.Service[state]) func() {
 	lead := s.Coord.Lead(schedulerLoop)
 	done := make(chan struct{})
 	stopped := make(chan struct{})
+	wake := make(chan struct{}, 1)
+	signalWake := func() {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+	// Wake locally AND broadcast to peer replicas over the shared coordinator bus
+	// whenever a scheduled post is written so idle replicas execute zero DB queries.
+	s.State.store.setOnScheduled(func() {
+		signalWake()
+		if s.Coord != nil && s.Coord.Shared() {
+			_ = s.Coord.Publish(schedulerWakeSubject, nil)
+		}
+	})
+	var unsub func()
+	if s.Coord != nil && s.Coord.Shared() {
+		unsub = s.Coord.Subscribe(schedulerWakeSubject, func(string, []byte) {
+			signalWake()
+		}, func() {
+			signalWake()
+		})
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		defer close(stopped)
-		t := time.NewTicker(interval)
-		defer t.Stop()
 		for {
+			nextAt, hasScheduled, err := s.State.store.NextScheduledAt(ctx)
+			if err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				// Transient DB error: retry after interval rather than spinning.
+				t := time.NewTimer(interval)
+				select {
+				case <-done:
+					t.Stop()
+					return
+				case <-wake:
+					t.Stop()
+				case <-t.C:
+				}
+				continue
+			}
+			if !hasScheduled {
+				// Zero scheduled posts: suspend completely with zero timers and zero DB queries.
+				select {
+				case <-done:
+					return
+				case <-wake:
+					continue
+				}
+			}
+			wait := time.Until(time.Unix(nextAt, 0))
+			if wait <= 0 {
+				_ = lead.Do(ctx, func(context.Context) { sweepDue(s) })
+				// If due posts remain (e.g. standby replica or retryable batch), wait interval
+				// unless woken sooner so a non-leader pod never tight-loops on NextScheduledAt.
+				t := time.NewTimer(interval)
+				select {
+				case <-done:
+					t.Stop()
+					return
+				case <-wake:
+					t.Stop()
+				case <-t.C:
+				}
+				continue
+			}
+			t := time.NewTimer(wait)
 			select {
 			case <-done:
+				t.Stop()
 				return
+			case <-wake:
+				t.Stop()
 			case <-t.C:
-				_ = lead.Do(context.Background(), func(context.Context) { sweepDue(s) })
+				_ = lead.Do(ctx, func(context.Context) { sweepDue(s) })
 			}
 		}
 	}()
-	s.Log.Info("social scheduler started", "interval", interval, "batch", schedulerBatch)
+	s.Log.Info("social scheduler started (event-driven zero-idle)", "interval", interval, "batch", schedulerBatch)
 
 	// stop signals the loop AND waits for an in-flight sweep to finish, so Shutdown never
 	// closes the store out from under a running publish. Idempotent.
@@ -99,13 +168,21 @@ func startScheduler(s *cloud.Service[state]) func() {
 			return
 		}
 		once = true
+		s.State.store.setOnScheduled(nil)
+		if unsub != nil {
+			unsub()
+		}
+		cancel()
 		close(done)
 		<-stopped
 	}
 }
 
 // schedulerLoop names the scheduler's lease: one process in the deployment publishes.
-const schedulerLoop = "social:scheduler"
+const (
+	schedulerLoop        = "social:scheduler"
+	schedulerWakeSubject = "social.scheduled"
+)
 
 // sweepDue publishes every due scheduled post (across orgs), one at a time, through the
 // org-scoped publish path. A single post's failure never aborts the sweep — it is

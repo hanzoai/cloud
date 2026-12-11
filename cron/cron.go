@@ -5,6 +5,7 @@ package cron
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/sdk/coord"
@@ -48,15 +49,76 @@ func org() string {
 	return "hanzo"
 }
 
+var (
+	cronMu     sync.Mutex
+	cronCancel context.CancelFunc
+	cronDone   chan struct{}
+	cronWorker tasksworker.Worker
+	cronClient tasksclient.Client
+)
+
 // Mount registers the durable platform cron. The engine is wired after
-// UseAll (durable.go), so the actual start happens in a bounded background
+// UseAll (durable.go), so the actual start happens in a bounded event-driven
 // wait; until then nothing is scheduled. Fail-soft: no engine or no k8s API
 // leaves the subsystem idle (ConfigMap-less environments simply have zero
 // entries), never blocks boot.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	log := luxlog.Default().New("subsystem", "cron")
 	lead = coord.Default().Lead("cron")
-	go start(context.Background(), log)
+	_ = Shutdown(context.Background())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	cronMu.Lock()
+	cronCancel = cancel
+	cronDone = done
+	cronMu.Unlock()
+	go func() {
+		defer close(done)
+		start(ctx, log)
+	}()
+	return nil
+}
+
+// Shutdown cancels any pending engine wait and stops the durable cron worker
+// and client cleanly so no goroutines leak across host restarts or tests.
+func Shutdown(ctx context.Context) error {
+	cronMu.Lock()
+	cancel := cronCancel
+	done := cronDone
+	w := cronWorker
+	cli := cronClient
+	cronCancel = nil
+	cronDone = nil
+	cronWorker = nil
+	cronClient = nil
+	cronMu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+	}
+	// Re-check in case start() installed the worker just before ctx cancellation.
+	cronMu.Lock()
+	if w == nil {
+		w = cronWorker
+		cronWorker = nil
+	}
+	if cli == nil {
+		cli = cronClient
+		cronClient = nil
+	}
+	cronMu.Unlock()
+	if w != nil {
+		w.Stop()
+	}
+	if cli != nil {
+		cli.Close()
+	}
 	return nil
 }
 
@@ -71,7 +133,9 @@ var lead *coord.Leader
 func start(ctx context.Context, log luxlog.Logger) {
 	eng := waitEngine(ctx)
 	if eng == nil {
-		log.Warn("tasks engine never became ready — platform cron idle", "waited", engineWait)
+		if ctx.Err() == nil {
+			log.Warn("tasks engine never became ready — platform cron idle", "waited", engineWait)
+		}
 		return
 	}
 	view := eng.View(tasksengine.Org(org()))
@@ -104,6 +168,16 @@ func start(ctx context.Context, log luxlog.Logger) {
 		log.Error("cron: worker start", "err", err)
 		return
 	}
+	cronMu.Lock()
+	if ctx.Err() != nil {
+		cronMu.Unlock()
+		w.Stop()
+		cli.Close()
+		return
+	}
+	cronWorker = w
+	cronClient = cli
+	cronMu.Unlock()
 	// Publish what the engine believes about its own schedules, and ship it: this
 	// child's registry is gathered by nothing else. It starts as soon as the worker
 	// does, so no later boot step that fails or blocks can leave the schedules
@@ -131,18 +205,11 @@ func start(ctx context.Context, log luxlog.Logger) {
 		"org", org(), "namespace", namespace, "queue", taskQueue, "reconcile", reconcileEvery)
 }
 
-// waitEngine polls for the shared engine wired by serve.go after UseAll.
+// waitEngine waits event-driven for the shared engine wired by serve.go after UseAll.
 func waitEngine(ctx context.Context) *tasksengine.Embedded {
-	deadline := time.Now().Add(engineWait)
-	for {
-		if eng := cloud.EmbeddedTasks(); eng != nil {
-			return eng
-		}
-		if time.Now().After(deadline) || ctx.Err() != nil {
-			return nil
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
+	waitCtx, cancel := context.WithTimeout(ctx, engineWait)
+	defer cancel()
+	return cloud.WaitEmbeddedTasks(waitCtx)
 }
 
 // reconcile converges the engine's cron-owned schedules onto the ConfigMap

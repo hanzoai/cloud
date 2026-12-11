@@ -197,6 +197,9 @@ type state struct {
 	ai infer.Client
 	// quotas are the last quotas commerce answered, per account (quota.go).
 	quotas *quotas
+	// wakeReap activates the lease/orphan reaper on demand when a tenant store
+	// is touched so an idle process runs zero periodic sweep ticks.
+	wakeReap chan struct{}
 }
 
 // debit is the deployment's money sink: the runtime meter's debits, on the org's
@@ -223,6 +226,12 @@ func storeFor(s *cloud.Service[state], org string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.State.wakeReap != nil {
+		select {
+		case s.State.wakeReap <- struct{}{}:
+		default:
+		}
+	}
 	return s.State.stores.For(ns)
 }
 
@@ -247,18 +256,19 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// test can stand in for. See runtime.at.
 	rt.attached = fleet.New(deps.KMS, b.Log)
 	s := &cloud.Service[state]{Base: b, State: state{
-		stores:  cloud.NewOrgStore(b, "sandbox", openStore),
-		rt:      rt,
-		tickets: newTickets(),
-		work:    newWork(),
-		passes:  newPasses(),
-		web:     newRelay(rt),
-		clk:     newClocks(),
-		pulse:   pulseEvery,
-		debit:   debit(b),
-		audit:   deps.Audit,
-		ai:      deps.AI,
-		quotas:  &quotas{},
+		stores:   cloud.NewOrgStore(b, "sandbox", openStore),
+		rt:       rt,
+		tickets:  newTickets(),
+		work:     newWork(),
+		passes:   newPasses(),
+		web:      newRelay(rt),
+		clk:      newClocks(),
+		pulse:    pulseEvery,
+		debit:    debit(b),
+		audit:    deps.Audit,
+		ai:       deps.AI,
+		quotas:   &quotas{},
+		wakeReap: make(chan struct{}, 1),
 	}}
 	Routes(app, s)
 	if err := dev.Routes(app); err != nil {
@@ -278,20 +288,31 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// over one domain, and an app that mounted only one of them would be an app
 	// whose answer depends on who asked.
 	mounted.Store(s)
+	// Start the reaper on a lifecycle context canceled by Shutdown so neither the
+	// reaper goroutine nor its org stores leak on shutdown.
+	reapCtx, stopReap := context.WithCancel(context.Background())
+	reapDone := make(chan struct{})
 	// The drain. Without it the org stores never close on a rolling restart, so
 	// whatever a pod wrote since its last ship — every lease it ended, every
 	// watermark it advanced — is gone with the volume, and the successor hydrates a
 	// snapshot in which those leases are still running. See [retire]: the ship after
 	// a delete is what makes one ending durable, and this is what makes the last of
 	// them durable when the process is asked to stop rather than told to.
-	shutdownStores = s.State.stores.CloseAll
+	shutdownStores = func() error {
+		stopReap()
+		<-reapDone
+		return s.State.stores.CloseAll()
+	}
 	expose()
 	// Start the reaper HERE, not from a route and not from a caller. Nothing
 	// else ends a lease: every field it needs was already written on every
 	// create and every call, and for want of this one line a sandbox once
 	// created ran forever — a proof pod was found still Running 64 minutes
 	// after its test had finished.
-	go reap(context.Background(), s)
+	go func() {
+		defer close(reapDone)
+		reap(reapCtx, s)
+	}()
 	// A runtime that cannot serve says so ONCE AND IN FULL, at startup. `cluster:
 	// false` alone is a symptom with the cause stripped off, and the two causes
 	// read nothing alike: a cluster we cannot reach is an outage to page on, a

@@ -34,6 +34,8 @@ type state struct {
 	claims Issuer
 	// stop ends the statements sweep.
 	stop context.CancelFunc
+	// wakeSweep resumes the statements sweep on demand when a statement/form is written.
+	wakeSweep chan struct{}
 }
 
 var mounted *cloud.Service[state]
@@ -54,10 +56,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return fmt.Errorf("principals.Use: %w", err)
 	}
 	s := &cloud.Service[state]{Base: b, State: state{
-		store: st,
-		lists: newLists(published, b.Log),
-		keys:  &keyring{kms: deps.KMS, log: b.Log},
-		audit: deps.Audit,
+		store:     st,
+		lists:     newLists(published, b.Log),
+		keys:      &keyring{kms: deps.KMS, log: b.Log},
+		audit:     deps.Audit,
+		wakeSweep: make(chan struct{}, 1),
 	}}
 	mounted = s
 	routes(app, s)

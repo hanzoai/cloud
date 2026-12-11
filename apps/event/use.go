@@ -117,6 +117,7 @@ func stopSink() {
 // in-flight insert is never abandoned mid-commit by a connection that went away
 // underneath it.
 func Shutdown(context.Context) error {
+	stopWatchClouds()
 	stopSink()
 	closeBus()
 	// The replay endpoint's Kafka client (replay.go) is the subsystem's OTHER

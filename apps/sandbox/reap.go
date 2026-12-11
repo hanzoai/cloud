@@ -84,23 +84,42 @@ const extendWhenUnder = int64(10 * 60)
 // a Deployment, not a session that wants another hour.
 const extendBy = int64(60 * 60)
 
-// reap runs until ctx is done. It is started once by Mount and never returns a
-// value — a sweep that fails is logged and retried next minute, because the
-// alternative is a reaper that dies quietly and a fleet that looks fine while
-// leaking pods, which is the state this replaces.
+// reap runs until ctx is done, suspending its periodic ticker with zero DB/K8s
+// sweeps when no owned stores have active or unbilled sandboxes and waking
+// immediately when any tenant store is touched.
 func reap(ctx context.Context, s *cloud.Service[state]) {
-	t := time.NewTicker(reapEvery)
-	defer t.Stop()
+	wake := s.State.wakeReap
+	if wake == nil {
+		wake = make(chan struct{}, 1)
+	}
+	active := true // run one initial pass on boot for crash/orphan recovery
 	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-			meterRuntime(ctx, s)
-			sweep(ctx, s)
-			orphans(ctx, s)
-			reclaim(ctx, s)
+		if !active {
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+				active = true
+			}
 		}
+		t := time.NewTicker(reapEvery)
+		for active {
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-wake:
+			case <-t.C:
+				meterRuntime(ctx, s)
+				hasWork := sweepHasWork(ctx, s)
+				orphans(ctx, s)
+				reclaim(ctx, s)
+				if !hasWork {
+					active = false
+				}
+			}
+		}
+		t.Stop()
 	}
 }
 
@@ -116,49 +135,43 @@ func reap(ctx context.Context, s *cloud.Service[state]) {
 // work inside it is gone. So the org's elected writer is the one that ends its
 // leases, and the others do not touch them.
 func sweep(ctx context.Context, s *cloud.Service[state]) {
+	_ = sweepHasWork(ctx, s)
+}
+
+func sweepHasWork(ctx context.Context, s *cloud.Service[state]) bool {
 	now := time.Now()
 	read := balances{}
 	ask := budgets{s: s, silent: map[string]bool{}}
+	hasWork := false
 	_ = s.State.stores.Each(func(ns namespace.Namespace, st *Store, openErr error) {
 		if ctx.Err() != nil {
 			return
 		}
 		if openErr != nil {
 			s.Log.Warn("reap: open store", "namespace", ns, "err", openErr)
+			hasWork = true
 			return
 		}
 		if !s.State.stores.Owned(ns) {
 			return // another replica ends this org's leases
 		}
-		// WHEN a sandbox ends is not a query the store answers. The store holds
-		// facts — the stamps — and lifecycle.go holds the policy that reads them,
-		// which is why there is one list here and not one per reason: the expiry
-		// used to be a WHERE clause and the idle check a loop, so half the rule
-		// lived in SQL and half in Go and neither half named the other.
-		//
-		// `over` is that rule, and it hands back which clock ran out. The string
-		// is what the row's last line says, and it is the only thing an operator
-		// has when asked why a sandbox went away.
-		// EVERY ROW, AND NO LIMIT. This read was `List(org, "", "running")`, which
-		// got both halves wrong. `List` is `ORDER BY created_at DESC LIMIT 200`, so
-		// an org past two hundred sandboxes had its OLDEST — the ones furthest past
-		// their lease — dropped from every sweep: billed for ever, ended never. And
-		// filtering to `running` skipped the rows whose start failed, which are the
-		// ones still holding a pod nothing else will stop (see clocks.over).
-		// `Rows` is the sweep's own set, unbounded, like IDs and Held beside it.
 		since := time.Now()
 		rows, err := st.Rows(ctx, ns.ID())
 		if err != nil {
 			s.Log.Warn("reap: list sandboxes", "namespace", ns, "err", err)
+			hasWork = true
 			return
 		}
 		if len(rows) == 0 {
 			// No sandbox, and none holding an unbilled span: nothing for any sweep.
 			if held, err := st.Held(ctx, ns.ID()); err == nil && len(held) == 0 {
 				s.State.stores.Settle(ns, since)
+			} else {
+				hasWork = true
 			}
 			return
 		}
+		hasWork = true
 		for _, m := range rows {
 			// END IS ASKED FIRST, and `over` is the whole of it (lifecycle.go):
 			// the ceiling from creation, the lease, and the untouched-allowance
@@ -225,6 +238,7 @@ func sweep(ctx context.Context, s *cloud.Service[state]) {
 			}
 		}
 	})
+	return hasWork
 }
 
 // carried reports whether the sweep pushes a busy lease forward: a running lease

@@ -164,49 +164,76 @@ func announce(ctx context.Context, s *cloud.Service[state]) (landed int, more bo
 }
 
 // drainer is the process's one loop over the outbox. kick asks it to run now
-// rather than at its next tick; stop ends it and waits for the pass in flight.
+// rather than waiting; stop ends it and waits for the pass in flight.
 type drainer struct {
-	kick chan struct{}
-	stop context.CancelFunc
-	done sync.WaitGroup
+	kick  chan struct{}
+	stop  context.CancelFunc
+	done  sync.WaitGroup
+	coord interface {
+		Shared() bool
+		Publish(string, []byte) error
+	}
+	unsub func()
 }
 
-// drain starts the loop for s.
+const announceWakeSubject = "x402.announce.wake"
+
+// drain starts the event-driven outbox loop for s. When the outbox is drained
+// empty, it suspends with zero timers and zero DB queries until nudged (locally
+// or via the shared coordinator bus from another replica).
 func drain(s *cloud.Service[state]) *drainer {
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &drainer{kick: make(chan struct{}, 1), stop: cancel}
+	d := &drainer{kick: make(chan struct{}, 1), stop: cancel, coord: s.Coord}
+	if s.Coord != nil && s.Coord.Shared() {
+		d.unsub = s.Coord.Subscribe(announceWakeSubject, func(string, []byte) {
+			d.nudgeLocal()
+		}, func() {
+			d.nudgeLocal()
+		})
+	}
 	d.done.Add(1)
 	lead := s.Coord.Lead("x402:announce")
 	s.Go("x402.announce", nil, func() {
 		defer d.done.Done()
-		t := time.NewTicker(drainEvery)
-		defer t.Stop()
 		for {
-			var more bool
-			lead.Do(ctx, func(ctx context.Context) {
-				var err error
-				_, more, err = announce(ctx, s)
-				if err != nil && !errors.Is(err, context.Canceled) {
-					s.Log.Error("x402: drain the event plane outbox", "err", err)
+			var (
+				more   bool
+				annErr error
+			)
+			leadErr := lead.Do(ctx, func(ctx context.Context) {
+				_, more, annErr = announce(ctx, s)
+				if annErr != nil && !errors.Is(annErr, context.Canceled) {
+					s.Log.Error("x402: drain the event plane outbox", "err", annErr)
 				}
 			})
 			if more && ctx.Err() == nil {
 				continue // a full batch: the backlog behind it is due now too
 			}
+			// Retry on a bounded timer only if delivery failed or leadership wasn't held.
+			// When cleanly drained to empty, block purely on kick / shutdown (zero idle ticks).
+			if annErr != nil || leadErr != nil {
+				t := time.NewTimer(drainEvery)
+				select {
+				case <-ctx.Done():
+					t.Stop()
+					return
+				case <-d.kick:
+					t.Stop()
+				case <-t.C:
+				}
+				continue
+			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-d.kick:
-			case <-t.C:
 			}
 		}
 	})
 	return d
 }
 
-// nudge asks the drainer to run now. It never blocks: a pass already asked for
-// will see this settlement too.
-func (d *drainer) nudge() {
+func (d *drainer) nudgeLocal() {
 	if d == nil {
 		return
 	}
@@ -216,10 +243,25 @@ func (d *drainer) nudge() {
 	}
 }
 
+// nudge asks the drainer to run now (locally and across shared peer replicas).
+// It never blocks: a pass already asked for will see this settlement too.
+func (d *drainer) nudge() {
+	if d == nil {
+		return
+	}
+	d.nudgeLocal()
+	if d.coord != nil && d.coord.Shared() {
+		_ = d.coord.Publish(announceWakeSubject, nil)
+	}
+}
+
 // close stops the loop and waits for it.
 func (d *drainer) close() {
 	if d == nil {
 		return
+	}
+	if d.unsub != nil {
+		d.unsub()
 	}
 	d.stop()
 	d.done.Wait()

@@ -288,12 +288,17 @@ func (o routingOps) claim(ctx context.Context, in *targetRef) (*routedRunOut, er
 	if _, err := authorizeTargetManage(ctx, sto, org, id); err != nil {
 		return nil, claimAuthError(errTargetNotFound)
 	}
-	if err := sto.verifyClaimKey(ctx, org, id, claimKeyOf(ctx)); err != nil {
+	servingAt, err := sto.verifyClaimKeyStamped(ctx, org, id, claimKeyOf(ctx))
+	if err != nil {
 		return nil, claimAuthError(err)
 	}
 	// The poll itself is the runner's liveness proof — stamp it so the dispatch
-	// gate (TargetDispatchable) sees a live runner. Best-effort.
-	_ = sto.StampServing(ctx, org, id, time.Now().Unix())
+	// gate (TargetDispatchable) sees a live runner, throttling redundant writes
+	// when serving_at was already stamped within servingStampMin. Best-effort.
+	now := time.Now().Unix()
+	if servingAt == 0 || now-servingAt >= int64(servingStampMin/time.Second) {
+		_ = sto.StampServing(ctx, org, id, now)
+	}
 
 	poll, cancel := context.WithTimeout(ctx, claimLongPoll)
 	defer cancel()

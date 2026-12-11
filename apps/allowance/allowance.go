@@ -288,9 +288,13 @@ type service struct {
 	// linked names the account whose paid plan an org borrows through a Shared Plan
 	// link (cloud.LinkedHolder), so bounded plan quotas count once against the holder.
 	linked func(ctx context.Context, org string) account.Account
-	log    luxlog.Logger
+	log luxlog.Logger
 	// tally is what the takes since the last report admitted and refused.
 	tally tally
+
+	reportMu    sync.Mutex
+	reportTimer *time.Timer
+	reportStop  bool
 }
 
 // tally counts takes by outcome, for the minute's report.
@@ -299,25 +303,50 @@ type tally struct{ admitted, refused, unbounded atomic.Int64 }
 // reportEvery is how often the allowance says what it admitted and refused.
 const reportEvery = time.Minute
 
-// report logs, once a minute while there is anything to say, how many free units
-// were admitted, refused, and passed unbounded (a paid plan or a funded wallet). It
-// is the live answer to "is the ceiling holding": a refused count that rises while
-// the admitted one holds is people at their ceiling, and an admitted count that runs
-// past the ceiling times the people active is a ceiling that is not.
-func (s *service) report(stop <-chan struct{}) {
-	t := time.NewTicker(reportEvery)
-	defer t.Stop()
-	for {
-		select {
-		case <-stop:
-			return
-		case <-t.C:
-			a, r, u := s.tally.admitted.Swap(0), s.tally.refused.Swap(0), s.tally.unbounded.Swap(0)
-			if a+r+u > 0 {
-				s.log.Info("allowance: free units this minute", "admitted", a, "refused", r, "unbounded", u)
-			}
-		}
+// armReport schedules a single one-shot summary flush reportEvery after the first
+// take so an idle host holds zero reporter goroutines and zero periodic timers.
+func (s *service) armReport() {
+	if s == nil || s.log == nil {
+		return
 	}
+	s.reportMu.Lock()
+	if s.reportStop || s.reportTimer != nil {
+		s.reportMu.Unlock()
+		return
+	}
+	s.reportTimer = time.AfterFunc(reportEvery, s.flushReport)
+	s.reportMu.Unlock()
+}
+
+// flushReport logs, once a minute while there is anything to say, how many free units
+// were admitted, refused, and passed unbounded (a paid plan or a funded wallet). It
+// disarms cleanly when idle and re-arms immediately if concurrent takes landed during
+// the flush.
+func (s *service) flushReport() {
+	a, r, u := s.tally.admitted.Swap(0), s.tally.refused.Swap(0), s.tally.unbounded.Swap(0)
+	if a+r+u > 0 && s.log != nil {
+		s.log.Info("allowance: free units this minute", "admitted", a, "refused", r, "unbounded", u)
+	}
+	s.reportMu.Lock()
+	s.reportTimer = nil
+	rearm := !s.reportStop && (s.tally.admitted.Load()+s.tally.refused.Load()+s.tally.unbounded.Load() > 0)
+	if rearm {
+		s.reportTimer = time.AfterFunc(reportEvery, s.flushReport)
+	}
+	s.reportMu.Unlock()
+}
+
+func (s *service) stopReporter() {
+	if s == nil {
+		return
+	}
+	s.reportMu.Lock()
+	s.reportStop = true
+	if s.reportTimer != nil {
+		s.reportTimer.Stop()
+		s.reportTimer = nil
+	}
+	s.reportMu.Unlock()
 }
 
 // spentOnce logs a subject's first refusal of the day, so the log names each person
@@ -346,24 +375,19 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// both are asked over the plane: the tier through cloud.Tier, the balance through
 	// the same prepaid gate that refuses a priced call.
 	s := &service{store: openStore(), tier: cloud.Tier, funded: fundedBy(deps.Metering), pool: askPool, holder: cloud.Holder, linked: cloud.LinkedHolder, log: log}
-	mounted, stopReport = s, make(chan struct{})
-	go s.report(stopReport)
+	mounted = s
 	routes(app, s)
 	expose()
 	log.Info("allowance surface mounted", "prefix", "/v1/allowance")
 	return nil
 }
 
-// stopReport ends the mounted service's report.
-var stopReport chan struct{}
-
 // Shutdown forgets the mounted service; the counts are the KV's. Idempotent.
 func Shutdown(_ context.Context) error {
-	if stopReport != nil {
-		close(stopReport)
-		stopReport = nil
+	if mounted != nil {
+		mounted.stopReporter()
+		mounted = nil
 	}
-	mounted = nil
 	return nil
 }
 
@@ -618,6 +642,7 @@ func (s *service) take(ctx context.Context, m gauge, org, payer, subject string,
 	bs = bounded(bs)
 	if len(bs) == 0 {
 		s.tally.unbounded.Add(1)
+		s.armReport()
 		return standing(tier, bs, nil, now), nil
 	}
 	counted := s.countKey(ctx, org, payer, subject)
@@ -630,10 +655,12 @@ func (s *service) take(ctx context.Context, m gauge, org, payer, subject string,
 	out.Start = opened(bs)
 	if taken {
 		s.tally.admitted.Add(1)
+		s.armReport()
 		out.Spent = false
 		return out, nil
 	}
 	s.tally.refused.Add(1)
+	s.armReport()
 	if !out.Spent {
 		// The KV refused on a ceiling of its own: this pod's share while the shared
 		// count is not answering (coord.Quota), which can be none at all. Refused all

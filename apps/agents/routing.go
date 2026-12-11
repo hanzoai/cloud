@@ -126,22 +126,33 @@ func newClaimKey() (string, error) {
 	return claimKeyPrefix + hex.EncodeToString(b), nil
 }
 
+// servingStampMin throttles redundant serving_at DB writes on back-to-back
+// long-poll cycles: a healthy runner re-polls every 25s against a 90s servingTTL,
+// so skipping writes fresher than servingTTL/3 (30s) cuts idle PG write load while
+// keeping serving_at well inside servingTTL.
+const servingStampMin = servingTTL / 3
+
 // verifyClaimKey checks a presented key against the target's stored hash in
 // constant time. Fail-closed: no key on file, or an empty presented key, is a
 // mismatch — never an accidental pass.
 func (s *Store) verifyClaimKey(ctx context.Context, org, targetID, presented string) error {
+	_, err := s.verifyClaimKeyStamped(ctx, org, targetID, presented)
+	return err
+}
+
+func (s *Store) verifyClaimKeyStamped(ctx context.Context, org, targetID, presented string) (int64, error) {
 	presented = strings.TrimSpace(presented)
 	if presented == "" || len(presented) > maxClaimKey {
-		return errClaimKeyBad
+		return 0, errClaimKeyBad
 	}
-	stored, _, err := s.ClaimKeyHash(ctx, org, targetID)
+	stored, servingAt, err := s.ClaimKeyHash(ctx, org, targetID)
 	if err != nil {
-		return err // errNoClaimKey or a real DB error
+		return 0, err // errNoClaimKey or a real DB error
 	}
 	if subtle.ConstantTimeCompare([]byte(stored), []byte(hashClaimKey(presented))) != 1 {
-		return errClaimKeyBad
+		return 0, errClaimKeyBad
 	}
-	return nil
+	return servingAt, nil
 }
 
 // TargetDispatchable is the DRY liveness gate, used at dispatch (fail closed

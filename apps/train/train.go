@@ -53,6 +53,9 @@ type state struct {
 	// router is the Enso family's routing in the ai process, which a policy is
 	// promoted through (policies.go).
 	router router
+	// wakeSweep activates the hourly meter/reap sweep on demand when a tenant
+	// store is touched so an idle process runs zero periodic sweep ticks.
+	wakeSweep chan struct{}
 }
 
 // Use mounts /v1/train and starts its hourly sweep.
@@ -88,6 +91,7 @@ func build(b cloud.Base, rec *audit.Recorder, master []byte) (state, error) {
 		teacher:      &teacher{url: env.Or("KAI_URL", "http://kai.hanzo.svc:8080"), http: &http.Client{}},
 		keepCaptures: int64(env.Int("TRAIN_CAPTURE_DAYS", 30)) * 24 * 3600,
 		router:       aiRouter{},
+		wakeSweep:    make(chan struct{}, 1),
 	}, nil
 }
 
@@ -144,6 +148,12 @@ func (o ops) tenant(ctx context.Context) (*store, string, error) {
 	ns, err := principal.OrgNamespace(org, "")
 	if err != nil {
 		return nil, "", err
+	}
+	if o.s.State.wakeSweep != nil {
+		select {
+		case o.s.State.wakeSweep <- struct{}{}:
+		default:
+		}
 	}
 	st, err := o.s.State.stores.For(ns)
 	if err != nil {

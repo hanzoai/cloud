@@ -150,6 +150,7 @@ func (o ops) reconcile(ctx context.Context, org string) (*client.Reconciled, err
 		}
 		out.Issued++
 	}
+	o.wakeStatements()
 	return out, nil
 }
 
@@ -290,19 +291,77 @@ func (o ops) planePublic(ctx context.Context, in *client.PublicIn) (*client.Publ
 }
 
 // statementsLoop names the sweep's lease: one process in the deployment runs it.
-const statementsLoop = "principals:statements"
+const (
+	statementsLoop        = "principals:statements"
+	statementsWakeSubject = "principals.statements.wake"
+)
+
+func (o ops) wakeStatements() {
+	if o.s == nil {
+		return
+	}
+	if o.s.State.wakeSweep != nil {
+		select {
+		case o.s.State.wakeSweep <- struct{}{}:
+		default:
+		}
+	}
+	if o.s.Coord != nil && o.s.Coord.Shared() {
+		_ = o.s.Coord.Publish(statementsWakeSubject, nil)
+	}
+}
 
 // sweep revokes every statement past its expiry and reconciles every org that
-// holds one or whose form it last saw certified, on its own clock, until ctx ends.
+// holds one or whose form it last saw certified, suspending with zero tickers and
+// zero DB queries when no orgs hold statements or certified forms.
 func (o ops) sweep(ctx context.Context) {
+	if o.s.State.audit == nil {
+		return
+	}
+	wake := o.s.State.wakeSweep
+	if wake == nil {
+		wake = make(chan struct{}, 1)
+	}
+	var unsub func()
+	if o.s.Coord != nil && o.s.Coord.Shared() {
+		unsub = o.s.Coord.Subscribe(statementsWakeSubject, func(string, []byte) {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		}, func() {
+			select {
+			case wake <- struct{}{}:
+			default:
+			}
+		})
+		defer unsub()
+	}
 	lead := o.s.Coord.Lead(statementsLoop)
-	t := time.NewTicker(sweepEvery)
-	defer t.Stop()
 	for {
-		_ = lead.Do(ctx, o.sweepOnce)
+		active := false
+		leadErr := lead.Do(ctx, func(ctx context.Context) {
+			active = o.sweepPass(ctx)
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		if leadErr == nil && !active {
+			// Zero holders and zero expired statements: park with zero timers until woken.
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+				continue
+			}
+		}
+		t := time.NewTimer(sweepEvery)
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return
+		case <-wake:
+			t.Stop()
 		case <-t.C:
 		}
 	}
@@ -313,20 +372,24 @@ func (o ops) sweep(ctx context.Context) {
 // Each statement it revokes and each org it reconciles is fenced first: a pass that
 // outlives this process's hold on the sweep stops before its next act.
 func (o ops) sweepOnce(ctx context.Context) {
+	_ = o.sweepPass(ctx)
+}
+
+func (o ops) sweepPass(ctx context.Context) bool {
 	if o.s.State.audit == nil {
-		return
+		return false
 	}
 	lead := o.s.Coord.Lead(statementsLoop)
 	now := time.Now().Unix()
 	due, err := o.s.State.store.expired(ctx, now)
 	if err != nil {
 		o.s.Log.Error("principal: statements sweep", "err", err)
-		return
+		return true
 	}
 	lapsed := map[string]bool{}
 	for _, st := range due {
 		if lead.Hold(ctx) != nil {
-			return
+			return true
 		}
 		if err := o.revoke(ctx, st, "expired", now); err != nil {
 			o.s.Log.Error("principal: revoke an expired statement", "id", st.ID, "err", err)
@@ -336,7 +399,10 @@ func (o ops) sweepOnce(ctx context.Context) {
 	holders, err := o.s.State.store.holders(ctx)
 	if err != nil {
 		o.s.Log.Error("principal: statements sweep", "err", err)
-		return
+		return true
+	}
+	if len(due) == 0 && len(holders) == 0 {
+		return false
 	}
 	// An org whose last statement just expired holds none, and is reconciled all the
 	// same: while its form stands, its agents are signed for again. So is one whose
@@ -347,7 +413,7 @@ func (o ops) sweepOnce(ctx context.Context) {
 	}
 	for _, org := range sortedKeys(lapsed) {
 		if lead.Hold(ctx) != nil {
-			return
+			return true
 		}
 		cctx, cancel := context.WithTimeout(cloud.For(ctx, org), askBudget)
 		if _, err := o.reconcile(cctx, org); err != nil {
@@ -355,6 +421,7 @@ func (o ops) sweepOnce(ctx context.Context) {
 		}
 		cancel()
 	}
+	return true
 }
 
 // ---- store ------------------------------------------------------------------

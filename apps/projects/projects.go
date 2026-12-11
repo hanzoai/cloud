@@ -101,6 +101,9 @@ type state struct {
 	// keeping runs the keeps of an estate site's live files as a release, and
 	// Shutdown waits for them (record.go).
 	keeping *keeper
+	// wakeBuilds activates the abandoned-build watcher on demand when a sandbox
+	// build opens so an idle host runs zero periodic build-sweep ticks.
+	wakeBuilds chan struct{}
 }
 
 // mounted is the active service so Shutdown can release the store. The unified
@@ -345,6 +348,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		queue:       &queue{},
 		copies:      &pace{pods: b.Coord, rate: copyRate, window: copyWindow},
 		holds:       holdsGitHub,
+		wakeBuilds:  make(chan struct{}, 1),
 	}}
 	mounted = s
 
