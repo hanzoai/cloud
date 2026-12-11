@@ -1,7 +1,7 @@
 ---
 name: cyber_dashboard
 version: "8.0.0"
-description: "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, Kai approvals, and traffic counts for the authenticated org.."
+description: "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org.."
 ---
 
 # Zoo · CYBER · dashboard
@@ -14,7 +14,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/cyber/dashboard` — Aggregates engagements, findings, verbatim proof coverage, Kai approvals, and traffic counts for the authenticated org.
+- `GET https://api.zoo.ngo/v1/cyber/dashboard` — Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org.
 
 ## Parameters
 

@@ -1,7 +1,7 @@
 ---
 name: cyber_approvals
 version: "8.0.0"
-description: "Read cyber approvals: Returns Kai risk-scored action approvals for the caller's org.."
+description: "Read cyber approvals: Returns risk-scored action approvals for the caller's org.."
 ---
 
 # Hanzo · CYBER · approvals
@@ -14,7 +14,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/cyber/approvals` — Returns Kai risk-scored action approvals for the caller's org.
+- `GET https://api.hanzo.ai/v1/cyber/approvals` — Returns risk-scored action approvals for the caller's org.
 
 ## Parameters
 

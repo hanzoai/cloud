@@ -12,8 +12,8 @@
   "skill_count": 11,
   "skills": [
     {
-      "description": "Read cyber approvals: Returns Kai risk-scored action approvals for the caller's org..",
-      "digest": "sha256:9c274fe2bd5f432c51281a0476265f92b4de36d5b276330a830c4f186ec65633",
+      "description": "Read cyber approvals: Returns risk-scored action approvals for the caller's org..",
+      "digest": "sha256:dd5bc8d6630d367821139ef74ac4aedbcb8b8336ef56434c9c401d1ac1ffea63",
       "name": "cyber_approvals",
       "service": "cyber",
       "type": "skill-md",
@@ -28,24 +28,24 @@
       "url": "/.well-known/agent-skills/cyber_attack/SKILL.md"
     },
     {
-      "description": "Read cyber coa: Computes prioritized remediation Courses of Action from active findings..",
-      "digest": "sha256:a74c751b33ccd065e9a8ccddce16ca92d71ce8791cfb627da91e0a51c10fe22a",
+      "description": "Read cyber coa: Computes prioritized Courses of Action ranked by severity and risk reduction..",
+      "digest": "sha256:89104390e1d2e343597084212e66f4857b3e2e5c8d68212ead3fc4c00d328c60",
       "name": "cyber_coa",
       "service": "cyber",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/cyber_coa/SKILL.md"
     },
     {
-      "description": "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, Kai approvals, and traffic counts for the authenticated org..",
-      "digest": "sha256:b1d809dd5fc80d413dfb2427eae89a3b5c8e762984853eb645b16838aeabb5c1",
+      "description": "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org..",
+      "digest": "sha256:23d95d1476579a79d2662473472c57817c89ea577103ddc5cea86633403ea590",
       "name": "cyber_dashboard",
       "service": "cyber",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/cyber_dashboard/SKILL.md"
     },
     {
-      "description": "Read cyber engagements: Returns every authorized cyber engagement belonging to the caller's org..",
-      "digest": "sha256:df09828e444b480bbafc63f1c6938d3fd45187e88f8b29f260fda67bb749a2de",
+      "description": "Read cyber engagements: Returns every authorized cyber engagement belonging to the caller's org., Returns the chronological operator and assistant message transcript for an org-scoped engagement..",
+      "digest": "sha256:a454ddd701568015b8130d232b3176dffe6f583af4371b053bcb835f12e91ac2",
       "name": "cyber_engagements",
       "service": "cyber",
       "type": "skill-md",

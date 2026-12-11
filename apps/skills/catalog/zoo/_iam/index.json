@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 31,
+  "skill_count": 33,
   "skills": [
     {
       "description": "Read iam account: Returns the signed-in person's own account and the organization they belong to — what a console reads to draw the account menu..",
@@ -66,6 +66,14 @@
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_consent/SKILL.md"
+    },
+    {
+      "description": "Read iam health: Reports whether this replica holds a live identity store and can answer IAM requests..",
+      "digest": "sha256:907598d9261e4542f732598f48cdd84dc0ea84c8e1e65282f5b1cb3df0cd8781",
+      "name": "iam_health",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_health/SKILL.md"
     },
     {
       "description": "Read iam invitations: Returns your organization's invitations, newest first — who has been asked to join, on what terms, and how many seats each invitation still has left., Returns one invitation: who it is for, what it grants on acceptance, and when it expires..",
@@ -186,6 +194,14 @@
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_sessions/SKILL.md"
+    },
+    {
+      "description": "Read iam stats: Public aggregate counts of Zoo IAM users and organizations.",
+      "digest": "sha256:6cdd60285c3583bff1d82c386f6e1c1716670a4c1c49967cf385cc095790afc8",
+      "name": "iam_stats",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_stats/SKILL.md"
     },
     {
       "description": "Read iam teams: Returns your organization's teams, newest first — each a named set of people that roles and permissions are granted to., Returns one team: who is in it..",

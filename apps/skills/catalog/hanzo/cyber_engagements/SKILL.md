@@ -1,7 +1,7 @@
 ---
 name: cyber_engagements
 version: "8.0.0"
-description: "Read cyber engagements: Returns every authorized cyber engagement belonging to the caller's org.."
+description: "Read cyber engagements: Returns every authorized cyber engagement belonging to the caller's org., Returns the chronological operator and assistant message transcript for an org-scoped engagement.."
 ---
 
 # Hanzo · CYBER · engagements
@@ -15,10 +15,18 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 ## Endpoints
 
 - `GET https://api.hanzo.ai/v1/cyber/engagements` — Returns every authorized cyber engagement belonging to the caller's org.
+- `GET https://api.hanzo.ai/v1/cyber/engagements/{id}/messages` — Returns the chronological operator and assistant message transcript for an org-scoped engagement.
+
+## Parameters
+
+| Name | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | yes | string | ID is the engagement identifier from the URL path. |
 
 ## Response
 
 - `/v1/cyber/engagements` → `cyber.engagementList` object with fields: `data`.
+- `/v1/cyber/engagements/{id}/messages` → `cyber.messageList` object with fields: `data`.
 
 ## Example
 

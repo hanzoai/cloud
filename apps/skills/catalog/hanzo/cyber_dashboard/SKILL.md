@@ -1,7 +1,7 @@
 ---
 name: cyber_dashboard
 version: "8.0.0"
-description: "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, Kai approvals, and traffic counts for the authenticated org.."
+description: "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org.."
 ---
 
 # Hanzo · CYBER · dashboard
@@ -14,7 +14,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/cyber/dashboard` — Aggregates engagements, findings, verbatim proof coverage, Kai approvals, and traffic counts for the authenticated org.
+- `GET https://api.hanzo.ai/v1/cyber/dashboard` — Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org.
 
 ## Parameters
 

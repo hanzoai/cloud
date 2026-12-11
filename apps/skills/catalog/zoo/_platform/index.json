@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 9,
+  "skill_count": 10,
   "skills": [
     {
       "description": "Read platform apps: Answers what this organisation has declared, joined with what the delivery plane has done about it., Answers ONE declaration — what git says this app is, before the delivery plane has had any say in it., Answers ONE app's reconciliation alone — the poll a depl",
@@ -26,6 +26,14 @@
       "service": "platform",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/platform_builds/SKILL.md"
+    },
+    {
+      "description": "Read platform capabilities: Reports the capabilities available in this Zoo Cloud deployment and its active placement mode..",
+      "digest": "sha256:3748780ea54ab697174237b259612d7e12ac21523af07b83e8568f834167989d",
+      "name": "platform_capabilities",
+      "service": "platform",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/platform_capabilities/SKILL.md"
     },
     {
       "description": "Read platform cd: Answers every Application the delivery plane holds..",

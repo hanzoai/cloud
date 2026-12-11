@@ -1,7 +1,7 @@
 ---
 name: cyber_approvals
 version: "8.0.0"
-description: "Read cyber approvals: Returns Kai risk-scored action approvals for the caller's org.."
+description: "Read cyber approvals: Returns risk-scored action approvals for the caller's org.."
 ---
 
 # Lux · CYBER · approvals
@@ -14,7 +14,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Endpoints
 
-- `GET https://api.lux.network/v1/cyber/approvals` — Returns Kai risk-scored action approvals for the caller's org.
+- `GET https://api.lux.network/v1/cyber/approvals` — Returns risk-scored action approvals for the caller's org.
 
 ## Parameters
 

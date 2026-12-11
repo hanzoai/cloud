@@ -1,7 +1,7 @@
 ---
 name: commerce_store
 version: "8.0.0"
-description: "Read commerce store: List your org's storefronts as a page, Whether a store is entitled to trade, and why, Resolve your org's active storefront without naming an id."
+description: "Read commerce store: List your org's storefronts as a page, Whether a store is entitled to trade, and why, List the storefront's product collections."
 ---
 
 # Hanzo · COMMERCE · store
@@ -16,7 +16,19 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 - `GET https://api.hanzo.ai/v1/commerce/store` — List your org's storefronts as a page
 - `GET https://api.hanzo.ai/v1/commerce/store/access` — Whether a store is entitled to trade, and why
+- `GET https://api.hanzo.ai/v1/commerce/store/collections` — List the storefront's product collections
+- `GET https://api.hanzo.ai/v1/commerce/store/collections/{collectionid}` — Fetch one storefront product collection by id or slug
 - `GET https://api.hanzo.ai/v1/commerce/store/current` — Resolve your org's active storefront without naming an id
+- `GET https://api.hanzo.ai/v1/commerce/store/locales` — List display locales supported by the storefront
+- `GET https://api.hanzo.ai/v1/commerce/store/payment-providers` — List payment providers enabled for the storefront
+- `GET https://api.hanzo.ai/v1/commerce/store/product-categories` — List active public storefront product categories
+- `GET https://api.hanzo.ai/v1/commerce/store/product-variants/{variantid}` — Fetch one storefront product variant by id
+- `GET https://api.hanzo.ai/v1/commerce/store/products` — List published storefront products with filtering, sorting and region pricing
+- `GET https://api.hanzo.ai/v1/commerce/store/products/{productid}` — Fetch one published storefront product by id or slug
+- `GET https://api.hanzo.ai/v1/commerce/store/regions` — List the storefront's sales regions and currencies
+- `GET https://api.hanzo.ai/v1/commerce/store/regions/{regionid}` — Fetch one storefront sales region by id
+- `GET https://api.hanzo.ai/v1/commerce/store/search-index` — Read the compact storefront catalog search index
+- `GET https://api.hanzo.ai/v1/commerce/store/shipping-options` — List shipping options offered by the storefront
 - `GET https://api.hanzo.ai/v1/commerce/store/{storeid}` — Fetch one storefront
 - `GET https://api.hanzo.ai/v1/commerce/store/{storeid}/bundle/{key}` — Fetch a bundle as this storefront sells it
 - `GET https://api.hanzo.ai/v1/commerce/store/{storeid}/listing` — The storefront's whole listing override map
@@ -28,14 +40,39 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
+| `collectionid` | path | yes | string | CollectionID is the collection identifier or URL slug from the path segment. |
 | `key` | path | yes | string |  |
+| `productid` | path | yes | string | ProductID is the product identifier or URL slug from the path segment. |
+| `regionid` | path | yes | string | RegionID is the storefront region identifier from the path segment. |
 | `storeid` | path | yes | string |  |
+| `variantid` | path | yes | string | VariantID is the product variant identifier from the path segment. |
+| `category_id` | query | no | string | CategoryID is a comma-separated list of category ids or handles to filter by; absent includes all categories. |
+| `collection_id` | query | no | string | CollectionID is a comma-separated list of collection ids or slugs to filter by; absent includes all collections. |
+| `handle` | query | no | string | Handle filters the list to records whose URL handle/slug or id matches (case-insensitive); absent lists all. |
+| `id` | query | no | string | ID is a comma-separated list of product ids or slugs to include; absent includes all products. |
+| `limit` | query | no | integer | Limit is the maximum number of items to return per page; absent defaults to 20, clamped to [1, 100]. |
+| `offset` | query | no | integer | Offset is the zero-based starting index into the sorted result set; absent defaults to 0. |
+| `order` | query | no | string | Order sets sort order: "title", "-title", "created_at", or default newest-first ("-created_at"). |
+| `q` | query | no | string | Q is a whitespace-separated keyword filter matched case-insensitively across title, slug, description, SKU, headline and collection; absent matches all. |
+| `region_id` | query | no | string | RegionID selects a storefront region whose ISO 4217 currency prices products lacking their own currency; absent uses the store default region. |
 
 ## Response
 
 - `/v1/commerce/store` → JSON object.
 - `/v1/commerce/store/access` → JSON object.
+- `/v1/commerce/store/collections` → `StoreCollectionsOut` object with fields: `collections`, `count`, `limit`, `offset`.
+- `/v1/commerce/store/collections/{collectionid}` → `StoreCollectionOut` object with fields: `collection`.
 - `/v1/commerce/store/current` → JSON object.
+- `/v1/commerce/store/locales` → `StoreLocalesOut` object with fields: `locales`.
+- `/v1/commerce/store/payment-providers` → `StorePaymentProvidersOut` object with fields: `count`, `payment_providers`.
+- `/v1/commerce/store/product-categories` → `StoreCategoriesOut` object with fields: `count`, `limit`, `offset`, `product_categories`.
+- `/v1/commerce/store/product-variants/{variantid}` → `StoreVariantOut` object with fields: `variant`.
+- `/v1/commerce/store/products` → `StoreProductsOut` object with fields: `count`, `limit`, `offset`, `products`.
+- `/v1/commerce/store/products/{productid}` → `StoreProductOut` object with fields: `product`.
+- `/v1/commerce/store/regions` → `StoreRegionsOut` object with fields: `count`, `limit`, `offset`, `regions`.
+- `/v1/commerce/store/regions/{regionid}` → `StoreRegionOut` object with fields: `region`.
+- `/v1/commerce/store/search-index` → `StoreSearchIndexOut` object with fields: `count`, `items`, `version`.
+- `/v1/commerce/store/shipping-options` → `StoreShippingOptionsOut` object with fields: `count`, `shipping_options`.
 - `/v1/commerce/store/{storeid}` → JSON object.
 - `/v1/commerce/store/{storeid}/bundle/{key}` → JSON object.
 - `/v1/commerce/store/{storeid}/listing` → JSON object.

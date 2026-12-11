@@ -1,7 +1,7 @@
 ---
 name: cyber_approvals
 version: "8.0.0"
-description: "Read cyber approvals: Returns Kai risk-scored action approvals for the caller's org.."
+description: "Read cyber approvals: Returns risk-scored action approvals for the caller's org.."
 ---
 
 # Zoo · CYBER · approvals
@@ -14,7 +14,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/cyber/approvals` — Returns Kai risk-scored action approvals for the caller's org.
+- `GET https://api.zoo.ngo/v1/cyber/approvals` — Returns risk-scored action approvals for the caller's org.
 
 ## Parameters
 

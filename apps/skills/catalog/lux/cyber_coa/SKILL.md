@@ -1,7 +1,7 @@
 ---
 name: cyber_coa
 version: "8.0.0"
-description: "Read cyber coa: Computes prioritized remediation Courses of Action from active findings.."
+description: "Read cyber coa: Computes prioritized Courses of Action ranked by severity and risk reduction.."
 ---
 
 # Lux · CYBER · coa
@@ -14,7 +14,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Endpoints
 
-- `GET https://api.lux.network/v1/cyber/coa` — Computes prioritized remediation Courses of Action from active findings.
+- `GET https://api.lux.network/v1/cyber/coa` — Computes prioritized Courses of Action ranked by severity and risk reduction.
 
 ## Parameters
 
