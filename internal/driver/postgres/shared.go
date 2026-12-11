@@ -50,9 +50,9 @@ const (
 	// while absorbing burst concurrency without TCP/TLS fork churn.
 	defaultSharedMaxIdle = 6
 
-	// pluginSharedMaxIdle keeps idle backends minimal inside external plugin
-	// child processes (<=1) even if the parent Cloud pod exports CLOUD_SQL_MAX_IDLE.
-	pluginSharedMaxIdle = 1
+	// pluginSharedMaxIdle evicts idle backends immediately inside external plugin
+	// child processes (0) so 30+ spawned plugins do not pin 100+ idle PG backends.
+	pluginSharedMaxIdle = 0
 
 	// sharedIdleFor evicts unused physical PG backends promptly.
 	sharedIdleFor = 90 * time.Second
