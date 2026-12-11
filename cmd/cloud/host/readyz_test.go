@@ -1,13 +1,22 @@
 package host
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/kit"
+	"hanzo.ai/cloud/sdk/readiness"
 	"zap-proto.io/zip"
 )
 
@@ -380,5 +389,133 @@ func TestNoApiPrefix(t *testing.T) {
 	health(app)
 	if code, _, _ := do(t, app, "/api/hello"); code != 404 {
 		t.Fatalf("GET /api/hello = %d, want 404", code)
+	}
+}
+
+// TestVitalProbeHealthyFailAndRecover verifies that a registered live vital
+// dependency probe gates /readyz (503 unfit with unhealthy map) while leaving
+// /healthz 200, and automatically returns /readyz to 200 ok upon recovery.
+func TestVitalProbeHealthyFailAndRecover(t *testing.T) {
+	t.Cleanup(func() { readiness.UnregisterVitalProbe("iam") })
+
+	var broken atomic.Bool
+	readiness.RegisterVitalProbe("iam", 15*time.Millisecond, func(context.Context) error {
+		if broken.Load() {
+			return errors.New("iam store probe: dial tcp sql:9651: connection refused")
+		}
+		return nil
+	})
+
+	app := zip.New(zip.Config{AppName: "cloud", DisableStartupMessage: true})
+	health(app)
+
+	// 1. Healthy vital probe -> 200 {"status":"ok"}.
+	code, _, body := do(t, app, "/readyz")
+	if code != 200 || body != `{"status":"ok"}` {
+		t.Fatalf("GET /readyz healthy = %d %s, want 200 {\"status\":\"ok\"}", code, body)
+	}
+
+	// 2. Vital probe fails mid-flight -> /readyz flips to 503 unfit while /healthz stays 200.
+	broken.Store(true)
+	time.Sleep(25 * time.Millisecond)
+
+	code, ctype, body := do(t, app, "/readyz")
+	if code != 503 {
+		t.Fatalf("GET /readyz with failing vital probe = %d %s, want 503", code, body)
+	}
+	if !strings.Contains(ctype, "application/json") {
+		t.Errorf("/readyz Content-Type = %q, want JSON", ctype)
+	}
+	var out probeOut
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatalf("decode /readyz body %q: %v", body, err)
+	}
+	if out.Status != "unfit" || !strings.Contains(out.Unhealthy["iam"], "connection refused") {
+		t.Fatalf("/readyz payload = %+v, want status=unfit unhealthy[iam] naming connection refused", out)
+	}
+
+	hcode, _, hbody := do(t, app, "/healthz")
+	if hcode != 200 {
+		t.Fatalf("GET /healthz with failing vital probe = %d %s, want 200 (must not crash-loop pod)", hcode, hbody)
+	}
+
+	// 3. Vital probe recovers -> /readyz automatically flips back to 200 {"status":"ok"}.
+	broken.Store(false)
+	time.Sleep(25 * time.Millisecond)
+
+	code, _, body = do(t, app, "/readyz")
+	if code != 200 || body != `{"status":"ok"}` {
+		t.Fatalf("GET /readyz recovered = %d %s, want 200 {\"status\":\"ok\"}", code, body)
+	}
+}
+
+// TestVitalProbeCachingAndSecretRedactionOnReadyz ensures rapid /readyz calls
+// share the cached probe verdict and never leak DSN credentials in error bodies.
+func TestVitalProbeCachingAndSecretRedactionOnReadyz(t *testing.T) {
+	t.Cleanup(func() { readiness.UnregisterVitalProbe("iam") })
+
+	var calls atomic.Int32
+	readiness.RegisterVitalProbe("iam", 2*time.Second, func(context.Context) error {
+		calls.Add(1)
+		return errors.New("dial postgres://iamuser:SuperSecretPass99@pg.internal:5432/iam failed")
+	})
+
+	app := zip.New(zip.Config{AppName: "cloud", DisableStartupMessage: true})
+	health(app)
+
+	for range 10 {
+		code, _, body := do(t, app, "/readyz")
+		if code != 503 {
+			t.Fatalf("GET /readyz = %d %s, want 503", code, body)
+		}
+		if strings.Contains(body, "SuperSecretPass99") || strings.Contains(body, "iamuser") {
+			t.Fatalf("/readyz leaked DSN credentials: %s", body)
+		}
+		if !strings.Contains(body, "[redacted]") {
+			t.Fatalf("/readyz missing redaction marker: %s", body)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("vital probe invoked %d times across 10 rapid /readyz calls, want 1", got)
+	}
+}
+
+// TestProbeChildHealthReflectsOutOfProcessIAM verifies the host's child-plugin
+// probe against a unix-socket .http sibling serving /v1/iam/health.
+func TestProbeChildHealthReflectsOutOfProcessIAM(t *testing.T) {
+	var broken atomic.Bool
+	sock := filepath.Join(kit.Sockets(t), "iam.sock")
+	ln, err := net.Listen("unix", sock+".http")
+	if err != nil {
+		t.Fatalf("listen unix: %v", err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/iam/health" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if broken.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"service":"iam","status":"degraded","ready":false,"code":"iam_store_unhealthy","error":"sql connection reset"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"service":"iam","status":"ok","ready":true}`))
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	if err := probeChildHealth(context.Background(), sock, "/v1/iam/health"); err != nil {
+		t.Fatalf("healthy child probe = %v, want nil", err)
+	}
+
+	broken.Store(true)
+	if err := probeChildHealth(context.Background(), sock, "/v1/iam/health"); err == nil || !strings.Contains(err.Error(), "sql connection reset") {
+		t.Fatalf("unhealthy child probe = %v, want sql connection reset", err)
+	}
+
+	broken.Store(false)
+	if err := probeChildHealth(context.Background(), sock, "/v1/iam/health"); err != nil {
+		t.Fatalf("recovered child probe = %v, want nil", err)
 	}
 }

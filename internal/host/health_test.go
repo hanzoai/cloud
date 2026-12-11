@@ -1,12 +1,17 @@
 package host
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/readiness"
 )
 
 // The ops listener is the unauthenticated in-cluster read — what a rollout check
@@ -58,5 +63,55 @@ func TestHealthBodyAlwaysCarriesTheRevision(t *testing.T) {
 		if body["revision"] != env.Revision() || body["revision"] == "" {
 			t.Errorf("healthBody(%q) revision = %v, want %q", status, body["revision"], env.Revision())
 		}
+	}
+}
+
+func TestOpsReadyzReflectsVitalProbe(t *testing.T) {
+	t.Cleanup(func() { readiness.UnregisterVitalProbe("iam") })
+
+	var broken atomic.Bool
+	readiness.RegisterVitalProbe("iam", 15*time.Millisecond, func(context.Context) error {
+		if broken.Load() {
+			return errors.New("iam store unreachable")
+		}
+		return nil
+	})
+
+	srv := httptest.NewServer(healthMux())
+	t.Cleanup(srv.Close)
+
+	get := func(path string) (int, map[string]any) {
+		t.Helper()
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		defer resp.Body.Close()
+		var body map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+			t.Fatalf("decode %s: %v", path, err)
+		}
+		return resp.StatusCode, body
+	}
+
+	if code, body := get("/readyz"); code != http.StatusOK || body["status"] != "ok" {
+		t.Fatalf("healthy /readyz = %d %v, want 200 ok", code, body)
+	}
+
+	broken.Store(true)
+	time.Sleep(25 * time.Millisecond)
+
+	if code, body := get("/readyz"); code != http.StatusServiceUnavailable || body["status"] != "unfit" {
+		t.Fatalf("unhealthy /readyz = %d %v, want 503 unfit", code, body)
+	}
+	if code, body := get("/healthz"); code != http.StatusOK || body["status"] != "ok" {
+		t.Fatalf("unhealthy /healthz = %d %v, want 200 ok", code, body)
+	}
+
+	broken.Store(false)
+	time.Sleep(25 * time.Millisecond)
+
+	if code, body := get("/readyz"); code != http.StatusOK || body["status"] != "ok" {
+		t.Fatalf("recovered /readyz = %d %v, want 200 ok", code, body)
 	}
 }

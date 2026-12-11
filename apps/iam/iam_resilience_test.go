@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -102,5 +103,102 @@ func TestOpenSharedExhaustedRetriesFailHonest(t *testing.T) {
 	}
 	if attempts != 3 {
 		t.Fatalf("attempts = %d, want 3 (1 initial + 2 retries)", attempts)
+	}
+}
+
+type flakyProbeDB struct {
+	orm.DB
+	broken atomic.Bool
+}
+
+func (f *flakyProbeDB) Get(ctx context.Context, key orm.Key, dst any) error {
+	if f.broken.Load() {
+		return errors.New("dial postgres://iam:secretpass@sql:5432/iam: connection refused")
+	}
+	return f.DB.Get(ctx, key, dst)
+}
+
+func TestIAMVitalProbeRegistersAndDetectsStoreFailure(t *testing.T) {
+	t.Cleanup(func() {
+		_ = Shutdown()
+		readiness.UnregisterVitalProbe("iam")
+	})
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+	t.Setenv("CLOUD_DATA_DIR", dataDirWithStore(t))
+	t.Setenv("IAM_ISSUER", "https://hanzo.ai")
+	if err := Use(app, cloud.Deps{}); err != nil {
+		t.Fatalf("Use: %v", err)
+	}
+
+	// Live probe registered by Use() passes against the mounted store.
+	if unhealthy := readiness.CheckVitalProbes(context.Background()); len(unhealthy) != 0 {
+		t.Fatalf("CheckVitalProbes after healthy Use = %v, want empty", unhealthy)
+	}
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/health", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("GET /v1/iam/health: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /v1/iam/health = %d, want 200", resp.StatusCode)
+	}
+	_ = resp.Body.Close()
+
+	// Replace the probe with a short-TTL probe backed by a flaky DB wrapper to
+	// simulate mid-flight DB loss and recovery without waiting 2s.
+	flaky := &flakyProbeDB{DB: DB()}
+	readiness.RegisterVitalProbe("iam", 15*time.Millisecond, func(ctx context.Context) error {
+		return probeIAMStore(ctx, flaky)
+	})
+
+	if unhealthy := readiness.CheckVitalProbes(context.Background()); len(unhealthy) != 0 {
+		t.Fatalf("healthy flaky DB probe = %v, want empty", unhealthy)
+	}
+
+	flaky.broken.Store(true)
+	time.Sleep(25 * time.Millisecond)
+
+	unhealthy := readiness.CheckVitalProbes(context.Background())
+	if len(unhealthy) != 1 || !strings.Contains(unhealthy["iam"], "connection refused") {
+		t.Fatalf("broken flaky DB probe = %v, want iam connection refused", unhealthy)
+	}
+	if strings.Contains(unhealthy["iam"], "secretpass") {
+		t.Fatalf("IAM probe leaked DB password: %q", unhealthy["iam"])
+	}
+
+	// /v1/iam/health also reflects the live store failure (503 iam_store_unhealthy).
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/health", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("GET /v1/iam/health broken: %v", err)
+	}
+	var out iamHealthOut
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable || out.Ready || out.Code != "iam_store_unhealthy" {
+		t.Fatalf("broken /v1/iam/health = %d %+v, want 503 iam_store_unhealthy", resp.StatusCode, out)
+	}
+
+	// Recovery automatically restores both CheckVitalProbes and /v1/iam/health.
+	flaky.broken.Store(false)
+	time.Sleep(25 * time.Millisecond)
+
+	if unhealthy := readiness.CheckVitalProbes(context.Background()); len(unhealthy) != 0 {
+		t.Fatalf("recovered flaky DB probe = %v, want empty", unhealthy)
+	}
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/health", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("GET /v1/iam/health recovered: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("recovered /v1/iam/health = %d, want 200", resp.StatusCode)
+	}
+	_ = resp.Body.Close()
+
+	// Shutdown unregisters the vital probe cleanly.
+	if err := Shutdown(); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if reason := readiness.CheckVitalProbe(context.Background(), "iam"); reason != "" {
+		t.Fatalf("probe still active after Shutdown: %q", reason)
 	}
 }

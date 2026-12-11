@@ -839,6 +839,14 @@ func healthMux() *http.ServeMux {
 			writeHealth(w, http.StatusServiceUnavailable, "draining")
 			return
 		}
+		if unhealthy := readiness.CheckVitalProbes(r.Context()); len(unhealthy) > 0 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			b := healthBody("unfit")
+			b["unhealthy"] = unhealthy
+			_ = json.NewEncoder(w).Encode(b)
+			return
+		}
 		if d := readiness.Degradations(); len(d) > 0 {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)

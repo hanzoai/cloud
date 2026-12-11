@@ -2,10 +2,13 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -439,6 +442,10 @@ func run(addr, zapAddr string) (runErr error) {
 	// listening until app.Listen either way, so registration order costs no
 	// availability, only route specificity, and /healthz collides with no prefix.
 	health(app)
+	if !embeddedSet["iam"] {
+		readiness.RegisterVitalProbe("iam", readiness.DefaultVitalProbeTTL, childIAMProbe(app))
+		defer readiness.UnregisterVitalProbe("iam")
+	}
 
 	// The surface's own description, at /v1/openapi.json. Same reasoning as
 	// /healthz, and the same layer: it is the HOST's, because it is about the
@@ -968,7 +975,7 @@ func health(app *zip.App) {
 	app.Get("/health", alive, zip.WithStatus(200),
 		zip.WithSummary("Report whether this host process is alive"))
 
-	app.Get("/readyz", func(context.Context, *probeIn) (*probeOut, error) {
+	app.Get("/readyz", func(ctx context.Context, _ *probeIn) (*probeOut, error) {
 		// Draining first: a pod on its way out is not ready regardless of what
 		// it is still able to serve. drain.go describes this contract for the
 		// root package's ops listener; the HOST is a different process with its
@@ -983,9 +990,81 @@ func health(app *zip.App) {
 		if len(starting) > 0 {
 			return &probeOut{Status: "starting", Starting: starting}, nil
 		}
+		if unhealthy := readiness.CheckVitalProbes(ctx); len(unhealthy) > 0 {
+			return &probeOut{Status: "unfit", Unhealthy: unhealthy}, nil
+		}
 		return &probeOut{Status: "ok", Absent: a}, nil
 	}, zip.WithStatus(200, 503),
 		zip.WithSummary("Report whether this host should be sent requests"))
+}
+
+// childIAMProbe mirrors a running out-of-process IAM child plugin's live
+// /v1/iam/health verdict onto the host's /readyz when IAM is not embedded
+// in-process (e.g. CLOUD_IAM_BIN). It never wakes a cold child and skips remote
+// IAM deployments, which own their own /readyz probes.
+func childIAMProbe(app *zip.App) func(context.Context) error {
+	return func(ctx context.Context) error {
+		for _, s := range app.Plugins() {
+			if s.Name != "iam" {
+				continue
+			}
+			if !s.Running || s.Source == "remote" || s.Addr == "" {
+				return nil
+			}
+			return probeChildHealth(ctx, s.Addr, "/v1/iam/health")
+		}
+		return nil
+	}
+}
+
+func probeChildHealth(ctx context.Context, addr, path string) error {
+	var (
+		client *http.Client
+		target string
+	)
+	switch {
+	case strings.HasPrefix(addr, "http://"), strings.HasPrefix(addr, "https://"):
+		client = &http.Client{}
+		target = strings.TrimRight(addr, "/") + path
+	case strings.HasPrefix(addr, "/"):
+		// Local zip plugin child: plain HTTP rides on the <sock>.http sibling.
+		sock := addr + ".http"
+		tr := &http.Transport{
+			DisableKeepAlives: true,
+			DialContext: func(dctx context.Context, _, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(dctx, "unix", sock)
+			},
+		}
+		defer tr.CloseIdleConnections()
+		client = &http.Client{Transport: tr}
+		target = "http://plugin" + path
+	default:
+		client = &http.Client{}
+		target = "http://" + addr + path
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return nil
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	var payload struct {
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}
+	if json.Unmarshal(body, &payload) == nil && payload.Error != "" {
+		return errors.New(payload.Error)
+	}
+	return fmt.Errorf("iam health probe returned HTTP %d", resp.StatusCode)
 }
 
 // probeIn is empty on purpose: both probes read nothing from the caller.
@@ -1004,8 +1083,12 @@ type probeOut struct {
 	Starting []string `json:"starting,omitempty"`
 	// Status is "ok", "starting" (a vital subsystem is not running yet),
 	// "draining" (this pod is shutting down) or "unfit" (a vital subsystem is
-	// absent).
+	// absent or failed its live readiness probe).
 	Status string `json:"status"`
+	// Unhealthy names each vital dependency whose live readiness probe failed,
+	// with its sanitized reason. Only /readyz reports it, and only with status
+	// "unfit".
+	Unhealthy map[string]string `json:"unhealthy,omitempty"`
 }
 
 // StatusCode makes the answer carry its own status: starting, draining and

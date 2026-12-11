@@ -113,8 +113,17 @@ func setDegradedReason(err error) {
 // iamHealthOp reports whether this replica holds a live identity store and can
 // answer IAM requests. Returns 200 when ready and 503 iam_no_store otherwise so
 // probes never route live auth traffic to a storeless replica.
-func iamHealthOp(_ context.Context, _ *cloud.Unit) (*iamHealthOut, error) {
+func iamHealthOp(ctx context.Context, _ *cloud.Unit) (*iamHealthOut, error) {
 	if DB() != nil {
+		if reason := readiness.CheckVitalProbe(ctx, "iam"); reason != "" {
+			return &iamHealthOut{
+				Service: "iam",
+				Status:  "degraded",
+				Ready:   false,
+				Code:    "iam_store_unhealthy",
+				Error:   reason,
+			}, nil
+		}
 		return &iamHealthOut{Service: "iam", Status: "ok", Ready: true}, nil
 	}
 	embeddedErrMu.RLock()
@@ -132,6 +141,21 @@ func iamHealthOp(_ context.Context, _ *cloud.Unit) (*iamHealthOut, error) {
 	}, nil
 }
 
+// probeIAMStore executes a cheap bounded primary-key read against the IAM
+// store to verify live end-to-end DB connectivity across both SQLite and
+// hanzoai/sql (ZAP) backends. Not-found proves the query reached the store.
+func probeIAMStore(ctx context.Context, db orm.DB) error {
+	if db == nil {
+		return errors.New("iam store not open")
+	}
+	var probe struct{}
+	err := db.Get(ctx, db.NewKey("cert", "__readyz_probe__", 0, nil), &probe)
+	if err == nil || orm.IsNotFound(err) {
+		return nil
+	}
+	return fmt.Errorf("iam store probe: %w", err)
+}
+
 // DB returns the embedded IAM store's orm.DB for in-process readers (clients/platform,
 // clients/deploy) that reflect the IAM-owned Project resource via
 // github.com/hanzoai/iam/pkg/store. It is nil until Mount has run (IAM not enabled, or
@@ -147,6 +171,7 @@ func DB() orm.DB { return embeddedDB }
 // which on a keyed store is how a WAL is left behind unmerged. On a server backend there
 // is no connection here at all and the ORM owns the pool, so the orm.DB closes it.
 func Shutdown() error {
+	readiness.UnregisterVitalProbe("iam")
 	db, conn := embeddedDB, embeddedConn
 	embeddedDB, embeddedConn = nil, nil
 	if conn != nil {
@@ -200,6 +225,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// which is what keeps the published document, the MCP tool list, the SDKs and the
 	// CLI from depending on whether a volume happened to be mounted.
 	setDegradedReason(nil)
+	readiness.UnregisterVitalProbe("iam")
 	db, conn, err := openStore(dir)
 	if err != nil {
 		log.Error("iam store unavailable — every identity op answers 503 (cloud stays up)", "err", err, "dir", dir)
@@ -320,6 +346,13 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		setDegradedReason(ierr)
 		db = nil
 		embeddedDB = nil
+	}
+
+	if db != nil {
+		probeDB := db
+		readiness.RegisterVitalProbe("iam", readiness.DefaultVitalProbeTTL, func(ctx context.Context) error {
+			return probeIAMStore(ctx, probeDB)
+		})
 	}
 
 	// Real fail-closed health probe (OwnsHealth: true in plugin/iam/main.go).
