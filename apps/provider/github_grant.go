@@ -119,13 +119,21 @@ func canonicalConn(ctx context.Context, org, owner, repo string) (string, string
 		return strings.EqualFold(conns[i].Label, owner) && !strings.EqualFold(conns[j].Label, owner)
 	})
 	u := strings.TrimRight(githubAPIBase, "/") + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
+	// why records what each installation answered, so a refusal names its cause:
+	// an installation that cannot mint a token at all (the App's key or id on
+	// this host, or a stale installation id) is a different fix from one that
+	// cannot see the repository (hanzo-inc/cloud#1232).
+	var why []string
 	for _, conn := range conns {
+		label := strings.TrimSpace(conn.Label)
 		id, err := strconv.ParseInt(strings.TrimSpace(conn.ExternalID), 10, 64)
 		if err != nil {
+			why = append(why, fmt.Sprintf("%s: installation id %q is not a number", label, conn.ExternalID))
 			continue
 		}
 		tok, err := ghApp.installationToken(ctx, id)
 		if err != nil {
+			why = append(why, fmt.Sprintf("%s (installation %d): no installation token: %v", label, id, err))
 			continue
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -136,6 +144,7 @@ func canonicalConn(ctx context.Context, org, owner, repo string) (string, string
 		req.Header.Set("Accept", "application/vnd.github+json")
 		resp, err := githubHTTP.Do(req) // follows the redirect, and keeps the header on the same host
 		if err != nil {
+			why = append(why, fmt.Sprintf("%s (installation %d): GitHub unreachable: %v", label, id, err))
 			continue
 		}
 		var r struct {
@@ -147,6 +156,7 @@ func canonicalConn(ctx context.Context, org, owner, repo string) (string, string
 		if o, n, found := strings.Cut(r.FullName, "/"); ok && found && ghName.MatchString(o) && ghName.MatchString(n) {
 			return o, n, r.DefaultBranch, conn, nil
 		}
+		why = append(why, fmt.Sprintf("%s (installation %d): GitHub answered HTTP %d for the repository", label, id, resp.StatusCode))
 	}
 	names := make([]string, 0, len(conns))
 	for _, c := range conns {
@@ -155,9 +165,9 @@ func canonicalConn(ctx context.Context, org, owner, repo string) (string, string
 		}
 	}
 	if len(names) > 0 {
-		return "", "", "", Connection{}, fmt.Errorf("github grant: none of org %q's connected GitHub installations (%s) can access %s/%s; install the GitHub App on %q", org, strings.Join(names, ", "), owner, repo, owner)
+		return "", "", "", Connection{}, fmt.Errorf("github grant: none of org %q's connected GitHub installations (%s) can access %s/%s; install the GitHub App on %q (%s)", org, strings.Join(names, ", "), owner, repo, owner, strings.Join(why, "; "))
 	}
-	return "", "", "", Connection{}, fmt.Errorf("github grant: none of this org's GitHub connections can see %s/%s", owner, repo)
+	return "", "", "", Connection{}, fmt.Errorf("github grant: none of this org's GitHub connections can see %s/%s (%s)", owner, repo, strings.Join(why, "; "))
 }
 
 // grant mints a token for owner/repo on installation id, carrying grantPerms.
