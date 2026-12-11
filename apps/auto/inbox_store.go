@@ -511,6 +511,22 @@ WHERE org=$6 AND id=$7`,
 // honest failure), updates the resumed task continuation, and inserts the
 // receipt read card into Inbox.
 func (s *Store) RecordDecisionBuildOutcome(ctx context.Context, org, cardID string, receipt *FactoryBuildReceipt, receiptCard inboxCardRow, dispatchErr error) (inboxCardRow, error) {
+	contStatus := TaskStatusCompleted
+	if dispatchErr != nil {
+		contStatus = TaskStatusFailed
+	}
+	return s.recordDecisionOutcome(ctx, org, cardID, contStatus, receipt, receiptCard, dispatchErr)
+}
+
+// RecordDecisionDispatchedOutcome atomically persists the signed approval
+// receipt read card and marks the continuation dispatched for execution by the
+// owning service's durable continuation consumer (used by non-Factory scopes
+// such as mail.send and markets.packet.publish_external).
+func (s *Store) RecordDecisionDispatchedOutcome(ctx context.Context, org, cardID string, receiptCard inboxCardRow) (inboxCardRow, error) {
+	return s.recordDecisionOutcome(ctx, org, cardID, TaskStatusDispatched, nil, receiptCard, nil)
+}
+
+func (s *Store) recordDecisionOutcome(ctx context.Context, org, cardID, contStatus string, receipt *FactoryBuildReceipt, receiptCard inboxCardRow, dispatchErr error) (inboxCardRow, error) {
 	now := time.Now().UnixMilli()
 	if receiptCard.ID == "" {
 		receiptCard.ID = mint.ID("card")
@@ -527,7 +543,6 @@ func (s *Store) RecordDecisionBuildOutcome(ctx context.Context, org, cardID stri
 	receiptCard.Priority = cardPriority(receiptCard.Type, receiptCard.Status)
 
 	var buildJobID, receiptJSON, errMsg string
-	contStatus := TaskStatusCompleted
 	if dispatchErr != nil {
 		contStatus = TaskStatusFailed
 		errMsg = dispatchErr.Error()
@@ -763,11 +778,11 @@ func (s *Store) HomeSnapshot(ctx context.Context, orgs []string, workspace strin
 	out.Briefing.PendingDecisions = openDecisions
 	out.Briefing.HeldTasks = heldCards
 
-	// 3. Task continuation counts (working = paused + resuming + resumed; completed = completed).
+	// 3. Task continuation counts (working = paused + resuming + resumed + dispatched; completed = completed).
 	var contWorking, contCompleted int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT
-			COALESCE(SUM(CASE WHEN status IN ('paused','resuming','resumed') THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN status IN ('paused','resuming','resumed','dispatched') THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END), 0)
 		 FROM automations_task_continuations WHERE `+whereOrg+wsCond,
 		baseArgs...,

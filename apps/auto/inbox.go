@@ -51,17 +51,28 @@ const (
 
 // Durable task continuation statuses for paused/resumed work.
 const (
-	TaskStatusPaused    = "paused"
-	TaskStatusResuming  = "resuming"
-	TaskStatusResumed   = "resumed"
-	TaskStatusHeld      = "held"
-	TaskStatusCompleted = "completed"
-	TaskStatusFailed    = "failed"
+	TaskStatusPaused     = "paused"
+	TaskStatusResuming   = "resuming"
+	TaskStatusResumed    = "resumed"
+	TaskStatusDispatched = "dispatched"
+	TaskStatusHeld       = "held"
+	TaskStatusCompleted  = "completed"
+	TaskStatusFailed     = "failed"
 )
 
-// ScopeFactoryBuildSandbox is the exact authorized action for dispatching one
-// sandbox Factory build (never a wildcard and never a production deployment).
-const ScopeFactoryBuildSandbox = "factory.build.sandbox"
+// Explicit, non-wildcard, non-production-deploy decision scopes admitted by
+// the Inbox decision gate.
+const (
+	// ScopeFactoryBuildSandbox is the exact authorized action for dispatching one
+	// sandbox Factory build (never a wildcard and never a production deployment).
+	ScopeFactoryBuildSandbox = "factory.build.sandbox"
+	// ScopeMailSend is the exact authorized action for policy-gated outbound email
+	// approvals from apps/mail.
+	ScopeMailSend = "mail.send"
+	// ScopeMarketsPacketPublishExternal is the exact authorized action for scoped
+	// external research packet distribution approvals from apps/markets.
+	ScopeMarketsPacketPublishExternal = "markets.packet.publish_external"
+)
 
 // exactScopeRE restricts decision scopes to explicit dotted identifiers like
 // "factory.build.sandbox" (lowercase alphanumerics, dots, underscores, hyphens;
@@ -78,7 +89,9 @@ var forbiddenScopeTokens = []string{
 // allowedDecisionScopes is the closed set of exact action scopes that the
 // Inbox decision executor admits today.
 var allowedDecisionScopes = map[string]bool{
-	ScopeFactoryBuildSandbox: true,
+	ScopeFactoryBuildSandbox:          true,
+	ScopeMailSend:                     true,
+	ScopeMarketsPacketPublishExternal: true,
 }
 
 // EvidenceItem is one structured proof artifact attached to an Inbox card
@@ -556,7 +569,7 @@ func validateDecisionScope(scope string) (string, error) {
 	if strings.ContainsAny(s, "*?, \t\r\n") {
 		return "", zip.ErrBadRequest("scope must be an exact action identifier, never a wildcard")
 	}
-	if isForbiddenProdOrDeployScope(s) {
+	if !allowedDecisionScopes[s] && isForbiddenProdOrDeployScope(s) {
 		return "", zip.ErrForbidden(fmt.Sprintf("scope %q is forbidden on sandbox approvals: production deploys require separate authorization", s))
 	}
 	if !exactScopeRE.MatchString(s) {
@@ -585,7 +598,7 @@ func validateContinuationScope(scope string, cont *ContinuationPayload) error {
 		cont.Action = scope
 		act = scope
 	}
-	if isForbiddenProdOrDeployScope(act) {
+	if !allowedDecisionScopes[act] && isForbiddenProdOrDeployScope(act) {
 		return zip.ErrForbidden(fmt.Sprintf("continuation action %q is forbidden on sandbox approvals", act))
 	}
 	if act != scope {

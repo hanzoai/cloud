@@ -704,3 +704,173 @@ func TestInboxFactoryBuildFailureHonestOutcome(t *testing.T) {
 		}
 	})
 }
+
+// TestInboxServiceContinuationScopesApproveWithoutFactoryBuild proves that
+// explicit non-Factory decision scopes (mail.send and
+// markets.packet.publish_external) succeed under signed human org-admin
+// approval, persist the signed approval receipt and mark the continuation
+// dispatched without ever invoking FactoryBuildExecutor, replay idempotently,
+// and still reject wildcards, prod-deploy scopes, and unknown scopes.
+func TestInboxServiceContinuationScopesApproveWithoutFactoryBuild(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		dir := t.TempDir()
+		app := inboxApp(t, dir)
+		defer func() { _ = Shutdown(context.Background()) }()
+
+		var buildCalls atomic.Int32
+		restore := SetFactoryBuildExecutor(func(_ context.Context, _ FactoryBuildRequest) (FactoryBuildReceipt, error) {
+			buildCalls.Add(1)
+			return FactoryBuildReceipt{BuildJobID: "must_never_run"}, nil
+		})
+		t.Cleanup(restore)
+
+		cases := []struct {
+			name   string
+			scope  string
+			taskID string
+			agent  string
+			title  string
+		}{
+			{
+				name:   "mail.send",
+				scope:  ScopeMailSend,
+				taskID: "task_mail_send_1",
+				agent:  "mail",
+				title:  "Approve outbound email send to external recipient",
+			},
+			{
+				name:   "markets.packet.publish_external",
+				scope:  ScopeMarketsPacketPublishExternal,
+				taskID: "task_markets_publish_1",
+				agent:  "markets",
+				title:  "Approve external research packet distribution",
+			},
+		}
+
+		for _, tc := range cases {
+			req := CreateInboxCardIn{
+				Type:              CardTypeDecision,
+				Title:             tc.title,
+				Summary:           "Policy-gated service action awaiting human org-admin approval.",
+				Agent:             tc.agent,
+				Workspace:         "default",
+				TaskID:            tc.taskID,
+				RecommendedAction: "Approve " + tc.scope,
+				Why:               "Scoped action requires explicit signed human org-admin sign-off.",
+				Scope:             tc.scope,
+				Continuation: &ContinuationPayload{
+					Action:      tc.scope,
+					ResumeToken: "resume_" + tc.taskID,
+					Metadata:    map[string]string{"ownerService": tc.agent},
+				},
+			}
+			createRes := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", req)
+			if createRes.Code != http.StatusCreated {
+				t.Fatalf("%s create decision = %d (%s)", tc.name, createRes.Code, createRes.Body)
+			}
+			card := mustDecode[InboxCard](t, createRes)
+			if card.Scope != tc.scope || card.ApprovalID == "" || card.Status != CardStatusNeedsYou {
+				t.Fatalf("%s unexpected decision card: %+v", tc.name, card)
+			}
+
+			// Mismatched scope on approve is refused 403.
+			if mis := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+				Scope: ScopeFactoryBuildSandbox,
+			}); mis.Code != http.StatusForbidden {
+				t.Fatalf("%s scope mismatch approve must be 403, got %d (%s)", tc.name, mis.Code, mis.Body)
+			}
+
+			// Non-admin member cannot approve (403).
+			if mem := inboxMember.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+				Scope: tc.scope,
+			}); mem.Code != http.StatusForbidden {
+				t.Fatalf("%s non-admin approve must be 403, got %d (%s)", tc.name, mem.Code, mem.Body)
+			}
+
+			// Signed human org admin approves.
+			apprRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+				Scope:        tc.scope,
+				ParamsDigest: card.ParamsDigest,
+				Note:         "Reviewed and approved.",
+			})
+			if apprRes.Code != http.StatusOK {
+				t.Fatalf("%s approve = %d (%s)", tc.name, apprRes.Code, apprRes.Body)
+			}
+			out := mustDecode[DecisionOutcome](t, apprRes)
+			if out.Decision != approvalApproved || out.TaskStatus != TaskStatusDispatched || out.Idempotent || !out.Resumed {
+				t.Fatalf("%s unexpected approve outcome: %+v", tc.name, out)
+			}
+			if out.BuildReceipt != nil {
+				t.Fatalf("%s must not carry a Factory BuildReceipt, got %+v", tc.name, out.BuildReceipt)
+			}
+			if out.ReceiptCard == nil || out.ReceiptCard.Type != CardTypeRead || out.ReceiptCard.ApprovalID != card.ApprovalID || out.ReceiptCard.Scope != tc.scope {
+				t.Fatalf("%s missing or mismatched approval receipt card: %+v", tc.name, out.ReceiptCard)
+			}
+			if out.Card.Status != CardStatusAnswered || out.Card.Resolution != approvalApproved || out.Card.ReceiptCardID != out.ReceiptCard.ID {
+				t.Fatalf("%s decision card not updated with receipt: %+v", tc.name, out.Card)
+			}
+
+			// Durable continuation is marked dispatched with no Factory build receipt.
+			contRes := inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox/tasks/"+tc.taskID, nil)
+			if contRes.Code != http.StatusOK {
+				t.Fatalf("%s get continuation = %d (%s)", tc.name, contRes.Code, contRes.Body)
+			}
+			cont := mustDecode[TaskContinuationView](t, contRes)
+			if cont.Status != TaskStatusDispatched || cont.ResumedAt == "" || cont.BuildReceipt != nil || cont.Error != "" {
+				t.Fatalf("%s unexpected continuation state: %+v", tc.name, cont)
+			}
+
+			// Duplicate approve replays idempotently without re-dispatching.
+			dupRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+				Scope: tc.scope,
+			})
+			if dupRes.Code != http.StatusOK {
+				t.Fatalf("%s duplicate approve = %d (%s)", tc.name, dupRes.Code, dupRes.Body)
+			}
+			dupOut := mustDecode[DecisionOutcome](t, dupRes)
+			if !dupOut.Idempotent || dupOut.TaskStatus != TaskStatusDispatched || dupOut.BuildReceipt != nil || dupOut.ReceiptCard == nil || dupOut.ReceiptCard.ID != out.ReceiptCard.ID {
+				t.Fatalf("%s duplicate approve did not replay cleanly: %+v", tc.name, dupOut)
+			}
+		}
+
+		// Unknown and prod-deploy/publish scopes remain rejected 403; wildcards remain rejected 400.
+		for _, rejected403 := range []string{
+			"mail.delete",
+			"markets.trade.execute",
+			"markets.packet.publish_prod",
+			"mail.deploy.prod",
+			"factory.publish",
+		} {
+			req := CreateInboxCardIn{
+				Type:   CardTypeDecision,
+				Title:  "Rejected scope " + rejected403,
+				TaskID: "task_reject_" + rejected403,
+				Scope:  rejected403,
+				Continuation: &ContinuationPayload{
+					Action: rejected403,
+				},
+			}
+			if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", req); res.Code != http.StatusForbidden {
+				t.Fatalf("scope %q must be rejected 403, got %d (%s)", rejected403, res.Code, res.Body)
+			}
+		}
+		for _, wildcard := range []string{"mail.*", "markets.*", "*"} {
+			req := CreateInboxCardIn{
+				Type:   CardTypeDecision,
+				Title:  "Wildcard scope " + wildcard,
+				TaskID: "task_wild",
+				Scope:  wildcard,
+				Continuation: &ContinuationPayload{
+					Action: wildcard,
+				},
+			}
+			if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", req); res.Code != http.StatusBadRequest {
+				t.Fatalf("wildcard scope %q must be rejected 400, got %d (%s)", wildcard, res.Code, res.Body)
+			}
+		}
+
+		if buildCalls.Load() != 0 {
+			t.Fatalf("FactoryBuildExecutor must NEVER be invoked for non-Factory scopes, got %d calls", buildCalls.Load())
+		}
+	})
+}
