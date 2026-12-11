@@ -128,11 +128,17 @@ func storefrontBridge() zip.Handler {
 		if org == nil {
 			return zip.ErrUnauthorized("storefront: organization authentication is required")
 		}
+		host := strings.TrimSpace(c.Header("X-Forwarded-Host"))
+		if host == "" {
+			host = strings.TrimSpace(c.Header("Host"))
+		} else if i := strings.IndexByte(host, ','); i >= 0 {
+			host = strings.TrimSpace(host[:i])
+		}
 		meta := storefrontHTTPMeta{
 			org:           org,
 			hasAuthHeader: strings.TrimSpace(c.Header("Cookie")) != "" ||
 				(!commercemid.IsPublicStorefront(c) && strings.TrimSpace(c.Header("Authorization")) != ""),
-			host:          c.Header("Host"),
+			host:          host,
 			path:          c.Path(),
 			acceptLang:    c.Header("Accept-Language"),
 			ifNoneMatch:   strings.TrimSpace(c.Header("If-None-Match")),
@@ -143,7 +149,19 @@ func storefrontBridge() zip.Handler {
 			rawOffset:     c.Query("offset"),
 		}
 		c.SetContext(context.WithValue(c.Context(), storefrontCtxKey{}, meta))
-		return c.Next()
+		if err := c.Next(); err != nil {
+			return err
+		}
+		if !meta.hasAuthHeader && meta.ifNoneMatch != "" {
+			resp := c.Fiber().Response()
+			if resp != nil && resp.StatusCode() == http.StatusOK {
+				if etag := strings.TrimSpace(string(resp.Header.Peek("ETag"))); etag != "" && storefrontETagMatches(meta.ifNoneMatch, etag) {
+					resp.SetStatusCode(http.StatusNotModified)
+					resp.ResetBody()
+				}
+			}
+		}
+		return nil
 	}
 }
 
@@ -1211,4 +1229,24 @@ func (storefrontOps) shippingOptions(ctx context.Context, _ *StoreEmptyQuery) (*
 		}
 	}
 	return &StoreShippingOptionsOut{ShippingOptions: out, Count: len(out)}, nil
+}
+
+// storefrontETagMatches implements RFC 9110 §13.1.2 weak comparison for
+// If-None-Match so both exact strong ETags ("...") and proxy-weakened ETags
+// (W/"...") trigger 304 Not Modified without a response body.
+func storefrontETagMatches(header, etag string) bool {
+	if strings.TrimSpace(header) == "*" {
+		return true
+	}
+	want := strings.TrimPrefix(strings.TrimSpace(etag), "W/")
+	if want == "" {
+		return false
+	}
+	for part := range strings.SplitSeq(header, ",") {
+		got := strings.TrimPrefix(strings.TrimSpace(part), "W/")
+		if got == want {
+			return true
+		}
+	}
+	return false
 }
