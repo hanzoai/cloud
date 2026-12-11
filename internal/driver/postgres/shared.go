@@ -329,6 +329,12 @@ type schemaConn struct {
 	prepared  atomic.Bool
 }
 
+// PgxConn and Unwrap expose the underlying *pgx.Conn / driver.Conn so
+// hanzo.ai/tasks's dedicated PG LISTEN/NOTIFY listener can extract ConnConfig
+// through Seam's multiplexed schemaConn wrapper without unwrapping credentials.
+func (c *schemaConn) PgxConn() *pgx.Conn { return c.pgx }
+func (c *schemaConn) Unwrap() driver.Conn { return c.slot }
+
 func (c *schemaConn) markDirtyIfBad(ctx context.Context, err error) {
 	if err == nil {
 		return
