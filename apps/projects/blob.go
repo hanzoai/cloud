@@ -6,11 +6,15 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/md5"
 	"errors"
 	"fmt"
 	"io"
 	"path"
+	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/sdk/env"
@@ -25,6 +29,10 @@ const (
 	maxFiles      = 5000      // total entries in one deploy artifact
 	maxFileBytes  = 64 << 20  // per-file cap (64 MiB)
 	maxTotalBytes = 512 << 20 // total uncompressed cap (512 MiB)
+	// uploadWorkers bounds parallel S3 object writes inside uploadSite so a
+	// multi-thousand-file archive completes well under the gateway timeout
+	// without overwhelming object storage.
+	uploadWorkers = 16
 )
 
 // blobStore writes a project's built static files into the object store under a
@@ -253,38 +261,159 @@ func stripSingleRoot(out *site) {
 }
 
 // uploadSite updates the project's live prefix with the artifact's files: it
-// writes every file first with the canonical MIME type (sites.ContentType) and
-// Cache-Control policy (sites.CacheControlFor), then reconciles the prefix
-// against the new manifest so removed pages stop serving immediately while
+// diffs against the prefix's current S3 listing (skipping objects whose ETag
+// and byte length already match the local MD5), writes missing or changed files
+// with a bounded worker pool (uploadWorkers, non-HTML assets before HTML pages)
+// using the canonical MIME type (sites.ContentType) and Cache-Control policy
+// (sites.CacheControlFor), verifies every manifest key is present in the store,
+// and reconciles the prefix so removed pages stop serving immediately while
 // dropped fingerprinted chunks remain retained for graceAge (36 h) for open
 // tabs. htmlOverride is the project's optional per-project HTML/document TTL
-// override (empty = honest default). Returns the file count and total bytes
-// written.
+// override (empty = honest default). Returns the file count and total bytes of
+// the release.
 func (b *blobStore) uploadSite(ctx context.Context, namespace, slug, htmlOverride string, st *site) (prefix string, files int, total int64, err error) {
 	if err := b.ensureBucket(ctx); err != nil {
 		return "", 0, 0, err
 	}
 	prefix = sitePrefix(namespace, slug)
+
+	// Best-effort pre-list for content-addressed/ETag incremental skip. If the
+	// listing fails (other than caller cancellation), fall through to uploading
+	// every file so a transient list hiccup never blocks a deploy.
+	existing := make(map[string]projectsObject)
+	if held, listErr := listPrefix(ctx, b.store, b.bucket, prefix); listErr == nil {
+		for _, o := range held {
+			existing[o.Key] = o
+		}
+	} else if ctx.Err() != nil {
+		return "", 0, 0, fmt.Errorf("list prefix: %w", ctx.Err())
+	}
+
 	keep := make(map[string]bool, len(st.files))
+	manifest := make([]string, 0, len(st.files))
+	var assets, pages []string
 	for rel, data := range st.files {
+		keep[rel] = true
+		manifest = append(manifest, rel)
+		files++
+		total += int64(len(data))
+		if o, ok := existing[rel]; ok && o.ETag != "" && o.Size == int64(len(data)) {
+			sum := md5.Sum(data)
+			if strings.EqualFold(o.ETag, fmt.Sprintf("%x", sum)) {
+				continue
+			}
+		}
+		lower := strings.ToLower(rel)
+		if strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm") {
+			pages = append(pages, rel)
+		} else {
+			assets = append(assets, rel)
+		}
+	}
+	sort.Strings(assets)
+	sort.Strings(pages)
+
+	putOne := func(pctx context.Context, rel string) error {
+		if err := pctx.Err(); err != nil {
+			return err
+		}
+		data := st.files[rel]
 		key := prefix + "/" + rel
 		ct := sites.ContentType(rel)
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		_, err := b.store.Put(ctx, b.bucket, key, bytes.NewReader(data), int64(len(data)),
+		_, err := b.store.Put(pctx, b.bucket, key, bytes.NewReader(data), int64(len(data)),
 			object.Put{ContentType: ct, CacheControl: sites.CacheControlFor(rel, htmlOverride)})
 		if err != nil {
-			return "", 0, 0, fmt.Errorf("put %q: %w", key, err)
+			return fmt.Errorf("put %q: %w", key, err)
 		}
-		keep[rel] = true
-		files++
-		total += int64(len(data))
+		return nil
 	}
-	if _, err := reconcilePrefix(ctx, b.store, b.bucket, prefix, keep); err != nil {
+
+	// Upload non-HTML assets before HTML documents so a mid-upload failure never
+	// exposes a new page pointing at missing scripts or stylesheets.
+	if err := uploadBatch(ctx, assets, uploadWorkers, putOne); err != nil {
+		return "", 0, 0, err
+	}
+	if err := uploadBatch(ctx, pages, uploadWorkers, putOne); err != nil {
+		return "", 0, 0, err
+	}
+
+	// Verify the release is whole in object storage before reconciling or
+	// letting publishSite flip the project live.
+	heldAfter, err := listPrefix(ctx, b.store, b.bucket, prefix)
+	if err != nil {
+		return "", 0, 0, fmt.Errorf("verify prefix: %w", err)
+	}
+	if missing := absent(manifest, heldAfter); len(missing) > 0 {
+		shown := strings.Join(missing[:min(len(missing), 10)], ", ")
+		if len(missing) > 10 {
+			shown += ", …"
+		}
+		return "", 0, 0, fmt.Errorf("verify upload: %d of %d keys missing from store: %s", len(missing), len(manifest), shown)
+	}
+	if _, err := tidy(ctx, b.store, b.bucket, prefix, heldAfter, keep); err != nil {
 		return "", 0, 0, fmt.Errorf("reconcile prefix: %w", err)
 	}
 	return prefix, files, total, nil
+}
+
+// uploadBatch runs do over keys with at most workers concurrent goroutines.
+// On the first error (or parent context cancellation), it cancels the shared
+// context, stops dispatching remaining keys, waits for all in-flight workers
+// to finish cleanly, and returns the first error.
+func uploadBatch(ctx context.Context, keys []string, workers int, do func(context.Context, string) error) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if workers <= 0 {
+		workers = 1
+	}
+	if workers > len(keys) {
+		workers = len(keys)
+	}
+	bctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		next  atomic.Int64
+		mu    sync.Mutex
+		first error
+		wg    sync.WaitGroup
+	)
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				if bctx.Err() != nil {
+					return
+				}
+				i := int(next.Add(1) - 1)
+				if i >= len(keys) {
+					return
+				}
+				if err := do(bctx, keys[i]); err != nil {
+					mu.Lock()
+					if first == nil {
+						first = err
+						cancel()
+					}
+					mu.Unlock()
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if first != nil {
+		return first
+	}
+	return ctx.Err()
 }
 
 // ensureBucket creates the projects bucket if absent. It installs no policy: the
