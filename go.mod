@@ -114,14 +114,14 @@ require (
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
 	hanzo.ai/o11y v1.5.99
-	hanzo.ai/orm v0.6.47
+	hanzo.ai/orm v0.6.48
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/reward v0.1.9
 	// The object store plugin/s3 embeds. Only that binary links it — the host
 	// imports no subsystem, and this require does not change what cmd/cloud links.
 	hanzo.ai/s3 v1.0.43
 	hanzo.ai/sqlite v0.5.12
-	hanzo.ai/tasks v1.53.14
+	hanzo.ai/tasks v1.53.15
 	hanzo.ai/types v0.1.2
 	hanzo.ai/vfs v0.7.2
 	k8s.io/api v0.36.2
