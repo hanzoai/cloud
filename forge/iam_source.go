@@ -72,7 +72,10 @@ func (s *Source) iamToken(ctx context.Context, kms Secrets, domain, mode string)
 	}
 	token, err := mint(ctx)
 	if err != nil {
-		return "", 0, false, fmt.Errorf("forge: IAM did not issue a machine access token")
+		// The cause says which half failed: no workload assertion on this host
+		// (a process outside a pod has no projected token) or IAM refusing it.
+		// Without it the error read the same for both (hanzo-inc/cloud#1232).
+		return "", 0, false, fmt.Errorf("forge: IAM did not issue a machine access token: %w", err)
 	}
 	if token == nil || !strings.HasPrefix(token.AccessToken, "ey") || strings.Count(token.AccessToken, ".") != 2 || token.Expiry.Before(time.Now().Add(30*time.Second)) {
 		return "", 0, false, fmt.Errorf("forge: IAM returned no usable short-lived JWT")
