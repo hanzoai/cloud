@@ -545,6 +545,26 @@ func TestSendGrid_SeparateOutreachAccountCustomArgsAndCategories(t *testing.T) {
 	}
 }
 
+func TestSendGrid_FallbackSenderDomain(t *testing.T) {
+	t.Setenv("HANZO_EMAIL_FALLBACK_DOMAIN", "")
+	if got := fallbackSenderDomain(); got != "send.hanzo.ai" {
+		t.Fatalf("default fallbackSenderDomain() = %q, want send.hanzo.ai", got)
+	}
+	recs := BuildSendGridDNSRecords("")
+	if len(recs) == 0 || recs[0].Host != "em7421.send.hanzo.ai" {
+		t.Fatalf("BuildSendGridDNSRecords(\"\") returned unexpected records: %+v", recs)
+	}
+
+	t.Setenv("HANZO_EMAIL_FALLBACK_DOMAIN", "  Relay.Example.COM  ")
+	if got := fallbackSenderDomain(); got != "relay.example.com" {
+		t.Fatalf("env override fallbackSenderDomain() = %q, want relay.example.com", got)
+	}
+	recs = BuildSendGridDNSRecords("")
+	if len(recs) == 0 || recs[0].Host != "em7421.relay.example.com" {
+		t.Fatalf("BuildSendGridDNSRecords(\"\") with env override returned unexpected records: %+v", recs)
+	}
+}
+
 // /v1/email/health is the host's liveness route, registered before the app's
 // routes; the app's /:id must not take it, and must not depend on the order.
 func TestRouter_StaticBeatsParamInAnyOrder(t *testing.T) {

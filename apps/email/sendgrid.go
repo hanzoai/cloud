@@ -305,7 +305,7 @@ func (s *SendGrid) Credits(ctx context.Context) (*sgCredits, error) {
 func BuildSendGridDNSRecords(domain string) []SESDNSRecord {
 	domain = strings.ToLower(strings.TrimSpace(domain))
 	if domain == "" {
-		domain = "mail.hanzo.ai"
+		domain = fallbackSenderDomain()
 	}
 	return []SESDNSRecord{
 		{

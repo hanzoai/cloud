@@ -667,8 +667,75 @@ func (o ops) approveInboxCard(ctx context.Context, in *DecideInboxCardIn) (*Deci
 		return o.idempotentApproveOutcome(ctx, org, card.ID, appr.ID)
 	}
 
-	// 7. Execute the scoped sandbox Factory build ONCE and post the receipt read card.
+	// 7. Scope-specific post-claim dispatch:
+	//    - Only ScopeFactoryBuildSandbox invokes currentFactoryBuildExecutor.
+	//    - Non-Factory scopes (e.g. mail.send, markets.packet.publish_external)
+	//      persist the signed approval receipt read card and mark the durable
+	//      continuation dispatched so the owning service executes once-only.
 	idemKey := inboxIdempotencyKey(org, card.ID, appr.ID)
+	if card.Scope != ScopeFactoryBuildSandbox {
+		receiptNow := time.Now().UnixMilli()
+		okEvidence, _ := json.Marshal([]EvidenceItem{{
+			Kind:    "approval_receipt",
+			Label:   fmt.Sprintf("Approved %s (%s)", card.Scope, appr.ID),
+			Ref:     appr.ID,
+			Digest:  appr.ParamsDigest,
+			Summary: fmt.Sprintf("Signed approval %s recorded for task %s under scope %s; continuation dispatched to owning service", appr.ID, cont.TaskID, card.Scope),
+			Passed:  boolPtr(true),
+			Metadata: map[string]string{
+				"approvalId":     appr.ID,
+				"scope":          card.Scope,
+				"decidedBy":      who,
+				"idempotencyKey": idemKey,
+				"taskId":         cont.TaskID,
+			},
+		}})
+		receiptCardRow := inboxCardRow{
+			ID:            mint.ID("card"),
+			Org:           org,
+			Workspace:     card.Workspace,
+			Owner:         card.Owner,
+			Type:          CardTypeRead,
+			Title:         fmt.Sprintf("Approval receipt %s (%s)", appr.ID, card.Scope),
+			Summary:       fmt.Sprintf("Approved %s for task %s by %s; continuation dispatched to owning service", card.Scope, cont.TaskID, who),
+			Agent:         card.Agent,
+			SessionID:     cont.SessionID,
+			TaskID:        cont.TaskID,
+			WorkflowRunID: cont.WorkflowRunID,
+			ApprovalID:    appr.ID,
+			EvidenceJSON:  string(okEvidence),
+			Scope:         card.Scope,
+			Status:        CardStatusNeedsYou,
+			Resolution:    approvalApproved,
+			ParamsDigest:  appr.ParamsDigest,
+			PolicyVersion: appr.PolicyVersion,
+			DecidedBy:     who,
+			DecidedAt:     now,
+			CreatedAt:     receiptNow,
+			UpdatedAt:     receiptNow,
+		}
+		postedReceipt, err := st.RecordDecisionDispatchedOutcome(ctx, org, card.ID, receiptCardRow)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "record approval dispatch outcome: %v", err)
+		}
+		auditInbox(o.s, ctx, org, "inbox.decision.approved", card.ID, "ok", http.StatusOK)
+		updatedCard, err := st.GetInboxCard(ctx, org, card.ID)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "reload approved card: %v", err)
+		}
+		rcView := postedReceipt.toView()
+		return &DecisionOutcome{
+			Card:        updatedCard.toView(),
+			ApprovalID:  appr.ID,
+			Decision:    approvalApproved,
+			TaskStatus:  TaskStatusDispatched,
+			Idempotent:  false,
+			Resumed:     true,
+			ReceiptCard: &rcView,
+		}, nil
+	}
+
+	// Execute the scoped sandbox Factory build ONCE and post the receipt read card.
 	buildReq := FactoryBuildRequest{
 		Org:            org,
 		TaskID:         cont.TaskID,

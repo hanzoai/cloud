@@ -12,6 +12,7 @@ import (
 	"maps"
 	"net/http"
 	netmail "net/mail"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -531,7 +532,7 @@ func (s *Service) GetSendGridStatus(ctx context.Context, org, domain string) (*S
 			out.CreditsTotal, out.CreditsRemaining, out.CreditsUsed = credit.Total, credit.Remain, credit.Used
 		}
 	}
-	out.Domain = domainOf(domain, out.FromEmail, "mail.hanzo.ai")
+	out.Domain = domainOf(domain, out.FromEmail, fallbackSenderDomain())
 	out.DNSRecords = BuildSendGridDNSRecords(out.Domain)
 	n, err := sentSince(ctx, org, "sendgrid", s.now().Add(-23*time.Hour))
 	if err != nil {
@@ -559,6 +560,18 @@ func (s *Service) held(ctx context.Context, org, provider string) (map[string]st
 	}
 	_, creds, err := s.resolver.ResolveEmailCredentials(ctx, org, provider)
 	return creds, err == nil
+}
+
+const defaultFallbackSenderDomain = "send.hanzo.ai"
+
+// fallbackSenderDomain returns the SendGrid commercial-relay fallback domain
+// from HANZO_EMAIL_FALLBACK_DOMAIN, defaulting to "send.hanzo.ai" so sovereign
+// hanzoai/mail can own mail.hanzo.ai without colliding on DKIM/SPF/MX records.
+func fallbackSenderDomain() string {
+	if d := strings.ToLower(strings.TrimSpace(os.Getenv("HANZO_EMAIL_FALLBACK_DOMAIN"))); d != "" {
+		return d
+	}
+	return defaultFallbackSenderDomain
 }
 
 // domainOf is the domain asked for, else the sender's, else fallback.
