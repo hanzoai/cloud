@@ -319,6 +319,15 @@ func NewOrgStoreAt[T io.Closer](b Base, subsystem string, open func(namespace.Na
 	}
 	c.stop, c.halt = context.WithCancel(context.Background())
 	if c.sql {
+		// In PostgreSQL mode stores are lightweight schema handles on the shared
+		// pool (nothing ships to S3 on eviction), so cap default open facades at
+		// 32 per subsystem and evict after 2m idle unless CLOUD_OPEN_STORES overrides.
+		if os.Getenv("CLOUD_OPEN_STORES") == "" {
+			if c.maxOpen > 32 {
+				c.maxOpen = 32
+			}
+			c.idleAfter = 2 * time.Minute
+		}
 		c.dur = nil // the database is the durability; nothing ships
 		c.holder = rand.Text()
 		c.sqlSeen = map[namespace.Namespace]bool{}

@@ -45,6 +45,10 @@ import (
 )
 
 const (
+	// minRefreshInterval throttles repeated full-bucket S3 ListObjectsV2 scans
+	// triggered by rapid consecutive site publishes for the same org.
+	minRefreshInterval = 5 * time.Minute
+
 	// gb is the unit the catalog prices storage in: a decimal gigabyte.
 	gb int64 = 1_000_000_000
 
@@ -405,17 +409,27 @@ func measure(s *cloud.Service[state], ctx context.Context, org string) (int64, e
 // of publishes from one org costs one listing in flight and at most one more after
 // it, never one per publish.
 type holdings struct {
-	life context.Context
+	life     context.Context
+	cooldown time.Duration
+	now      func() time.Time
 
-	mu     sync.Mutex
-	closed bool
-	busy   map[string]bool // an org whose listing is running
-	again  map[string]bool // an org published to while its listing ran
-	wg     sync.WaitGroup
+	mu       sync.Mutex
+	closed   bool
+	busy     map[string]bool      // an org whose listing is running
+	again    map[string]bool      // an org published to while its listing ran
+	lastDone map[string]time.Time // last completed listing per org
+	wg       sync.WaitGroup
 }
 
 func newHoldings(life context.Context) *holdings {
-	return &holdings{life: life, busy: map[string]bool{}, again: map[string]bool{}}
+	return &holdings{
+		life:     life,
+		cooldown: minRefreshInterval,
+		now:      time.Now,
+		busy:     map[string]bool{},
+		again:    map[string]bool{},
+		lastDone: map[string]time.Time{},
+	}
 }
 
 // refresh re-measures org in the background. A publish calls it once its bytes
@@ -426,6 +440,10 @@ func refresh(s *cloud.Service[state], org string) {
 	if h == nil || !s.State.blob.configured() {
 		return
 	}
+	nowFn := h.now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
@@ -435,6 +453,12 @@ func refresh(s *cloud.Service[state], org string) {
 		h.again[org] = true
 		h.mu.Unlock()
 		return
+	}
+	if h.cooldown > 0 {
+		if last := h.lastDone[org]; !last.IsZero() && nowFn().Sub(last) < h.cooldown {
+			h.mu.Unlock()
+			return
+		}
 	}
 	h.busy[org] = true
 	h.wg.Add(1)
@@ -453,12 +477,16 @@ func refresh(s *cloud.Service[state], org string) {
 			}
 		}()
 		for {
-			if _, err := measure(s, h.life, org); err != nil && h.life.Err() == nil {
+			_, err := measure(s, h.life, org)
+			if err != nil && h.life.Err() == nil {
 				s.Log.Warn("storage: re-measure failed (the next sweep measures it)", "org", org, "err", err)
 			}
 			// Deciding to stop and clearing busy happen under one lock, so a publish
 			// that lands between them is either seen here or starts its own listing.
 			h.mu.Lock()
+			if err == nil {
+				h.lastDone[org] = nowFn()
+			}
 			if !h.again[org] || h.life.Err() != nil {
 				delete(h.busy, org)
 				delete(h.again, org)

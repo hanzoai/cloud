@@ -3,6 +3,7 @@ package coding
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	agentpeer "hanzo.ai/cloud/client/agent"
 	"hanzo.ai/cloud/client/task"
 	"hanzo.ai/cloud/forge"
+	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )
@@ -84,6 +86,17 @@ func NewDispatcher(log func(msg string, kv ...any)) Dispatcher {
 		// The org's skills and MCP servers, from the tool app (kit.go), on the
 		// run's context as the environment is.
 		Equip: equipped,
+		StorageCheck: func() cloud.PressureAssessment {
+			dir := strings.TrimSpace(os.Getenv("CLOUD_DATA_DIR"))
+			if dir == "" {
+				dir = os.TempDir()
+			}
+			a, err := cloud.CheckStoragePressurePath(dir)
+			if err != nil {
+				return cloud.PressureAssessment{}
+			}
+			return a
+		},
 	}
 	setRoutedFinalizer(d.finalizeRoutedDurable)
 	setRoutedGranter(d.grantRouted)

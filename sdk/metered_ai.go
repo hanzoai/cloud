@@ -641,15 +641,6 @@ func (p *priceList) lookup(ctx context.Context, model string) listed {
 	l = listed{until: now.Add(listTTL)}
 	price, priced, err := p.ask(ctx, model)
 	if err != nil {
-		// Negative-cache transient lookup errors briefly so an unreachable pricing
-		// peer is not hammered by every concurrent request.
-		l = listed{until: now.Add(listErrorTTL)}
-		p.mu.Lock()
-		if p.rates == nil || len(p.rates) >= listMax {
-			p.rates = map[string]listed{}
-		}
-		p.rates[model] = l
-		p.mu.Unlock()
 		return listed{}
 	}
 	if priced {
@@ -663,9 +654,6 @@ func (p *priceList) lookup(ctx context.Context, model string) listed {
 	p.mu.Unlock()
 	return l
 }
-
-// listErrorTTL bounds how long a failed price lookup is negative-cached.
-const listErrorTTL = 5 * time.Second
 
 // listMax bounds how many models' prices are held at once.
 const listMax = 4096
