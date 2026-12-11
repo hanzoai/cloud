@@ -1445,8 +1445,62 @@
    "doc": "Discards a cart the shopper abandoned, and answers it in its final state.\n\nA discarded cart is CLOSED, not deleted: the row stays, so abandoned-basket\nreporting and any follow-up that keys on it still have something to read. It\nstops being a cart anything will check out, which is the point — it is how a\nstorefront says \"this basket is over\" without destroying the evidence that it\nexisted.\n\nDiscarding is idempotent: a cart already discarded answers its stored state\nrather than failing, so a retry is safe.\n\nThe cart is resolved inside the caller's own org namespace, so another tenant's\nid answers 404.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
   },
   {
+   "id": "fulfilRetailOrder",
+   "doc": "Records a shipment parcel for part or all of a paid retail order and deducts the\ncorresponding held inventory, keyed idempotently by key.\n\nOnly an admin of the seller org, or SuperAdmin, may fulfil an order. Repeating\nthe same key and items returns the updated order without moving stock twice;\nshipping more units than remain unfulfilled answers 409.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
+  },
+  {
    "id": "getCart",
    "doc": "Reads one cart: its lines, its status and what it comes to.\n\nThis is what a storefront calls to render the basket, and what a support agent\ncalls to see what a shopper is looking at. The totals are the cart's STORED\ntally — shipping and tax stay zero until checkout resolves a shipping option\nand a tax region, so a cart total before checkout is the merchandise total and\nis meant to be.\n\nThe org scopes the read by construction: the store is namespaced to it, so a\ncart id belonging to another tenant is simply not found rather than found and\nthen filtered, and answers 404 rather than 403 so the id space cannot be probed.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
+   "read": true
+  },
+  {
+   "id": "getRetailOrder",
+   "doc": "Reads one retail order from the caller org's store, including its per-line\nfulfilled counts, recorded parcels and refund history.\n\nOnly an admin of the org, or SuperAdmin, reads orders through the merchant API;\nan order belonging to another tenant is absent from the org's store and answers\n404 rather than 403.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
+   "read": true
+  },
+  {
+   "id": "getShopCart",
+   "doc": "Reads one of the caller's own carts: its lines and status, and totals derived from the lines.\n\nA cart that is not found, belongs to another person or another org, or has no shopper\n(a guest cart) answers 404 — the same answer, so ids cannot be probed. Nothing is\ninvented: a cart that is not there is an error. The answer says which store it was\nread from (source) and when (as_of).",
+   "read": true
+  },
+  {
+   "id": "getShopFit",
+   "doc": "Whether one part fits one car, from the verdict the merchant recorded.\n\nverdict is verified, conditional (say its conditions), incompatible, or unknown.\nUnknown means no verdict is recorded: say the fit is not confirmed, never that it\nfits. offerable is true only for verified and conditional. A variant's own verdict\nbeats its product's; a product-level answer lists in exceptVariants the variants that\ndo NOT fit, so say which. A vehicle or part that is not this store's (or that the\nstore hides) is 404. The answer says which record answered (fitment), which store it\nwas read from (source) and when (as_of).",
+   "read": true
+  },
+  {
+   "id": "getShopOrder",
+   "doc": "Reads one of the caller's own orders: what was bought, where its fulfilment and payment\nstand, and the amounts the store holds.\n\nAn order that is not found, belongs to another person or another org, or has no buyer\n(a guest order) answers 404 — the same answer, so ids cannot be probed. The answer\nsays which store it was read from (source) and when (as_of).",
+   "read": true
+  },
+  {
+   "id": "getShopProduct",
+   "doc": "Reads one part as the store's catalogue holds it: name, SKU, price and whether it is\nfor sale, with its variants.\n\nThe price is the catalogue price before shipping and tax; a cart quote is what the\nlines come to. A part that is not in this store, or that the merchant hides, is 404.\nThe answer says which store it was read from (source) and when (as_of).",
+   "read": true
+  },
+  {
+   "id": "getStoreCollection",
+   "doc": "Reads one storefront product collection by its identifier or URL slug.\n\nAnswers 404 when the collection is deleted, unknown, or belongs to another organization.\nRequires an Admin, Published (x-publishable-api-key) or ReadStore credential.",
+   "read": true
+  },
+  {
+   "id": "getStoreProduct",
+   "doc": "Reads one published storefront product by its identifier or URL slug inside the authenticated organization.\n\nHidden, deleted or foreign-tenant products all answer 404 so product ids cannot be probed\nacross tenants. Prices are projected in major currency units with region currency fallback.\nRequires an Admin, Published (x-publishable-api-key) or ReadStore credential.",
+   "read": true
+  },
+  {
+   "id": "getStoreRegion",
+   "doc": "Reads one storefront sales region by its identifier inside the authenticated organization.\n\nAnswers 404 when the region does not exist in the caller organization's namespace (never\nleaking another tenant's region ids). Requires an Admin, Published (x-publishable-api-key)\nor ReadStore credential; anonymous requests are refused 401.",
+   "read": true
+  },
+  {
+   "id": "getStoreSearchIndex",
+   "doc": "Returns the compact storefront catalog search index for instant client-side search.\n\nBuilt from a per-organization cached snapshot of visible (non-deleted, non-hidden) products\nordered newest first, carrying a deterministic catalog version hash. Emits tenant-safe cache\nheaders (no-store for authenticated sessions, private + Vary + ETag for publishable-key reads).\nRequires an Admin, Published (x-publishable-api-key) or ReadStore credential.",
+   "read": true
+  },
+  {
+   "id": "getStoreVariant",
+   "doc": "Reads one sellable storefront product variant by its identifier.\n\nAnswers 404 when the variant is deleted, unknown, or belongs to another organization.\nPricing is projected in major currency units using the variant's currency or the store's\ndefault region currency. Requires an Admin, Published or ReadStore credential.",
    "read": true
   },
   {
@@ -1465,12 +1519,91 @@
    "read": true
   },
   {
+   "id": "listRetailShippingOptions",
+   "doc": "Lists the shipping options that serve a destination in the caller org's store,\npriced in the destination market's currency and ordered cheapest first.\n\nOptions that do not cover the destination or carry no price in the market's\ncurrency are omitted rather than guessed at. An empty list means the market\nexists and nothing currently ships to that destination.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
+  },
+  {
+   "id": "listShopCarts",
+   "doc": "Lists the caller's own carts, newest first.\n\nOnly carts that name the caller as their shopper are listed; guest carts and other\npeople's carts in the same org are not, whoever asks. The org and the shopper come\nfrom the signed-in principal, never from the request. The answer says which store it\nwas read from (source) and when (as_of).",
+   "read": true
+  },
+  {
+   "id": "listShopFits",
+   "doc": "Every part that may be offered for one car, from the verdicts the merchant recorded.\n\nVerified and conditional parts are listed (a conditional one with its conditions);\nincompatible parts never are; parts with no confirmed fit only when unknown is true,\nand then labelled unknown. A part the store hides or no longer holds is not listed.\nNothing is listed on a guess. A vehicle that is not this store's is 404. The answer\nsays which store it was read from (source) and when (as_of).",
+   "read": true
+  },
+  {
+   "id": "listShopOrders",
+   "doc": "Lists the caller's own orders, newest first.\n\nOnly orders that name the caller as their buyer are listed; other people's orders and\nguest orders are not, whoever asks. Status is the fulfilment, paymentStatus the\npayment, and every amount is the stored order's, in cents. The answer says which store\nit was read from (source) and when (as_of).",
+   "read": true
+  },
+  {
+   "id": "listStoreCategories",
+   "doc": "Lists active, non-internal product categories for the authenticated organization's storefront.\n\nInactive, internal, and deleted categories are excluded. Optionally filters by handle or id,\nsorted by Rank ascending, and paginated via limit/offset. Strictly scoped to the authenticated\norganization's namespace. Requires an Admin, Published or ReadStore credential.",
+   "read": true
+  },
+  {
+   "id": "listStoreCollections",
+   "doc": "Lists the authenticated organization's storefront product collections.\n\nOptionally filters by handle or id, sorted by product count descending then title ascending,\nand paginated via limit/offset. Deleted collections are omitted. Strictly scoped to the\nauthenticated organization's own namespace. Requires an Admin, Published or ReadStore credential.",
+   "read": true
+  },
+  {
+   "id": "listStoreLocales",
+   "doc": "Lists the display locales derived from the authenticated organization's storefront regions.\n\nMaps configured region countries to BCP 47 locale tags (e.g. en-IE, en-GB, en-US), falling\nback to en-US when no mapped country is present. Requires an Admin, Published or ReadStore\ncredential.",
+   "read": true
+  },
+  {
+   "id": "listStorePaymentProviders",
+   "doc": "Lists the payment providers enabled for the authenticated organization's storefront.\n\nStrictly read-only and exposes only provider identifiers and enabled flags (never secrets\nor credentials). Requires an Admin, Published (x-publishable-api-key) or ReadStore credential.",
+   "read": true
+  },
+  {
+   "id": "listStoreProducts",
+   "doc": "Lists published, non-hidden storefront products for the authenticated organization.\n\nSupports filtering by region_id (currency fallback), handle, q (multi-token keyword search),\nid, collection_id and category_id, sorting via order (title, -title, created_at or newest\nfirst), and pagination via limit/offset. Hidden and deleted products are never returned.\nEmits tenant-safe cache headers (no-store for authenticated sessions, private + Vary + ETag\nfor publishable-key catalog reads). Requires an Admin, Published or ReadStore credential.",
+   "read": true
+  },
+  {
+   "id": "listStoreRegions",
+   "doc": "Lists the organization's storefront sales regions, currencies and enabled countries.\n\nReads strictly from the authenticated organization's own namespaced store, falling back to\na derived region from the store's configured currency when no explicit region records exist.\nRequires an Admin, Published (x-publishable-api-key) or ReadStore credential; anonymous\nrequests are refused 401 and forged X-Org-Id headers cannot cross tenant boundaries.",
+   "read": true
+  },
+  {
+   "id": "listStoreShippingOptions",
+   "doc": "Lists non-deleted shipping options offered by the authenticated organization's storefront.\n\nAmounts are projected in major currency units of the store's default region and sorted by\namount ascending, then name ascending. Strictly scoped to the authenticated organization's\nnamespace. Requires an Admin, Published (x-publishable-api-key) or ReadStore credential.",
+   "read": true
+  },
+  {
    "id": "openCart",
    "doc": "Opens an empty cart for a shopper to fill, and answers it with its new id.\n\nThis is the first step of a sale: hold the id, add items to it with\nsetCartItem, then hand it to checkout. Every field of the request is optional —\nan empty body opens a perfectly good anonymous cart — and the fields exist only\nto pre-fill what is already known about the shopper.\n\nThe STORE defaults to the org's own default storefront, so a merchant selling\nthrough one storefront never has to name it. The CURRENCY defaults to usd; note\nthat checkout overrides it with the store's own currency when the sale is\nauthorized, so a currency set here is a hint rather than a commitment.\n\nThe cart is created in the CALLER'S OWN org namespace, taken from the validated\nprincipal and never from the body, so a cart can never be opened on another\ntenant's books.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
   },
   {
+   "id": "openShopCart",
+   "doc": "Opens an empty cart that belongs to the caller.\n\nThe caller becomes the cart's shopper; the request cannot name another shopper, org\nor store. Hold the id and add items with setShopCartItem."
+  },
+  {
+   "id": "placeRetailOrder",
+   "doc": "Places a retail order in the caller org's store: prices the basket on the server,\nchecks expectedTotalCents when given, reserves stock, authorizes the payment token\nand captures it.\n\nPlacement is idempotent on idempotencyKey: repeating the same key and request\nreturns the same order without reserving stock or charging twice, while reusing a\nkey with different lines or another payment token answers 409. If the processor\noutcome was unknown, repeating the identical request reconciles capture before\nretrying.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
+  },
+  {
+   "id": "quoteRetailOrder",
+   "doc": "Prices a retail basket entirely from the caller org's catalog in the destination\nmarket's currency, evaluating promotions, tax and shipping and verifying stock on\nhand without holding inventory or charging a card.\n\nClient-supplied prices do not exist on the input: every unit amount comes from\nthe catalog for the market serving shippingAddress.country, and a missing price,\ntax region or stock item refuses the quote rather than defaulting.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
+  },
+  {
+   "id": "quoteShopCart",
+   "doc": "Prices the lines of the caller's cart from the unit prices cached on them.\n\nmerchandise_cents is the sum of unit price times quantity, with a free line costing\nnothing; subtotal_cents equals it. Shipping and tax are NOT included\n(shipping_and_tax_included is false) and the quote is never final: say it is an\nestimate before shipping and tax, never what the shopper will pay. A cart that carries\na coupon or a discount, holds a line priced in another currency than the cart, or is\ntoo large to add up is refused 422 rather than quoted wrongly. Unknown carts are 404.",
+   "read": true
+  },
+  {
+   "id": "refundRetailOrder",
+   "doc": "Refunds part or all of what a paid retail order captured at the payment\nprocessor, bounded by refundableCents and keyed idempotently by key.\n\nOnly an admin of the seller org, or SuperAdmin, may refund an order. Repeating\nthe same key and amount settles a pending refund or echoes a completed one\nwithout refunding twice; a refund moves money only and never restocks goods.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
+  },
+  {
    "id": "setCartItem",
    "doc": "Sets how many of one item a cart holds, and answers the whole updated cart.\n\nThis is the ONE way a cart's contents change. The quantity is the RESULT, not a\ndelta: sending 3 leaves 3 however many were there before, so a retry is safe and\na double-submit cannot double an order. ZERO REMOVES the line — there is\ndeliberately no separate delete, because removal is the same act at the boundary\nvalue and a second spelling would be a second set of edge cases.\n\nName the item with EITHER product OR variant, never both. Prefer variant for\nanything sold in sizes, colours or tiers: the price and the stock belong to the\nvariant, so a product-level line on a varianted product prices the wrong thing.\nEither may be given as an id or as the human key — a product's URL slug, a\nvariant's SKU — which is what lets a storefront add to cart straight from a\nproduct page URL without a lookup first.\n\nThe item's price and name are CACHED onto the line as it is added, so the cart\nkeeps the price the shopper was shown even if the catalog moves underneath it.\n\nAn item that resolves to nothing in the catalog is refused 400 and the cart is\nleft exactly as it was; nothing is partially applied.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry."
+  },
+  {
+   "id": "setShopCartItem",
+   "doc": "Sets how many of one item the caller's cart holds, and answers the whole cart.\n\nIt is the cart's own set, behind the shopper check: the quantity is the RESULT, zero\nremoves the line, and an item the catalog cannot resolve is refused 400 with the cart\nleft as it was. Only an active cart of the caller's can be changed. This moves no\nmoney and cannot place an order."
   }
  ],
  "company": [

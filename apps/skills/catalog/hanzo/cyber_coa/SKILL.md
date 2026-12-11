@@ -1,7 +1,7 @@
 ---
 name: cyber_coa
 version: "8.0.0"
-description: "Read cyber coa: Computes prioritized remediation Courses of Action from active findings.."
+description: "Read cyber coa: Computes prioritized Courses of Action ranked by severity and risk reduction.."
 ---
 
 # Hanzo · CYBER · coa
@@ -14,7 +14,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Endpoints
 
-- `GET https://api.hanzo.ai/v1/cyber/coa` — Computes prioritized remediation Courses of Action from active findings.
+- `GET https://api.hanzo.ai/v1/cyber/coa` — Computes prioritized Courses of Action ranked by severity and risk reduction.
 
 ## Parameters
 

@@ -142,7 +142,7 @@
     },
     {
       "name": "commerce",
-      "skill_count": 21,
+      "skill_count": 40,
       "url": "/.well-known/agent-skills/_commerce/index.json"
     },
     {
@@ -327,7 +327,7 @@
     },
     {
       "name": "iam",
-      "skill_count": 31,
+      "skill_count": 33,
       "url": "/.well-known/agent-skills/_iam/index.json"
     },
     {
@@ -452,7 +452,7 @@
     },
     {
       "name": "platform",
-      "skill_count": 9,
+      "skill_count": 10,
       "url": "/.well-known/agent-skills/_platform/index.json"
     },
     {
@@ -507,7 +507,7 @@
     },
     {
       "name": "research",
-      "skill_count": 21,
+      "skill_count": 22,
       "url": "/.well-known/agent-skills/_research/index.json"
     },
     {
@@ -706,7 +706,7 @@
       "url": "/.well-known/agent-skills/_x402/index.json"
     }
   ],
-  "skill_count": 761,
+  "skill_count": 784,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Lux surface..",
@@ -2088,12 +2088,68 @@
       "url": "/.well-known/agent-skills/commerce_discount/SKILL.md"
     },
     {
+      "description": "Read commerce fitment: List fitment verdicts for a vehicle or product, List products and variants eligible to fit a vehicle, Resolve the effective fitment verdict for a product or variant on a vehicle.",
+      "digest": "sha256:5cb8a62c728af497349d1c21532dc2b7670280b3362be9a81e302c1207f95528",
+      "name": "commerce_fitment",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_fitment/SKILL.md"
+    },
+    {
+      "description": "Read commerce fulfillment: List your org's fulfilments, as a page, Fetch one fulfilment.",
+      "digest": "sha256:1ddfb70d702a01fdff726e1163822638050f5a210edc870946a49295f86a7040",
+      "name": "commerce_fulfillment",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_fulfillment/SKILL.md"
+    },
+    {
+      "description": "Read commerce fulfillmentprovider: List your org's fulfilment providers, as a page, Fetch one fulfilment provider.",
+      "digest": "sha256:454366500854227b4b49fdfbd4c709361b81bc803ea1cb9409f9a042046db3f0",
+      "name": "commerce_fulfillmentprovider",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_fulfillmentprovider/SKILL.md"
+    },
+    {
+      "description": "Read commerce fulfillmentset: List your org's fulfilment sets, as a page, Fetch one fulfilment set.",
+      "digest": "sha256:1fdc60c9e12e11bb7bcc7ef020890f5df5252c06ec34d415e4824ab1ed522e6b",
+      "name": "commerce_fulfillmentset",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_fulfillmentset/SKILL.md"
+    },
+    {
+      "description": "Read commerce geozone: List your org's geographic zones, as a page, Fetch one geographic zone.",
+      "digest": "sha256:d841253e7cc05add7ae7eaab4f089adcf6d7e17f69edfc445c7edd3f7fce95e7",
+      "name": "commerce_geozone",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_geozone/SKILL.md"
+    },
+    {
       "description": "Read commerce health: Answers ok whenever the commerce subsystem is mounted..",
       "digest": "sha256:b1bd018313996a9ff724775453e7dc6f86bc3f4e3892453df66199a23ce39f54",
       "name": "commerce_health",
       "service": "commerce",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/commerce_health/SKILL.md"
+    },
+    {
+      "description": "Read commerce inventoryitem: List your org's inventory items, as a page, Fetch one inventory item.",
+      "digest": "sha256:cf30baba7106c8e2bee7d72c52bb08e5cb9a9c00fe2c25ecbe4740d98364d6fe",
+      "name": "commerce_inventoryitem",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_inventoryitem/SKILL.md"
+    },
+    {
+      "description": "Read commerce inventorylevel: List your org's inventory levels, as a page, Fetch one inventory level.",
+      "digest": "sha256:96b7e23661e4b62a2209e0458f77c315d21021c6693e66447984510a03915a91",
+      "name": "commerce_inventorylevel",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_inventorylevel/SKILL.md"
     },
     {
       "description": "Read commerce movie: List your org's movies, as a page, Fetch one movie.",
@@ -2136,6 +2192,38 @@
       "url": "/.well-known/agent-skills/commerce_product/SKILL.md"
     },
     {
+      "description": "Read commerce production: Read the workshop board of open made-to-order production jobs, Read the production and parcel timeline for an order.",
+      "digest": "sha256:7d96e3209a1829d311e9ab0f3ff2cb8f537fd21a4509e18af6320bb3ae74d25b",
+      "name": "commerce_production",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_production/SKILL.md"
+    },
+    {
+      "description": "Read commerce production job: List your org's production jobs, as a page, Fetch one production job.",
+      "digest": "sha256:5d26e93dae94d069e1e14610ce89d3eb1ff08fbc16db42e638868ea9e312037e",
+      "name": "commerce_production-job",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_production-job/SKILL.md"
+    },
+    {
+      "description": "Read commerce reservation: List your org's inventory reservations, as a page, Fetch one inventory reservation.",
+      "digest": "sha256:c0588b6940ddfe66cedabbb283da1ceedfcfead2b1a56ab45bd6e9891eb1af6d",
+      "name": "commerce_reservation",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_reservation/SKILL.md"
+    },
+    {
+      "description": "Read commerce retail: Read one retail order with its lines, shipments and refunds.",
+      "digest": "sha256:67d2542d04686306b8a4e31cdc36b8b1258dbdd1311e7b2b0cd2e0d35be526ee",
+      "name": "commerce_retail",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_retail/SKILL.md"
+    },
+    {
       "description": "Read commerce return: List your org's returns, as a page, Fetch one return.",
       "digest": "sha256:c0eab4a8f73377f257b154cdff44c45325a2ed53e35bbaca6c6120204e65c335",
       "name": "commerce_return",
@@ -2152,6 +2240,46 @@
       "url": "/.well-known/agent-skills/commerce_saleschannel/SKILL.md"
     },
     {
+      "description": "Read commerce servicezone: List your org's service zones, as a page, Fetch one service zone.",
+      "digest": "sha256:5e6db8f41791e549fcfbeabd998763529064459e65fecc9de93399665e8166fd",
+      "name": "commerce_servicezone",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_servicezone/SKILL.md"
+    },
+    {
+      "description": "Read commerce shippingoption: List your org's shipping options, as a page, Fetch one shipping option.",
+      "digest": "sha256:512b185813d3e317e94fb04a772236d7626db7fef7ae31a93fcecb68bb138380",
+      "name": "commerce_shippingoption",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_shippingoption/SKILL.md"
+    },
+    {
+      "description": "Read commerce shippingoptionrule: List your org's shipping option rules, as a page, Fetch one shipping option rule.",
+      "digest": "sha256:65b483e7bede5b24652965aa6ac600c75494965e2d46f05a765f63cc7fc38f93",
+      "name": "commerce_shippingoptionrule",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_shippingoptionrule/SKILL.md"
+    },
+    {
+      "description": "Read commerce shippingprofile: List your org's shipping profiles, as a page, Fetch one shipping profile.",
+      "digest": "sha256:acd127019ab5735133731aa751a872c5234923668690e961355dc4ee8510871b",
+      "name": "commerce_shippingprofile",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_shippingprofile/SKILL.md"
+    },
+    {
+      "description": "Read commerce shop: List the caller's own carts, newest first, Read one of the caller's own carts, Price the lines of the caller's cart, before shipping and tax.",
+      "digest": "sha256:d2524bddd0fe2e25f0569f7be58053c069539f045ea6b94de272aab79228ff4a",
+      "name": "commerce_shop",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_shop/SKILL.md"
+    },
+    {
       "description": "Read commerce stocklocation: List your org's stock locations, as a page, Fetch one stock location.",
       "digest": "sha256:b37edded11bb0b9638f3358b188c3d734ab1970ad330329bef8cce8882a8dada",
       "name": "commerce_stocklocation",
@@ -2160,12 +2288,20 @@
       "url": "/.well-known/agent-skills/commerce_stocklocation/SKILL.md"
     },
     {
-      "description": "Read commerce store: List your org's storefronts as a page, Whether a store is entitled to trade, and why, Resolve your org's active storefront without naming an id.",
-      "digest": "sha256:28e0e601ca493768acc8e181263b49562c292672b1fdd810cc0fd4be256704b6",
+      "description": "Read commerce store: List your org's storefronts as a page, Whether a store is entitled to trade, and why, List the storefront's product collections.",
+      "digest": "sha256:8d92a4a575fc9cfffdb2968e8bcadaa8a5602ba8e835282593402dc37de42ac1",
       "name": "commerce_store",
       "service": "commerce",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/commerce_store/SKILL.md"
+    },
+    {
+      "description": "Read commerce supply source: List your org's supply sources, as a page, Fetch one supply source.",
+      "digest": "sha256:c0d3a3e0f5ca72733f84c9b9b8a63feb6913ea2912d5d83cac3cac038a216197",
+      "name": "commerce_supply-source",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_supply-source/SKILL.md"
     },
     {
       "description": "Read commerce tokentransaction: List your org's token transactions, as a page, Fetch one token transaction.",
@@ -2190,6 +2326,22 @@
       "service": "commerce",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/commerce_variant/SKILL.md"
+    },
+    {
+      "description": "Read commerce variantinventorylink: List your org's variant inventory links, as a page, Fetch one variant inventory link.",
+      "digest": "sha256:3fc29e262159fe430aa0b7b328fa6390e20d5cf22dc07092e76525f559ed71ca",
+      "name": "commerce_variantinventorylink",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_variantinventorylink/SKILL.md"
+    },
+    {
+      "description": "Read commerce vehicle: List vehicles in the caller org's fitment reference, Fetch one vehicle from the caller org's fitment reference.",
+      "digest": "sha256:8cc5c66f634a039fb721440cd079f6a0df37f965b18d1f8d11e40de5c6f96b6f",
+      "name": "commerce_vehicle",
+      "service": "commerce",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/commerce_vehicle/SKILL.md"
     },
     {
       "description": "Read commerce wallet: List your org's wallets, as a page, Fetch one wallet.",
@@ -2406,8 +2558,8 @@
       ]
     },
     {
-      "description": "Read cyber approvals: Returns Kai risk-scored action approvals for the caller's org..",
-      "digest": "sha256:82c4190fd35cef0113b74efe6f906cb86bf145e32ef16ccfb43901000358045a",
+      "description": "Read cyber approvals: Returns risk-scored action approvals for the caller's org..",
+      "digest": "sha256:c1ccc5889f27f09b7fb9c49f32b41d52699d9696288c4278b122a702fb505b24",
       "name": "cyber_approvals",
       "service": "cyber",
       "type": "skill-md",
@@ -2422,24 +2574,24 @@
       "url": "/.well-known/agent-skills/cyber_attack/SKILL.md"
     },
     {
-      "description": "Read cyber coa: Computes prioritized remediation Courses of Action from active findings..",
-      "digest": "sha256:2437ed5925e08a191a7eee452146e610150e6b86c526b1d6b9e4f7d348e16d77",
+      "description": "Read cyber coa: Computes prioritized Courses of Action ranked by severity and risk reduction..",
+      "digest": "sha256:97b14188b6f88ea998f471e525e087e036b853750fddfb4e3ca14ef17316b03d",
       "name": "cyber_coa",
       "service": "cyber",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/cyber_coa/SKILL.md"
     },
     {
-      "description": "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, Kai approvals, and traffic counts for the authenticated org..",
-      "digest": "sha256:a3b94b25dd91f3014171315c7c755a23062db0ee4f5be5353dce3ec1c208de19",
+      "description": "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org..",
+      "digest": "sha256:cc1b7121758898ed6b91a241d06286e7f67fb7ba0fba6ef9e50341a98f30aac8",
       "name": "cyber_dashboard",
       "service": "cyber",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/cyber_dashboard/SKILL.md"
     },
     {
-      "description": "Read cyber engagements: Returns every authorized cyber engagement belonging to the caller's org..",
-      "digest": "sha256:4831e44f16756fe3460c140fb7455884aee5ee2732fb511a72bc3e93049d6dd8",
+      "description": "Read cyber engagements: Returns every authorized cyber engagement belonging to the caller's org., Returns the chronological operator and assistant message transcript for an org-scoped engagement..",
+      "digest": "sha256:1cfa6edf3b56d7e6173f84a7ead7399e31fa0cf61232bb0744e93f11de1a6be5",
       "name": "cyber_engagements",
       "service": "cyber",
       "type": "skill-md",
@@ -3659,6 +3811,14 @@
       "url": "/.well-known/agent-skills/iam_consent/SKILL.md"
     },
     {
+      "description": "Read iam health: Reports whether this replica holds a live identity store and can answer IAM requests..",
+      "digest": "sha256:30ad71930d23dfd08e4cb6dcde4995f89a1bc718ec2b83270058dc7bbc54522c",
+      "name": "iam_health",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_health/SKILL.md"
+    },
+    {
       "description": "Read iam invitations: Returns your organization's invitations, newest first — who has been asked to join, on what terms, and how many seats each invitation still has left., Returns one invitation: who it is for, what it grants on acceptance, and when it expires..",
       "digest": "sha256:fd458f8a45eb6ce14598ce71fa636981444abc596740dcb6ce62f2a8267ea8b5",
       "name": "iam_invitations",
@@ -3777,6 +3937,14 @@
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_sessions/SKILL.md"
+    },
+    {
+      "description": "Read iam stats: Public aggregate counts of Lux IAM users and organizations.",
+      "digest": "sha256:92f999a13c5b6b2a4023027d02bf973d0b7d678f57fbf19933e0e2c31771faec",
+      "name": "iam_stats",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_stats/SKILL.md"
     },
     {
       "description": "Read iam teams: Returns your organization's teams, newest first — each a named set of people that roles and permissions are granted to., Returns one team: who is in it..",
@@ -5246,6 +5414,14 @@
       "url": "/.well-known/agent-skills/platform_builds/SKILL.md"
     },
     {
+      "description": "Read platform capabilities: Reports the capabilities available in this Lux Cloud deployment and its active placement mode..",
+      "digest": "sha256:e57719de9025009f8ef58beb0d34622a571dffdf64d03d99d1974bf022a77d1f",
+      "name": "platform_capabilities",
+      "service": "platform",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/platform_capabilities/SKILL.md"
+    },
+    {
       "description": "Read platform cd: Answers every Application the delivery plane holds..",
       "digest": "sha256:28a2cfb37ea80082074c11881793bc5ea2ce46299a0a8197591cb8944ff78c05",
       "name": "platform_cd",
@@ -5492,8 +5668,8 @@
       "url": "/.well-known/agent-skills/provider_gitlab/SKILL.md"
     },
     {
-      "description": "Read provider google: Reports whether the caller has connected their own Google account in the org they act in, and as whom., Is where Google returns the person..",
-      "digest": "sha256:99881b249a13d77f0d1adc072a13d6a67b21bab323801689252963c970883acd",
+      "description": "Read provider google: Lists upcoming or matching events on the signed-in caller's Google Calendar (defaulting to the \"primary\" calendar)., Lists or searches files in the signed-in caller's own Google Drive., Retrieves metadata for one file in the caller's Google Drive and optiona",
+      "digest": "sha256:a630ed40a7952d22df6aea7b379cbca556526997afe52c5bcb4ba425a40ec452",
       "name": "provider_google",
       "service": "provider",
       "type": "skill-md",
@@ -5837,6 +6013,14 @@
         "product",
         "research"
       ]
+    },
+    {
+      "description": "Read research summary: Returns the caller org overview summary — counts of experiments, evidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown, and recent verdicts..",
+      "digest": "sha256:3dc2d8993705cf874ce4ebabd9a8a0068960b03cae7776b12168c35e2385fda8",
+      "name": "research_summary",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_summary/SKILL.md"
     },
     {
       "description": "Read research totals: Returns the caller org's headline aggregate plus a per-kind breakdown — the observatory's poll target..",

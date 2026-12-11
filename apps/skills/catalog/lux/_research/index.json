@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 21,
+  "skill_count": 22,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -181,6 +181,14 @@
         "product",
         "research"
       ]
+    },
+    {
+      "description": "Read research summary: Returns the caller org overview summary — counts of experiments, evidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown, and recent verdicts..",
+      "digest": "sha256:3dc2d8993705cf874ce4ebabd9a8a0068960b03cae7776b12168c35e2385fda8",
+      "name": "research_summary",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_summary/SKILL.md"
     },
     {
       "description": "Read research totals: Returns the caller org's headline aggregate plus a per-kind breakdown — the observatory's poll target..",

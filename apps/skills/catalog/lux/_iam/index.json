@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 31,
+  "skill_count": 33,
   "skills": [
     {
       "description": "Read iam account: Returns the signed-in person's own account and the organization they belong to — what a console reads to draw the account menu..",
@@ -66,6 +66,14 @@
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_consent/SKILL.md"
+    },
+    {
+      "description": "Read iam health: Reports whether this replica holds a live identity store and can answer IAM requests..",
+      "digest": "sha256:30ad71930d23dfd08e4cb6dcde4995f89a1bc718ec2b83270058dc7bbc54522c",
+      "name": "iam_health",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_health/SKILL.md"
     },
     {
       "description": "Read iam invitations: Returns your organization's invitations, newest first — who has been asked to join, on what terms, and how many seats each invitation still has left., Returns one invitation: who it is for, what it grants on acceptance, and when it expires..",
@@ -186,6 +194,14 @@
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_sessions/SKILL.md"
+    },
+    {
+      "description": "Read iam stats: Public aggregate counts of Lux IAM users and organizations.",
+      "digest": "sha256:92f999a13c5b6b2a4023027d02bf973d0b7d678f57fbf19933e0e2c31771faec",
+      "name": "iam_stats",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_stats/SKILL.md"
     },
     {
       "description": "Read iam teams: Returns your organization's teams, newest first — each a named set of people that roles and permissions are granted to., Returns one team: who is in it..",

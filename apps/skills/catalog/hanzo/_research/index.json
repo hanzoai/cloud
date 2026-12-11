@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 21,
+  "skill_count": 22,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -181,6 +181,14 @@
         "product",
         "research"
       ]
+    },
+    {
+      "description": "Read research summary: Returns the caller org overview summary — counts of experiments, evidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown, and recent verdicts..",
+      "digest": "sha256:77f2fe78d28a5b479ac36dc5e877e0ab483cb4e13637e0ac383468ce2fd630fc",
+      "name": "research_summary",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_summary/SKILL.md"
     },
     {
       "description": "Read research totals: Returns the caller org's headline aggregate plus a per-kind breakdown — the observatory's poll target..",

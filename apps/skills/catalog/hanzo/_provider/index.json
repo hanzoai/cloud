@@ -44,8 +44,8 @@
       "url": "/.well-known/agent-skills/provider_gitlab/SKILL.md"
     },
     {
-      "description": "Read provider google: Reports whether the caller has connected their own Google account in the org they act in, and as whom., Is where Google returns the person..",
-      "digest": "sha256:fea52831352d3163b6ab75e992389393155903f1290c7c2347f1328e1c36f3e6",
+      "description": "Read provider google: Lists upcoming or matching events on the signed-in caller's Google Calendar (defaulting to the \"primary\" calendar)., Lists or searches files in the signed-in caller's own Google Drive., Retrieves metadata for one file in the caller's Google Drive and optiona",
+      "digest": "sha256:6083382904618639f0c167585fb6ff39cf2a9a9599d2a92315f2b5ee707a567d",
       "name": "provider_google",
       "service": "provider",
       "type": "skill-md",
