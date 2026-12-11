@@ -199,14 +199,40 @@ func signed(m jetstream.Msg) bool {
 // Drain posts the debits on the usage stream to the ledger until ctx ends. The
 // process that owns the books runs it; logf reports what it could not post.
 func (c *books) Drain(ctx context.Context, logf func(msg string, kv ...any)) {
+	const (
+		minBackoff = 2 * time.Second
+		maxBackoff = 30 * time.Second
+	)
+	backoff := minBackoff
+	var lastLog time.Time
+	var suppressed uint64
 	for ctx.Err() == nil {
-		if err := c.drain(ctx, logf); err != nil && ctx.Err() == nil {
-			logf("metering: the usage drain stopped, starting again", "err", err)
+		start := time.Now()
+		err := c.drain(ctx, logf)
+		if err != nil && ctx.Err() == nil {
+			if time.Since(start) > 10*time.Second {
+				backoff = minBackoff
+			}
+			now := time.Now()
+			if now.Sub(lastLog) >= time.Second {
+				logf("metering: the usage drain stopped, starting again",
+					"err", err, "retry_in", backoff.String(), "suppressed", suppressed)
+				lastLog = now
+				suppressed = 0
+			} else {
+				suppressed++
+			}
+		} else {
+			backoff = minBackoff
 		}
+		jitterRange := max(backoff/5, time.Millisecond)
+		jitter := time.Duration(time.Now().UnixNano()%int64(jitterRange)) - jitterRange/2
+		wait := max(backoff+jitter, time.Second)
 		select {
 		case <-ctx.Done():
-		case <-time.After(2 * time.Second):
+		case <-time.After(wait):
 		}
+		backoff = min(backoff*2, maxBackoff)
 	}
 }
 
@@ -252,6 +278,26 @@ type posting struct {
 	u   meter.Usage
 }
 
+// nakDelay computes bounded exponential backoff (5s..60s) with ±20% jitter based on delivery count.
+func nakDelay(m jetstream.Msg) time.Duration {
+	var delivered uint64 = 1
+	if meta, err := m.Metadata(); err == nil && meta != nil && meta.NumDelivered > 0 {
+		delivered = meta.NumDelivered
+	}
+	return nakDelayForDelivery(delivered)
+}
+
+func nakDelayForDelivery(delivered uint64) time.Duration {
+	if delivered == 0 {
+		delivered = 1
+	}
+	shift := min(delivered-1, 4)
+	base := min(5*time.Second<<shift, 60*time.Second)
+	jitterRange := max(base/5, time.Millisecond)
+	jitter := time.Duration(time.Now().UnixNano()%int64(jitterRange)) - jitterRange/2
+	return max(base+jitter, time.Second)
+}
+
 // post writes msgs to the ledger, one batch per org's books, acking each once the
 // ledger holds it. A batch that fails is posted one debit at a time, so one that can
 // never land (its Ref names a different charge) is set aside without holding back
@@ -291,6 +337,9 @@ func (c *books) post(ctx context.Context, msgs []jetstream.Msg, logf func(string
 				continue
 			}
 		}
+		failedCount := 0
+		var firstErr error
+		var firstRef string
 		for _, p := range ps {
 			_, err := c.Record(ctx, p.u)
 			switch {
@@ -300,9 +349,17 @@ func (c *books) post(ctx context.Context, msgs []jetstream.Msg, logf func(string
 				logf("metering: a debit whose ref names a different charge was set aside", "org", org, "ref", p.u.Ref, "err", err)
 				_ = p.msg.Term()
 			default:
-				logf("metering: a debit could not be posted, delivering it again", "org", org, "ref", p.u.Ref, "err", err)
-				_ = p.msg.NakWithDelay(5 * time.Second)
+				failedCount++
+				if firstErr == nil {
+					firstErr = err
+					firstRef = p.u.Ref
+				}
+				_ = p.msg.NakWithDelay(nakDelay(p.msg))
 			}
+		}
+		if failedCount > 0 {
+			logf("metering: debits could not be posted, delivering again with backoff",
+				"org", org, "count", failedCount, "sample_ref", firstRef, "err", firstErr)
 		}
 	}
 }

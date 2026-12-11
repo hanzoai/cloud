@@ -237,6 +237,8 @@ type OrgStore[T io.Closer] struct {
 	shipOnce  sync.Once
 	stopOnce  sync.Once
 	done      chan struct{}
+	shipFail  map[namespace.Namespace]shipBackoff
+	shipWarn  *LogLimiter
 	// closed is set by CloseAll and never cleared, which is what makes closing
 	// TERMINAL rather than a reset. Every caller of CloseAll is a Shutdown path,
 	// and a request still in flight during a rollout reaches For() after it: with
@@ -245,6 +247,11 @@ type OrgStore[T io.Closer] struct {
 	// is claiming at that moment, which is two live writers for one org arriving
 	// through a handle nobody thought was reachable. Held by mu.
 	closed bool
+}
+
+type shipBackoff struct {
+	streak      int
+	nextAttempt time.Time
 }
 
 // ErrStoreClosed is what every entry point that opens an org file answers after
@@ -312,6 +319,15 @@ func NewOrgStoreAt[T io.Closer](b Base, subsystem string, open func(namespace.Na
 	}
 	c.stop, c.halt = context.WithCancel(context.Background())
 	if c.sql {
+		// In PostgreSQL mode stores are lightweight schema handles on the shared
+		// pool (nothing ships to S3 on eviction), so cap default open facades at
+		// 32 per subsystem and evict after 2m idle unless CLOUD_OPEN_STORES overrides.
+		if os.Getenv("CLOUD_OPEN_STORES") == "" {
+			if c.maxOpen > 32 {
+				c.maxOpen = 32
+			}
+			c.idleAfter = 2 * time.Minute
+		}
 		c.dur = nil // the database is the durability; nothing ships
 		c.holder = rand.Text()
 		c.sqlSeen = map[namespace.Namespace]bool{}
@@ -1212,9 +1228,24 @@ func (c *OrgStore[T]) shipChanged() {
 		c.mu.Unlock()
 		return
 	}
+	if c.shipFail == nil {
+		c.shipFail = make(map[namespace.Namespace]shipBackoff)
+	}
+	if c.shipWarn == nil {
+		c.shipWarn = NewLogLimiter(time.Second)
+	}
+	now := time.Now()
 	open := make(map[namespace.Namespace]*tenure.Durable, len(c.durables))
 	for ns, d := range c.durables {
+		if fb, failed := c.shipFail[ns]; failed && now.Before(fb.nextAttempt) {
+			continue
+		}
 		open[ns] = d
+	}
+	warnLimit := c.shipWarn
+	baseInterval := c.shipEvery
+	if baseInterval <= 0 {
+		baseInterval = time.Minute
 	}
 	c.mu.Unlock()
 	for ns, d := range open {
@@ -1224,13 +1255,35 @@ func (c *OrgStore[T]) shipChanged() {
 		ctx, cancel := context.WithTimeout(context.Background(), durableOpTimeout)
 		acked, err := d.Sync(ctx)
 		cancel()
-		if c.log == nil || errors.Is(err, sql.ErrConnDone) || err != nil && strings.Contains(err.Error(), "database is closed") {
+		if errors.Is(err, sql.ErrConnDone) || err != nil && strings.Contains(err.Error(), "database is closed") {
+			c.mu.Lock()
+			delete(c.shipFail, ns)
+			c.mu.Unlock()
 			continue // evicted or closed under the pass; its own close shipped it
 		}
 		if err != nil || !acked {
-			c.log.Warn("org store ship failed — the local file holds the writes, the object store trails it",
-				"subsystem", c.subsystem, "namespace", ns, "acked", acked, "err", err)
+			c.mu.Lock()
+			fb := c.shipFail[ns]
+			fb.streak++
+			shift := min(fb.streak-1, 4)
+			wait := baseInterval << shift
+			if wait > 10*time.Minute {
+				wait = 10 * time.Minute
+			}
+			fb.nextAttempt = time.Now().Add(JitteredDuration(wait))
+			c.shipFail[ns] = fb
+			c.mu.Unlock()
+			if c.log != nil {
+				if ok, sup := warnLimit.Allow("ship:" + c.subsystem); ok {
+					c.log.Warn("org store ship failed — the local file holds the writes, the object store trails it",
+						"subsystem", c.subsystem, "namespace", ns, "acked", acked, "streak", fb.streak, "suppressed", sup, "err", err)
+				}
+			}
+			continue
 		}
+		c.mu.Lock()
+		delete(c.shipFail, ns)
+		c.mu.Unlock()
 	}
 }
 

@@ -27,6 +27,8 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -44,12 +46,19 @@ const (
 	// retained by a shared PostgreSQL pool. Clamped to Budget().
 	MaxIdleEnv = "CLOUD_SQL_MAX_IDLE"
 
-	// defaultSharedMaxIdle keeps idle backends tightly bounded per pod (<=16)
+	// defaultSharedMaxIdle keeps idle backends tightly bounded per pod (<=6)
 	// while absorbing burst concurrency without TCP/TLS fork churn.
-	defaultSharedMaxIdle = 16
+	defaultSharedMaxIdle = 6
+
+	// pluginSharedMaxIdle keeps idle backends minimal inside external plugin
+	// child processes (<=1) even if the parent Cloud pod exports CLOUD_SQL_MAX_IDLE.
+	pluginSharedMaxIdle = 1
 
 	// sharedIdleFor evicts unused physical PG backends promptly.
-	sharedIdleFor = 2 * time.Minute
+	sharedIdleFor = 90 * time.Second
+
+	// pluginSharedIdleFor evicts idle PG backends aggressively in plugin children.
+	pluginSharedIdleFor = 30 * time.Second
 
 	// resetTimeout bounds session state cleanup before returning a physical
 	// connection to the shared pool; exceeding it discards the backend.
@@ -66,12 +75,30 @@ var (
 	sharedCfgs   = map[ormpool.Key]*pgx.ConnConfig{}
 )
 
+func isPluginSubprocess() bool {
+	return strings.TrimSpace(os.Getenv("ZIP_ADDR")) != ""
+}
+
+func sharedIdleTime() time.Duration {
+	if isPluginSubprocess() {
+		return pluginSharedIdleFor
+	}
+	return sharedIdleFor
+}
+
 func sharedMaxIdle() int {
+	b := Budget()
+	if isPluginSubprocess() {
+		if pluginSharedMaxIdle > b {
+			return b
+		}
+		return pluginSharedMaxIdle
+	}
 	n := env.Int(MaxIdleEnv, defaultSharedMaxIdle)
 	if n < 0 {
 		return 0
 	}
-	if b := Budget(); n > b {
+	if n > b {
 		return b
 	}
 	return n
@@ -91,7 +118,7 @@ func poolRegistry() *ormpool.Registry {
 		reg, err := ormpool.NewRegistry(ormpool.Config{
 			MaxOpenConns:      maxOpen,
 			MaxIdleConns:      maxIdle,
-			ConnMaxIdleTime:   sharedIdleFor,
+			ConnMaxIdleTime:   sharedIdleTime(),
 			ConnMaxLifetime:   poolLife,
 			AcquireTimeout:    capWait,
 			MaxWaiters:        max(maxOpen*8, 256),

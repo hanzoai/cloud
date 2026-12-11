@@ -42,6 +42,18 @@ func (d Dispatcher) Run(ctx context.Context, req Req) Result {
 		return d.routed(ctx, req, org, repo, prompt, res)
 	}
 
+	if d.StorageCheck != nil {
+		p := d.StorageCheck()
+		if p.RefuseDisposable {
+			res.Error = "storage warning: refusing new disposable workspace (" + p.Reason + ")"
+			return res
+		}
+		if p.DeferDisposable {
+			res.Error = "storage elevated: deferring disposable coding run (" + p.Reason + ")"
+			return res
+		}
+	}
+
 	// ONE check, because there is now one fact. The grant IS the remote and the
 	// credential: Start resolved them together, so a run that pushes has a
 	// repository it can push to, and one that keeps its work local needs neither.

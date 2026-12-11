@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/client"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 // RepoRE is the repo-name rule every endpoint validates against, mirroring the git
@@ -713,6 +714,9 @@ type Dispatcher struct {
 	// Start binds it per run, with who the run is for and the task it was asked. Nil, a run
 	// so refused fails.
 	Park func(ctx context.Context, p Parked) error
+	// StorageCheck optionally evaluates host filesystem pressure before opening a
+	// disposable local coding workspace. Nil skips storage-pressure gating.
+	StorageCheck func() cloud.PressureAssessment
 	// track moves this run's issue when its status changes; see tracking.
 	track func(ctx context.Context, status string)
 }

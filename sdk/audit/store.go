@@ -131,6 +131,10 @@ type Recorder struct {
 	qmu   sync.Mutex
 	queue []*waiter
 
+	// Bounded concurrency for best-effort OLAP mirror goroutines.
+	mirrorOnce sync.Once
+	mirrorSem  chan struct{}
+
 	// Checkpoint emission (AU-9 tail-truncation anchor). logCheckpoint, when set,
 	// receives each head digest so it lands in the append-only observability log;
 	// stopCh/wg manage the periodic emitter goroutine's lifecycle; started guards
@@ -413,6 +417,10 @@ func (r *Recorder) Append(ctx context.Context, rec Record) (Record, error) {
 
 	w := &waiter{rec: rec, at: time.Now(), done: make(chan written, 1)}
 	r.qmu.Lock()
+	if len(r.queue) >= maxQueue {
+		r.qmu.Unlock()
+		return Record{}, ErrQueueFull
+	}
 	r.queue = append(r.queue, w)
 	r.qmu.Unlock()
 
@@ -436,8 +444,18 @@ func (r *Recorder) Append(ctx context.Context, rec Record) (Record, error) {
 	}
 }
 
-// maxBatch bounds one transaction.
-const maxBatch = 512
+// maxBatch bounds one transaction; maxQueue bounds waiting appends so a wedged
+// disk fails closed with backpressure instead of growing memory without limit.
+const (
+	maxBatch          = 512
+	maxQueue          = 4096
+	maxMirrorInFlight = 16
+	mirrorCallTimeout = 10 * time.Second
+)
+
+// ErrQueueFull is returned by Append when the local audit commit queue reaches
+// maxQueue under storage pressure, preserving fail-closed backpressure.
+var ErrQueueFull = errors.New("audit: append queue full")
 
 // waiter is one queued append, when it was queued, and where its answer goes.
 type waiter struct {
@@ -493,17 +511,31 @@ func (r *Recorder) commit(ctx context.Context, batch []*waiter) {
 		w.done <- written{rec: sealed[i]}
 	}
 
-	// Best-effort OLAP mirror, detached so a slow/failed mirror never blocks the
-	// request or corrupts the reply. The local chain is already durable and is the
-	// authority; a lost mirror row is a query-completeness gap, not an integrity
-	// one. Copy by value: the record is immutable and safe to hand to a goroutine.
+	// Best-effort OLAP mirror, detached and bounded so a slow/failed mirror never
+	// blocks the request, corrupts the reply, or leaks unbounded goroutines. The
+	// local chain is already durable and is the authority; a lost mirror row is a
+	// query-completeness gap, not an integrity one.
 	if r.mirror != nil && len(sealed) > 0 {
 		m := r.mirror
-		go func() {
-			for _, out := range sealed {
-				_ = m.Append(context.Background(), out)
-			}
-		}()
+		r.mirrorOnce.Do(func() {
+			r.mirrorSem = make(chan struct{}, maxMirrorInFlight)
+		})
+		select {
+		case r.mirrorSem <- struct{}{}:
+			go func() {
+				defer func() { <-r.mirrorSem }()
+				mctx, cancel := context.WithTimeout(context.Background(), mirrorCallTimeout)
+				defer cancel()
+				for _, out := range sealed {
+					if mctx.Err() != nil {
+						return
+					}
+					_ = m.Append(mctx, out)
+				}
+			}()
+		default:
+			// Mirror workers saturated; drop best-effort projection batch.
+		}
 	}
 }
 
