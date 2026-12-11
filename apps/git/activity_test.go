@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -160,5 +161,117 @@ func TestActivityAnswersFromMemory(t *testing.T) {
 	}
 	if per := time.Since(start) / 1000; per > time.Millisecond {
 		t.Fatalf("a warm read took %s", per)
+	}
+}
+
+// Transient S3 read failures during a cold fetch are retried within the refresh
+// so the first caller succeeds instead of seeing a 503.
+func TestActivityRetriesTransientColdErrors(t *testing.T) {
+	var calls atomic.Int32
+	a := newActivityCache(func(context.Context) ([]byte, error) {
+		if calls.Add(1) < 3 {
+			return nil, errors.New("s3: transient connection reset")
+		}
+		return estateDoc("recovered-in-flight"), nil
+	})
+	a.backoff = time.Millisecond
+
+	doc, err := a.get(context.Background())
+	if err != nil {
+		t.Fatalf("expected transient cold errors to retry and succeed, got %v", err)
+	}
+	if doc.Read != "recovered-in-flight" || calls.Load() != 3 {
+		t.Fatalf("doc=%v calls=%d, want read=recovered-in-flight calls=3", doc.Read, calls.Load())
+	}
+}
+
+// If every attempt of a cold refresh fails, the cache does NOT poison the pod
+// for activityFresh (60s) and does NOT leave callers falling through a closed
+// channel: after retryDelay the next caller starts and waits on the retry.
+func TestActivityRecoversAfterColdFailureWithoutMinutePoisoning(t *testing.T) {
+	var calls atomic.Int32
+	a := newActivityCache(func(context.Context) ([]byte, error) {
+		if calls.Add(1) <= activityAttempts {
+			return nil, errors.New("s3: backend unavailable")
+		}
+		time.Sleep(15 * time.Millisecond) // prove the caller actually waits on the retry
+		return estateDoc("recovered-after-retry"), nil
+	})
+	a.backoff = time.Millisecond
+	a.retryDelay = 20 * time.Millisecond
+
+	if _, err := a.get(context.Background()); err == nil {
+		t.Fatal("first cold fetch should fail when all attempts fail")
+	}
+	// Wait past retryDelay (far shorter than activityFresh=60s).
+	time.Sleep(30 * time.Millisecond)
+
+	doc, err := a.get(context.Background())
+	if err != nil {
+		t.Fatalf("retry after retryDelay failed (cache poisoned or did not wait): %v", err)
+	}
+	if doc.Read != "recovered-after-retry" {
+		t.Fatalf("doc.Read = %q, want recovered-after-retry", doc.Read)
+	}
+}
+
+// Concurrent cold callers coalesce onto a single in-flight refresh.
+func TestActivityConcurrentColdCallersCoalesce(t *testing.T) {
+	var calls atomic.Int32
+	a := newActivityCache(func(context.Context) ([]byte, error) {
+		calls.Add(1)
+		time.Sleep(25 * time.Millisecond)
+		return estateDoc("coalesced"), nil
+	})
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 12)
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			doc, err := a.get(context.Background())
+			if err != nil {
+				errs <- err
+				return
+			}
+			if doc.Read != "coalesced" {
+				errs <- fmt.Errorf("unexpected read %q", doc.Read)
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("concurrent cold callers triggered %d fetches, want 1", got)
+	}
+}
+
+// warm() populates memory asynchronously so the first request answers from memory.
+func TestActivityWarmPopulatesBeforeFirstRead(t *testing.T) {
+	a := newActivityCache(func(context.Context) ([]byte, error) {
+		return estateDoc("prewarmed"), nil
+	})
+	a.warm()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		a.mu.Lock()
+		ready := a.doc != nil
+		a.mu.Unlock()
+		if ready {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	start := time.Now()
+	doc, err := a.get(context.Background())
+	if err != nil || doc.Read != "prewarmed" {
+		t.Fatalf("warmed read = %v, %v", doc, err)
+	}
+	if time.Since(start) > 10*time.Millisecond {
+		t.Fatalf("warmed read took %s", time.Since(start))
 	}
 }
