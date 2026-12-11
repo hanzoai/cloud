@@ -46,13 +46,14 @@ const (
 	// retained by a shared PostgreSQL pool. Clamped to Budget().
 	MaxIdleEnv = "CLOUD_SQL_MAX_IDLE"
 
-	// defaultSharedMaxIdle keeps idle backends tightly bounded per pod (<=6)
+	// defaultSharedMaxIdle keeps idle backends tightly bounded per pod (<=4)
 	// while absorbing burst concurrency without TCP/TLS fork churn.
-	defaultSharedMaxIdle = 6
+	defaultSharedMaxIdle = 4
 
-	// pluginSharedMaxIdle keeps idle backends minimal inside external plugin
-	// child processes (<=1) even if the parent Cloud pod exports CLOUD_SQL_MAX_IDLE.
-	pluginSharedMaxIdle = 1
+	// pluginSharedMaxIdle keeps zero idle backends inside external plugin
+	// child processes even if the parent Cloud pod exports CLOUD_SQL_MAX_IDLE,
+	// preventing 30+ idle plugin subprocesses from holding persistent PG backends.
+	pluginSharedMaxIdle = 0
 
 	// sharedIdleFor evicts unused physical PG backends promptly.
 	sharedIdleFor = 90 * time.Second
@@ -196,6 +197,7 @@ func openTenantPool(dsn, appName string) (*ormpool.ManagedPool, error) {
 	}
 	mp.DB().SetMaxOpenConns(min(16, Budget()))
 	mp.DB().SetMaxIdleConns(min(1, sharedMaxIdle()))
+	mp.DB().SetConnMaxIdleTime(sharedIdleTime())
 	return mp, nil
 }
 
@@ -391,15 +393,18 @@ func (c *schemaConn) CheckNamedValue(nv *driver.NamedValue) error {
 	return c.slot.CheckNamedValue(nv)
 }
 
+// IsValid always returns false so database/sql never caches a schemaConn in a
+// per-schema facade's freeConn list—even when a downstream engine (such as
+// hanzo.ai/base or hanzo.ai/commerce) calls SetMaxIdleConns(N > 0) on the
+// facade. database/sql invokes IsValid exclusively in putConn; returning false
+// causes putConn to call Close() immediately, resetting search_path = '' and
+// returning the warm, clean physical *sql.Conn and ormpool.Lease to server.shared.
 func (c *schemaConn) IsValid() bool {
-	if c.closed.Load() || c.dirty.Load() || c.inTx.Load() || c.pgx.IsClosed() {
-		return false
-	}
-	return c.pgx.PgConn().TxStatus() == 'I'
+	return false
 }
 
 func (c *schemaConn) ResetSession(ctx context.Context) error {
-	if !c.IsValid() {
+	if c.closed.Load() || c.dirty.Load() || c.inTx.Load() || c.pgx.IsClosed() || c.pgx.PgConn().TxStatus() != 'I' {
 		return driver.ErrBadConn
 	}
 	return c.slot.ResetSession(ctx)
