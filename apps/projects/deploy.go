@@ -135,42 +135,161 @@ func siteURL(s *cloud.Service[state], _org, slug string) string {
 	return "https://" + slug + "." + s.State.apex
 }
 
-// publishSite is the ONE shared deploy core: given a parsed site artifact and its
-// target project, it versions and records a deployment, uploads the files to S3,
-// flips the deployment and project "live" at the pretty <slug>.<apex> host, and
-// runs the go-live side effects (first-come host binding + edge purge). Every
-// deploy write-path — the tar-artifact path (deployArtifact) and both /v1/project/sites
-// paths — funnels through here, so versioning, the S3 write, host binding, the
-// lifecycle emit, and the status transitions live in exactly one place (DRY).
-// source records how the artifact was produced ("upload" | "generated" | "deploy").
-// On an upload failure it marks the deployment "error" and returns the error
-// WITHOUT touching the project — a failed deploy never flips a live site. It charges
-// nothing either way: a site is billed for what its org stores, and the org is
-// re-measured once the new files are in place.
-func publishSite(s *cloud.Service[state], ctx context.Context, org string, p Project, st *site, source string) (Deployment, error) {
-	now := time.Now().Unix()
-	version, err := s.State.store.NextVersion(ctx, p.ID)
-	if err != nil {
-		return Deployment{}, fmt.Errorf("version: %w", err)
+// deploySessionTTL is how long a queued or uploading deployment session may
+// stay open before the reaper expires it (grantTTL + 5m = 35m). Past the 30m
+// upload grant a queued CI session cannot write another byte, and an uploading
+// archive session has long outlived any HTTP request timeout.
+const (
+	deploySessionTTL    = grantTTL + 5*time.Minute
+	deploySweepLimit    = 200
+	expiredSessionMsg   = "deployment session expired"
+	abortCleanupTimeout = 10 * time.Second
+)
+
+// insertVersionedDeployment allocates the next monotonic version for d.ProjectID
+// and inserts d, retrying on version collisions from concurrent deploys.
+func insertVersionedDeployment(ctx context.Context, st *Store, d Deployment) (Deployment, error) {
+	const maxAttempts = 5
+	for attempt := range maxAttempts {
+		version, err := st.NextVersion(ctx, d.ProjectID)
+		if err != nil {
+			return Deployment{}, fmt.Errorf("version: %w", err)
+		}
+		d.Version = version
+		err = st.InsertDeployment(ctx, d)
+		if err == nil {
+			return d, nil
+		}
+		if !errors.Is(err, errConflict) || attempt == maxAttempts-1 {
+			return Deployment{}, fmt.Errorf("persist deployment: %w", err)
+		}
 	}
-	id := genID("dep")
+	return Deployment{}, errors.New("persist deployment: exhausted version retries")
+}
+
+// isConflictErr reports whether err is a 409 conflict (e.g. a raced ending that
+// already settled the deployment).
+func isConflictErr(err error) bool {
+	var he *zip.HTTPError
+	return errors.Is(err, errConflict) || (errors.As(err, &he) && he.Status == http.StatusConflict)
+}
+
+// expireDeployments marks abandoned queued/uploading deployments older than
+// deploySessionTTL as error ("deployment session expired") without touching any
+// project's live release or currentDeploymentId. Bounded by deploySweepLimit.
+func expireDeployments(s *cloud.Service[state], ctx context.Context, now time.Time) (int, error) {
+	stale, err := s.State.store.StaleDeployments(ctx, now.Add(-deploySessionTTL).Unix(), deploySweepLimit)
+	if err != nil {
+		return 0, err
+	}
+	ended := 0
+	var failed []error
+	for _, b := range stale {
+		if ctx.Err() != nil {
+			return ended, ctx.Err()
+		}
+		p, err := s.State.store.GetProject(ctx, b.Deployment.Org, b.Slug)
+		if err == nil {
+			_, err = land(s, ctx, b.Deployment.Org, p, b.Deployment, ending{message: expiredSessionMsg})
+		}
+		if err != nil {
+			if isConflictErr(err) {
+				continue // another ending already settled it
+			}
+			failed = append(failed, fmt.Errorf("%s/%s %s: %w", b.Deployment.Org, b.Slug, b.Deployment.ID, err))
+			continue
+		}
+		ended++
+	}
+	return ended, errors.Join(failed...)
+}
+
+// expireProjectDeployments runs a bounded per-project sweep of abandoned
+// queued/uploading sessions older than deploySessionTTL on enqueue. Best-effort:
+// never blocks or fails the new deployment, and always preserves a live release.
+func expireProjectDeployments(s *cloud.Service[state], ctx context.Context, org string, p Project, now time.Time) int {
+	stale, err := s.State.store.StaleProjectDeployments(ctx, org, p.ID, now.Add(-deploySessionTTL).Unix(), deploySweepLimit)
+	if err != nil {
+		s.Log.Warn("sweep stale project deployments failed (continuing)", "org", org, "slug", p.Slug, "err", err)
+		return 0
+	}
+	ended := 0
+	for _, d := range stale {
+		if ctx.Err() != nil {
+			break
+		}
+		if _, err := land(s, ctx, org, p, d, ending{message: expiredSessionMsg}); err != nil {
+			if !isConflictErr(err) {
+				s.Log.Warn("expire stale deployment failed (continuing)", "org", org, "slug", p.Slug, "deploy", d.ID, "err", err)
+			}
+			continue
+		}
+		ended++
+	}
+	return ended
+}
+
+// publishSite is the ONE shared deploy core: given a parsed site artifact and its
+// target project, it versions and records a deployment, uploads the files to S3
+// in bounded parallel batches, verifies the objects landed, flips the deployment
+// and project "live" at the pretty <slug>.<apex> host, and runs the go-live side
+// effects (first-come host binding + edge purge). Every deploy write-path — the
+// archive path (deployArtifact) and both /v1/project/sites paths — funnels
+// through here, so versioning, the S3 write, host binding, the lifecycle emit,
+// and the status transitions live in exactly one place (DRY).
+// source records how the artifact was produced ("upload" | "generated" | "deploy").
+// On any upload error, verification failure, timeout, or context cancellation, a
+// detached cleanup context ALWAYS transitions the deployment row out of
+// "uploading" to "error" WITHOUT touching the project — a failed deploy never
+// leaves a zombie uploading row and never flips a live site.
+func publishSite(s *cloud.Service[state], ctx context.Context, org string, p Project, st *site, source string) (Deployment, error) {
+	nowTime := time.Now()
+	now := nowTime.Unix()
+	expireProjectDeployments(s, ctx, org, p, nowTime)
+
 	d := Deployment{
-		ID: id, ProjectID: p.ID, Org: org, Version: version, Status: "uploading",
+		ID: genID("dep"), ProjectID: p.ID, Org: org, Status: "uploading",
 		Source: source, Bucket: s.State.blob.bucket, Prefix: sitePrefix(p.Namespace, p.Slug),
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.State.store.InsertDeployment(ctx, d); err != nil {
-		return Deployment{}, fmt.Errorf("persist deployment: %w", err)
+	var err error
+	d, err = insertVersionedDeployment(ctx, s.State.store, d)
+	if err != nil {
+		return Deployment{}, err
 	}
+	notifyBuildOpened(s)
+
+	// Guarantee the deployment row NEVER stays stuck in "uploading" on error,
+	// request timeout/cancellation, or panic. Uses a detached context because
+	// the request ctx is already cancelled when the gateway times out a request.
+	finalized := false
+	var failMsg string
+	defer func() {
+		if finalized {
+			return
+		}
+		if r := recover(); r != nil {
+			failMsg = fmt.Sprintf("upload panic: %v", r)
+			defer panic(r)
+		}
+		d.Status = "error"
+		d.Message = cmp.Or(strings.TrimSpace(failMsg), "upload aborted before completion")
+		d.UpdatedAt = time.Now().Unix()
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abortCleanupTimeout)
+		defer cancel()
+		if endErr := s.State.store.EndDeployment(cleanupCtx, d, "uploading"); endErr != nil && !errors.Is(endErr, errConflict) {
+			s.Log.Error("failed to mark aborted deployment as error", "org", org, "slug", p.Slug, "deploy", d.ID, "err", endErr)
+		}
+		emitProjectLifecycle(cleanupCtx, cloud.LifecycleDeployFailed, org, p, d, p.Slug+": "+d.Message)
+	}()
 
 	prefix, files, total, upErr := s.State.blob.uploadSite(ctx, p.Namespace, p.Slug, p.CacheControl, st)
 	if upErr != nil {
+		failMsg = upErr.Error()
 		d.Status = "error"
-		d.Message = upErr.Error()
+		d.Message = failMsg
 		d.UpdatedAt = time.Now().Unix()
-		_ = s.State.store.UpdateDeployment(ctx, d)
-		s.Log.Error("deploy upload failed", "org", org, "slug", p.Slug, "err", upErr)
-		emitProjectLifecycle(ctx, cloud.LifecycleDeployFailed, org, p, d, p.Slug+": "+upErr.Error())
+		s.Log.Error("deploy upload failed", "org", org, "slug", p.Slug, "deploy", d.ID, "err", upErr)
 		return d, fmt.Errorf("upload failed: %w", upErr)
 	}
 
@@ -187,9 +306,11 @@ func publishSite(s *cloud.Service[state], ctx context.Context, org string, p Pro
 	live, note := claimHost(s, ctx, org, &p)
 	p.LastPurgeAt = time.Now().Unix()
 	d.Status, d.LiveURL, d.Message, d.Prefix, d.Files, d.Bytes, d.UpdatedAt = "live", live, note, prefix, files, total, time.Now().Unix()
-	if err := s.State.store.UpdateDeployment(ctx, d); err != nil {
+	if err := s.State.store.EndDeployment(ctx, d, "uploading"); err != nil {
+		failMsg = err.Error()
 		return d, fmt.Errorf("finalize deployment: %w", err)
 	}
+	finalized = true
 	emitProjectLifecycle(ctx, cloud.LifecycleDeployLive, org, p, d, p.Slug+" live ("+live+note+")")
 
 	p.Status, p.LiveURL, p.CurrentDeploy, p.Bucket, p.UpdatedAt = "live", live, d.ID, s.State.blob.bucket, time.Now().Unix()
@@ -302,20 +423,20 @@ func (o ops) startDeployment(ctx context.Context, in *projectsDeployStart) (*pro
 	if gErr := gateHosting(s, c, org); gErr != nil {
 		return nil, cloud.Denied(gErr)
 	}
-	now := time.Now().Unix()
-	version, err := s.State.store.NextVersion(ctx, p.ID)
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "version: %v", err)
-	}
-	id := genID("dep")
+	nowTime := time.Now()
+	now := nowTime.Unix()
+	expireProjectDeployments(s, ctx, org, p, nowTime)
+
 	d := Deployment{
-		ID: id, ProjectID: p.ID, Org: org, Version: version, Status: "queued",
+		ID: genID("dep"), ProjectID: p.ID, Org: org, Status: "queued",
 		Source: "git", Commit: strings.TrimSpace(in.Commit), Bucket: s.State.blob.bucket,
 		Prefix: sitePrefix(p.Namespace, p.Slug), CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.State.store.InsertDeployment(ctx, d); err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "persist deployment: %v", err)
+	d, err = insertVersionedDeployment(ctx, s.State.store, d)
+	if err != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "%v", err)
 	}
+	notifyBuildOpened(s)
 	// A live site stays live while its next build runs: the edge serves only a
 	// live project, so marking it building answered 404 on its hosts until the
 	// completion. The deployment row says queued.
@@ -508,6 +629,9 @@ func (o ops) completeDeployment(ctx context.Context, in *projectsComplete) (*pro
 	}
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "get deployment: %v", err)
+	}
+	if d.Status == "live" || d.Status == "error" {
+		return nil, zip.ErrConflict("projects: deployment " + d.ID + " is already " + d.Status)
 	}
 	if err := requireBody(c); err != nil {
 		return nil, err

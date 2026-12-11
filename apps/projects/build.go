@@ -82,7 +82,8 @@ const buildLife = grantTTL + 5*time.Minute
 // buildSweep is how often abandoned builds are looked for.
 const buildSweep = time.Minute
 
-// notifyBuildOpened wakes watchBuilds when a sandbox build enters building state.
+// notifyBuildOpened wakes watchBuilds when a sandbox build or deployment
+// session enters building/queued/uploading state.
 func notifyBuildOpened(s *cloud.Service[state]) {
 	if s == nil || s.State.wakeBuilds == nil {
 		return
@@ -93,10 +94,22 @@ func notifyBuildOpened(s *cloud.Service[state]) {
 	}
 }
 
-// watchBuilds ends abandoned builds every buildSweep while any build is open,
-// suspending with zero timers and zero DB queries when no builds are in flight.
+func hasOpenWork(ctx context.Context, st *Store) (bool, error) {
+	openBuilds, err := st.HasOpenBuilds(ctx)
+	if err != nil {
+		return false, err
+	}
+	if openBuilds {
+		return true, nil
+	}
+	return st.HasOpenDeployments(ctx)
+}
+
+// watchBuilds ends abandoned builds and abandoned queued/uploading deployment
+// sessions every buildSweep while any build or deployment session is open,
+// suspending with zero timers and zero DB queries when none are in flight.
 func watchBuilds(s *cloud.Service[state], life context.Context) {
-	active, err := s.State.store.HasOpenBuilds(life)
+	active, err := hasOpenWork(life, s.State.store)
 	if err != nil && life.Err() == nil {
 		// On a transient boot read error, keep one sweep armed so crash recovery runs.
 		active = true
@@ -118,11 +131,20 @@ func watchBuilds(s *cloud.Service[state], life context.Context) {
 				return
 			case <-s.State.wakeBuilds:
 			case <-t.C:
-				if n, err := expireBuilds(s, life, time.Now()); err != nil && life.Err() == nil {
+				now := time.Now()
+				var sweepErr bool
+				if n, err := expireBuilds(s, life, now); err != nil && life.Err() == nil {
 					s.Log.Warn("abandoned builds were not ended", "ended", n, "err", err)
+					sweepErr = true
+				}
+				if n, err := expireDeployments(s, life, now); err != nil && life.Err() == nil {
+					s.Log.Warn("abandoned deployment sessions were not ended", "ended", n, "err", err)
+					sweepErr = true
+				}
+				if sweepErr {
 					continue
 				}
-				open, err := s.State.store.HasOpenBuilds(life)
+				open, err := hasOpenWork(life, s.State.store)
 				if err == nil && !open {
 					active = false
 				}

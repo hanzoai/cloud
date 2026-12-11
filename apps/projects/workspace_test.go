@@ -633,7 +633,8 @@ func TestReclaimWithdrawsLeftoverRunKeysInMadeWorkspaces(t *testing.T) {
 		// This pod, and another that executes one run: the process that executes runs
 		// answers what it holds.
 		pod := coordtest.Memory(t)
-		mounted.Coord = pod("cloud-0")
+		svc := *mounted
+		svc.Coord = pod("cloud-0")
 		defer pod("cloud-1").Serve(runs.Held, func(context.Context, string, []byte) ([]byte, bool) {
 			return runs.Answer([]string{"sess_working"})
 		})()
@@ -662,7 +663,7 @@ func TestReclaimWithdrawsLeftoverRunKeysInMadeWorkspaces(t *testing.T) {
 			w.repos["zenlm/model"] = &shed{private: true, keys: []runKey{{ID: 5, Title: "hanzo-run-sess_x", Created: old}}}
 		})
 
-		reclaim(mounted, ctx)
+		reclaim(&svc, ctx)
 
 		w.in(func() {
 			ids := func(key string) []int64 {

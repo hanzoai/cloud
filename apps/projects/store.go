@@ -384,6 +384,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_deployments_project_version ON deployments(
 CREATE INDEX IF NOT EXISTS ix_deployments_project_created ON deployments(project_id, created_at);
 CREATE INDEX IF NOT EXISTS ix_deployments_org_source_created ON deployments(org, source, created_at);
 CREATE INDEX IF NOT EXISTS ix_deployments_building ON deployments(created_at) WHERE status='building';
+CREATE INDEX IF NOT EXISTS ix_deployments_open_sessions ON deployments(created_at) WHERE status IN ('queued','uploading');
 
 -- site_hosts is the GLOBAL public-hostname namespace: it binds a globally-unique
 -- host (the subdomain slug for <slug>.hanzo.app; a full custom domain later) to
@@ -1775,6 +1776,73 @@ func (s *Store) HasOpenBuilds(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("open builds: %w", err)
 	}
 	return true, nil
+}
+
+// HasOpenDeployments reports whether any deployment is currently in the queued
+// or uploading state across all orgs. Used by watchBuilds to suspend its
+// periodic ticker completely when idle.
+func (s *Store) HasOpenDeployments(ctx context.Context) (bool, error) {
+	var one int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT 1 FROM deployments WHERE status IN ('queued','uploading') LIMIT 1`).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("open deployments: %w", err)
+	}
+	return true, nil
+}
+
+// StaleDeployments returns up to limit queued or uploading deployments across
+// all orgs opened before the unix second before, oldest first.
+func (s *Store) StaleDeployments(ctx context.Context, before int64, limit int) ([]Built, error) {
+	if limit <= 0 {
+		limit = deploySweepLimit
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+qualify(deploymentCols, "d")+`, p.slug, p.repo_url FROM deployments d JOIN projects p ON p.id=d.project_id AND p.org=d.org
+		 WHERE d.status IN ('queued','uploading') AND d.created_at<$1 ORDER BY d.created_at LIMIT $2`, before, limit)
+	if err != nil {
+		return nil, fmt.Errorf("stale deployments: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Built
+	for rows.Next() {
+		var b Built
+		d := &b.Deployment
+		if err := rows.Scan(&d.ID, &d.ProjectID, &d.Org, &d.Version, &d.Status, &d.Source, &d.Commit, &d.LiveURL,
+			&d.Bucket, &d.Prefix, &d.Files, &d.Bytes, &d.Message, &d.CreatedAt, &d.UpdatedAt, &b.Slug, &b.Repo); err != nil {
+			return nil, fmt.Errorf("scan stale deployment: %w", err)
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// StaleProjectDeployments returns up to limit queued or uploading deployments
+// for one project opened before the unix second before, oldest first.
+func (s *Store) StaleProjectDeployments(ctx context.Context, org, projectID string, before int64, limit int) ([]Deployment, error) {
+	if limit <= 0 {
+		limit = deploySweepLimit
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+deploymentCols+` FROM deployments
+		 WHERE org=$1 AND project_id=$2 AND status IN ('queued','uploading') AND created_at<$3
+		 ORDER BY created_at LIMIT $4`, org, projectID, before, limit)
+	if err != nil {
+		return nil, fmt.Errorf("stale project deployments: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Deployment
+	for rows.Next() {
+		d, err := scanDeployment(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan stale project deployment: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }
 
 // ListDeployments returns deployments for a project, newest version first.

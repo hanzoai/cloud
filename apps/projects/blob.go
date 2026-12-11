@@ -6,11 +6,19 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/md5"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"path"
+	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/sdk/env"
@@ -25,16 +33,45 @@ const (
 	maxFiles      = 5000      // total entries in one deploy artifact
 	maxFileBytes  = 64 << 20  // per-file cap (64 MiB)
 	maxTotalBytes = 512 << 20 // total uncompressed cap (512 MiB)
+	// uploadWorkers bounds the maximum parallel S3 object writes inside
+	// uploadSite (overridable via CLOUD_PROJECTS_UPLOAD_WORKERS, clamped to
+	// [1, uploadWorkers]). The adaptive limiter halves active concurrency on
+	// S3 5xx/timeouts/high latency and recovers gradually on consecutive
+	// fast successes.
+	uploadWorkers       = 16
+	uploadSlowThreshold = 2 * time.Second
+	uploadMaxRetries    = 3
+	uploadRetryBase     = 50 * time.Millisecond
 )
+
+// configuredUploadWorkers reads CLOUD_PROJECTS_UPLOAD_WORKERS and clamps it to
+// [1, uploadWorkers], falling back to uploadWorkers when unset or malformed.
+func configuredUploadWorkers() int {
+	raw := strings.TrimSpace(env.Or("CLOUD_PROJECTS_UPLOAD_WORKERS", ""))
+	if raw == "" {
+		return uploadWorkers
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return uploadWorkers
+	}
+	if n > uploadWorkers {
+		return uploadWorkers
+	}
+	return n
+}
 
 // blobStore writes a project's built static files into the object store under a
 // deterministic prefix and serves them publicly. The store itself is the ONE
 // process-wide path (sdk/object, the SAME store the /v1/s3 file-manager and the
 // whole cloud binary use); blobStore adds only the projects-specific bucket on top.
 type blobStore struct {
-	store  object.Store
-	bucket string
-	made   object.Made
+	store         object.Store
+	bucket        string
+	made          object.Made
+	uploadWorkers int           // configurable upper bound [1..uploadWorkers]; 0 => configuredUploadWorkers()
+	slowThreshold time.Duration // latency above which adaptive concurrency halves; 0 => uploadSlowThreshold
+	retryBase     time.Duration // base backoff for transient S3 retries; 0 => uploadRetryBase
 }
 
 // objects is the object store the blob store keeps sites in: the process's own
@@ -43,9 +80,34 @@ var objects = object.Default
 
 func openBlobStore() *blobStore {
 	return &blobStore{
-		store:  objects(),
-		bucket: env.Or("CLOUD_PROJECTS_BUCKET", "hanzo-sites"),
+		store:         objects(),
+		bucket:        env.Or("CLOUD_PROJECTS_BUCKET", "hanzo-sites"),
+		uploadWorkers: configuredUploadWorkers(),
 	}
+}
+
+func (b *blobStore) maxUploadWorkers() int {
+	if b.uploadWorkers <= 0 {
+		return configuredUploadWorkers()
+	}
+	if b.uploadWorkers > uploadWorkers {
+		return uploadWorkers
+	}
+	return b.uploadWorkers
+}
+
+func (b *blobStore) uploadSlowLimit() time.Duration {
+	if b.slowThreshold > 0 {
+		return b.slowThreshold
+	}
+	return uploadSlowThreshold
+}
+
+func (b *blobStore) uploadRetryDelay() time.Duration {
+	if b.retryBase > 0 {
+		return b.retryBase
+	}
+	return uploadRetryBase
 }
 
 // configured reports whether the object store can be opened here; a production
@@ -252,39 +314,339 @@ func stripSingleRoot(out *site) {
 	out.files = stripped
 }
 
+// isPlainMD5ETag reports whether etag is a verified single-part 32-hex
+// lowercase MD5 digest. Multipart ETags (containing "-") and SSE-KMS/encrypted
+// or non-32-hex ETags are never plain MD5 content hashes and are rejected so
+// incremental skip never trusts them.
+func isPlainMD5ETag(etag string) (string, bool) {
+	s := strings.Trim(strings.TrimSpace(etag), `"`)
+	if len(s) != 32 || strings.ContainsRune(s, '-') {
+		return "", false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return "", false
+		}
+	}
+	return s, true
+}
+
+// matchesStoredObject reports whether a stored object listing entry proves the
+// store already holds data byte-for-byte. Only a verified single-part 32-hex
+// lowercase MD5 matching the local file's MD5 AND exact byte size qualifies.
+func matchesStoredObject(o projectsObject, data []byte) bool {
+	if o.Size != int64(len(data)) {
+		return false
+	}
+	etag, ok := isPlainMD5ETag(o.ETag)
+	if !ok {
+		return false
+	}
+	sum := md5.Sum(data)
+	return etag == hex.EncodeToString(sum[:])
+}
+
+// isTransientUploadErr reports whether err looks like a retryable S3 5xx,
+// throttling, or network timeout error rather than a caller cancellation or
+// permanent permission/request error.
+func isTransientUploadErr(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	for _, token := range []string{
+		"500", "502", "503", "504", "429",
+		"serviceunavailable", "service unavailable",
+		"slowdown", "slow down", "throttl",
+		"internalerror", "internal error",
+		"requesttimeout", "too many requests",
+		"bad gateway", "gateway timeout",
+	} {
+		if strings.Contains(msg, token) {
+			return true
+		}
+	}
+	return false
+}
+
+// adaptiveLimiter implements AIMD concurrency backpressure for object uploads:
+// it starts at an upper bound <= maxLimit, halves the active limit on S3 5xx /
+// timeout / high-latency signals, and recovers +1 after a full window of
+// consecutive fast successes. Context cancellation wakes all waiters cleanly.
+type adaptiveLimiter struct {
+	mu          sync.Mutex
+	cond        *sync.Cond
+	maxLimit    int
+	limit       int
+	inFlight    int
+	okStreak    int
+	maxObserved int
+	minLimit    int
+}
+
+func newAdaptiveLimiter(maxLimit int) *adaptiveLimiter {
+	if maxLimit < 1 {
+		maxLimit = 1
+	}
+	l := &adaptiveLimiter{
+		maxLimit: maxLimit,
+		limit:    maxLimit,
+		minLimit: maxLimit,
+	}
+	l.cond = sync.NewCond(&l.mu)
+	return l
+}
+
+func (l *adaptiveLimiter) acquire(ctx context.Context) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	stop := context.AfterFunc(ctx, func() {
+		l.mu.Lock()
+		l.cond.Broadcast()
+		l.mu.Unlock()
+	})
+	defer stop()
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for l.inFlight >= l.limit && ctx.Err() == nil {
+		l.cond.Wait()
+	}
+	if ctx.Err() != nil {
+		return false
+	}
+	l.inFlight++
+	if l.inFlight > l.maxObserved {
+		l.maxObserved = l.inFlight
+	}
+	return true
+}
+
+func (l *adaptiveLimiter) release(throttled bool) {
+	l.mu.Lock()
+	l.inFlight--
+	if throttled {
+		l.okStreak = 0
+		next := max(1, l.limit/2)
+		if next < l.limit {
+			l.limit = next
+			if l.limit < l.minLimit {
+				l.minLimit = l.limit
+			}
+		}
+	} else {
+		l.okStreak++
+		if l.limit < l.maxLimit && l.okStreak >= l.limit {
+			l.limit++
+			l.okStreak = 0
+		}
+	}
+	l.cond.Broadcast()
+	l.mu.Unlock()
+}
+
+func (l *adaptiveLimiter) stats() (limit, minLimit, maxObserved int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.limit, l.minLimit, l.maxObserved
+}
+
 // uploadSite updates the project's live prefix with the artifact's files: it
-// writes every file first with the canonical MIME type (sites.ContentType) and
-// Cache-Control policy (sites.CacheControlFor), then reconciles the prefix
-// against the new manifest so removed pages stop serving immediately while
-// dropped fingerprinted chunks remain retained for graceAge (36 h) for open
-// tabs. htmlOverride is the project's optional per-project HTML/document TTL
-// override (empty = honest default). Returns the file count and total bytes
-// written.
+// diffs against the prefix's current S3 listing (skipping only objects with a
+// verified single-part 32-hex lowercase MD5 ETag and matching byte size),
+// writes missing or changed files with a bounded adaptive worker pool
+// (non-HTML assets before HTML pages) using the canonical MIME type
+// (sites.ContentType) and Cache-Control policy (sites.CacheControlFor),
+// verifies every manifest key is present in the store, and reconciles the
+// prefix so removed pages stop serving immediately while dropped fingerprinted
+// chunks remain retained for graceAge (36 h) for open tabs. htmlOverride is the
+// project's optional per-project HTML/document TTL override (empty = honest
+// default). Returns the file count and total bytes of the release.
 func (b *blobStore) uploadSite(ctx context.Context, namespace, slug, htmlOverride string, st *site) (prefix string, files int, total int64, err error) {
 	if err := b.ensureBucket(ctx); err != nil {
 		return "", 0, 0, err
 	}
 	prefix = sitePrefix(namespace, slug)
+
+	// Best-effort pre-list for content-addressed/ETag incremental skip. If the
+	// listing fails (other than caller cancellation), fall through to uploading
+	// every file so a transient list hiccup never blocks a deploy.
+	existing := make(map[string]projectsObject)
+	if held, listErr := listPrefix(ctx, b.store, b.bucket, prefix); listErr == nil {
+		for _, o := range held {
+			existing[o.Key] = o
+		}
+	} else if ctx.Err() != nil {
+		return "", 0, 0, fmt.Errorf("list prefix: %w", ctx.Err())
+	}
+
 	keep := make(map[string]bool, len(st.files))
+	manifest := make([]string, 0, len(st.files))
+	var assets, pages []string
 	for rel, data := range st.files {
+		keep[rel] = true
+		manifest = append(manifest, rel)
+		files++
+		total += int64(len(data))
+		if o, ok := existing[rel]; ok && matchesStoredObject(o, data) {
+			continue
+		}
+		lower := strings.ToLower(rel)
+		if strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm") {
+			pages = append(pages, rel)
+		} else {
+			assets = append(assets, rel)
+		}
+	}
+	sort.Strings(assets)
+	sort.Strings(pages)
+
+	limiter := newAdaptiveLimiter(b.maxUploadWorkers())
+	slowLimit := b.uploadSlowLimit()
+	retryBase := b.uploadRetryDelay()
+
+	putOne := func(pctx context.Context, rel string) error {
+		if err := pctx.Err(); err != nil {
+			return err
+		}
+		data := st.files[rel]
 		key := prefix + "/" + rel
 		ct := sites.ContentType(rel)
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		_, err := b.store.Put(ctx, b.bucket, key, bytes.NewReader(data), int64(len(data)),
+		_, err := b.store.Put(pctx, b.bucket, key, bytes.NewReader(data), int64(len(data)),
 			object.Put{ContentType: ct, CacheControl: sites.CacheControlFor(rel, htmlOverride)})
 		if err != nil {
-			return "", 0, 0, fmt.Errorf("put %q: %w", key, err)
+			return fmt.Errorf("put %q: %w", key, err)
 		}
-		keep[rel] = true
-		files++
-		total += int64(len(data))
+		return nil
 	}
-	if _, err := reconcilePrefix(ctx, b.store, b.bucket, prefix, keep); err != nil {
+
+	// Upload non-HTML assets before HTML documents so a mid-upload failure never
+	// exposes a new page pointing at missing scripts or stylesheets. Share one
+	// adaptive limiter across both phases so backpressure persists across them.
+	if err := uploadBatchAdaptive(ctx, assets, limiter, slowLimit, retryBase, putOne); err != nil {
+		return "", 0, 0, err
+	}
+	if err := uploadBatchAdaptive(ctx, pages, limiter, slowLimit, retryBase, putOne); err != nil {
+		return "", 0, 0, err
+	}
+
+	// Verify the release is whole in object storage before reconciling or
+	// letting publishSite flip the project live.
+	heldAfter, err := listPrefix(ctx, b.store, b.bucket, prefix)
+	if err != nil {
+		return "", 0, 0, fmt.Errorf("verify prefix: %w", err)
+	}
+	if missing := absent(manifest, heldAfter); len(missing) > 0 {
+		shown := strings.Join(missing[:min(len(missing), 10)], ", ")
+		if len(missing) > 10 {
+			shown += ", …"
+		}
+		return "", 0, 0, fmt.Errorf("verify upload: %d of %d keys missing from store: %s", len(missing), len(manifest), shown)
+	}
+	if _, err := tidy(ctx, b.store, b.bucket, prefix, heldAfter, keep); err != nil {
 		return "", 0, 0, fmt.Errorf("reconcile prefix: %w", err)
 	}
 	return prefix, files, total, nil
+}
+
+// uploadBatchAdaptive runs do over keys bounded by limiter's adaptive ceiling.
+// Transient S3 5xx/throttle/timeout errors halve concurrency and retry up to
+// uploadMaxRetries with bounded backoff; high-latency writes also halve
+// concurrency; consecutive fast successes recover concurrency +1 up to max.
+// Non-transient failures or parent ctx cancellation cancel siblings and return
+// cleanly after waiting for all workers.
+func uploadBatchAdaptive(
+	ctx context.Context,
+	keys []string,
+	limiter *adaptiveLimiter,
+	slowThreshold time.Duration,
+	retryBase time.Duration,
+	do func(context.Context, string) error,
+) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	workers := limiter.maxLimit
+	if workers > len(keys) {
+		workers = len(keys)
+	}
+	bctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		next  atomic.Int64
+		mu    sync.Mutex
+		first error
+		wg    sync.WaitGroup
+	)
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				if bctx.Err() != nil {
+					return
+				}
+				i := int(next.Add(1) - 1)
+				if i >= len(keys) {
+					return
+				}
+				key := keys[i]
+				var err error
+				for attempt := range uploadMaxRetries {
+					if !limiter.acquire(bctx) {
+						return
+					}
+					start := time.Now()
+					err = do(bctx, key)
+					elapsed := time.Since(start)
+					transient := err != nil && bctx.Err() == nil && isTransientUploadErr(err)
+					throttled := transient || (err == nil && slowThreshold > 0 && elapsed > slowThreshold)
+					limiter.release(throttled)
+					if err == nil {
+						break
+					}
+					if !transient || attempt == uploadMaxRetries-1 {
+						break
+					}
+					backoff := retryBase << attempt
+					timer := time.NewTimer(backoff)
+					select {
+					case <-bctx.Done():
+						timer.Stop()
+						return
+					case <-timer.C:
+					}
+				}
+				if err != nil {
+					mu.Lock()
+					if first == nil {
+						first = err
+						cancel()
+					}
+					mu.Unlock()
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if first != nil {
+		return first
+	}
+	return ctx.Err()
 }
 
 // ensureBucket creates the projects bucket if absent. It installs no policy: the
