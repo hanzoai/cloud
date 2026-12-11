@@ -375,6 +375,9 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 		}
 		name := p.Name
 		app.Raw(http.MethodGet, "/v1/"+name+"/health", func(c *zip.Ctx) error {
+			if reason, degraded := readiness.Degradations()[name]; degraded {
+				return c.JSON(200, map[string]string{"service": name, "status": "degraded", "reason": reason})
+			}
 			return c.JSON(200, map[string]string{"service": name, "status": "ok"})
 		})
 	}
@@ -829,9 +832,19 @@ func healthMux() *http.ServeMux {
 	mux.HandleFunc("/healthz", ok) // liveness: stays 200 while draining (finish the drain).
 	// readiness: 503 once draining so K8s marks the pod NotReady — removed from endpoints
 	// AND from every peer's writer election — before it stops serving (graceful handoff).
+	// When mandatory core/security planes are up and only optional subsystems are degraded,
+	// /readyz stays 200 and reports the degraded map explicitly.
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if readiness.Draining() {
 			writeHealth(w, http.StatusServiceUnavailable, "draining")
+			return
+		}
+		if d := readiness.Degradations(); len(d) > 0 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			b := healthBody("degraded")
+			b["degraded"] = d
+			_ = json.NewEncoder(w).Encode(b)
 			return
 		}
 		ok(w, r)

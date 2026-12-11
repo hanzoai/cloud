@@ -75,6 +75,13 @@ type Plugin struct {
 	// its always-ok route never shadows the subsystem's real probe.
 	OwnsHealth bool
 
+	// Required marks mandatory security/identity subsystems (e.g. iam, kms, authz)
+	// that MUST fail closed and abort startup on mount error. Non-required
+	// subsystems (Required == false && Root == nil) degrade gracefully on mount
+	// error or init timeout, serving 503 on their prefixes and retrying via a
+	// circuit-broken background supervisor.
+	Required bool
+
 	// Prefixes are the route subtrees this subsystem holds. Empty means the
 	// convention it already follows — /v1/<Name>, the same subtree Serve's generic
 	// liveness route assumes — so only a subsystem serving somewhere else has to
@@ -167,13 +174,24 @@ func UseAll(app *zip.App, specs []Plugin, cfg *Config, deps Deps) error {
 			if err := spec.Root(app, deps); err != nil {
 				return fmt.Errorf("mount %s: %w", spec.Name, err)
 			}
-		default:
+		case spec.Required:
 			def := zip.New(zip.Config{AppName: spec.Name, Logger: luxlog.Default(), DisableStartupMessage: true})
 			if err := spec.Use(def, deps); err != nil {
 				return fmt.Errorf("mount %s: %w", spec.Name, err)
 			}
 			if err := held(def, UsePrefixes(spec.Name, spec.Prefixes)); err != nil {
 				return fmt.Errorf("mount %s: %w", spec.Name, err)
+			}
+			app.Use(def)
+		default:
+			prefixes := UsePrefixes(spec.Name, spec.Prefixes)
+			def, err, compositionErr := tryMountWithDeadline(spec, deps, prefixes, PluginInitTimeout)
+			if compositionErr != nil {
+				return fmt.Errorf("mount %s: %w", spec.Name, compositionErr)
+			}
+			if err != nil {
+				installDegradedSlot(app, spec, deps, prefixes, err, logger)
+				continue
 			}
 			app.Use(def)
 		}

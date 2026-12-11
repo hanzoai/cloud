@@ -22,6 +22,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/readiness"
 	baseapp "hanzo.ai/base"
 	"hanzo.ai/base/apis"
 	"hanzo.ai/base/core"
@@ -206,9 +207,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	if platformApp, h, err := newPlatformApp(platformDir); err != nil {
 		s.platformErr = err
 		s.platformDone = make(chan struct{})
+		readiness.Degraded("base/waitlist", err)
 		log.Warn("platform waitlist app degraded at boot; retrying in background", "err", err)
 		go s.retryPlatform(busCtx, platformDir, log)
 	} else {
+		readiness.Clear("base/waitlist")
 		s.platform = platformApp
 		s.platformHandler = h
 	}
@@ -410,6 +413,7 @@ func (s *subsystem) retryPlatform(ctx context.Context, dir string, log luxlog.Lo
 		s.platformHandler = h
 		s.platformErr = nil
 		s.platformMu.Unlock()
+		readiness.Clear("base/waitlist")
 		log.Info("platform waitlist app recovered")
 		return
 	}
@@ -428,6 +432,7 @@ func Shutdown(context.Context) error {
 	if s.platformDone != nil {
 		<-s.platformDone
 	}
+	readiness.Clear("base/waitlist")
 	var firstErr error
 	if s.pool != nil {
 		if err := s.pool.closeAll(); err != nil {
