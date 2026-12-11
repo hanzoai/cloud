@@ -377,6 +377,13 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		return failCommerceBoot(app, lg, "commerce embed failed", err)
 	}
 
+	// Public published-storefront host resolution (fail-closed): lets
+	// unauthenticated shoppers on a verified live storefront host (e.g.
+	// carbon.hanzo.app, carbondistrict.ie, carbondistrict.co.uk) read ONLY
+	// published catalog and vehicle-fitment projections while keeping all
+	// merchant routes, private inventory, and mutations strictly authenticated.
+	commercemid.SetPublicStorefrontResolver(resolvePublicStorefrontOrg)
+
 	// THE ONE GROUP the module's own route tables bind onto, at commerce's own
 	// root. Chain mirrors the standalone /v1 bundle: gated request context, host,
 	// IAM resolution; each Route's own tokenRequired arg gates its CRUD. The

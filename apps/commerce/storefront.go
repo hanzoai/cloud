@@ -130,7 +130,8 @@ func storefrontBridge() zip.Handler {
 		}
 		meta := storefrontHTTPMeta{
 			org:           org,
-			hasAuthHeader: strings.TrimSpace(c.Header("Authorization")) != "" || strings.TrimSpace(c.Header("Cookie")) != "",
+			hasAuthHeader: strings.TrimSpace(c.Header("Cookie")) != "" ||
+				(!commercemid.IsPublicStorefront(c) && strings.TrimSpace(c.Header("Authorization")) != ""),
 			host:          c.Header("Host"),
 			path:          c.Path(),
 			acceptLang:    c.Header("Accept-Language"),
@@ -780,7 +781,7 @@ type storefrontOps struct{}
 // token + org namespace isolation).
 func exposeStorefront(app *zip.App) {
 	o := storefrontOps{}
-	listingRead := commercemid.TokenRequired(permission.Admin, permission.Published, permission.ReadStore)
+	listingRead := commercemid.PublicStorefrontOrToken(permission.Admin, permission.Published, permission.ReadStore)
 	namespaced := commercemid.Namespace()
 
 	g := app.Group("/v1/commerce/store",
