@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	luxlog "github.com/luxfi/log"
+	"hanzo.ai/cloud/client"
 	"zap-proto.io/zip"
 )
 
@@ -32,6 +33,10 @@ import (
 func alertsApp(t *testing.T) *zip.App {
 	t.Helper()
 	recent = alertRing{}
+	resetIncidents()
+	prevInbox := inboxSyncFn
+	inboxSyncFn = func(context.Context, *client.InboxTodoSyncIn) (*client.InboxTodoSyncOut, error) { return nil, nil }
+	t.Cleanup(func() { inboxSyncFn = prevInbox })
 	// A deterministic egress that always accepts. Without one the receiver now
 	// answers 503 — which is the entire change, and is pinned by its own tests
 	// below. Restored on cleanup so no test leaks a chain into the next.

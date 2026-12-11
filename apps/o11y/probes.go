@@ -129,7 +129,8 @@ var fleetTargets = []prober.Target{
 	{Name: "cloud", URL: "http://cloud.hanzo.svc:8000/v1/health"},
 	{Name: "visor", URL: "http://visor.hanzo.svc:19000/v1/health"},
 	{Name: "base", URL: "http://cloud.hanzo.svc:8000/v1/base/health"},
-	{Name: "console", URL: "https://console.hanzo.ai/login"},
+	// console.hanzo.ai was retired in favor of platform.hanzo.ai (universe#344).
+	{Name: "platform", URL: "https://platform.hanzo.ai/v1/health"},
 	{Name: "studio", URL: "http://cloud.hanzo.svc:8000/v1/studio/health"},
 
 	// The edge. Nothing else being reachable matters if this is not, and it was

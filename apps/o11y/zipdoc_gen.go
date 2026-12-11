@@ -46,6 +46,36 @@ func init() {
 		},
 		Example: json.RawMessage(`{"range":3600}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/o11y GET /v1/o11y/incidents", zip.Doc{
+		Description: "Returns active and recently resolved aggregated observability\nincidents grouped by unique failure fingerprint and correlated by dependency.",
+		Fields: map[string]string{
+			"Incident.agent":         "Agent names the responsible service agent assigned to remediate this dependency.",
+			"Incident.alertName":     "AlertName is the Alertmanager rule name that triggered the incident.",
+			"Incident.dependency":    "Dependency is the correlated root-cause dependency or subsystem name.",
+			"Incident.fingerprint":   "Fingerprint is the stable SHA-256 prefix uniquely identifying this failure signature.",
+			"Incident.firstSeen":     "FirstSeen is the UTC timestamp when this failure fingerprint was first observed.",
+			"Incident.history":       "History is the bounded ring of recent transitions and observations for this incident.",
+			"Incident.inboxCardId":   "InboxCardID is the linked Hanzo Inbox to-do card identifier when routed.",
+			"Incident.inboxStatus":   "InboxStatus is the latest status reported by Hanzo Inbox for the linked card.",
+			"Incident.lastNotified":  "LastNotified is the UTC timestamp when an external notification was last delivered.",
+			"Incident.lastSeen":      "LastSeen is the UTC timestamp of the most recent observation for this incident.",
+			"Incident.maxSeverity":   "MaxSeverity is the highest severity reached during this incident's lifetime.",
+			"Incident.occurrences":   "Occurrences is the total number of firing observations folded into this incident.",
+			"Incident.resolvedAt":    "ResolvedAt is the UTC timestamp when the incident transitioned to verified resolution.",
+			"Incident.severity":      "Severity is the current severity level of the incident.",
+			"Incident.state":         "State is the current lifecycle state of the incident (\"firing\" or \"resolved\").",
+			"Incident.summary":       "Summary is the most recent human-readable description of the failure.",
+			"IncidentEvent.action":   "Action names the transition (open, escalated, reminder, duplicate, resolved, or reopened).",
+			"IncidentEvent.at":       "At is the UTC timestamp when this incident observation or transition occurred.",
+			"IncidentEvent.receiver": "Receiver is the Alertmanager receiver that delivered the observation.",
+			"IncidentEvent.severity": "Severity is the alert severity carried by this observation.",
+			"IncidentEvent.summary":  "Summary is the human-readable alert summary attached to this observation.",
+			"IncidentsOut.active":    "Active is the number of currently firing incidents.",
+			"IncidentsOut.incidents": "Incidents is the list of aggregated incidents ordered active-first by recency.",
+			"IncidentsOut.total":     "Total is the total number of tracked incidents (active and recently resolved).",
+		},
+		Example: json.RawMessage(`{}`),
+	})
 	zip.Describe("hanzo.ai/cloud/apps/o11y GET /v1/o11y/product/metrics", zip.Doc{
 		Description: "Returns one product's RED series — request rate, errors, p50\nand p95 latency — for the caller's org, plus that org's LLM usage rollup over\nthe same window. The series come from org-tagged request spans, so a tenant\nonly ever aggregates its own traffic; a validated platform SuperAdmin sees the\nwhole product's RED, while usage stays the caller's own org either way. A\nwell-formed product with no backing workload answers empty series; a malformed\nslug is a 400.",
 		Fields: map[string]string{

@@ -555,3 +555,69 @@ func TestJobFailsClosedOn401(t *testing.T) {
 		t.Fatalf("failed Job must not be retried: %v", fk.created)
 	}
 }
+
+func TestLeaderGatedWorkerDoesNotStartWhileNotHeld(t *testing.T) {
+	prevInterval := workerSyncInterval
+	workerSyncInterval = 20 * time.Millisecond
+	t.Cleanup(func() { workerSyncInterval = prevInterval })
+
+	dir := kit.Sockets(t)
+	eng, err := tasksengine.Embed(context.Background(), tasksengine.EmbedConfig{
+		Address: filepath.Join(dir, "tasks.sock"),
+		DataDir: dir,
+		NodeID:  "cron-leader-test",
+	})
+	if err != nil {
+		t.Fatalf("Embed: %v", err)
+	}
+	t.Cleanup(func() { _ = eng.Stop(context.Background()) })
+
+	cli, err := tasksclient.Dial(tasksclient.Options{Address: eng.Address(), Namespace: namespace})
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	t.Cleanup(cli.Close)
+
+	elsewhere, err := coord.New(coord.Config{Self: coord.Member{ID: "cloud-1"}, Declared: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { elsewhere.Close(context.Background()) })
+	nonLeader := elsewhere.Lead("cron")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runLeaderWorker(ctx, cli, nonLeader, nil)
+	}()
+	time.Sleep(80 * time.Millisecond)
+
+	cronMu.Lock()
+	w := cronWorker
+	cronMu.Unlock()
+	if w != nil {
+		cancel()
+		<-done
+		t.Fatalf("non-leader started cron worker while lease was not held")
+	}
+	cancel()
+	<-done
+
+	// When l == nil (single-process / standalone mode), worker starts and stops cleanly on cancel.
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	done2 := make(chan struct{})
+	go func() {
+		defer close(done2)
+		runLeaderWorker(ctx2, cli, nil, nil)
+	}()
+	time.Sleep(80 * time.Millisecond)
+	cronMu.Lock()
+	w2 := cronWorker
+	cronMu.Unlock()
+	cancel2()
+	<-done2
+	if w2 == nil {
+		t.Fatalf("standalone leader worker did not start")
+	}
+}
