@@ -215,7 +215,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		}
 	}
 	// Published for in-process readers (DB()) — nil while there is no store, so a
-	// reader can tell.
+	// reader can tell. Wrapped with the directory change tracker so every IAM
+	// org/user/membership mutation emits a durable credential-free delta event
+	// and wakes any embedded projector immediately.
+	if db != nil {
+		db = WrapDirectoryTracker(db)
+	}
 	embeddedDB, embeddedConn = db, conn
 
 	// Bind the transport that carries a verification code to a person (sender.go).
