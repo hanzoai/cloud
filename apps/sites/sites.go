@@ -288,6 +288,46 @@ func isBasePath(p string) bool {
 		p == "/_" || strings.HasPrefix(p, "/_/")
 }
 
+// isPublicStorefrontPath reports whether method+path targets a strictly
+// read-only published storefront catalog or vehicle-fitment projection. On a
+// live published site host (e.g. carbon.hanzo.app, carbondistrict.ie,
+// carbondistrict.co.uk), these GET/HEAD requests continue into the commerce
+// router instead of hitting static S3 404s. All mutations, merchant CRUD,
+// private inventory, and admin routes remain blocked.
+func isPublicStorefrontPath(method, p string) bool {
+	if method != http.MethodGet && method != http.MethodHead {
+		return false
+	}
+	p = strings.TrimRight(p, "/")
+	switch p {
+	case "/v1/commerce/store/regions",
+		"/v1/commerce/store/products",
+		"/v1/commerce/store/search-index",
+		"/v1/commerce/store/collections",
+		"/v1/commerce/store/product-categories",
+		"/v1/commerce/store/locales",
+		"/v1/commerce/store/payment-providers",
+		"/v1/commerce/store/shipping-options",
+		"/v1/commerce/vehicle",
+		"/v1/commerce/fitment",
+		"/v1/commerce/fitment/eligible",
+		"/v1/commerce/fitment/verdict":
+		return true
+	}
+	for _, prefix := range []string{
+		"/v1/commerce/store/regions/",
+		"/v1/commerce/store/products/",
+		"/v1/commerce/store/collections/",
+		"/v1/commerce/store/product-variants/",
+		"/v1/commerce/vehicle/",
+	} {
+		if strings.HasPrefix(p, prefix) && !strings.Contains(strings.TrimPrefix(p, prefix), "/") {
+			return true
+		}
+	}
+	return false
+}
+
 // A site host serves BYTES, and nothing else. There used to be an ingest carve
 // here: a POST from a page on <slug>.hanzo.app was routed into the analytics
 // anonymous lane with the resolved Site's org as the tenant — host-as-tenant, a
@@ -354,12 +394,20 @@ func (s *Server) Middleware() zip.Handler {
 					return baseHostHandler(site.Org, c)
 				}
 			}
+			if isPublicStorefrontPath(c.Method(), c.Path()) {
+				if _, ok := s.resolveLivePinned(c.Context(), slug, firstParty); ok {
+					return c.Continue()
+				}
+			}
 			return s.serve(c, slug, firstParty)
 		}
 		if host := hostOnly(raw); s.customCandidate(host) {
 			if site, ok := s.resolveLive(c.Context(), host); ok {
 				if baseHostHandler != nil && isBasePath(c.Path()) {
 					return baseHostHandler(site.Org, c)
+				}
+				if isPublicStorefrontPath(c.Method(), c.Path()) {
+					return c.Continue()
 				}
 				return s.serveCustom(c, site)
 			}
