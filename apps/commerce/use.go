@@ -314,7 +314,10 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// store from the first request and a failure here fail-closes before Embed
 	// binds its routes onto app. Retry boundedly so transient Postgres connection
 	// timeouts during cold boot recover cleanly instead of failing or wedging the plugin.
-	linked, err := openLinksWithRetry(context.Background(), lg, dataDir)
+	bootCtx, bootCancel := context.WithTimeout(context.Background(), commerceBootTimeout)
+	defer bootCancel()
+
+	linked, err := openLinksWithRetry(bootCtx, lg, dataDir)
 	if err != nil {
 		return failCommerceBoot(app, lg, "plan links not opened", err)
 	}
@@ -322,7 +325,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		_ = old.Close()
 	}
 
-	baseHost, err := placeBase(context.Background(), lg, dataDir)
+	baseHost, err := placeBase(bootCtx, lg, dataDir)
 	var embedded *commercemod.Embedded
 	if err == nil {
 		embedded, err = commercemod.Embed(context.Background(), commercemod.EmbedConfig{
@@ -711,7 +714,8 @@ func hasCommercePrefix(path string) bool {
 // timeouts recover cleanly without failing or wedging commerce. Vars so tests can
 // inject fast backoffs and controlled failure sequences.
 var (
-	openLinksBackoffs = []time.Duration{
+	commerceBootTimeout = 20 * time.Second
+	openLinksBackoffs   = []time.Duration{
 		1 * time.Second,
 		2 * time.Second,
 		4 * time.Second,

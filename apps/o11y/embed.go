@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"hanzo.ai/cloud/sdk/env"
 
@@ -87,7 +88,9 @@ func buildEmbeddedHandler(deps cloud.Deps) (http.Handler, error) {
 
 	// With hanzo-sql named, the control plane is a schema there and the process keeps no
 	// store on its disk; a file from before is carried across first.
-	onServer, err := openControlStore(ctx, dataDir)
+	storeCtx, storeCancel := context.WithTimeout(ctx, 10*time.Second)
+	onServer, err := openControlStore(storeCtx, dataDir)
+	storeCancel()
 	if err != nil {
 		return nil, err
 	}

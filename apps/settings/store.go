@@ -54,8 +54,12 @@ type SettingsStore struct {
 	db *sql.DB
 }
 
+var storeBootTimeout = 10 * time.Second
+
 func openSettingsStore(dir string) (*SettingsStore, error) {
-	return locus.Use(context.Background(), nil, namespace.System(), "settings", dir, func(db *sql.DB) (*SettingsStore, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), storeBootTimeout)
+	defer cancel()
+	return locus.Use(ctx, nil, namespace.System(), "settings", dir, func(db *sql.DB) (*SettingsStore, error) {
 		s := &SettingsStore{db: db}
 		if err := s.migrate(); err != nil {
 			return nil, err

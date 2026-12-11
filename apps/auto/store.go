@@ -46,8 +46,12 @@ type Store struct {
 	db *sql.DB
 }
 
+var storeBootTimeout = 10 * time.Second
+
 func openStore(dir string) (*Store, error) {
-	s, err := locus.Use(context.Background(), nil, namespace.System(), "automations", dir, func(db *sql.DB) (*Store, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), storeBootTimeout)
+	defer cancel()
+	s, err := locus.Use(ctx, nil, namespace.System(), "automations", dir, func(db *sql.DB) (*Store, error) {
 		s := &Store{db: db}
 		if err := s.migrate(); err != nil {
 			return nil, err

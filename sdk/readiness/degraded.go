@@ -44,7 +44,11 @@ func Degraded(subsystem string, err error) {
 		degradations.m = map[string]string{}
 	}
 	if _, seen := degradations.m[subsystem]; !seen {
-		degradations.m[subsystem] = err.Error()
+		msg := SanitizeError(err)
+		if msg == "" {
+			msg = "subsystem degraded"
+		}
+		degradations.m[subsystem] = msg
 	}
 }
 

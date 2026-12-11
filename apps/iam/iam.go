@@ -205,10 +205,13 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		log.Error("iam store unavailable — every identity op answers 503 (cloud stays up)", "err", err, "dir", dir)
 		setDegradedReason(err)
 	}
+	bootCtx, bootCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer bootCancel()
+
 	// The file store's field indexes (index.go). A store without them still answers,
 	// only slower, so a failure here is reported and not fatal.
 	if conn != nil {
-		if took, err := ensureIndexes(context.Background(), conn); err != nil {
+		if took, err := ensureIndexes(bootCtx, conn); err != nil {
 			log.Warn("iam store indexes not built; lookups scan", "err", err, "took", took)
 		} else {
 			log.Info("iam store indexes ready", "took", took)
@@ -254,7 +257,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// Seeding reaches the database, so it is the one step here a nil store cannot
 	// take — and skipping it is not a degrade: there is nothing to write to.
 	if db != nil {
-		if sum, serr := iamserver.Seed(context.Background(), db, initDataPath); serr != nil {
+		if sum, serr := iamserver.Seed(bootCtx, db, initDataPath); serr != nil {
 			log.Warn("iam seed skipped (non-fatal)", "err", serr, "init_data", initDataPath)
 		} else if sum != nil {
 			log.Info("iam seed applied", "created", sum.Created, "skipped", sum.Skipped, "init_data", initDataPath)
@@ -268,7 +271,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// in the fleet fails with nothing reporting a fault. Checked AFTER Seed, which
 	// is what fills a new store.
 	if db != nil {
-		certs, cerr := iamstore.ListCerts(context.Background(), db)
+		certs, cerr := iamstore.ListCerts(bootCtx, db)
 		if cerr != nil || len(certs) == 0 {
 			log.Error("iam store carries no signing certificate — identity answers 503 rather than an empty keyset (cloud stays up)",
 				"err", cerr, "store", StorePath(dir))
@@ -297,7 +300,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// being published. Its error names the certs it wants and where they are read
 	// from, so the answer is one line rather than a 500 to chase.
 	if db != nil {
-		if serr := iamserver.RequireSigning(context.Background(), db); serr != nil {
+		if serr := iamserver.RequireSigning(bootCtx, db); serr != nil {
 			log.Error("iam holds no usable signing key — identity answers 503 rather than publishing a keyset it cannot sign for (cloud stays up)",
 				"err", serr)
 			setDegradedReason(serr)
