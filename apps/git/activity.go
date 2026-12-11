@@ -34,6 +34,7 @@ import (
 	"errors"
 	"hanzo.ai/cloud/sdk/object"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -50,8 +51,20 @@ const (
 	// activityFresh is how long a fetched document is answered before the next
 	// fetch starts. The index writes every five minutes.
 	activityFresh = time.Minute
-	// activityWait bounds the one fetch a request can wait on.
+	// activityRetry bounds how long a cold cache waits before retrying after a
+	// failed fetch, so a transient startup/S3 hiccup never poisons the pod for
+	// a full activityFresh window.
+	activityRetry = 2 * time.Second
+	// activityWait bounds how long a cold request waits on an in-flight fetch.
 	activityWait = 10 * time.Second
+	// activityFetchWait bounds the background fetch itself (including retries)
+	// so a slow cold read still finishes and warms the cache even if the first
+	// caller hit activityWait.
+	activityFetchWait = 20 * time.Second
+	// activityAttempts bounds transient-error retries within a single refresh.
+	activityAttempts = 3
+	// activityBackoff is the base delay between transient-error retries.
+	activityBackoff = 200 * time.Millisecond
 	// activityMax bounds the document read: it is about a megabyte.
 	activityMax = 64 << 20
 )
@@ -284,18 +297,39 @@ type activityOut struct {
 // activityCache holds the last document and fetches the next one. fetch is the
 // store read in production; a test hands its own.
 type activityCache struct {
-	fetch func(context.Context) ([]byte, error)
+	fetch      func(context.Context) ([]byte, error)
+	retryDelay time.Duration
+	backoff    time.Duration
+	fetchWait  time.Duration
 
 	mu      sync.Mutex
 	doc     *activityDoc
 	at      time.Time
 	running bool
-	first   chan struct{} // closed once the first fetch has ended, either way
+	done    chan struct{} // non-nil while a refresh is in flight; closed when it finishes
 	err     error
 }
 
 func newActivityCache(fetch func(context.Context) ([]byte, error)) *activityCache {
-	return &activityCache{fetch: fetch, first: make(chan struct{})}
+	return &activityCache{
+		fetch:      fetch,
+		retryDelay: activityRetry,
+		backoff:    activityBackoff,
+		fetchWait:  activityFetchWait,
+	}
+}
+
+// warm starts a single background fetch when the cache is cold so fresh pods
+// populate memory during startup before user traffic arrives.
+func (a *activityCache) warm() {
+	a.mu.Lock()
+	if !a.running && a.doc == nil {
+		a.running = true
+		done := make(chan struct{})
+		a.done = done
+		go a.refresh(done)
+	}
+	a.mu.Unlock()
 }
 
 // readActivity reads the index's document from the object store.
@@ -316,24 +350,33 @@ func readActivity(ctx context.Context) ([]byte, error) {
 }
 
 // get answers the newest document it has, starting a fetch when that one is
-// older than activityFresh. Only a cache that has never held a document waits.
+// older than activityFresh (or after retryDelay when no document is cached yet).
+// Only a cache that has never held a document waits on the in-flight fetch.
 func (a *activityCache) get(ctx context.Context) (*activityDoc, error) {
 	a.mu.Lock()
-	if !a.running && time.Since(a.at) > activityFresh {
-		a.running = true
-		go a.refresh()
+	ttl := activityFresh
+	if a.doc == nil {
+		ttl = a.retryDelay
 	}
-	doc, first := a.doc, a.first
+	if !a.running && (a.at.IsZero() || time.Since(a.at) >= ttl) {
+		a.running = true
+		done := make(chan struct{})
+		a.done = done
+		go a.refresh(done)
+	}
+	doc, done := a.doc, a.done
 	a.mu.Unlock()
 	if doc != nil {
 		return doc, nil
 	}
-	wait, cancel := context.WithTimeout(ctx, activityWait)
-	defer cancel()
-	select {
-	case <-first:
-	case <-wait.Done():
-		return nil, zip.Errorf(http.StatusServiceUnavailable, "git activity: the index has not answered yet")
+	if done != nil {
+		wait, cancel := context.WithTimeout(ctx, activityWait)
+		defer cancel()
+		select {
+		case <-done:
+		case <-wait.Done():
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "git activity: the index has not answered yet")
+		}
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -346,30 +389,66 @@ func (a *activityCache) get(ctx context.Context) (*activityDoc, error) {
 	return a.doc, nil
 }
 
-// refresh fetches once and keeps what it had when the fetch fails.
-func (a *activityCache) refresh() {
-	ctx, cancel := context.WithTimeout(context.Background(), activityWait)
+// refresh fetches from the store and keeps what it had when the fetch fails.
+// When the cache is cold (no document yet), transient store errors are retried
+// up to activityAttempts times so a brief S3 hiccup does not surface a 503.
+func (a *activityCache) refresh(done chan struct{}) {
+	defer close(done)
+	a.mu.Lock()
+	hadDoc := a.doc != nil
+	a.mu.Unlock()
+
+	attempts := 1
+	if !hadDoc {
+		attempts = activityAttempts
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), a.fetchWait)
 	defer cancel()
-	var doc *activityDoc
-	raw, err := a.fetch(ctx)
-	if err == nil {
-		doc = &activityDoc{}
-		if err = json.Unmarshal(raw, doc); err != nil {
-			doc = nil
+	var (
+		doc *activityDoc
+		err error
+	)
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 && a.backoff > 0 {
+			timer := time.NewTimer(a.backoff << (attempt - 1))
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				timer.Stop()
+				err = ctx.Err()
+			}
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		var raw []byte
+		raw, err = a.fetch(ctx)
+		if err == nil {
+			parsed := &activityDoc{}
+			if err = json.Unmarshal(raw, parsed); err == nil {
+				doc = parsed
+				break
+			}
+		}
+		if errors.Is(err, errNotIndexed) || ctx.Err() != nil {
+			break
 		}
 	}
 	a.mu.Lock()
-	defer a.mu.Unlock()
+	hadDoc = a.doc != nil
 	a.running = false
+	if a.done == done {
+		a.done = nil
+	}
 	a.at = time.Now()
 	a.err = err
 	if doc != nil {
 		a.doc = doc
 	}
-	select {
-	case <-a.first:
-	default:
-		close(a.first)
+	a.mu.Unlock()
+	if err != nil && !errors.Is(err, errNotIndexed) {
+		slog.Warn("git activity: refresh failed", "err", err, "cached", hadDoc)
 	}
 }
 

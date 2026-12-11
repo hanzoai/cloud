@@ -252,6 +252,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	mounted.Store(s)
 
 	routes(app, s)
+	// Pre-warm the estate activity snapshot in the background so cold pods
+	// serve /v1/git/activity from memory as soon as they pass readiness.
+	s.State.activity.warm()
 	// Deliver what pushes have already recorded. It sweeps every org on this
 	// host, because after a restart the process knows of no push and the journal
 	// rows are the only record that a run is owed (journal.go).
