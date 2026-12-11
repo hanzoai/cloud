@@ -15,6 +15,7 @@ import (
 	"time"
 
 	luxlog "github.com/luxfi/log"
+	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/internal/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
@@ -871,6 +872,120 @@ func TestInboxServiceContinuationScopesApproveWithoutFactoryBuild(t *testing.T) 
 
 		if buildCalls.Load() != 0 {
 			t.Fatalf("FactoryBuildExecutor must NEVER be invoked for non-Factory scopes, got %d calls", buildCalls.Load())
+		}
+	})
+}
+
+// TestInboxProviderCredentialTodoDedupeAndAutoResolve proves that missing
+// provider integration credentials emit a single deduplicated, org- and
+// scope-bound Inbox to-do card (action: "hanzo provider connect cloudflare")
+// over the internal peer plane, isolate strictly by org, and auto-resolve once
+// configured.
+func TestInboxProviderCredentialTodoDedupeAndAutoResolve(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		cloud.ResetPlane()
+		t.Cleanup(cloud.ResetPlane)
+
+		dir := t.TempDir()
+		app := inboxApp(t, dir)
+		defer func() { _ = Shutdown(context.Background()) }()
+
+		callSync := func(ctx context.Context, in client.InboxTodoSyncIn) (*client.InboxTodoSyncOut, error) {
+			return zip.Here[client.InboxTodoSyncIn, client.InboxTodoSyncOut](ctx, cloud.Plane(), client.AutoInboxTodoSync, &in)
+		}
+
+		hanzoAdmin := inboxCaller{caller: caller{org: "hanzo", user: "admin-hanzo", admin: true}}
+		globexAdmin := inboxCaller{caller: caller{org: "globex", user: "admin-globex", admin: true}}
+
+		// Reject unauthenticated plane call (missing org).
+		todoIn := ProviderCredentialTodo(
+			"cloudflare",
+			"edge",
+			"Cloudflare edge token missing; publishes wait for edge TTL.",
+			"Connect Cloudflare to restore instant cache invalidation.",
+			false,
+		)
+		if todoIn.Action != "hanzo provider connect cloudflare" {
+			t.Fatalf("Action = %q, want %q", todoIn.Action, "hanzo provider connect cloudflare")
+		}
+		if _, err := callSync(context.Background(), todoIn); err == nil {
+			t.Fatal("expected plane call without org to fail")
+		}
+
+		// Reject wildcard scope.
+		badScope := todoIn
+		badScope.Scope = "provider.*"
+		if _, err := callSync(cloud.For(context.Background(), "hanzo"), badScope); err == nil {
+			t.Fatal("expected wildcard scope to be refused")
+		}
+
+		// First report creates one open todo card for org hanzo.
+		hanzoCtx := cloud.For(context.Background(), "hanzo")
+		first, err := callSync(hanzoCtx, todoIn)
+		if err != nil {
+			t.Fatalf("first AutoInboxTodoSync: %v", err)
+		}
+		if !first.Created || first.CardID == "" || first.Status != CardStatusNeedsYou {
+			t.Fatalf("first sync = %+v, want created=true status=needs_you non-empty cardId", first)
+		}
+
+		// Repeated missing-credential reports deduplicate to the exact same open card.
+		for i := 0; i < 4; i++ {
+			dup, err := callSync(hanzoCtx, todoIn)
+			if err != nil {
+				t.Fatalf("dup %d AutoInboxTodoSync: %v", i, err)
+			}
+			if dup.Created || dup.CardID != first.CardID || dup.Status != CardStatusNeedsYou {
+				t.Fatalf("dup %d sync = %+v, want created=false cardId=%q", i, dup, first.CardID)
+			}
+		}
+
+		// Verify hanzo admin sees exactly 1 open todo with the exact connect action;
+		// another org (globex) sees 0.
+		hanzoList := mustDecode[InboxList](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox?type=todo&status=needs_you", nil))
+		if len(hanzoList.Data) != 1 {
+			t.Fatalf("hanzo open todo count = %d, want 1 (%+v)", len(hanzoList.Data), hanzoList.Data)
+		}
+		got := hanzoList.Data[0]
+		if got.ID != first.CardID || got.Org != "hanzo" || got.Scope != "provider.connect.cloudflare" || got.RecommendedAction != "hanzo provider connect cloudflare" {
+			t.Fatalf("unexpected todo card: %+v", got)
+		}
+		hanzoHome := mustDecode[HomeSummary](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/auto/home", nil))
+		if hanzoHome.Counts.NeedsYou != 1 {
+			t.Fatalf("hanzo Home NeedsYou = %d, want 1", hanzoHome.Counts.NeedsYou)
+		}
+		globexList := mustDecode[InboxList](t, globexAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox?type=todo", nil))
+		if len(globexList.Data) != 0 {
+			t.Fatalf("globex must not see hanzo todo card, got %+v", globexList.Data)
+		}
+
+		// Auto-resolve once the credential is configured.
+		resolveIn := ProviderCredentialTodo("cloudflare", "edge", "", "", true)
+		resolved, err := callSync(hanzoCtx, resolveIn)
+		if err != nil {
+			t.Fatalf("resolve AutoInboxTodoSync: %v", err)
+		}
+		if resolved.ResolvedCount != 1 || resolved.CardID != first.CardID || resolved.Status != CardStatusAnswered {
+			t.Fatalf("resolved = %+v, want resolvedCount=1 cardId=%q status=answered", resolved, first.CardID)
+		}
+
+		// Home NeedsYou drops back to 0 and card is answered/completed.
+		hanzoHomeAfter := mustDecode[HomeSummary](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/auto/home", nil))
+		if hanzoHomeAfter.Counts.NeedsYou != 0 {
+			t.Fatalf("hanzo Home NeedsYou after resolve = %d, want 0", hanzoHomeAfter.Counts.NeedsYou)
+		}
+		allCards := mustDecode[InboxList](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox?type=todo", nil))
+		if len(allCards.Data) != 1 || allCards.Data[0].Status != CardStatusAnswered || allCards.Data[0].Resolution != "completed" {
+			t.Fatalf("card after resolve = %+v, want 1 answered/completed card", allCards.Data)
+		}
+
+		// Re-resolving when already resolved is an idempotent no-op.
+		noop, err := callSync(hanzoCtx, resolveIn)
+		if err != nil {
+			t.Fatalf("noop resolve: %v", err)
+		}
+		if noop.ResolvedCount != 0 {
+			t.Fatalf("noop resolve count = %d, want 0", noop.ResolvedCount)
 		}
 	})
 }

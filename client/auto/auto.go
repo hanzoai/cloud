@@ -21,6 +21,7 @@ const App = "auto"
 // plane_registry_test.go.
 var Ops = []string{
 	client.AutoEventDeliver,
+	client.AutoInboxTodoSync,
 	client.AutoJobTrack,
 	client.AutoProviderRun,
 	client.AutoToolRun,
@@ -31,6 +32,13 @@ var Ops = []string{
 // Calls client.AutoEventDeliver on auto over the peer plane.
 func AutoEventDeliver(ctx context.Context, in *client.ProductEvent) (*client.ProductEventDelivered, error) {
 	return plane.Call[client.ProductEvent, client.ProductEventDelivered](ctx, App, client.AutoEventDeliver, in)
+}
+
+// AutoInboxTodoSync upsert or auto-resolve one deduplicated org-scoped Inbox to-do card.
+//
+// Calls client.AutoInboxTodoSync on auto over the peer plane.
+func AutoInboxTodoSync(ctx context.Context, in *client.InboxTodoSyncIn) (*client.InboxTodoSyncOut, error) {
+	return plane.Call[client.InboxTodoSyncIn, client.InboxTodoSyncOut](ctx, App, client.AutoInboxTodoSync, in)
 }
 
 // AutoJobTrack record one run of a product's background work so Scheduled lists it.

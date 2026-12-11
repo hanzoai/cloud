@@ -658,3 +658,82 @@ func formatMillisRFC3339(ms int64) string {
 func inboxIdempotencyKey(org, cardID, approvalID string) string {
 	return fmt.Sprintf("inbox:%s:%s:%s", org, cardID, approvalID)
 }
+
+// exposeInbox publishes the internal plane operation for deduplicated,
+// org-scoped Inbox to-do self-healing cards (such as missing provider
+// credentials). It creates no public ingest endpoint; org authority comes
+// strictly from cloud.Tenant(ctx).
+func exposeInbox(o ops) {
+	cloud.Plane().Post("/auto/inbox/todo/sync", o.planeSyncInboxTodo,
+		zip.WithOperationID(client.AutoInboxTodoSync),
+		zip.WithSummary("Upsert or auto-resolve one deduplicated org-scoped Inbox to-do card"))
+}
+
+// ProviderCredentialTodo constructs a canonical deduplicated Inbox to-do card
+// payload for a missing or newly-configured required provider integration.
+func ProviderCredentialTodo(providerID, subsystem, summary, why string, resolved bool) client.InboxTodoSyncIn {
+	prov := strings.ToLower(strings.TrimSpace(providerID))
+	sub := strings.ToLower(strings.TrimSpace(subsystem))
+	if sub == "" {
+		sub = "default"
+	}
+	action := "hanzo provider connect " + prov
+	title := fmt.Sprintf("Connect %s integration", prov)
+	if prov != "" {
+		title = fmt.Sprintf("Connect %s%s integration", strings.ToUpper(prov[:1]), prov[1:])
+	}
+	return client.InboxTodoSyncIn{
+		DedupeKey: fmt.Sprintf("provider-cred:%s:%s", prov, sub),
+		Scope:     fmt.Sprintf("provider.connect.%s", prov),
+		Action:    action,
+		Title:     title,
+		Summary:   strings.TrimSpace(summary),
+		Why:       strings.TrimSpace(why),
+		Agent:     sub,
+		Resolved:  resolved,
+	}
+}
+
+// planeSyncInboxTodo handles internal peer calls to upsert or auto-resolve one
+// deduplicated, org- and scope-bound Inbox to-do card.
+func (o ops) planeSyncInboxTodo(ctx context.Context, in *client.InboxTodoSyncIn) (*client.InboxTodoSyncOut, error) {
+	org, ok := cloud.Tenant(ctx)
+	if !ok {
+		return nil, zip.ErrForbidden("inbox todo sync: no org on the call")
+	}
+	if in == nil {
+		return nil, zip.ErrBadRequest("inbox todo sync: empty body")
+	}
+	req := *in
+	req.DedupeKey = strings.TrimSpace(req.DedupeKey)
+	req.Scope = strings.TrimSpace(req.Scope)
+	req.Action = strings.TrimSpace(req.Action)
+	req.Title = strings.TrimSpace(req.Title)
+	req.Summary = strings.TrimSpace(req.Summary)
+	req.Why = strings.TrimSpace(req.Why)
+	req.Agent = strings.TrimSpace(req.Agent)
+	req.Workspace = strings.TrimSpace(req.Workspace)
+
+	if req.DedupeKey == "" || len(req.DedupeKey) > maxField {
+		return nil, zip.ErrBadRequest("inbox todo sync requires a bounded dedupeKey")
+	}
+	if req.Scope == "" || !exactScopeRE.MatchString(req.Scope) {
+		return nil, zip.ErrBadRequest("inbox todo sync requires an exact dotted scope (e.g. provider.connect.cloudflare)")
+	}
+	if !req.Resolved {
+		if req.Title == "" || len(req.Title) > maxField {
+			return nil, zip.ErrBadRequest("inbox todo sync requires a bounded title when opening a to-do card")
+		}
+		if req.Action == "" || len(req.Action) > maxField {
+			return nil, zip.ErrBadRequest("inbox todo sync requires a bounded action when opening a to-do card")
+		}
+	}
+	if len(req.Summary) > maxField || len(req.Why) > maxField || len(req.Agent) > maxField || len(req.Workspace) > maxField {
+		return nil, zip.ErrBadRequest("inbox todo sync field exceeds maximum length")
+	}
+	out, err := o.s.State.store.SyncTodoCard(ctx, org, req)
+	if err != nil {
+		return nil, zip.Errorf(500, "inbox todo sync: %v", err)
+	}
+	return &out, nil
+}
