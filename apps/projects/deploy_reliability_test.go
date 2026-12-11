@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,7 +22,8 @@ import (
 )
 
 // instrumentedS3 wraps fakeS3 to observe parallel Put concurrency and inject
-// deterministic mid-upload cancellations or dropped keys for verification tests.
+// deterministic mid-upload cancellations, transient 503s, ETag overrides, or
+// dropped keys for verification tests.
 type instrumentedS3 struct {
 	*fakeS3
 
@@ -38,16 +41,59 @@ type instrumentedS3 struct {
 	putsSeen atomic.Int32
 	cancelMu sync.Mutex
 	cancelFn context.CancelFunc
+
+	// transient503Remaining, when >0, returns a transient S3 503 error and
+	// decrements for each Put attempt until exhausted.
+	transient503Remaining atomic.Int32
+
+	overrideMu    sync.Mutex
+	etagOverrides map[string]string // "<bucket>/<key>" -> forced ETag on List
+	putKeys       []string
 }
 
 func startInstrumentedS3(t *testing.T) *instrumentedS3 {
 	t.Helper()
 	f := startFakeS3(t)
-	ins := &instrumentedS3{fakeS3: f}
+	ins := &instrumentedS3{fakeS3: f, etagOverrides: map[string]string{}}
 	was := objects
 	objects = func() object.Store { return ins }
 	t.Cleanup(func() { objects = was })
 	return ins
+}
+
+func (s *instrumentedS3) setETagOverride(bucket, key, etag string) {
+	s.overrideMu.Lock()
+	s.etagOverrides[bucket+"/"+key] = etag
+	s.overrideMu.Unlock()
+}
+
+func (s *instrumentedS3) recordedPutKeys() []string {
+	s.overrideMu.Lock()
+	defer s.overrideMu.Unlock()
+	return append([]string(nil), s.putKeys...)
+}
+
+func (s *instrumentedS3) resetRecordedPutKeys() {
+	s.overrideMu.Lock()
+	s.putKeys = nil
+	s.overrideMu.Unlock()
+}
+
+func (s *instrumentedS3) List(ctx context.Context, bucket string, o object.List) iter.Seq2[object.Info, error] {
+	return func(yield func(object.Info, error) bool) {
+		for in, err := range s.fakeS3.List(ctx, bucket, o) {
+			if err == nil {
+				s.overrideMu.Lock()
+				if forced, ok := s.etagOverrides[bucket+"/"+in.Key]; ok {
+					in.ETag = forced
+				}
+				s.overrideMu.Unlock()
+			}
+			if !yield(in, err) {
+				return
+			}
+		}
+	}
 }
 
 func (s *instrumentedS3) putCount() int {
@@ -94,11 +140,27 @@ func (s *instrumentedS3) Put(ctx context.Context, bucket, key string, r io.Reade
 			return object.Info{}, context.Canceled
 		}
 	}
+	for {
+		rem := s.transient503Remaining.Load()
+		if rem <= 0 {
+			break
+		}
+		if s.transient503Remaining.CompareAndSwap(rem, rem-1) {
+			return object.Info{}, errors.New("503 ServiceUnavailable: please reduce your request rate")
+		}
+	}
 	if suffix, _ := s.dropKeySuffix.Load().(string); suffix != "" && strings.HasSuffix(key, suffix) {
 		_, _ = io.Copy(io.Discard, r)
 		return object.Info{Key: key, Size: size}, nil
 	}
-	return s.fakeS3.Put(ctx, bucket, key, r, size, o)
+	info, err := s.fakeS3.Put(ctx, bucket, key, r, size, o)
+	if err == nil {
+		s.overrideMu.Lock()
+		s.putKeys = append(s.putKeys, key)
+		delete(s.etagOverrides, bucket+"/"+key)
+		s.overrideMu.Unlock()
+	}
+	return info, err
 }
 
 func postZipDeploy(t *testing.T, app *zip.App, org, slug string, raw []byte) (int, []byte) {
@@ -514,6 +576,291 @@ func TestConcurrentDeploymentCreationAssignsUniqueVersions(t *testing.T) {
 		}
 		if len(vers) != n {
 			t.Fatalf("want %d unique versions, got %v", n, vers)
+		}
+	})
+}
+
+// TestUploadSiteRejectsMultipartAndEncryptedETags verifies that uploadSite's
+// incremental ETag skip ONLY skips objects whose ETag is a verified single-part
+// 32-hex lowercase MD5 matching both the local file's MD5 and byte size.
+// Multipart ETags (e.g. "abc123-2" or "<32hex>-2"), SSE-KMS/encrypted ETags,
+// non-32-hex ETags, uppercase hex, and size mismatches must always upload.
+func TestUploadSiteRejectsMultipartAndEncryptedETags(t *testing.T) {
+	body := []byte("hello sites content")
+	goodMD5 := etagOf(body)
+
+	cases := []struct {
+		name string
+		obj  projectsObject
+		want bool
+	}{
+		{"valid plain 32-hex lowercase MD5 + matching size", projectsObject{Key: "a", Size: int64(len(body)), ETag: goodMD5}, true},
+		{"quoted plain 32-hex lowercase MD5 + matching size", projectsObject{Key: "a", Size: int64(len(body)), ETag: `"` + goodMD5 + `"`}, true},
+		{"multipart short ETag abc123-2", projectsObject{Key: "a", Size: int64(len(body)), ETag: "abc123-2"}, false},
+		{"multipart 32-hex ETag with part suffix", projectsObject{Key: "a", Size: int64(len(body)), ETag: goodMD5 + "-2"}, false},
+		{"SSE-KMS prefixed ETag", projectsObject{Key: "a", Size: int64(len(body)), ETag: "kms:" + goodMD5}, false},
+		{"encrypted/non-MD5 64-hex SHA256 ETag", projectsObject{Key: "a", Size: int64(len(body)), ETag: goodMD5 + goodMD5}, false},
+		{"encrypted 32-hex ciphertext hash mismatch", projectsObject{Key: "a", Size: int64(len(body)), ETag: "0123456789abcdef0123456789abcdef"}, false},
+		{"uppercase 32-hex ETag rejected", projectsObject{Key: "a", Size: int64(len(body)), ETag: strings.ToUpper(goodMD5)}, false},
+		{"matching MD5 but wrong size", projectsObject{Key: "a", Size: int64(len(body)) + 1, ETag: goodMD5}, false},
+		{"empty ETag", projectsObject{Key: "a", Size: int64(len(body)), ETag: ""}, false},
+	}
+	for _, tc := range cases {
+		if got := matchesStoredObject(tc.obj, body); got != tc.want {
+			t.Errorf("%s: matchesStoredObject(%+v) = %v, want %v", tc.name, tc.obj, got, tc.want)
+		}
+	}
+
+	// End-to-end uploadSite check against an object store returning multipart
+	// and encrypted/non-MD5 ETags alongside one valid plain MD5 object.
+	ins := startInstrumentedS3(t)
+	b := openBlobStore()
+	prefix := sitePrefix("acme", "etag-safety")
+
+	st := &site{
+		files: map[string][]byte{
+			"index.html":            []byte("<!doctype html>ok"),
+			"assets/multipart.js":   []byte("export const mp = 1;"),
+			"assets/multipart32.js": []byte("export const mp32 = 2;"),
+			"assets/sse-kms.js":     []byte("export const enc = 3;"),
+			"assets/nonmd5.js":      []byte("export const sha = 4;"),
+			"assets/plain-md5.js":   []byte("export const plain = 5;"),
+		},
+	}
+	// Seed every file into the store with identical bytes first.
+	for rel, data := range st.files {
+		ins.seed(b.bucket, prefix+"/"+rel, string(data))
+	}
+	// Override ETags in the listing to simulate multipart & SSE/encrypted objects.
+	ins.setETagOverride(b.bucket, prefix+"/assets/multipart.js", "abc123-2")
+	ins.setETagOverride(b.bucket, prefix+"/assets/multipart32.js", etagOf(st.files["assets/multipart32.js"])+"-2")
+	ins.setETagOverride(b.bucket, prefix+"/assets/sse-kms.js", "kms:9f86d081884c7d659a2feaa0c55ad015")
+	ins.setETagOverride(b.bucket, prefix+"/assets/nonmd5.js", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	// index.html and assets/plain-md5.js keep their genuine single-part MD5 ETags.
+
+	ins.resetRecordedPutKeys()
+	if _, files, _, err := b.uploadSite(t.Context(), "acme", "etag-safety", "", st); err != nil {
+		t.Fatalf("uploadSite: %v", err)
+	} else if files != len(st.files) {
+		t.Fatalf("files = %d, want %d", files, len(st.files))
+	}
+
+	uploaded := make(map[string]bool)
+	for _, k := range ins.recordedPutKeys() {
+		uploaded[strings.TrimPrefix(k, prefix+"/")] = true
+	}
+	for _, mustUpload := range []string{"assets/multipart.js", "assets/multipart32.js", "assets/sse-kms.js", "assets/nonmd5.js"} {
+		if !uploaded[mustUpload] {
+			t.Errorf("expected %s to be uploaded (non-plain-MD5 ETag), but it was skipped; uploaded=%v", mustUpload, uploaded)
+		}
+	}
+	for _, mustSkip := range []string{"index.html", "assets/plain-md5.js"} {
+		if uploaded[mustSkip] {
+			t.Errorf("expected %s to be skipped (verified single-part MD5 ETag), but it was uploaded", mustSkip)
+		}
+	}
+}
+
+// TestAdaptiveConcurrencyBackpressureAndConfigurableCeiling verifies:
+//  1. CLOUD_PROJECTS_UPLOAD_WORKERS configures the upper bound and clamps to [1, 16].
+//  2. Transient S3 503s halve active concurrency via AIMD backpressure, retry
+//     cleanly so the upload succeeds, and recover gradually on consecutive fast
+//     successes.
+//  3. High-latency writes also halve active concurrency and recover once latency
+//     drops back below the threshold.
+func TestAdaptiveConcurrencyBackpressureAndConfigurableCeiling(t *testing.T) {
+	// 1. Configurable upper bound clamping.
+	for _, tc := range []struct {
+		env  string
+		want int
+	}{
+		{"", uploadWorkers},
+		{"4", 4},
+		{"1", 1},
+		{"16", 16},
+		{"64", uploadWorkers},
+		{"0", uploadWorkers},
+		{"-5", uploadWorkers},
+		{"not-a-number", uploadWorkers},
+	} {
+		t.Setenv("CLOUD_PROJECTS_UPLOAD_WORKERS", tc.env)
+		if got := configuredUploadWorkers(); got != tc.want {
+			t.Errorf("CLOUD_PROJECTS_UPLOAD_WORKERS=%q -> %d, want %d", tc.env, got, tc.want)
+		}
+	}
+
+	// Verify CLOUD_PROJECTS_UPLOAD_WORKERS=4 enforces maxInFlight <= 4 in uploadSite.
+	t.Setenv("CLOUD_PROJECTS_UPLOAD_WORKERS", "4")
+	ins := startInstrumentedS3(t)
+	ins.putDelay = 3 * time.Millisecond
+	b := openBlobStore()
+	st := &site{files: make(map[string][]byte, 32)}
+	st.files["index.html"] = []byte("<!doctype html>bounded")
+	for i := range 31 {
+		st.files[fmt.Sprintf("assets/c-%02d.js", i)] = []byte(fmt.Sprintf("export const c = %d;", i))
+	}
+	if _, _, _, err := b.uploadSite(t.Context(), "acme", "bounded-4", "", st); err != nil {
+		t.Fatalf("uploadSite with 4 workers: %v", err)
+	}
+	if got := ins.maxInFlight.Load(); got > 4 || got < 2 {
+		t.Fatalf("with CLOUD_PROJECTS_UPLOAD_WORKERS=4: maxInFlight=%d, want in [2, 4]", got)
+	}
+
+	// 2. Adaptive throttling under transient S3 503s + gradual recovery.
+	t.Setenv("CLOUD_PROJECTS_UPLOAD_WORKERS", "16")
+	limiter503 := newAdaptiveLimiter(16)
+	var keys []string
+	for i := range 80 {
+		keys = append(keys, fmt.Sprintf("assets/k-%03d.js", i))
+	}
+	var transientLeft atomic.Int32
+	transientLeft.Store(6)
+	var succeeded atomic.Int32
+	err := uploadBatchAdaptive(t.Context(), keys, limiter503, time.Second, time.Millisecond, func(_ context.Context, _ string) error {
+		for {
+			rem := transientLeft.Load()
+			if rem <= 0 {
+				break
+			}
+			if transientLeft.CompareAndSwap(rem, rem-1) {
+				return errors.New("503 ServiceUnavailable: slow down")
+			}
+		}
+		succeeded.Add(1)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("uploadBatchAdaptive under transient 503s failed: %v", err)
+	}
+	if succeeded.Load() != int32(len(keys)) {
+		t.Fatalf("succeeded = %d, want %d", succeeded.Load(), len(keys))
+	}
+	finalLimit, minLimit, _ := limiter503.stats()
+	if minLimit > 8 {
+		t.Fatalf("expected concurrency to halve on 503s (<=8), got minLimit=%d", minLimit)
+	}
+	if finalLimit <= minLimit {
+		t.Fatalf("expected gradual AIMD recovery after consecutive successes: minLimit=%d finalLimit=%d", minLimit, finalLimit)
+	}
+
+	// End-to-end uploadSite survives transient S3 503s via retry + backpressure.
+	ins2 := startInstrumentedS3(t)
+	ins2.transient503Remaining.Store(5)
+	b2 := openBlobStore()
+	b2.retryBase = time.Millisecond
+	if _, files, _, err := b2.uploadSite(t.Context(), "acme", "retry-503", "", st); err != nil {
+		t.Fatalf("uploadSite under transient 503s: %v", err)
+	} else if files != len(st.files) {
+		t.Fatalf("files = %d, want %d", files, len(st.files))
+	}
+
+	// 3. High-latency backpressure halves concurrency and recovers once latency
+	// subsides across subsequent uploads sharing the same adaptive limiter.
+	limiterSlow := newAdaptiveLimiter(8)
+	err = uploadBatchAdaptive(t.Context(), keys[:4], limiterSlow, 5*time.Millisecond, time.Millisecond, func(_ context.Context, _ string) error {
+		time.Sleep(10 * time.Millisecond)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("uploadBatchAdaptive slow phase: %v", err)
+	}
+	afterSlow, minSlow, _ := limiterSlow.stats()
+	if afterSlow >= 8 || minSlow >= 8 {
+		t.Fatalf("expected latency backpressure to halve limit (<8), got limit=%d minLimit=%d", afterSlow, minSlow)
+	}
+	err = uploadBatchAdaptive(t.Context(), keys[4:44], limiterSlow, 50*time.Millisecond, time.Millisecond, func(_ context.Context, _ string) error {
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("uploadBatchAdaptive fast recovery phase: %v", err)
+	}
+	finalSlow, _, _ := limiterSlow.stats()
+	if finalSlow <= minSlow {
+		t.Fatalf("expected recovery after latency subsided: minLimit=%d finalLimit=%d", minSlow, finalSlow)
+	}
+}
+
+// TestAtomicRollbackAndLiveReleasePreservation verifies immutable release
+// promotion, atomic rollback to an earlier release, and live-release
+// preservation across failed archive uploads and abandoned session expiration.
+func TestAtomicRollbackAndLiveReleasePreservation(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		ins := startInstrumentedS3(t)
+		app := mountApp(t)
+		ctx := t.Context()
+		newSite(t, app, "acme", "rollback-site")
+
+		// Seed two build outputs in the org's storage space and promote+activate both.
+		ins.seed("hanzo-sites", "acme/builds/v1/index.html", "<!doctype html>release-v1")
+		ins.seed("hanzo-sites", "acme/builds/v1/app.js", "console.log('v1')")
+		ins.seed("hanzo-sites", "acme/builds/v2/index.html", "<!doctype html>release-v2")
+		ins.seed("hanzo-sites", "acme/builds/v2/app.js", "console.log('v2')")
+
+		pub := func(source string) projectsRelease {
+			t.Helper()
+			code, b := do(t, app, http.MethodPost, "/v1/project/rollback-site/publish", "acme", map[string]any{"source": source})
+			if code != http.StatusOK {
+				t.Fatalf("publish %s: %d %s", source, code, b)
+			}
+			var r projectsRelease
+			if err := json.Unmarshal(b, &r); err != nil {
+				t.Fatalf("decode release: %v", err)
+			}
+			return r
+		}
+		r1 := pub("builds/v1")
+		r2 := pub("builds/v2")
+		if r1.ReleaseID == r2.ReleaseID {
+			t.Fatalf("distinct builds produced identical release id %s", r1.ReleaseID)
+		}
+
+		// Atomic rollback to r1.
+		code, b := do(t, app, http.MethodPost, "/v1/project/rollback-site/releases/"+r1.ReleaseID+"/activate", "acme", nil)
+		if code != http.StatusOK {
+			t.Fatalf("rollback activate r1: %d %s", code, b)
+		}
+		p, err := mounted.State.store.GetProject(ctx, "acme", "rollback-site")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Status != "live" || p.CurrentRelease != r1.ReleaseID {
+			t.Fatalf("after rollback: status=%q currentRelease=%q want live/%s", p.Status, p.CurrentRelease, r1.ReleaseID)
+		}
+
+		// A failed archive upload must NOT clear p.CurrentRelease or alter status.
+		ins.failPut.Store(true)
+		if code, body := postZipDeploy(t, app, "acme", "rollback-site", buildZip(t, map[string]string{
+			"index.html": "<!doctype html>broken-upload",
+		})); code != http.StatusBadGateway {
+			t.Fatalf("failed upload want 502, got %d %s", code, body)
+		}
+		ins.failPut.Store(false)
+
+		// An abandoned queued session expiring past TTL must ALSO preserve r1.
+		staleAt := time.Now().Add(-deploySessionTTL - 2*time.Minute).Unix()
+		if err := mounted.State.store.InsertDeployment(ctx, Deployment{
+			ID: "dep_stale_rb", ProjectID: p.ID, Org: "acme", Version: 99, Status: "queued",
+			Source: "git", Bucket: "hanzo-sites", Prefix: "acme/rollback-site",
+			CreatedAt: staleAt, UpdatedAt: staleAt,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if ended, err := expireDeployments(mounted, ctx, time.Now()); err != nil || ended != 1 {
+			t.Fatalf("expireDeployments = (%d, %v), want (1, nil)", ended, err)
+		}
+
+		pAfter, err := mounted.State.store.GetProject(ctx, "acme", "rollback-site")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pAfter.Status != "live" || pAfter.CurrentRelease != r1.ReleaseID {
+			t.Fatalf("failed deploy/expiry altered rolled-back release: status=%q currentRelease=%q want live/%s",
+				pAfter.Status, pAfter.CurrentRelease, r1.ReleaseID)
+		}
+		// Site resolver still serves the immutable rolled-back release prefix.
+		resolved, ok, err := siteResolver{store: mounted.State.store}.Resolve(ctx, "rollback-site")
+		if err != nil || !ok || resolved.Status != "live" || !strings.HasSuffix(resolved.Prefix, "/"+r1.ReleaseID) {
+			t.Fatalf("resolved = %+v (ok=%v err=%v), want live prefix ending in /%s", resolved, ok, err, r1.ReleaseID)
 		}
 	})
 }
