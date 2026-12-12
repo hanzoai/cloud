@@ -459,7 +459,7 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 		return nil, []poolHealth{}, "your forge login could not be read"
 	}
 	var mine []forge.Job
-	asked := 0
+	asked, unread := 0, 0
 	for _, j := range jobs {
 		ok, known := fleetCache.readable(m.Actor(), j.Owner, j.Repo)
 		if !known {
@@ -473,13 +473,22 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 			// about whether this person may read the repository.
 			if ok || errors.Is(rerr, forge.ErrUnknownActor) || errors.Is(rerr, forge.ErrNotFound) || errors.Is(rerr, forge.ErrRefused) {
 				fleetCache.remember(m.Actor(), j.Owner, j.Repo, ok)
+			} else {
+				// The forge did not say, so the job is neither the caller's nor
+				// somebody else's: it is unread, and an answer that drops it
+				// silently reads as an empty queue.
+				unread++
 			}
 		}
 		if ok {
 			mine = append(mine, j)
 		}
 	}
-	return nil, slices.DeleteFunc(health(fleet, mine), func(h poolHealth) bool { return h.Queued == 0 }), ""
+	pools = slices.DeleteFunc(health(fleet, mine), func(h poolHealth) bool { return h.Queued == 0 })
+	if unread > 0 {
+		return nil, pools, "some queued jobs could not be checked against your forge access, so these pools may be incomplete"
+	}
+	return nil, pools, ""
 }
 
 // queueRepos bounds the repositories one request asks the forge the caller may

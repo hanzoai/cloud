@@ -282,15 +282,18 @@ twice, real money, whenever a retry landed on another pod or after a deploy.
   `finance/refund_hook_test.go`, `finance/returned_hook_test.go`, `park_pass_test.go` (Red's third),
   `plugin/agent/coding_test.go`.
 
-## Forge native IAM credential cutover (staged)
+## Forge native IAM credential
 
-`forge.Source` supports `CLOUD_FORGE_AUTH_MODE=auto|iam|legacy` (legacy is the
-pre-cutover default). `auto` accepts the existing KMS credential only while
-`GET /v1/identity-authority` explicitly answers 404; after observing native IAM
-it never downgrades. `iam` never reads the legacy credential. The native source
-uses `secret.WorkloadToken` to exchange the pod's projected ServiceAccount
-assertion, bounds reuse by the token expiry, and verifies both the active admin
-account and the explicit machine role on Forge. No client secret is introduced.
+Which credential `forge.Source` presents is a fact of the process, not a setting
+of the replica. A process with a workload identity (a pod: `secret.Mounted()`)
+presents the IAM machine JWT and nothing else; a forge that is not ready for it
+is an error on every replica, never a reason to read the static KMS token. A
+process without one (a developer machine) reads the static token. The retired
+`CLOUD_FORGE_AUTH_MODE` switch defaulted to the static token an IAM-only forge
+refuses and remembered per process whether it had seen IAM, so replicas of one
+deployment disagreed. The IAM source uses `secret.WorkloadToken`, bounds reuse by
+the token expiry, and verifies the authority, the active admin account and the
+explicit machine role on the forge. No client secret is introduced.
 
 Image and artifact builds opt in separately with `CLOUD_FORGE_BUILD_AUTH=iam`
 and `CLOUD_FORGE_TOKEN_IMAGE` pinned by digest to the multi-arch index of

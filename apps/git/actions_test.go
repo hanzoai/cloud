@@ -95,6 +95,10 @@ func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r) // the forge gives this person nothing
 		return
 	}
+	if who == "u_flaky" {
+		http.Error(w, "upstream trouble", http.StatusBadGateway) // the forge could not say
+		return
+	}
 	f.mu.Lock()
 	f.sudo = append(f.sudo, who)
 	f.mu.Unlock()
@@ -396,6 +400,32 @@ func TestRunnersShowADeadPool(t *testing.T) {
 		stranger := get("hanzo", map[string]string{"X-User-Id": "u_stranger"})
 		if len(stranger.Data) != 0 || len(stranger.Pools) != 0 {
 			t.Fatalf("a sign-up in the org read %+v", stranger)
+		}
+	})
+}
+
+// A forge that could not say whether the caller may read a queued job's
+// repository is not "the caller may not": the job is unread, and the answer says
+// its pools may be incomplete rather than reading as an empty queue.
+func TestRunnersSayWhenTheForgeCouldNotCheckTheCallersAccess(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app, _ := actionsApp(t)
+		code, body := doAs(t, app, http.MethodGet, "/v1/git/runners", "hanzo", map[string]string{"X-User-Id": "u_flaky"})
+		if code != http.StatusOK {
+			t.Fatalf("runners as a caller the forge could not check: %d %s", code, body)
+		}
+		var out runnerList
+		if err := json.Unmarshal(body, &out); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.Fault, "incomplete") {
+			t.Fatalf("a queue the forge could not check read as complete: %+v", out)
+		}
+		// A definite refusal is not a fault: the stranger is told nothing is theirs.
+		code, body = doAs(t, app, http.MethodGet, "/v1/git/runners", "hanzo", map[string]string{"X-User-Id": "u_stranger"})
+		var stranger runnerList
+		if err := json.Unmarshal(body, &stranger); code != http.StatusOK || err != nil || stranger.Fault != "" {
+			t.Fatalf("a stranger's answer = %d %+v %v; a refusal is not a fault", code, stranger, err)
 		}
 	})
 }

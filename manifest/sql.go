@@ -49,6 +49,7 @@ var SQLStores = map[string]string{
 	"books":              "finance",
 	"books-sandbox":      "finance",
 	"campaign":           "campaign",
+	"ci":                 "ci",
 	"captable":           "captable",
 	"channels":           "transport",
 	"code":               "code",

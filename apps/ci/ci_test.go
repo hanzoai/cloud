@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
+	luxlog "github.com/luxfi/log"
+	"hanzo.ai/authz"
+	upstream "hanzo.ai/ci"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
-	"hanzo.ai/authz"
-	luxlog "github.com/luxfi/log"
 	"zap-proto.io/zip"
-	upstream "hanzo.ai/ci"
 )
 
 // probeViewer runs viewer() behind a request carrying the given headers.
@@ -455,5 +455,50 @@ func TestEstateOrgCallerSeesOwnedForgeNamespacesAndNeverOtherTenants(t *testing.
 	}
 	if len(acmeOut.Executions) != 1 || acmeOut.Executions[0].Org != "acme" {
 		t.Fatalf("acme caller saw %+v, want only acme/app", acmeOut.Executions)
+	}
+}
+
+// A forge that cannot be read is an error, never an empty list. The surface
+// answers 200 with a sourceErr beside zero runs when its read failed; passed on
+// as it came, that is a green, empty pipeline during an outage.
+func TestAForgeThatCannotBeReadIsAnErrorNotAnEmptyList(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "forge is down", http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("CI_GIT_BASE", srv.URL)
+	workload(t)
+	t.Setenv("CI_REFRESH_SECONDS", "45")
+	s, err := build(cloud.Base{Log: luxlog.New("test")})
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	t.Cleanup(func() { _ = Shutdown() })
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app.Use(cloud.Bridge())
+	routes(app, &cloud.Service[state]{State: s})
+
+	code, body := get(t, app, "/v1/ci/runs", map[string]string{"X-User-Id": "u", "X-Org-Id": "acme"})
+	if code == http.StatusOK {
+		t.Fatalf("an unreadable forge answered 200: %s", body)
+	}
+	if code != http.StatusBadGateway && code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 502 or 503: %s", code, body)
+	}
+}
+
+// unread is the rule itself: an empty answer beside a failed read is refused,
+// and stale runs are still runs.
+func TestUnreadRefusesOnlyTheEmptyAnswerBesideAFailure(t *testing.T) {
+	failed := &upstream.Executions{Executions: []upstream.Execution{}, SourceErr: "502 from the forge", FetchedAt: time.Now()}
+	if err := unread(failed); err == nil {
+		t.Fatal("an empty list beside a failed read was accepted")
+	}
+	stale := &upstream.Executions{Executions: []upstream.Execution{{ID: 1}}, SourceErr: "502 from the forge", Stale: true, FetchedAt: time.Now()}
+	if err := unread(stale); err != nil {
+		t.Fatalf("stale runs were refused: %v", err)
+	}
+	if err := unread(&upstream.Executions{Executions: []upstream.Execution{}, FetchedAt: time.Now()}); err != nil {
+		t.Fatalf("a read that found no runs was refused: %v", err)
 	}
 }

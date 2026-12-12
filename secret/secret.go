@@ -159,6 +159,15 @@ func login(ctx context.Context, assertion string) (string, error) {
 	return token.AccessToken, nil
 }
 
+// Mounted reports whether this process carries a projected workload assertion:
+// it is a pod of the deployment, with an identity IAM can exchange. It is a fact
+// about the process, not a setting, so every replica of a deployment answers it
+// the same way.
+func Mounted() bool {
+	_, err := os.Stat(env.Or(tokenVar, tokenFile))
+	return err == nil
+}
+
 // WorkloadToken exchanges this pod's projected assertion using the native IAM grant.
 // Callers keep the returned bearer in memory and refresh before its expiry.
 func WorkloadToken(ctx context.Context) (*oauth2.Token, error) {

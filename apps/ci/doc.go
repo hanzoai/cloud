@@ -13,6 +13,13 @@
 // whole plane — and, since the CLI's command groups are generated from the
 // document this binary emits, what gives `hanzo ci` its verbs.
 //
-// The surface itself stays in hanzo.ai/ci: it is deployed standalone too, and a
+// Beside the board it keeps the Factory's durable record, per org: a completed
+// forge run is one event ci.run.completed under repo#run#attempt (signed webhook
+// or the reconciler that reads the forge, never anything else), delivered to
+// Hanzo Auto until accepted and recovered on restart; a declared dependency
+// raises ci.dependency.satisfied once per upstream commit that qualified; and
+// /v1/ci/ledger computes the six Genesis states of a repo+commit from evidence.
+//
+// The board itself stays in hanzo.ai/ci: it is deployed standalone too, and a
 // fork of it here would be the second source HIP-0106 §4.2 names.
 package ci

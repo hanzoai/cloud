@@ -88,8 +88,6 @@ type Source struct {
 	// WorkloadToken overrides the native projected-identity exchange for an embedded host.
 	WorkloadToken func(context.Context) (*oauth2.Token, error)
 	window        time.Duration
-	mode          string
-	iamSeen       bool
 
 	mu   sync.Mutex
 	c    *Client
@@ -127,7 +125,15 @@ func badPin(line string) bool {
 }
 
 // Client returns a client authenticated with the deployment's machine
-// credential, reading it from KMS when the held one is absent or stale.
+// credential, minting or reading it again when the held one is absent or stale.
+//
+// WHICH CREDENTIAL IS A FACT OF THE PROCESS, NOT A SETTING OF THE REPLICA. A
+// process that carries a workload identity (a pod of the deployment) presents
+// the IAM JWT the forge accepts; one that does not (a developer's machine) reads
+// the static token from KMS. There is no environment switch between them and no
+// memory of an earlier answer: the mode used to default to the static token when
+// unset, which an IAM-only forge refuses, and a process remembered having seen
+// IAM, so replicas of one deployment disagreed about their own credential.
 //
 // It is UNSCOPED: the returned client has no actor and every call on it refuses
 // ([ErrNoActor]). A caller states who it is acting as with [Client.As], or that
@@ -142,18 +148,11 @@ func badPin(line string) bool {
 func (s *Source) Client(ctx context.Context, kms Secrets, domain string) (*Client, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	mode := strings.TrimSpace(os.Getenv("CLOUD_FORGE_AUTH_MODE"))
-	if mode == "" {
-		mode = "legacy"
-	}
-	if mode != "legacy" && mode != "auto" && mode != "iam" {
-		return nil, errors.New("forge: invalid CLOUD_FORGE_AUTH_MODE")
-	}
 	window := s.window
 	if window == 0 {
 		window = fresh
 	}
-	if s.c != nil && s.mode == mode && time.Since(s.when) < window {
+	if s.c != nil && time.Since(s.when) < window {
 		return s.c, nil
 	}
 	if kms == nil {
@@ -169,25 +168,9 @@ func (s *Source) Client(ctx context.Context, kms Secrets, domain string) (*Clien
 	rctx, cancel := context.WithCancel(plane.For(context.Background(), cluster.Platform))
 	defer cancel()
 	defer context.AfterFunc(ctx, cancel)()
-	var token string
-	var err error
-	ttl := fresh
-	native := false
-	if mode == "legacy" {
-		var b []byte
-		b, err = kms.GetSecret(rctx, TokenRef)
-		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", TokenRef, err)
-		}
-		token = strings.TrimSpace(string(b))
-		if token == "" {
-			return nil, fmt.Errorf("%s is empty", TokenRef)
-		}
-	} else {
-		token, ttl, native, err = s.iamToken(rctx, kms, domain, mode)
-		if err != nil {
-			return nil, err
-		}
+	token, ttl, err := s.credential(rctx, kms, domain)
+	if err != nil {
+		return nil, err
 	}
 	c, err := New(s.host(domain), token)
 	if err != nil {
@@ -221,8 +204,7 @@ func (s *Source) Client(ctx context.Context, kms Secrets, domain string) (*Clien
 	// every [fresh] would pay the full cold-path wait for no reason anyone
 	// reading either constant could see.
 	c.Reuse(s.c)
-	s.c, s.when, s.window, s.mode = c, time.Now(), ttl, mode
-	s.iamSeen = s.iamSeen || native
+	s.c, s.when, s.window = c, time.Now(), ttl
 	return c, nil
 }
 

@@ -3,14 +3,125 @@
 package ci
 
 import (
+	"encoding/json"
+
 	"zap-proto.io/zip"
 )
 
 func init() {
+	zip.Describe("hanzo.ai/cloud/apps/ci GET /v1/ci/dependencies", zip.Doc{
+		Description: "Lists the declared dependencies.",
+		Fields: map[string]string{
+			"dependency.ref":           "Ref keeps only upstream runs started on this branch; empty keeps all.",
+			"dependencyList.data":      "Data are the declared dependencies, oldest first.",
+			"dependencyQuery.upstream": "Upstream keeps the dependencies on one repository; empty lists the org's.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ci GET /v1/ci/events", zip.Doc{
+		Description: "Lists the completed runs the ledger holds: every event ci.run.completed\nwas raised for, with its idempotency key, provenance and delivery state.",
+		Fields: map[string]string{
+			"eventList.data":       "Data are the events. Each carries the key repo#run#attempt, how it was\nauthenticated (webhook or reconcile), and whether Auto has accepted it.",
+			"eventList.owed":       "Owed is how many events in this ledger Auto has not yet accepted.",
+			"eventQuery.commit":    "Commit keeps one commit's events; it must be a full sha.",
+			"eventQuery.limit":     "Limit caps the answer; 0 is 50 and 200 is the ceiling.",
+			"eventQuery.repo":      "Repo keeps one repository's events, owner/name. Empty lists the caller's org.",
+			"runEvent.deliveredAt": "DeliveredAt is when Hanzo Auto accepted the event; 0 while it is owed.",
+			"runEvent.tries":       "Tries counts delivery attempts, and LastError is why the last one failed.",
+		},
+		Example: json.RawMessage(`{"repo":"hanzo-inc/cloud"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ci GET /v1/ci/ledger", zip.Doc{
+		Description: "Answers where one commit stands among the six Genesis states —\nSource Merged, Manual Qualification, Native CI Qualified, Release\nAuthorization, Deployed, Live Acceptance Verified — each computed now from its\nown authoritative evidence, with the evidence attached. A forge that cannot be\nread is an error, never an unmet state.",
+		Fields: map[string]string{
+			"evidence.at":        "At is when, in unix seconds; 0 when the fact has no time.",
+			"evidence.by":        "By is who or what stated it.",
+			"evidence.detail":    "Detail is the one sentence that makes it checkable.",
+			"evidence.kind":      "Kind says what the fact is: forge, run, attestation.",
+			"evidence.ref":       "Ref names it: a run's key, an attestation id, a branch.",
+			"genesis.reached":    "Reached is the last state met without a gap from the first; empty when\nthe commit has not reached source_merged.",
+			"genesis.readAt":     "ReadAt is when the evidence was read, in unix seconds.",
+			"genesis.states":     "States are the six, in order.",
+			"ledgerQuery.commit": "Commit is the full 40-character commit.",
+			"ledgerQuery.repo":   "Repo is the repository, owner/name.",
+			"stateView.evidence": "Evidence is what it rests on; empty when nothing was found.",
+			"stateView.met":      "Met is whether the evidence for this state holds right now.",
+			"stateView.state":    "State is the machine name; Title is the name people use.",
+			"stateView.why":      "Why says what is missing, when Met is false.",
+		},
+		Example: json.RawMessage(`{"repo":"hanzo-inc/cloud","commit":"3af69f9d853f22b4c0a1e7d9d1d4a5c8b7e6f5a4"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ci GET /v1/ci/provenance", zip.Doc{
+		Description: "Resolves an image digest to the commit the pipeline recorded it\nwas built from (refs/tags/smoked/sha256-<digest>), the runs that qualified that\ncommit, and the deployments reported for it. A digest the forge has no record of\nis 404: an image nothing proved was built here has no provenance to give.",
+		Fields: map[string]string{
+			"attestation.subject":    "an image digest, for deployed and live",
+			"provenance.commit":      "Commit is the commit the pipeline recorded the digest as built from.",
+			"provenance.deployments": "Deployments are the reports that this digest was deployed.",
+			"provenance.qualified":   "Qualified is whether that commit's native CI succeeded.",
+			"provenance.runs":        "Runs are the latest run of each workflow on that commit.",
+			"provenanceQuery.digest": "Digest is the image digest, sha256: and 64 hex characters.",
+			"provenanceQuery.repo":   "Repo is the repository the image was built from, owner/name.",
+			"runEvent.deliveredAt":   "DeliveredAt is when Hanzo Auto accepted the event; 0 while it is owed.",
+			"runEvent.tries":         "Tries counts delivery attempts, and LastError is why the last one failed.",
+		},
+		Example: json.RawMessage(`{"repo":"hanzo-inc/cloud","digest":"sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9"}`),
+	})
 	zip.Describe("hanzo.ai/cloud/apps/ci GET /v1/ci/runs", zip.Doc{
 		Description: "Lists recent builds: the repo, the branch, the commit and how each run\nended, newest first. A run names a repo, a branch and an actor, so the list is\nnever wider than the caller — a SuperAdmin sees the fleet, an org member sees\nonly its own org.",
 		Fields: map[string]string{
 			"Execution.status": "Status and Conclusion are BOTH required to know how a run went, and\nreading only one is wrong in a way that looks fine. Status answers\n\"is it over\" (queued | in_progress | completed); Conclusion answers\n\"how did it end\" and is empty until it is over. A view that buckets on\nStatus alone sees `completed` and cannot tell a pass from a failure, so\nit draws every finished run — successes and cancellations included — the\nsame way.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ci POST /ci/runs/record", zip.Doc{
+		Description: "Records a completed run reported by apps/provider after it verified\nthe forge's signature, or by the reconciler. The org is the caller's plane\nidentity and must be the org the repository's forge namespace maps to, so one\norg's report can never write another's ledger.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
+		Fields: map[string]string{
+			"CiRunIn.actor":        "Actor is the forge login that started it.",
+			"CiRunIn.attempt":      "Attempt counts re-runs of the same run, from 1. Zero reads as 1.",
+			"CiRunIn.commit":       "Commit is the full commit the run checked out.",
+			"CiRunIn.completedAt":  "CompletedAt is when the run ended, in unix seconds.",
+			"CiRunIn.conclusion":   "Conclusion is how the run ended: success, failure, cancelled, skipped.",
+			"CiRunIn.delivery":     "Delivery is the forge's id for the delivery that carried this report, when\none did. A delivery id seen before is a replay and changes nothing.",
+			"CiRunIn.event":        "Event is what started the run: push, pull_request, schedule.",
+			"CiRunIn.provenance":   "Provenance says how the report was authenticated: \"webhook\" for a delivery\nwhose HMAC signature verified, \"reconcile\" for a read made with the\ndeployment's own IAM identity.",
+			"CiRunIn.ref":          "Ref is the short ref the run was started on.",
+			"CiRunIn.repo":         "Repo is the repository on the forge, owner/name.",
+			"CiRunIn.run":          "Run is the run's id on the forge.",
+			"CiRunIn.url":          "URL is the run's page on the forge.",
+			"CiRunIn.workflow":     "Workflow is the workflow file that ran.",
+			"CiRunRecorded.fresh":  "Fresh is true when this report created the event, false when the event\nalready existed (a redelivery, or the other path got there first).",
+			"CiRunRecorded.key":    "Key is the event's idempotency key: repo, run id and attempt.",
+			"CiRunRecorded.replay": "Replay is true when the delivery id had been seen.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ci POST /v1/ci/attestations", zip.Doc{
+		Description: "Records one statement a principal makes about a commit, once: a second\nstatement of the same kind and digest returns the first. A person states\nmanual_qualification. A SuperAdmin states release_authorization, only over a\ncommit whose native CI qualified. The deploying identity, as SuperAdmin, states\ndeployed — only for a digest the forge records as built from that commit — and\nlive_acceptance, only for a digest already reported deployed.",
+		Fields: map[string]string{
+			"attestIn.commit":     "Commit is the full 40-character commit the statement is about.",
+			"attestIn.digest":     "Digest is the image digest (sha256:...) a deployed or live_acceptance statement is about.",
+			"attestIn.kind":       "Kind is manual_qualification, release_authorization, deployed or live_acceptance.",
+			"attestIn.note":       "Note is what the statement rests on, in one sentence.",
+			"attestIn.repo":       "Repo is the repository, owner/name.",
+			"attestIn.service":    "Service is the service the digest was deployed as; required for deployed.",
+			"attestation.subject": "an image digest, for deployed and live",
+		},
+		Example: json.RawMessage(`{"repo":"hanzo-inc/cloud","commit":"3af69f9d853f22b4c0a1e7d9d1d4a5c8b7e6f5a4","kind":"manual_qualification","note":"reviewed the diff and the run"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ci POST /v1/ci/dependencies", zip.Doc{
+		Description: "Records that Downstream's Qualification starts when Upstream\nqualifies a commit: every workflow's latest attempt on it succeeded. Each\nupstream commit that does so raises ci.dependency.satisfied once, with the key\ndep/<id>/<commit>, to the Auto flows subscribed to it.",
+		Fields: map[string]string{
+			"dependency.ref":             "Ref keeps only upstream runs started on this branch; empty keeps all.",
+			"dependencyIn.downstream":    "Downstream is the repository whose qualification is triggered, owner/name.",
+			"dependencyIn.qualification": "Qualification names the downstream qualification to start, such as \"integration\".",
+			"dependencyIn.ref":           "Ref keeps only upstream runs started on this branch; empty keeps all.",
+			"dependencyIn.upstream":      "Upstream is the repository whose completed runs are watched, owner/name.",
+		},
+		Example: json.RawMessage(`{"upstream":"hanzo-inc/cloud","downstream":"hanzo-inc/universe","qualification":"integration","ref":"main"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/ci POST /v1/ci/reconcile", zip.Doc{
+		Description: "Reads the forge now for every repository this org's ledger knows,\nrecords the completed runs it missed, and pays what is owed to Auto. It is what\nthe sweep does on a timer, on demand. A forge that cannot be read is an error\nnaming the repositories, with everything readable already recorded.",
+		Fields: map[string]string{
+			"reconcileIn.repo":     "Repo reconciles the org that owns this repository; empty reconciles the caller's org.",
+			"reconciled.delivered": "Delivered is how many owed events Auto accepted in this pass.",
+			"reconciled.recorded":  "Recorded is how many completed runs the forge held that the ledger did not.",
 		},
 	})
 }
