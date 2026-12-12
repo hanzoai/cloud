@@ -7,8 +7,17 @@ test:
   - name: oss-proxy-build
     run: |
       set -euo pipefail
-      GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="false" GOENV=off GOWORK=off \
-        GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org \
+      GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+        GIT_CONFIG_COUNT=3 \
+        GIT_CONFIG_KEY_0=url.https://git.hanzo.ai/luxfi/.insteadOf \
+        GIT_CONFIG_VALUE_0=https://github.com/luxfi/ \
+        GIT_CONFIG_KEY_1=url.https://git.hanzo.ai/zap-proto/.insteadOf \
+        GIT_CONFIG_VALUE_1=https://github.com/zap-proto/ \
+        GIT_CONFIG_KEY_2=url.https://github.com/hanzoai/.insteadOf \
+        GIT_CONFIG_VALUE_2=https://forge.hanzo.ai/hanzoai/ \
+        GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="false" GOENV=off GOWORK=off \
+        GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org \
+        GONOSUMDB='github.com/luxfi/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/*' \
         CGO_ENABLED=0 go build ./...
       GOENV=off GOWORK=off CGO_ENABLED=0 go vet ./...
   - name: generated-current

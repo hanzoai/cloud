@@ -45,10 +45,23 @@ jobs:
             setup-go-Linux-x64-
 
       # Zero credentials, zero GOPRIVATE: every module resolves anonymously and
-      # verifies against sum.golang.org. `,direct` allows public GitHub fallback
+      # verifies against sum.golang.org / go.sum. `,direct` allows direct fallback
       # when proxy.golang.org has not cached a newly tagged public module yet.
+      # Isolate git from runner ~/.gitconfig (never mutate global git config on
+      # persistent runners) and route flagged GitHub orgs (luxfi, zap-proto) plus
+      # legacy forge.hanzo.ai vanity redirects (hanzo.ai/commerce, hanzo.ai/tasks)
+      # to canonical git.hanzo.ai public mirrors via process-scoped GIT_CONFIG_COUNT.
       - name: Build and vet with no credentials (public Go proxy + sumdb)
         env:
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_CONFIG_COUNT: "3"
+          GIT_CONFIG_KEY_0: "url.https://git.hanzo.ai/luxfi/.insteadOf"
+          GIT_CONFIG_VALUE_0: "https://github.com/luxfi/"
+          GIT_CONFIG_KEY_1: "url.https://git.hanzo.ai/zap-proto/.insteadOf"
+          GIT_CONFIG_VALUE_1: "https://github.com/zap-proto/"
+          GIT_CONFIG_KEY_2: "url.https://github.com/hanzoai/.insteadOf"
+          GIT_CONFIG_VALUE_2: "https://forge.hanzo.ai/hanzoai/"
           GIT_TERMINAL_PROMPT: "0"
           GIT_SSH_COMMAND: "false"
           GOENV: "off"
@@ -60,12 +73,22 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           set -euo pipefail
-          for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://github.com/${org}/".insteadOf "https://forge.hanzo.ai/${org}/"; done
           go build ./...
           go vet ./...
 
       - name: OSS boundary, host lifecycle, fleet, pack & race tests
         env:
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_CONFIG_COUNT: "3"
+          GIT_CONFIG_KEY_0: "url.https://git.hanzo.ai/luxfi/.insteadOf"
+          GIT_CONFIG_VALUE_0: "https://github.com/luxfi/"
+          GIT_CONFIG_KEY_1: "url.https://git.hanzo.ai/zap-proto/.insteadOf"
+          GIT_CONFIG_VALUE_1: "https://github.com/zap-proto/"
+          GIT_CONFIG_KEY_2: "url.https://github.com/hanzoai/.insteadOf"
+          GIT_CONFIG_VALUE_2: "https://forge.hanzo.ai/hanzoai/"
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_SSH_COMMAND: "false"
           GOENV: "off"
           GOWORK: "off"
           GOPROXY: https://proxy.golang.org,direct
@@ -81,6 +104,17 @@ jobs:
 
       - name: Wave 4 fleet performance & stability regression gate
         env:
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_CONFIG_COUNT: "3"
+          GIT_CONFIG_KEY_0: "url.https://git.hanzo.ai/luxfi/.insteadOf"
+          GIT_CONFIG_VALUE_0: "https://github.com/luxfi/"
+          GIT_CONFIG_KEY_1: "url.https://git.hanzo.ai/zap-proto/.insteadOf"
+          GIT_CONFIG_VALUE_1: "https://github.com/zap-proto/"
+          GIT_CONFIG_KEY_2: "url.https://github.com/hanzoai/.insteadOf"
+          GIT_CONFIG_VALUE_2: "https://forge.hanzo.ai/hanzoai/"
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_SSH_COMMAND: "false"
           GOENV: "off"
           GOWORK: "off"
           GOPROXY: https://proxy.golang.org,direct
@@ -128,6 +162,15 @@ jobs:
 
       - name: Build slim layered multi-call fleet (${{ matrix.arch }})
         env:
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+          GIT_CONFIG_COUNT: "3"
+          GIT_CONFIG_KEY_0: "url.https://git.hanzo.ai/luxfi/.insteadOf"
+          GIT_CONFIG_VALUE_0: "https://github.com/luxfi/"
+          GIT_CONFIG_KEY_1: "url.https://git.hanzo.ai/zap-proto/.insteadOf"
+          GIT_CONFIG_VALUE_1: "https://github.com/zap-proto/"
+          GIT_CONFIG_KEY_2: "url.https://github.com/hanzoai/.insteadOf"
+          GIT_CONFIG_VALUE_2: "https://forge.hanzo.ai/hanzoai/"
           GIT_TERMINAL_PROMPT: "0"
           GIT_SSH_COMMAND: "false"
           GOENV: "off"
@@ -139,7 +182,6 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           set -euo pipefail
-          for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://github.com/${org}/".insteadOf "https://forge.hanzo.ai/${org}/"; done
           SHORT_SHA="${GITHUB_SHA::7}"
           VERSION="${GITHUB_REF_NAME}-${SHORT_SHA}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
