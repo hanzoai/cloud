@@ -51,6 +51,7 @@ var SQLStores = map[string]string{
 	"campaign":           "campaign",
 	"captable":           "captable",
 	"channels":           "transport",
+	"ci":                 "ci",
 	"code":               "code",
 	"commerce":           "commerce",
 	"commerce-base-aux":  "commerce",

@@ -259,6 +259,76 @@ func (c *Client) Jobs(ctx context.Context, owner, repo string, run int64) ([]Job
 	return nil, fmt.Errorf("forge: run %d of %s/%s has more than %d jobs", run, owner, repo, maxPages*page)
 }
 
+// Artifact is one build artifact produced by a workflow run.
+type Artifact struct {
+	ID          int64
+	Name        string
+	SizeInBytes int64
+	Digest      string
+	URL         string
+	DownloadURL string
+	Expired     bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	ExpiresAt   time.Time
+}
+
+type artifactsWire struct {
+	Total   int64 `json:"total_count"`
+	Entries []struct {
+		ID                 int64  `json:"id"`
+		Name               string `json:"name"`
+		SizeInBytes        int64  `json:"size_in_bytes"`
+		Digest             string `json:"digest"`
+		URL                string `json:"url"`
+		ArchiveDownloadURL string `json:"archive_download_url"`
+		Expired            bool   `json:"expired"`
+		CreatedAt          string `json:"created_at"`
+		UpdatedAt          string `json:"updated_at"`
+		ExpiresAt          string `json:"expires_at"`
+	} `json:"artifacts"`
+}
+
+// Artifacts lists every artifact produced by one workflow run of owner/repo.
+func (c *Client) Artifacts(ctx context.Context, owner, repo string, run int64) ([]Artifact, error) {
+	if err := validSegment(owner); err != nil {
+		return nil, err
+	}
+	if err := validSegment(repo); err != nil {
+		return nil, fmt.Errorf("forge: repo: %w", err)
+	}
+	if run <= 0 {
+		return nil, fmt.Errorf("%w: run %d", ErrBadName, run)
+	}
+	path := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/actions/runs/" + strconv.FormatInt(run, 10) + "/artifacts"
+	var out []Artifact
+	for p := 1; p <= maxPages; p++ {
+		var w artifactsWire
+		q := url.Values{"page": {strconv.Itoa(p)}, "limit": {strconv.Itoa(page)}}
+		if err := c.do(ctx, path, q, &w); err != nil {
+			return nil, err
+		}
+		for _, a := range w.Entries {
+			out = append(out, Artifact{
+				ID:          a.ID,
+				Name:        a.Name,
+				SizeInBytes: a.SizeInBytes,
+				Digest:      strings.TrimSpace(a.Digest),
+				URL:         a.URL,
+				DownloadURL: a.ArchiveDownloadURL,
+				Expired:     a.Expired,
+				CreatedAt:   when(a.CreatedAt),
+				UpdatedAt:   when(a.UpdatedAt),
+				ExpiresAt:   when(a.ExpiresAt),
+			})
+		}
+		if len(w.Entries) < page || int64(len(out)) >= w.Total {
+			return out, nil
+		}
+	}
+	return nil, fmt.Errorf("forge: run %d of %s/%s has more than %d artifacts", run, owner, repo, maxPages*page)
+}
+
 // when reads one of the forge's timestamps. Empty, malformed and the epoch the
 // forge writes for "not yet" are all the zero time.
 func when(s string) time.Time {

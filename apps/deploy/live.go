@@ -146,6 +146,13 @@ func (o ops) live(ctx context.Context, in *liveQuery) (*Live, error) {
 	if err != nil {
 		return nil, err
 	}
+	return o.liveWithScope(ctx, sc, in)
+}
+
+func (o ops) liveWithScope(ctx context.Context, sc scope, in *liveQuery) (*Live, error) {
+	if in == nil {
+		in = &liveQuery{}
+	}
 	commit := strings.ToLower(in.Commit)
 	if commit != "" && (len(commit) < 7 || strings.Trim(commit, "0123456789abcdef") != "") {
 		return nil, zip.ErrBadRequest("commit must be at least seven hex characters of a sha")

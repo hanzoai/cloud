@@ -361,6 +361,36 @@ func init() {
 			"versionMessage.Version":   "Version names the projection, \"hanzo-cd (projection)\".",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/deploy POST /deploy/releases", zip.Doc{
+		Description: "Resolves tenant scope from the attested peer-plane caller and\ndelegates to liveWithScope — one rule, one projection.",
+		Fields: map[string]string{
+			"DeployImage.commit":          "Commit is the source commit revision label when known.",
+			"DeployImage.digest":          "Digest is the sha256 digest when pinned.",
+			"DeployImage.ref":             "Ref is the full image reference.",
+			"DeployImage.repo":            "Repo is the source repository label when known.",
+			"DeployImage.repository":      "Repository is the image repository without tag or digest.",
+			"DeployImage.tag":             "Tag is the release tag when present.",
+			"DeployRelease.converged":     "Converged is true when Drift is empty.",
+			"DeployRelease.drift":         "Drift lists what disagrees between declared and running state.",
+			"DeployRelease.health":        "Health is the workload health verdict (Healthy, Progressing, Degraded, etc.).",
+			"DeployRelease.images":        "Images lists all running pod images for this service.",
+			"DeployRelease.live":          "Live is the primary running image observed on pods.",
+			"DeployRelease.namespace":     "Namespace is the target Kubernetes namespace.",
+			"DeployRelease.pinned":        "Pinned is the declared image pinned in GitOps values.",
+			"DeployRelease.previous":      "Previous is the prior deployed image that a rollback returns to.",
+			"DeployRelease.repoURL":       "RepoURL is the GitOps declaration repository URL.",
+			"DeployRelease.revision":      "Revision is the last applied GitOps revision.",
+			"DeployRelease.service":       "Service is the CD Application name.",
+			"DeployRelease.sync":          "Sync is the GitOps sync verdict (Synced, OutOfSync, Unknown).",
+			"DeployRelease.syncedAt":      "SyncedAt is when the last sync completed, RFC 3339.",
+			"DeployReleasesIn.commit":     "Commit filters/checks whether listed services run an image built from this\nsource commit prefix (at least seven hex characters).",
+			"DeployReleasesIn.service":    "Service filters to one CD Application name. Empty lists every visible service.",
+			"DeployReleasesOut.installed": "Installed reports whether the CD Application CRD is served in this cluster.",
+			"DeployReleasesOut.live":      "Live answers whether any returned service runs an image built from Commit.",
+			"DeployReleasesOut.reason":    "Reason explains why the CD plane is unavailable when Installed is false.",
+			"DeployReleasesOut.releases":  "Releases lists visible services with their live, pinned, and rollback state.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/deploy POST /v1/deploy/applications/:name/sync", zip.Doc{
 		Description: "Syncs ONE application to what its source declares now\nor, given a revision from its own history, back to that revision: the rollback.\n\nA Hanzo CD Application (what the estate runs) gets the sync operation\ncd.hanzo.ai's Sync button requests: CD applies a commit to that one\napplication, with its own sync options and no pruning. With no revision that is\nthe commit CD last compared with git. A revision must be one CD deployed the\napplication at before (status.history), not the one it runs, and the\napplication must not sync itself, or CD would put git's head back on its next\npoll. A tenant's operator App CR gets a sync-requested timestamp the operator\nreconciles on its own clock; it keeps no history, so it has no revision to go\nback to. A site (site-<slug>) is synced only to a revision: one of the releases\nits live deployments were kept as (its status.history), which it then serves\nagain — the projects app moves its serving pointer and purges the edge. Its next\ndeployment serves that deployment, as always.\n\nWHO MAY. A platform SuperAdmin, any application. Below SuperAdmin, only a\nrollback of a site of the caller's own org, by a validated member, because the\nprojects app already lets that member publish the site and activate its\nreleases. A credential whose limit names the deploy kind must also name the\nwrite: deploy:rollback for a revision, deploy:sync for none (sdk/grant.go). A key\nlimited to product:deploy and deploy:rollback therefore reads this console and\nrolls back its org's sites, and reaches nothing else. The gate is INSIDE the op\nrather than in middleware around the route: this op is also reached by POST\n/mcp and by the by-name call plane, neither of which runs route middleware.\n\nIt answers the application re-projected; a CD operation is QUEUED, so poll the\napplication for how it ends. An unknown name is a 404 (never a 403, which would\nconfirm the application exists), a name that is not a DNS-1123 label is a 400,\na sync or rollback refused for the application's state (one already queued or\nrunning, a revision not in its history or the one it runs, an application that\nsyncs itself) is a 409, a site release retention has reclaimed is a 410, and no\ncluster client is a 503.",
 		Fields: map[string]string{

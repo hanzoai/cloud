@@ -20176,6 +20176,125 @@ components:
           format: int64
           type: integer
       type: object
+    ci.ArtifactDetail:
+      properties:
+        contentType:
+          description: ContentType is the media type when known or inferred.
+          type: string
+        createdAt:
+          description: CreatedAt is when the artifact was uploaded or recorded.
+          format: date-time
+          type: string
+        digest:
+          description: Digest is the content digest (sha256:...) when known.
+          type: string
+        downloadUrl:
+          description: DownloadURL is the authenticated download URL when available.
+          type: string
+        expired:
+          description: Expired is true when the Forge artifact retention window has
+            passed.
+          type: boolean
+        expiresAt:
+          description: ExpiresAt is when the artifact expires.
+          format: date-time
+          type: string
+        id:
+          description: ID is the Forge artifact identifier (0 for OCI/tag-derived
+            digests).
+          format: int64
+          type: integer
+        kind:
+          description: 'Kind classifies the artifact: archive, oci, sbom, or provenance.'
+          type: string
+        name:
+          description: Name is the artifact name or OCI tag reference.
+          type: string
+        ociImage:
+          description: OCIImage names the OCI digest reference when derived from a
+            smoked tag.
+          type: string
+        provenance:
+          description: Provenance summarizes attestation/SLSA/smoked metadata when
+            present.
+          type: string
+        sizeBytes:
+          description: SizeBytes is the artifact size in bytes when known.
+          format: int64
+          type: integer
+        url:
+          description: URL is the API URL for the artifact metadata.
+          type: string
+      type: object
+    ci.DeployImage:
+      properties:
+        commit:
+          description: Commit is the source commit revision label when known.
+          type: string
+        digest:
+          description: Digest is the sha256 digest when pinned.
+          type: string
+        ref:
+          description: Ref is the full image reference.
+          type: string
+        repo:
+          description: Repo is the source repository label when known.
+          type: string
+        repository:
+          description: Repository is the image repository without tag or digest.
+          type: string
+        tag:
+          description: Tag is the release tag when present.
+          type: string
+      type: object
+    ci.DeployRelease:
+      properties:
+        converged:
+          description: Converged is true when Drift is empty.
+          type: boolean
+        drift:
+          description: Drift lists what disagrees between declared and running state.
+          items:
+            type: string
+          type: array
+        health:
+          description: Health is the workload health verdict (Healthy, Progressing,
+            Degraded, etc.).
+          type: string
+        images:
+          description: Images lists all running pod images for this service.
+          items:
+            $ref: '#/components/schemas/ci.DeployImage'
+          type: array
+        live:
+          $ref: '#/components/schemas/ci.DeployImage'
+          description: Live is the primary running image observed on pods.
+        namespace:
+          description: Namespace is the target Kubernetes namespace.
+          type: string
+        pinned:
+          $ref: '#/components/schemas/ci.DeployImage'
+          description: Pinned is the declared image pinned in GitOps values.
+        previous:
+          $ref: '#/components/schemas/ci.DeployImage'
+          description: Previous is the prior deployed image that a rollback returns
+            to.
+        repoURL:
+          description: RepoURL is the GitOps declaration repository URL.
+          type: string
+        revision:
+          description: Revision is the last applied GitOps revision.
+          type: string
+        service:
+          description: Service is the CD Application name.
+          type: string
+        sync:
+          description: Sync is the GitOps sync verdict (Synced, OutOfSync, Unknown).
+          type: string
+        syncedAt:
+          description: SyncedAt is when the last sync completed, RFC 3339.
+          type: string
+      type: object
     ci.Execution:
       properties:
         actor:
@@ -20241,6 +20360,535 @@ components:
           type: string
         stale:
           type: boolean
+      type: object
+    ci.JobDetail:
+      properties:
+        conclusion:
+          description: Conclusion is success, failure, cancelled, or skipped once
+            completed.
+          type: string
+        durationMs:
+          description: DurationMs is the execution duration in milliseconds when both
+            timestamps exist.
+          format: int64
+          type: integer
+        endedAt:
+          description: EndedAt is when job execution finished, zero while running.
+          format: date-time
+          type: string
+        id:
+          description: ID is the Forge job identifier.
+          format: int64
+          type: integer
+        labels:
+          description: Labels are the runs-on labels requested by this job.
+          items:
+            type: string
+          type: array
+        name:
+          description: Name is the job name as declared in the workflow matrix.
+          type: string
+        runId:
+          description: RunID is the parent Forge run identifier.
+          format: int64
+          type: integer
+        runner:
+          description: Runner is the assigned runner name, empty while queued.
+          type: string
+        startedAt:
+          description: StartedAt is when job execution began, zero while queued.
+          format: date-time
+          type: string
+        status:
+          description: Status is queued, waiting, in_progress, or completed.
+          type: string
+        steps:
+          description: Steps are the ordered steps executed by this job.
+          items:
+            $ref: '#/components/schemas/ci.StepDetail'
+          type: array
+        url:
+          description: URL is the job's web URL on the Forge.
+          type: string
+      type: object
+    ci.JobLogDetail:
+      properties:
+        conclusion:
+          description: Conclusion is the job conclusion when completed.
+          type: string
+        cut:
+          description: Cut is true when the log exceeded the maximum read budget.
+          type: boolean
+        failing:
+          description: Failing contains diagnostic lines extracted from the full log.
+          items:
+            type: string
+          type: array
+        fault:
+          description: Fault records why an individual job log could not be read when
+            partial results exist.
+          type: string
+        id:
+          description: ID is the Forge job identifier.
+          format: int64
+          type: integer
+        log:
+          description: Log is the bounded tail of the job's output.
+          type: string
+        name:
+          description: Name is the workflow job name.
+          type: string
+        status:
+          description: Status is the job lifecycle status.
+          type: string
+        truncated:
+          description: Truncated is true when Log is the tail of a longer log.
+          type: boolean
+      type: object
+    ci.ReleasesResponse:
+      properties:
+        installed:
+          description: Installed reports whether the CD Application CRD is served
+            in the cluster.
+          type: boolean
+        live:
+          description: Live answers whether any returned service runs an image built
+            from Commit.
+          type: boolean
+        reason:
+          description: Reason explains why the deploy plane is absent when Installed
+            is false.
+          type: string
+        releases:
+          description: Releases lists deployment and rollback state for each visible
+            service.
+          items:
+            $ref: '#/components/schemas/ci.DeployRelease'
+          type: array
+      type: object
+    ci.RunArtifacts:
+      properties:
+        artifacts:
+          description: Artifacts are the Forge artifacts plus any commit-linked smoked
+            OCI digests.
+          items:
+            $ref: '#/components/schemas/ci.ArtifactDetail'
+          type: array
+        org:
+          description: Org is the Forge namespace owning the repository.
+          type: string
+        repo:
+          description: Repo is the repository name.
+          type: string
+        runId:
+          description: RunID is the Forge workflow run identifier.
+          format: int64
+          type: integer
+        sha:
+          description: SHA is the run's git commit SHA used to resolve smoked OCI
+            digests.
+          type: string
+        total:
+          description: Total is the number of artifacts returned.
+          format: int64
+          type: integer
+      type: object
+    ci.RunCompletedEventIn:
+      properties:
+        actor:
+          description: Actor is the Forge login that triggered the run.
+          type: string
+        attempt:
+          description: Attempt is the 1-based attempt number for this run (defaults
+            to 1 when omitted).
+          format: int64
+          type: integer
+        conclusion:
+          description: Conclusion is the terminal conclusion (success, failure, cancelled,
+            skipped, timed_out).
+          type: string
+        durationMs:
+          description: DurationMs is the execution duration in milliseconds when known.
+          format: int64
+          type: integer
+        org:
+          description: Org is the Forge organization/namespace owning the repository
+            (optional if Repo is "owner/name").
+          type: string
+        ref:
+          description: Ref is the git branch or tag ref built by this run.
+          type: string
+        repo:
+          description: Repo is the repository name ("name" or "owner/name").
+          type: string
+        runId:
+          description: RunID is the Forge workflow run identifier.
+          format: int64
+          type: integer
+        sha:
+          description: SHA is the git commit SHA built by this run.
+          type: string
+        status:
+          description: Status is the run lifecycle status (must be "completed").
+          type: string
+        url:
+          description: URL is the run's web URL on the Forge.
+          type: string
+        workflow:
+          description: Workflow is the workflow filename or name that completed.
+          type: string
+      type: object
+    ci.RunCompletedReceipt:
+      properties:
+        attempt:
+          description: Attempt is the 1-based attempt number.
+          format: int64
+          type: integer
+        conclusion:
+          description: Conclusion is the run's terminal conclusion.
+          type: string
+        deliveryState:
+          description: DeliveryState is pending or delivered.
+          type: string
+        duplicate:
+          description: Duplicate is true when this idempotency key had already been
+            ingested.
+          type: boolean
+        event:
+          description: Event is the canonical event name ("ci.run.completed").
+          type: string
+        idempotencyKey:
+          description: IdempotencyKey is the deterministic deduplication key ("run_id:attempt:sha").
+          type: string
+        lastError:
+          description: LastError records the most recent transient delivery error
+            when DeliveryState is pending.
+          type: string
+        matchedFlows:
+          description: MatchedFlows is how many downstream automation workflows were
+            triggered.
+          format: int64
+          type: integer
+        org:
+          description: Org is the IAM org whose durable automation plane received
+            the event.
+          type: string
+        provenance:
+          description: Provenance records how the event was authenticated (webhook:hmac,
+            poller:forge, or principal:<id>).
+          type: string
+        repo:
+          description: Repo is the full repository slug ("owner/name").
+          type: string
+        runId:
+          description: RunID is the Forge workflow run identifier.
+          format: int64
+          type: integer
+        sha:
+          description: SHA is the commit SHA.
+          type: string
+      type: object
+    ci.RunDetail:
+      properties:
+        actor:
+          description: Actor is the Forge login that triggered the run.
+          type: string
+        attempt:
+          description: Attempt is the 1-based attempt number for re-runs.
+          format: int64
+          type: integer
+        conclusion:
+          description: Conclusion is success, failure, cancelled, or skipped once
+            completed.
+          type: string
+        durationMs:
+          description: DurationMs is the run duration in milliseconds when timestamps
+            are present.
+          format: int64
+          type: integer
+        endedAt:
+          description: EndedAt is when run execution completed.
+          format: date-time
+          type: string
+        event:
+          description: Event is the trigger event (push, pull_request, workflow_dispatch,
+            schedule).
+          type: string
+        id:
+          description: ID is the Forge workflow run identifier.
+          format: int64
+          type: integer
+        jobs:
+          description: Jobs are the matrix jobs and step breakdowns for this run.
+          items:
+            $ref: '#/components/schemas/ci.JobDetail'
+          type: array
+        jobsCount:
+          description: JobsCount is the number of matrix jobs attached to this run.
+          format: int64
+          type: integer
+        number:
+          description: Number is the sequential run number within the repository.
+          format: int64
+          type: integer
+        org:
+          description: Org is the Forge namespace owning the repository.
+          type: string
+        ref:
+          description: Ref is the branch or tag ref checked out by the run.
+          type: string
+        repo:
+          description: Repo is the repository name.
+          type: string
+        sha:
+          description: SHA is the git commit SHA checked out by the run.
+          type: string
+        startedAt:
+          description: StartedAt is when run execution started.
+          format: date-time
+          type: string
+        status:
+          description: Status is queued, waiting, in_progress, or completed.
+          type: string
+        title:
+          description: Title is the run display title or commit subject.
+          type: string
+        url:
+          description: URL is the run's web URL on the Forge.
+          type: string
+        verdict:
+          description: Verdict is the normalized pass/fail verdict (passed, failed,
+            running, queued, none).
+          type: string
+        workflow:
+          description: Workflow is the workflow filename that ran.
+          type: string
+      type: object
+    ci.RunEventRecord:
+      properties:
+        attempt:
+          description: Attempt is the 1-based attempt number.
+          format: int64
+          type: integer
+        attempts:
+          description: Attempts is the number of emission attempts made.
+          format: int64
+          type: integer
+        conclusion:
+          description: Conclusion is the terminal run conclusion.
+          type: string
+        createdAt:
+          description: CreatedAt is when the event was durably ingested.
+          format: date-time
+          type: string
+        deliveredAt:
+          description: DeliveredAt is when downstream delivery succeeded, zero while
+            pending.
+          format: date-time
+          type: string
+        deliveryState:
+          description: DeliveryState is pending or delivered.
+          type: string
+        event:
+          description: Event is the canonical event name ("ci.run.completed").
+          type: string
+        idempotencyKey:
+          description: IdempotencyKey is the canonical "run_id:attempt:sha" deduplication
+            key.
+          type: string
+        lastError:
+          description: LastError holds the latest delivery error when pending.
+          type: string
+        matchedFlows:
+          description: MatchedFlows is how many downstream automation flows matched.
+          format: int64
+          type: integer
+        org:
+          description: Org is the IAM tenant org.
+          type: string
+        provenance:
+          description: Provenance records the verified ingress source.
+          type: string
+        ref:
+          description: Ref is the git branch or tag ref.
+          type: string
+        repo:
+          description: Repo is the full repository slug ("owner/name").
+          type: string
+        runId:
+          description: RunID is the Forge workflow run identifier.
+          format: int64
+          type: integer
+        sha:
+          description: SHA is the git commit SHA.
+          type: string
+        workflow:
+          description: Workflow is the workflow filename.
+          type: string
+      type: object
+    ci.RunEventsResponse:
+      properties:
+        delivered:
+          description: Delivered is the count of events durably delivered to Hanzo
+            Auto.
+          format: int64
+          type: integer
+        events:
+          description: Events lists matching persisted events, newest first.
+          items:
+            $ref: '#/components/schemas/ci.RunEventRecord'
+          type: array
+        pending:
+          description: Pending is the count of events currently awaiting delivery
+            or retry.
+          format: int64
+          type: integer
+      type: object
+    ci.RunJobs:
+      properties:
+        jobs:
+          description: Jobs are the ordered matrix jobs and their step results.
+          items:
+            $ref: '#/components/schemas/ci.JobDetail'
+          type: array
+        org:
+          description: Org is the Forge namespace owning the repository.
+          type: string
+        repo:
+          description: Repo is the repository name.
+          type: string
+        runId:
+          description: RunID is the Forge workflow run identifier.
+          format: int64
+          type: integer
+        total:
+          description: Total is the number of jobs in this run.
+          format: int64
+          type: integer
+        verdict:
+          description: Verdict is the combined verdict across the run's jobs.
+          type: string
+      type: object
+    ci.RunLogs:
+      properties:
+        jobs:
+          description: Jobs are the job logs returned (bounded to maxCIJobLogs per
+            request).
+          items:
+            $ref: '#/components/schemas/ci.JobLogDetail'
+          type: array
+        more:
+          description: More is how many matching jobs were omitted due to the per-request
+            log bound.
+          format: int64
+          type: integer
+        org:
+          description: Org is the Forge namespace owning the repository.
+          type: string
+        repo:
+          description: Repo is the repository name.
+          type: string
+        runId:
+          description: RunID is the Forge workflow run identifier.
+          format: int64
+          type: integer
+      type: object
+    ci.RunnerDetail:
+      properties:
+        busy:
+          description: Busy is true when the runner is executing a job.
+          type: boolean
+        capacity:
+          description: Capacity is the runner's concurrency slots (1 minimum for active
+            runners).
+          format: int64
+          type: integer
+        disabled:
+          description: Disabled is true when the runner is administratively disabled.
+          type: boolean
+        ephemeral:
+          description: Ephemeral is true for single-job ephemeral runners.
+          type: boolean
+        id:
+          description: ID is the Forge runner identifier.
+          format: int64
+          type: integer
+        labels:
+          description: Labels are the runs-on labels advertised by this runner.
+          items:
+            type: string
+          type: array
+        lastActive:
+          description: LastActive is when the runner last executed a job.
+          format: date-time
+          type: string
+        lastOnline:
+          description: LastOnline is when the runner last contacted the Forge.
+          format: date-time
+          type: string
+        name:
+          description: Name is the runner's registered name.
+          type: string
+        online:
+          description: Online is true when the Forge heard from the runner within
+            its liveness window.
+          type: boolean
+        status:
+          description: Status is online, busy, offline, or disabled.
+          type: string
+      type: object
+    ci.RunnersResponse:
+      properties:
+        busy:
+          description: Busy is the number of online runners currently executing work.
+          format: int64
+          type: integer
+        capacity:
+          description: Capacity is the total slot capacity across online non-disabled
+            runners.
+          format: int64
+          type: integer
+        fetchedAt:
+          description: FetchedAt is when the inventory was read from the Forge.
+          format: date-time
+          type: string
+        idle:
+          description: Idle is the number of online non-disabled runners available
+            for immediate scheduling.
+          format: int64
+          type: integer
+        online:
+          description: Online is the number of online runners.
+          format: int64
+          type: integer
+        runners:
+          description: Runners lists matching runners ordered online-first then by
+            name.
+          items:
+            $ref: '#/components/schemas/ci.RunnerDetail'
+          type: array
+        total:
+          description: Total is the total number of registered runners observed on
+            the Forge.
+          format: int64
+          type: integer
+      type: object
+    ci.StepDetail:
+      properties:
+        conclusion:
+          description: Conclusion is how the step ended (success, failure, cancelled,
+            skipped).
+          type: string
+        name:
+          description: Name is the step display name declared in the workflow.
+          type: string
+        number:
+          description: Number is the 1-based step ordinal within the job.
+          format: int64
+          type: integer
+        status:
+          description: Status is the Forge step lifecycle status.
+          type: string
       type: object
     cloudflare.AISearchInstanceCreate:
       properties:
@@ -117644,14 +118292,231 @@ paths:
       - ai
       x-app: ai
       x-public: true
+  /v1/ci/events:
+    get:
+      description: |-
+        Returns persisted durable ci.run.completed events and their
+        delivery receipts for the caller's organization.
+      operationId: get_ci_events
+      parameters:
+      - description: Repo filters events by repository ("owner/name" or "name").
+        in: query
+        name: repo
+        required: false
+        schema:
+          type: string
+      - description: State filters events by delivery state (pending, delivered).
+        in: query
+        name: state
+        required: false
+        schema:
+          type: string
+      - description: Limit caps the number of returned events (default 50, max 200).
+        in: query
+        name: limit
+        required: false
+        schema:
+          format: int64
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ci.RunEventsResponse'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns persisted durable ci.run.completed events and their delivery
+        receipts for the caller's organization.
+      tags:
+      - ci
+      x-app: ci
+      x-public: true
+      x-tool: true
+  /v1/ci/events/run-completed:
+    post:
+      description: |-
+        Verifies webhook HMAC or principal provenance, enforces
+        replay protection and run_id:attempt:sha idempotency, durably records the
+        ci.run.completed event, and dispatches it immediately to Hanzo Auto.
+      operationId: post_ci_events_run-completed
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ci.RunCompletedEventIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ci.RunCompletedReceipt'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Verifies webhook HMAC or principal provenance, enforces replay protection
+        and run_id:attempt:sha idempotency, durably records the ci.run.completed event,
+        and dispatches it immediately to Hanzo Auto.
+      tags:
+      - ci
+      x-app: ci
+      x-public: true
+      x-tool: true
+  /v1/ci/releases:
+    get:
+      description: |-
+        Returns deployment and rollback state linked to CI builds by
+        delegating to apps/deploy over the canonical ZAP peer plane.
+      operationId: get_ci_releases
+      parameters:
+      - description: Service filters to one CD Application service name.
+        in: query
+        name: service
+        required: false
+        schema:
+          type: string
+      - description: Commit filters/checks whether services run an image built from
+          this commit prefix.
+        in: query
+        name: commit
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ci.ReleasesResponse'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns deployment and rollback state linked to CI builds by delegating
+        to apps/deploy over the canonical ZAP peer plane.
+      tags:
+      - ci
+      x-app: ci
+      x-public: true
+      x-tool: true
+  /v1/ci/runners:
+    get:
+      description: |-
+        Returns live runner inventory, labels, online/busy status, and capacity
+        directly from the Forge. Propagates Forge errors explicitly as 502/503.
+      operationId: get_ci_runners
+      parameters:
+      - description: Label filters runners that advertise this label.
+        in: query
+        name: label
+        required: false
+        schema:
+          type: string
+      - description: Status filters runners by status (online, offline, busy, idle,
+          disabled).
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - description: |-
+          IncludeOffline includes offline/stale runners when true; defaults to false
+          unless Status explicitly requests offline.
+        in: query
+        name: includeOffline
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ci.RunnersResponse'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns live runner inventory, labels, online/busy status, and capacity
+        directly from the Forge.
+      tags:
+      - ci
+      x-app: ci
+      x-public: true
+      x-tool: true
   /v1/ci/runs:
     get:
       description: |-
-        Lists recent builds: the repo, the branch, the commit and how each run
-        ended, newest first. A run names a repo, a branch and an actor, so the list is
-        never wider than the caller — a SuperAdmin sees the fleet, an org member sees
-        only its own org.
+        Lists recent builds across the caller's authorized namespaces, newest
+        first, with optional org, repo, ref, sha, status, conclusion, and limit
+        filters. Upstream Forge failures propagate explicitly as 502/503 instead of
+        returning a misleading empty list.
       operationId: get_ci_runs
+      parameters:
+      - description: Org filters runs to a single forge organization within the caller's
+          scope.
+        in: query
+        name: org
+        required: false
+        schema:
+          type: string
+      - description: Repo filters runs to a repository ("owner/name" or "name" when
+          Org is set).
+        in: query
+        name: repo
+        required: false
+        schema:
+          type: string
+      - description: Ref filters runs to a branch or tag ref name.
+        in: query
+        name: ref
+        required: false
+        schema:
+          type: string
+      - description: SHA filters runs to a commit SHA (full SHA or prefix).
+        in: query
+        name: sha
+        required: false
+        schema:
+          type: string
+      - description: Status filters runs by lifecycle status (queued, waiting, in_progress,
+          completed).
+        in: query
+        name: status
+        required: false
+        schema:
+          type: string
+      - description: Conclusion filters completed runs by conclusion (success, failure,
+          cancelled, skipped).
+        in: query
+        name: conclusion
+        required: false
+        schema:
+          type: string
+      - description: Limit caps the number of returned runs (0 keeps the default window,
+          max 200).
+        in: query
+        name: limit
+        required: false
+        schema:
+          format: int64
+          type: integer
       responses:
         "200":
           content:
@@ -117665,8 +118530,182 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: 'Lists recent builds: the repo, the branch, the commit and how each
-        run ended, newest first.'
+      summary: Lists recent builds across the caller's authorized namespaces, newest
+        first, with optional org, repo, ref, sha, status, conclusion, and limit filters.
+      tags:
+      - ci
+      x-app: ci
+      x-public: true
+      x-tool: true
+  /v1/ci/runs/{id}:
+    get:
+      description: Returns detailed metadata, timing, verdict, and matrix jobs for
+        one CI run.
+      operationId: get_ci_runs_by_id
+      parameters:
+      - description: ID is the numeric Forge workflow run identifier from the :id
+          path segment.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - description: |-
+          Repo is the repository owning the run ("owner/name"). Optional when the
+          run is present in the CI snapshot or durable event index.
+        in: query
+        name: repo
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ci.RunDetail'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns detailed metadata, timing, verdict, and matrix jobs for one
+        CI run.
+      tags:
+      - ci
+      x-app: ci
+      x-public: true
+      x-tool: true
+  /v1/ci/runs/{id}/artifacts:
+    get:
+      description: |-
+        Returns Forge run artifacts plus commit-linked OCI digest, SBOM,
+        and provenance metadata for one CI run.
+      operationId: get_ci_runs_by_id_artifacts
+      parameters:
+      - description: ID is the numeric Forge workflow run identifier from the :id
+          path segment.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - description: |-
+          Repo is the repository owning the run ("owner/name"). Optional when the
+          run is present in the CI snapshot or durable event index.
+        in: query
+        name: repo
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ci.RunArtifacts'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns Forge run artifacts plus commit-linked OCI digest, SBOM, and
+        provenance metadata for one CI run.
+      tags:
+      - ci
+      x-app: ci
+      x-public: true
+      x-tool: true
+  /v1/ci/runs/{id}/jobs:
+    get:
+      description: Returns the matrix jobs and per-step execution results for one
+        CI run.
+      operationId: get_ci_runs_by_id_jobs
+      parameters:
+      - description: ID is the numeric Forge workflow run identifier from the :id
+          path segment.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - description: |-
+          Repo is the repository owning the run ("owner/name"). Optional when the
+          run is present in the CI snapshot or durable event index.
+        in: query
+        name: repo
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ci.RunJobs'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the matrix jobs and per-step execution results for one CI run.
+      tags:
+      - ci
+      x-app: ci
+      x-public: true
+      x-tool: true
+  /v1/ci/runs/{id}/logs:
+    get:
+      description: |-
+        Returns bounded build/job logs and extracted failure lines for one CI run.
+        Returns an explicit error when the requested job or its logs are unavailable.
+      operationId: get_ci_runs_by_id_logs
+      parameters:
+      - description: ID is the numeric Forge workflow run identifier from the :id
+          path segment.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - description: |-
+          Repo is the repository owning the run ("owner/name"). Optional when the
+          run is present in the CI snapshot or durable event index.
+        in: query
+        name: repo
+        required: false
+        schema:
+          type: string
+      - description: |-
+          Job narrows logs to one job by its numeric ID or workflow job name. Empty
+          returns logs for failed jobs (or all jobs up to the per-request bound when
+          none failed).
+        in: query
+        name: job
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ci.RunLogs'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns bounded build/job logs and extracted failure lines for one
+        CI run.
       tags:
       - ci
       x-app: ci
