@@ -350,3 +350,57 @@ func TestALongLineIsBounded(t *testing.T) {
 		t.Fatalf("failing = %d lines, first %d bytes", len(l.Failing), len(l.Failing[0]))
 	}
 }
+
+func TestArtifactsReadsRunArtifacts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/repos/hanzoai/cloud/actions/runs/42/artifacts" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"total_count": 2,
+			"artifacts": [
+				{
+					"id": 101,
+					"name": "cloud-sbom.spdx.json",
+					"size_in_bytes": 4096,
+					"digest": "sha256:abcdef0123456789",
+					"url": "https://git.hanzo.ai/v1/repos/hanzoai/cloud/actions/artifacts/101",
+					"archive_download_url": "https://git.hanzo.ai/v1/repos/hanzoai/cloud/actions/artifacts/101/zip",
+					"expired": false,
+					"created_at": "2026-12-12T01:00:00Z",
+					"updated_at": "2026-12-12T01:00:00Z",
+					"expires_at": "2027-01-12T01:00:00Z"
+				},
+				{
+					"id": 102,
+					"name": "provenance.intoto.jsonl",
+					"size_in_bytes": 2048,
+					"url": "https://git.hanzo.ai/v1/repos/hanzoai/cloud/actions/artifacts/102",
+					"archive_download_url": "https://git.hanzo.ai/v1/repos/hanzoai/cloud/actions/artifacts/102/zip",
+					"expired": false,
+					"created_at": "2026-12-12T01:01:00Z",
+					"updated_at": "2026-12-12T01:01:00Z",
+					"expires_at": "2027-01-12T01:01:00Z"
+				}
+			]
+		}`))
+	}))
+	defer srv.Close()
+
+	c, err := New(srv.URL, "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	arts, err := c.Machine().Artifacts(t.Context(), "hanzoai", "cloud", 42)
+	if err != nil {
+		t.Fatalf("Artifacts: %v", err)
+	}
+	if len(arts) != 2 || arts[0].ID != 101 || arts[0].Digest != "sha256:abcdef0123456789" || arts[1].Name != "provenance.intoto.jsonl" {
+		t.Fatalf("unexpected artifacts: %+v", arts)
+	}
+	if _, err := c.Machine().Artifacts(t.Context(), "hanzoai", "cloud", 0); !errors.Is(err, ErrBadName) {
+		t.Fatalf("expected ErrBadName for run=0, got %v", err)
+	}
+}

@@ -165,6 +165,57 @@ func TestSourceIAMRefusesMismatchedAuthorityAndNeverLogsSecretResponses(t *testi
 	}
 }
 
+func TestSourceIAMRetriesAuthenticatedDiscoveryWhenStrictSigninBlocksAnonymous(t *testing.T) {
+	t.Setenv("CLOUD_FORGE_AUTH_MODE", "iam")
+	var issuer string
+	var unauthCalls, authCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/identity-authority":
+			if r.Header.Get("Authorization") != "Bearer eyTest.e30.signature" {
+				unauthCalls.Add(1)
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"message":"Only signed in user is allowed to call APIs."}`))
+				return
+			}
+			authCalls.Add(1)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"authority":      "hanzo-iam",
+				"issuer":         issuer,
+				"machineAPI":     true,
+				"credentialRole": "machine",
+			})
+		case "/v1/iam/oauth/token":
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token": "eyTest.e30.signature",
+				"token_type":   "Bearer",
+				"expires_in":   3600,
+			})
+		case "/v1/user":
+			if r.Header.Get("Authorization") != "Bearer eyTest.e30.signature" {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"is_admin": true})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	issuer = server.URL
+	nativeWorkload(t, issuer)
+	kms := &nativeKMS{issuer: issuer}
+	source := &Source{Host: server.URL}
+	c, err := source.Client(t.Context(), kms, "api.hanzo.ai")
+	if err != nil {
+		t.Fatalf("strict signin forge discovery failed: %v", err)
+	}
+	if c == nil || unauthCalls.Load() != 1 || authCalls.Load() != 1 || kms.legacyReads != 0 || !source.iamSeen {
+		t.Fatalf("unauth=%d auth=%d legacy=%d iamSeen=%v", unauthCalls.Load(), authCalls.Load(), kms.legacyReads, source.iamSeen)
+	}
+}
+
 func nativeWorkload(t *testing.T, issuer string) {
 	t.Helper()
 	path := t.TempDir() + "/token"

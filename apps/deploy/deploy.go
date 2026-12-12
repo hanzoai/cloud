@@ -264,6 +264,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// the App-CR projection the monochrome dashboard SPA (cd-ui) consumes. This
 	// IS the deploy API; the FE is the separate hanzoai/spa cd-ui App.
 	registerDashboardRoutes(app, s)
+	exposePeer(s)
 }
 
 // guard wraps a handler with the SuperAdmin gate (fail-closed: a non-SuperAdmin is
