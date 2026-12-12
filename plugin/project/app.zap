@@ -109,6 +109,11 @@ struct projectsPublish {
     Source text @8
 }
 
+struct projectsPurgeIn {
+    Slug  text       @0
+    Paths list<text> @8
+}
+
 struct projectsRef {
     Slug text @0
 }
