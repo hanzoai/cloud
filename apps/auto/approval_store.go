@@ -114,6 +114,25 @@ WHERE org=$5 AND id=$6 AND status='pending' AND expires_at>$7 AND policy_version
 	return n == 1, nil
 }
 
+// ConsumeApproval spends an approved request on the effect it was decided for and
+// reports whether THIS call spent it. One guarded update: the request is approved
+// (by someone), not past its expiry, under the policy version in force, and bound
+// to exactly this operation, target and digest. Anything else changes nothing and is
+// false, so an approval releases one effect once, however often or however
+// concurrently it is presented.
+func (s *Store) ConsumeApproval(ctx context.Context, org, id, operation, target, digest string, policy, now int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE automations_approvals SET status='consumed'
+WHERE org=$1 AND id=$2 AND status='approved' AND decided_by<>'' AND operation=$3 AND target=$4
+AND params_digest=$5 AND policy_version=$6 AND expires_at>$7`,
+		org, id, operation, target, digest, policy, now)
+	if err != nil {
+		return false, fmt.Errorf("consume approval: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
 // ExpireApproval closes a request nobody decided in time.
 func (s *Store) ExpireApproval(ctx context.Context, org, id string) error {
 	_, err := s.db.ExecContext(ctx,

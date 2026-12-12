@@ -55,10 +55,16 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/flow POST /v1/flow/runs", zip.Doc{
 		Description: "Executes one of the caller's workflows synchronously: the graph runs in\nthe flow service and the response carries the run's session and outputs. A\ngraph whose components fail reports the product's own error. Runs are\nbounded by the product's five-minute sync ceiling.",
 		Fields: map[string]string{
-			"flowRun.input":    "Input is the run's chat input value, handed to the graph's input node.",
-			"flowRun.session":  "Session groups runs into one conversation; the product mints one when\nabsent and returns it in the response.",
-			"flowRun.tweaks":   "Tweaks override component fields for this run only (the product's\ntweaks document), verbatim.",
-			"flowRun.workflow": "Workflow is the UUID of the workflow to run.",
+			"flowObject.id":        "ID is the record's id.",
+			"flowObject.type":      "Type is the record's collection, e.g. opportunities.",
+			"flowRun.approval":     "Approval is the id of an approved approval this run spends. The server spends\nit once, only if it is unexpired and bound to this workflow, Stage, Object\nand PayloadHash.",
+			"flowRun.input":        "Input is the run's chat input value, handed to the graph's input node.",
+			"flowRun.object":       "Object is the record the approval is for.",
+			"flowRun.payload_hash": "PayloadHash is the digest of the approved parameters the approver was shown.",
+			"flowRun.session":      "Session groups runs into one conversation; the product mints one when\nabsent and returns it in the response.",
+			"flowRun.stage":        "Stage names the workflow event this run is: a stage runs once per workflow,\nwhoever delivers it and under whatever key. Required with Approval.",
+			"flowRun.tweaks":       "Tweaks override component fields for this run only (the product's\ntweaks document), verbatim.",
+			"flowRun.workflow":     "Workflow is the UUID of the workflow to run.",
 		},
 		Example: json.RawMessage(`{"workflow":"8f14e45f-…","input":"summarize today's tickets"}`),
 	})

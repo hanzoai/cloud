@@ -1233,6 +1233,12 @@ const (
 	// another person.
 	AutoJobTrack = "auto_job_track"
 
+	// AutoApprovalConsume spends one APPROVED approval on the effect it was
+	// decided for, exactly once: the request must be approved, unexpired, under the
+	// policy in force, and bound to the operation, target and digest the caller
+	// states. The first call wins; every later one is refused.
+	AutoApprovalConsume = "auto_approval_consume"
+
 	// BaseImport grows the caller's org Base with a module Base ships or with
 	// collections the calling app owns: what is missing is created and nothing
 	// that exists is dropped or changed. It is how an app gives an org's Base the
@@ -7711,6 +7717,28 @@ type JobTrackIn struct {
 	Outputs []string `json:"outputs,omitempty"`
 	// Cost is what it cost, in cents, or nil while unknown.
 	Cost *int64 `json:"cost,omitempty"`
+}
+
+// ApprovalConsumeIn names the approval to spend and the effect it is spent on.
+// Org is never a field: it is the validated caller's.
+type ApprovalConsumeIn struct {
+	// Approval is the approval id.
+	Approval string `json:"approval" validate:"required"`
+	// Operation is what the approval authorizes, as recorded when it was requested.
+	Operation string `json:"operation" validate:"required"`
+	// Target is the one thing it is for, as recorded when it was requested.
+	Target string `json:"target" validate:"required"`
+	// Digest is the digest of the approved parameters the approver was shown.
+	Digest string `json:"digest" validate:"required"`
+}
+
+// ApprovalConsumeOut is the approval after it was spent.
+type ApprovalConsumeOut struct {
+	Approval string `json:"approval"`
+	// Status is "consumed".
+	Status string `json:"status"`
+	// DecidedBy is the person who approved it.
+	DecidedBy string `json:"decidedBy"`
 }
 
 // Job is one run of anything that runs without its person watching: an

@@ -531,6 +531,17 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1","folderId":"ops"}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/approval/consume", zip.Doc{
+		Description: "Is the plane op a service calls before it performs an effect an\napproval gates. The org is the validated caller's, never an argument, and an\napproval of another org is 404 exactly like one that does not exist.\n\nThe decision is ConsumeApproval's one guarded update; the read before it only\nwords the refusal. Refusals: 404 no such approval; 409 not yet approved or\nalready consumed; 403 denied, or not bound to this operation, target and digest,\nor made under another policy version; 410 past its expiry.",
+		Fields: map[string]string{
+			"ApprovalConsumeIn.approval":   "Approval is the approval id.",
+			"ApprovalConsumeIn.digest":     "Digest is the digest of the approved parameters the approver was shown.",
+			"ApprovalConsumeIn.operation":  "Operation is what the approval authorizes, as recorded when it was requested.",
+			"ApprovalConsumeIn.target":     "Target is the one thing it is for, as recorded when it was requested.",
+			"ApprovalConsumeOut.decidedBy": "DecidedBy is the person who approved it.",
+			"ApprovalConsumeOut.status":    "Status is \"consumed\".",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/events/deliver", zip.Doc{
 		Description: "Derives the org from the authenticated call, bounds the\nevent, and preserves the engine's deduplication, depth and per-org run limits.",
 		Fields: map[string]string{
@@ -540,6 +551,24 @@ func init() {
 			"ProductEvent.payload":          "Payload contains bounded structured metadata, never raw session transcripts.",
 			"ProductEvent.source":           "Source is the producing capability: research, experiment, benchmark or agent.",
 			"ProductEventDelivered.matched": "Matched is the number of new durable runs, excluding duplicate deliveries.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/inbox/todo/sync", zip.Doc{
+		Description: "Handles internal peer calls to upsert or auto-resolve one\ndeduplicated, org- and scope-bound Inbox to-do card.",
+		Fields: map[string]string{
+			"InboxTodoSyncIn.action":         "Action is the exact operator remediation command\n(e.g. \"hanzo provider connect cloudflare\").",
+			"InboxTodoSyncIn.agent":          "Agent names the subsystem reporting the prerequisite (e.g. \"projects/edge\").",
+			"InboxTodoSyncIn.dedupeKey":      "DedupeKey stably identifies the recurring prerequisite inside the\ncaller's org (e.g. \"provider-cred:cloudflare:edge\").",
+			"InboxTodoSyncIn.resolved":       "Resolved auto-resolves any open matching todo card when true; when false,\nidempotently ensures one open todo card exists.",
+			"InboxTodoSyncIn.scope":          "Scope binds the card to the exact remediation capability\n(e.g. \"provider.connect.cloudflare\").",
+			"InboxTodoSyncIn.summary":        "Summary explains what is unconfigured and its operational impact.",
+			"InboxTodoSyncIn.title":          "Title is the concise Inbox card headline (required when Resolved is false).",
+			"InboxTodoSyncIn.why":            "Why explains why completing Action resolves the degraded state.",
+			"InboxTodoSyncIn.workspace":      "Workspace optionally scopes the card to one workspace/project inside Org.",
+			"InboxTodoSyncOut.cardId":        "CardID is the created, existing, or resolved Inbox card ID (empty if none open on resolve).",
+			"InboxTodoSyncOut.created":       "Created is true only when this call inserted a new open todo card.",
+			"InboxTodoSyncOut.resolvedCount": "ResolvedCount is the number of open matching todo cards auto-resolved by this call.",
+			"InboxTodoSyncOut.status":        "Status is the resulting attention status (\"needs_you\" or \"answered\").",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/job/track", zip.Doc{

@@ -20,11 +20,19 @@ const App = "auto"
 // from source without the document drifting away from the program. See
 // plane_registry_test.go.
 var Ops = []string{
+	client.AutoApprovalConsume,
 	client.AutoEventDeliver,
 	client.AutoInboxTodoSync,
 	client.AutoJobTrack,
 	client.AutoProviderRun,
 	client.AutoToolRun,
+}
+
+// AutoApprovalConsume spend one approved approval on the effect it was decided for, once.
+//
+// Calls client.AutoApprovalConsume on auto over the peer plane.
+func AutoApprovalConsume(ctx context.Context, in *client.ApprovalConsumeIn) (*client.ApprovalConsumeOut, error) {
+	return plane.Call[client.ApprovalConsumeIn, client.ApprovalConsumeOut](ctx, App, client.AutoApprovalConsume, in)
 }
 
 // AutoEventDeliver deliver a committed product outcome to durable automation triggers.

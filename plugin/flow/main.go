@@ -21,9 +21,10 @@ import (
 // add a Shutdown/OwnsHealth/metered Price here if the app grows to need one.
 func main() {
 	if err := cloud.Listen([]cloud.Plugin{{
-		Name:  "flow",
-		Price: cloud.Metered,
-		Use:   flow.Use,
+		Name:     "flow",
+		Price:    cloud.Metered,
+		Use:      flow.Use,
+		Shutdown: flow.Shutdown,
 	}}, []string{"flow"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

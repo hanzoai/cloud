@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"hanzo.ai/orm/tenant"
+
 	"hanzo.ai/cloud/sdk/env"
 
 	"hanzo.ai/cloud/sdk"
@@ -80,6 +82,7 @@ type state struct {
 	projects map[string]string         // org → flow project id, cached after first resolution
 	inflight map[string]*projectFlight // per-org singleflight so network I/O never blocks other orgs
 	runs     *dagRunStore              // bounded per-(org, workflow) native Go run traces
+	db       *tenant.DB                // the run ledger (store.go); nil when the deployment has no data dir
 }
 
 // Mount wires /v1/flow/* onto app. The subsystem holds no store and runs no
@@ -88,10 +91,24 @@ type state struct {
 func Use(app cloud.Router, deps cloud.Deps) error {
 	return cloud.Use(app, deps, "flow",
 		func(cloud.Base) (state, error) {
+			var db *tenant.DB
+			if dir := cloud.DataDir(); dir != "" {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				defer cancel()
+				d, closeDB, err := openLedger(ctx, dir)
+				if err != nil {
+					return state{}, fmt.Errorf("flow.Use: %w", err)
+				}
+				db = d
+				ledgerMu.Lock()
+				ledgerClose = closeDB
+				ledgerMu.Unlock()
+			}
 			return state{
 				projects: map[string]string{},
 				inflight: map[string]*projectFlight{},
 				runs:     newDAGRunStore(),
+				db:       db,
 			}, nil
 		},
 		routes)
@@ -229,6 +246,28 @@ type flowRun struct {
 	// Tweaks override component fields for this run only (the product's
 	// tweaks document), verbatim.
 	Tweaks json.RawMessage `json:"tweaks,omitempty"`
+	// Stage names the workflow event this run is: a stage runs once per workflow,
+	// whoever delivers it and under whatever key. Required with Approval.
+	Stage string `json:"stage,omitempty"`
+	// Approval is the id of an approved approval this run spends. The server spends
+	// it once, only if it is unexpired and bound to this workflow, Stage, Object
+	// and PayloadHash.
+	Approval string `json:"approval,omitempty"`
+	// Object is the record the approval is for.
+	Object *flowObject `json:"object,omitempty"`
+	// PayloadHash is the digest of the approved parameters the approver was shown.
+	PayloadHash string `json:"payload_hash,omitempty"`
+	// Key is the Idempotency-Key header: the same key for the same request answers
+	// the stored result and runs nothing; the same key for another request is 409.
+	Key string `json:"-" header:"Idempotency-Key"`
+}
+
+// flowObject is the record a gated run acts on.
+type flowObject struct {
+	// Type is the record's collection, e.g. opportunities.
+	Type string `json:"type"`
+	// ID is the record's id.
+	ID string `json:"id"`
 }
 
 // flowRuns reads the recorded component builds of one workflow's runs — what
@@ -375,6 +414,15 @@ func (o ops) workflowDelete(ctx context.Context, in *flowRef) (*flowResult, erro
 //
 // Example: {"workflow": "8f14e45f-…", "input": "summarize today's tickets"}
 func (o ops) run(ctx context.Context, in *flowRun) (*flowResult, error) {
+	if in.Stage != "" || in.Approval != "" || strings.TrimSpace(in.Key) != "" {
+		return o.gated(ctx, in)
+	}
+	return o.execute(ctx, in)
+}
+
+// execute runs one of the caller's workflows. It is the run itself; the gate
+// (gate.go) decides whether it may happen.
+func (o ops) execute(ctx context.Context, in *flowRun) (*flowResult, error) {
 	id, raw, err := o.owned(ctx, in.Workflow)
 	if err != nil {
 		return nil, err
