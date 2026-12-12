@@ -92,6 +92,7 @@ apps/captable internal/sqltest
 apps/catalog apps/index
 apps/catalog apps/projects
 apps/catalog apps/template
+apps/ci forge
 apps/cloudflare apps/provider
 apps/cloudflare internal/cloudflare
 apps/cloudflare internal/driver

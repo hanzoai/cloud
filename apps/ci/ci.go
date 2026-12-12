@@ -12,16 +12,19 @@ import (
 	"sort"
 	"time"
 
+	"hanzo.ai/authz"
+	upstream "hanzo.ai/ci"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
-	"hanzo.ai/authz"
 	"zap-proto.io/zip"
-	upstream "hanzo.ai/ci"
 )
 
 // state is the mounted handler. The pollers behind it are started by build and
 // stopped by Shutdown.
-type state struct{ h http.Handler }
+type state struct {
+	h   http.Handler
+	svc *service // the durable ledger; nil when the deployment has no data dir
+}
 
 // stop ends the pollers. It is package-level because the host calls Shutdown
 // holding the Plugin, not the state — the same shape platform and projects use
@@ -35,6 +38,9 @@ func Shutdown() error {
 	if stop != nil {
 		stop()
 		stop = nil
+	}
+	if s := current.Swap(nil); s != nil {
+		s.shutdown()
 	}
 	return nil
 }
@@ -54,15 +60,29 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // on a machine that holds no secrets. A missing workload identity must read as "this
 // surface cannot see the forge", not as "the host has no such surface".
 func build(b cloud.Base) (state, error) {
+	svc := newService(b)
 	ctx, cancel := context.WithCancel(context.Background())
 	h, err := upstream.ServeFromEnv(ctx, slog.Default())
 	if err != nil {
 		cancel() // nothing was started; release the context with the failure
-		b.Log.Warn("ci is not configured; /v1/ci will fail closed", "err", err)
-		return state{h: unconfigured(err)}, nil
+		b.Log.Warn("ci is not configured; /v1/ci/runs will fail closed", "err", err)
+		return state{h: unconfigured(err), svc: svc}, nil
 	}
 	stop = cancel
-	return state{h: h}, nil
+	return state{h: h, svc: svc}, nil
+}
+
+// newService opens the durable ledger and starts its sweep. A deployment with no
+// data dir has no ledger: the ops that need one answer 503 and say so, and the
+// runs board is unaffected.
+func newService(b cloud.Base) *service {
+	if b.DataDir == "" {
+		return nil
+	}
+	s := &service{stores: cloud.NewOrgStore(b, "ci", openLedger), forge: forgeOf, log: b.Log}
+	current.Store(s)
+	s.start()
+	return s
 }
 
 // unconfigured answers every path with the reason, so a caller learns what is
@@ -95,12 +115,23 @@ func unconfigured(cause error) http.Handler {
 // composition test names that "the undispatchable remainder" — so `hanzo ci`
 // would have no verbs and every generated SDK an empty class.
 func routes(app cloud.Router, s *cloud.Service[state]) {
-	o := ops{h: s.State.h}
+	o := ops{h: s.State.h, svc: s.State.svc}
 	g := app.Group("/v1/ci")
 	g.Get("/runs", o.runs)
+	g.Get("/events", o.events)
+	g.Post("/dependencies", o.declareDependency, zip.WithStatus(http.StatusCreated))
+	g.Get("/dependencies", o.dependencies)
+	g.Post("/reconcile", o.reconcile)
+	g.Get("/ledger", o.genesisLedger)
+	g.Post("/attestations", o.attest, zip.WithStatus(http.StatusCreated))
+	g.Get("/provenance", o.imageProvenance)
+	exposeRunRecord()
 }
 
-type ops struct{ h http.Handler }
+type ops struct {
+	h   http.Handler
+	svc *service
+}
 
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 
@@ -164,6 +195,13 @@ func (o ops) runs(ctx context.Context, _ *cloud.Unit) (*upstream.Executions, err
 					Stale:      part.Stale,
 				}
 			}
+			merged.Stale = merged.Stale || part.Stale
+			if part.SourceErr != "" && merged.SourceErr == "" {
+				merged.SourceErr = part.SourceErr
+			}
+			if part.FetchedAt.IsZero() {
+				merged.FetchedAt = time.Time{} // one namespace unread is an unread answer
+			}
 			for _, ex := range part.Executions {
 				key := fmt.Sprintf("%s/%s#%d", ex.Org, ex.Repo, ex.ID)
 				if !seen[key] {
@@ -172,7 +210,13 @@ func (o ops) runs(ctx context.Context, _ *cloud.Unit) (*upstream.Executions, err
 				}
 			}
 		}
-		if merged != nil && (!merged.FetchedAt.IsZero() || time.Now().After(deadline) || ctx.Err() != nil) {
+		if merged == nil { // the caller owns no namespace: an answer about nothing
+			return &upstream.Executions{Executions: []upstream.Execution{}, FetchedAt: time.Now().UTC()}, nil
+		}
+		if err := unread(merged); err != nil {
+			return nil, err
+		}
+		if !merged.FetchedAt.IsZero() {
 			sort.Slice(merged.Executions, func(i, j int) bool {
 				if !merged.Executions[i].StartedAt.Equal(merged.Executions[j].StartedAt) {
 					return merged.Executions[i].StartedAt.After(merged.Executions[j].StartedAt)
@@ -181,12 +225,35 @@ func (o ops) runs(ctx context.Context, _ *cloud.Unit) (*upstream.Executions, err
 			})
 			return merged, nil
 		}
+		// Nothing has been read yet. Waiting is the cold start; giving up is an
+		// error, never an empty list: an empty list says "no runs", which is a
+		// statement about the forge this process has not been able to make.
+		if ctx.Err() != nil {
+			return nil, zip.Errorf(http.StatusGatewayTimeout, "ci: the request ended before the forge was read")
+		}
+		if time.Now().After(deadline) {
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "ci: the forge has not been read yet")
+		}
 		select {
 		case <-ctx.Done():
-			return merged, nil
+			return nil, zip.Errorf(http.StatusGatewayTimeout, "ci: the request ended before the forge was read")
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+// unread refuses an answer that is empty BECAUSE the read failed.
+//
+// The surface answers 200 with a SourceErr when the forge could not be read,
+// and with Stale when what it holds is old. Stale runs are still runs and travel
+// with their flag; an empty list beside a SourceErr is not "no runs", it is no
+// reading, and passing it on as one is how a dashboard shows a green, empty
+// pipeline during an outage.
+func unread(e *upstream.Executions) error {
+	if e.SourceErr != "" && len(e.Executions) == 0 {
+		return zip.Errorf(http.StatusBadGateway, "ci: the forge could not be read: %s", e.SourceErr)
+	}
+	return nil
 }
 
 // callAs asks the mounted surface its own question as org and decodes the answer.

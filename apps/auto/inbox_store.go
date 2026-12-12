@@ -304,10 +304,10 @@ func (s *Store) CreateInboxCard(ctx context.Context, card inboxCardRow, appr *Ap
 			appr.Created = card.CreatedAt
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO automations_approvals (`+approvalCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+			`INSERT INTO automations_approvals (`+approvalCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
 			appr.ID, appr.Org, appr.RunID, appr.Step, appr.Operation, appr.Actor, appr.Target,
 			appr.ParamsDigest, appr.PolicyVersion, appr.Approver, appr.Reason, appr.Status,
-			"", appr.Created, appr.ExpiresAt, int64(0), "", appr.Params,
+			"", appr.Created, appr.ExpiresAt, int64(0), "", appr.Params, "", int64(0), "",
 		); err != nil {
 			return inboxCardRow{}, fmt.Errorf("insert approval: %w", err)
 		}
@@ -717,7 +717,7 @@ func (s *Store) LookupApprovalTarget(ctx context.Context, id string) (ownerOrg s
 // requester != decider directly in the SQL predicate so concurrent executors
 // observe at most ONE winner (won=true) and every replay or loser gets
 // won=false (409 Conflict).
-func (s *Store) ConsumeDecisionApproval(ctx context.Context, org, cardID, apprID, scope, paramsDigest string, policyVersion, now int64) (bool, error) {
+func (s *Store) ConsumeDecisionApproval(ctx context.Context, org, cardID, apprID, scope, paramsDigest string, policyVersion, now int64, consumedBy, consumedReceipt string) (bool, error) {
 	if err := dialect.Text(org, apprID, scope, paramsDigest); err != nil {
 		return false, fmt.Errorf("consume decision approval: %w", err)
 	}
@@ -729,16 +729,16 @@ func (s *Store) ConsumeDecisionApproval(ctx context.Context, org, cardID, apprID
 
 	res, err := tx.ExecContext(ctx,
 		`UPDATE automations_approvals
-SET status=$1
-WHERE org=$2 AND id=$3
+SET status=$1, consumed_by=$2, consumed_at=$3, consumed_receipt=$4
+WHERE org=$5 AND id=$6
   AND status='approved'
-  AND expires_at>$4
-  AND policy_version=$5
-  AND params_digest=$6
-  AND operation=$7
+  AND expires_at>$7
+  AND policy_version=$8
+  AND params_digest=$9
+  AND operation=$10
   AND decided_by<>''
   AND LOWER(decided_by)<>LOWER(actor)`,
-		approvalConsumed, org, apprID, now, policyVersion, paramsDigest, scope,
+		approvalConsumed, consumedBy, now, consumedReceipt, org, apprID, now, policyVersion, paramsDigest, scope,
 	)
 	if err != nil {
 		return false, fmt.Errorf("consume approval update: %w", err)

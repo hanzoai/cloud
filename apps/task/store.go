@@ -254,6 +254,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_issues_request ON issues(project_id, reques
 	if _, err := tx.ExecContext(ctx, spineIdx); err != nil {
 		return fmt.Errorf("spine index: %w", err)
 	}
+	if err := migrateCheckpoints(ctx, tx); err != nil {
+		return err
+	}
 	if !d.Postgres() {
 		if err := scrubIssues(ctx, tx); err != nil {
 			return fmt.Errorf("scrub issues: %w", err)

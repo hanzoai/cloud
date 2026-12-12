@@ -16,9 +16,12 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/flow GET /v1/flow/runs", zip.Doc{
-		Description: "Reads one workflow's recorded runs: every component build with its\nresult, keyed by component. Ownership is verified first — run records never\ncross the org boundary.",
+		Description: "Reads one workflow's recorded runs: durable persisted stage/DAG runs\nmerged with upstream component builds. Ownership is verified first — run\nrecords never cross the org boundary.",
 		Fields: map[string]string{
-			"flowRuns.workflow": "Workflow is the UUID of the workflow whose run records to read. It rides\nthe query string.",
+			"flowRuns.idempotency_key": "IdempotencyKey optionally filters durable runs to one exact idempotency key.",
+			"flowRuns.opportunity_id":  "OpportunityID optionally filters durable runs to one opportunity (exact match).",
+			"flowRuns.stage":           "Stage optionally filters durable runs to one exact stage name.",
+			"flowRuns.workflow":        "Workflow is the UUID of the workflow whose run records to read. It rides\nthe query string.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/flow GET /v1/flow/status", zip.Doc{
@@ -53,12 +56,26 @@ func init() {
 		Example: json.RawMessage(`{"description":"route tickets to the right queue"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/flow POST /v1/flow/runs", zip.Doc{
-		Description: "Executes one of the caller's workflows synchronously: the graph runs in\nthe flow service and the response carries the run's session and outputs. A\ngraph whose components fail reports the product's own error. Runs are\nbounded by the product's five-minute sync ceiling.",
+		Description: "Executes one of the caller's workflows synchronously: the graph runs in\nthe flow service (or natively in Go for hanzo.flow/v1 graphs) and the\nresponse carries the run's session and outputs. A graph whose components fail\nreports the product's own error. Runs are bounded by the product's\nfive-minute sync ceiling.",
 		Fields: map[string]string{
-			"flowRun.input":    "Input is the run's chat input value, handed to the graph's input node.",
-			"flowRun.session":  "Session groups runs into one conversation; the product mints one when\nabsent and returns it in the response.",
-			"flowRun.tweaks":   "Tweaks override component fields for this run only (the product's\ntweaks document), verbatim.",
-			"flowRun.workflow": "Workflow is the UUID of the workflow to run.",
+			"flowObject.id":                "ID is the record identifier within Type.",
+			"flowObject.type":              "Type is the record collection name (e.g. \"opportunities\").",
+			"flowRun.action":               "Action names the exact authorized action when consuming a server approval.",
+			"flowRun.approval":             "Approval is an alias for ApprovalID.",
+			"flowRun.approval_id":          "ApprovalID is the server-issued approval id to atomically consume before execution.",
+			"flowRun.approval_receipt_id":  "ApprovalReceiptID records an already-issued server approval consumption receipt id.",
+			"flowRun.flow_idempotency_key": "FlowIdempotencyKey optionally carries the flow-step idempotency key for reconciliation.",
+			"flowRun.idempotency_key":      "IdempotencyKey optionally carries the stage-level idempotency key for reconciliation.",
+			"flowRun.input":                "Input is the run's chat input value, handed to the graph's input node.",
+			"flowRun.object":               "Object identifies the target record bound to the server approval.",
+			"flowRun.opportunity_id":       "OpportunityID optionally links this run to a CRM opportunity for durable reconciliation.",
+			"flowRun.org_id":               "OrgID optionally echoes the caller's org; tenant comes strictly from the\nvalidated principal and a mismatch is refused with 403.",
+			"flowRun.payload_hash":         "PayloadHash is the canonical payload digest bound to the approval and stage.",
+			"flowRun.person_id":            "PersonID optionally links this run to a CRM person.",
+			"flowRun.session":              "Session groups runs into one conversation; the product mints one when\nabsent and returns it in the response.",
+			"flowRun.stage":                "Stage names the durable workflow stage; at most one active or completed\nrun is permitted per (org, workflow, stage).",
+			"flowRun.tweaks":               "Tweaks override component fields for this run only (the product's\ntweaks document), verbatim.",
+			"flowRun.workflow":             "Workflow is the UUID of the workflow to run.",
 		},
 		Example: json.RawMessage(`{"workflow":"8f14e45f-…","input":"summarize today's tickets"}`),
 	})

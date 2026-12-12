@@ -45,9 +45,17 @@ func forgeApp(t *testing.T, secret string) *zip.App {
 }
 
 func forgePost(t *testing.T, app *zip.App, secret string, body []byte) *http.Response {
+	return forgePostH(t, app, secret, body, nil)
+}
+
+// forgePostH is forgePost with the delivery's own headers.
+func forgePostH(t *testing.T, app *zip.App, secret string, body []byte, headers map[string]string) *http.Response {
 	t.Helper()
 	rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(body))
 	rq.Header.Set("Content-Type", "application/json")
+	for k, v := range headers {
+		rq.Header.Set(k, v)
+	}
 	if secret != "" {
 		mac := hmac.New(sha256.New, []byte(secret))
 		mac.Write(body)
