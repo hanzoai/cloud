@@ -3,7 +3,6 @@ package auto
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -86,12 +85,15 @@ func (o ops) consumeApprovalCore(ctx context.Context, org string, in *client.App
 	op := strings.TrimSpace(in.Operation)
 	target := strings.TrimSpace(in.Target)
 	digest := strings.TrimSpace(in.Digest)
-	if id == "" || op == "" || digest == "" {
-		return nil, zip.ErrBadRequest("auto: approval, action/operation, and payload_hash/digest are required")
+	if op == "" || digest == "" {
+		return nil, zip.ErrBadRequest("auto: action/operation and payload_hash/digest are required")
 	}
 	idemKey, err := once.Clean("Idempotency-Key", in.IdempotencyKey)
 	if err != nil {
 		return nil, err
+	}
+	if id == "" && idemKey == "" {
+		return nil, zip.ErrBadRequest("auto: approval id or idempotencyKey is required")
 	}
 	consumerKey := strings.TrimSpace(in.ConsumerKey)
 	if consumerKey == "" {
@@ -99,7 +101,12 @@ func (o ops) consumeApprovalCore(ctx context.Context, org string, in *client.App
 	}
 
 	st := o.s.State.store
-	a, err := st.Approval(ctx, org, id)
+	var a Approval
+	if id != "" {
+		a, err = st.Approval(ctx, org, id)
+	} else {
+		a, err = st.ApprovalByDigest(ctx, org, op, target, digest, idemKey)
+	}
 	if errors.Is(err, errNotFound) {
 		return nil, zip.ErrForbidden("approval_unknown: approval does not exist in caller org")
 	}
@@ -117,19 +124,24 @@ func (o ops) consumeApprovalCore(ctx context.Context, org string, in *client.App
 	if target != "" && a.Target != target {
 		return nil, zip.ErrForbidden("approval_scope_mismatch: approval target does not match request")
 	}
-	if subtle.ConstantTimeCompare([]byte(a.ParamsDigest), []byte(digest)) != 1 {
+	if !approvalBindsDigest(org, a, digest) {
 		return nil, zip.ErrConflict("approval_payload_hash_mismatch: approval payload digest does not match request")
 	}
 
 	// Verify human approver and reject self-approval or machine approvers.
 	if a.Status == approvalApproved || a.Status == approvalConsumed {
-		if isMachineActor(a.DecidedBy) || isMachineActor(a.Actor) {
-			return nil, zip.ErrForbidden("self_or_machine_approval_forbidden: approver and requester must be human actors")
+		decider := strings.TrimPrefix(strings.TrimSpace(a.DecidedBy), "human:")
+		requester := strings.TrimPrefix(strings.TrimSpace(a.Actor), "human:")
+		if isMachineActor(decider) {
+			return nil, zip.ErrForbidden("self_or_machine_approval_forbidden: approver must be a human actor")
 		}
-		if strings.EqualFold(strings.TrimSpace(a.DecidedBy), strings.TrimSpace(a.Actor)) {
+		if requester == "" || (!strings.HasPrefix(strings.ToLower(requester), "agent:") && isMachineActor(requester)) {
+			return nil, zip.ErrForbidden("self_or_machine_approval_forbidden: requester must be a human or named agent actor")
+		}
+		if strings.EqualFold(decider, requester) {
 			return nil, zip.ErrForbidden("self_or_machine_approval_forbidden: requester cannot approve own action")
 		}
-		if reqActor := strings.TrimSpace(in.Actor); reqActor != "" && strings.EqualFold(strings.TrimSpace(a.DecidedBy), reqActor) {
+		if reqActor := strings.TrimPrefix(strings.TrimSpace(in.Actor), "human:"); reqActor != "" && strings.EqualFold(decider, reqActor) {
 			return nil, zip.ErrForbidden("self_or_machine_approval_forbidden: approver cannot self-approve execution")
 		}
 	}
@@ -199,7 +211,7 @@ func (o ops) consumeApprovalCore(ctx context.Context, org string, in *client.App
 		return nil, zip.Errorf(http.StatusInternalServerError, "auto: marshal receipt: %v", err)
 	}
 
-	won, err := st.ConsumeApproval(ctx, org, a.ID, op, target, digest, storedConsumedBy, string(receiptBytes), approvalPolicyVersion, nowMs)
+	won, err := st.ConsumeApproval(ctx, org, a.ID, op, target, a.ParamsDigest, storedConsumedBy, string(receiptBytes), approvalPolicyVersion, nowMs)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "auto: consume approval: %v", err)
 	}

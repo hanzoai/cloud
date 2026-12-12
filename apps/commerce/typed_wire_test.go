@@ -107,6 +107,7 @@ var untypedByDesign = map[string]string{
 	"PUT /v1/commerce/catalog/entries/{wildcard1}":    wildcardReason,
 	"DELETE /v1/commerce/catalog/entries/{wildcard1}": wildcardReason,
 	"POST /v1/commerce/webhooks/{provider}":           webhookReason,
+	"POST /v1/commerce/store/webhooks/stripe":         webhookReason,
 }
 
 const wildcardReason = "a greedy fiber wildcard, and the cost is the WHOLE document rather than one " +
@@ -295,6 +296,9 @@ func init() {
 		"POST /v1/commerce/store/carts/{cartid}/line-items",
 		"POST /v1/commerce/store/carts/{cartid}/line-items/{lineid}",
 		"POST /v1/commerce/store/carts/{cartid}/shipping-methods",
+		"POST /v1/commerce/store/orders/{orderid}/tracking",
+		"POST /v1/commerce/store/payment-collections",
+		"POST /v1/commerce/store/payment-collections/{paycolid}/payment-sessions",
 		"POST /v1/commerce/store/token",
 		"POST /v1/commerce/store/{storeid}",
 		"POST /v1/commerce/store/{storeid}/authorize",
@@ -616,9 +620,13 @@ func TestTheLedgersSumToTheServedSurface(t *testing.T) {
 	// unconditionally in commercestore.RouteCore so anonymous published storefronts
 	// can create/read/mutate carts via PublicStorefrontCartOrToken until a
 	// value-taking cart core is exported from hanzoai/commerce.
+	// owedCeil rose 273 → 276 (+3) when hanzo.ai/commerce@v1.50.290..293 added the
+	// storefront payment-collection/payment-session and order-tracking routes in
+	// commercestore.RouteCore (plus POST /v1/commerce/store/webhooks/stripe in
+	// untypedByDesign for raw-body Stripe signature verification).
 	const (
 		typedFloor = 36
-		owedCeil   = 273
+		owedCeil   = 276
 	)
 	if len(typed) < typedFloor {
 		t.Errorf("typed ops fell to %d, below the floor of %d — a typed op was removed or stopped "+

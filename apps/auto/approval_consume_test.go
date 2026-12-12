@@ -165,3 +165,197 @@ func TestAutoApprovalConsumePeerPlane(t *testing.T) {
 		}
 	})
 }
+
+func TestAutoApprovalConsume_CustomerMessageInboxAndDigestBound(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	defer store.Close()
+
+	svc := &cloud.Service[state]{State: state{store: store}}
+	o := ops{s: svc}
+	ctxCarbon := cloud.For(context.Background(), "carbon")
+	ctxOther := cloud.For(context.Background(), "other-store")
+
+	if got, err := validateDecisionScope(ScopeCustomerMessage); err != nil || got != ScopeCustomerMessage {
+		t.Fatalf("validateDecisionScope(%q) = (%q, %v), want admitted", ScopeCustomerMessage, got, err)
+	}
+
+	createInboxDecision := func(org, cardID, apprID, actor, decidedBy, msgDigest, status string, expiresAt int64) {
+		t.Helper()
+		cont := ContinuationPayload{
+			Action:      ScopeCustomerMessage,
+			Environment: "sandbox",
+			Metadata:    map[string]string{"digest": msgDigest},
+		}
+		paramsJSON, err := canonicalContinuationJSON(cont)
+		if err != nil {
+			t.Fatalf("canonicalContinuationJSON: %v", err)
+		}
+		taskID := "task-" + cardID
+		target := inboxApprovalTarget(taskID, cardID)
+		now := time.Now().Add(-time.Minute).UnixMilli()
+		card := inboxCardRow{
+			ID:        cardID,
+			Org:       org,
+			Type:      CardTypeDecision,
+			Title:     "Approve order email",
+			TaskID:    taskID,
+			Scope:     ScopeCustomerMessage,
+			Status:    CardStatusNeedsYou,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		appr := &Approval{
+			ID:            apprID,
+			Org:           org,
+			RunID:         taskID,
+			Step:          cardID,
+			Operation:     ScopeCustomerMessage,
+			Actor:         actor,
+			Target:        target,
+			ParamsDigest:  approvalDigest(org, ScopeCustomerMessage, actor, target, paramsJSON),
+			Params:        paramsJSON,
+			PolicyVersion: approvalPolicyVersion,
+			Approver:      "org:admin",
+			Reason:        "customer order confirmation",
+			Status:        approvalPending,
+			Created:       now,
+			ExpiresAt:     expiresAt,
+		}
+		contRow := &taskContinuationRow{
+			Org:              org,
+			CardID:           cardID,
+			TaskID:           taskID,
+			Scope:            ScopeCustomerMessage,
+			Status:           TaskStatusPaused,
+			ContinuationJSON: paramsJSON,
+			CreatedAt:        now,
+			UpdatedAt:        now,
+		}
+		if _, err := store.CreateInboxCard(context.Background(), card, appr, contRow); err != nil {
+			t.Fatalf("CreateInboxCard(%s): %v", cardID, err)
+		}
+		if status == approvalApproved {
+			ok, err := store.ClaimDecisionApproval(context.Background(), org, cardID, *appr, decidedBy, "approved", time.Now().UnixMilli(), approvalPolicyVersion, appr.ParamsDigest)
+			if err != nil || !ok {
+				t.Fatalf("ClaimDecisionApproval(%s): ok=%v err=%v", cardID, ok, err)
+			}
+		}
+	}
+
+	soon := time.Now().Add(time.Hour).UnixMilli()
+
+	t.Run("inbox decision card consume, sync, same-key replay, new-key 409, cross-org 403, forged digest 403", func(t *testing.T) {
+		const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+		createInboxDecision("carbon", "card_cm_1", "appr_cm_1", "human:ops@carbon.ie", "owner@carbon.ie", digest, approvalApproved, soon)
+
+		// Cross-org cannot see or consume carbon's approval.
+		if _, err := o.planeConsumeApproval(ctxOther, &client.ApprovalConsumeIn{
+			Operation: ScopeCustomerMessage, Digest: digest, IdempotencyKey: "ord_1:confirmation",
+		}); statusOf(err) != http.StatusForbidden {
+			t.Fatalf("cross-org status = %d (%v), want 403", statusOf(err), err)
+		}
+
+		// Forged digest cannot match carbon's approval.
+		if _, err := o.planeConsumeApproval(ctxCarbon, &client.ApprovalConsumeIn{
+			Operation: ScopeCustomerMessage, Digest: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", IdempotencyKey: "ord_1:confirmation",
+		}); statusOf(err) != http.StatusForbidden {
+			t.Fatalf("forged digest status = %d (%v), want 403", statusOf(err), err)
+		}
+
+		// Valid digest-bound consume succeeds once and syncs Inbox card + continuation.
+		r1, err := o.planeConsumeApproval(ctxCarbon, &client.ApprovalConsumeIn{
+			Operation: ScopeCustomerMessage, Digest: digest, IdempotencyKey: "ord_1:confirmation", ConsumerKey: "ord_1:confirmation",
+		})
+		if err != nil {
+			t.Fatalf("valid consume: %v", err)
+		}
+		if r1.Status != approvalConsumed || r1.ApprovalID != "appr_cm_1" || r1.OrgID != "carbon" || r1.Signature == "" {
+			t.Fatalf("unexpected receipt: %+v", r1)
+		}
+		row, err := store.Approval(context.Background(), "carbon", "appr_cm_1")
+		if err != nil || row.Status != approvalConsumed {
+			t.Fatalf("approval row = (%+v, %v), want consumed", row, err)
+		}
+		card, err := store.GetInboxCard(context.Background(), "carbon", "card_cm_1")
+		if err != nil || card.Resolution != approvalConsumed {
+			t.Fatalf("inbox card resolution = (%q, %v), want consumed", card.Resolution, err)
+		}
+
+		// Exact same idempotency key replays safely (crash recovery).
+		r2, err := o.planeConsumeApproval(ctxCarbon, &client.ApprovalConsumeIn{
+			Operation: ScopeCustomerMessage, Digest: digest, IdempotencyKey: "ord_1:confirmation", ConsumerKey: "ord_1:confirmation",
+		})
+		if err != nil || r2.ReceiptID != r1.ReceiptID {
+			t.Fatalf("same-key retry = (%+v, %v), want %s", r2, err, r1.ReceiptID)
+		}
+
+		// Replay under a different message key is refused 409 Conflict.
+		if _, err := o.planeConsumeApproval(ctxCarbon, &client.ApprovalConsumeIn{
+			Operation: ScopeCustomerMessage, Digest: digest, IdempotencyKey: "ord_2:confirmation", ConsumerKey: "ord_2:confirmation",
+		}); statusOf(err) != http.StatusConflict {
+			t.Fatalf("new-key replay status = %d (%v), want 409", statusOf(err), err)
+		}
+	})
+
+	t.Run("self-approved with human prefix, machine approver, and expired refused", func(t *testing.T) {
+		const dSelf = "1111111111111111111111111111111111111111111111111111111111111111"
+		createInboxDecision("carbon", "card_cm_self", "appr_cm_self", "human:owner@carbon.ie", "owner@carbon.ie", dSelf, approvalApproved, soon)
+		if _, err := o.planeConsumeApproval(ctxCarbon, &client.ApprovalConsumeIn{
+			Operation: ScopeCustomerMessage, Digest: dSelf, IdempotencyKey: "ord_self:confirmation",
+		}); statusOf(err) != http.StatusForbidden {
+			t.Fatalf("self-approved human: prefix status = %d (%v), want 403", statusOf(err), err)
+		}
+
+		const dBot = "2222222222222222222222222222222222222222222222222222222222222222"
+		createInboxDecision("carbon", "card_cm_bot", "appr_cm_bot", "agent:commerce", "agent:bot", dBot, approvalApproved, soon)
+		if _, err := o.planeConsumeApproval(ctxCarbon, &client.ApprovalConsumeIn{
+			Operation: ScopeCustomerMessage, Digest: dBot, IdempotencyKey: "ord_bot:confirmation",
+		}); statusOf(err) != http.StatusForbidden {
+			t.Fatalf("machine approver status = %d (%v), want 403", statusOf(err), err)
+		}
+
+		const dExp = "3333333333333333333333333333333333333333333333333333333333333333"
+		createInboxDecision("carbon", "card_cm_exp", "appr_cm_exp", "human:ops@carbon.ie", "owner@carbon.ie", dExp, approvalApproved, soon)
+		if _, err := store.db.ExecContext(context.Background(), `UPDATE automations_approvals SET expires_at=$1 WHERE id=$2`, time.Now().Add(-time.Second).UnixMilli(), "appr_cm_exp"); err != nil {
+			t.Fatalf("backdate expires_at: %v", err)
+		}
+		if _, err := o.planeConsumeApproval(ctxCarbon, &client.ApprovalConsumeIn{
+			Operation: ScopeCustomerMessage, Digest: dExp, IdempotencyKey: "ord_exp:confirmation",
+		}); statusOf(err) != http.StatusForbidden {
+			t.Fatalf("expired status = %d (%v), want 403", statusOf(err), err)
+		}
+	})
+
+	t.Run("16x concurrent distinct keys on customer.message yields exact 1 winner", func(t *testing.T) {
+		const dRace = "4444444444444444444444444444444444444444444444444444444444444444"
+		createInboxDecision("carbon", "card_cm_race", "appr_cm_race", "agent:commerce", "owner@carbon.ie", dRace, approvalApproved, soon)
+
+		var wins, conflicts atomic.Int32
+		var wg sync.WaitGroup
+		for i := 0; i < 16; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				_, err := o.planeConsumeApproval(ctxCarbon, &client.ApprovalConsumeIn{
+					Operation:      ScopeCustomerMessage,
+					Digest:         dRace,
+					IdempotencyKey: "ord_race_" + string(rune('a'+idx)) + ":confirmation",
+				})
+				if err == nil {
+					wins.Add(1)
+				} else if statusOf(err) == http.StatusConflict {
+					conflicts.Add(1)
+				} else {
+					t.Errorf("unexpected race error: %v", err)
+				}
+			}(i)
+		}
+		wg.Wait()
+		if wins.Load() != 1 || conflicts.Load() != 15 {
+			t.Fatalf("wins=%d conflicts=%d, want 1/15", wins.Load(), conflicts.Load())
+		}
+	})
+}

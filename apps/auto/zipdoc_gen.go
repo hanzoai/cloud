@@ -535,11 +535,11 @@ func init() {
 		Description: "Is the internal plane handler for client.AutoApprovalConsume.\nThe tenant comes strictly from cloud.Tenant(ctx), never from the payload.",
 		Fields: map[string]string{
 			"ApprovalConsumeIn.actor":            "Actor is the requesting actor; used as defense-in-depth against self-approval.",
-			"ApprovalConsumeIn.approval":         "Approval is the server-issued approval id to consume.",
+			"ApprovalConsumeIn.approval":         "Approval is the server-issued approval id to consume. When omitted,\nOperation, Digest, and IdempotencyKey resolve the matching approved record\ninside the caller's acting organization.",
 			"ApprovalConsumeIn.consumerKey":      "ConsumerKey is the stage/caller key recorded in consumed_by_key on the receipt.",
 			"ApprovalConsumeIn.digest":           "Digest is the canonical payload_hash / params_digest the approver saw.",
 			"ApprovalConsumeIn.idempotencyKey":   "IdempotencyKey optionally makes retries of the exact same consumption idempotent.\nAn empty key never matches a prior consumption.",
-			"ApprovalConsumeIn.operation":        "Operation is the exact authorized action (e.g. \"solar.lead_to_pto.contract\" or \"flow.run\").",
+			"ApprovalConsumeIn.operation":        "Operation is the exact authorized action (e.g. \"solar.lead_to_pto.contract\", \"flow.run\", or \"customer.message\").",
 			"ApprovalConsumeIn.opportunityId":    "OpportunityID optionally names the target opportunity id for receipt attribution.",
 			"ApprovalConsumeIn.principal":        "Principal is the authenticated caller principal echoed into the signed receipt.",
 			"ApprovalConsumeIn.stage":            "Stage optionally names the workflow stage being gated.",

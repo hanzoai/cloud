@@ -72,6 +72,9 @@ const (
 	// ScopeMarketsPacketPublishExternal is the exact authorized action for scoped
 	// external research packet distribution approvals from apps/markets.
 	ScopeMarketsPacketPublishExternal = "markets.packet.publish_external"
+	// ScopeCustomerMessage is the exact authorized action for human-approved
+	// outbound customer order emails (confirmation, tracking) from apps/commerce.
+	ScopeCustomerMessage = "customer.message"
 )
 
 // exactScopeRE restricts decision scopes to explicit dotted identifiers like
@@ -92,6 +95,7 @@ var allowedDecisionScopes = map[string]bool{
 	ScopeFactoryBuildSandbox:          true,
 	ScopeMailSend:                     true,
 	ScopeMarketsPacketPublishExternal: true,
+	ScopeCustomerMessage:              true,
 }
 
 // EvidenceItem is one structured proof artifact attached to an Inbox card

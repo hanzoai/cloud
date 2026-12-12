@@ -78,7 +78,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/tel POST /v1/tel/calls", zip.Doc{
-		Description: "Dials. An `agent` names a Hanzo assistant to answer it; the call is\nrefused up front when no assistant plane is configured, because a call that\nconnects to silence has already cost the person who answered it.\n\nSend an Idempotency-Key to make a retry the same call: dialled once, and a\nrepeat answers the first call. The same key with another request is 409. Send a\n`clientRef` to find the call again by your own reference.",
+		Description: "Dials. An `agent` names a Hanzo assistant to answer it; the call is\nrefused up front when no assistant plane is configured, because a call that\nconnects to silence has already cost the person who answered it.\n\nSend an Idempotency-Key to make a retry the same call: dialled once, and a\nrepeat answers the first call. The same key with another request is 409. A key\nwhose first call stopped before it finished answers 409 with code\nidempotency_key_stuck: find out whether the call was placed before sending it\nagain under a new key. A key is at most 128 characters of UTF-8. Send a\n`clientRef` to find the call again by your own reference.",
 		Fields: map[string]string{
 			"Call.agent":          "Agent names the Hanzo assistant handling the call. Set means the call was\nanswered by that assistant rather than connected to a person.",
 			"Call.clientRef":      "ClientRef is the caller's own reference for this call, kept as given and\nlisted by (GET /v1/tel/calls?clientRef=), so a caller whose answer was lost\ncan tell whether the call was placed. It is the org's alone.",
@@ -96,7 +96,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/tel POST /v1/tel/messages", zip.Doc{
-		Description: "Sends a message from one of this org's own numbers.\n\n`from` must be a number the org HOLDS, checked against the store rather than\ntaken on trust — a caller that could send from any number could impersonate\none, and the carrier would deliver it. `to` is required, and the body needs\ntext or media, because a message with neither is delivered as nothing and\nbilled as something.\n\nSend an Idempotency-Key to make a retry the same message: sent once, and a\nrepeat answers the first. The same key with another message is 409. Send a\n`clientRef` to find the message again by your own reference.",
+		Description: "Sends a message from one of this org's own numbers.\n\n`from` must be a number the org HOLDS, checked against the store rather than\ntaken on trust — a caller that could send from any number could impersonate\none, and the carrier would deliver it. `to` is required, and the body needs\ntext or media, because a message with neither is delivered as nothing and\nbilled as something.\n\nSend an Idempotency-Key to make a retry the same message: sent once, and a\nrepeat answers the first. The same key with another message is 409. A key whose\nfirst send stopped before it finished answers 409 with code\nidempotency_key_stuck: find out whether the message arrived before sending it\nagain under a new key. A key is at most 128 characters of UTF-8. Send a\n`clientRef` to find the message again by your own reference.",
 		Fields: map[string]string{
 			"SMS.clientRef":          "ClientRef is the caller's own reference for this message, kept as given and\nlisted by (GET /v1/tel/messages?clientRef=). It is the org's alone.",
 			"SMS.from":               "From is the sending number in E.164, and must be one this org holds.",

@@ -8,9 +8,11 @@ const AutoApprovalConsume = "auto_approval_consume"
 // ApprovalConsumeIn names the approval to spend and the exact effect it must be
 // bound to. Org is never an input field: it is carried strictly by the plane.
 type ApprovalConsumeIn struct {
-	// Approval is the server-issued approval id to consume.
-	Approval string `json:"approval" validate:"required"`
-	// Operation is the exact authorized action (e.g. "solar.lead_to_pto.contract" or "flow.run").
+	// Approval is the server-issued approval id to consume. When omitted,
+	// Operation, Digest, and IdempotencyKey resolve the matching approved record
+	// inside the caller's acting organization.
+	Approval string `json:"approval,omitempty"`
+	// Operation is the exact authorized action (e.g. "solar.lead_to_pto.contract", "flow.run", or "customer.message").
 	Operation string `json:"operation" validate:"required"`
 	// Target is the exact object/workflow/stage target the approval binds to.
 	Target string `json:"target,omitempty"`
