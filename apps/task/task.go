@@ -415,6 +415,10 @@ type issueView struct {
 	// transaction for an index row so it cannot race. Unique per board, never
 	// across the org.
 	Number int `json:"number"`
+	// Num mirrors Number on durable checkpoint responses for callers that read `num`.
+	Num int `json:"num,omitempty"`
+	// OrgID is the validated tenant org owning a durable checkpoint issue.
+	OrgID string `json:"org_id,omitempty"`
 	// Kind is what the item IS: issue, pr or epic. Set once at create and never
 	// changed, so a row does not migrate between surfaces. Deliberately not "task"
 	// — that word is the async plane (contract.go).
@@ -470,6 +474,30 @@ type issueView struct {
 	// URL is where a person reads the item: its page on the forge or on GitHub.
 	// Absent for an index row, which has no page of its own.
 	URL string `json:"url,omitempty"`
+	// Stage is the workflow stage name recorded on a durable checkpoint issue.
+	Stage string `json:"stage,omitempty"`
+	// WorkflowID is the workflow identifier bound to a durable checkpoint issue.
+	WorkflowID string `json:"workflow_id,omitempty"`
+	// OpportunityID is the opportunity identifier bound to a durable checkpoint issue.
+	OpportunityID string `json:"opportunity_id,omitempty"`
+	// FlowRunID is the authoritative flow run identifier bound to a durable checkpoint issue.
+	FlowRunID string `json:"flow_run_id,omitempty"`
+	// CheckpointDigest is the deterministic checkpoint digest recorded for this stage.
+	CheckpointDigest string `json:"checkpoint_digest,omitempty"`
+	// PayloadHash is the canonical stage payload digest recorded for this checkpoint.
+	PayloadHash string `json:"payload_hash,omitempty"`
+	// IdempotencyKey is the stage-level idempotency key bound to this checkpoint.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
+	// ApprovalID is the consumed approval identifier for a gated stage checkpoint.
+	ApprovalID string `json:"approval_id,omitempty"`
+	// ApprovalReceiptID is the server-signed approval consumption receipt identifier.
+	ApprovalReceiptID string `json:"approval_receipt_id,omitempty"`
+	// CommsReceiptID is the communications delivery receipt identifier, when sent.
+	CommsReceiptID string `json:"comms_receipt_id,omitempty"`
+	// ContractReceiptID is the e-signature envelope receipt identifier, when created.
+	ContractReceiptID string `json:"contract_receipt_id,omitempty"`
+	// CompletedAt is the RFC 3339 UTC timestamp when a durable checkpoint completed.
+	CompletedAt string `json:"completed_at,omitempty"`
 }
 
 // ---- helpers ----

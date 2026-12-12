@@ -531,6 +531,36 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1","folderId":"ops"}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/approval/consume", zip.Doc{
+		Description: "Is the internal plane handler for client.AutoApprovalConsume.\nThe tenant comes strictly from cloud.Tenant(ctx), never from the payload.",
+		Fields: map[string]string{
+			"ApprovalConsumeIn.actor":            "Actor is the requesting actor; used as defense-in-depth against self-approval.",
+			"ApprovalConsumeIn.approval":         "Approval is the server-issued approval id to consume.",
+			"ApprovalConsumeIn.consumerKey":      "ConsumerKey is the stage/caller key recorded in consumed_by_key on the receipt.",
+			"ApprovalConsumeIn.digest":           "Digest is the canonical payload_hash / params_digest the approver saw.",
+			"ApprovalConsumeIn.idempotencyKey":   "IdempotencyKey optionally makes retries of the exact same consumption idempotent.\nAn empty key never matches a prior consumption.",
+			"ApprovalConsumeIn.operation":        "Operation is the exact authorized action (e.g. \"solar.lead_to_pto.contract\" or \"flow.run\").",
+			"ApprovalConsumeIn.opportunityId":    "OpportunityID optionally names the target opportunity id for receipt attribution.",
+			"ApprovalConsumeIn.principal":        "Principal is the authenticated caller principal echoed into the signed receipt.",
+			"ApprovalConsumeIn.stage":            "Stage optionally names the workflow stage being gated.",
+			"ApprovalConsumeIn.target":           "Target is the exact object/workflow/stage target the approval binds to.",
+			"ApprovalConsumeIn.workflowId":       "WorkflowID optionally names the workflow id for receipt attribution.",
+			"ApprovalConsumeOut.action":          "Action is the exact authorized operation/action.",
+			"ApprovalConsumeOut.actor":           "Actor is the human approver who decided the approval (decidedBy).",
+			"ApprovalConsumeOut.actor_kind":      "ActorKind is \"person\".",
+			"ApprovalConsumeOut.approval_id":     "ApprovalID is the consumed approval identifier.",
+			"ApprovalConsumeOut.consumed_at":     "ConsumedAt is the server RFC 3339 UTC consumption timestamp.",
+			"ApprovalConsumeOut.consumed_by_key": "ConsumedByKey is the exact idempotency/stage key that consumed the approval.",
+			"ApprovalConsumeOut.org_id":          "OrgID is the validated tenant org that owns the approval.",
+			"ApprovalConsumeOut.payload_hash":    "PayloadHash is the bound canonical digest.",
+			"ApprovalConsumeOut.principal":       "Principal is the authenticated caller principal.",
+			"ApprovalConsumeOut.receipt_id":      "ReceiptID is the server-minted receipt identifier (rcpt_...).",
+			"ApprovalConsumeOut.requested_by":    "RequestedBy is the original requester recorded on the approval.",
+			"ApprovalConsumeOut.signature":       "Signature is the server-computed SHA-256 receipt digest over canonical fields.",
+			"ApprovalConsumeOut.status":          "Status is \"consumed\".",
+			"ApprovalConsumeOut.workflow_id":     "WorkflowID is the workflow bound to this approval, when set.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/events/deliver", zip.Doc{
 		Description: "Derives the org from the authenticated call, bounds the\nevent, and preserves the engine's deduplication, depth and per-org run limits.",
 		Fields: map[string]string{

@@ -105,9 +105,12 @@ type Approval struct {
 	DecidedBy string `json:"decidedBy,omitempty"`
 	// Note is the approver's note, a JSON value, handed to the steps after the approval.
 	Note      string `json:"-"`
-	Created   int64  `json:"created"`
-	ExpiresAt int64  `json:"expiresAt"`
-	DecidedAt int64  `json:"decidedAt,omitempty"`
+	Created         int64  `json:"created"`
+	ExpiresAt       int64  `json:"expiresAt"`
+	DecidedAt       int64  `json:"decidedAt,omitempty"`
+	ConsumedBy      string `json:"consumedBy,omitempty"`
+	ConsumedAt      int64  `json:"consumedAt,omitempty"`
+	ConsumedReceipt string `json:"-"`
 }
 
 // approvalParams is what an approval is a decision ABOUT, in the one canonical form

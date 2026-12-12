@@ -120,6 +120,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	exposeProviderRun()
 	exposeProductEvents()
 	exposeJobs(ops{s: s})
+	exposeApprovalConsume(ops{s: s})
 	exposeInbox(ops{s: s})
 
 	// Register every connector action into the unified tool plane. This is the ONLY

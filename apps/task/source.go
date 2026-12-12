@@ -683,6 +683,34 @@ func (o ops) forgeProject(ctx context.Context, in *projectRef) (*boardView, erro
 // same object seen twice: relabelling in either moves the card in both. A closed
 // issue reads as done whatever its labels say.
 func (o ops) forgeIssues(ctx context.Context, in *issueQuery) (*issueList, error) {
+	// Durable workflow stage checkpoint query: rebuilds checkpoints strictly
+	// from the org's durable SQLite/PostgreSQL store across restarts, even when
+	// no git forge namespace is configured for the org.
+	if strings.TrimSpace(in.WorkflowID) != "" || strings.TrimSpace(in.OpportunityID) != "" {
+		if err := csrf(ctx, reads); err != nil {
+			return nil, err
+		}
+		if in.Status != "" && !statuses[in.Status] {
+			return nil, zip.ErrBadRequest("unknown status")
+		}
+		st, iamOrg, err := o.index(ctx)
+		if err != nil {
+			return nil, err
+		}
+		cps, err := st.ListStageCheckpoints(ctx, iamOrg, in.Key, in.WorkflowID, in.OpportunityID)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "task: list checkpoints: %v", err)
+		}
+		out := make(issueList, 0, len(cps))
+		for _, cp := range cps {
+			v := checkpointToIssueView(cp)
+			if in.Status != "" && v.Status != in.Status {
+				continue
+			}
+			out = append(out, v)
+		}
+		return &out, nil
+	}
 	return onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, org string) (*issueList, error) {
 		if in.Status != "" && !statuses[in.Status] {
 			return nil, zip.ErrBadRequest("unknown status")
@@ -799,10 +827,10 @@ func (o ops) forgeIssues(ctx context.Context, in *issueQuery) (*issueList, error
 // and the same reason, as GetProject: a row is one kind of thing however it came
 // to exist, so a caller does not have to know which store it is in to fetch it.
 func (o ops) forgeIssue(ctx context.Context, in *issueRef) (*issueView, error) {
-	return onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, org string) (*issueView, error) {
-		if in.Num <= 0 {
-			return nil, zip.ErrBadRequest("bad issue number")
-		}
+	if in.Num <= 0 {
+		return nil, zip.ErrBadRequest("bad issue number")
+	}
+	v, err := onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, org string) (*issueView, error) {
 		iamOrg, _ := principal.Acting(ctx)
 		r, err := cl.Issue(ctx, org, in.Key, in.Num)
 		if err != nil && (errors.Is(err, forge.ErrUnknownActor) || errors.Is(err, forge.ErrNotFound)) {
@@ -826,6 +854,10 @@ func (o ops) forgeIssue(ctx context.Context, in *issueRef) (*issueView, error) {
 		// readable through this address. The list and the search have always
 		// unioned it the same way; this is the same rule, not a new one.
 		if st, iamOrg, ierr := o.index(ctx); ierr == nil {
+			if cp, ok, cerr := st.GetStageCheckpointByNumber(ctx, iamOrg, in.Key, int(in.Num)); cerr == nil && ok {
+				cv := checkpointToIssueView(cp)
+				return &cv, nil
+			}
 			key, kerr := boardKeys(ctx, st, iamOrg)
 			rows, rerr := st.ListIssues(ctx, iamOrg, "", IssueFilter{})
 			if kerr == nil && rerr == nil {
@@ -846,6 +878,16 @@ func (o ops) forgeIssue(ctx context.Context, in *issueRef) (*issueView, error) {
 		}
 		return nil, zip.ErrNotFound("no such issue")
 	})
+	if err == nil {
+		return v, nil
+	}
+	if st, iamOrg, ierr := o.index(ctx); ierr == nil {
+		if cp, ok, cerr := st.GetStageCheckpointByNumber(ctx, iamOrg, in.Key, int(in.Num)); cerr == nil && ok {
+			cv := checkpointToIssueView(cp)
+			return &cv, nil
+		}
+	}
+	return nil, err
 }
 
 // forgeComments is one issue's conversation, oldest first, read as the caller.
@@ -934,13 +976,30 @@ type newIssue struct {
 	// assignee on create do not silently lose the assignment. Unexported so the
 	// reflected OpenAPI schema remains unchanged.
 	assignee *string
+	// checkpoint holds optional durable workflow-stage checkpoint fields accepted
+	// on create. Unexported so the reflected OpenAPI schema stays minimal.
+	checkpoint checkpointInput
 }
 
 func (n *newIssue) UnmarshalJSON(data []byte) error {
 	type plain newIssue
 	var wire struct {
 		plain
-		Assignee *string `json:"assignee"`
+		Assignee           *string `json:"assignee"`
+		OrgID              string  `json:"org_id"`
+		Stage              string  `json:"stage"`
+		WorkflowID         string  `json:"workflow_id"`
+		OpportunityID      string  `json:"opportunity_id"`
+		PersonID           string  `json:"person_id"`
+		FlowRunID          string  `json:"flow_run_id"`
+		IdempotencyKey     string  `json:"idempotency_key"`
+		TaskIdempotencyKey string  `json:"task_idempotency_key"`
+		PayloadHash        string  `json:"payload_hash"`
+		CheckpointDigest   string  `json:"checkpoint_digest"`
+		ApprovalID         string  `json:"approval_id"`
+		ApprovalReceiptID  string  `json:"approval_receipt_id"`
+		CommsReceiptID     string  `json:"comms_receipt_id"`
+		ContractReceiptID  string  `json:"contract_receipt_id"`
 	}
 	wire.plain = plain(*n)
 	if err := json.Unmarshal(data, &wire); err != nil {
@@ -948,7 +1007,31 @@ func (n *newIssue) UnmarshalJSON(data []byte) error {
 	}
 	*n = newIssue(wire.plain)
 	n.assignee = wire.Assignee
+	n.checkpoint = checkpointInput{
+		OrgID:              wire.OrgID,
+		Stage:              wire.Stage,
+		WorkflowID:         wire.WorkflowID,
+		OpportunityID:      wire.OpportunityID,
+		PersonID:           wire.PersonID,
+		FlowRunID:          wire.FlowRunID,
+		IdempotencyKey:     wire.IdempotencyKey,
+		TaskIdempotencyKey: wire.TaskIdempotencyKey,
+		PayloadHash:        wire.PayloadHash,
+		CheckpointDigest:   wire.CheckpointDigest,
+		ApprovalID:         wire.ApprovalID,
+		ApprovalReceiptID:  wire.ApprovalReceiptID,
+		CommsReceiptID:     wire.CommsReceiptID,
+		ContractReceiptID:  wire.ContractReceiptID,
+	}
 	return nil
+}
+
+func taskIdempotencyHeader(ctx context.Context) string {
+	c, ok := cloud.Request(ctx)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(c.Header("Idempotency-Key"))
 }
 
 // CreateIssue opens a work item on the board, filed as YOU, where the
@@ -964,6 +1047,13 @@ func (n *newIssue) UnmarshalJSON(data []byte) error {
 // Asked for in a chat thread, the issue is bound to that thread, and what
 // happens to it on GitHub is said there.
 func (o ops) forgeCreateIssue(ctx context.Context, in *newIssue) (*issueView, error) {
+	if in.checkpoint.active() {
+		headerIdem := strings.TrimSpace(in.IdempotencyKey)
+		if headerIdem == "" {
+			headerIdem = taskIdempotencyHeader(ctx)
+		}
+		return o.createDurableCheckpoint(ctx, in, headerIdem)
+	}
 	return onForge(o, ctx, changes, func(ctx context.Context, cl *forge.Client, org string) (*issueView, error) {
 		// THE TITLE IS REQUIRED HERE, AND ONLY HERE. A blank or whitespace title
 		// is refused with 400 before the forge hears of it

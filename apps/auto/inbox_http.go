@@ -1236,8 +1236,12 @@ func (o ops) consumeInboxApproval(ctx context.Context, in *ConsumeInboxApprovalI
 		return nil, zip.Errorf(http.StatusConflict, "self-approved record cannot be consumed")
 	}
 
+	receiptHash := computeConsumeReceiptHash(org, appr.ID, scope, decider, appr.DecidedAt, now, appr.PolicyVersion, appr.ParamsDigest)
+	receiptSig := signConsumeReceipt(o.s.State.receiptKey, receiptHash)
+	consumedBy := consumeActorIdentity(ctx)
+
 	// 7. Atomic single-use transition approved -> consumed in automations_approvals.
-	won, err := st.ConsumeDecisionApproval(ctx, org, cardID, appr.ID, scope, appr.ParamsDigest, appr.PolicyVersion, now)
+	won, err := st.ConsumeDecisionApproval(ctx, org, cardID, appr.ID, scope, appr.ParamsDigest, appr.PolicyVersion, now, consumedBy, receiptHash)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "consume approval: %v", err)
 	}
@@ -1250,10 +1254,6 @@ func (o ops) consumeInboxApproval(ctx context.Context, in *ConsumeInboxApprovalI
 		auditInbox(o.s, ctx, org, "inbox.decision.consume.replay", appr.ID, "denied", http.StatusConflict)
 		return nil, zip.Errorf(http.StatusConflict, "approval was already consumed")
 	}
-
-	receiptHash := computeConsumeReceiptHash(org, appr.ID, scope, decider, appr.DecidedAt, now, appr.PolicyVersion, appr.ParamsDigest)
-	receiptSig := signConsumeReceipt(o.s.State.receiptKey, receiptHash)
-	consumedBy := consumeActorIdentity(ctx)
 
 	auditInbox(o.s, ctx, org, "inbox.decision.consumed", appr.ID, "ok", http.StatusOK)
 	return &InboxApprovalConsumeReceipt{

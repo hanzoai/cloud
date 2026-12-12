@@ -70,6 +70,7 @@ var SQLStores = map[string]string{
 	"finance":            "commerce",
 	"finance-test":       "commerce",
 	"flags":              "flag",
+	"flow":               "flow",
 	"forge_metrics":      "git",
 	"functions":          "function",
 	"gateway":            "gateway",
