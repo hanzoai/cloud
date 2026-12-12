@@ -4175,6 +4175,176 @@
         "x-public": true
       }
     },
+    "/v1/commerce/store/carts": {
+      "post": {
+        "operationId": "post_commerce_store_carts",
+        "summary": "Create a storefront cart bound to the caller in the org's own namespace.",
+        "description": "Create a storefront cart bound to the caller in the org's own namespace. Generates an unguessable 128-bit cart id and binds ownership to the signed-in customer or, for a guest, issues a 256-bit secret once in the X-Cart-Token response header and an HttpOnly cart_token cookie (storing only its SHA-256). Accepts an optional region, currency, email, addresses, promo codes, metadata, and initial line items (enforcing catalog stock limits), answering 400 on invalid fields or 401 when no org is in context. Gated to verified published storefronts or callers holding published, read-store, or admin scope.",
+        "tags": [
+          "commerce"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/commerce/store/carts/{cartid}": {
+      "get": {
+        "operationId": "get_commerce_store_carts_by_cartid",
+        "summary": "Fetch the caller's storefront cart with its line items, shipping, payment collection, and totals.",
+        "description": "Fetch the caller's storefront cart with its line items, shipping, payment collection, and totals. Scoped to the caller org's namespaced datastore and owner-checked against the signed-in customer or X-Cart-Token / cart_token guest secret; unowned, foreign, or missing carts all answer 404 so the id space cannot be probed.",
+        "tags": [
+          "commerce"
+        ],
+        "parameters": [
+          {
+            "name": "cartid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_commerce_store_carts_by_cartid",
+        "summary": "Update a storefront cart's region, email, addresses, promo codes, locale, sales channel, or metadata.",
+        "description": "Update a storefront cart's region, email, addresses, promo codes, locale, sales channel, or metadata. Only fields present in the body are changed (sending an empty promo_codes array clears applied codes), totals are recalculated, and the updated cart is returned. Scoped to the caller's own org and cart ownership (404 otherwise), and refuses completed carts with 409.",
+        "tags": [
+          "commerce"
+        ],
+        "parameters": [
+          {
+            "name": "cartid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/commerce/store/carts/{cartid}/complete": {
+      "post": {
+        "operationId": "post_commerce_store_carts_by_cartid_complete",
+        "summary": "Complete the owner's storefront cart into a paid order through the org's configured payment provider.",
+        "description": "Complete the owner's storefront cart into a paid order through the org's configured payment provider. Re-quotes catalog prices and shipping, checks expected_total_cents when supplied (409 price_changed on mismatch), holds stock (409 out_of_stock on shortage), and charges the payment method or active session idempotently. Answers 403 unless the org has enabled native checkout (test or live), 404 when the cart is missing or unowned, 402 on card decline, and 502 if the provider outcome is unknown.",
+        "tags": [
+          "commerce"
+        ],
+        "parameters": [
+          {
+            "name": "cartid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/commerce/store/carts/{cartid}/line-items": {
+      "post": {
+        "operationId": "post_commerce_store_carts_by_cartid_line-items",
+        "summary": "Add a catalog variant or product to a storefront cart, or increment its existing line quantity.",
+        "description": "Add a catalog variant or product to a storefront cart, or increment its existing line quantity. Resolves the item against the org's published catalog, enforces stock availability and per-line quantity limits, recalculates totals, and returns the updated cart. Owner-checked in the org's namespace (404 otherwise) and refuses completed carts with 409.",
+        "tags": [
+          "commerce"
+        ],
+        "parameters": [
+          {
+            "name": "cartid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/commerce/store/carts/{cartid}/line-items/{lineid}": {
+      "delete": {
+        "operationId": "delete_commerce_store_carts_by_cartid_line-items_by_lineid",
+        "summary": "Remove a line item and its metadata from a storefront cart.",
+        "description": "Remove a line item and its metadata from a storefront cart. Recalculates cart totals and returns the deletion confirmation alongside the updated cart. Owner-checked in the org's namespace (404 if the cart or line item is absent) and refuses completed carts with 409.",
+        "tags": [
+          "commerce"
+        ],
+        "parameters": [
+          {
+            "name": "cartid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      },
+      "post": {
+        "operationId": "post_commerce_store_carts_by_cartid_line-items_by_lineid",
+        "summary": "Set the quantity or metadata of one line item in a storefront cart.",
+        "description": "Set the quantity or metadata of one line item in a storefront cart. Quantity is absolute rather than a delta: zero removes the line item and its metadata, while positive quantities are validated against live catalog stock (409 if insufficient) and the per-line cap (400 if out of range). Owner-checked in the org's namespace (404 if the cart or line is absent) and refuses completed carts with 409.",
+        "tags": [
+          "commerce"
+        ],
+        "parameters": [
+          {
+            "name": "cartid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/commerce/store/carts/{cartid}/shipping-methods": {
+      "post": {
+        "operationId": "post_commerce_store_carts_by_cartid_shipping-methods",
+        "summary": "Attach a shipping option to a storefront cart and recalculate totals.",
+        "description": "Attach a shipping option to a storefront cart and recalculate totals. Requires option_id in the body, validates the non-deleted shipping option inside the caller org's namespace (404 if missing), stores the selected method on the cart, and returns the updated cart. Owner-checked (404 otherwise) and refuses completed carts with 409.",
+        "tags": [
+          "commerce"
+        ],
+        "parameters": [
+          {
+            "name": "cartid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
     "/v1/commerce/store/collections": {
       "get": {
         "operationId": "listStoreCollections",
@@ -4328,6 +4498,59 @@
         },
         "x-public": true,
         "x-tool": true
+      }
+    },
+    "/v1/commerce/store/orders/{orderid}/tracking": {
+      "post": {
+        "operationId": "post_commerce_store_orders_by_orderid_tracking",
+        "summary": "Record shipment tracking details on a confirmed storefront order and email the customer once.",
+        "description": "Record shipment tracking details on a confirmed storefront order and email the customer once. Requires an admin or store-write token inside the caller org's namespace, a non-empty tracking_number (400 if missing), and a confirmed order (404 otherwise). Persists carrier, tracking_number, and url on the order and dispatches the shipment email idempotently per tracking number, returning 502 if mail delivery fails so the caller can retry.",
+        "tags": [
+          "commerce"
+        ],
+        "parameters": [
+          {
+            "name": "orderid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/commerce/store/payment-collections": {
+      "post": {
+        "operationId": "post_commerce_store_payment-collections",
+        "summary": "Create or reuse the active payment collection for a storefront cart.",
+        "description": "Create or reuse the active payment collection for a storefront cart. Requires cart_id in the body, verifies cart ownership inside the caller org's namespace (404 otherwise), and refuses already-completed carts with 409. Idempotent: returns the existing non-canceled, non-completed collection on the cart when present, otherwise creates a new one in not_paid status.",
+        "tags": [
+          "commerce"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/commerce/store/payment-collections/{paycolid}/payment-sessions": {
+      "post": {
+        "operationId": "post_commerce_store_payment-collections_by_paycolid_payment-sessions",
+        "summary": "Initialize a payment session on a storefront payment collection for the chosen provider.",
+        "description": "Initialize a payment session on a storefront payment collection for the chosen provider. Supports Stripe (creating a PaymentIntent and returning its id and client_secret) and the system-default manual provider in non-live stores, rejecting empty carts, zero-total Stripe carts, unconfigured providers, or unsupported provider_id values with 400 and upstream Stripe failures with 502. Owner-checked through the owning cart in the org's namespace (404 otherwise) and refuses completed carts with 409.",
+        "tags": [
+          "commerce"
+        ],
+        "parameters": [
+          {
+            "name": "paycolid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
       }
     },
     "/v1/commerce/store/payment-providers": {
@@ -4876,6 +5099,17 @@
         "operationId": "post_commerce_store_token",
         "summary": "Mint your org's least-privilege storefront read key",
         "description": "Answers a freshly minted token carrying ONLY the published-read permission — enough for a logged-out shopper's storefront to read your published catalog and nothing more, with no write and no admin scope. It is org-bound, signed with the org's own secret and subject to the org id, so it can never act on another tenant. Minting ROTATES rather than accumulates: the previous storefront token is dropped first and is invalid immediately, so re-minting is how you revoke. Admin is enforced by the handler as well as the route, because the route's token gate does not apply on the identity path and a plain member must not be able to mint their org's key.",
+        "tags": [
+          "commerce"
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/commerce/store/webhooks/stripe": {
+      "post": {
+        "operationId": "post_commerce_store_webhooks_stripe",
+        "summary": "Receive a Stripe payment webhook for a storefront's native checkout and reconcile the order.",
+        "description": "Receive a Stripe payment webhook for a storefront's native checkout and reconcile the order. Resolves the owning org from the storefront host (404 if unknown), authenticates the raw body with the org's Stripe-Signature webhook secret (400 on invalid signature, 503 if payments are unconfigured), and applies payment.completed, payment.failed, or payment.canceled events idempotently per event id. Returns 200 for ignored or duplicate events and 500 if an effect fails so Stripe retries.",
         "tags": [
           "commerce"
         ],

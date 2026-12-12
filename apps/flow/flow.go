@@ -77,21 +77,30 @@ type projectFlight struct {
 // workflow definitions.
 type state struct {
 	mu       sync.RWMutex
-	projects map[string]string         // org → flow project id, cached after first resolution
-	inflight map[string]*projectFlight // per-org singleflight so network I/O never blocks other orgs
-	runs     *dagRunStore              // bounded per-(org, workflow) native Go run traces
+	projects map[string]string          // org → flow project id, cached after first resolution
+	inflight map[string]*projectFlight  // per-org singleflight so network I/O never blocks other orgs
+	runs     *dagRunStore               // bounded per-(org, workflow) native Go run traces
+	stores   *cloud.OrgStore[*flowStore] // per-org durable run, stage & idempotency ledger
 }
 
-// Mount wires /v1/flow/* onto app. The subsystem holds no store and runs no
-// goroutine: it resolves the caller's org per request and proxies to the flow
-// service.
+// Mount wires /v1/flow/* onto app. It opens per-org durable SQLite/PostgreSQL
+// stores when DataDir is configured so stage uniqueness, idempotency replay,
+// and run records survive process restarts.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	return cloud.Use(app, deps, "flow",
-		func(cloud.Base) (state, error) {
+		func(b cloud.Base) (state, error) {
+			var stores *cloud.OrgStore[*flowStore]
+			if b.DataDir != "" {
+				stores = cloud.NewOrgStore(b, flowStoreSubsystem, openFlowStore)
+				mountedMu.Lock()
+				mountedStores = stores
+				mountedMu.Unlock()
+			}
 			return state{
 				projects: map[string]string{},
 				inflight: map[string]*projectFlight{},
 				runs:     newDAGRunStore(),
+				stores:   stores,
 			}, nil
 		},
 		routes)
@@ -216,8 +225,20 @@ type flowUpdate struct {
 	Locked *bool `json:"locked,omitempty"`
 }
 
+// flowObject identifies the target record bound to a gated workflow stage run.
+type flowObject struct {
+	// Type is the record collection name (e.g. "opportunities").
+	Type string `json:"type"`
+	// ID is the record identifier within Type.
+	ID string `json:"id"`
+}
+
 // flowRun starts one synchronous run: the workflow's graph executes in the
-// flow service and the run's outputs come back in the response.
+// flow service (or native Go DAG engine for hanzo.flow/v1 graphs) and the
+// run's outputs come back in the response. When Idempotency-Key, stage, or
+// approval fields are supplied, execution is durably persisted before answering
+// with idempotent replay, single-stage uniqueness, and atomic approval
+// consumption.
 type flowRun struct {
 	// Workflow is the UUID of the workflow to run.
 	Workflow string `json:"workflow"`
@@ -229,14 +250,46 @@ type flowRun struct {
 	// Tweaks override component fields for this run only (the product's
 	// tweaks document), verbatim.
 	Tweaks json.RawMessage `json:"tweaks,omitempty"`
+	// OrgID optionally echoes the caller's org; tenant comes strictly from the
+	// validated principal and a mismatch is refused with 403.
+	OrgID string `json:"org_id,omitempty"`
+	// Stage names the durable workflow stage; at most one active or completed
+	// run is permitted per (org, workflow, stage).
+	Stage string `json:"stage,omitempty"`
+	// OpportunityID optionally links this run to a CRM opportunity for durable reconciliation.
+	OpportunityID string `json:"opportunity_id,omitempty"`
+	// PersonID optionally links this run to a CRM person.
+	PersonID string `json:"person_id,omitempty"`
+	// Action names the exact authorized action when consuming a server approval.
+	Action string `json:"action,omitempty"`
+	// Object identifies the target record bound to the server approval.
+	Object *flowObject `json:"object,omitempty"`
+	// ApprovalID is the server-issued approval id to atomically consume before execution.
+	ApprovalID string `json:"approval_id,omitempty"`
+	// Approval is an alias for ApprovalID.
+	Approval string `json:"approval,omitempty"`
+	// ApprovalReceiptID records an already-issued server approval consumption receipt id.
+	ApprovalReceiptID string `json:"approval_receipt_id,omitempty"`
+	// PayloadHash is the canonical payload digest bound to the approval and stage.
+	PayloadHash string `json:"payload_hash,omitempty"`
+	// IdempotencyKey optionally carries the stage-level idempotency key for reconciliation.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
+	// FlowIdempotencyKey optionally carries the flow-step idempotency key for reconciliation.
+	FlowIdempotencyKey string `json:"flow_idempotency_key,omitempty"`
 }
 
-// flowRuns reads the recorded component builds of one workflow's runs — what
-// ran, when, and each component's result.
+// flowRuns reads the recorded component builds and durable run records of one
+// workflow — what ran, when, and each component's result.
 type flowRuns struct {
 	// Workflow is the UUID of the workflow whose run records to read. It rides
 	// the query string.
 	Workflow string `json:"workflow"`
+	// OpportunityID optionally filters durable runs to one opportunity (exact match).
+	OpportunityID string `json:"opportunity_id,omitempty"`
+	// IdempotencyKey optionally filters durable runs to one exact idempotency key.
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
+	// Stage optionally filters durable runs to one exact stage name.
+	Stage string `json:"stage,omitempty"`
 }
 
 // ── the ops ─────────────────────────────────────────────────────────────────
@@ -364,21 +417,25 @@ func (o ops) workflowDelete(ctx context.Context, in *flowRef) (*flowResult, erro
 	}
 	if org, ok := principal.OrgFrom(ctx); ok {
 		o.s.State.runs.delete(org, id)
+		if st, serr := o.storeForOrg(org); serr == nil && st != nil {
+			st.DeleteWorkflowRuns(ctx, org, id)
+		}
 	}
 	return res, nil
 }
 
 // Run executes one of the caller's workflows synchronously: the graph runs in
-// the flow service and the response carries the run's session and outputs. A
-// graph whose components fail reports the product's own error. Runs are
-// bounded by the product's five-minute sync ceiling.
+// the flow service (or natively in Go for hanzo.flow/v1 graphs) and the
+// response carries the run's session and outputs. A graph whose components fail
+// reports the product's own error. Runs are bounded by the product's
+// five-minute sync ceiling.
 //
 // Example: {"workflow": "8f14e45f-…", "input": "summarize today's tickets"}
 func (o ops) run(ctx context.Context, in *flowRun) (*flowResult, error) {
-	id, raw, err := o.owned(ctx, in.Workflow)
-	if err != nil {
-		return nil, err
-	}
+	return o.runGatedOrDurable(ctx, in)
+}
+
+func (o ops) executeOwned(ctx context.Context, org, id string, raw json.RawMessage, in *flowRun) (*flowResult, error) {
 	// Unified hanzo.flow/v1 graphs execute natively in pure Go (dag.go) rather
 	// than proxying to the Python Langflow runner. Legacy Langflow graphs stay
 	// verbatim on the upstream /v1/run/{id}?stream=false path below.
@@ -393,10 +450,6 @@ func (o ops) run(ctx context.Context, in *flowRun) (*flowResult, error) {
 		// Pay before the graph runs, not after — a run the caller cannot afford
 		// must never reach the steps that bill a model provider (billing.go).
 		if err := o.gate(ctx); err != nil {
-			return nil, err
-		}
-		org, err := principal.Acting(ctx)
-		if err != nil {
 			return nil, err
 		}
 		trace, runErr := o.executeUnified(ctx, org, id, g, compiled, in)
@@ -432,9 +485,9 @@ func (o ops) run(ctx context.Context, in *flowRun) (*flowResult, error) {
 	return res, nil
 }
 
-// Runs reads one workflow's recorded runs: every component build with its
-// result, keyed by component. Ownership is verified first — run records never
-// cross the org boundary.
+// Runs reads one workflow's recorded runs: durable persisted stage/DAG runs
+// merged with upstream component builds. Ownership is verified first — run
+// records never cross the org boundary.
 func (o ops) runs(ctx context.Context, in *flowRuns) (*flowResult, error) {
 	id, raw, err := o.owned(ctx, in.Workflow)
 	if err != nil {
@@ -444,9 +497,16 @@ func (o ops) runs(ctx context.Context, in *flowRuns) (*flowResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	hasFilter := strings.TrimSpace(in.OpportunityID) != "" || strings.TrimSpace(in.IdempotencyKey) != "" || strings.TrimSpace(in.Stage) != ""
+	var durable []durableFlowRun
+	if st, serr := o.storeForOrg(org); serr == nil && st != nil {
+		if rows, lerr := st.ListRuns(ctx, org, id, in.OpportunityID, in.IdempotencyKey, in.Stage); lerr == nil {
+			durable = rows
+		}
+	}
 	nativeRuns := o.s.State.runs.list(org, id)
 	_, isUnified, _ := parseUnifiedGraph(raw)
-	if len(nativeRuns) == 0 && !isUnified {
+	if len(durable) == 0 && len(nativeRuns) == 0 && !isUnified && !hasFilter {
 		return relay(ctx, http.MethodGet, "/v1/monitor/builds?flow_id="+url.QueryEscape(id), nil, timeout)
 	}
 
@@ -460,12 +520,24 @@ func (o ops) runs(ctx context.Context, in *flowRuns) (*flowResult, error) {
 			}
 		}
 	}
-	if nativeRuns == nil {
-		nativeRuns = []dagRunResponse{}
+	runItems := make([]any, 0, len(durable)+len(nativeRuns))
+	seen := make(map[string]bool, len(durable)+len(nativeRuns))
+	for _, r := range durable {
+		seen[r.ID] = true
+		runItems = append(runItems, r.toMap())
+	}
+	if !hasFilter {
+		for _, nr := range nativeRuns {
+			if seen[nr.RunID] {
+				continue
+			}
+			runItems = append(runItems, nr)
+		}
 	}
 	merged["engine"] = nativeEngineName
 	merged["schema"] = unifiedSchema
-	merged["runs"] = nativeRuns
+	merged["runs"] = runItems
+	merged["items"] = runItems
 	encoded, err := json.Marshal(merged)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "flow: encode runs")
@@ -491,6 +563,15 @@ func flowCaller(ctx context.Context) (userID, bearer string) {
 		return "", ""
 	}
 	return c.User(), bearer
+}
+
+// flowIdempotencyHeader reads Idempotency-Key off the HTTP request (empty off-HTTP).
+func flowIdempotencyHeader(ctx context.Context) string {
+	c, ok := cloud.Request(ctx)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(c.Header("Idempotency-Key"))
 }
 
 // project resolves (and lazily creates) the flow project that holds this org's

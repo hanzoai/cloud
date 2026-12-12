@@ -60,7 +60,7 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           set -euo pipefail
-          for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://forge.hanzo.ai/${org}/".insteadOf "https://github.com/${org}/"; done
+          for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://github.com/${org}/".insteadOf "https://forge.hanzo.ai/${org}/"; done
           go build ./...
           go vet ./...
 
@@ -139,7 +139,7 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           set -euo pipefail
-          for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://forge.hanzo.ai/${org}/".insteadOf "https://github.com/${org}/"; done
+          for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://github.com/${org}/".insteadOf "https://forge.hanzo.ai/${org}/"; done
           SHORT_SHA="${GITHUB_SHA::7}"
           VERSION="${GITHUB_REF_NAME}-${SHORT_SHA}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then

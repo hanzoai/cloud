@@ -115,4 +115,8 @@ type issueQuery struct {
 	// get exactly the rows a gantt has somewhere to draw, instead of fetching
 	// every issue and discarding the undated ones client-side.
 	Scheduled bool `json:"scheduled"`
+	// WorkflowID optionally filters durable stage checkpoints to one exact workflow id.
+	WorkflowID string `json:"workflow_id,omitempty"`
+	// OpportunityID optionally filters durable stage checkpoints to one exact opportunity id.
+	OpportunityID string `json:"opportunity_id,omitempty"`
 }

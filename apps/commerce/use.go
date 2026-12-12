@@ -387,6 +387,11 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// merchant routes, private inventory, and mutations strictly authenticated.
 	commercemid.SetPublicStorefrontResolver(resolvePublicStorefrontOrg)
 
+	// Native checkout customer mail approval gate: every outbound customer
+	// confirmation or tracking message must consume ONE human approval in Hanzo
+	// Auto (automations_approvals) over the internal peer plane before sending.
+	commercestore.ApproveMessage = approveCustomerMessage
+
 	// THE ONE GROUP the module's own route tables bind onto, at commerce's own
 	// root. Chain mirrors the standalone /v1 bundle: gated request context, host,
 	// IAM resolution; each Route's own tokenRequired arg gates its CRUD. The
@@ -629,9 +634,11 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// across thousands of orgs never block lazy plugin socket bind past the 90s startup timeout.
 	go healAllWatchedCollisions(bgCtx)
 	startWatcherHealthMonitor(bgCtx, lg, deps.Audit)
+	checkoutRelease := startCheckoutReleaseHost(bgCtx, lg)
 
 	app.OnShutdown(func(ctx context.Context) error {
 		bgCancel()
+		checkoutRelease.stop()
 		transport.SetHandler(nil)
 		if published.CompareAndSwap(embedded, nil) {
 			if err := embedded.Stop(ctx); err != nil {

@@ -1,6 +1,6 @@
 {
-  "paths": 2259,
-  "operations": 3137,
+  "paths": 2269,
+  "operations": 3149,
   "products": {
     "account": 11,
     "ad": 7,
@@ -26,7 +26,7 @@
     "ci": 1,
     "cloudflare": 41,
     "code": 8,
-    "commerce": 304,
+    "commerce": 316,
     "company": 24,
     "compliance": 17,
     "compute": 32,

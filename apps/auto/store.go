@@ -48,6 +48,9 @@ type Store struct {
 
 var storeBootTimeout = 10 * time.Second
 
+// OpenStore opens the automations store under dir, running migrations.
+func OpenStore(dir string) (*Store, error) { return openStore(dir) }
+
 func openStore(dir string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), storeBootTimeout)
 	defer cancel()
@@ -201,7 +204,7 @@ CREATE INDEX IF NOT EXISTS ix_auto_ticks_at ON automations_ticks(org, flow, at);
 	if err := migrateJobs(ctx, tx); err != nil {
 		return err
 	}
-	if err := migrateApprovals(ctx, tx); err != nil {
+	if err := migrateApprovals(ctx, d, tx); err != nil {
 		return err
 	}
 	if err := migrateInbox(ctx, tx); err != nil {
