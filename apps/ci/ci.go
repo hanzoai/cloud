@@ -21,7 +21,10 @@ import (
 
 // state is the mounted handler. The pollers behind it are started by build and
 // stopped by Shutdown.
-type state struct{ h http.Handler }
+type state struct {
+	h      http.Handler
+	events *EventPublisher
+}
 
 // stop ends the pollers. It is package-level because the host calls Shutdown
 // holding the Plugin, not the state — the same shape platform and projects use
@@ -62,7 +65,7 @@ func build(b cloud.Base) (state, error) {
 		return state{h: unconfigured(err)}, nil
 	}
 	stop = cancel
-	return state{h: h}, nil
+	return state{h: h, events: newEventPublisherFromEnv(slog.Default())}, nil
 }
 
 // unconfigured answers every path with the reason, so a caller learns what is
@@ -95,12 +98,17 @@ func unconfigured(cause error) http.Handler {
 // composition test names that "the undispatchable remainder" — so `hanzo ci`
 // would have no verbs and every generated SDK an empty class.
 func routes(app cloud.Router, s *cloud.Service[state]) {
-	o := ops{h: s.State.h}
+	o := ops{h: s.State.h, events: s.State.events}
 	g := app.Group("/v1/ci")
 	g.Get("/runs", o.runs)
+	g.Get("/runs/:id", o.runDetail)
+	g.Get("/runs/:id/logs", o.runLogs)
 }
 
-type ops struct{ h http.Handler }
+type ops struct {
+	h      http.Handler
+	events *EventPublisher
+}
 
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 
@@ -114,8 +122,9 @@ var estateNamespaces = map[string][]string{
 }
 
 // coldWait bounds how long a first request after lazy plugin startup waits for
-// the background poller's initial fetch to populate the run cache.
-const coldWait = 8 * time.Second
+// the background poller's initial fetch to populate the run cache. Package var
+// so tests can shrink it without waiting 8 seconds.
+var coldWait = 8 * time.Second
 
 // runs lists recent builds: the repo, the branch, the commit and how each run
 // ended, newest first. A run names a repo, a branch and an actor, so the list is
@@ -172,18 +181,33 @@ func (o ops) runs(ctx context.Context, _ *cloud.Unit) (*upstream.Executions, err
 				}
 			}
 		}
-		if merged != nil && (!merged.FetchedAt.IsZero() || time.Now().After(deadline) || ctx.Err() != nil) {
+		if merged != nil && !merged.FetchedAt.IsZero() {
+			if merged.Stale && len(merged.Executions) == 0 {
+				return nil, zip.Errorf(http.StatusServiceUnavailable, "ci: upstream forge poller is stale and returned no runs")
+			}
 			sort.Slice(merged.Executions, func(i, j int) bool {
 				if !merged.Executions[i].StartedAt.Equal(merged.Executions[j].StartedAt) {
 					return merged.Executions[i].StartedAt.After(merged.Executions[j].StartedAt)
 				}
 				return merged.Executions[i].ID > merged.Executions[j].ID
 			})
+			if o.events != nil {
+				for _, ex := range merged.Executions {
+					if ex.Status == "completed" {
+						o.events.ObserveExecution(ctx, ex)
+					}
+				}
+			}
 			return merged, nil
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			// NEVER answer 200 OK with an empty list when the poller has not completed
+			// an initial fetch from git.hanzo.ai (prevents false-empty 0 vs 115 replica drift).
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "ci: upstream forge poller unavailable (cache cold; no runs fetched within %s)", coldWait)
 		}
 		select {
 		case <-ctx.Done():
-			return merged, nil
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "ci: upstream forge poller cancelled before initial fetch")
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

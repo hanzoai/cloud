@@ -43,6 +43,11 @@ import (
 var releaseForge = func(ctx context.Context) (*forge.Client, error) {
 	c, err := forge.Dial(ctx, cloud.KMSPeer{})
 	if err != nil {
+		msg := err.Error()
+		if strings.Contains(msg, "native authority answered HTTP 403") {
+			return nil, zip.Errorf(http.StatusServiceUnavailable,
+				"the forge is not configured: %s (git.hanzo.ai REQUIRE_SIGNIN_VIEW rejected unauthenticated /v1/identity-authority probe)", msg)
+		}
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "the forge is not configured: %v", err)
 	}
 	login, err := c.Caller(ctx)

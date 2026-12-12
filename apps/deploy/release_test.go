@@ -3,6 +3,8 @@ package deploy
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -11,6 +13,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/forge"
+	"zap-proto.io/zip"
 )
 
 // The release train of hanzo-inc/cloud as the fake forge holds it: v8.5.1129 is
@@ -133,7 +136,7 @@ func trainForge(t *testing.T) *atomic.Int64 {
 // trainService is hanzo-cloud running and pinned to v8.5.1129.
 func trainService(t *testing.T) *atomic.Int64 {
 	t.Helper()
-	stubLabels(t, map[string]label{"ghcr.io/hanzo-inc/cloud@" + digest: {Commit: sha1129, Repo: "https://github.com/hanzoai/cloud"}})
+	stubLabels(t, map[string]label{"ghcr.io/hanzo-inc/cloud@" + digest: {Commit: sha1129, Repo: "https://github.com/hanzo-inc/cloud"}})
 	stubPins(t, map[string]layer{
 		"r9:" + file("hanzo-cloud"):    {Repository: "ghcr.io/hanzo-inc/cloud", Tag: "v8.5.1129", Digest: digest},
 		"r9:" + overlay("hanzo-cloud"): {Absent: true},
@@ -222,5 +225,25 @@ func TestReleaseIsScopedLikeLive(t *testing.T) {
 		if resp.StatusCode != c.want {
 			t.Errorf("GET %s as %s = %d, want %d", c.path, c.org, resp.StatusCode, c.want)
 		}
+	}
+}
+
+func TestReleaseSurfacesExplicit503WhenForgeAuthorityAnswers403(t *testing.T) {
+	trainService(t)
+	prev := releaseForge
+	releaseForge = func(context.Context) (*forge.Client, error) {
+		return nil, zip.Errorf(http.StatusServiceUnavailable,
+			"the forge is not configured: %s (git.hanzo.ai REQUIRE_SIGNIN_VIEW rejected unauthenticated /v1/identity-authority probe)",
+			errors.New("forge: native authority answered HTTP 403").Error())
+	}
+	t.Cleanup(func() { releaseForge = prev })
+
+	s := fakeService(pinnedApp("hanzo-cloud", "r9", "Synced", "Healthy",
+		[]any{"ghcr.io/hanzo-inc/cloud:v8.5.1129@" + digest}, nil))
+	resp := getAs(t, s, "/v1/deploy/release?service=hanzo-cloud", orgHeaders("hanzo"))
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(string(raw), "REQUIRE_SIGNIN_VIEW") {
+		t.Fatalf("GET /v1/deploy/release = %d %s, want 503 with REQUIRE_SIGNIN_VIEW", resp.StatusCode, raw)
 	}
 }
