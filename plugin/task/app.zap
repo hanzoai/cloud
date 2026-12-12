@@ -110,12 +110,13 @@ struct issueView {
 }
 
 struct newIssue {
-    Key         text  @0
-    Title       text  @8
-    Description text  @16
-    Status      text  @24
-    Priority    text  @32
-    Reply       bytes @40
+    Key            text  @0
+    Title          text  @8
+    Description    text  @16
+    Status         text  @24
+    Priority       text  @32
+    Reply          bytes @40
+    IdempotencyKey text  @48
 }
 
 struct projectRef {

@@ -58,6 +58,7 @@ import (
 	projectpeer "hanzo.ai/cloud/client/project"
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/once"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -924,6 +925,11 @@ type newIssue struct {
 	// next — comments, closing, who holds it, a pull request that closes it — is
 	// said there.
 	Reply client.Reply `json:"reply"`
+	// IdempotencyKey is the optional Idempotency-Key header making retries safe:
+	// the same key with the same payload in this org answers the original card
+	// without filing a duplicate; the same key with a different payload is 409.
+	// At most 128 characters of UTF-8.
+	IdempotencyKey string `json:"-" header:"Idempotency-Key"`
 	// assignee is accepted when creating an issue so agents and callers that pass
 	// assignee on create do not silently lose the assignment. Unexported so the
 	// reflected OpenAPI schema remains unchanged.
@@ -986,54 +992,122 @@ func (o ops) forgeCreateIssue(ctx context.Context, in *newIssue) (*issueView, er
 		if err != nil {
 			return nil, err
 		}
-		if p.hub() {
-			// The App authors it on GitHub, so the body says who it is for.
-			w := client.GitHubIssueIn{
-				Owner: p.owner, Repo: p.name, Title: in.Title, Labels: labels, Channel: in.Reply.Address(),
-				Body: strings.TrimSpace(in.Description + "\n\nFiled for `" + cl.Actor() + "` through Hanzo."),
+
+		idemKey, err := once.Clean("Idempotency-Key", in.IdempotencyKey)
+		if err != nil {
+			return nil, err
+		}
+
+		doCreate := func() (*issueView, error) {
+			if p.hub() {
+				// The App authors it on GitHub, so the body says who it is for.
+				w := client.GitHubIssueIn{
+					Owner: p.owner, Repo: p.name, Title: in.Title, Labels: labels, Channel: in.Reply.Address(),
+					Body: strings.TrimSpace(in.Description + "\n\nFiled for `" + cl.Actor() + "` through Hanzo."),
+				}
+				if in.assignee != nil && !handed {
+					w.Assignee = &rawAssignee
+				}
+				got, v, err := github(ctx, p, w)
+				if err == nil && (v.Number <= 0 || v.URL == "") {
+					o.s.Log.Error("github answered a create without the issue it opened", "repo", p.owner+"/"+p.name)
+					return nil, zip.Errorf(http.StatusBadGateway, "GitHub answered without the issue it opened; check %s/%s before filing it again", p.owner, p.name)
+				}
+				if err == nil && handed {
+					if err := handOff(ctx, p, got.Number, got.Title, got.Body, thread(in.Reply, got.Channel)); err != nil {
+						return nil, err
+					}
+				}
+				return v, err
 			}
-			if in.assignee != nil && !handed {
-				w.Assignee = &rawAssignee
+			var assignees []string
+			if in.assignee != nil && !handed && rawAssignee != "" {
+				if strings.EqualFold(rawAssignee, me) {
+					assignees = []string{cl.Actor()}
+				} else {
+					assignees = []string{rawAssignee}
+				}
 			}
-			got, v, err := github(ctx, p, w)
-			if err == nil && (v.Number <= 0 || v.URL == "") {
-				o.s.Log.Error("github answered a create without the issue it opened", "repo", p.owner+"/"+p.name)
-				return nil, zip.Errorf(http.StatusBadGateway, "GitHub answered without the issue it opened; check %s/%s before filing it again", p.owner, p.name)
+			got, err := cl.CreateIssue(ctx, org, p.repo, forge.NewIssue{
+				Title: in.Title, Body: in.Description, Labels: labels, Assignees: assignees,
+			})
+			if err != nil {
+				return nil, o.answer(err)
 			}
-			if err == nil && handed {
-				if err := handOff(ctx, p, got.Number, got.Title, got.Body, thread(in.Reply, got.Channel)); err != nil {
+			if handed {
+				if err := handOff(ctx, p, int(got.Number), got.Title, got.Body, in.Reply); err != nil {
 					return nil, err
 				}
 			}
-			return v, err
-		}
-		var assignees []string
-		if in.assignee != nil && !handed && rawAssignee != "" {
-			if strings.EqualFold(rawAssignee, me) {
-				assignees = []string{cl.Actor()}
-			} else {
-				assignees = []string{rawAssignee}
+			v := forgeIssue(got)
+			// issues-search stamps the repository on every row; the create response does
+			// not, because the repo was the address. Fill it so the card knows its board.
+			if v.Repo == "" {
+				v.Repo, v.ProjectKey = p.repo, p.repo
+				v.Identifier = ident(p.repo, int(got.Number))
 			}
+			return &v, nil
 		}
-		got, err := cl.CreateIssue(ctx, org, p.repo, forge.NewIssue{
-			Title: in.Title, Body: in.Description, Labels: labels, Assignees: assignees,
-		})
+
+		if idemKey == "" {
+			return doCreate()
+		}
+
+		iamOrg, err := principal.Acting(ctx)
 		if err != nil {
-			return nil, o.answer(err)
+			return nil, err
 		}
-		if handed {
-			if err := handOff(ctx, p, int(got.Number), got.Title, got.Body, in.Reply); err != nil {
-				return nil, err
+		st, err := storeFor(o.s, iamOrg, principal.DefaultProject)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "no issue was created: idempotency store unavailable")
+		}
+		facts := once.Facts(iamOrg, strings.ToLower(strings.TrimSpace(in.Key)), in.Title, in.Description, in.Status, in.Priority, rawAssignee, in.Reply.Address())
+
+		flightKey := iamOrg + "\x00" + idemKey
+		fl, leader := o.s.State.createFlights.acquire(flightKey)
+		if !leader {
+			select {
+			case <-fl.done:
+			case <-ctx.Done():
+				return nil, ctx.Err()
 			}
+		} else {
+			defer o.s.State.createFlights.release(flightKey, fl)
 		}
-		v := forgeIssue(got)
-		// issues-search stamps the repository on every row; the create response does
-		// not, because the repo was the address. Fill it so the card knows its board.
-		if v.Repo == "" {
-			v.Repo, v.ProjectKey = p.repo, p.repo
-			v.Identifier = ident(p.repo, int(got.Number))
+
+		now := time.Now().UTC().Unix()
+		fresh, same, cachedJSON, claimedAt, err := st.ClaimIssueIdempotency(ctx, iamOrg, idemKey, facts, now)
+		if err != nil {
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "no issue was created: idempotency check failed")
 		}
-		return &v, nil
+		switch {
+		case !same:
+			return nil, zip.Errorf(http.StatusConflict, "this Idempotency-Key was used for another issue: send a new key for a new one")
+		case !fresh && cachedJSON != "":
+			var cached issueView
+			if err := json.Unmarshal([]byte(cachedJSON), &cached); err != nil {
+				return nil, zip.Errorf(http.StatusInternalServerError, "this issue was created and its answer could not be read")
+			}
+			return &cached, nil
+		case !fresh && now-claimedAt > int64(once.Stale/time.Second):
+			return nil, &zip.HTTPError{
+				Status: http.StatusConflict,
+				Code:   once.Stuck,
+				Msg:    "this issue may or may not have been created: the request that first used this Idempotency-Key stopped before it finished; check the board before filing it again under a new key",
+			}
+		case !fresh:
+			return nil, zip.Errorf(http.StatusConflict, "this issue is already being created: ask again in a moment")
+		}
+
+		created, err := doCreate()
+		if err != nil {
+			_ = st.ReleaseIssueIdempotency(context.WithoutCancel(ctx), iamOrg, idemKey)
+			return nil, err
+		}
+		if raw, merr := json.Marshal(created); merr == nil {
+			_ = st.SettleIssueIdempotency(context.WithoutCancel(ctx), iamOrg, idemKey, string(raw))
+		}
+		return created, nil
 	})
 }
 

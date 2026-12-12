@@ -74,12 +74,14 @@ const (
 // package var ONLY so a test can state a new version; production never reassigns it.
 var approvalPolicyVersion int64 = 1
 
-// The states an approval is in. Only pending moves, and only once.
+// The states an approval is in. Pending moves once to a decision, and approved
+// moves at most once to consumed by an authorized downstream executor.
 const (
 	approvalPending  = "pending"
 	approvalApproved = "approved"
 	approvalDenied   = "denied"
 	approvalExpired  = "expired"
+	approvalConsumed = "consumed"
 )
 
 // Approval is a request for a human's decision, as the table holds it.

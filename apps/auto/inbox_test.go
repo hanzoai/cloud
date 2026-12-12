@@ -989,3 +989,214 @@ func TestInboxProviderCredentialTodoDedupeAndAutoResolve(t *testing.T) {
 		}
 	})
 }
+
+// TestInboxApprovalConsumeAtomicSingleUseAndSecurity proves that
+// POST /v1/auto/inbox/:id/consume atomically transitions ONE row in
+// automations_approvals from approved -> consumed with zero parallel tables,
+// enforces cross-org 403, scope mismatch 403, forged digest 409, self-approval
+// 409, replay 409, expired 410, and allows exact 1 winner under a 10-goroutine
+// concurrent race.
+func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		dir := t.TempDir()
+		app := inboxApp(t, dir)
+		defer func() { _ = Shutdown(context.Background()) }()
+		mounted.State.receiptKey = []byte("test-signing-key-32-bytes-012345")
+
+		createAndApprove := func(taskID string, requester inboxCaller) InboxCard {
+			t.Helper()
+			res := requester.do(t, app, http.MethodPost, "/v1/auto/inbox", CreateInboxCardIn{
+				Type:   CardTypeDecision,
+				Title:  "Approve outbound email " + taskID,
+				TaskID: taskID,
+				Scope:  ScopeMailSend,
+				Continuation: &ContinuationPayload{
+					Action:      ScopeMailSend,
+					ResumeToken: "tok_" + taskID,
+				},
+			})
+			if res.Code != http.StatusCreated {
+				t.Fatalf("create decision %s = %d (%s)", taskID, res.Code, res.Body)
+			}
+			card := mustDecode[InboxCard](t, res)
+			apprRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+				Scope:        ScopeMailSend,
+				ParamsDigest: card.ParamsDigest,
+			})
+			if apprRes.Code != http.StatusOK {
+				t.Fatalf("approve %s = %d (%s)", taskID, apprRes.Code, apprRes.Body)
+			}
+			return card
+		}
+
+		// 1. Pending approval cannot be consumed (409).
+		pendingRes := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", CreateInboxCardIn{
+			Type:   CardTypeDecision,
+			Title:  "Pending only",
+			TaskID: "task_consume_pending",
+			Scope:  ScopeMailSend,
+			Continuation: &ContinuationPayload{
+				Action: ScopeMailSend,
+			},
+		})
+		if pendingRes.Code != http.StatusCreated {
+			t.Fatalf("create pending = %d (%s)", pendingRes.Code, pendingRes.Body)
+		}
+		pendingCard := mustDecode[InboxCard](t, pendingRes)
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+pendingCard.ID+"/consume", ConsumeInboxApprovalIn{
+			Scope:        ScopeMailSend,
+			ParamsDigest: pendingCard.ParamsDigest,
+		}); res.Code != http.StatusConflict {
+			t.Fatalf("consume pending want 409, got %d (%s)", res.Code, res.Body)
+		}
+
+		// 2. Approved card: negative security checks BEFORE consumption.
+		card := createAndApprove("task_consume_sec", inboxAgent)
+
+		// Cross-org caller (globex) attempting to consume acme's approval -> 403.
+		if res := inboxOutsider.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+			Scope:        ScopeMailSend,
+			ParamsDigest: card.ParamsDigest,
+		}); res.Code != http.StatusForbidden {
+			t.Fatalf("cross-org consume want 403, got %d (%s)", res.Code, res.Body)
+		}
+
+		// Explicit mismatched orgId -> 403.
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+			OrgID:        "globex",
+			Scope:        ScopeMailSend,
+			ParamsDigest: card.ParamsDigest,
+		}); res.Code != http.StatusForbidden {
+			t.Fatalf("mismatched orgId consume want 403, got %d (%s)", res.Code, res.Body)
+		}
+
+		// Mismatched scope -> 403.
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+			Scope:        ScopeMarketsPacketPublishExternal,
+			ParamsDigest: card.ParamsDigest,
+		}); res.Code != http.StatusForbidden {
+			t.Fatalf("scope mismatch consume want 403, got %d (%s)", res.Code, res.Body)
+		}
+
+		// Forged digest -> 409.
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+			Scope:        ScopeMailSend,
+			ParamsDigest: "0000000000000000000000000000000000000000000000000000000000000000",
+		}); res.Code != http.StatusConflict {
+			t.Fatalf("forged digest consume want 409, got %d (%s)", res.Code, res.Body)
+		}
+
+		// Policy version mismatch -> 409.
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+			Scope:         ScopeMailSend,
+			ParamsDigest:  card.ParamsDigest,
+			PolicyVersion: card.PolicyVersion + 99,
+		}); res.Code != http.StatusConflict {
+			t.Fatalf("wrong policyVersion consume want 409, got %d (%s)", res.Code, res.Body)
+		}
+
+		// Nonexistent ID -> 404.
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/card_does_not_exist/consume", ConsumeInboxApprovalIn{
+			Scope:        ScopeMailSend,
+			ParamsDigest: card.ParamsDigest,
+		}); res.Code != http.StatusNotFound {
+			t.Fatalf("unknown id consume want 404, got %d (%s)", res.Code, res.Body)
+		}
+
+		// Valid consume succeeds 200 with authoritative receipt and flips automations_approvals -> consumed.
+		okRes := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+			OrgID:         "acme",
+			Scope:         ScopeMailSend,
+			ParamsDigest:  card.ParamsDigest,
+			PolicyVersion: card.PolicyVersion,
+		})
+		if okRes.Code != http.StatusOK {
+			t.Fatalf("valid consume want 200, got %d (%s)", okRes.Code, okRes.Body)
+		}
+		receipt := mustDecode[InboxApprovalConsumeReceipt](t, okRes)
+		if receipt.ApprovalID != card.ApprovalID || receipt.CardID != card.ID || receipt.Org != "acme" ||
+			receipt.Scope != ScopeMailSend || receipt.Status != approvalConsumed || receipt.DecidedBy != "admin-bob" ||
+			len(receipt.ReceiptHash) != 64 || len(receipt.ReceiptSignature) != 64 {
+			t.Fatalf("unexpected consume receipt: %+v", receipt)
+		}
+
+		// Verify authoritative automations_approvals row is now consumed.
+		row, err := mounted.State.store.Approval(context.Background(), "acme", card.ApprovalID)
+		if err != nil || row.Status != approvalConsumed {
+			t.Fatalf("automations_approvals row = (%+v, %v), want status=consumed", row, err)
+		}
+
+		// Replay by card ID AND by approval ID both return 409 Conflict.
+		if replay := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+			Scope:        ScopeMailSend,
+			ParamsDigest: card.ParamsDigest,
+		}); replay.Code != http.StatusConflict {
+			t.Fatalf("replay consume by card ID want 409, got %d (%s)", replay.Code, replay.Body)
+		}
+		if replay := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ApprovalID+"/consume", ConsumeInboxApprovalIn{
+			Scope:        ScopeMailSend,
+			ParamsDigest: card.ParamsDigest,
+		}); replay.Code != http.StatusConflict {
+			t.Fatalf("replay consume by approval ID want 409, got %d (%s)", replay.Code, replay.Body)
+		}
+
+		// 3. Self-approval integrity guard: if a row somehow has decided_by == actor -> 409.
+		selfCard := createAndApprove("task_consume_self", inboxAdminTwo)
+		if _, err := mounted.State.store.db.ExecContext(context.Background(),
+			`UPDATE automations_approvals SET decided_by=actor WHERE org=$1 AND id=$2`, "acme", selfCard.ApprovalID); err != nil {
+			t.Fatalf("simulate self-approval row: %v", err)
+		}
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+selfCard.ID+"/consume", ConsumeInboxApprovalIn{
+			Scope:        ScopeMailSend,
+			ParamsDigest: selfCard.ParamsDigest,
+		}); res.Code != http.StatusConflict {
+			t.Fatalf("self-approved row consume want 409, got %d (%s)", res.Code, res.Body)
+		}
+
+		// 4. Expired approval returns 410 Gone.
+		expCard := createAndApprove("task_consume_expired", inboxAgent)
+		if _, err := mounted.State.store.db.ExecContext(context.Background(),
+			`UPDATE automations_approvals SET expires_at=$1 WHERE org=$2 AND id=$3`,
+			time.Now().Add(-time.Minute).UnixMilli(), "acme", expCard.ApprovalID); err != nil {
+			t.Fatalf("backdate expires_at: %v", err)
+		}
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+expCard.ID+"/consume", ConsumeInboxApprovalIn{
+			Scope:        ScopeMailSend,
+			ParamsDigest: expCard.ParamsDigest,
+		}); res.Code != http.StatusGone {
+			t.Fatalf("expired approval consume want 410, got %d (%s)", res.Code, res.Body)
+		}
+
+		// 5. Concurrent 10-goroutine race -> EXACTLY 1 winner (200) and 9 losers (409).
+		raceCard := createAndApprove("task_consume_race", inboxAgent)
+		const workers = 10
+		var wg sync.WaitGroup
+		var winners, conflicts, other atomic.Int32
+		start := make(chan struct{})
+		wg.Add(workers)
+		for i := 0; i < workers; i++ {
+			go func() {
+				defer wg.Done()
+				<-start
+				res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+raceCard.ApprovalID+"/consume", ConsumeInboxApprovalIn{
+					Scope:        ScopeMailSend,
+					ParamsDigest: raceCard.ParamsDigest,
+				})
+				switch res.Code {
+				case http.StatusOK:
+					winners.Add(1)
+				case http.StatusConflict:
+					conflicts.Add(1)
+				default:
+					other.Add(1)
+				}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		if winners.Load() != 1 || conflicts.Load() != workers-1 || other.Load() != 0 {
+			t.Fatalf("10-goroutine race = (%d winners, %d conflicts, %d other), want (1, %d, 0)",
+				winners.Load(), conflicts.Load(), other.Load(), workers-1)
+		}
+	})
+}
