@@ -124,6 +124,7 @@ var Ops = []string{
 	client.BillingWire,
 	client.BillingWireReconcile,
 	client.CatalogRefresh,
+	client.CommerceCheckoutRelease,
 	client.FinanceAuthorize,
 	client.FinanceBalance,
 	client.FinanceCash,
@@ -1007,6 +1008,13 @@ func FinanceUsage(ctx context.Context) (*client.UsageRows, error) {
 // Calls client.FinanceWaive on commerce over the peer plane.
 func FinanceWaive(ctx context.Context, in *client.WaiveIn) (*client.Line, error) {
 	return plane.Call[client.WaiveIn, client.Line](ctx, App, client.FinanceWaive, in)
+}
+
+// CommerceCheckoutRelease release expired native-checkout stock holds and dispatch human-approved customer mail.
+//
+// Calls client.CommerceCheckoutRelease on commerce over the peer plane.
+func CommerceCheckoutRelease(ctx context.Context) (*client.CheckoutReleaseOut, error) {
+	return plane.Call[struct{}, client.CheckoutReleaseOut](ctx, App, client.CommerceCheckoutRelease, &struct{}{})
 }
 
 // FinanceWires this org's deposits keyed on a bank wire, and which were reversed.

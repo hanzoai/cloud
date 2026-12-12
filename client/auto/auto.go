@@ -21,6 +21,7 @@ const App = "auto"
 // plane_registry_test.go.
 var Ops = []string{
 	client.AutoEventDeliver,
+	client.AutoInboxApprovalGate,
 	client.AutoInboxTodoSync,
 	client.AutoJobTrack,
 	client.AutoProviderRun,
@@ -32,6 +33,13 @@ var Ops = []string{
 // Calls client.AutoEventDeliver on auto over the peer plane.
 func AutoEventDeliver(ctx context.Context, in *client.ProductEvent) (*client.ProductEventDelivered, error) {
 	return plane.Call[client.ProductEvent, client.ProductEventDelivered](ctx, App, client.AutoEventDeliver, in)
+}
+
+// AutoInboxApprovalGate emit or atomically consume a human-approved Inbox decision card for an outbound action.
+//
+// Calls client.AutoInboxApprovalGate on auto over the peer plane.
+func AutoInboxApprovalGate(ctx context.Context, in *client.InboxApprovalGateIn) (*client.InboxApprovalGateOut, error) {
+	return plane.Call[client.InboxApprovalGateIn, client.InboxApprovalGateOut](ctx, App, client.AutoInboxApprovalGate, in)
 }
 
 // AutoInboxTodoSync upsert or auto-resolve one deduplicated org-scoped Inbox to-do card.

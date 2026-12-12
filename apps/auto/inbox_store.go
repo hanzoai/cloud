@@ -1103,6 +1103,30 @@ ORDER BY created_at ASC, id ASC LIMIT 1`,
 	}, nil
 }
 
+// FindDecisionByTask returns the existing decision card, authoritative approval
+// row, and task continuation for (org, taskID, scope), or errNotFound if none
+// exists yet.
+func (s *Store) FindDecisionByTask(ctx context.Context, org, taskID, scope string) (inboxCardRow, Approval, taskContinuationRow, error) {
+	c, err := scanInboxCard(s.db.QueryRowContext(ctx,
+		`SELECT `+inboxCardCols+` FROM automations_inbox_cards
+WHERE org=$1 AND type=$2 AND task_id=$3 AND scope=$4
+ORDER BY created_at ASC, id ASC LIMIT 1`,
+		org, CardTypeDecision, taskID, scope,
+	))
+	if err != nil {
+		return inboxCardRow{}, Approval{}, taskContinuationRow{}, err
+	}
+	appr, err := s.Approval(ctx, org, c.ApprovalID)
+	if err != nil {
+		return inboxCardRow{}, Approval{}, taskContinuationRow{}, err
+	}
+	cont, err := s.GetTaskContinuationByCard(ctx, org, c.ID)
+	if err != nil {
+		return inboxCardRow{}, Approval{}, taskContinuationRow{}, err
+	}
+	return c, appr, cont, nil
+}
+
 // orgInClause constructs `col IN ($start,$start+1,...)` safely for multi-org queries.
 func orgInClause(col string, orgs []string, start int) (string, []any, int) {
 	placeholders := make([]string, len(orgs))

@@ -142,6 +142,10 @@ var planeOps = map[string]func(context.Context) error{
 		_, err := commerce.BillingRenew(ctx)
 		return err
 	},
+	commerce.App + "/" + client.CommerceCheckoutRelease: func(ctx context.Context) error {
+		_, err := commerce.CommerceCheckoutRelease(ctx)
+		return err
+	},
 }
 
 // httpDo is swappable for tests; production is a plain client (the per-poke

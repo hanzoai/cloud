@@ -20,9 +20,11 @@ package auto
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"sort"
 	"strings"
@@ -32,6 +34,7 @@ import (
 	"hanzo.ai/cloud/client"
 	platformpeer "hanzo.ai/cloud/client/platform"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
 	"zap-proto.io/zip"
 )
 
@@ -69,6 +72,9 @@ const (
 	// ScopeMailSend is the exact authorized action for policy-gated outbound email
 	// approvals from apps/mail.
 	ScopeMailSend = "mail.send"
+	// ScopeCustomerMessage is the exact authorized action for outbound merchant
+	// customer communications (order confirmation and shipment tracking emails).
+	ScopeCustomerMessage = "customer.message"
 	// ScopeMarketsPacketPublishExternal is the exact authorized action for scoped
 	// external research packet distribution approvals from apps/markets.
 	ScopeMarketsPacketPublishExternal = "markets.packet.publish_external"
@@ -91,6 +97,7 @@ var forbiddenScopeTokens = []string{
 var allowedDecisionScopes = map[string]bool{
 	ScopeFactoryBuildSandbox:          true,
 	ScopeMailSend:                     true,
+	ScopeCustomerMessage:              true,
 	ScopeMarketsPacketPublishExternal: true,
 }
 
@@ -659,14 +666,17 @@ func inboxIdempotencyKey(org, cardID, approvalID string) string {
 	return fmt.Sprintf("inbox:%s:%s:%s", org, cardID, approvalID)
 }
 
-// exposeInbox publishes the internal plane operation for deduplicated,
-// org-scoped Inbox to-do self-healing cards (such as missing provider
-// credentials). It creates no public ingest endpoint; org authority comes
+// exposeInbox publishes the internal plane operations for org-scoped Inbox
+// cards (deduplicated to-do self-healing cards and HIP-1452 single-use decision
+// approval gates). They create no public ingest endpoints; org authority comes
 // strictly from cloud.Tenant(ctx).
 func exposeInbox(o ops) {
 	cloud.Plane().Post("/auto/inbox/todo/sync", o.planeSyncInboxTodo,
 		zip.WithOperationID(client.AutoInboxTodoSync),
 		zip.WithSummary("Upsert or auto-resolve one deduplicated org-scoped Inbox to-do card"))
+	cloud.Plane().Post("/auto/inbox/approval/gate", o.planeApprovalGate,
+		zip.WithOperationID(client.AutoInboxApprovalGate),
+		zip.WithSummary("Emit or atomically consume a human-approved Inbox decision card for an outbound action"))
 }
 
 // ProviderCredentialTodo constructs a canonical deduplicated Inbox to-do card
@@ -736,4 +746,250 @@ func (o ops) planeSyncInboxTodo(ctx context.Context, in *client.InboxTodoSyncIn)
 		return nil, zip.Errorf(500, "inbox todo sync: %v", err)
 	}
 	return &out, nil
+}
+
+// planeApprovalGate handles internal peer calls to emit an org- and
+// payload-bound Inbox decision card on first encounter and atomically consume
+// the human org-admin approval (approved -> consumed) once-only when approved.
+//
+// Invariant: outbound merchant customer communications NEVER bypass Hanzo
+// Inbox, NEVER create duplicate decision cards for the same (org, scope, key),
+// NEVER accept a modified payload digest, and NEVER consume an approval twice.
+func (o ops) planeApprovalGate(ctx context.Context, in *client.InboxApprovalGateIn) (*client.InboxApprovalGateOut, error) {
+	org, ok := cloud.Tenant(ctx)
+	if !ok {
+		return nil, zip.ErrForbidden("inbox approval gate: no org on the call")
+	}
+	if in == nil {
+		return nil, zip.ErrBadRequest("inbox approval gate: empty body")
+	}
+	key := strings.TrimSpace(in.Key)
+	if key == "" || len(key) > maxField {
+		return nil, zip.ErrBadRequest("inbox approval gate requires a bounded key")
+	}
+	scope, err := validateDecisionScope(in.Scope)
+	if err != nil {
+		return nil, err
+	}
+	payloadDigest := strings.TrimSpace(in.PayloadDigest)
+	if payloadDigest == "" || len(payloadDigest) > maxField {
+		return nil, zip.ErrBadRequest("inbox approval gate requires a payloadDigest")
+	}
+
+	taskID := "approval:" + scope + ":" + key
+	st := o.s.State.store
+
+	// Serialize per (org, taskID) so concurrent sweeps never create duplicate
+	// Inbox decision cards for the same outbound message.
+	flightKey := "gate\x00" + org + "\x00" + taskID
+	flight, leader := o.s.State.flights.acquire(flightKey)
+	if !leader {
+		select {
+		case <-flight.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	} else {
+		defer o.s.State.flights.release(flightKey, flight)
+	}
+
+	card, appr, cont, err := st.FindDecisionByTask(ctx, org, taskID, scope)
+	if errors.Is(err, errNotFound) {
+		agentName := strings.TrimSpace(in.Agent)
+		if agentName == "" {
+			agentName = "commerce"
+		}
+		actor := "agent:" + agentName
+		title := strings.TrimSpace(in.Title)
+		if title == "" {
+			title = fmt.Sprintf("Approve %s (%s)", scope, key)
+		}
+		if len(title) > maxField {
+			title = title[:maxField]
+		}
+		summary := strings.TrimSpace(in.Summary)
+		if len(summary) > maxField*4 {
+			summary = summary[:maxField*4]
+		}
+		why := strings.TrimSpace(in.Why)
+		if why == "" {
+			why = "Outbound customer communication requires explicit human approval before dispatch."
+		}
+		if len(why) > maxField {
+			why = why[:maxField]
+		}
+
+		meta := map[string]string{
+			"key":           key,
+			"payloadDigest": payloadDigest,
+		}
+		for mk, mv := range in.Metadata {
+			mk = strings.TrimSpace(mk)
+			mv = strings.TrimSpace(mv)
+			if mk == "" || mk == "key" || mk == "payloadDigest" || mv == "" {
+				continue
+			}
+			if len(mv) > maxField {
+				mv = mv[:maxField]
+			}
+			meta[mk] = mv
+		}
+
+		contPayload := ContinuationPayload{
+			Action:      scope,
+			Environment: "sandbox",
+			Metadata:    meta,
+		}
+		paramsJSON, merr := canonicalContinuationJSON(contPayload)
+		if merr != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "marshal approval payload: %v", merr)
+		}
+
+		now := time.Now().UnixMilli()
+		cardID := mint.ID("card")
+		target := inboxApprovalTarget(taskID, cardID)
+		digest := approvalDigest(org, scope, actor, target, paramsJSON)
+
+		evBytes, _ := json.Marshal([]EvidenceItem{{
+			Kind:     "artifact",
+			Label:    title,
+			Ref:      key,
+			Digest:   payloadDigest,
+			Summary:  summary,
+			Metadata: meta,
+		}})
+
+		newCard := inboxCardRow{
+			ID:                cardID,
+			Org:               org,
+			Type:              CardTypeDecision,
+			Title:             title,
+			Summary:           summary,
+			Agent:             agentName,
+			TaskID:            taskID,
+			EvidenceJSON:      string(evBytes),
+			RecommendedAction: "Review and approve outbound message in Hanzo Inbox",
+			Why:               why,
+			Scope:             scope,
+			Status:            CardStatusNeedsYou,
+			CreatedAt:         now,
+			UpdatedAt:         now,
+		}
+		newAppr := &Approval{
+			ID:            mint.ID("appr"),
+			Org:           org,
+			RunID:         taskID,
+			Step:          cardID,
+			Operation:     scope,
+			Actor:         actor,
+			Target:        target,
+			ParamsDigest:  digest,
+			Params:        paramsJSON,
+			PolicyVersion: approvalPolicyVersion,
+			Reason:        clip(why),
+			Status:        approvalPending,
+			Created:       now,
+			ExpiresAt:     now + defaultApprovalTTL.Milliseconds(),
+		}
+		newCont := &taskContinuationRow{
+			Org:              org,
+			CardID:           cardID,
+			TaskID:           taskID,
+			Scope:            scope,
+			Status:           TaskStatusPaused,
+			ContinuationJSON: paramsJSON,
+			CreatedAt:        now,
+			UpdatedAt:        now,
+		}
+		created, cerr := st.CreateInboxCard(ctx, newCard, newAppr, newCont)
+		if cerr != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "create inbox approval decision: %v", cerr)
+		}
+		return &client.InboxApprovalGateOut{
+			Approved:   false,
+			Status:     approvalPending,
+			CardID:     created.ID,
+			ApprovalID: created.ApprovalID,
+			Created:    true,
+		}, nil
+	}
+	if err != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "lookup inbox approval: %v", err)
+	}
+
+	// Verify the caller's message payload digest matches the exact payload bound
+	// when the Inbox decision card was created.
+	var storedPayload ContinuationPayload
+	if err := json.Unmarshal([]byte(cont.ContinuationJSON), &storedPayload); err != nil {
+		return nil, zip.Errorf(http.StatusConflict, "corrupt approval continuation payload")
+	}
+	boundDigest := strings.TrimSpace(storedPayload.Metadata["payloadDigest"])
+	if boundDigest == "" || subtle.ConstantTimeCompare([]byte(payloadDigest), []byte(boundDigest)) != 1 {
+		return nil, zip.Errorf(http.StatusConflict, "payloadDigest does not match the bound Inbox approval")
+	}
+
+	now := time.Now().UnixMilli()
+	if appr.Status == approvalExpired || (appr.Status != approvalConsumed && appr.ExpiresAt > 0 && appr.ExpiresAt <= now) {
+		if appr.Status == approvalPending {
+			_ = st.ExpireInboxDecision(ctx, org, card.ID, appr.ID, now)
+		}
+		return &client.InboxApprovalGateOut{
+			Approved:   false,
+			Status:     approvalExpired,
+			CardID:     card.ID,
+			ApprovalID: appr.ID,
+		}, nil
+	}
+
+	switch appr.Status {
+	case approvalPending, approvalDenied, approvalConsumed:
+		return &client.InboxApprovalGateOut{
+			Approved:   false,
+			Status:     appr.Status,
+			CardID:     card.ID,
+			ApprovalID: appr.ID,
+			DecidedBy:  appr.DecidedBy,
+		}, nil
+	case approvalApproved:
+		// Re-verify HIP-1452 integrity before single-use atomic consumption.
+		expectedDigest := approvalDigest(org, appr.Operation, appr.Actor, appr.Target, appr.Params)
+		if subtle.ConstantTimeCompare([]byte(expectedDigest), []byte(appr.ParamsDigest)) != 1 {
+			return nil, zip.Errorf(http.StatusConflict, "approval payload integrity check failed")
+		}
+		if appr.PolicyVersion != approvalPolicyVersion {
+			return nil, zip.Errorf(http.StatusConflict, "approval policy version mismatch")
+		}
+		decider := strings.TrimSpace(appr.DecidedBy)
+		requester := strings.TrimPrefix(strings.TrimSpace(appr.Actor), "human:")
+		if decider == "" || (requester != "" && !strings.HasPrefix(requester, "agent:") && strings.EqualFold(requester, decider)) {
+			return nil, zip.Errorf(http.StatusConflict, "approval lacks valid non-self human decider")
+		}
+		won, cerr := st.ConsumeDecisionApproval(ctx, org, card.ID, appr.ID, scope, appr.ParamsDigest, appr.PolicyVersion, now)
+		if cerr != nil {
+			return nil, zip.Errorf(http.StatusInternalServerError, "consume inbox approval: %v", cerr)
+		}
+		if !won {
+			return &client.InboxApprovalGateOut{
+				Approved:   false,
+				Status:     approvalConsumed,
+				CardID:     card.ID,
+				ApprovalID: appr.ID,
+				DecidedBy:  decider,
+			}, nil
+		}
+		return &client.InboxApprovalGateOut{
+			Approved:   true,
+			Status:     approvalConsumed,
+			CardID:     card.ID,
+			ApprovalID: appr.ID,
+			DecidedBy:  decider,
+		}, nil
+	default:
+		return &client.InboxApprovalGateOut{
+			Approved:   false,
+			Status:     appr.Status,
+			CardID:     card.ID,
+			ApprovalID: appr.ID,
+		}, nil
+	}
 }

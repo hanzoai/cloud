@@ -114,3 +114,28 @@ func TestAPlanePokeAsksTheOpenSourceCollection(t *testing.T) {
 		t.Fatalf("runs %d, result %+v, want one run and plane:git/git_metrics_collect 200", runs.Load(), out)
 	}
 }
+
+// TestAPlanePokeRunsCommerceCheckoutRelease verifies that the registered host
+// cron plane op invokes commerce/commerce_checkout_release as the platform org
+// and decodes its *client.CheckoutReleaseOut reply cleanly.
+func TestAPlanePokeRunsCommerceCheckoutRelease(t *testing.T) {
+	var runs atomic.Int32
+	app := zip.New(zip.Config{AppName: commerce.App})
+	app.Post("/commerce/checkout/release", func(ctx context.Context, _ *struct{}) (*client.CheckoutReleaseOut, error) {
+		if zip.CallerOf(ctx).Org != authz.AdminOrg {
+			return nil, zip.ErrForbidden("checkout release sweep: the platform runs it")
+		}
+		runs.Add(1)
+		return &client.CheckoutReleaseOut{Released: 2}, nil
+	}, zip.WithOperationID(client.CommerceCheckoutRelease))
+	planetest.Bind(t, commerce.App, app)
+	wirePoke(t, "commerce-checkout-release", client.CommerceCheckoutRelease)
+
+	out, err := poke(context.Background(), EntryInput{Name: "commerce-checkout-release"})
+	if err != nil {
+		t.Fatalf("commerce checkout release poke failed: %v", err)
+	}
+	if runs.Load() != 1 || out.URL != "plane:commerce/commerce_checkout_release" || out.Status != http.StatusOK {
+		t.Fatalf("runs=%d result=%+v, want 1 run and plane:commerce/commerce_checkout_release 200", runs.Load(), out)
+	}
+}

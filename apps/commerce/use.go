@@ -187,6 +187,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	exposeEntitlement()
 	exposeRate()
 	exposeLimits()
+	exposeCheckoutRelease()
 
 	// The embedded hanzoai/commerce module registers its own addresses on the
 	// concrete App. commerce's app-wide reach (it wraps ALL of /v1, below) is
@@ -386,6 +387,11 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// published catalog and vehicle-fitment projections while keeping all
 	// merchant routes, private inventory, and mutations strictly authenticated.
 	commercemid.SetPublicStorefrontResolver(resolvePublicStorefrontOrg)
+	// Connect outbound merchant customer emails to Hanzo Inbox (apps/auto) via
+	// the peer plane so no customer mail ever dispatches without explicit human
+	// approval, and register the recurring expired-hold recovery cron.
+	commercestore.ApproveMessage = inboxApproveMessage
+	startCheckoutReleaseCron(lg)
 
 	// THE ONE GROUP the module's own route tables bind onto, at commerce's own
 	// root. Chain mirrors the standalone /v1 bundle: gated request context, host,
