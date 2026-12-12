@@ -273,10 +273,12 @@ func init() {
 	// the store CRUD on the same rest.Rest scaffold, plus the authorize/capture/
 	// charge family and the listing reads and writes.
 	add(typingOwed, "the storefront and checkout surface (commercestore.Route). "+moduleHandler,
+		"DELETE /v1/commerce/store/carts/{cartid}/line-items/{lineid}",
 		"DELETE /v1/commerce/store/{storeid}",
 		"DELETE /v1/commerce/store/{storeid}/listing/{key}",
 		"GET /v1/commerce/store",
 		"GET /v1/commerce/store/access",
+		"GET /v1/commerce/store/carts/{cartid}",
 		"GET /v1/commerce/store/current",
 		"GET /v1/commerce/store/{storeid}",
 		"GET /v1/commerce/store/{storeid}/bundle/{key}",
@@ -287,6 +289,12 @@ func init() {
 		"PATCH /v1/commerce/store/{storeid}",
 		"PATCH /v1/commerce/store/{storeid}/listing/{key}",
 		"POST /v1/commerce/store",
+		"POST /v1/commerce/store/carts",
+		"POST /v1/commerce/store/carts/{cartid}",
+		"POST /v1/commerce/store/carts/{cartid}/complete",
+		"POST /v1/commerce/store/carts/{cartid}/line-items",
+		"POST /v1/commerce/store/carts/{cartid}/line-items/{lineid}",
+		"POST /v1/commerce/store/carts/{cartid}/shipping-methods",
 		"POST /v1/commerce/store/token",
 		"POST /v1/commerce/store/{storeid}",
 		"POST /v1/commerce/store/{storeid}/authorize",
@@ -603,9 +611,14 @@ func TestTheLedgersSumToTheServedSurface(t *testing.T) {
 	// GET /v1/commerce/store/* storefront catalog/region/shipping read routes
 	// were converted into first-class typed operations backed by
 	// hanzo.ai/commerce/api/store's exported value-taking core (v1.50.286).
+	// owedCeil rose 265 → 273 (+8) when hanzo.ai/commerce@v1.50.289 mounted the
+	// 8 Medusa-compatible storefront cart lifecycle routes (/v1/commerce/store/carts*)
+	// unconditionally in commercestore.RouteCore so anonymous published storefronts
+	// can create/read/mutate carts via PublicStorefrontCartOrToken until a
+	// value-taking cart core is exported from hanzoai/commerce.
 	const (
 		typedFloor = 36
-		owedCeil   = 265
+		owedCeil   = 273
 	)
 	if len(typed) < typedFloor {
 		t.Errorf("typed ops fell to %d, below the floor of %d — a typed op was removed or stopped "+
