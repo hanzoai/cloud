@@ -268,3 +268,12 @@ Benchmarks for this server live in
 ## Licence
 
 Apache-2.0 OR MIT, at your option. See [LICENSE](LICENSE).
+
+## Run with Docker Compose
+
+Start Hanzo Cloud with persistent storage (`/var/lib/cloud`) and healthcheck verification:
+
+```bash
+docker compose up -d
+curl -fsS http://127.0.0
+```
