@@ -68397,6 +68397,20 @@ components:
             address is something your own org already owns.
           type: string
       type: object
+    project.projectsPurgeIn:
+      properties:
+        paths:
+          description: |-
+            Paths optionally narrows edge invalidation to these exact route paths
+            (e.g. ["/pricing", "/docs/api"]) across liveUrl and all verified custom
+            domains, without invalidating the whole site cache tag.
+          items:
+            type: string
+          type: array
+        slug:
+          description: Slug is the project's org-unique handle, from the path.
+          type: string
+      type: object
     project.projectsRelease:
       properties:
         active:
@@ -183318,10 +183332,13 @@ paths:
       description: |-
         Flushes the site's edge cache without redeploying anything.
 
-        It invalidates the edge cache-tag `site-<namespace>-<slug>` and purges the
-        project's mutable entrypoint URLs (`/`, `/index.html`, `/404.html`,
-        `/config.json`) on `liveUrl` and all verified custom domains, stamps
-        `lastPurgeAt` (unix seconds), and sets `edgePurged` to report whether the
+        When `paths` is omitted, it invalidates the edge cache-tag
+        `site-<namespace>-<slug>` and purges the project's mutable entrypoint URLs
+        (`/`, `/index.html`, `/404.html`, `/config.json`) on `liveUrl` and all
+        verified custom domains. When `paths` is provided, it invalidates only those
+        exact canonical route URLs on `liveUrl` and all verified custom domains
+        without purging the whole site cache-tag. In both modes it stamps
+        `lastPurgeAt` (unix seconds) and sets `edgePurged` to report whether the
         edge actually accepted the invalidation. It NEVER writes or deletes the S3
         origin — the live build keeps serving; only stale copies held at the edge
         drop, so the next request re-fetches the current artifact from origin.
@@ -183333,14 +183350,18 @@ paths:
         resolved within that principal's org, so another tenant's slug is a 404.
       operationId: post_project_by_slug_purge
       parameters:
-      - description: |-
-          Slug is the project to act on, from the path. It is unique within the
-          caller's org and nowhere else, so another tenant's slug is a 404.
+      - description: Slug is the project's org-unique handle, from the path.
         in: path
         name: slug
         required: true
         schema:
           type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/project.projectsPurgeIn'
+        required: true
       responses:
         "200":
           content:

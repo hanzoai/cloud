@@ -3,11 +3,14 @@ package cloudflare
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -445,5 +448,344 @@ func TestPurgeURLsWithPinnedZoneRoutesOtherApexToDiscoveredZone(t *testing.T) {
 	}
 	if len(purged) != 2 {
 		t.Errorf("unexpected extra zones purged: %v", purged)
+	}
+}
+
+func fastPurgeRetries(t *testing.T) {
+	t.Helper()
+	prevBackoffs := purgeRetryBackoffs
+	prevMax := maxPurgeRetryAfter
+	purgeRetryBackoffs = []time.Duration{time.Millisecond, 2 * time.Millisecond}
+	maxPurgeRetryAfter = 5 * time.Millisecond
+	t.Cleanup(func() {
+		purgeRetryBackoffs = prevBackoffs
+		maxPurgeRetryAfter = prevMax
+	})
+}
+
+// TestPurgeHTTP200SuccessFalseReturnsError proves that Cloudflare HTTP 200 with
+// {"success": false, "errors": [...]}, empty body, or malformed JSON NEVER
+// returns nil (false-positive success) and is NOT retried as a transient error.
+func TestPurgeHTTP200SuccessFalseReturnsError(t *testing.T) {
+	fastPurgeRetries(t)
+	cases := []struct {
+		name    string
+		body    string
+		wantSub string
+	}{
+		{
+			name:    "success_false_with_errors",
+			body:    `{"success":false,"errors":[{"code":10000,"message":"Authentication error"}],"result":null}`,
+			wantSub: "[10000] Authentication error",
+		},
+		{
+			name:    "success_false_empty_errors",
+			body:    `{"success":false,"errors":[]}`,
+			wantSub: "success=false",
+		},
+		{
+			name:    "empty_200_body",
+			body:    ``,
+			wantSub: "empty response envelope",
+		},
+		{
+			name:    "malformed_200_json",
+			body:    `not-json`,
+			wantSub: "malformed response envelope",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var hits atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					w.WriteHeader(http.StatusForbidden)
+					return
+				}
+				hits.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+
+			p := testEdge("tok", "zone123", srv.URL, srv.Client())
+			defer p.Stop()
+
+			err := p.PurgeTags(context.Background(), "site-acme-app")
+			if err == nil {
+				t.Fatalf("PurgeTags returned nil on HTTP 200 %s; want explicit error", tc.name)
+			}
+			if !strings.Contains(err.Error(), tc.wantSub) {
+				t.Errorf("PurgeTags error = %q, want substring %q", err.Error(), tc.wantSub)
+			}
+			if got := hits.Load(); got != 1 {
+				t.Errorf("PurgeTags attempts = %d, want 1 (logical 200 failure must not retry)", got)
+			}
+
+			hits.Store(0)
+			report, err := p.PurgeURLsWithReport(context.Background(), "https://markets.hanzo.app/")
+			if err == nil {
+				t.Fatalf("PurgeURLsWithReport returned nil on HTTP 200 %s; want explicit error", tc.name)
+			}
+			if !strings.Contains(err.Error(), tc.wantSub) {
+				t.Errorf("PurgeURLsWithReport error = %q, want substring %q", err.Error(), tc.wantSub)
+			}
+			if report == nil || report.Failed != 1 || report.Succeeded != 0 || len(report.Batches) != 1 || report.Batches[0].Success {
+				t.Fatalf("unexpected report = %+v", report)
+			}
+			if got := hits.Load(); got != 1 {
+				t.Errorf("PurgeURLsWithReport attempts = %d, want 1", got)
+			}
+		})
+	}
+}
+
+// TestPurgeRoutesExactCanonicalBatchesAndReceipts proves route-specific
+// invalidation sends exact canonical URLs in <=30-URL {"files":[...]} batches
+// (never purge_everything), strips fragments, normalizes host casing, and
+// aggregates exact per-batch Cloudflare receipts.
+func TestPurgeRoutesExactCanonicalBatchesAndReceipts(t *testing.T) {
+	fastPurgeRetries(t)
+	var mu sync.Mutex
+	var bodies []map[string]any
+	var batchSeq atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/zones" {
+			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"zone-app"}]}`))
+			return
+		}
+		var body map[string]any
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		mu.Lock()
+		bodies = append(bodies, body)
+		mu.Unlock()
+		n := batchSeq.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"success":true,"result":{"id":"purge-id-%d"}}`, n)
+	}))
+	defer srv.Close()
+
+	routes := make([]string, 0, 36)
+	for i := range 33 {
+		routes = append(routes, fmt.Sprintf("/docs/page-%d", i))
+	}
+	// Duplicates with different fragment/leading-slash/casing must deduplicate.
+	routes = append(routes, "docs/page-0#section", "/docs/page-1#top", "../escape", "https://evil.test/x")
+
+	p := testEdge("tok", "", srv.URL, srv.Client())
+	defer p.Stop()
+
+	report, err := p.PurgeRoutes(context.Background(), []string{"MARKETS.HANZO.APP."}, routes)
+	if err != nil {
+		t.Fatalf("PurgeRoutes: %v", err)
+	}
+	if report.Succeeded != 2 || report.Failed != 0 || len(report.Batches) != 2 {
+		t.Fatalf("unexpected report summary: %+v", report)
+	}
+	if len(report.Batches[0].URLs) != 30 || len(report.Batches[1].URLs) != 3 {
+		t.Fatalf("batch sizes = (%d, %d), want (30, 3)", len(report.Batches[0].URLs), len(report.Batches[1].URLs))
+	}
+	if report.Batches[0].PurgeID != "purge-id-1" || report.Batches[1].PurgeID != "purge-id-2" {
+		t.Errorf("batch purge IDs = (%q, %q), want (purge-id-1, purge-id-2)", report.Batches[0].PurgeID, report.Batches[1].PurgeID)
+	}
+	if report.Batches[0].URLs[0] != "https://markets.hanzo.app/docs/page-0" {
+		t.Errorf("first canonical URL = %q", report.Batches[0].URLs[0])
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	for i, body := range bodies {
+		if _, hasAll := body["purge_everything"]; hasAll {
+			t.Errorf("batch %d unexpectedly sent purge_everything: %v", i, body)
+		}
+		if _, hasFiles := body["files"]; !hasFiles {
+			t.Errorf("batch %d missing files selector: %v", i, body)
+		}
+	}
+}
+
+// TestPurgeURLsTransient429And5xxRetryAndExhaustion proves bounded retries for
+// transient 429 (honoring Retry-After) and 502/503, plus clean failure when
+// transient errors persist past the retry budget.
+func TestPurgeURLsTransient429And5xxRetryAndExhaustion(t *testing.T) {
+	fastPurgeRetries(t)
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		n := attempts.Add(1)
+		switch n {
+		case 1:
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":971,"message":"rate limited"}]}`))
+		case 2:
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":503,"message":"edge busy"}]}`))
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"success":true,"result":{"id":"recovered-1"}}`))
+		}
+	}))
+	defer srv.Close()
+
+	p := testEdge("tok", "zone123", srv.URL, srv.Client())
+	defer p.Stop()
+
+	report, err := p.PurgeURLsWithReport(context.Background(), "https://markets.hanzo.app/")
+	if err != nil {
+		t.Fatalf("expected transient 429+503 to recover on 3rd attempt, got %v", err)
+	}
+	if report.Succeeded != 1 || report.Failed != 0 || report.Batches[0].Attempts != 3 || report.Batches[0].PurgeID != "recovered-1" {
+		t.Fatalf("unexpected recovery report: %+v", report)
+	}
+
+	// Persistent 502 must fail after 1+2 retries and report all 3 attempts.
+	var failAttempts atomic.Int32
+	failSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		failAttempts.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte(`upstream bad gateway`))
+	}))
+	defer failSrv.Close()
+
+	pFail := testEdge("tok", "zone123", failSrv.URL, failSrv.Client())
+	defer pFail.Stop()
+
+	failReport, err := pFail.PurgeURLsWithReport(context.Background(), "https://markets.hanzo.app/pricing")
+	if err == nil {
+		t.Fatal("expected error when 502 persists past retry budget")
+	}
+	if failAttempts.Load() != 3 || failReport.Batches[0].Attempts != 3 || failReport.Batches[0].StatusCode != http.StatusBadGateway {
+		t.Fatalf("unexpected exhaustion report: attempts=%d report=%+v", failAttempts.Load(), failReport)
+	}
+}
+
+// TestPurgeURLsPartialBatchFailureAggregatesAllReceiptsAndErrors proves that in
+// a multi-batch purge, one failing batch never aborts subsequent batches AND
+// every partial failure (including HTTP 200 success:false and 502) is preserved
+// in both the returned *PurgeError and the per-batch PurgeReport.
+func TestPurgeURLsPartialBatchFailureAggregatesAllReceiptsAndErrors(t *testing.T) {
+	fastPurgeRetries(t)
+	var mu sync.Mutex
+	batchCalls := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		var body struct {
+			Files []string `json:"files"`
+		}
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		first := body.Files[0]
+		mu.Lock()
+		batchCalls[first]++
+		mu.Unlock()
+		switch {
+		case strings.HasSuffix(first, "/p0"):
+			_, _ = w.Write([]byte(`{"success":true,"result":{"id":"ok-batch-0"}}`))
+		case strings.HasSuffix(first, "/p30"):
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":1080,"message":"batch 1 rejected"}]}`))
+		case strings.HasSuffix(first, "/p60"):
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":5020,"message":"batch 2 bad gateway"}]}`))
+		default:
+			t.Errorf("unexpected batch first URL: %s", first)
+		}
+	}))
+	defer srv.Close()
+
+	urls := make([]string, 0, 65)
+	for i := range 65 {
+		urls = append(urls, fmt.Sprintf("https://markets.hanzo.app/p%d", i))
+	}
+
+	p := testEdge("tok", "zone123", srv.URL, srv.Client())
+	defer p.Stop()
+
+	report, err := p.PurgeURLsWithReport(context.Background(), urls...)
+	if err == nil {
+		t.Fatal("expected partial-batch PurgeError, got nil")
+	}
+	var perr *PurgeError
+	if !errors.As(err, &perr) {
+		t.Fatalf("expected *PurgeError, got %T: %v", err, err)
+	}
+	if len(perr.Errs) != 2 {
+		t.Fatalf("len(perr.Errs) = %d, want 2 (batch 1 + batch 2): %v", len(perr.Errs), perr.Errs)
+	}
+	if !strings.Contains(err.Error(), "batch 1 rejected") || !strings.Contains(err.Error(), "batch 2 bad gateway") {
+		t.Errorf("aggregated error missing one of the batch errors: %q", err.Error())
+	}
+	if report.Succeeded != 1 || report.Failed != 2 || len(report.Batches) != 3 {
+		t.Fatalf("report counts = (ok=%d fail=%d batches=%d), want (1, 2, 3)", report.Succeeded, report.Failed, len(report.Batches))
+	}
+	if !report.Batches[0].Success || report.Batches[0].PurgeID != "ok-batch-0" {
+		t.Errorf("batch 0 receipt = %+v, want success with ok-batch-0", report.Batches[0])
+	}
+	if report.Batches[1].Success || report.Batches[1].StatusCode != http.StatusOK || len(report.Batches[1].Errors) != 1 || report.Batches[1].Errors[0].Code != 1080 {
+		t.Errorf("batch 1 receipt = %+v, want 200 success=false code=1080", report.Batches[1])
+	}
+	if report.Batches[2].Success || report.Batches[2].StatusCode != http.StatusBadGateway || report.Batches[2].Attempts != 3 {
+		t.Errorf("batch 2 receipt = %+v, want 502 after 3 attempts", report.Batches[2])
+	}
+
+	// Verify batch 1 (200 success:false) was NOT retried while batch 2 (502) WAS retried.
+	mu.Lock()
+	defer mu.Unlock()
+	if batchCalls["https://markets.hanzo.app/p30"] != 1 {
+		t.Errorf("batch 1 calls = %d, want 1", batchCalls["https://markets.hanzo.app/p30"])
+	}
+	if batchCalls["https://markets.hanzo.app/p60"] != 3 {
+		t.Errorf("batch 2 calls = %d, want 3", batchCalls["https://markets.hanzo.app/p60"])
+	}
+}
+
+// TestLookupZoneHTTP200SuccessFalseReturnsErrorAndFallsBackToPinnedZone proves
+// GET /zones HTTP 200 with {"success": false} is treated as a lookup error (not
+// "zone does not exist") so a pinned zone still falls back cleanly.
+func TestLookupZoneHTTP200SuccessFalseReturnsErrorAndFallsBackToPinnedZone(t *testing.T) {
+	fastPurgeRetries(t)
+	var purged []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/zones" {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":9109,"message":"Unauthorized to access requested resource"}]}`))
+			return
+		}
+		var body struct {
+			Files []string `json:"files"`
+		}
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &body)
+		mu.Lock()
+		purged = append(purged, body.Files...)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"success":true,"result":{"id":"ok-pinned"}}`))
+	}))
+	defer srv.Close()
+
+	p := testEdge("tok", "pinned-zone", srv.URL, srv.Client())
+	defer p.Stop()
+	if err := p.PurgeURLs(context.Background(), "https://markets.hanzo.app/pricing"); err != nil {
+		t.Fatalf("PurgeURLs: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(purged, []string{"https://markets.hanzo.app/pricing"}) {
+		t.Fatalf("purged = %v, want fallback to pinned zone", purged)
 	}
 }

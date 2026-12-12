@@ -237,7 +237,8 @@ func (p *Edge) lookupZone(ctx context.Context, name string) (string, error) {
 	}
 
 	var out struct {
-		Success bool `json:"success"`
+		Success bool         `json:"success"`
+		Errors  []cfAPIError `json:"errors"`
 		Result  []struct {
 			ID string `json:"id"`
 		} `json:"result"`
@@ -245,7 +246,10 @@ func (p *Edge) lookupZone(ctx context.Context, name string) (string, error) {
 	if err := json.Unmarshal(body, &out); err != nil {
 		return "", fmt.Errorf("cf zones: decode: %w", err)
 	}
-	if !out.Success || len(out.Result) == 0 {
+	if !out.Success {
+		return "", fmt.Errorf("cf zones: cloudflare returned success=false: %s", formatCFErrors(out.Errors))
+	}
+	if len(out.Result) == 0 {
 		return "", nil
 	}
 	return out.Result[0].ID, nil

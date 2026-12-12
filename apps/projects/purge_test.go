@@ -13,13 +13,16 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/apps/sites/cloudflare"
 	"hanzo.ai/cloud/internal/sqltest"
+	luxlog "github.com/luxfi/log"
 )
 
 // TestPurge_StampsLastPurgeAt_DraftProject: a never-deployed project (LastPurgeAt
@@ -249,4 +252,115 @@ func TestPurge_InvokesPurgeURLsForLiveAndCustomDomains_SurvivesNonEnterpriseTagF
 			t.Fatalf("edgePurged = %v, want false when both PurgeTags and PurgeURLs failed", pv.EdgePurged)
 		}
 	})
+}
+
+// TestPurge_RouteSpecificPathsInvalidatesOnlyRequestedRoutes proves that
+// POST /v1/project/:slug/purge with explicit paths purges ONLY those exact
+// canonical route URLs across liveUrl and verified custom domains (never
+// calling PurgeTags or purge_everything), refuses traversal paths with 400, and
+// reports edgePurged=false when Cloudflare returns HTTP 200 {"success":false}.
+func TestPurge_RouteSpecificPathsInvalidatesOnlyRequestedRoutes(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		startFakeS3(t)
+		bs := &billServer{available: 1000000}
+		app := mountSites(t, &fakeAI{content: okManifest()}, bs.start(t))
+
+		if url := deployVia(t, app, "acme", "markets"); url != "https://markets.hanzo.app" {
+			t.Fatalf("deploy url=%q", url)
+		}
+		if err := mounted.State.store.BindHost(t.Context(), "markets.example.com", "acme", "markets", 1); err != nil {
+			t.Fatalf("BindHost: %v", err)
+		}
+
+		edge := &recordingEdge{configured: true}
+		mounted.State.edge = edge
+
+		// Invalid traversal path refused with 400 before touching edge.
+		if code, body := doSite(t, app, http.MethodPost, "/v1/project/markets/purge", "acme",
+			map[string]any{"paths": []string{"/../etc/passwd"}}); code != http.StatusBadRequest {
+			t.Fatalf("traversal path purge = %d %s, want 400", code, body)
+		}
+
+		// Valid route-specific purge: must NOT call PurgeTags, must call PurgeURLs
+		// with exact canonical route URLs across liveUrl + verified custom domain.
+		code, body := doSite(t, app, http.MethodPost, "/v1/project/markets/purge", "acme",
+			map[string]any{"paths": []string{"/pricing", "docs/api#intro"}})
+		if code != http.StatusOK {
+			t.Fatalf("route purge = %d %s, want 200", code, body)
+		}
+		var pv struct {
+			EdgePurged *bool `json:"edgePurged"`
+		}
+		mustJSON(t, body, &pv)
+		if pv.EdgePurged == nil || !*pv.EdgePurged {
+			t.Fatalf("edgePurged = %v, want true", pv.EdgePurged)
+		}
+		edge.mu.Lock()
+		gotTags := append([]string(nil), edge.tags...)
+		gotURLs := append([]string(nil), edge.urls...)
+		edge.mu.Unlock()
+		if len(gotTags) != 0 {
+			t.Errorf("route-specific purge must not call PurgeTags, got %v", gotTags)
+		}
+		wantURLs := []string{
+			"https://markets.hanzo.app/pricing",
+			"https://markets.hanzo.app/docs/api",
+			"https://markets.example.com/pricing",
+			"https://markets.example.com/docs/api",
+		}
+		if !slices.Equal(gotURLs, wantURLs) {
+			t.Errorf("route-specific PurgeURLs = %v, want %v", gotURLs, wantURLs)
+		}
+
+		// End-to-end against a real cloudflare.Edge + httptest.Server answering
+		// HTTP 200 {"success": false}: edgePurged MUST be false (no false positive).
+		cfSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}`))
+		}))
+		defer cfSrv.Close()
+		realEdge := cloudflare.WithEndpoint("tok-test", "zone-test", cfSrv.URL, cfSrv.Client(), luxlog.New("test"))
+		t.Cleanup(realEdge.Stop)
+		mounted.State.edge = realEdge
+		code, body = doSite(t, app, http.MethodPost, "/v1/project/markets/purge", "acme",
+			map[string]any{"paths": []string{"/pricing"}})
+		if code != http.StatusOK {
+			t.Fatalf("purge against HTTP 200 success=false want 200 (non-fatal), got %d (%s)", code, body)
+		}
+		pv = struct {
+			EdgePurged *bool `json:"edgePurged"`
+		}{}
+		mustJSON(t, body, &pv)
+		if pv.EdgePurged == nil || *pv.EdgePurged {
+			t.Fatalf("edgePurged = %v, want false when Cloudflare returns HTTP 200 success=false", pv.EdgePurged)
+		}
+	})
+}
+
+func TestChangedRoutePathsDerivesExactHTMLRoutes(t *testing.T) {
+	keys := []string{
+		"index.html",
+		"pricing/index.html",
+		"about.html",
+		"assets/app.9f8a7b6c.js",
+		"_next/static/chunks/main.12345.js",
+		"styles/site.css",
+		"sitemap.xml",
+	}
+	got := changedRoutePaths(keys)
+	for _, want := range []string{"/", "/index.html", "/404.html", "/config.json", "/pricing", "/pricing/", "/pricing/index.html", "/about.html", "/about", "/sitemap.xml"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("changedRoutePaths missing %q in %v", want, got)
+		}
+	}
+	for _, forbidden := range []string{"/assets/app.9f8a7b6c.js", "/_next/static/chunks/main.12345.js", "/styles/site.css"} {
+		if slices.Contains(got, forbidden) {
+			t.Errorf("changedRoutePaths must not include fingerprinted/static asset %q", forbidden)
+		}
+	}
 }

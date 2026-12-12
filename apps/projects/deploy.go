@@ -11,6 +11,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -102,10 +104,102 @@ func hostFromURL(raw string) string {
 	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Host), "."))
 }
 
+// maxDeployRoutePaths bounds how many additional changed HTML/mutable route
+// paths a single deploy invalidates via Cloudflare {"files": [...]} (4 batches
+// of 30 URLs per host).
+const maxDeployRoutePaths = 120
+
+func normalizePurgeRoutePath(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", errors.New("purge path must not be empty")
+	}
+	if strings.Contains(raw, "://") {
+		return "", fmt.Errorf("purge path %q must be a relative path, not a URL", raw)
+	}
+	for _, r := range raw {
+		if r < 0x20 || r == 0x7f {
+			return "", fmt.Errorf("purge path %q contains control characters", raw)
+		}
+	}
+	if i := strings.IndexByte(raw, '#'); i >= 0 {
+		raw = raw[:i]
+	}
+	if !strings.HasPrefix(raw, "/") {
+		raw = "/" + raw
+	}
+	pathOnly := raw
+	if q := strings.IndexByte(raw, '?'); q >= 0 {
+		pathOnly = raw[:q]
+	}
+	for _, seg := range strings.Split(pathOnly, "/") {
+		if seg == ".." {
+			return "", fmt.Errorf("purge path %q must not contain traversal segments", raw)
+		}
+	}
+	return raw, nil
+}
+
+// changedRoutePaths derives canonical mutable route paths from uploaded S3 site
+// object keys (HTML documents and mutable top-level metadata files) so
+// multi-page static deploys invalidate exact updated routes on non-Enterprise
+// Cloudflare zones without resorting to purge_everything.
+func changedRoutePaths(keys []string) []string {
+	if len(keys) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(purgeEntryPaths))
+	var out []string
+	add := func(p string) {
+		if p == "" || seen[p] || len(out) >= maxDeployRoutePaths {
+			return
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	for _, ep := range purgeEntryPaths {
+		add(ep)
+	}
+	sorted := append([]string(nil), keys...)
+	slices.Sort(sorted)
+	for _, k := range sorted {
+		clean := strings.TrimPrefix(path.Clean("/"+strings.TrimSpace(k)), "/")
+		if clean == "" || clean == "." {
+			continue
+		}
+		lower := strings.ToLower(clean)
+		switch {
+		case strings.HasSuffix(lower, "/index.html"):
+			dir := strings.TrimSuffix(clean, "/index.html")
+			add("/" + dir)
+			add("/" + dir + "/")
+			add("/" + clean)
+		case lower == "index.html":
+			add("/")
+			add("/index.html")
+		case strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm"):
+			add("/" + clean)
+			if strings.HasSuffix(lower, ".html") && lower != "404.html" {
+				add("/" + strings.TrimSuffix(clean, clean[len(clean)-len(".html"):]))
+			}
+		case lower == "config.json" || lower == "manifest.json" || lower == "sitemap.xml" || lower == "robots.txt":
+			add("/" + clean)
+		}
+	}
+	return out
+}
+
 // projectPurgeURLs builds the deduplicated list of full entrypoint URLs to
 // purge for a project: its canonical liveUrl host, every verified custom domain
 // bound to the project, and any extraHosts (such as a just-released domain).
 func projectPurgeURLs(s *cloud.Service[state], ctx context.Context, p Project, extraHosts ...string) []string {
+	return projectPurgeURLsForPaths(s, ctx, p, purgeEntryPaths, extraHosts...)
+}
+
+func projectPurgeURLsForPaths(s *cloud.Service[state], ctx context.Context, p Project, paths []string, extraHosts ...string) []string {
+	if len(paths) == 0 {
+		paths = purgeEntryPaths
+	}
 	var hosts []string
 	seen := make(map[string]bool)
 	addHost := func(raw string) {
@@ -132,10 +226,16 @@ func projectPurgeURLs(s *cloud.Service[state], ctx context.Context, p Project, e
 	if len(hosts) == 0 {
 		return nil
 	}
-	urls := make([]string, 0, len(hosts)*len(purgeEntryPaths))
+	urls := make([]string, 0, len(hosts)*len(paths))
+	seenURL := make(map[string]bool, len(hosts)*len(paths))
 	for _, h := range hosts {
-		for _, ep := range purgeEntryPaths {
-			urls = append(urls, "https://"+h+ep)
+		for _, ep := range paths {
+			u := "https://" + h + ep
+			if seenURL[u] {
+				continue
+			}
+			seenURL[u] = true
+			urls = append(urls, u)
 		}
 	}
 	return urls
@@ -152,9 +252,13 @@ func projectPurgeURLs(s *cloud.Service[state], ctx context.Context, p Project, e
 // true when the edge is configured and at least one invalidation succeeded.
 // Best-effort by construction: never fails a deploy or release activation.
 func purgeTag(s *cloud.Service[state], ctx context.Context, p Project, extraHosts ...string) bool {
+	return purgeTagWithPaths(s, ctx, p, purgeEntryPaths, extraHosts...)
+}
+
+func purgeTagWithPaths(s *cloud.Service[state], ctx context.Context, p Project, paths []string, extraHosts ...string) bool {
 	configured := edgeConfigured(ctx, s.State.edge)
 	tagErr := s.State.edge.PurgeTags(ctx, sites.CacheTag(cmp.Or(p.Namespace, p.Org), p.Slug))
-	urls := projectPurgeURLs(s, ctx, p, extraHosts...)
+	urls := projectPurgeURLsForPaths(s, ctx, p, paths, extraHosts...)
 	var urlErr error
 	if len(urls) > 0 {
 		urlErr = s.State.edge.PurgeURLs(ctx, urls...)
@@ -179,6 +283,27 @@ func purgeTag(s *cloud.Service[state], ctx context.Context, p Project, extraHost
 	return urlOK || tagOK
 }
 
+// purgeRoutesOnly invalidates ONLY the caller-requested canonical route paths
+// on the project's liveUrl and verified custom domains (never purge_everything
+// and never the site-wide cache tag).
+func purgeRoutesOnly(s *cloud.Service[state], ctx context.Context, p Project, paths []string) bool {
+	configured := edgeConfigured(ctx, s.State.edge)
+	urls := projectPurgeURLsForPaths(s, ctx, p, paths)
+	var urlErr error
+	if len(urls) > 0 {
+		urlErr = s.State.edge.PurgeURLs(ctx, urls...)
+	}
+	if !configured {
+		s.Log.Warn("edge route purge skipped (edge unconfigured)", "org", p.Org, "namespace", p.Namespace, "slug", p.Slug, "paths", paths)
+		return false
+	}
+	if urlErr != nil {
+		s.Log.Warn("edge route URL purge failed (continuing)", "org", p.Org, "namespace", p.Namespace, "slug", p.Slug, "urls", len(urls), "err", urlErr)
+		return false
+	}
+	return len(urls) > 0
+}
+
 // purgeEdge purges the project's edge cache (tags + entrypoint URLs) and stamps
 // LastPurgeAt = now. It is the shared core of the two content-freshness paths —
 // the go-live side effects (onPublish) and the dedicated purge handler — so
@@ -190,12 +315,26 @@ func purgeEdge(s *cloud.Service[state], ctx context.Context, p *Project) bool {
 	return purged
 }
 
+// projectsPurgeIn addresses one project to purge and optionally narrows edge
+// invalidation to specific route paths.
+type projectsPurgeIn struct {
+	// Slug is the project's org-unique handle, from the path.
+	Slug string `json:"slug"`
+	// Paths optionally narrows edge invalidation to these exact route paths
+	// (e.g. ["/pricing", "/docs/api"]) across liveUrl and all verified custom
+	// domains, without invalidating the whole site cache tag.
+	Paths []string `json:"paths,omitempty"`
+}
+
 // PurgeProject flushes the site's edge cache without redeploying anything.
 //
-// It invalidates the edge cache-tag `site-<namespace>-<slug>` and purges the
-// project's mutable entrypoint URLs (`/`, `/index.html`, `/404.html`,
-// `/config.json`) on `liveUrl` and all verified custom domains, stamps
-// `lastPurgeAt` (unix seconds), and sets `edgePurged` to report whether the
+// When `paths` is omitted, it invalidates the edge cache-tag
+// `site-<namespace>-<slug>` and purges the project's mutable entrypoint URLs
+// (`/`, `/index.html`, `/404.html`, `/config.json`) on `liveUrl` and all
+// verified custom domains. When `paths` is provided, it invalidates only those
+// exact canonical route URLs on `liveUrl` and all verified custom domains
+// without purging the whole site cache-tag. In both modes it stamps
+// `lastPurgeAt` (unix seconds) and sets `edgePurged` to report whether the
 // edge actually accepted the invalidation. It NEVER writes or deletes the S3
 // origin — the live build keeps serving; only stale copies held at the edge
 // drop, so the next request re-fetches the current artifact from origin.
@@ -205,12 +344,26 @@ func purgeEdge(s *cloud.Service[state], ctx context.Context, p *Project) bool {
 //
 // Scope: a validated principal is required (401 without one) and the project is
 // resolved within that principal's org, so another tenant's slug is a 404.
-func (o ops) purge(ctx context.Context, in *projectsRef) (*projectsProject, error) {
+func (o ops) purge(ctx context.Context, in *projectsPurgeIn) (*projectsProject, error) {
 	_, _, p, err := o.siteOf(ctx, in.Slug)
 	if err != nil {
 		return nil, err
 	}
-	purged := purgeEdge(o.s, ctx, &p)
+	var purged bool
+	if len(in.Paths) > 0 {
+		norm := make([]string, 0, len(in.Paths))
+		for _, raw := range in.Paths {
+			clean, perr := normalizePurgeRoutePath(raw)
+			if perr != nil {
+				return nil, zip.ErrBadRequest(perr.Error())
+			}
+			norm = append(norm, clean)
+		}
+		purged = purgeRoutesOnly(o.s, ctx, p, norm)
+		p.LastPurgeAt = time.Now().Unix()
+	} else {
+		purged = purgeEdge(o.s, ctx, &p)
+	}
 	p.UpdatedAt = time.Now().Unix()
 	if err := o.s.State.store.UpdateProject(ctx, p); err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "update: %v", err)
@@ -942,7 +1095,11 @@ func land(s *cloud.Service[state], ctx context.Context, org string, p Project, d
 		return Deployment{}, zip.Errorf(http.StatusInternalServerError, "update project: %v", err)
 	}
 	if e.live {
-		purgeTag(s, ctx, p)
+		if routePaths := changedRoutePaths(e.keys); len(routePaths) > 0 {
+			purgeTagWithPaths(s, ctx, p, routePaths)
+		} else {
+			purgeTag(s, ctx, p)
+		}
 		keep(s, org, p, d)
 		emitProjectLifecycle(ctx, cloud.LifecycleDeployLive, org, p, d, p.Slug+" live ("+d.LiveURL+")")
 	} else {

@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -104,11 +106,24 @@ func New(log luxlog.Logger) *Edge {
 // where it can ask KMS, and this package stays what it should be: pure, importing
 // nothing from the repo, holding no opinion about where a secret lives.
 func With(token, zoneID string, log luxlog.Logger) *Edge {
+	return WithEndpoint(token, zoneID, "https://api.cloudflare.com/client/v4", nil, log)
+}
+
+// WithEndpoint builds an Edge targeting a custom Cloudflare-compatible API
+// base URL and HTTP client (defaulting to Cloudflare v4 and a 10s timeout when
+// blank/nil).
+func WithEndpoint(token, zoneID, apiBase string, client *http.Client, log luxlog.Logger) *Edge {
+	if strings.TrimSpace(apiBase) == "" {
+		apiBase = "https://api.cloudflare.com/client/v4"
+	}
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
 	return &Edge{
 		token:   strings.TrimSpace(token),
 		zoneID:  strings.TrimSpace(zoneID),
-		api:     "https://api.cloudflare.com/client/v4",
-		client:  &http.Client{Timeout: 10 * time.Second},
+		api:     strings.TrimRight(strings.TrimSpace(apiBase), "/"),
+		client:  client,
 		log:     log.New("component", "cf-purge"),
 		window:  envDuration("CLOUD_EDGE_PURGE_WINDOW", 10*time.Second),
 		ceiling: env.Int("CLOUD_EDGE_PURGE_PER_MINUTE", 120),
@@ -177,6 +192,197 @@ func (p *Edge) PurgePrefixes(ctx context.Context, prefixes ...string) error {
 // Enterprise plans alike).
 const maxFilesPerPurge = 30
 
+// purgeRetryBackoffs bounds retries for transient Cloudflare 429 / 5xx
+// responses on purge_cache calls. Package var so unit tests can shorten delays.
+var purgeRetryBackoffs = []time.Duration{100 * time.Millisecond, 300 * time.Millisecond}
+
+// maxPurgeRetryAfter clamps a Cloudflare Retry-After header so a single call
+// cannot stall a request handler indefinitely.
+var maxPurgeRetryAfter = 2 * time.Second
+
+// cfAPIError is one error entry in Cloudflare's API v4 response envelope.
+type cfAPIError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type cfPurgeEnvelope struct {
+	Success  bool         `json:"success"`
+	Errors   []cfAPIError `json:"errors"`
+	Messages []cfAPIError `json:"messages"`
+	Result   struct {
+		ID string `json:"id"`
+	} `json:"result"`
+}
+
+func formatCFErrors(errs []cfAPIError) string {
+	if len(errs) == 0 {
+		return "no error details"
+	}
+	parts := make([]string, 0, len(errs))
+	for _, e := range errs {
+		msg := strings.TrimSpace(e.Message)
+		switch {
+		case e.Code != 0 && msg != "":
+			parts = append(parts, fmt.Sprintf("[%d] %s", e.Code, msg))
+		case msg != "":
+			parts = append(parts, msg)
+		case e.Code != 0:
+			parts = append(parts, fmt.Sprintf("[%d]", e.Code))
+		}
+	}
+	if len(parts) == 0 {
+		return "no error details"
+	}
+	return strings.Join(parts, "; ")
+}
+
+// BatchReceipt records the exact outcome of one Cloudflare purge_cache batch
+// (at most 30 URLs per batch for files purges).
+type BatchReceipt struct {
+	Zone        string       `json:"zone"`
+	BatchIndex  int          `json:"batchIndex"`
+	URLs        []string     `json:"urls"`
+	StatusCode  int          `json:"statusCode,omitempty"`
+	Success     bool         `json:"success"`
+	Coalesced   bool         `json:"coalesced,omitempty"`
+	RateLimited bool         `json:"rateLimited,omitempty"`
+	PurgeID     string       `json:"purgeId,omitempty"`
+	Attempts    int          `json:"attempts"`
+	Errors      []cfAPIError `json:"errors,omitempty"`
+	Err         error        `json:"-"`
+}
+
+// PurgeReport aggregates every per-zone, per-batch receipt for one invalidation
+// call so callers can inspect partial failures and per-batch Cloudflare receipts.
+type PurgeReport struct {
+	Requested []string       `json:"requested"`
+	Skipped   []string       `json:"skipped,omitempty"`
+	Batches   []BatchReceipt `json:"batches"`
+	Succeeded int            `json:"succeeded"`
+	Failed    int            `json:"failed"`
+}
+
+// PurgeError aggregates every failed batch in a multi-batch or multi-zone purge
+// without dropping subsequent errors, while preserving the full PurgeReport.
+type PurgeError struct {
+	Report *PurgeReport
+	Errs   []error
+}
+
+func (e *PurgeError) Error() string {
+	if e == nil || len(e.Errs) == 0 {
+		return "cf purge: failed"
+	}
+	if len(e.Errs) == 1 {
+		return e.Errs[0].Error()
+	}
+	msgs := make([]string, 0, len(e.Errs))
+	for _, err := range e.Errs {
+		msgs = append(msgs, err.Error())
+	}
+	return fmt.Sprintf("cf purge: %d batch(es) failed: %s", len(e.Errs), strings.Join(msgs, "; "))
+}
+
+func (e *PurgeError) Unwrap() []error {
+	if e == nil {
+		return nil
+	}
+	return e.Errs
+}
+
+// canonicalPurgeURL normalizes a full http(s) URL for Cloudflare {"files": [...]}
+// invalidation: lowercase scheme + host (trimming trailing dot), strip #fragment,
+// and default an empty path to "/".
+func canonicalPurgeURL(raw string) (canonical, host string, ok bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", "", false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", "", false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", "", false
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Hostname()), "."))
+	if host == "" {
+		return "", "", false
+	}
+	u.Scheme = scheme
+	if port := u.Port(); port != "" {
+		u.Host = host + ":" + port
+	} else {
+		u.Host = host
+	}
+	u.Fragment = ""
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	return u.String(), host, true
+}
+
+// normalizeRoutePath canonicalizes a relative route path for route-specific
+// invalidation (leading "/", fragment stripped, rejecting traversal/schemes).
+func normalizeRoutePath(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.Contains(raw, "://") {
+		return "", false
+	}
+	for _, r := range raw {
+		if r < 0x20 || r == 0x7f {
+			return "", false
+		}
+	}
+	if i := strings.IndexByte(raw, '#'); i >= 0 {
+		raw = raw[:i]
+	}
+	if !strings.HasPrefix(raw, "/") {
+		raw = "/" + raw
+	}
+	pathPart := raw
+	if q := strings.IndexByte(raw, '?'); q >= 0 {
+		pathPart = raw[:q]
+	}
+	for _, seg := range strings.Split(pathPart, "/") {
+		if seg == ".." {
+			return "", false
+		}
+	}
+	return raw, true
+}
+
+// PurgeRoutes invalidates only the exact route paths on the given hosts via
+// Cloudflare's bounded {"files": [...]} API (never purge_everything), returning
+// exact per-batch receipts.
+func (p *Edge) PurgeRoutes(ctx context.Context, hosts, routes []string) (*PurgeReport, error) {
+	urls := make([]string, 0, len(hosts)*len(routes))
+	for _, h := range hosts {
+		h = strings.TrimSpace(h)
+		if h == "" {
+			continue
+		}
+		if !strings.Contains(h, "://") {
+			h = "https://" + h
+		}
+		u, err := url.Parse(h)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Hostname()), "."))
+		for _, r := range routes {
+			rp, ok := normalizeRoutePath(r)
+			if !ok {
+				continue
+			}
+			urls = append(urls, "https://"+host+rp)
+		}
+	}
+	return p.PurgeURLsWithReport(ctx, urls...)
+}
+
 // PurgeURLs purges specific full URLs using Cloudflare's {"files": [...]} API,
 // batched in chunks of at most 30 URLs per request. Unlike PurgeTags and
 // PurgePrefixes (which require Cloudflare Enterprise), PurgeURLs works on every
@@ -187,61 +393,103 @@ const maxFilesPerPurge = 30
 // CF_ZONE_ID is pinned to a single zone (falling back gracefully to CF_ZONE_ID
 // if Zone:Read is unavailable, and skipping non-Cloudflare hosts cleanly).
 func (p *Edge) PurgeURLs(ctx context.Context, urls ...string) error {
-	clean := make([]string, 0, len(urls))
+	_, err := p.PurgeURLsWithReport(ctx, urls...)
+	return err
+}
+
+// PurgeURLsWithReport is PurgeURLs returning exact per-batch receipts and an
+// aggregated *PurgeError when any batch fails (including HTTP 200 with
+// {"success": false}).
+func (p *Edge) PurgeURLsWithReport(ctx context.Context, urls ...string) (*PurgeReport, error) {
+	report := &PurgeReport{}
+	type target struct {
+		url  string
+		host string
+	}
+	clean := make([]target, 0, len(urls))
 	seen := make(map[string]bool, len(urls))
 	for _, raw := range urls {
-		raw = strings.TrimSpace(raw)
-		if raw == "" || seen[raw] {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
 			continue
 		}
-		seen[raw] = true
-		clean = append(clean, raw)
+		canon, host, ok := canonicalPurgeURL(trimmed)
+		if !ok {
+			report.Skipped = append(report.Skipped, trimmed)
+			continue
+		}
+		if seen[canon] {
+			continue
+		}
+		seen[canon] = true
+		clean = append(clean, target{url: canon, host: host})
+		report.Requested = append(report.Requested, canon)
 	}
 	if len(clean) == 0 {
-		return nil
+		return report, nil
 	}
 	if !p.Configured() {
-		p.log.Warn("cloudflare purge skipped (CF_API_TOKEN/CF_ZONE_ID unset)", byFiles, clean)
-		return nil
+		p.log.Warn("cloudflare purge skipped (CF_API_TOKEN/CF_ZONE_ID unset)", byFiles, report.Requested)
+		return report, nil
 	}
 	var zoneOrder []string
 	byZone := make(map[string][]string)
-	for _, raw := range clean {
-		u, err := url.Parse(raw)
-		if err != nil || u.Hostname() == "" {
-			continue
-		}
-		z := p.zoneForHost(ctx, u.Hostname())
+	for _, item := range clean {
+		z := p.zoneForHost(ctx, item.host)
 		if z == "" {
+			report.Skipped = append(report.Skipped, item.url)
 			continue
 		}
 		if _, exists := byZone[z]; !exists {
 			zoneOrder = append(zoneOrder, z)
 		}
-		byZone[z] = append(byZone[z], raw)
+		byZone[z] = append(byZone[z], item.url)
 	}
-	var firstErr error
+	var errs []error
+	batchIndex := 0
 	for _, z := range zoneOrder {
-		if err := p.purgeFilesInBatches(ctx, z, byZone[z]); err != nil && firstErr == nil {
-			firstErr = err
+		receipts, zoneErrs := p.purgeFilesInBatches(ctx, z, byZone[z], &batchIndex)
+		report.Batches = append(report.Batches, receipts...)
+		for _, rc := range receipts {
+			if rc.Success || rc.Coalesced {
+				report.Succeeded++
+			} else {
+				report.Failed++
+			}
 		}
+		errs = append(errs, zoneErrs...)
 	}
-	return firstErr
+	if len(errs) > 0 {
+		return report, &PurgeError{Report: report, Errs: errs}
+	}
+	return report, nil
 }
 
-func (p *Edge) purgeFilesInBatches(ctx context.Context, zone string, urls []string) error {
-	var firstErr error
+func (p *Edge) purgeFilesInBatches(ctx context.Context, zone string, urls []string, batchIndex *int) ([]BatchReceipt, []error) {
+	var receipts []BatchReceipt
+	var errs []error
 	for start := 0; start < len(urls); start += maxFilesPerPurge {
 		end := min(start+maxFilesPerPurge, len(urls))
-		batch := urls[start:end]
+		batch := append([]string(nil), urls[start:end]...)
+		idx := *batchIndex
+		*batchIndex++
 		if !p.admit(zone, byFiles, batch) {
+			receipts = append(receipts, BatchReceipt{
+				Zone:       zone,
+				BatchIndex: idx,
+				URLs:       batch,
+				Success:    true,
+				Coalesced:  true,
+			})
 			continue
 		}
-		if err := p.callZone(ctx, zone, byFiles, batch); err != nil && firstErr == nil {
-			firstErr = err
+		rc := p.callZoneDetailed(ctx, zone, byFiles, batch, idx)
+		receipts = append(receipts, rc)
+		if rc.Err != nil {
+			errs = append(errs, rc.Err)
 		}
 	}
-	return firstErr
+	return receipts, errs
 }
 
 // What a purge names its objects by: the field of Cloudflare's purge_cache body.
@@ -345,6 +593,24 @@ func (p *Edge) callZone(ctx context.Context, zone, by string, items []string) er
 	return p.purgeZone(ctx, zone, by, items)
 }
 
+func (p *Edge) callZoneDetailed(ctx context.Context, zone, by string, items []string, batchIndex int) BatchReceipt {
+	if !p.takeToken(ctx) {
+		p.log.Warn("cloudflare purge ceiling reached (serving stale until TTL)",
+			by, items, "perMinute", p.ceiling)
+		err := fmt.Errorf("cf purge zone %s batch %d: deployment purge ceiling reached (%d/min)", zone, batchIndex, p.ceiling)
+		return BatchReceipt{
+			Zone:        zone,
+			BatchIndex:  batchIndex,
+			URLs:        items,
+			RateLimited: true,
+			Err:         err,
+		}
+	}
+	rc := p.purgeZoneDetailed(ctx, zone, by, items)
+	rc.BatchIndex = batchIndex
+	return rc
+}
+
 // takeToken admits a real API call only while the deployment's bucket has a token,
 // protecting the shared Cloudflare account quota from any single tenant spreading
 // purges across many sites. The bucket holds as many tokens as the ceiling and
@@ -379,45 +645,144 @@ func (p *Edge) call(ctx context.Context, by string, tags []string) error {
 	// which is exactly how a 200 came back while both public hosts kept serving
 	// what they had. A zone that refuses does not stop the rest: partial
 	// invalidation beats none, and the failure is returned so the caller logs it.
-	var firstErr error
+	var errs []error
 	for _, zone := range zones {
-		if err := p.purgeZone(ctx, zone, by, tags); err != nil && firstErr == nil {
-			firstErr = err
+		if err := p.purgeZone(ctx, zone, by, tags); err != nil {
+			errs = append(errs, err)
 		}
 	}
-	return firstErr
+	return errors.Join(errs...)
 }
 
-// purgeZone is the single-zone call, unchanged apart from taking the zone it
-// acts on. Split out so the fan-out above reads as a loop over zones rather than
-// as a rewrite of the request.
-func (p *Edge) purgeZone(ctx context.Context, zone, by string, tags []string) error {
-	payload, err := json.Marshal(map[string]any{by: tags})
-	if err != nil {
-		return fmt.Errorf("cf purge: marshal: %w", err)
-	}
-	url := strings.TrimRight(p.api, "/") + "/zones/" + zone + "/purge_cache"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
-	if err != nil {
-		return fmt.Errorf("cf purge: request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+p.token)
-	req.Header.Set("Content-Type", "application/json")
+func isRetryablePurgeStatus(status int) bool {
+	return status == http.StatusTooManyRequests ||
+		status == http.StatusInternalServerError ||
+		status == http.StatusBadGateway ||
+		status == http.StatusServiceUnavailable ||
+		status == http.StatusGatewayTimeout
+}
 
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("cf purge: do: %w", err)
+func retryDelay(resp *http.Response, attempt int) time.Duration {
+	delay := purgeRetryBackoffs[attempt]
+	if resp == nil || resp.StatusCode != http.StatusTooManyRequests {
+		return delay
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode/100 != 2 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
-		if msg := strings.TrimSpace(string(body)); msg != "" {
-			return fmt.Errorf("cf purge zone %s: status %d: %s", zone, resp.StatusCode, msg)
+	ra := strings.TrimSpace(resp.Header.Get("Retry-After"))
+	if ra == "" {
+		return delay
+	}
+	if secs, err := strconv.Atoi(ra); err == nil && secs > 0 {
+		d := time.Duration(secs) * time.Second
+		if d > maxPurgeRetryAfter {
+			return maxPurgeRetryAfter
 		}
-		return fmt.Errorf("cf purge zone %s: status %d", zone, resp.StatusCode)
+		return d
 	}
-	p.log.Info("cloudflare purge ok", "zone", zone, by, tags)
-	return nil
+	if t, err := http.ParseTime(ra); err == nil {
+		if d := time.Until(t); d > 0 {
+			if d > maxPurgeRetryAfter {
+				return maxPurgeRetryAfter
+			}
+			return d
+		}
+	}
+	return delay
+}
+
+func parsePurgeResponse(zone string, status int, body []byte) (purgeID string, apiErrs []cfAPIError, err error) {
+	var env cfPurgeEnvelope
+	decoded := len(bytes.TrimSpace(body)) > 0 && json.Unmarshal(body, &env) == nil
+	if status/100 != 2 {
+		if decoded && len(env.Errors) > 0 {
+			return "", env.Errors, fmt.Errorf("cf purge zone %s: status %d: %s", zone, status, formatCFErrors(env.Errors))
+		}
+		if msg := strings.TrimSpace(string(body)); msg != "" {
+			return "", nil, fmt.Errorf("cf purge zone %s: status %d: %s", zone, status, msg)
+		}
+		return "", nil, fmt.Errorf("cf purge zone %s: status %d", zone, status)
+	}
+	if !decoded {
+		if msg := strings.TrimSpace(string(body)); msg != "" {
+			return "", nil, fmt.Errorf("cf purge zone %s: status %d: malformed response envelope: %s", zone, status, msg)
+		}
+		return "", nil, fmt.Errorf("cf purge zone %s: status %d: empty response envelope", zone, status)
+	}
+	if !env.Success {
+		return "", env.Errors, fmt.Errorf("cf purge zone %s: status %d: cloudflare returned success=false: %s", zone, status, formatCFErrors(env.Errors))
+	}
+	return env.Result.ID, nil, nil
+}
+
+// purgeZone is the single-zone call, verifying BOTH HTTP 2xx AND Cloudflare's
+// {"success": true} envelope, with bounded retries on transient 429/5xx.
+func (p *Edge) purgeZone(ctx context.Context, zone, by string, tags []string) error {
+	return p.purgeZoneDetailed(ctx, zone, by, tags).Err
+}
+
+func (p *Edge) purgeZoneDetailed(ctx context.Context, zone, by string, items []string) BatchReceipt {
+	rc := BatchReceipt{Zone: zone}
+	if by == byFiles {
+		rc.URLs = append([]string(nil), items...)
+	}
+	payload, err := json.Marshal(map[string]any{by: items})
+	if err != nil {
+		rc.Err = fmt.Errorf("cf purge: marshal: %w", err)
+		return rc
+	}
+	endpoint := strings.TrimRight(p.api, "/") + "/zones/" + zone + "/purge_cache"
+	maxAttempts := 1 + len(purgeRetryBackoffs)
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		rc.Attempts = attempt + 1
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		if err != nil {
+			rc.Err = fmt.Errorf("cf purge: request: %w", err)
+			return rc
+		}
+		req.Header.Set("Authorization", "Bearer "+p.token)
+		req.Header.Set("Content-Type", "application/json")
+
+		resp, err := p.client.Do(req)
+		if err != nil {
+			rc.Err = fmt.Errorf("cf purge: do: %w", err)
+			if attempt+1 < maxAttempts && ctx.Err() == nil {
+				timer := time.NewTimer(purgeRetryBackoffs[attempt])
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					rc.Err = fmt.Errorf("cf purge: do: %w", ctx.Err())
+					return rc
+				case <-timer.C:
+				}
+				continue
+			}
+			return rc
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		_ = resp.Body.Close()
+
+		rc.StatusCode = resp.StatusCode
+		purgeID, apiErrs, parseErr := parsePurgeResponse(zone, resp.StatusCode, body)
+		rc.PurgeID = purgeID
+		rc.Errors = apiErrs
+		rc.Err = parseErr
+		if parseErr == nil {
+			rc.Success = true
+			p.log.Info("cloudflare purge ok", "zone", zone, by, items, "purgeId", purgeID, "attempts", rc.Attempts)
+			return rc
+		}
+		if attempt+1 < maxAttempts && isRetryablePurgeStatus(resp.StatusCode) && ctx.Err() == nil {
+			timer := time.NewTimer(retryDelay(resp, attempt))
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return rc
+			case <-timer.C:
+			}
+			continue
+		}
+		return rc
+	}
+	return rc
 }
 
 // rewriters are the Cloudflare zone settings that REWRITE the HTML we serve, and
@@ -515,12 +880,17 @@ func (p *Edge) zoneSetting(ctx context.Context, zone, method, id, value string) 
 		return "", fmt.Errorf("cf setting %s: status %d", id, resp.StatusCode)
 	}
 	var out struct {
-		Result struct {
+		Success bool         `json:"success"`
+		Errors  []cfAPIError `json:"errors"`
+		Result  struct {
 			Value string `json:"value"`
 		} `json:"result"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return "", fmt.Errorf("cf setting %s: decode: %w", id, err)
+	}
+	if !out.Success {
+		return "", fmt.Errorf("cf setting %s: cloudflare returned success=false: %s", id, formatCFErrors(out.Errors))
 	}
 	return out.Result.Value, nil
 }
