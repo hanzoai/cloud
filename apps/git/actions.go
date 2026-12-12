@@ -160,6 +160,15 @@ func readRun(ctx context.Context, m *forge.Client, owner, name, id string) (*wor
 	for _, j := range jobs {
 		v.Jobs = append(v.Jobs, forgeJobView(j))
 	}
+	if r.SHA != "" {
+		if refs, rerr := m.Refs(ctx, owner, name, "tags/smoked/sha256-"); rerr == nil {
+			for _, ref := range refs {
+				if !ref.Annotated && ref.SHA == r.SHA {
+					v.Artifacts = append(v.Artifacts, "sha256:"+strings.TrimPrefix(ref.Name, "refs/tags/smoked/sha256-"))
+				}
+			}
+		}
+	}
 	return &v, nil
 }
 
@@ -441,7 +450,11 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 	fleet, jobs, err := fleetCache.read(ctx)
 	if err != nil {
 		if super {
-			return nil, []poolHealth{}, "the forge's runners could not be read: " + err.Error()
+			msg := err.Error()
+			if strings.Contains(msg, "native authority answered HTTP 403") {
+				msg += " (git.hanzo.ai REQUIRE_SIGNIN_VIEW rejected unauthenticated /v1/identity-authority probe)"
+			}
+			return nil, []poolHealth{}, "the forge's runners could not be read: " + msg
 		}
 		return nil, []poolHealth{}, "the forge's runners could not be read"
 	}

@@ -10,7 +10,7 @@ on:
 
 concurrency:
   group: image-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
@@ -58,9 +58,22 @@ jobs:
           GONOSUMDB: github.com/luxfi/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/*
           GOFLAGS: -mod=readonly
           CGO_ENABLED: "0"
+          HANZO_DEP_READ_TOKEN: ${{ secrets.HANZO_DEP_READ_TOKEN }}
         run: |
           set -euo pipefail
-          for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://forge.hanzo.ai/${org}/".insteadOf "https://github.com/${org}/"; done
+          if [ -n "${HANZO_DEP_READ_TOKEN:-}" ]; then
+            echo "::add-mask::$HANZO_DEP_READ_TOKEN"
+            umask 077
+            CFG="$RUNNER_TEMP/gitconfig-dep-read"
+            : > "$CFG"
+            for org in luxfi zap-proto; do
+              printf '[url "https://git.hanzo.ai/%s/"]\n\tinsteadOf = https://github.com/%s/\n' "$org" "$org" >> "$CFG"
+              printf '[http "https://git.hanzo.ai/%s/"]\n\textraHeader = Authorization: Bearer %s\n' "$org" "$HANZO_DEP_READ_TOKEN" >> "$CFG"
+            done
+            export GIT_CONFIG_GLOBAL="$CFG" GIT_CONFIG_NOSYSTEM=1
+          else
+            export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+          fi
           go build ./...
           go vet ./...
 
@@ -137,9 +150,22 @@ jobs:
           GONOSUMDB: github.com/luxfi/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/*
           GOFLAGS: -mod=readonly
           CGO_ENABLED: "0"
+          HANZO_DEP_READ_TOKEN: ${{ secrets.HANZO_DEP_READ_TOKEN }}
         run: |
           set -euo pipefail
-          for org in luxfi zap-proto hanzoai hanzozt; do git config --global url."https://forge.hanzo.ai/${org}/".insteadOf "https://github.com/${org}/"; done
+          if [ -n "${HANZO_DEP_READ_TOKEN:-}" ]; then
+            echo "::add-mask::$HANZO_DEP_READ_TOKEN"
+            umask 077
+            CFG="$RUNNER_TEMP/gitconfig-dep-read"
+            : > "$CFG"
+            for org in luxfi zap-proto; do
+              printf '[url "https://git.hanzo.ai/%s/"]\n\tinsteadOf = https://github.com/%s/\n' "$org" "$org" >> "$CFG"
+              printf '[http "https://git.hanzo.ai/%s/"]\n\textraHeader = Authorization: Bearer %s\n' "$org" "$HANZO_DEP_READ_TOKEN" >> "$CFG"
+            done
+            export GIT_CONFIG_GLOBAL="$CFG" GIT_CONFIG_NOSYSTEM=1
+          else
+            export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+          fi
           SHORT_SHA="${GITHUB_SHA::7}"
           VERSION="${GITHUB_REF_NAME}-${SHORT_SHA}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then

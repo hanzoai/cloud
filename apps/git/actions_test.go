@@ -521,3 +521,23 @@ func TestForgeAsRefusedCredentialIsBadGateway(t *testing.T) {
 		t.Fatalf("forgeAs = %v, want 502 naming the cause", err)
 	}
 }
+
+// Numeric forge run IDs requested without repo=owner/name return an actionable
+// 404 hint, and forge HTTP 403 faults include the REQUIRE_SIGNIN_VIEW cause.
+func TestNumericRunWithoutRepoGivesActionableHintAndRunnerFaultNames403(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app, _ := actionsApp(t)
+		code, body := do(t, app, http.MethodGet, "/v1/git/runs/20573", "hanzo", nil)
+		if code != http.StatusNotFound || !strings.Contains(string(body), "repo=owner/name") {
+			t.Fatalf("GET /v1/git/runs/20573 without repo = %d %s, want 404 with repo=owner/name hint", code, body)
+		}
+
+		madeSource = func(context.Context) (*forge.Client, error) {
+			return nil, errors.New("forge: native authority answered HTTP 403")
+		}
+		code, body = doAs(t, app, http.MethodGet, "/v1/git/runners", "admin", map[string]string{"X-User-IsAdmin": "true"})
+		if code != http.StatusOK || !strings.Contains(string(body), "REQUIRE_SIGNIN_VIEW") {
+			t.Fatalf("runners on 403 = %d %s, want fault naming REQUIRE_SIGNIN_VIEW", code, body)
+		}
+	})
+}

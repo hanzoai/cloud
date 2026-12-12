@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1032,6 +1033,9 @@ type workflowRun struct {
 	// Jobs are the run's jobs in the order they were created, with their steps:
 	// answered by `runs get`, and by `runs list` when a ref names one commit.
 	Jobs []runJob `json:"jobs,omitempty"`
+	// Artifacts are immutable sha256 digests smoked and recorded at this run's
+	// commit on the forge (refs/tags/smoked/sha256-<digest>).
+	Artifacts []string `json:"artifacts,omitempty"`
 }
 
 // runJob is one job of a run.
@@ -1170,6 +1174,9 @@ func (o ops) getRun(ctx context.Context, in *runRef) (*workflowRun, error) {
 	}
 	r, err := st.Run(ctx, in.ID)
 	if errors.Is(err, errNotFound) || err == nil && r.Org != t.org {
+		if n, perr := strconv.ParseInt(strings.TrimSpace(in.ID), 10, 64); perr == nil && n > 0 {
+			return nil, zip.ErrNotFound("run not found (pass repo=owner/name for git.hanzo.ai forge runs)")
+		}
 		return nil, zip.ErrNotFound("run not found")
 	}
 	if err != nil {
