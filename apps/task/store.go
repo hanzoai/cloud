@@ -180,6 +180,15 @@ CREATE TABLE IF NOT EXISTS issues (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_issues_project_number ON issues(project_id, number);
 CREATE INDEX IF NOT EXISTS ix_issues_org_project_status ON issues(org, project_id, status);
+
+CREATE TABLE IF NOT EXISTS issue_idempotency (
+  org           TEXT NOT NULL,
+  idem_key      TEXT NOT NULL,
+  facts         TEXT NOT NULL,
+  response_json TEXT NOT NULL DEFAULT '',
+  claimed_at    BIGINT NOT NULL,
+  PRIMARY KEY (org, idem_key)
+);
 `
 	if _, err := tx.ExecContext(ctx, ddl); err != nil {
 		return err
@@ -630,6 +639,53 @@ func (s *Store) DeleteIssue(ctx context.Context, org, projectID string, number i
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// ClaimIssueIdempotency atomically claims (org, key) for an idempotent issue
+// creation before any external forge write is attempted.
+func (s *Store) ClaimIssueIdempotency(ctx context.Context, org, key, facts string, now int64) (fresh, same bool, respJSON string, claimedAt int64, err error) {
+	if err := dialect.Text(org, key, facts); err != nil {
+		return false, false, "", 0, fmt.Errorf("claim issue idempotency: %w", err)
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO issue_idempotency (org, idem_key, facts, response_json, claimed_at)
+VALUES ($1, $2, $3, '', $4)
+ON CONFLICT(org, idem_key) DO NOTHING`,
+		org, key, facts, now,
+	)
+	if err != nil {
+		return false, false, "", 0, fmt.Errorf("claim issue idempotency: %w", err)
+	}
+	if n, rerr := res.RowsAffected(); rerr == nil && n == 1 {
+		return true, true, "", now, nil
+	}
+	var heldFacts string
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT facts, response_json, claimed_at FROM issue_idempotency WHERE org=$1 AND idem_key=$2`,
+		org, key,
+	).Scan(&heldFacts, &respJSON, &claimedAt); err != nil {
+		return false, false, "", 0, fmt.Errorf("read issue idempotency: %w", err)
+	}
+	return false, heldFacts == facts, respJSON, claimedAt, nil
+}
+
+// SettleIssueIdempotency records the serialized issueView for a completed claim.
+func (s *Store) SettleIssueIdempotency(ctx context.Context, org, key, respJSON string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE issue_idempotency SET response_json=$1 WHERE org=$2 AND idem_key=$3`,
+		respJSON, org, key,
+	)
+	return err
+}
+
+// ReleaseIssueIdempotency releases an unsettled claim after a failed create so
+// the caller can safely retry with the same Idempotency-Key.
+func (s *Store) ReleaseIssueIdempotency(ctx context.Context, org, key string) error {
+	_, err := s.db.ExecContext(ctx,
+		`DELETE FROM issue_idempotency WHERE org=$1 AND idem_key=$2 AND response_json=''`,
+		org, key,
+	)
+	return err
 }
 
 // likeEscape neutralises the wildcards in a user's search text so a query for

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 
 	"hanzo.ai/cloud/apps/tools"
 	"hanzo.ai/cloud/forge"
@@ -60,6 +61,39 @@ var kinds = map[string]bool{
 // defaults to 0 → Authorize is a pass-through and Record a no-op; the client is wired
 // uniformly with every other subsystem and ops can price it per deployment via
 // CLOUD_TASK_FEE_CENTS[_PROJECT|_ISSUE].
+type createFlight struct {
+	done chan struct{}
+}
+
+type createFlightGroup struct {
+	mu sync.Mutex
+	m  map[string]*createFlight
+}
+
+func newCreateFlightGroup() *createFlightGroup {
+	return &createFlightGroup{m: make(map[string]*createFlight)}
+}
+
+func (g *createFlightGroup) acquire(key string) (*createFlight, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if f, ok := g.m[key]; ok {
+		return f, false
+	}
+	f := &createFlight{done: make(chan struct{})}
+	g.m[key] = f
+	return f, true
+}
+
+func (g *createFlightGroup) release(key string, f *createFlight) {
+	g.mu.Lock()
+	if g.m[key] == f {
+		delete(g.m, key)
+	}
+	g.mu.Unlock()
+	close(f.done)
+}
+
 type state struct {
 	stores *cloud.OrgStore[*Store] // per-(org,project) task DBs, opened once each
 
@@ -67,6 +101,10 @@ type state struct {
 	// reads OF the forge; nothing here caches or mirrors its rows, because a
 	// second copy of a work item is a second answer to what its state is.
 	forge *forge.Source
+
+	// createFlights serializes concurrent in-process retries sharing one
+	// Idempotency-Key so the forge is called at most once.
+	createFlights *createFlightGroup
 }
 
 // mounted is the active service so Shutdown can release the stores.
@@ -120,8 +158,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 	b := cloud.NewBase(deps, "task")
 	s := &cloud.Service[state]{Base: b, State: state{
-		stores: cloud.NewOrgStore(b, store, openStore),
-		forge:  &forge.Source{},
+		stores:        cloud.NewOrgStore(b, store, openStore),
+		forge:         &forge.Source{},
+		createFlights: newCreateFlightGroup(),
 	}}
 	mounted = s
 	routes(app, s)

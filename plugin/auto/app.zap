@@ -4,6 +4,11 @@
 
 package auto
 
+struct AckInboxCardIn {
+    ID       text @0
+    Complete bool @8
+}
+
 struct Automation {
     Event        bytes      @0
     Target       list<text> @8
@@ -48,6 +53,21 @@ struct Catalog {
     Connectors     list<bytes> @16
 }
 
+struct ConsumeInboxApprovalIn {
+    ID            text @0
+    OrgID         text @8
+    Scope         text @16
+    ParamsDigest  text @24
+    PolicyVersion i64  @32
+}
+
+struct DecideInboxCardIn {
+    ID           text @0
+    Scope        text @8
+    ParamsDigest text @16
+    Note         text @24
+}
+
 struct Flow {
     ID                 text  @0
     Org                text  @8
@@ -82,6 +102,45 @@ struct FlowRun {
     Mode          text @144
 }
 
+struct HomeQuery {
+    Org       text @0
+    Workspace text @8
+    Limit     i64  @16
+}
+
+struct InboxApprovalConsumeReceipt {
+    ApprovalID       text @0
+    CardID           text @8
+    Org              text @16
+    Scope            text @24
+    Status           text @32
+    Requester        text @40
+    DecidedBy        text @48
+    DecidedAt        text @56
+    ConsumedBy       text @64
+    ConsumedAt       text @72
+    ParamsDigest     text @80
+    PolicyVersion    i64  @88
+    ReceiptHash      text @96
+    ReceiptSignature text @104
+}
+
+struct InboxCardRef {
+    ID text @0
+}
+
+struct InboxQuery {
+    Org           text @0
+    Type          text @8
+    Status        text @16
+    Workspace     text @24
+    Agent         text @32
+    SessionID     text @40
+    TaskID        text @48
+    WorkflowRunID text @56
+    Limit         i64  @64
+}
+
 struct Job {
     ID         text       @0
     Product    text       @8
@@ -101,6 +160,10 @@ struct Job {
     Started    text       @120
     Finished   list<text> @128
     Updated    text       @136
+}
+
+struct TaskContinuationRef {
+    TaskID text @0
 }
 
 struct automationIn {
@@ -339,18 +402,38 @@ interface auto {
     # concurrency ceiling; over either, or with the engine not ready, no run is started
     # and no run id is burned.
     post_auto_flows_by_id_run(req: flowRef) returns (rep: FlowRun)
+    # Atomically verifies and consumes an approved HIP-1452
+    # approval record in automations_approvals (approved -> consumed) for a single
+    # downstream side-effect execution. It enforces acting-org ownership (403 on
+    # cross-org), exact action scope match (403), constant-time paramsDigest and
+    # policyVersion binding (409), non-self-approval integrity (409), non-expiry
+    # (410 Gone), and single-use consumption (409 Conflict on replay or concurrent
+    # race losers).
+    post_auto_inbox_by_id_consume(req: ConsumeInboxApprovalIn) returns (rep: InboxApprovalConsumeReceipt)
 }
 
 # ---------------------------------------------------------------------
-# 21 op(s) here. What follows is what this schema does not carry.
+# 22 op(s) here. What follows is what this schema does not carry.
 #
-# blocked (9) — the op is absent; the field has no wire form:
+# blocked (21) — the op is absent; the field has no wire form:
 #   get_auto_flows_by_id  populatedFlow.Version  auto.FlowVersion  (reaches one)
 #   get_auto_flows_by_id_versions  versionPage.Data  []auto.FlowVersion  (no wire form)
+#   get_auto_home  HomeSummary.Briefing  auto.BriefingSummary  (reaches one)
+#   get_auto_home  HomeSummary.Inbox  []auto.InboxCard  (no wire form)
+#   get_auto_inbox  InboxList.Data  []auto.InboxCard  (no wire form)
+#   get_auto_inbox_by_id  InboxCard.Evidence  []auto.EvidenceItem  (no wire form)
+#   get_auto_inbox_tasks_by_taskid  TaskContinuationView.Continuation  auto.ContinuationPayload  (reaches one)
 #   post_auto_flows  createFlowReq.Trigger  auto.FlowTrigger  (reaches one)
 #   post_auto_flows  populatedFlow  auto.populatedFlow  (reaches one)
 #   post_auto_flows_by_id_versions  FlowVersion.Trigger  auto.FlowTrigger  (reaches one)
 #   post_auto_flows_by_id_versions  createVersionIn.Trigger  auto.FlowTrigger  (reaches one)
+#   post_auto_inbox  CreateInboxCardIn.Continuation  auto.ContinuationPayload  (reaches one)
+#   post_auto_inbox  CreateInboxCardIn.Evidence  []auto.EvidenceItem  (no wire form)
+#   post_auto_inbox  InboxCard  auto.InboxCard  (reaches one)
+#   post_auto_inbox_by_id_approve  DecisionOutcome.Card  auto.InboxCard  (reaches one)
+#   post_auto_inbox_by_id_approve  DecisionOutcome.ReceiptCard  auto.InboxCard  (reaches one)
+#   post_auto_inbox_by_id_deny  DecisionOutcome  auto.DecisionOutcome  (reaches one)
+#   post_auto_inbox_by_id_read  InboxCard  auto.InboxCard  (reaches one)
 #   post_auto_provider_by_id_run  runIn.Auth  interface {}  (any)
 #   post_auto_provider_by_id_run  runIn.Props  map[string]interface {}  (map)
 #   post_auto_provider_by_id_run  runResp.Output  interface {}  (any)

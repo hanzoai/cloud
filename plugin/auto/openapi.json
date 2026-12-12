@@ -1042,6 +1042,70 @@
         "x-tool": true
       }
     },
+    "/v1/auto/home": {
+      "get": {
+        "operationId": "get_auto_home",
+        "summary": "Returns the continuously synthesized Home Pulse summary: real Needs You / Working / Completed counters, prioritized Inbox attention cards, and Activity / Briefing / Schedule summaries scoped to the authenticated principal's authorized organizations and workspace.",
+        "description": "Returns the continuously synthesized Home Pulse summary: real\nNeeds You / Working / Completed counters, prioritized Inbox attention cards,\nand Activity / Briefing / Schedule summaries scoped to the authenticated\nprincipal's authorized organizations and workspace.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Org optionally narrows the summary to one organization in the caller's authorized org set.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspace",
+            "in": "query",
+            "required": false,
+            "description": "Workspace optionally narrows Inbox cards and task continuations to one workspace/project.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit caps the number of prioritized Inbox cards returned (default 50, max 200).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.HomeSummary"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/auto/hooks/{source}/{event}": {
       "post": {
         "operationId": "post_auto_hooks_by_source_by_event",
@@ -1069,6 +1133,476 @@
           }
         ],
         "x-public": true
+      }
+    },
+    "/v1/auto/inbox": {
+      "get": {
+        "operationId": "get_auto_inbox",
+        "summary": "Lists prioritized Inbox attention cards (decision, todo, read) scoped to the authenticated principal's authorized organizations.",
+        "description": "Lists prioritized Inbox attention cards (decision, todo, read)\nscoped to the authenticated principal's authorized organizations.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Org optionally narrows cards to one organization in the caller's authorized org set.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Type filters by card kind: decision, todo, or read.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status filters by attention state: needs_you, held, or answered.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspace",
+            "in": "query",
+            "required": false,
+            "description": "Workspace filters by workspace or project scope.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "query",
+            "required": false,
+            "description": "Agent filters by originating agent name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sessionId",
+            "in": "query",
+            "required": false,
+            "description": "SessionID filters by originating agent session id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "query",
+            "required": false,
+            "description": "TaskID filters by task id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workflowRunId",
+            "in": "query",
+            "required": false,
+            "description": "WorkflowRunID filters by durable workflow run id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit caps the number of cards returned (default 100, max 500).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.InboxList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_auto_inbox",
+        "summary": "Creates a decision, todo, or read card in Inbox.",
+        "description": "Creates a decision, todo, or read card in Inbox. When type is\ndecision, it validates exact non-wildcard non-prod scope, writes an\nauthoritative approval record in automations_approvals, and durably pauses\nthe task with its continuation payload.",
+        "tags": [
+          "auto"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/auto.CreateInboxCardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.InboxCard"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/auto/inbox/tasks/{taskId}": {
+      "get": {
+        "operationId": "get_auto_inbox_tasks_by_taskid",
+        "summary": "Reads the durable pause/resume continuation state for a task within the caller's acting organization.",
+        "description": "Reads the durable pause/resume continuation state for a\ntask within the caller's acting organization.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "description": "TaskID is the task identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.TaskContinuationView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/auto/inbox/{id}": {
+      "get": {
+        "operationId": "get_auto_inbox_by_id",
+        "summary": "Reads one Inbox card by ID within the caller's acting organization.",
+        "description": "Reads one Inbox card by ID within the caller's acting organization.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the card identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.InboxCard"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/auto/inbox/{id}/approve": {
+      "post": {
+        "operationId": "post_auto_inbox_by_id_approve",
+        "summary": "Authorizes a decision card, atomically transitions the underlying automations_approvals record, resumes the paused task exactly once, dispatches one scoped sandbox Factory build, and posts a read card carrying the Factory build receipt back into Inbox.",
+        "description": "Authorizes a decision card, atomically transitions the\nunderlying automations_approvals record, resumes the paused task exactly\nonce, dispatches one scoped sandbox Factory build, and posts a read card\ncarrying the Factory build receipt back into Inbox. Duplicate and concurrent\nApprove requests are idempotent and return the same resolution without\nre-triggering a second build.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the decision card identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/auto.DecideInboxCardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.DecisionOutcome"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/auto/inbox/{id}/consume": {
+      "post": {
+        "operationId": "post_auto_inbox_by_id_consume",
+        "summary": "Atomically verifies and consumes an approved HIP-1452 approval record in automations_approvals (approved -\u003e consumed) for a single downstream side-effect execution.",
+        "description": "Atomically verifies and consumes an approved HIP-1452\napproval record in automations_approvals (approved -\u003e consumed) for a single\ndownstream side-effect execution. It enforces acting-org ownership (403 on\ncross-org), exact action scope match (403), constant-time paramsDigest and\npolicyVersion binding (409), non-self-approval integrity (409), non-expiry\n(410 Gone), and single-use consumption (409 Conflict on replay or concurrent\nrace losers).",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the decision card ID (card_...) or authoritative approval ID (appr_...) from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/auto.ConsumeInboxApprovalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.InboxApprovalConsumeReceipt"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/auto/inbox/{id}/deny": {
+      "post": {
+        "operationId": "post_auto_inbox_by_id_deny",
+        "summary": "Denies a decision card, transitions the authoritative approval record to denied, and leaves the paused task held with zero Factory builds dispatched.",
+        "description": "Denies a decision card, transitions the authoritative approval\nrecord to denied, and leaves the paused task held with zero Factory builds\ndispatched. Duplicate Deny requests are idempotent.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the decision card identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/auto.DecideInboxCardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.DecisionOutcome"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/auto/inbox/{id}/read": {
+      "post": {
+        "operationId": "post_auto_inbox_by_id_read",
+        "summary": "Marks a read card as read (distinct from approval) or completes a todo card.",
+        "description": "Marks a read card as read (distinct from approval) or completes\na todo card. Calling this on a decision card is refused with 409 Conflict.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the card identifier from the URL path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/auto.AckInboxCardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.InboxCard"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
       }
     },
     "/v1/auto/jobs": {
@@ -1440,6 +1974,77 @@
   },
   "components": {
     "schemas": {
+      "auto.AckInboxCardIn": {
+        "properties": {
+          "complete": {
+            "description": "Complete marks a todo card as answered/completed when true.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "ID is the card identifier from the URL path.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.ActivityItem": {
+        "properties": {
+          "agent": {
+            "description": "Agent names the agent or principal involved.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the source record id (card, continuation, run, or job id).",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind classifies the activity: decision, task, build, or job.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the organization this activity belongs to.",
+            "type": "string"
+          },
+          "sessionId": {
+            "description": "SessionID links to the session when present.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the current state of the activity.",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "TaskID links to the task when present.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is a short description of the activity.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is when this activity last changed, RFC 3339 UTC.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.ActivitySummary": {
+        "properties": {
+          "recent": {
+            "description": "Recent lists the most recent activity items, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/auto.ActivityItem"
+            },
+            "type": "array"
+          },
+          "totalActive": {
+            "description": "TotalActive is the count of active working items across authorized orgs.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "auto.Automation": {
         "properties": {
           "created": {
@@ -1584,6 +2189,33 @@
         },
         "type": "object"
       },
+      "auto.BriefingSummary": {
+        "properties": {
+          "heldTasks": {
+            "description": "HeldTasks is the count of tasks currently held after denial.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "highlights": {
+            "description": "Highlights lists the most recent read cards carrying evidence or receipts.",
+            "items": {
+              "$ref": "#/components/schemas/auto.InboxCard"
+            },
+            "type": "array"
+          },
+          "pendingDecisions": {
+            "description": "PendingDecisions is the count of open decision cards waiting on approval.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unreadReads": {
+            "description": "UnreadReads is the count of unread read cards.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "auto.Catalog": {
         "properties": {
           "connectorCount": {
@@ -1698,6 +2330,334 @@
             "type": "array"
           },
           "strategy": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.ConsumeInboxApprovalIn": {
+        "properties": {
+          "id": {
+            "description": "ID is the decision card ID (card_...) or authoritative approval ID (appr_...) from the URL path.",
+            "type": "string"
+          },
+          "orgId": {
+            "description": "OrgID optionally asserts the expected tenant organization; any mismatch with the caller's acting org is refused 403.",
+            "type": "string"
+          },
+          "paramsDigest": {
+            "description": "ParamsDigest is the required SHA-256 hex digest of the canonical payload bound to this approval; any mismatch is refused 409.",
+            "type": "string"
+          },
+          "policyVersion": {
+            "description": "PolicyVersion optionally asserts the bound policy revision; any mismatch is refused 409.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scope": {
+            "description": "Scope is the required exact action scope being executed; any mismatch with the approval's bound operation is refused 403.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.ContinuationPayload": {
+        "properties": {
+          "action": {
+            "description": "Action is the exact scoped action to execute on resume (must equal the card's scope).",
+            "type": "string"
+          },
+          "args": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Args are optional build arguments passed to Factory.",
+            "type": "object"
+          },
+          "branch": {
+            "description": "Branch is the git branch name when building a branch ref.",
+            "type": "string"
+          },
+          "context": {
+            "description": "Context is the optional build context directory inside Repo.",
+            "type": "string"
+          },
+          "deploy": {
+            "description": "Deploy is rejected if true on sandbox build continuations (fail-closed guard).",
+            "type": "boolean"
+          },
+          "dockerTarget": {
+            "description": "DockerTarget is the optional multi-stage build target.",
+            "type": "string"
+          },
+          "dockerfile": {
+            "description": "Dockerfile is the optional Dockerfile path inside Repo.",
+            "type": "string"
+          },
+          "environment": {
+            "description": "Environment names the target execution environment; must be \"sandbox\" for sandbox builds.",
+            "type": "string"
+          },
+          "image": {
+            "description": "Image is the output sandbox container image reference to build.",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Metadata holds additional bounded continuation metadata.",
+            "type": "object"
+          },
+          "platforms": {
+            "description": "Platforms are optional target \u003cos\u003e/\u003carch\u003e build platforms.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ref": {
+            "description": "Ref is the optional git ref to check out.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is the repository clone URL or slug to build in Factory.",
+            "type": "string"
+          },
+          "resumeToken": {
+            "description": "ResumeToken is an opaque task-owned continuation cursor restored on resume.",
+            "type": "string"
+          },
+          "sha": {
+            "description": "SHA is the exact git commit SHA pinned for the Factory build.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.CreateInboxCardIn": {
+        "properties": {
+          "agent": {
+            "description": "Agent names the originating agent (e.g. \"hanzo-dev\") or human provenance.",
+            "type": "string"
+          },
+          "approver": {
+            "description": "Approver optionally restricts a decision card to one specific org admin user id.",
+            "type": "string"
+          },
+          "continuation": {
+            "$ref": "#/components/schemas/auto.ContinuationPayload",
+            "description": "Continuation holds the durable task continuation payload paused until approval (required for decision cards)."
+          },
+          "evidence": {
+            "description": "Evidence attaches structured proof artifacts (test reports, diffs, commits, links).",
+            "items": {
+              "$ref": "#/components/schemas/auto.EvidenceItem"
+            },
+            "type": "array"
+          },
+          "recommendedAction": {
+            "description": "RecommendedAction describes the recommended human action.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Scope is the exact authorized action for a decision card (e.g. \"factory.build.sandbox\"). Never wildcard or prod deploy.",
+            "type": "string"
+          },
+          "sessionId": {
+            "description": "SessionID links the card to an agent session.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Summary explains the context, evidence, or requested action.",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "TaskID links the card to a task (required for decision cards).",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the concise headline shown in Home and Inbox. Required.",
+            "type": "string"
+          },
+          "ttlSeconds": {
+            "description": "TTLSeconds bounds how long a decision card remains open before expiring (default 86400, max 604800).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "description": "Type is required: decision, todo, or read.",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why explains the rationale, risk, or limitations behind the request.",
+            "type": "string"
+          },
+          "workflowRunId": {
+            "description": "WorkflowRunID links the card to a durable workflow run.",
+            "type": "string"
+          },
+          "workspace": {
+            "description": "Workspace optionally binds the card to a project or workspace inside the caller's org.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.DecideInboxCardIn": {
+        "properties": {
+          "id": {
+            "description": "ID is the decision card identifier from the URL path.",
+            "type": "string"
+          },
+          "note": {
+            "description": "Note records an optional human rationale stored on the authoritative approval record.",
+            "type": "string"
+          },
+          "paramsDigest": {
+            "description": "ParamsDigest optionally confirms the SHA-256 digest of the bound continuation payload; any mismatch is refused 409.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Scope optionally confirms the exact action being approved; any mismatch with the card's scope is refused 403.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.DecisionOutcome": {
+        "properties": {
+          "approvalId": {
+            "description": "ApprovalID is the authoritative automations_approvals record identifier.",
+            "type": "string"
+          },
+          "buildReceipt": {
+            "$ref": "#/components/schemas/auto.FactoryBuildReceipt",
+            "description": "BuildReceipt holds the Factory build receipt when approved and dispatched."
+          },
+          "card": {
+            "$ref": "#/components/schemas/auto.InboxCard",
+            "description": "Card is the updated decision card with its resolution and Factory build receipt (when approved)."
+          },
+          "decision": {
+            "description": "Decision is the recorded outcome: approved or denied.",
+            "type": "string"
+          },
+          "idempotent": {
+            "description": "Idempotent is true when this request replayed an already-committed decision without re-triggering execution.",
+            "type": "boolean"
+          },
+          "receiptCard": {
+            "$ref": "#/components/schemas/auto.InboxCard",
+            "description": "ReceiptCard holds the read card posted back into Inbox with the Factory build receipt."
+          },
+          "resumed": {
+            "description": "Resumed is true when the paused task was resumed by this approval.",
+            "type": "boolean"
+          },
+          "taskStatus": {
+            "description": "TaskStatus is the resulting durable task state: completed, held, or failed.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.EvidenceItem": {
+        "properties": {
+          "command": {
+            "description": "Command is the exact command executed to produce this evidence (e.g. test command).",
+            "type": "string"
+          },
+          "digest": {
+            "description": "Digest is the content hash (e.g. sha256:...) pinning the evidence revision.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind classifies the evidence item: test_report, diff, commit, artifact, link, or build_receipt.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Label is the short human-readable title rendered on the card.",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Metadata carries optional structured key/value details (counts, duration, limitations).",
+            "type": "object"
+          },
+          "passed": {
+            "description": "Passed records a boolean check outcome when the evidence is a verification run.",
+            "type": "boolean"
+          },
+          "ref": {
+            "description": "Ref names a git commit SHA, branch, test suite, or external record id.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Summary is one concise sentence summarizing the evidence outcome.",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL is an ACL-protected deep link or artifact reference.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.FactoryBuildReceipt": {
+        "properties": {
+          "approvalId": {
+            "description": "ApprovalID is the authoritative approval record that authorized the build.",
+            "type": "string"
+          },
+          "artifactUrl": {
+            "description": "ArtifactURL is the link to the build artifact or manifest when available.",
+            "type": "string"
+          },
+          "buildJobId": {
+            "description": "BuildJobID is Factory's unique build job identifier.",
+            "type": "string"
+          },
+          "digest": {
+            "description": "Digest is the built image or artifact content digest when available.",
+            "type": "string"
+          },
+          "dispatchedAt": {
+            "description": "DispatchedAt is when Factory accepted the build, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "IdempotencyKey is the deterministic idempotency key for this dispatch.",
+            "type": "string"
+          },
+          "image": {
+            "description": "Image is the built sandbox image reference.",
+            "type": "string"
+          },
+          "logsUrl": {
+            "description": "LogsURL is the link to the build logs endpoint (/v1/build/{id}/logs).",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is the repository that was built.",
+            "type": "string"
+          },
+          "runnerPool": {
+            "description": "RunnerPool is the runner pool that accepted the sandbox build.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Scope is the exact scope under which this build executed.",
+            "type": "string"
+          },
+          "sha": {
+            "description": "SHA is the commit SHA that was built.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the Factory build state (e.g. queued, succeeded).",
             "type": "string"
           }
         },
@@ -1853,6 +2813,267 @@
           },
           "valid": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "auto.HomeCounts": {
+        "properties": {
+          "completed": {
+            "description": "Completed is the count of finished tasks, answered decisions with receipts, and succeeded jobs.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "needsYou": {
+            "description": "NeedsYou is the count of open items requiring human attention (pending decisions and active todos).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "working": {
+            "description": "Working is the count of active in-flight tasks, paused/resuming continuations, and running jobs.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "auto.HomeSummary": {
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/auto.ActivitySummary",
+            "description": "Activity summarizes what is currently happening across authorized orgs."
+          },
+          "briefing": {
+            "$ref": "#/components/schemas/auto.BriefingSummary",
+            "description": "Briefing summarizes unread evidence, pending decisions, and held tasks."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/auto.HomeCounts",
+            "description": "Counts are the real Needs You, Working, and Completed counters."
+          },
+          "generatedAt": {
+            "description": "GeneratedAt is when this snapshot was computed, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "inbox": {
+            "description": "Inbox is the prioritized attention stream (blocking decisions first, then todos, then reads).",
+            "items": {
+              "$ref": "#/components/schemas/auto.InboxCard"
+            },
+            "type": "array"
+          },
+          "orgs": {
+            "description": "Orgs lists the authorized organizations aggregated into this summary.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/auto.ScheduleSummary",
+            "description": "Schedule summarizes enabled automations and upcoming scheduled jobs."
+          },
+          "workspace": {
+            "description": "Workspace is the active workspace/project filter when narrowed.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.InboxApprovalConsumeReceipt": {
+        "properties": {
+          "approvalId": {
+            "description": "ApprovalID is the authoritative automations_approvals row identifier.",
+            "type": "string"
+          },
+          "cardId": {
+            "description": "CardID is the linked Inbox decision card identifier when card-backed.",
+            "type": "string"
+          },
+          "consumedAt": {
+            "description": "ConsumedAt is when the single-use consumption committed, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "consumedBy": {
+            "description": "ConsumedBy is the authenticated executor identity that consumed the approval.",
+            "type": "string"
+          },
+          "decidedAt": {
+            "description": "DecidedAt is when the human decision was recorded, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "decidedBy": {
+            "description": "DecidedBy is the signed human org-admin identity that approved the request.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the validated tenant organization owning this approval.",
+            "type": "string"
+          },
+          "paramsDigest": {
+            "description": "ParamsDigest is the verified SHA-256 hex digest of the bound canonical payload.",
+            "type": "string"
+          },
+          "policyVersion": {
+            "description": "PolicyVersion is the verified policy revision active for this approval.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "receiptHash": {
+            "description": "ReceiptHash is the deterministic SHA-256 hex digest of this authoritative consumption receipt.",
+            "type": "string"
+          },
+          "receiptSignature": {
+            "description": "ReceiptSignature is the HMAC-SHA256 hex signature over ReceiptHash when a deployment signing key is configured.",
+            "type": "string"
+          },
+          "requester": {
+            "description": "Requester is the server-derived identity that requested the approval.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Scope is the exact authorized action scope verified at consumption.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is always \"consumed\" on a successful single-use claim.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.InboxCard": {
+        "properties": {
+          "agent": {
+            "description": "Agent names the originating agent (e.g. \"hanzo-dev\") or human provenance (\"human:\u003csub|name\u003e\").",
+            "type": "string"
+          },
+          "approvalId": {
+            "description": "ApprovalID links a decision card to its authoritative automations_approvals row.",
+            "type": "string"
+          },
+          "buildReceipt": {
+            "$ref": "#/components/schemas/auto.FactoryBuildReceipt",
+            "description": "BuildReceipt holds the Factory build receipt once dispatched."
+          },
+          "createdAt": {
+            "description": "CreatedAt is when the card was created, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "decidedAt": {
+            "description": "DecidedAt is when the decision was recorded, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "decidedBy": {
+            "description": "DecidedBy is the signed human principal who approved or denied this decision.",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "Evidence lists proof artifacts (test reports, diffs, commits, build receipts).",
+            "items": {
+              "$ref": "#/components/schemas/auto.EvidenceItem"
+            },
+            "type": "array"
+          },
+          "expiresAt": {
+            "description": "ExpiresAt is when an open decision expires, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the card's stable identifier (card_...).",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the validated organization owning this card.",
+            "type": "string"
+          },
+          "paramsDigest": {
+            "description": "ParamsDigest is the SHA-256 digest binding a decision card to its exact scope and continuation payload.",
+            "type": "string"
+          },
+          "policyVersion": {
+            "description": "PolicyVersion is the approval policy version active when this decision was created.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "readAt": {
+            "description": "ReadAt is when a read card was marked read, RFC 3339 UTC (distinct from approval).",
+            "type": "string"
+          },
+          "receiptCardId": {
+            "description": "ReceiptCardID links an approved decision card to the read card holding its Factory build receipt.",
+            "type": "string"
+          },
+          "recommendedAction": {
+            "description": "RecommendedAction is the concise recommended next step for the human reviewer.",
+            "type": "string"
+          },
+          "resolution": {
+            "description": "Resolution records the terminal outcome: approved, denied, expired, or completed.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Scope is the exact authorized action for a decision card (e.g. \"factory.build.sandbox\").",
+            "type": "string"
+          },
+          "sessionId": {
+            "description": "SessionID links back to the originating agent session.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the card's attention state: needs_you, held, or answered.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Summary explains what happened or what is being asked.",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "TaskID links back to the task or work item.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the short headline rendered in the Inbox list.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Type is the card kind: decision, todo, or read.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is when the card last changed, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why explains the rationale or risk behind the recommendation.",
+            "type": "string"
+          },
+          "workflowRunId": {
+            "description": "WorkflowRunID links back to the durable workflow run.",
+            "type": "string"
+          },
+          "workspace": {
+            "description": "Workspace is the optional project or workspace scope inside Org.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.InboxList": {
+        "properties": {
+          "data": {
+            "description": "Data holds the matching cards, ordered by priority and recency. Empty is an empty array, never null.",
+            "items": {
+              "$ref": "#/components/schemas/auto.InboxCard"
+            },
+            "type": "array"
+          },
+          "orgs": {
+            "description": "Orgs lists the authorized organizations queried.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -2027,6 +3248,57 @@
         },
         "type": "object"
       },
+      "auto.ScheduleItem": {
+        "properties": {
+          "id": {
+            "description": "ID is the automation flow or scheduled job identifier.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the organization owning the schedule.",
+            "type": "string"
+          },
+          "product": {
+            "description": "Product names the product surface (workflow, dev, chat, studio).",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is the schedule or job status (e.g. ENABLED, scheduled, running).",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the automation or job display name.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is when the schedule or job last changed, RFC 3339 UTC.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.ScheduleSummary": {
+        "properties": {
+          "enabledAutomations": {
+            "description": "EnabledAutomations is the count of enabled scheduled automations across authorized orgs.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Items lists the active schedules and upcoming jobs.",
+            "items": {
+              "$ref": "#/components/schemas/auto.ScheduleItem"
+            },
+            "type": "array"
+          },
+          "scheduledJobs": {
+            "description": "ScheduledJobs is the count of queued/scheduled background jobs.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "auto.Starter": {
         "properties": {
           "description": {
@@ -2066,6 +3338,71 @@
             "type": "string"
           },
           "triggerName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "auto.TaskContinuationView": {
+        "properties": {
+          "approvalId": {
+            "description": "ApprovalID is the authoritative approval record ID.",
+            "type": "string"
+          },
+          "buildReceipt": {
+            "$ref": "#/components/schemas/auto.FactoryBuildReceipt",
+            "description": "BuildReceipt holds the Factory build receipt when dispatched."
+          },
+          "cardId": {
+            "description": "CardID is the decision card that paused this task.",
+            "type": "string"
+          },
+          "continuation": {
+            "$ref": "#/components/schemas/auto.ContinuationPayload",
+            "description": "Continuation is the persisted continuation payload restored on resume."
+          },
+          "createdAt": {
+            "description": "CreatedAt is when the task paused, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "error": {
+            "description": "Error records any honest execution failure message.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the validated organization owning this task.",
+            "type": "string"
+          },
+          "resumedAt": {
+            "description": "ResumedAt is when the task resumed after approval, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Scope is the exact authorized action bound to this continuation.",
+            "type": "string"
+          },
+          "sessionId": {
+            "description": "SessionID is the originating session identifier.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is paused, resuming, resumed, held, completed, or failed.",
+            "type": "string"
+          },
+          "taskId": {
+            "description": "TaskID is the task identifier.",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "UpdatedAt is when the continuation last changed, RFC 3339 UTC.",
+            "type": "string"
+          },
+          "workflowRunId": {
+            "description": "WorkflowRunID is the originating durable workflow run identifier.",
+            "type": "string"
+          },
+          "workspace": {
+            "description": "Workspace is the optional project/workspace scope.",
             "type": "string"
           }
         },

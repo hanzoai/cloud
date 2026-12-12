@@ -1,6 +1,6 @@
 {
-  "paths": 2251,
-  "operations": 3128,
+  "paths": 2259,
+  "operations": 3137,
   "products": {
     "account": 11,
     "ad": 7,
@@ -14,7 +14,7 @@
     "audit": 1,
     "author": 11,
     "authz": 3,
-    "auto": 30,
+    "auto": 39,
     "base": 5,
     "benchmark": 11,
     "billing": 82,

@@ -677,6 +677,99 @@ func (s *Store) ExpireInboxDecision(ctx context.Context, org, cardID, approvalID
 	return tx.Commit()
 }
 
+// LookupApprovalTarget resolves an approval identifier — either a decision card
+// ID (card_...) or an automations_approvals row ID (appr_...) — across the store
+// so consume can distinguish 404 (not found anywhere) from 403 (belongs to
+// another organization) while keeping automations_approvals as the single
+// authoritative approval table.
+func (s *Store) LookupApprovalTarget(ctx context.Context, id string) (ownerOrg string, card *inboxCardRow, appr Approval, err error) {
+	if c, cerr := scanInboxCard(s.db.QueryRowContext(ctx,
+		`SELECT `+inboxCardCols+` FROM automations_inbox_cards WHERE id=$1`, id)); cerr == nil {
+		if c.ApprovalID == "" {
+			return c.Org, &c, Approval{}, nil
+		}
+		a, aerr := s.Approval(ctx, c.Org, c.ApprovalID)
+		if aerr != nil {
+			return c.Org, &c, Approval{}, aerr
+		}
+		return c.Org, &c, a, nil
+	} else if !errors.Is(cerr, errNotFound) {
+		return "", nil, Approval{}, cerr
+	}
+
+	a, aerr := scanApproval(s.db.QueryRowContext(ctx,
+		`SELECT `+approvalCols+` FROM automations_approvals WHERE id=$1`, id))
+	if aerr != nil {
+		return "", nil, Approval{}, aerr
+	}
+	if c, cerr := scanInboxCard(s.db.QueryRowContext(ctx,
+		`SELECT `+inboxCardCols+` FROM automations_inbox_cards WHERE org=$1 AND approval_id=$2 ORDER BY created_at ASC LIMIT 1`,
+		a.Org, a.ID)); cerr == nil {
+		return a.Org, &c, a, nil
+	}
+	return a.Org, nil, a, nil
+}
+
+// ConsumeDecisionApproval atomically transitions ONE approved row in
+// automations_approvals from approved → consumed inside a single write
+// transaction. It re-verifies org, id, status='approved', expiry, policy
+// version, params_digest, operation scope, non-empty decider, and
+// requester != decider directly in the SQL predicate so concurrent executors
+// observe at most ONE winner (won=true) and every replay or loser gets
+// won=false (409 Conflict).
+func (s *Store) ConsumeDecisionApproval(ctx context.Context, org, cardID, apprID, scope, paramsDigest string, policyVersion, now int64) (bool, error) {
+	if err := dialect.Text(org, apprID, scope, paramsDigest); err != nil {
+		return false, fmt.Errorf("consume decision approval: %w", err)
+	}
+	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	if err != nil {
+		return false, fmt.Errorf("consume decision begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx,
+		`UPDATE automations_approvals
+SET status=$1
+WHERE org=$2 AND id=$3
+  AND status='approved'
+  AND expires_at>$4
+  AND policy_version=$5
+  AND params_digest=$6
+  AND operation=$7
+  AND decided_by<>''
+  AND LOWER(decided_by)<>LOWER(actor)`,
+		approvalConsumed, org, apprID, now, policyVersion, paramsDigest, scope,
+	)
+	if err != nil {
+		return false, fmt.Errorf("consume approval update: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	if n != 1 {
+		return false, nil
+	}
+
+	if cardID != "" {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE automations_inbox_cards SET resolution=$1, updated_at=$2 WHERE org=$3 AND id=$4`,
+			approvalConsumed, now, org, cardID,
+		); err != nil {
+			return false, fmt.Errorf("consume card update: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE automations_task_continuations SET status=$1, updated_at=$2
+WHERE org=$3 AND card_id=$4 AND status IN ('resuming','resumed','dispatched')`,
+			TaskStatusCompleted, now, org, cardID,
+		); err != nil {
+			return false, fmt.Errorf("consume continuation update: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("consume decision commit: %w", err)
+	}
+	return true, nil
+}
+
 // MarkInboxCardRead records read_at on a read card (and optionally marks a todo
 // card answered/completed). It NEVER modifies a decision card's approval state.
 func (s *Store) MarkInboxCardRead(ctx context.Context, org, cardID string, completeTodo bool, now int64) (inboxCardRow, error) {

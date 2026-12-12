@@ -542,6 +542,24 @@ func init() {
 			"ProductEventDelivered.matched": "Matched is the number of new durable runs, excluding duplicate deliveries.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/inbox/todo/sync", zip.Doc{
+		Description: "Handles internal peer calls to upsert or auto-resolve one\ndeduplicated, org- and scope-bound Inbox to-do card.",
+		Fields: map[string]string{
+			"InboxTodoSyncIn.action":         "Action is the exact operator remediation command\n(e.g. \"hanzo provider connect cloudflare\").",
+			"InboxTodoSyncIn.agent":          "Agent names the subsystem reporting the prerequisite (e.g. \"projects/edge\").",
+			"InboxTodoSyncIn.dedupeKey":      "DedupeKey stably identifies the recurring prerequisite inside the\ncaller's org (e.g. \"provider-cred:cloudflare:edge\").",
+			"InboxTodoSyncIn.resolved":       "Resolved auto-resolves any open matching todo card when true; when false,\nidempotently ensures one open todo card exists.",
+			"InboxTodoSyncIn.scope":          "Scope binds the card to the exact remediation capability\n(e.g. \"provider.connect.cloudflare\").",
+			"InboxTodoSyncIn.summary":        "Summary explains what is unconfigured and its operational impact.",
+			"InboxTodoSyncIn.title":          "Title is the concise Inbox card headline (required when Resolved is false).",
+			"InboxTodoSyncIn.why":            "Why explains why completing Action resolves the degraded state.",
+			"InboxTodoSyncIn.workspace":      "Workspace optionally scopes the card to one workspace/project inside Org.",
+			"InboxTodoSyncOut.cardId":        "CardID is the created, existing, or resolved Inbox card ID (empty if none open on resolve).",
+			"InboxTodoSyncOut.created":       "Created is true only when this call inserted a new open todo card.",
+			"InboxTodoSyncOut.resolvedCount": "ResolvedCount is the number of open matching todo cards auto-resolved by this call.",
+			"InboxTodoSyncOut.status":        "Status is the resulting attention status (\"needs_you\" or \"answered\").",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/job/track", zip.Doc{
 		Description: "Is the plane op: a product states one of its background runs.",
 		Fields: map[string]string{
@@ -874,6 +892,30 @@ func init() {
 			"InboxCard.why":                      "Why explains the rationale or risk behind the recommendation.",
 			"InboxCard.workflowRunId":            "WorkflowRunID links back to the durable workflow run.",
 			"InboxCard.workspace":                "Workspace is the optional project or workspace scope inside Org.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/inbox/:id/consume", zip.Doc{
+		Description: "Atomically verifies and consumes an approved HIP-1452\napproval record in automations_approvals (approved -> consumed) for a single\ndownstream side-effect execution. It enforces acting-org ownership (403 on\ncross-org), exact action scope match (403), constant-time paramsDigest and\npolicyVersion binding (409), non-self-approval integrity (409), non-expiry\n(410 Gone), and single-use consumption (409 Conflict on replay or concurrent\nrace losers).",
+		Fields: map[string]string{
+			"ConsumeInboxApprovalIn.id":                    "ID is the decision card ID (card_...) or authoritative approval ID (appr_...) from the URL path.",
+			"ConsumeInboxApprovalIn.orgId":                 "OrgID optionally asserts the expected tenant organization; any mismatch with the caller's acting org is refused 403.",
+			"ConsumeInboxApprovalIn.paramsDigest":          "ParamsDigest is the required SHA-256 hex digest of the canonical payload bound to this approval; any mismatch is refused 409.",
+			"ConsumeInboxApprovalIn.policyVersion":         "PolicyVersion optionally asserts the bound policy revision; any mismatch is refused 409.",
+			"ConsumeInboxApprovalIn.scope":                 "Scope is the required exact action scope being executed; any mismatch with the approval's bound operation is refused 403.",
+			"InboxApprovalConsumeReceipt.approvalId":       "ApprovalID is the authoritative automations_approvals row identifier.",
+			"InboxApprovalConsumeReceipt.cardId":           "CardID is the linked Inbox decision card identifier when card-backed.",
+			"InboxApprovalConsumeReceipt.consumedAt":       "ConsumedAt is when the single-use consumption committed, RFC 3339 UTC.",
+			"InboxApprovalConsumeReceipt.consumedBy":       "ConsumedBy is the authenticated executor identity that consumed the approval.",
+			"InboxApprovalConsumeReceipt.decidedAt":        "DecidedAt is when the human decision was recorded, RFC 3339 UTC.",
+			"InboxApprovalConsumeReceipt.decidedBy":        "DecidedBy is the signed human org-admin identity that approved the request.",
+			"InboxApprovalConsumeReceipt.org":              "Org is the validated tenant organization owning this approval.",
+			"InboxApprovalConsumeReceipt.paramsDigest":     "ParamsDigest is the verified SHA-256 hex digest of the bound canonical payload.",
+			"InboxApprovalConsumeReceipt.policyVersion":    "PolicyVersion is the verified policy revision active for this approval.",
+			"InboxApprovalConsumeReceipt.receiptHash":      "ReceiptHash is the deterministic SHA-256 hex digest of this authoritative consumption receipt.",
+			"InboxApprovalConsumeReceipt.receiptSignature": "ReceiptSignature is the HMAC-SHA256 hex signature over ReceiptHash when a deployment signing key is configured.",
+			"InboxApprovalConsumeReceipt.requester":        "Requester is the server-derived identity that requested the approval.",
+			"InboxApprovalConsumeReceipt.scope":            "Scope is the exact authorized action scope verified at consumption.",
+			"InboxApprovalConsumeReceipt.status":           "Status is always \"consumed\" on a successful single-use claim.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/inbox/:id/deny", zip.Doc{

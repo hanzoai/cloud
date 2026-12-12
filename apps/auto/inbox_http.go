@@ -10,8 +10,12 @@ package auto
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -194,6 +198,55 @@ type AckInboxCardIn struct {
 	ID string `json:"id"`
 	// Complete marks a todo card as answered/completed when true.
 	Complete bool `json:"complete,omitempty"`
+}
+
+// ConsumeInboxApprovalIn atomically verifies and consumes an approved HIP-1452
+// approval record in automations_approvals (approved -> consumed) for a single
+// downstream side-effect execution.
+type ConsumeInboxApprovalIn struct {
+	// ID is the decision card ID (card_...) or authoritative approval ID (appr_...) from the URL path.
+	ID string `json:"id"`
+	// OrgID optionally asserts the expected tenant organization; any mismatch with the caller's acting org is refused 403.
+	OrgID string `json:"orgId,omitempty"`
+	// Scope is the required exact action scope being executed; any mismatch with the approval's bound operation is refused 403.
+	Scope string `json:"scope"`
+	// ParamsDigest is the required SHA-256 hex digest of the canonical payload bound to this approval; any mismatch is refused 409.
+	ParamsDigest string `json:"paramsDigest"`
+	// PolicyVersion optionally asserts the bound policy revision; any mismatch is refused 409.
+	PolicyVersion int64 `json:"policyVersion,omitempty"`
+}
+
+// InboxApprovalConsumeReceipt is the authoritative single-use consumption
+// receipt emitted when automations_approvals transitions approved -> consumed.
+type InboxApprovalConsumeReceipt struct {
+	// ApprovalID is the authoritative automations_approvals row identifier.
+	ApprovalID string `json:"approvalId"`
+	// CardID is the linked Inbox decision card identifier when card-backed.
+	CardID string `json:"cardId,omitempty"`
+	// Org is the validated tenant organization owning this approval.
+	Org string `json:"org"`
+	// Scope is the exact authorized action scope verified at consumption.
+	Scope string `json:"scope"`
+	// Status is always "consumed" on a successful single-use claim.
+	Status string `json:"status"`
+	// Requester is the server-derived identity that requested the approval.
+	Requester string `json:"requester,omitempty"`
+	// DecidedBy is the signed human org-admin identity that approved the request.
+	DecidedBy string `json:"decidedBy"`
+	// DecidedAt is when the human decision was recorded, RFC 3339 UTC.
+	DecidedAt string `json:"decidedAt"`
+	// ConsumedBy is the authenticated executor identity that consumed the approval.
+	ConsumedBy string `json:"consumedBy,omitempty"`
+	// ConsumedAt is when the single-use consumption committed, RFC 3339 UTC.
+	ConsumedAt string `json:"consumedAt"`
+	// ParamsDigest is the verified SHA-256 hex digest of the bound canonical payload.
+	ParamsDigest string `json:"paramsDigest"`
+	// PolicyVersion is the verified policy revision active for this approval.
+	PolicyVersion int64 `json:"policyVersion"`
+	// ReceiptHash is the deterministic SHA-256 hex digest of this authoritative consumption receipt.
+	ReceiptHash string `json:"receiptHash"`
+	// ReceiptSignature is the HMAC-SHA256 hex signature over ReceiptHash when a deployment signing key is configured.
+	ReceiptSignature string `json:"receiptSignature,omitempty"`
 }
 
 // ── Auth & Scope Helpers ──────────────────────────────────────────────────────
@@ -1038,3 +1091,185 @@ func (o ops) ackInboxCard(ctx context.Context, in *AckInboxCardIn) (*InboxCard, 
 }
 
 func boolPtr(b bool) *bool { return &b }
+
+func computeConsumeReceiptHash(org, approvalID, scope, decidedBy string, decidedAt, consumedAt, policyVersion int64, paramsDigest string) string {
+	canonical := fmt.Sprintf("hip1452:consume:v1|%s|%s|%s|consumed|%s|%d|%d|%d|%s",
+		org, approvalID, scope, decidedBy, decidedAt, consumedAt, policyVersion, paramsDigest,
+	)
+	sum := sha256.Sum256([]byte(canonical))
+	return hex.EncodeToString(sum[:])
+}
+
+func signConsumeReceipt(key []byte, receiptHash string) string {
+	if len(key) == 0 || receiptHash == "" {
+		return ""
+	}
+	mac := hmac.New(sha256.New, key)
+	_, _ = mac.Write([]byte("hip1452:consume:sig:v1|"))
+	_, _ = mac.Write([]byte(receiptHash))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func consumeActorIdentity(ctx context.Context) string {
+	if c, ok := cloud.Request(ctx); ok {
+		if p, attested := principal.Minted(c); attested {
+			if p.Agent != "" {
+				return "agent:" + strings.TrimSpace(p.Agent)
+			}
+			if sub := strings.TrimSpace(p.User); sub != "" {
+				return sub
+			}
+			if sub := strings.TrimSpace(p.Subject); sub != "" {
+				return sub
+			}
+		}
+	}
+	if sub, ok := principal.SubjectFrom(ctx); ok && strings.TrimSpace(sub) != "" {
+		return strings.TrimSpace(sub)
+	}
+	return ""
+}
+
+// ConsumeInboxApproval atomically verifies and consumes an approved HIP-1452
+// approval record in automations_approvals (approved -> consumed) for a single
+// downstream side-effect execution. It enforces acting-org ownership (403 on
+// cross-org), exact action scope match (403), constant-time paramsDigest and
+// policyVersion binding (409), non-self-approval integrity (409), non-expiry
+// (410 Gone), and single-use consumption (409 Conflict on replay or concurrent
+// race losers).
+func (o ops) consumeInboxApproval(ctx context.Context, in *ConsumeInboxApprovalIn) (*InboxApprovalConsumeReceipt, error) {
+	org, ok := principal.OrgFrom(ctx)
+	if !ok {
+		return nil, principal.RefusedFrom(ctx)
+	}
+	if reqOrg := strings.TrimSpace(in.OrgID); reqOrg != "" && reqOrg != org {
+		auditInbox(o.s, ctx, org, "inbox.decision.consume.refused", strings.TrimSpace(in.ID), "denied", http.StatusForbidden)
+		return nil, zip.ErrForbidden("orgId does not match caller's acting organization")
+	}
+	id := strings.TrimSpace(in.ID)
+	if id == "" {
+		return nil, zip.ErrBadRequest("approval id is required")
+	}
+	scope := strings.TrimSpace(in.Scope)
+	if scope == "" {
+		return nil, zip.ErrBadRequest("scope is required to consume an approval")
+	}
+	digest := strings.TrimSpace(in.ParamsDigest)
+	if digest == "" {
+		return nil, zip.ErrBadRequest("paramsDigest is required to consume an approval")
+	}
+
+	st := o.s.State.store
+	ownerOrg, card, appr, err := st.LookupApprovalTarget(ctx, id)
+	if err != nil {
+		if errors.Is(err, errNotFound) {
+			return nil, zip.ErrNotFound("approval not found")
+		}
+		return nil, zip.Errorf(http.StatusInternalServerError, "lookup approval: %v", err)
+	}
+	if ownerOrg != org {
+		auditInbox(o.s, ctx, org, "inbox.decision.consume.cross_org", id, "denied", http.StatusForbidden)
+		return nil, zip.ErrForbidden("approval belongs to another organization")
+	}
+	if appr.ID == "" {
+		return nil, zip.Errorf(http.StatusConflict, "record %q is not an approvable decision", id)
+	}
+
+	// 1. Exact action scope verification.
+	if scope != appr.Operation {
+		auditInbox(o.s, ctx, org, "inbox.decision.consume.scope_mismatch", appr.ID, "denied", http.StatusForbidden)
+		return nil, zip.ErrForbidden(fmt.Sprintf("scope mismatch: approval authorizes %q, cannot execute %q", appr.Operation, scope))
+	}
+
+	// 2. Constant-time paramsDigest and stored payload integrity verification.
+	if subtle.ConstantTimeCompare([]byte(digest), []byte(appr.ParamsDigest)) != 1 {
+		auditInbox(o.s, ctx, org, "inbox.decision.consume.digest_mismatch", appr.ID, "denied", http.StatusConflict)
+		return nil, zip.Errorf(http.StatusConflict, "paramsDigest does not match the approval's bound payload")
+	}
+	expectedDigest := approvalDigest(org, appr.Operation, appr.Actor, appr.Target, appr.Params)
+	if subtle.ConstantTimeCompare([]byte(expectedDigest), []byte(appr.ParamsDigest)) != 1 {
+		auditInbox(o.s, ctx, org, "inbox.decision.consume.integrity_failed", appr.ID, "denied", http.StatusConflict)
+		return nil, zip.Errorf(http.StatusConflict, "approval payload integrity check failed")
+	}
+
+	// 3. Policy version verification.
+	if in.PolicyVersion > 0 && in.PolicyVersion != appr.PolicyVersion {
+		return nil, zip.Errorf(http.StatusConflict, "policyVersion does not match the approval's bound policy version")
+	}
+	if appr.PolicyVersion != approvalPolicyVersion {
+		return nil, zip.Errorf(http.StatusConflict, "approval was requested under another policy version")
+	}
+
+	cardID := ""
+	if card != nil {
+		cardID = card.ID
+	}
+
+	// 4. Expiry check (410 Gone).
+	now := time.Now().UnixMilli()
+	if appr.Status == approvalExpired || (appr.Status != approvalConsumed && appr.ExpiresAt > 0 && appr.ExpiresAt <= now) {
+		if appr.Status == approvalPending && cardID != "" {
+			_ = st.ExpireInboxDecision(ctx, org, cardID, appr.ID, now)
+		}
+		auditInbox(o.s, ctx, org, "inbox.decision.consume.expired", appr.ID, "denied", http.StatusGone)
+		return nil, zip.Errorf(http.StatusGone, "approval expired")
+	}
+
+	// 5. Status check (only approved may be consumed; replay returns 409).
+	switch appr.Status {
+	case approvalConsumed:
+		auditInbox(o.s, ctx, org, "inbox.decision.consume.replay", appr.ID, "denied", http.StatusConflict)
+		return nil, zip.Errorf(http.StatusConflict, "approval was already consumed")
+	case approvalApproved:
+	default:
+		return nil, zip.Errorf(http.StatusConflict, "approval is %s and cannot be consumed", appr.Status)
+	}
+
+	// 6. Requester != decider invariant check on the persisted approval row.
+	decider := strings.TrimSpace(appr.DecidedBy)
+	requester := strings.TrimPrefix(strings.TrimSpace(appr.Actor), "human:")
+	if decider == "" {
+		return nil, zip.Errorf(http.StatusConflict, "approval is missing a verified human decider")
+	}
+	if requester != "" && !strings.HasPrefix(requester, "agent:") && strings.EqualFold(requester, decider) {
+		auditInbox(o.s, ctx, org, "inbox.decision.consume.self_approval", appr.ID, "denied", http.StatusConflict)
+		return nil, zip.Errorf(http.StatusConflict, "self-approved record cannot be consumed")
+	}
+
+	// 7. Atomic single-use transition approved -> consumed in automations_approvals.
+	won, err := st.ConsumeDecisionApproval(ctx, org, cardID, appr.ID, scope, appr.ParamsDigest, appr.PolicyVersion, now)
+	if err != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "consume approval: %v", err)
+	}
+	if !won {
+		latest, rerr := st.Approval(ctx, org, appr.ID)
+		if rerr == nil && (latest.Status == approvalExpired || (latest.Status != approvalConsumed && latest.ExpiresAt > 0 && latest.ExpiresAt <= now)) {
+			auditInbox(o.s, ctx, org, "inbox.decision.consume.expired", appr.ID, "denied", http.StatusGone)
+			return nil, zip.Errorf(http.StatusGone, "approval expired")
+		}
+		auditInbox(o.s, ctx, org, "inbox.decision.consume.replay", appr.ID, "denied", http.StatusConflict)
+		return nil, zip.Errorf(http.StatusConflict, "approval was already consumed")
+	}
+
+	receiptHash := computeConsumeReceiptHash(org, appr.ID, scope, decider, appr.DecidedAt, now, appr.PolicyVersion, appr.ParamsDigest)
+	receiptSig := signConsumeReceipt(o.s.State.receiptKey, receiptHash)
+	consumedBy := consumeActorIdentity(ctx)
+
+	auditInbox(o.s, ctx, org, "inbox.decision.consumed", appr.ID, "ok", http.StatusOK)
+	return &InboxApprovalConsumeReceipt{
+		ApprovalID:       appr.ID,
+		CardID:           cardID,
+		Org:              org,
+		Scope:            scope,
+		Status:           approvalConsumed,
+		Requester:        requester,
+		DecidedBy:        decider,
+		DecidedAt:        formatMillisRFC3339(appr.DecidedAt),
+		ConsumedBy:       consumedBy,
+		ConsumedAt:       formatMillisRFC3339(now),
+		ParamsDigest:     appr.ParamsDigest,
+		PolicyVersion:    appr.PolicyVersion,
+		ReceiptHash:      receiptHash,
+		ReceiptSignature: receiptSig,
+	}, nil
+}
