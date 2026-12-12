@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,7 +37,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/namespace"
 	ormpool "hanzo.ai/orm/pool"
 )
@@ -50,15 +50,23 @@ const (
 	// while absorbing burst concurrency without TCP/TLS fork churn.
 	defaultSharedMaxIdle = 6
 
-	// pluginSharedMaxIdle evicts idle backends immediately inside external plugin
-	// child processes (0) so 30+ spawned plugins do not pin 100+ idle PG backends.
-	pluginSharedMaxIdle = 0
+	// pluginSharedMaxIdle keeps at most 1 warm physical backend inside an active
+	// plugin child process so hot plugins reuse connections instead of forking a
+	// new PostgreSQL backend per query, while pluginSharedIdleFor (10s) evicts
+	// quiet plugins back to 0 idle connections promptly.
+	pluginSharedMaxIdle = 1
 
-	// sharedIdleFor evicts unused physical PG backends promptly.
+	// pluginBootstrapMaxIdle sets MaxIdleConns=0 on plugin control/bootstrap
+	// pools (s.admin, s.locks.db) so startup-only pools never pin idle PG
+	// backends across 30+ spawned plugin subprocesses.
+	pluginBootstrapMaxIdle = 0
+
+	// sharedIdleFor evicts unused physical PG backends promptly in the host.
 	sharedIdleFor = 90 * time.Second
 
-	// pluginSharedIdleFor evicts idle PG backends aggressively in plugin children.
-	pluginSharedIdleFor = 30 * time.Second
+	// pluginSharedIdleFor evicts idle PG backends within 10s in quiet plugin
+	// children so only actively queried plugins hold a warm connection.
+	pluginSharedIdleFor = 10 * time.Second
 
 	// resetTimeout bounds session state cleanup before returning a physical
 	// connection to the shared pool; exceeding it discards the backend.
@@ -86,22 +94,51 @@ func sharedIdleTime() time.Duration {
 	return sharedIdleFor
 }
 
-func sharedMaxIdle() int {
-	b := Budget()
-	if isPluginSubprocess() {
-		if pluginSharedMaxIdle > b {
-			return b
-		}
-		return pluginSharedMaxIdle
+func parseMaxIdleEnv(fallback int) int {
+	raw, ok := os.LookupEnv(MaxIdleEnv)
+	if !ok {
+		return fallback
 	}
-	n := env.Int(MaxIdleEnv, defaultSharedMaxIdle)
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return fallback
+	}
 	if n < 0 {
 		return 0
 	}
+	return n
+}
+
+func sharedMaxIdle() int {
+	b := Budget()
+	if isPluginSubprocess() {
+		// Honor explicit CLOUD_SQL_MAX_IDLE=0, otherwise cap at pluginSharedMaxIdle
+		// regardless of a larger host CLOUD_SQL_MAX_IDLE inherited via env.
+		n := parseMaxIdleEnv(pluginSharedMaxIdle)
+		if n <= 0 {
+			return 0
+		}
+		return min(n, min(pluginSharedMaxIdle, b))
+	}
+	n := parseMaxIdleEnv(defaultSharedMaxIdle)
 	if n > b {
 		return b
 	}
 	return n
+}
+
+// bootstrapMaxIdle returns the idle connection cap for auxiliary bootstrap and
+// lock pools (server.admin, server.locks.db). Plugin subprocesses hold 0 idle
+// bootstrap connections; the host process respects min(poolIdle, sharedMaxIdle()).
+func bootstrapMaxIdle() int {
+	if isPluginSubprocess() {
+		return pluginBootstrapMaxIdle
+	}
+	return min(poolIdle, sharedMaxIdle())
 }
 
 func poolRegistry() *ormpool.Registry {
@@ -196,6 +233,7 @@ func openTenantPool(dsn, appName string) (*ormpool.ManagedPool, error) {
 	}
 	mp.DB().SetMaxOpenConns(min(16, Budget()))
 	mp.DB().SetMaxIdleConns(min(1, sharedMaxIdle()))
+	mp.DB().SetConnMaxIdleTime(sharedIdleTime())
 	return mp, nil
 }
 

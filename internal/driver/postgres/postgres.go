@@ -298,8 +298,8 @@ func local(host string) bool {
 func pool(cfg *pgx.ConnConfig, schema string) *sql.DB {
 	db := sql.OpenDB(connector{inner: stdlib.GetConnector(*cfg), lim: limit(), schema: schema})
 	db.SetMaxOpenConns(poolMax)
-	db.SetMaxIdleConns(poolIdle)
-	db.SetConnMaxIdleTime(poolIdleFor)
+	db.SetMaxIdleConns(min(poolIdle, bootstrapMaxIdle()))
+	db.SetConnMaxIdleTime(sharedIdleTime())
 	db.SetConnMaxLifetime(poolLife)
 	return db
 }
