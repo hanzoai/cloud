@@ -50,8 +50,8 @@ import (
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // The task states (A2A §4.1.3), as the wire spells them.
@@ -315,6 +315,12 @@ func a2aSend(s *cloud.Service[state], c *zip.Ctx, raw json.RawMessage, org, acto
 		return nil, fail(rpcInternal, "", "agent lookup failed")
 	}
 
+	// Mint the A2A task id and anchor unified task tracing BEFORE pre-run
+	// billing authorization so both authorize and run spans share one task id,
+	// while still honoring an outer X-Hanzo-Task-Id if present.
+	taskID := mint.ID("task")
+	ctx = tasktrace.EnsureTaskID(ctx, taskID)
+
 	// The balance first, as the HTTP run does: an unfunded caller is refused here,
 	// before a task exists, rather than handed a task that failed. runAgent asks
 	// again before it spends anything.
@@ -340,7 +346,7 @@ func a2aSend(s *cloud.Service[state], c *zip.Ctx, raw json.RawMessage, org, acto
 	}
 
 	now := time.Now().UnixMilli()
-	t := taskRow{ID: mint.ID("task"), Org: org, Actor: actor, ContextID: contextID, MessageID: m.MessageID,
+	t := taskRow{ID: taskID, Org: org, Actor: actor, ContextID: contextID, MessageID: m.MessageID,
 		State: taskWorking, Input: input, CreatedAt: now, UpdatedAt: now}
 	if err := sto.InsertTask(ctx, t); err != nil {
 		return nil, fail(rpcInternal, "", "task could not be recorded")
@@ -353,7 +359,8 @@ func a2aSend(s *cloud.Service[state], c *zip.Ctx, raw json.RawMessage, org, acto
 	// moment the handler returns, and a run that read it afterwards would read
 	// another request's headers, or none.
 	rctx := cloud.For(context.Background(), org)
-	rctx = trace.ContextWithSpanContext(rctx, trace.SpanContextFromContext(ctx))
+	rctx = tasktrace.Detach(rctx, ctx)
+	rctx = tasktrace.EnsureTaskID(rctx, t.ID)
 	rctx = cloud.WithPayer(rctx, cloud.PayerOf(ctx))
 	runCtx, cancel := context.WithTimeout(rctx, toolRunBudget+time.Minute)
 	a2aRunning.Store(t.ID, cancel)

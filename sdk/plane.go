@@ -15,6 +15,7 @@ import (
 	"hanzo.ai/cloud/sdk/mcp"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	zapmcp "zap-proto.io/mcp"
 	"zap-proto.io/zip"
 )
@@ -420,6 +421,11 @@ func planeIdentityMiddleware() zip.Handler {
 		if org != "" && !principal.NamesOrg(org) {
 			return zip.ErrForbidden("invalid tenant org on plane call")
 		}
+		// Extract W3C traceparent and X-Hanzo-Task-Id from the internal plane hop
+		// so downstream spans (retrieval, sandbox activation, MCP tools, billing)
+		// join the caller's trace and carry its unified task id.
+		ctx := tasktrace.ExtractIfMissing(c.Context(), func(k string) string { return strings.Clone(c.Header(k)) })
+		c.Fiber().SetContext(ctx)
 		return c.Continue()
 	}
 }

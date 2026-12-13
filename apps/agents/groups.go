@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/crypto/sha3"
+	"hanzo.ai/account"
 	"hanzo.ai/cloud/internal/aimodel"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
@@ -23,10 +25,9 @@ import (
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"hanzo.ai/cloud/sdk/text"
-	"hanzo.ai/account"
 	"zap-proto.io/zip"
-	"golang.org/x/crypto/sha3"
 )
 
 var (
@@ -1146,6 +1147,9 @@ func runGroupForOrg(
 	ctx = withDeeperGroup(ctx)
 	start := time.Now()
 	runID := mint.ID("grprun")
+	// Anchor one unified task id for every member bot, judge and voter run in
+	// this group execution while preserving any outer caller task id.
+	ctx = tasktrace.EnsureTaskID(ctx, runID)
 
 	members, err := resolveGroupAgents(ctx, sto, org, g)
 	if err != nil {

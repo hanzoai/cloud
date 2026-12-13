@@ -52,22 +52,24 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"hanzo.ai/cloud/apps/tools"
 	"hanzo.ai/cloud/client"
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"hanzo.ai/cloud/sdk/text"
 	"zap-proto.io/zip"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // spentNote is what the model is told when its rounds are gone. Offering no
@@ -734,31 +736,47 @@ func extractComputerMedia(raw string) (string, string) {
 }
 
 func dispatchOneWithMedia(ctx context.Context, org, actor string, tc infer.ToolCall, runID string, round int) (string, string) {
+	ctx = tasktrace.EnsureTaskID(ctx, runID)
 	ctx, span := agentTracer().Start(ctx, "agent.tool "+tc.Name, trace.WithSpanKind(trace.SpanKindInternal))
 	defer span.End()
-	span.SetAttributes(
-		attribute.String("gen_ai.tool.name", tc.Name),
-		attribute.String("gen_ai.tool.call.id", tc.ID),
-		attribute.String("hanzo.org", org),
-		attribute.String("hanzo.agent.run_id", runID),
-		attribute.String("hanzo.agent.tool_subsystem", toolSubsystem(tc.Name)),
-		attribute.Int("hanzo.agent.tool_round", round),
-		attribute.String("gen_ai.tool.call.arguments", recordable(tc.Arguments)),
-	)
-	if sub := actorSub(org, actor); sub != "" {
-		span.SetAttributes(attribute.String("hanzo.user", sub))
+	if span.IsRecording() {
+		span.SetAttributes(
+			attribute.String(tasktrace.AttrGenAIOperationName, tasktrace.OpExecuteTool),
+			attribute.String(tasktrace.AttrGenAIToolType, "mcp"),
+			attribute.String("gen_ai.tool.name", tc.Name),
+			attribute.String("gen_ai.tool.call.id", tc.ID),
+			attribute.String("hanzo.org", org),
+			attribute.String("hanzo.agent.run_id", runID),
+			attribute.String("hanzo.agent.tool_subsystem", toolSubsystem(tc.Name)),
+			attribute.Int("hanzo.agent.tool_round", round),
+			attribute.String("gen_ai.tool.call.arguments", recordable(tc.Arguments)),
+		)
+		tasktrace.Stamp(ctx, span, runID)
+		if sub := actorSub(org, actor); sub != "" {
+			span.SetAttributes(attribute.String("hanzo.user", sub))
+		}
 	}
 	outcome := "ok"
-	defer func() { span.SetAttributes(attribute.String("hanzo.agent.tool_outcome", outcome)) }()
+	defer func() {
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String("hanzo.agent.tool_outcome", outcome))
+		}
+	}()
 
 	if len(tc.Arguments) > maxToolArgs {
 		outcome = "rejected"
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "arguments_too_large"))
+		}
 		span.SetStatus(codes.Error, "arguments too large")
 		return "error: the arguments for this call were too large to run", ""
 	}
 	if b := budgetFrom(ctx); b != nil {
 		if err := b.affordTool(ctx, tc.Name); err != nil {
 			outcome = "refused"
+			if span.IsRecording() {
+				span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "budget_refused"))
+			}
 			span.SetStatus(codes.Error, "budget refused")
 			return "error: " + err.Error(), ""
 		}
@@ -766,6 +784,9 @@ func dispatchOneWithMedia(ctx context.Context, org, actor string, tc infer.ToolC
 	args, err := boxCall(ctx, tc.Name, tc.Arguments)
 	if err != nil {
 		outcome = "error"
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "sandbox_error"))
+		}
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "sandbox: "+text.Cut(audit.RedactText(err.Error()), maxStatus))
 		return "error: " + err.Error(), ""
@@ -773,6 +794,9 @@ func dispatchOneWithMedia(ctx context.Context, org, actor string, tc infer.ToolC
 	args, err = furnish(ctx, tc.Name, args)
 	if err != nil {
 		outcome = "refused"
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "refused"))
+		}
 		span.SetStatus(codes.Error, err.Error())
 		return "error: " + err.Error(), ""
 	}
@@ -782,6 +806,9 @@ func dispatchOneWithMedia(ctx context.Context, org, actor string, tc infer.ToolC
 	args, err = attest(ctx, tc.Name, address(ctx, tc.Name, args))
 	if err != nil {
 		outcome = "refused"
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "refused"))
+		}
 		span.SetStatus(codes.Error, err.Error())
 		return "error: " + err.Error(), ""
 	}
@@ -811,12 +838,23 @@ func dispatchOneWithMedia(ctx context.Context, org, actor string, tc infer.ToolC
 	liveFrom(ctx).coded(tc.Name, args, out, err)
 	if err != nil {
 		outcome = "error"
+		if span.IsRecording() {
+			errType := "tool_error"
+			if errors.Is(err, context.DeadlineExceeded) {
+				errType = "timeout"
+			} else if errors.Is(err, context.Canceled) {
+				errType = "canceled"
+			}
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, errType))
+		}
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "tool call failed: "+text.Cut(audit.RedactText(err.Error()), maxStatus))
 		return "error: " + err.Error(), ""
 	}
 	out = truncateToolResult(out)
-	span.SetAttributes(attribute.String("gen_ai.tool.call.result", recordable(out)))
+	if span.IsRecording() {
+		span.SetAttributes(attribute.String("gen_ai.tool.call.result", recordable(out)))
+	}
 	span.SetStatus(codes.Ok, "")
 	if strings.TrimSpace(out) == "" {
 		return "(the tool ran and returned nothing)", img

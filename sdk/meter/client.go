@@ -13,7 +13,15 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"hanzo.ai/cloud/sdk/tasktrace"
 )
+
+const billingTracerName = "hanzo.ai/cloud/sdk/meter"
 
 // Client meters usage against a [Ledger]. It is safe for concurrent use.
 type Client struct {
@@ -39,6 +47,15 @@ func New(cfg Config) (*Client, error) {
 		return nil, err
 	}
 	return &Client{ledger: l}, nil
+}
+
+// NewWithLedger builds a Client directly over l without reading global ledger
+// registration. A nil l falls back to [Free].
+func NewWithLedger(l Ledger) *Client {
+	if l == nil {
+		l = free{}
+	}
+	return &Client{ledger: l}
 }
 
 // Enabled reports whether the books answer from THIS process. False means the ledger
@@ -76,13 +93,40 @@ func (c *Client) Authorize(ctx context.Context, in AuthInput) error {
 // posture. The returned WarnPct (>0 when at/over a covering cap's soft threshold)
 // lets the caller emit X-Spend-Warn from this one round trip.
 func (c *Client) AuthorizeVerdict(ctx context.Context, in AuthInput) (Verdict, error) {
+	ctx, span := otel.Tracer(billingTracerName).Start(ctx, tasktrace.SpanBillingAuthorize, trace.WithSpanKind(trace.SpanKindInternal))
+	defer span.End()
+	if span.IsRecording() {
+		attrs := []attribute.KeyValue{
+			attribute.String("hanzo.billing.operation", "authorize"),
+		}
+		if org := strings.TrimSpace(in.Org); org != "" {
+			attrs = append(attrs, attribute.String("hanzo.org", org))
+		}
+		if project := strings.TrimSpace(in.Project); project != "" {
+			attrs = append(attrs, attribute.String("hanzo.project", project))
+		}
+		if svc := strings.TrimSpace(in.Service); svc != "" {
+			attrs = append(attrs, attribute.String("hanzo.billing.service", svc))
+		}
+		if in.AmountCents > 0 {
+			attrs = append(attrs, attribute.Int64("hanzo.billing.amount_cents", in.AmountCents))
+		}
+		span.SetAttributes(attrs...)
+		tasktrace.Stamp(ctx, span)
+	}
 	// WHO IS ASKING, decided above the topology. Identity is a fact about the
 	// caller, not about where the ledger happens to live, so an unattributable
 	// request is refused the same on both deployments.
 	if strings.TrimSpace(in.User) == "" {
 		// No identity -> cannot bill, so it is denied (anonymous traffic must be
 		// handled by a public-path bypass before reaching here).
-		return Verdict{}, fmt.Errorf("metering: empty user")
+		err := fmt.Errorf("metering: empty user")
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "billing authorize failed")
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String("hanzo.billing.outcome", "error"))
+		}
+		return Verdict{}, err
 	}
 	// No LEDGER -> cannot bill either, and there is no default to fall back on: an
 	// org-less principal gated against the brand's balance would read a wallet it has
@@ -90,9 +134,37 @@ func (c *Client) AuthorizeVerdict(ctx context.Context, in AuthInput) (Verdict, e
 	// by whatever Hanzo happens to be holding. An unresolvable org refuses; it never
 	// charges — or clears — someone else.
 	if strings.TrimSpace(in.Org) == "" {
-		return Verdict{}, fmt.Errorf("metering: empty org")
+		err := fmt.Errorf("metering: empty org")
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "billing authorize failed")
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String("hanzo.billing.outcome", "error"))
+		}
+		return Verdict{}, err
 	}
-	return c.ledger.AuthorizeVerdict(ctx, in)
+	v, err := c.ledger.AuthorizeVerdict(ctx, in)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "billing authorize failed")
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String("hanzo.billing.outcome", "error"))
+		}
+		return v, err
+	}
+	if span.IsRecording() {
+		if v.Allow {
+			span.SetAttributes(attribute.String("hanzo.billing.outcome", "allowed"))
+		} else {
+			span.SetAttributes(
+				attribute.String("hanzo.billing.outcome", "denied"),
+				attribute.String("hanzo.billing.reason", v.Reason),
+			)
+		}
+	}
+	if v.Allow {
+		span.SetStatus(codes.Ok, "")
+	}
+	return v, nil
 }
 
 // Balance is the subject's spendable prepaid balance in cents, inside org's books,
@@ -112,21 +184,112 @@ func (c *Client) Balance(ctx context.Context, subject, org, currency string) (in
 // Provider is the service name doing the metering when no model/provider is
 // natural (e.g. "search", "functions"); set it on Usage.Provider.
 func (c *Client) Record(ctx context.Context, u Usage) (*RecordResult, error) {
+	ctx, span := otel.Tracer(billingTracerName).Start(ctx, tasktrace.SpanBillingDebit, trace.WithSpanKind(trace.SpanKindInternal))
+	defer span.End()
 	u, err := c.sealed(u, "Record")
 	if err != nil {
+		if span.IsRecording() {
+			span.SetAttributes(
+				attribute.String("hanzo.billing.operation", "debit"),
+				attribute.String("hanzo.billing.outcome", "error"),
+			)
+			tasktrace.Stamp(ctx, span)
+		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "billing debit failed")
 		return nil, err
 	}
-	return c.ledger.Record(ctx, u)
+	stampDebitSpan(ctx, span, "debit", u)
+	res, err := c.ledger.Record(ctx, u)
+	if err != nil {
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String("hanzo.billing.outcome", "error"))
+		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "billing debit failed")
+		return res, err
+	}
+	if span.IsRecording() {
+		attrs := []attribute.KeyValue{attribute.String("hanzo.billing.outcome", "ok")}
+		if res != nil && res.TransactionID != "" {
+			attrs = append(attrs, attribute.String("hanzo.billing.transaction_id", res.TransactionID))
+		}
+		span.SetAttributes(attrs...)
+	}
+	span.SetStatus(codes.Ok, "")
+	return res, nil
 }
 
 // Post records one served call durably and returns: the ledger holds it when Post
 // returns nil. A $0 call is counted like any other; a negative one is refused.
 func (c *Client) Post(ctx context.Context, u Usage) error {
+	ctx, span := otel.Tracer(billingTracerName).Start(ctx, tasktrace.SpanBillingDebit, trace.WithSpanKind(trace.SpanKindInternal))
+	defer span.End()
 	u, err := c.sealed(u, "Post")
 	if err != nil {
+		if span.IsRecording() {
+			span.SetAttributes(
+				attribute.String("hanzo.billing.operation", "post"),
+				attribute.String("hanzo.billing.outcome", "error"),
+			)
+			tasktrace.Stamp(ctx, span)
+		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "billing debit failed")
 		return err
 	}
-	return c.ledger.Post(ctx, u)
+	stampDebitSpan(ctx, span, "post", u)
+	err = c.ledger.Post(ctx, u)
+	if err != nil {
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String("hanzo.billing.outcome", "error"))
+		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "billing debit failed")
+		return err
+	}
+	if span.IsRecording() {
+		span.SetAttributes(attribute.String("hanzo.billing.outcome", "ok"))
+	}
+	span.SetStatus(codes.Ok, "")
+	return nil
+}
+
+func stampDebitSpan(ctx context.Context, span trace.Span, op string, u Usage) {
+	if !span.IsRecording() {
+		return
+	}
+	attrs := []attribute.KeyValue{
+		attribute.String("hanzo.billing.operation", op),
+		attribute.String("hanzo.org", u.Org),
+		attribute.String("hanzo.billing.amount", u.Money().String()),
+	}
+	if u.Ref != "" {
+		attrs = append(attrs, attribute.String("hanzo.billing.ref", u.Ref))
+	}
+	if u.Provider != "" {
+		attrs = append(attrs, attribute.String("hanzo.billing.provider", u.Provider))
+	}
+	if u.Service != "" {
+		attrs = append(attrs, attribute.String("hanzo.billing.service", u.Service))
+	}
+	if u.Project != "" {
+		attrs = append(attrs, attribute.String("hanzo.project", u.Project))
+	}
+	if u.Model != "" {
+		attrs = append(attrs, attribute.String("hanzo.billing.model", u.Model))
+	}
+	if u.AmountCents > 0 {
+		attrs = append(attrs, attribute.Int64("hanzo.billing.amount_cents", u.AmountCents))
+	}
+	if u.AmountMicros > 0 {
+		attrs = append(attrs, attribute.Int64("hanzo.billing.amount_micros", u.AmountMicros))
+	}
+	if u.TotalTokens > 0 {
+		attrs = append(attrs, attribute.Int("hanzo.billing.tokens", u.TotalTokens))
+	}
+	span.SetAttributes(attrs...)
+	tasktrace.Stamp(ctx, span)
 }
 
 // Drain posts the debits queued for the books until ctx ends. The process that owns

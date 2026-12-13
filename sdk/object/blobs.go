@@ -19,7 +19,61 @@ import (
 	"context"
 	"errors"
 	"io"
+	"unicode/utf8"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"hanzo.ai/cloud/sdk/tasktrace"
+	"zap-proto.io/zip"
 )
+
+const (
+	vfsTracerName = "hanzo.ai/cloud/sdk/object"
+	maxVFSKeyAttr = 256
+)
+
+type vfsTracedKey struct{}
+
+func truncateVFSKey(k string) string {
+	if len(k) <= maxVFSKeyAttr {
+		return k
+	}
+	k = k[:maxVFSKeyAttr]
+	for len(k) > 0 && !utf8.ValidString(k) {
+		k = k[:len(k)-1]
+	}
+	return k
+}
+
+func startVFSSpan(ctx context.Context, op, bucket, key string) (context.Context, trace.Span) {
+	ctx, span := otel.Tracer(vfsTracerName).Start(ctx, tasktrace.SpanVFS, trace.WithSpanKind(trace.SpanKindClient))
+	if !span.IsRecording() {
+		return ctx, span
+	}
+	attrs := []attribute.KeyValue{
+		attribute.String("hanzo.vfs.operation", op),
+		attribute.String("hanzo.vfs.bucket", bucket),
+	}
+	if k := truncateVFSKey(key); k != "" {
+		attrs = append(attrs, attribute.String("hanzo.vfs.key", k))
+	}
+	if org := zip.CallerOf(ctx).Org; org != "" {
+		attrs = append(attrs, attribute.String("hanzo.org", org))
+	}
+	span.SetAttributes(attrs...)
+	tasktrace.Stamp(ctx, span)
+	return context.WithValue(ctx, vfsTracedKey{}, true), span
+}
+
+func maybeStartVFSSpan(ctx context.Context, op, bucket, key string) (context.Context, trace.Span, bool) {
+	if ctx != nil && ctx.Value(vfsTracedKey{}) != nil {
+		return ctx, nil, false
+	}
+	ctx, span := startVFSSpan(ctx, op, bucket, key)
+	return ctx, span, true
+}
 
 // ErrBlobNotFound is the sentinel a WORKING blob backend returns from Get/Delete when the
 // blob does not exist. It lets a consumer tell a genuine miss (→ 404 / idempotent
@@ -70,30 +124,65 @@ func NewBlobs(store Store, bucket string) Blobs {
 // served type is re-derived from the bytes in the files download handler
 // (allow-list), so the stored type is irrelevant.
 func (v *blobs) Put(ctx context.Context, key string, payload []byte) error {
+	ctx, span := startVFSSpan(ctx, "put", v.bucket, key)
+	defer span.End()
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Int("hanzo.vfs.bytes", len(payload)))
+	}
 	if err := v.made.Ensure(ctx, v.store, v.bucket); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs put failed")
 		return err
 	}
 	_, err := v.store.Put(ctx, v.bucket, key, bytes.NewReader(payload), int64(len(payload)),
 		Put{ContentType: "application/octet-stream"})
-	return err
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs put failed")
+		return err
+	}
+	span.SetStatus(codes.Ok, "")
+	return nil
 }
 
 // Get returns the object bytes at key. A MISSING key maps to ErrBlobNotFound
 // (so the consumer answers 404 / idempotent-204); any OTHER error is returned
 // verbatim (so the consumer fails closed 502).
 func (v *blobs) Get(ctx context.Context, key string) ([]byte, error) {
+	ctx, span := startVFSSpan(ctx, "get", v.bucket, key)
+	defer span.End()
 	if err := v.made.Ensure(ctx, v.store, v.bucket); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs get failed")
 		return nil, err
 	}
 	body, err := v.store.Open(ctx, v.bucket, key, Get{})
 	if err != nil {
-		return nil, missing(err)
+		err = missing(err)
+		if errors.Is(err, ErrBlobNotFound) {
+			if span.IsRecording() {
+				span.SetAttributes(attribute.Bool("hanzo.vfs.found", false))
+			}
+		} else {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs get failed")
+		}
+		return nil, err
 	}
 	defer func() { _ = body.Close() }()
 	data, err := io.ReadAll(body)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs get failed")
 		return nil, err
 	}
+	if span.IsRecording() {
+		span.SetAttributes(
+			attribute.Bool("hanzo.vfs.found", true),
+			attribute.Int("hanzo.vfs.bytes", len(data)),
+		)
+	}
+	span.SetStatus(codes.Ok, "")
 	return data, nil
 }
 
@@ -102,10 +191,30 @@ func (v *blobs) Get(ctx context.Context, key string) ([]byte, error) {
 // (which the consumer treats as an idempotent 204). Any other error is returned
 // verbatim (consumer fails closed 502).
 func (v *blobs) Delete(ctx context.Context, key string) error {
+	ctx, span := startVFSSpan(ctx, "delete", v.bucket, key)
+	defer span.End()
 	if err := v.made.Ensure(ctx, v.store, v.bucket); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs delete failed")
 		return err
 	}
-	return missing(v.store.Remove(ctx, v.bucket, key))
+	err := missing(v.store.Remove(ctx, v.bucket, key))
+	if err != nil {
+		if errors.Is(err, ErrBlobNotFound) {
+			if span.IsRecording() {
+				span.SetAttributes(attribute.Bool("hanzo.vfs.found", false))
+			}
+		} else {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs delete failed")
+		}
+		return err
+	}
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Bool("hanzo.vfs.found", true))
+	}
+	span.SetStatus(codes.Ok, "")
+	return nil
 }
 
 // missing is the load-bearing translation: an absent KEY becomes the

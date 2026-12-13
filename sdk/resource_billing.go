@@ -39,9 +39,10 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/sdk/meter"
-	"hanzo.ai/account"
 	luxlog "github.com/luxfi/log"
+	"hanzo.ai/account"
+	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
 )
 
@@ -203,7 +204,15 @@ func (rm *Meter) Authorize(ctx context.Context, payer account.Account, project s
 // a fresh name and the debit stands alone — which is what every per-request meter
 // wants, since two calls are two acts.
 func (rm *Meter) Record(payer account.Account, kind string, u meter.Usage) {
-	rm.record(payer, kind, u, nil)
+	rm.recordCtx(context.Background(), payer, kind, u, nil)
+}
+
+// RecordContext is [Meter.Record] carrying ctx's OpenTelemetry span context and
+// task id onto the detached billing debit so async billing spans stay correlated
+// under the originating trace and hanzo.task_id without inheriting request
+// cancellation.
+func (rm *Meter) RecordContext(ctx context.Context, payer account.Account, kind string, u meter.Usage) {
+	rm.recordCtx(ctx, payer, kind, u, nil)
 }
 
 // record is Record with the one thing a RESERVATION needs and a fire-and-forget
@@ -217,6 +226,10 @@ func (rm *Meter) Record(payer account.Account, kind string, u meter.Usage) {
 // release is handed. posted runs on EVERY exit, including the ones that record
 // nothing: a hold released late is a customer locked out of their own balance.
 func (rm *Meter) record(payer account.Account, kind string, u meter.Usage, posted func()) {
+	rm.recordCtx(context.Background(), payer, kind, u, posted)
+}
+
+func (rm *Meter) recordCtx(ctx context.Context, payer account.Account, kind string, u meter.Usage, posted func()) {
 	if posted == nil {
 		posted = func() {}
 	}
@@ -230,11 +243,12 @@ func (rm *Meter) record(payer account.Account, kind string, u meter.Usage, poste
 		posted()
 		return
 	}
+	traceCtx := tasktrace.Detach(context.Background(), ctx)
 	m, log, env, product := rm.m, rm.log, rm.env, rm.provider
 	settle(posted, log, payer.Subject(), kind, func() {
-		ctx, cancel := context.WithTimeout(context.Background(), ledgerCallTimeout)
+		dctx, cancel := context.WithTimeout(traceCtx, ledgerCallTimeout)
 		defer cancel()
-		res, err := m.Record(ctx, u)
+		res, err := m.Record(dctx, u)
 		// What was charged and what the charge priced, on the ONE path every
 		// product's debit crosses. The ledger holds the money; this is the only
 		// place the QUANTITY survives, since the ledger is right to hold dollars

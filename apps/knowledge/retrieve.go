@@ -5,11 +5,18 @@ import (
 	"encoding/json"
 	"slices"
 
+	luxlog "github.com/luxfi/log"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"hanzo.ai/cloud/apps/framework"
 	lexical "hanzo.ai/cloud/apps/index"
 	"hanzo.ai/cloud/apps/search/rank"
-	luxlog "github.com/luxfi/log"
+	"hanzo.ai/cloud/sdk/tasktrace"
 )
+
+const knowledgeTracerName = "hanzo.ai/cloud/apps/knowledge"
 
 // retrieve.go answers /v1/knowledge/search from BOTH of knowledge's legs: the
 // passages in the org's own store (index.go) and the org's "kb" lexical index
@@ -40,6 +47,37 @@ const lexicalWiden = 5
 // — and hits are then what the other leg found. A leg that is not here (no vector
 // leg in this process, no index app in this deployment) is not a failure.
 func retrieve(ctx context.Context, log luxlog.Logger, req searchReq) (hits []hit, degraded bool) {
+	ctx, span := otel.Tracer(knowledgeTracerName).Start(ctx, tasktrace.SpanRetrieval, trace.WithSpanKind(trace.SpanKindInternal))
+	defer func() {
+		if span.IsRecording() {
+			span.SetAttributes(
+				attribute.Int("hanzo.retrieval.hits", len(hits)),
+				attribute.Bool("hanzo.retrieval.degraded", degraded),
+			)
+		}
+		if degraded && len(hits) == 0 {
+			if span.IsRecording() {
+				span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "retrieval_degraded"))
+			}
+			span.SetStatus(codes.Error, "retrieval degraded")
+		} else {
+			span.SetStatus(codes.Ok, "")
+		}
+		span.End()
+	}()
+	if span.IsRecording() {
+		attrs := []attribute.KeyValue{
+			attribute.String(tasktrace.AttrGenAIOperationName, tasktrace.OpRetrieval),
+			attribute.Int(tasktrace.AttrGenAIRetrievalTopK, req.window()),
+			attribute.String("hanzo.org", req.org),
+			attribute.String("hanzo.retrieval.source", "knowledge"),
+		}
+		if req.project != "" {
+			attrs = append(attrs, attribute.String("hanzo.project", req.project))
+		}
+		span.SetAttributes(attrs...)
+		tasktrace.Stamp(ctx, span)
+	}
 	found := map[string]hit{}
 	var lists []rank.List[string]
 

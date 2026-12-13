@@ -18,12 +18,14 @@ import (
 	"strings"
 	"time"
 
-	"zap-proto.io/zip"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
+	"hanzo.ai/cloud/sdk/mcp"
+	"hanzo.ai/cloud/sdk/tasktrace"
+	"zap-proto.io/zip"
 )
 
 // TracerName is the instrumentation scope for cloud's HTTP request spans. It is
@@ -50,15 +52,25 @@ var httpTracer = otel.Tracer(TracerName)
 // no-op this file exists to remove. Owning the value makes extraction independent
 // of initialization order; initTelemetry publishes this same value to the global
 // so anything that does reach for it there agrees.
-var Propagator propagation.TextMapPropagator = propagation.TraceContext{}
+var Propagator propagation.TextMapPropagator = propagation.NewCompositeTextMapPropagator(
+	propagation.TraceContext{},
+	propagation.Baggage{},
+)
+
+func init() {
+	// Publish the active OpenTelemetry span position onto zip's plane-call hook
+	// so every cross-process plane RPC continues the active span tree rather
+	// than falling back to the outer HTTP request's header or starting detached.
+	zip.Traceparent = tasktrace.Traceparent
+}
 
 // inbound adapts one request's headers to the Propagator's carrier, so the
 // server span can be extracted from whatever the caller sent.
 type inbound struct{ c *zip.Ctx }
 
-// Get reads one header. TraceContext asks for exactly two — traceparent and
-// tracestate — and this is the whole of what extraction needs.
-func (i inbound) Get(k string) string { return i.c.Header(k) }
+// Get reads one header. Cloned so baggage/tracestate values extracted off the
+// request never alias fasthttp's pooled header buffer.
+func (i inbound) Get(k string) string { return strings.Clone(i.c.Header(k)) }
 
 // Set writes a header back onto the inbound request. Extraction never calls it;
 // it is here because the carrier interface is shared with injection.
@@ -89,11 +101,14 @@ func traceSkip(path string) bool {
 }
 
 // traceable reports whether a request path gets a span. Scope is the versioned
-// API surface (/v1/*) — the LLM/agent/data plane the o11y Monitoring tab tracks —
-// minus the health noise above. Non-API paths (the console SPA, published
-// <slug>.hanzo.app sites, the /zap WebSocket) are not traced here: they are not
-// the api.hanzo.ai/v1 request plane this instrumentation exists to observe.
+// API surface (/v1/*) plus each subsystem's framework MCP door (/mcp, reached
+// by client.MCP tools/call hops), minus the health noise above. Non-API paths
+// (the console SPA, published <slug>.hanzo.app sites, the /zap WebSocket) are
+// not traced here.
 func traceable(path string) bool {
+	if path == mcp.Framework {
+		return true
+	}
 	if !strings.HasPrefix(path, "/v1/") {
 		return false
 	}
@@ -145,8 +160,14 @@ func TracingMiddleware() zip.Handler {
 		// Extracting collapses the two id spaces into one. A span's trace id now
 		// equals the `trace` field the logger already prints for the same request,
 		// so a log line and a span are reachable from each other.
+		extracted := Propagator.Extract(c.Context(), inbound{c})
+		if tid := tasktrace.Sanitize(strings.Clone(c.Header(tasktrace.HeaderTaskID))); tid != "" {
+			extracted = tasktrace.WithTaskID(extracted, tid)
+		} else if tid := tasktrace.TaskID(extracted); tid != "" {
+			extracted = tasktrace.WithTaskID(extracted, tid)
+		}
 		ctx, span := httpTracer.Start(
-			Propagator.Extract(c.Context(), inbound{c}),
+			extracted,
 			method+" "+path,
 			trace.WithSpanKind(trace.SpanKindServer),
 			trace.WithAttributes(
@@ -156,6 +177,7 @@ func TracingMiddleware() zip.Handler {
 				attribute.String("server.address", strings.Clone(c.Header("Host"))),
 			),
 		)
+		tasktrace.Stamp(ctx, span)
 		c.Fiber().SetContext(ctx)
 		defer span.End()
 

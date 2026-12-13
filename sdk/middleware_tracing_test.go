@@ -20,12 +20,13 @@ import (
 	"testing"
 	"time"
 
-	"zap-proto.io/zip"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+	"hanzo.ai/cloud/sdk/tasktrace"
+	"zap-proto.io/zip"
 )
 
 // newRecordingTracer wires httpTracer to an in-memory SpanRecorder so a test can
@@ -196,6 +197,7 @@ func TestTraceable(t *testing.T) {
 		"/v1/chat/completions": true,
 		"/v1/models":           true,
 		"/v1/agent/x/run":      true,
+		"/mcp":                 true,
 		"/v1/agent/health":     false,
 		"/v1/kms/health":       false,
 		"/healthz":             false,
@@ -314,5 +316,89 @@ func TestTracingMiddleware_RefusesAnUnusableCallerContext(t *testing.T) {
 				t.Fatal("a minted trace must be sampled, or the request records nothing")
 			}
 		})
+	}
+}
+
+// TestTracingMiddleware_ExtractsAndStampsTaskID proves that an inbound HTTP
+// request carrying X-Hanzo-Task-Id (or W3C baggage hanzo.task_id) propagates
+// the task id onto the request context and stamps hanzo.task_id onto the server
+// span, while malformed headers are rejected and zip.Traceparent publishes the
+// active span position for outbound plane calls.
+func TestTracingMiddleware_ExtractsAndStampsTaskID(t *testing.T) {
+	sr := newRecordingTracer(t)
+
+	var seenTaskID, seenTraceparent string
+	app := zip.New(zip.Config{})
+	app.Use(TracingMiddleware())
+	app.Raw(http.MethodGet, "/v1/models", func(c *zip.Ctx) error {
+		seenTaskID = tasktrace.TaskID(c.Context())
+		if zip.Traceparent != nil {
+			seenTraceparent = zip.Traceparent(c.Context())
+		}
+		return c.JSON(200, map[string]string{"ok": "yes"})
+	})
+
+	req := httptest.NewRequest("GET", "/v1/models", nil)
+	req.Header.Set(tasktrace.HeaderTaskID, "task_http_99")
+	if _, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true}); err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if seenTaskID != "task_http_99" {
+		t.Fatalf("handler TaskID = %q, want task_http_99", seenTaskID)
+	}
+	span := findSpan(sr.Ended(), "GET /v1/models")
+	if span == nil {
+		t.Fatal("no server span recorded")
+	}
+	if v, ok := attrOf(span, tasktrace.AttrTaskID); !ok || v.AsString() != "task_http_99" {
+		t.Fatalf("server span %s = %q (ok=%v), want task_http_99", tasktrace.AttrTaskID, v.AsString(), ok)
+	}
+	wantPrefix := "00-" + span.SpanContext().TraceID().String() + "-" + span.SpanContext().SpanID().String() + "-"
+	if seenTraceparent == "" || len(seenTraceparent) < len(wantPrefix) || seenTraceparent[:len(wantPrefix)] != wantPrefix {
+		t.Fatalf("zip.Traceparent(ctx) = %q, want prefix %q", seenTraceparent, wantPrefix)
+	}
+
+	// Malformed task id header must be rejected rather than stamped.
+	sr2 := newRecordingTracer(t)
+	badReq := httptest.NewRequest("GET", "/v1/models", nil)
+	badReq.Header.Set(tasktrace.HeaderTaskID, "bad\r\ninjected")
+	if _, err := app.Test(badReq, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true}); err != nil {
+		t.Fatalf("bad header request: %v", err)
+	}
+	if badSpan := findSpan(sr2.Ended(), "GET /v1/models"); badSpan != nil {
+		if v, ok := attrOf(badSpan, tasktrace.AttrTaskID); ok {
+			t.Fatalf("malformed header stamped %s=%q, want omitted", tasktrace.AttrTaskID, v.AsString())
+		}
+	}
+
+	// Child plugin MCP door (/mcp) must also trace, join the caller's trace, and
+	// propagate hanzo.task_id onto c.Context().
+	sr3 := newRecordingTracer(t)
+	var mcpTaskID string
+	var mcpTraceID string
+	app.Raw(http.MethodPost, "/mcp", func(c *zip.Ctx) error {
+		mcpTaskID = tasktrace.TaskID(c.Context())
+		mcpTraceID = trace.SpanContextFromContext(c.Context()).TraceID().String()
+		return c.JSON(200, map[string]string{"ok": "yes"})
+	})
+	const mcpCallerTrace = "4bf92f3577b34da6a3ce929d0e0e4736"
+	mcpReq := httptest.NewRequest("POST", "/mcp", nil)
+	mcpReq.Header.Set("traceparent", "00-"+mcpCallerTrace+"-00f067aa0ba902b7-01")
+	mcpReq.Header.Set(tasktrace.HeaderTaskID, "task_mcp_child_7")
+	if _, err := app.Test(mcpReq, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true}); err != nil {
+		t.Fatalf("mcp request: %v", err)
+	}
+	if mcpTaskID != "task_mcp_child_7" {
+		t.Fatalf("/mcp handler TaskID = %q, want task_mcp_child_7", mcpTaskID)
+	}
+	if mcpTraceID != mcpCallerTrace {
+		t.Fatalf("/mcp handler TraceID = %q, want %q", mcpTraceID, mcpCallerTrace)
+	}
+	mcpSpan := findSpan(sr3.Ended(), "POST /mcp")
+	if mcpSpan == nil {
+		t.Fatal("no POST /mcp server span recorded")
+	}
+	if v, ok := attrOf(mcpSpan, tasktrace.AttrTaskID); !ok || v.AsString() != "task_mcp_child_7" {
+		t.Fatalf("POST /mcp span %s = %q (ok=%v), want task_mcp_child_7", tasktrace.AttrTaskID, v.AsString(), ok)
 	}
 }

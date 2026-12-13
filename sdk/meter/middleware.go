@@ -1,15 +1,17 @@
 package meter
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 
+	"hanzo.ai/account"
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/geo"
-	"hanzo.ai/account"
+	"hanzo.ai/cloud/sdk/tasktrace"
 )
 
 // Identity headers minted by the Hanzo gateway (the trust boundary). A product
@@ -123,7 +125,7 @@ func (c *Client) Middleware(cfg MiddlewareConfig) func(http.Handler) http.Handle
 				// NOT the debit's idempotency key — Record mints that per act — because
 				// a header the caller chooses is a caller who can choose to be billed
 				// once for everything it sends.
-				RequestID: r.Header.Get("X-Request-Id"),
+				RequestID: cmp.Or(r.Header.Get("X-Request-Id"), tasktrace.TaskID(r.Context())),
 				Status:    statusLabel(sw.status),
 				ClientIP:  clientIP(r),
 			}
@@ -133,10 +135,13 @@ func (c *Client) Middleware(cfg MiddlewareConfig) func(http.Handler) http.Handle
 }
 
 // recordAsync records usage without blocking the response. The detach uses a
-// background context so a client disconnect can't cancel the debit.
+// background context preserving the OpenTelemetry SpanContext and hanzo.task_id
+// so a client disconnect cannot cancel the debit while billing spans stay
+// correlated under the originating task trace.
 func (c *Client) recordAsync(r *http.Request, u Usage, onErr func(*http.Request, Usage, error)) {
+	debitCtx := tasktrace.Detach(context.Background(), r.Context())
 	go func() {
-		if _, err := c.Record(context.Background(), u); err != nil && onErr != nil {
+		if _, err := c.Record(debitCtx, u); err != nil && onErr != nil {
 			onErr(r, u, err)
 		}
 	}()

@@ -17,14 +17,16 @@ package host
 // denial shapes.
 
 import (
+	"cmp"
 	"context"
-	"hanzo.ai/cloud/sdk"
 	"strconv"
 	"strings"
 
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/geo"
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
 )
 
@@ -127,6 +129,8 @@ func BillingGate(m *meter.Client, price func(method, path string) int64) zip.Han
 		// value and use a background context: the Fiber request context is
 		// recycled once the handler returns, so it must NOT be read in the
 		// goroutine (mirrors metering.recordAsync).
+		debitCtx := tasktrace.Detach(context.Background(), c.Context())
+		reqID := cmp.Or(strings.Clone(c.RequestID()), tasktrace.TaskID(debitCtx))
 		usage := meter.Usage{
 			User:        in.User,
 			Org:         in.Org,
@@ -141,7 +145,7 @@ func BillingGate(m *meter.Client, price func(method, path string) int64) zip.Han
 			// call after the first dedup into the first one's debit: free inference and
 			// a spend cap that never moved. The debit's key is minted inside the meter
 			// (metering.Usage.Seal), one per act, out of the caller's reach.
-			RequestID: c.RequestID(),
+			RequestID: reqID,
 			Status:    "success",
 			ClientIP:  geo.IP(c),
 		}
@@ -151,8 +155,8 @@ func BillingGate(m *meter.Client, price func(method, path string) int64) zip.Han
 		// (a nil meter, a store fault, a bad usage row) would kill the process for
 		// every tenant, on a path whose whole point is that the caller does not wait
 		// for it. The request logger names the org, so the line is actionable.
-		cloud.Go(c.Log(), "billing.record", []any{"service", in.Service, "request_id", c.RequestID()}, func() {
-			_, _ = m.Record(context.Background(), usage)
+		cloud.Go(c.Log(), "billing.record", []any{"service", in.Service, "request_id", reqID}, func() {
+			_, _ = m.Record(debitCtx, usage)
 		})
 		return nil
 	}

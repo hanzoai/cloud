@@ -35,11 +35,12 @@ import (
 	"hanzo.ai/decimal"
 	hz "hanzo.ai/money"
 
+	luxlog "github.com/luxfi/log"
+	"hanzo.ai/account"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/principal"
-	"hanzo.ai/account"
-	luxlog "github.com/luxfi/log"
+	"hanzo.ai/cloud/sdk/tasktrace"
 )
 
 // AIMeterProvider is the commerce provider/service label every inference debit
@@ -139,9 +140,10 @@ func (m *meteredAI) complete(ctx context.Context, req *infer.ChatRequest, call f
 	}
 	defer h.Release() // no-op once settlement has taken it; the safety net for every other exit.
 	ctx, bill := infer.WithBill(ctx)
+	reqID := cmp.Or(req.RunID, tasktrace.TaskID(ctx))
 	resp, cerr := call(ctx, req)
 	if cerr != nil {
-		m.failed(ctx, payer, req.Project, req.Model, bill, meter.Usage{Actor: req.Actor, RequestID: req.RunID}, h)
+		m.failed(ctx, payer, req.Project, req.Model, bill, meter.Usage{Actor: req.Actor, RequestID: reqID}, h)
 		return resp, cerr
 	}
 	if resp == nil {
@@ -158,7 +160,7 @@ func (m *meteredAI) complete(ctx context.Context, req *infer.ChatRequest, call f
 		// id, never the idempotency key: a tool loop settles once per ROUND, and
 		// every round of one run carries the same value here on purpose — that is
 		// what makes the run's total cost a SUM rather than a guess.
-		RequestID: req.RunID,
+		RequestID: reqID,
 	}, h)
 	return resp, nil
 }
@@ -180,12 +182,13 @@ func (m *meteredAI) Embed(ctx context.Context, req *infer.EmbedRequest) ([][]flo
 	}
 	defer h.Release()
 	ctx, bill := infer.WithBill(ctx)
+	taskID := tasktrace.TaskID(ctx)
 	vecs, eerr := m.inner.Embed(ctx, req)
 	if eerr != nil {
-		m.failed(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: toks}, h)
+		m.failed(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: toks, RequestID: taskID}, h)
 		return vecs, eerr
 	}
-	m.settle(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: toks}, h)
+	m.settle(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: toks, RequestID: taskID}, h)
 	return vecs, nil
 }
 
@@ -206,12 +209,13 @@ func (m *meteredAI) Rerank(ctx context.Context, req *infer.RerankRequest) ([]flo
 	}
 	defer h.Release()
 	ctx, bill := infer.WithBill(ctx)
+	taskID := tasktrace.TaskID(ctx)
 	scores, rerr := m.inner.Rerank(ctx, req)
 	if rerr != nil {
-		m.failed(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: toks}, h)
+		m.failed(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: toks, RequestID: taskID}, h)
 		return scores, rerr
 	}
-	m.settle(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: toks}, h)
+	m.settle(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: toks, RequestID: taskID}, h)
 	return scores, nil
 }
 
@@ -241,12 +245,13 @@ func (m *meteredAI) Transcribe(ctx context.Context, req *infer.TranscribeRequest
 	}
 	defer h.Release()
 	ctx, bill := infer.WithBill(ctx)
+	taskID := tasktrace.TaskID(ctx)
 	text, terr := t.Transcribe(ctx, req)
 	if terr != nil {
-		m.failed(ctx, payer, req.Project, req.Model, bill, meter.Usage{}, h)
+		m.failed(ctx, payer, req.Project, req.Model, bill, meter.Usage{RequestID: taskID}, h)
 		return text, terr
 	}
-	m.settle(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: max(1, EstTokens(text))}, h)
+	m.settle(ctx, payer, req.Project, req.Model, bill, meter.Usage{TotalTokens: max(1, EstTokens(text)), RequestID: taskID}, h)
 	return text, nil
 }
 
@@ -476,7 +481,7 @@ func (m *meteredAI) settle(ctx context.Context, payer account.Account, project, 
 	if bill.Cash() {
 		u.Cash = true
 	}
-	m.record(payer, project, model, u, nanos, h)
+	m.record(ctx, payer, project, model, u, nanos, h)
 	return &nanos
 }
 
@@ -500,7 +505,7 @@ func (m *meteredAI) failed(ctx context.Context, payer account.Account, project, 
 // inference is detectable rather than silent. h is the pre-call reservation this
 // debit settles: it is released once the debit REACHES the ledger, so the balance
 // the next gate reads has already had this call taken out of it.
-func (m *meteredAI) record(payer account.Account, project, model string, u meter.Usage, nanos int64, h *meter.Hold) {
+func (m *meteredAI) record(ctx context.Context, payer account.Account, project, model string, u meter.Usage, nanos int64, h *meter.Hold) {
 	if payer.Zero() {
 		h.Release()
 		if m.log != nil {
@@ -512,7 +517,7 @@ func (m *meteredAI) record(payer account.Account, project, model string, u meter
 	u.Project = project
 	u.Model = model
 	u.Service = AIMeterProvider
-	m.meter.record(payer, AIMeterProvider, u, h.Release)
+	m.meter.recordCtx(ctx, payer, AIMeterProvider, u, h.Release)
 }
 
 // MicrosToGateCents converts a micro-USD amount to the whole cents a pre-call

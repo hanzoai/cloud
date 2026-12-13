@@ -26,16 +26,16 @@ import (
 	"sync"
 	"time"
 
+	"hanzo.ai/account"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/mint"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"hanzo.ai/cloud/sdk/text"
-	"hanzo.ai/account"
 	"zap-proto.io/zip"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // turnCeiling bounds a turn's goroutine: the tool loop, then the coding runs it
@@ -198,7 +198,8 @@ func runTurn(s *cloud.Service[state], ctx context.Context, sto *Store, x Session
 		base = t.base
 	}
 	rctx := cloud.For(base, org)
-	rctx = trace.ContextWithSpanContext(rctx, trace.SpanContextFromContext(ctx))
+	rctx = tasktrace.Detach(rctx, ctx)
+	rctx = tasktrace.EnsureTaskID(rctx, x.Run)
 	rctx = withReply(rctx, in.Reply, in.Origin)
 	rctx, cancel := context.WithCancelCause(rctx)
 	rctx, cancelTimeout := context.WithTimeout(rctx, turnCeiling)

@@ -3,13 +3,16 @@
 package fare
 
 import (
+	"cmp"
 	"context"
+	"strings"
 
+	"hanzo.ai/authz"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/geo"
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/principal"
-	"hanzo.ai/authz"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"hanzo.ai/namespace"
 	"zap-proto.io/zip"
 )
@@ -138,11 +141,13 @@ func held(c *zip.Ctx, org string) error {
 // it never blocks the answer; a zero fee or unconfigured billing makes it a no-op.
 func settle[S Surface](s *cloud.Service[S], c *zip.Ctx) {
 	kind, cents := s.State.Fee()
-	s.Bill.Record(meter.Payer(c), kind, meter.Usage{
+	ctx := c.Context()
+	reqID := cmp.Or(strings.Clone(c.RequestID()), tasktrace.TaskID(ctx))
+	s.Bill.RecordContext(ctx, meter.Payer(c), kind, meter.Usage{
 		Model:       kind,
 		AmountCents: cents,
 		Project:     principal.Project(c),
-		RequestID:   c.RequestID(),
+		RequestID:   reqID,
 		ClientIP:    geo.IP(c),
 	})
 }

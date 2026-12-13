@@ -25,6 +25,10 @@ import (
 
 	luxlog "github.com/luxfi/log"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/apps/tools"
 	"hanzo.ai/cloud/client"
@@ -35,12 +39,9 @@ import (
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	iamschema "hanzo.ai/iam/pkg/schema"
 	"zap-proto.io/zip"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // agentTracer emits the per-run/per-step agent spans (shipped over ZAP to
@@ -1556,11 +1557,6 @@ func run(s *cloud.Service[state], c *zip.Ctx) error {
 // an API call, or a genuine first message — which is the shape every run had
 // before chat could remember one.
 func runAgent(s *cloud.Service[state], ctx context.Context, a Agent, input string, history []infer.ChatMessage, payer account.Account, actor, requestID, clientIP string) (Run, error) {
-	// Root span per run — the whole trace (balance gate → step → LLM call)
-	// nests under it, shipped over ZAP to o11y.
-	ctx, span := agentTracer().Start(ctx, "agent.run "+a.Name, trace.WithSpanKind(trace.SpanKindInternal))
-	defer span.End()
-
 	// The run's NAME, minted before the work rather than after it.
 	//
 	// It used to be minted at the end of executeRun, beside the row it fills in,
@@ -1579,6 +1575,16 @@ func runAgent(s *cloud.Service[state], ctx context.Context, a Agent, input strin
 	if f := firingOf(ctx); f != "" {
 		id = f // a due minute of a schedule named it, the same on every pod
 	}
+	// Preserve an outer task id (e.g. A2A task_... or caller X-Hanzo-Task-Id),
+	// or anchor the unified task id on this run's id so every downstream span
+	// (model calls, retrieval, MCP tools, VFS, sandbox startup, billing) joins
+	// under one task id.
+	ctx = tasktrace.EnsureTaskID(ctx, id)
+
+	// Root span per run — the whole trace (balance gate → step → LLM call)
+	// nests under it, shipped over ZAP to o11y.
+	ctx, span := agentTracer().Start(ctx, "agent.run "+a.Name, trace.WithSpanKind(trace.SpanKindInternal))
+	defer span.End()
 
 	// hanzo.org, not a name of this package's own, because the TRACE PLANE reads
 	// exactly this key: apps/o11y/planesink.go planeOrg files each row under
@@ -1589,18 +1595,23 @@ func runAgent(s *cloud.Service[state], ctx context.Context, a Agent, input strin
 	// own telemetry: invisible to the org-scoped read the console issues, and
 	// sitting in the platform's bucket with this tenant's tool names and users in
 	// it. One tenant attribute, the one the plane already reads.
-	span.SetAttributes(
-		attribute.String("hanzo.agent.name", a.Name),
-		attribute.String("hanzo.org", a.Org),
-		attribute.String("gen_ai.request.model", a.Model),
-		attribute.String("hanzo.agent.run_id", id),
-	)
-	// WHO, not just which tenant. org answers "whose ledger"; actor answers "which
-	// person", and an operator asking why a run happened needs the second. A
-	// scheduled run has no person and says so by carrying no attribute, rather
-	// than by naming one that does not exist.
-	if sub := actorSub(a.Org, actor); sub != "" {
-		span.SetAttributes(attribute.String("hanzo.user", sub))
+	if span.IsRecording() {
+		span.SetAttributes(
+			attribute.String(tasktrace.AttrGenAIOperationName, tasktrace.OpInvokeAgent),
+			attribute.String(tasktrace.AttrGenAIAgentName, a.Name),
+			attribute.String("hanzo.agent.name", a.Name),
+			attribute.String("hanzo.org", a.Org),
+			attribute.String("gen_ai.request.model", a.Model),
+			attribute.String("hanzo.agent.run_id", id),
+		)
+		tasktrace.Stamp(ctx, span, id)
+		// WHO, not just which tenant. org answers "whose ledger"; actor answers "which
+		// person", and an operator asking why a run happened needs the second. A
+		// scheduled run has no person and says so by carrying no attribute, rather
+		// than by naming one that does not exist.
+		if sub := actorSub(a.Org, actor); sub != "" {
+			span.SetAttributes(attribute.String("hanzo.user", sub))
+		}
 	}
 
 	fee := agentRunFee()
@@ -1704,7 +1715,7 @@ func runAgent(s *cloud.Service[state], ctx context.Context, a Agent, input strin
 		if pay.Settle() {
 			fee = 0 // the payment was the run fee: the run is counted, not charged again
 		}
-		s.State.bill.Record(payer, meterKind, meter.Usage{
+		s.State.bill.RecordContext(ctx, payer, meterKind, meter.Usage{
 			AmountCents: fee,
 			Model:       r.Model,
 			Actor:       actor,
@@ -1721,6 +1732,8 @@ func runAgent(s *cloud.Service[state], ctx context.Context, a Agent, input strin
 // proxies with 100s timeouts) receive 202 Accepted immediately and poll
 // GET /v1/agent/{ref}/runs/{id} or GET /v1/agent/runs/{id} for the result.
 func startRunAsync(s *cloud.Service[state], ctx context.Context, a Agent, input string, history []infer.ChatMessage, payer account.Account, actor, requestID, clientIP string) (Run, error) {
+	id := mint.ID("run")
+	ctx = tasktrace.EnsureTaskID(ctx, id)
 	fee := cloud.ResourceFeeCents(agentFeeEnvPrefix, meterKind)
 	pay := takeFeePayment(ctx)
 	if err := s.State.bill.Authorize(ctx, payer, "", false, meterKind, fee); err != nil {
@@ -1730,7 +1743,6 @@ func startRunAsync(s *cloud.Service[state], ctx context.Context, a Agent, input 
 	if err != nil {
 		return Run{}, zip.Errorf(http.StatusInternalServerError, "store: %v", err)
 	}
-	id := mint.ID("run")
 	now := time.Now().Unix()
 	initial := Run{
 		ID:        id,
@@ -1761,6 +1773,8 @@ func startRunAsync(s *cloud.Service[state], ctx context.Context, a Agent, input 
 	caller.IP = strings.Clone(caller.IP)
 	caller.Account = strings.Clone(caller.Account)
 	detached := zip.WithCaller(context.Background(), caller)
+	detached = tasktrace.Detach(detached, ctx)
+	detached = tasktrace.EnsureTaskID(detached, id)
 	if mr := maxRoundsFor(ctx); mr != maxToolRounds {
 		detached = withMaxToolRounds(detached, mr)
 	}
@@ -1776,14 +1790,19 @@ func startRunAsync(s *cloud.Service[state], ctx context.Context, a Agent, input 
 
 		bgCtx, span := agentTracer().Start(bgCtx, "agent.run "+a.Name, trace.WithSpanKind(trace.SpanKindInternal))
 		defer span.End()
-		span.SetAttributes(
-			attribute.String("hanzo.agent.name", a.Name),
-			attribute.String("hanzo.org", a.Org),
-			attribute.String("gen_ai.request.model", a.Model),
-			attribute.String("hanzo.agent.run_id", id),
-		)
-		if sub := actorSub(a.Org, actor); sub != "" {
-			span.SetAttributes(attribute.String("hanzo.user", sub))
+		if span.IsRecording() {
+			span.SetAttributes(
+				attribute.String(tasktrace.AttrGenAIOperationName, tasktrace.OpInvokeAgent),
+				attribute.String(tasktrace.AttrGenAIAgentName, a.Name),
+				attribute.String("hanzo.agent.name", a.Name),
+				attribute.String("hanzo.org", a.Org),
+				attribute.String("gen_ai.request.model", a.Model),
+				attribute.String("hanzo.agent.run_id", id),
+			)
+			tasktrace.Stamp(bgCtx, span, id)
+			if sub := actorSub(a.Org, actor); sub != "" {
+				span.SetAttributes(attribute.String("hanzo.user", sub))
+			}
 		}
 
 		start := time.Now()
@@ -1847,7 +1866,7 @@ func startRunAsync(s *cloud.Service[state], ctx context.Context, a Agent, input 
 			if pay.Settle() {
 				fee = 0
 			}
-			s.State.bill.Record(payer, meterKind, meter.Usage{
+			s.State.bill.RecordContext(bgCtx, payer, meterKind, meter.Usage{
 				AmountCents: fee,
 				Model:       r.Model,
 				Actor:       actor,
@@ -1899,6 +1918,7 @@ const (
 // actor is the run's billing identity (billingActor's "org/sub"), threaded so a
 // tool dispatch runs as the principal the run is charged to.
 func executeRun(ctx context.Context, ai infer.Client, org, actor string, a Agent, input string, history []infer.ChatMessage, fallback, runID string) Run {
+	ctx = tasktrace.EnsureTaskID(ctx, runID)
 	// Child step span; the AI client opens its own GenAI span nested under this.
 	ctx, span := agentTracer().Start(ctx, "agent.step", trace.WithSpanKind(trace.SpanKindInternal))
 	defer span.End()
@@ -1907,15 +1927,18 @@ func executeRun(ctx context.Context, ai infer.Client, org, actor string, a Agent
 	// from the row it already has, rather than by walking parents up a waterfall —
 	// and a step whose parent was dropped (a sampled or truncated trace) is still
 	// attributable rather than orphaned.
-	span.SetAttributes(
-		attribute.String("gen_ai.request.model", a.Model),
-		attribute.String("hanzo.agent.run_id", runID),
-		// The tenant, on this span too. A step that named no org was filed under
-		// the platform's, which put the middle of every run's waterfall in a
-		// bucket the tenant cannot read — the run above it and the tool calls
-		// below it were visible and the step joining them was not.
-		attribute.String("hanzo.org", org),
-	)
+	if span.IsRecording() {
+		span.SetAttributes(
+			attribute.String("gen_ai.request.model", a.Model),
+			attribute.String("hanzo.agent.run_id", runID),
+			// The tenant, on this span too. A step that named no org was filed under
+			// the platform's, which put the middle of every run's waterfall in a
+			// bucket the tenant cannot read — the run above it and the tool calls
+			// below it were visible and the step joining them was not.
+			attribute.String("hanzo.org", org),
+		)
+		tasktrace.Stamp(ctx, span, runID)
+	}
 
 	msgs := conversation(withSkills(ctx, org, a, span), history, input)
 	start := time.Now()

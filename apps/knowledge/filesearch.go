@@ -12,6 +12,10 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	lexical "hanzo.ai/cloud/apps/index"
 	"hanzo.ai/cloud/apps/search/rank"
 	"hanzo.ai/cloud/internal/vec"
@@ -19,6 +23,7 @@ import (
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
 )
 
@@ -127,14 +132,52 @@ func (h phit) key() string { return passageKey(h.file, h.seq) }
 // hybrid runs both legs over the passages in scope — every passage scored
 // against the embedded query, and the full-text index — and fuses them by rank.
 // degraded is true when a leg failed and the answer is what the other found.
-func (x *indexer) hybrid(ctx context.Context, st *store, org, project, query string, sc scope, k int) ([]phit, bool, error) {
+func (x *indexer) hybrid(ctx context.Context, st *store, org, project, query string, sc scope, k int) (res []phit, degraded bool, err error) {
+	ctx, span := otel.Tracer(knowledgeTracerName).Start(ctx, tasktrace.SpanRetrieval, trace.WithSpanKind(trace.SpanKindInternal))
+	defer func() {
+		if span.IsRecording() {
+			span.SetAttributes(
+				attribute.Int("hanzo.retrieval.hits", len(res)),
+				attribute.Bool("hanzo.retrieval.degraded", degraded),
+			)
+		}
+		if err != nil {
+			if span.IsRecording() {
+				span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "retrieval_error"))
+			}
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "file retrieval failed")
+		} else if degraded && len(res) == 0 {
+			if span.IsRecording() {
+				span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "retrieval_degraded"))
+			}
+			span.SetStatus(codes.Error, "file retrieval degraded")
+		} else {
+			span.SetStatus(codes.Ok, "")
+		}
+		span.End()
+	}()
+	if span.IsRecording() {
+		attrs := []attribute.KeyValue{
+			attribute.String(tasktrace.AttrGenAIOperationName, tasktrace.OpRetrieval),
+			attribute.String("hanzo.org", org),
+			attribute.String("hanzo.retrieval.source", "knowledge.files"),
+		}
+		if k > 0 {
+			attrs = append(attrs, attribute.Int(tasktrace.AttrGenAIRetrievalTopK, k))
+		}
+		if project != "" {
+			attrs = append(attrs, attribute.String("hanzo.project", project))
+		}
+		span.SetAttributes(attrs...)
+		tasktrace.Stamp(ctx, span)
+	}
 	if len(sc.files) == 0 {
 		return nil, false, nil
 	}
 	var (
-		lists    []rank.List[string]
-		found    = map[string]phit{}
-		degraded bool
+		lists []rank.List[string]
+		found = map[string]phit{}
 	)
 	if x.enabled() {
 		hits, err := x.vectorLeg(ctx, st, org, project, query, sc, k*2)

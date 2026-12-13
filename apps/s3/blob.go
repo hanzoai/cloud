@@ -28,9 +28,11 @@ import (
 	"path"
 	"strings"
 
+	s3 "github.com/hanzos3/go"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"hanzo.ai/cloud/internal/fare"
 	"hanzo.ai/cloud/sdk/spec"
-	s3 "github.com/hanzos3/go"
 	"zap-proto.io/zip"
 )
 
@@ -78,18 +80,28 @@ func (o ops) putBlob(c *zip.Ctx) error {
 		return zip.ErrBadRequest("empty upload")
 	}
 	physical := physicalBucket(org, bucket)
-	if err := o.withinQuota(c.Context(), cl, org, physical, int64(len(data))); err != nil {
+	ctx, span := startVFSSpan(c.Context(), "put", org, bucket, key)
+	defer span.End()
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Int("hanzo.vfs.bytes", len(data)))
+	}
+	if err := o.withinQuota(ctx, cl, org, physical, int64(len(data))); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs put quota exceeded")
 		return err
 	}
 	kind := strings.TrimSpace(c.Header("Content-Type"))
 	if kind == "" {
 		kind = "application/octet-stream"
 	}
-	if _, err := cl.PutObject(c.Context(), physical, key,
+	if _, err := cl.PutObject(ctx, physical, key,
 		bytes.NewReader(data), int64(len(data)),
 		s3.PutObjectOptions{ContentType: kind}); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs put failed")
 		return zip.Errorf(http.StatusBadGateway, "object storage unavailable")
 	}
+	span.SetStatus(codes.Ok, "")
 	return c.JSON(http.StatusOK, map[string]any{"key": key, "size": len(data)})
 }
 
@@ -108,8 +120,12 @@ func (o ops) getBlob(c *zip.Ctx) error {
 	if err != nil {
 		return zip.Errorf(http.StatusServiceUnavailable, "object storage unavailable")
 	}
-	obj, err := cl.GetObject(c.Context(), physicalBucket(org, bucket), key, s3.GetObjectOptions{})
+	ctx, span := startVFSSpan(c.Context(), "get", org, bucket, key)
+	defer span.End()
+	obj, err := cl.GetObject(ctx, physicalBucket(org, bucket), key, s3.GetObjectOptions{})
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs get failed")
 		return zip.Errorf(http.StatusBadGateway, "object storage unavailable")
 	}
 	defer func() { _ = obj.Close() }()
@@ -117,8 +133,18 @@ func (o ops) getBlob(c *zip.Ctx) error {
 	// the 404 is here rather than on a stat that would double the round trips.
 	data, err := io.ReadAll(io.LimitReader(obj, maxBlob+1))
 	if err != nil {
+		if span.IsRecording() {
+			span.SetAttributes(attribute.Bool("hanzo.vfs.found", false))
+		}
 		return zip.ErrNotFound("object not found")
 	}
+	if span.IsRecording() {
+		span.SetAttributes(
+			attribute.Bool("hanzo.vfs.found", true),
+			attribute.Int("hanzo.vfs.bytes", len(data)),
+		)
+	}
+	span.SetStatus(codes.Ok, "")
 	c.SetHeader("X-Content-Type-Options", "nosniff")
 	c.SetHeader("Content-Type", "application/octet-stream")
 	c.SetHeader("Content-Disposition", `attachment; filename="`+path.Base(key)+`"`)

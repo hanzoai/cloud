@@ -39,10 +39,12 @@ import (
 	"strings"
 	"time"
 
+	s3 "github.com/hanzos3/go"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"hanzo.ai/cloud/internal/fare"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
-	s3 "github.com/hanzos3/go"
 	"zap-proto.io/zip"
 )
 
@@ -370,13 +372,20 @@ func (o ops) listObjects(ctx context.Context, in *listIn) (*objectList, error) {
 		return nil, err
 	}
 	prefix := cleanPrefix(in.Prefix)
+	ctx, span := startVFSSpan(ctx, "list", org, bname, prefix)
+	defer span.End()
 	out := make([]objectItem, 0, 64)
 	opts := s3.ListObjectsOptions{Prefix: prefix, Recursive: in.Recursive == "true", MaxKeys: maxListKeys}
 	for obj := range cli.ListObjects(ctx, physicalBucket(org, bname), opts) {
 		if obj.Err != nil {
 			if s3driver.NoSuchBucket(obj.Err) {
+				if span.IsRecording() {
+					span.SetAttributes(attribute.Bool("hanzo.vfs.found", false))
+				}
 				return nil, zip.ErrNotFound("bucket not found")
 			}
+			span.RecordError(obj.Err)
+			span.SetStatus(codes.Error, "vfs list failed")
 			return nil, zip.Errorf(http.StatusBadGateway, "list objects: %v", obj.Err)
 		}
 		rel := strings.TrimPrefix(obj.Key, prefix)
@@ -394,6 +403,10 @@ func (o ops) listObjects(ctx context.Context, in *listIn) (*objectList, error) {
 			break
 		}
 	}
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Int("hanzo.vfs.count", len(out)))
+	}
+	span.SetStatus(codes.Ok, "")
 	return &objectList{Bucket: bname, Prefix: prefix, Objects: out, Total: len(out)}, nil
 }
 
@@ -430,20 +443,28 @@ func (o ops) presignUpload(ctx context.Context, in *uploadIn) (*presignResponse,
 	if !ok {
 		return nil, zip.ErrBadRequest("key is required and must be a clean object path")
 	}
+	ctx, span := startVFSSpan(ctx, "presign_put", org, bname, key)
+	defer span.End()
 	if !o.s.State.admin.PresignConfigured() {
 		// No public store to sign against, so the bytes come through here. The
 		// caller is told where to send them and does not learn which path it got:
 		// the answer is {url, method} either way. See blob.go.
+		span.SetStatus(codes.Ok, "")
 		return streamed(in.Bucket, key, http.MethodPut), nil
 	}
 	pub, err := o.s.State.admin.PublicClient()
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs presign_put failed")
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "object storage unavailable")
 	}
 	u, err := pub.PresignedPutObject(ctx, physicalBucket(org, bname), key, presignTTL)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs presign_put failed")
 		return nil, zip.Errorf(http.StatusBadGateway, "presign upload: %v", err)
 	}
+	span.SetStatus(codes.Ok, "")
 	return &presignResponse{
 		URL: u.String(), Method: http.MethodPut, Key: key, Expiry: int64(presignTTL.Seconds()),
 	}, nil
@@ -506,19 +527,27 @@ func (o ops) presignDownload(ctx context.Context, in *objectRef) (*presignRespon
 	if !ok {
 		return nil, zip.ErrBadRequest("object key is required and must be a clean path")
 	}
+	ctx, span := startVFSSpan(ctx, "presign_get", org, bname, key)
+	defer span.End()
 	if !o.s.State.admin.PresignConfigured() {
+		span.SetStatus(codes.Ok, "")
 		return streamed(in.Bucket, key, http.MethodGet), nil
 	}
 	pub, err := o.s.State.admin.PublicClient()
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs presign_get failed")
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "object storage unavailable")
 	}
 	params := url.Values{}
 	params.Set("response-content-disposition", "attachment; filename=\""+path.Base(key)+"\"")
 	u, err := pub.PresignedGetObject(ctx, physicalBucket(org, bname), key, presignTTL, params)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs presign_get failed")
 		return nil, zip.Errorf(http.StatusBadGateway, "presign download: %v", err)
 	}
+	span.SetStatus(codes.Ok, "")
 	return &presignResponse{
 		URL: u.String(), Method: http.MethodGet, Key: key, Expiry: int64(presignTTL.Seconds()),
 	}, nil
@@ -555,12 +584,20 @@ func (o ops) deleteObject(ctx context.Context, in *objectRef) (*cloud.Unit, erro
 	if err != nil {
 		return nil, err
 	}
+	ctx, span := startVFSSpan(ctx, "delete", org, bname, key)
+	defer span.End()
 	if err := cli.RemoveObject(ctx, physicalBucket(org, bname), key, s3.RemoveObjectOptions{}); err != nil {
 		if s3driver.NoSuchBucket(err) {
+			if span.IsRecording() {
+				span.SetAttributes(attribute.Bool("hanzo.vfs.found", false))
+			}
 			return nil, zip.ErrNotFound("bucket not found")
 		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "vfs delete failed")
 		return nil, zip.Errorf(http.StatusBadGateway, "delete object: %v", err)
 	}
+	span.SetStatus(codes.Ok, "")
 	return nil, nil
 }
 

@@ -26,10 +26,11 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"hanzo.ai/cloud/internal/sqltest"
-	"hanzo.ai/cloud/sdk/infer"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/tasktrace"
 )
 
 // spanSink captures the batches the tracer provider exports, which is the only
@@ -700,5 +701,62 @@ func TestOneOrgsRunNeverCarriesAnothersTenant(t *testing.T) {
 			t.Fatalf("want spans from both tenants, got acme=%d globex=%d", seen["acme"], seen["globex"])
 		}
 
+	})
+}
+
+// TestUnifiedTaskIDAndGenAIOperationNames verifies that every span emitted by
+// an agent run (agent.run, agent.step, agent.tool, chat) shares one unified
+// hanzo.task_id and carries OpenTelemetry GenAI operation semantics
+// (invoke_agent, execute_tool, chat).
+func TestUnifiedTaskIDAndGenAIOperationNames(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		sink := traced(t)
+
+		plane := &stubPlane{offer: []string{"post_search_query"}}
+		old := runTools
+		runTools = plane
+		t.Cleanup(func() { runTools = old })
+
+		gw := toolGateway(t, []string{"post_search_query"})
+		defer gw.Close()
+
+		app := mountApp(t, infer.HTTPAt(gw.URL+"/v1", "k", infer.FixedModel("gpt-4o-mini")))
+		do(t, app, http.MethodPost, "/v1/agent", "acme", map[string]any{
+			"name": "a", "model": "gpt-4o-mini", "instructions": "x", "tools": []string{"post_search_query"}, "cap_micro_usd": 1000000, "max_task_micro_usd": 100000, "period": "month"})
+		code, body := do(t, app, http.MethodPost, "/v1/agent/a/run", "acme", map[string]any{"input": "hi"})
+		if code != http.StatusOK {
+			t.Fatalf("run want 200, got %d (%s)", code, body)
+		}
+		var rec struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &rec); err != nil {
+			t.Fatalf("decode run: %v", err)
+		}
+
+		for _, name := range []string{"agent.run a", "agent.step", "agent.tool post_search_query", "chat gpt-4o-mini"} {
+			sp, ok := sink.find(name)
+			if !ok {
+				t.Fatalf("no %q span exported", name)
+			}
+			if got := attr(sp, tasktrace.AttrTaskID); got != rec.ID {
+				t.Fatalf("%s carries %s=%q, want %q", name, tasktrace.AttrTaskID, got, rec.ID)
+			}
+		}
+
+		root, _ := sink.find("agent.run a")
+		if got := attr(root, tasktrace.AttrGenAIOperationName); got != tasktrace.OpInvokeAgent {
+			t.Fatalf("agent.run %s = %q, want %q", tasktrace.AttrGenAIOperationName, got, tasktrace.OpInvokeAgent)
+		}
+		if got := attr(root, tasktrace.AttrGenAIAgentName); got != "a" {
+			t.Fatalf("agent.run %s = %q, want a", tasktrace.AttrGenAIAgentName, got)
+		}
+		tool, _ := sink.find("agent.tool post_search_query")
+		if got := attr(tool, tasktrace.AttrGenAIOperationName); got != tasktrace.OpExecuteTool {
+			t.Fatalf("agent.tool %s = %q, want %q", tasktrace.AttrGenAIOperationName, got, tasktrace.OpExecuteTool)
+		}
+		if got := attr(tool, tasktrace.AttrGenAIToolType); got != "mcp" {
+			t.Fatalf("agent.tool %s = %q, want mcp", tasktrace.AttrGenAIToolType, got)
+		}
 	})
 }

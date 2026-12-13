@@ -47,13 +47,14 @@ import (
 	"sync"
 	"sync/atomic"
 
+	aimod "hanzo.ai/ai"
+	aictl "hanzo.ai/ai/controllers"
+	aiobject "hanzo.ai/ai/object"
 	"hanzo.ai/cloud/apps/ai/limits"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/iam"
-	aimod "hanzo.ai/ai"
-	aictl "hanzo.ai/ai/controllers"
-	aiobject "hanzo.ai/ai/object"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
 )
 
@@ -255,6 +256,7 @@ func enter(ctx context.Context, w http.ResponseWriter, method, path string, body
 		req.Header.Set("Content-Type", cmp.Or(contentType, "application/json"))
 	}
 	req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+	tasktrace.Inject(ctx, req.Header.Set)
 	who := cloud.Who(ctx)
 	caller := aiobject.Caller{Org: who.Org, Bill: bill}
 	if who.Org != "" && who.User != "" {

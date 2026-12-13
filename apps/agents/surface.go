@@ -57,16 +57,17 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/valyala/fasthttp"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"hanzo.ai/cloud/sdk/text"
-	"github.com/valyala/fasthttp"
 	zaphttp "zap-proto.io/http"
 	"zap-proto.io/zip"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // surfaceTools is the tool plane read from the FLEET's composed agent MCP server.
@@ -298,7 +299,7 @@ func preview(s string, n int) string {
 // registry, so the host can only ever ROUTE a call and never invoke something
 // the owner did not declare.
 func (surfaceTools) call(ctx context.Context, org, actor, name, args string) (string, error) {
-	body, err := toolCallBody(name, args)
+	body, err := toolCallBodyCtx(ctx, name, args)
 	if err != nil {
 		return "", err
 	}
@@ -321,6 +322,12 @@ func (surfaceTools) call(ctx context.Context, org, actor, name, args string) (st
 // an opinion about a shape it does not own. A model that emits something else is
 // told so — the same sentence registryTools gives it — and the turn goes on.
 func toolCallBody(name, args string) ([]byte, error) {
+	return toolCallBodyCtx(context.Background(), name, args)
+}
+
+// toolCallBodyCtx is [toolCallBody] carrying OpenTelemetry SEP-414 params._meta
+// (traceparent, tracestate, baggage) when ctx holds an active span or task id.
+func toolCallBodyCtx(ctx context.Context, name, args string) ([]byte, error) {
 	raw := json.RawMessage("{}")
 	if s := strings.TrimSpace(args); s != "" && s != "null" {
 		var probe map[string]json.RawMessage
@@ -329,20 +336,35 @@ func toolCallBody(name, args string) ([]byte, error) {
 		}
 		raw = json.RawMessage(s)
 	}
+	var meta map[string]string
+	if trace.SpanContextFromContext(ctx).IsValid() || tasktrace.TaskID(ctx) != "" {
+		meta = make(map[string]string, 3)
+		tasktrace.Inject(ctx, func(k, v string) {
+			switch strings.ToLower(k) {
+			case "traceparent", "tracestate", "baggage":
+				meta[strings.ToLower(k)] = v
+			}
+		})
+		if len(meta) == 0 {
+			meta = nil
+		}
+	}
 	return json.Marshal(struct {
 		JSONRPC string `json:"jsonrpc"`
 		ID      int    `json:"id"`
 		Method  string `json:"method"`
 		Params  struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
+			Name      string            `json:"name"`
+			Arguments json.RawMessage   `json:"arguments"`
+			Meta      map[string]string `json:"_meta,omitempty"`
 		} `json:"params"`
 	}{
 		JSONRPC: "2.0", ID: 1, Method: "tools/call",
 		Params: struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
-		}{Name: name, Arguments: raw},
+			Name      string            `json:"name"`
+			Arguments json.RawMessage   `json:"arguments"`
+			Meta      map[string]string `json:"_meta,omitempty"`
+		}{Name: name, Arguments: raw, Meta: meta},
 	})
 }
 
@@ -423,6 +445,7 @@ func ask(ctx context.Context, org, actor string, body []byte) (json.RawMessage, 
 			}
 		}
 	}
+	tasktrace.Inject(ctx, req.Header.Set)
 	req.SetBody(body)
 
 	if err := transport(addr).DoContext(ctx, req, resp); err != nil {

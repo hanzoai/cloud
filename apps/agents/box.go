@@ -64,6 +64,7 @@ import (
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
 )
 
@@ -129,8 +130,9 @@ type box struct {
 	// as and pays are who the run was asked by and who pays for it, as the run's
 	// context states them (talk.go: the asker's request, detached): every box call
 	// is made as that person, paid by that payer — never with their admin bits.
-	as   zip.Caller
-	pays cloud.Payer
+	as       zip.Caller
+	pays     cloud.Payer
+	traceCtx context.Context
 
 	mu        sync.Mutex
 	id        string  // the sandbox the run holds; "" until one is leased
@@ -177,8 +179,9 @@ func withBoxForAgent(ctx context.Context, org, sub string, log logger, turn *liv
 	as.Admin, as.OrgAdmin = false, false
 	b := &box{
 		org: org, sub: sub, keyed: keyed, log: log, turn: turn,
-		as: as, pays: cloud.PayerOf(ctx), agentName: strings.TrimSpace(agentName),
-		ended: make(chan struct{}),
+		as: as, pays: cloud.PayerOf(ctx), traceCtx: tasktrace.Detach(context.Background(), ctx),
+		agentName: strings.TrimSpace(agentName),
+		ended:     make(chan struct{}),
 	}
 	if turn != nil && turn.x.Kind != kindCoding && strings.TrimSpace(turn.x.Box) != "" {
 		b.id = turn.x.Box
@@ -267,7 +270,7 @@ func boxCall(ctx context.Context, name, args string) (string, error) {
 			b.promoteDesktop()
 		}
 		if op != opStop && op != opEnd {
-			b.warm()
+			b.warmWith(ctx)
 		}
 		return args, nil
 	}
@@ -326,7 +329,7 @@ func (b *box) take(ctx context.Context) (string, error) {
 		b.mu.Unlock()
 		return "", errBoxOver
 	}
-	f := b.fly()
+	f := b.fly(ctx)
 	b.mu.Unlock()
 	select {
 	case <-f.done:
@@ -339,18 +342,23 @@ func (b *box) take(ctx context.Context) (string, error) {
 // warm starts the first lease without waiting on it, so the pod starts while the
 // model writes the call rather than after.
 func (b *box) warm() {
+	b.warmWith(b.traceCtx)
+}
+
+func (b *box) warmWith(ctx context.Context) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.keyed && !b.over && b.id == "" {
-		b.fly()
+		b.fly(ctx)
 	}
 }
 
 // fly is the lease under way, started if there is none. Called under b.mu.
-func (b *box) fly() *flight {
+func (b *box) fly(ctx context.Context) *flight {
 	if b.flight == nil {
 		b.flight = &flight{done: make(chan struct{})}
-		go b.lease(b.flight, b.id)
+		parent := tasktrace.Detach(b.traceCtx, ctx)
+		go b.lease(parent, b.flight, b.id)
 	}
 	return b.flight
 }
@@ -387,8 +395,8 @@ func (b *box) promoteDesktop() {
 // running one comes back as it is and a parked one is given a pod again
 // (client.LeaseIn). The lease is as long as the tool loop may run: no call can
 // use the box after that, so a lease a dead process leaves behind expires with it.
-func (b *box) lease(f *flight, held string) {
-	ctx, cancel := context.WithTimeout(b.caller(), toolRunBudget)
+func (b *box) lease(parent context.Context, f *flight, held string) {
+	ctx, cancel := context.WithTimeout(tasktrace.Detach(b.caller(), parent), toolRunBudget)
 	defer cancel()
 	b.mu.Lock()
 	desktop := b.desktop
@@ -544,7 +552,7 @@ func (b *box) settle(cause error) {
 // park keeps one sandbox for its turn: the pod stops and the disk stays. One
 // already gone is not a failure — the resume finds it gone and leases afresh.
 func (b *box) park(id string) {
-	ctx, cancel := context.WithTimeout(b.caller(), boxEndWait)
+	ctx, cancel := context.WithTimeout(tasktrace.Detach(b.caller(), b.traceCtx), boxEndWait)
 	defer cancel()
 	_, err := sandboxpeer.SandboxPark(ctx, &client.ParkIn{ID: id})
 	var he *zip.HTTPError
@@ -558,7 +566,7 @@ func (b *box) park(id string) {
 // release ends one sandbox on the run's org. One already gone — the model ended
 // it, or the reaper did — is not a failure.
 func (b *box) release(id string) {
-	ctx, cancel := context.WithTimeout(b.caller(), boxEndWait)
+	ctx, cancel := context.WithTimeout(tasktrace.Detach(b.caller(), b.traceCtx), boxEndWait)
 	defer cancel()
 	_, err := sandboxpeer.SandboxEnd(ctx, &client.EndIn{ID: id})
 	var he *zip.HTTPError

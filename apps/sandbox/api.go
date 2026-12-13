@@ -35,12 +35,12 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/account"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/activation"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/principal"
-	"hanzo.ai/account"
 
 	"zap-proto.io/zip"
 )
@@ -491,7 +491,7 @@ func acquire(s *Service, ctx context.Context, org string, payer account.Account,
 	// Recorded only once it RUNS and only for paid leases: a free lease
 	// (admitted.payer.Zero()) bills nobody — neither runtime nor startup fee.
 	if !admitted.payer.Zero() {
-		s.Bill.Record(admitted.payer, "sandbox", meter.Usage{
+		s.Bill.RecordContext(ctx, admitted.payer, "sandbox", meter.Usage{
 			Model:       class + "/" + m.Runtime,
 			AmountCents: ResourceFee(class),
 		})

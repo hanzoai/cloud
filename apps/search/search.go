@@ -10,6 +10,11 @@ import (
 	"strings"
 	"time"
 
+	luxlog "github.com/luxfi/log"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"hanzo.ai/cloud/apps/search/rank"
 	"hanzo.ai/cloud/client"
 	codepeer "hanzo.ai/cloud/client/code"
@@ -20,9 +25,11 @@ import (
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
-	luxlog "github.com/luxfi/log"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
 )
+
+const searchTracerName = "hanzo.ai/cloud/apps/search"
 
 // Backend names. One constant per leg so the wire value is declared once and the
 // provenance a client reads always matches the status it reads.
@@ -287,6 +294,22 @@ func ForOrg(ctx context.Context, org, subject string, in *Request) (*Fusion, err
 
 	start := time.Now()
 	mode := resolveMode(ctx, org, in.Mode)
+	ctx, span := otel.Tracer(searchTracerName).Start(ctx, tasktrace.SpanRetrieval, trace.WithSpanKind(trace.SpanKindInternal))
+	defer span.End()
+	if span.IsRecording() {
+		attrs := []attribute.KeyValue{
+			attribute.String(tasktrace.AttrGenAIOperationName, tasktrace.OpRetrieval),
+			attribute.Int(tasktrace.AttrGenAIRetrievalTopK, limit),
+			attribute.String("hanzo.org", org),
+			attribute.String("hanzo.retrieval.source", "search"),
+			attribute.String("hanzo.retrieval.mode", mode),
+		}
+		if project := strings.TrimSpace(in.Project); project != "" {
+			attrs = append(attrs, attribute.String("hanzo.project", project))
+		}
+		span.SetAttributes(attrs...)
+		tasktrace.Stamp(ctx, span)
+	}
 	wantText := mode == ModeText || mode == ModeHybrid
 	wantVec := mode == ModeSemantic || mode == ModeHybrid
 
@@ -450,8 +473,35 @@ func ForOrg(ctx context.Context, org, subject string, in *Request) (*Fusion, err
 		hits = append(hits, r)
 	}
 
+	status := overall(backends)
+	if span.IsRecording() {
+		okCount, degradedCount := 0, 0
+		for _, b := range backends {
+			switch b.Status {
+			case StatusOK:
+				okCount++
+			case StatusDegraded:
+				degradedCount++
+			}
+		}
+		span.SetAttributes(
+			attribute.String("hanzo.retrieval.status", status),
+			attribute.Int("hanzo.retrieval.hits", len(hits)),
+			attribute.Int("hanzo.retrieval.backends_ok", okCount),
+			attribute.Int("hanzo.retrieval.backends_degraded", degradedCount),
+		)
+	}
+	if status == "unavailable" {
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "retrieval_unavailable"))
+		}
+		span.SetStatus(codes.Error, "all retrieval backends failed")
+	} else {
+		span.SetStatus(codes.Ok, "")
+	}
+
 	return &Fusion{
-		Status:   overall(backends),
+		Status:   status,
 		Mode:     mode,
 		Hits:     hits,
 		Backends: backends,

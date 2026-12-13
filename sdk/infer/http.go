@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/sdk/supply"
 	openai "github.com/hanzoai/go-openai"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -24,6 +23,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
+	"hanzo.ai/cloud/sdk/supply"
+	"hanzo.ai/cloud/sdk/tasktrace"
 )
 
 // aiTracer emits the LLM/agent GenAI spans (OTel gen_ai.* semantic conventions)
@@ -70,12 +71,15 @@ func setScopeAttrs(span trace.Span, org, project string) {
 // (tokens, status) after the call returns.
 func StartGenAISpan(ctx context.Context, system, operation, model, org, project string) (context.Context, trace.Span) {
 	ctx, span := aiTracer().Start(ctx, operation+" "+model, trace.WithSpanKind(trace.SpanKindClient))
-	span.SetAttributes(
-		attribute.String("gen_ai.system", system),
-		attribute.String("gen_ai.operation.name", operation),
-		attribute.String("gen_ai.request.model", model),
-	)
-	setScopeAttrs(span, org, project)
+	if span.IsRecording() {
+		span.SetAttributes(
+			attribute.String("gen_ai.system", system),
+			attribute.String("gen_ai.operation.name", operation),
+			attribute.String("gen_ai.request.model", model),
+		)
+		setScopeAttrs(span, org, project)
+		tasktrace.Stamp(ctx, span)
+	}
 	return ctx, span
 }
 
@@ -225,6 +229,24 @@ func HTTPAt(baseURL, apiKey string, defaultModel ModelFor) Client {
 // rt nil ⇒ the default transport, so HTTPAt is unchanged. When rt dials a
 // fixed socket the base URL's HOST is inert — it names the peer for logs and
 // error text, and the path prefix still matters.
+type traceTransport struct {
+	base http.RoundTripper
+}
+
+func (t traceTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	base := t.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	ctx := req.Context()
+	if trace.SpanContextFromContext(ctx).IsValid() || tasktrace.TaskID(ctx) != "" {
+		r := req.Clone(ctx)
+		tasktrace.Inject(ctx, r.Header.Set)
+		return base.RoundTrip(r)
+	}
+	return base.RoundTrip(req)
+}
+
 func HTTPOn(baseURL, apiKey string, defaultModel ModelFor, rt http.RoundTripper) Client {
 	base := strings.TrimRight(baseURL, "/")
 	// No Client.Timeout. It caps the WHOLE exchange including the body read,
@@ -233,7 +255,7 @@ func HTTPOn(baseURL, apiKey string, defaultModel ModelFor, rt http.RoundTripper)
 	// tokens already paid for are thrown away. Every call below derives its own
 	// deadline from the caller's context instead, which is the one place that
 	// knows what is being waited for.
-	hc := &http.Client{Transport: rt}
+	hc := &http.Client{Transport: traceTransport{base: rt}}
 	cfg := openai.DefaultConfig(apiKey)
 	cfg.BaseURL = base
 	cfg.HTTPClient = hc
@@ -289,7 +311,7 @@ func HTTPM2MOn(baseURL, tokenURL, clientID, clientSecret string, defaultModel Mo
 	// returns, which cut every M2M completion and stream at 30s while the model
 	// went on generating for nobody.
 	mint := context.WithValue(context.Background(), oauth2.HTTPClient, &http.Client{Timeout: tokenTimeout})
-	authed := &http.Client{Transport: &oauth2.Transport{Source: cc.TokenSource(mint), Base: rt}}
+	authed := &http.Client{Transport: &oauth2.Transport{Source: cc.TokenSource(mint), Base: traceTransport{base: rt}}}
 	cfg := openai.DefaultConfig("") // empty authToken → go-openai adds no header
 	cfg.BaseURL = base
 	cfg.HTTPClient = authed
@@ -375,13 +397,16 @@ func routeOn(err error) bool {
 }
 
 func (a *httpAI) chatOnce(ctx context.Context, req *ChatRequest, model string) (*ChatResponse, error) {
+	ctx = tasktrace.EnsureTaskID(ctx, req.RunID)
 	// GenAI client span (OTel semantic conventions) — one span per LLM call,
 	// nested under any active agent-run span carried on ctx.
 	ctx, span := StartGenAISpan(ctx, "hanzo", "chat", model, req.Org, req.Project)
-	setRunAttr(span, req.RunID)
-	setFeatureAttr(span, req.Feature)
-	setRuntimeDigestAttr(span, req.RuntimeDigest)
-	setCacheConnectorAttr(span, req.CacheConnector)
+	if span.IsRecording() {
+		setRunAttr(span, req.RunID)
+		setFeatureAttr(span, req.Feature)
+		setRuntimeDigestAttr(span, req.RuntimeDigest)
+		setCacheConnectorAttr(span, req.CacheConnector)
+	}
 	defer span.End()
 
 	ctx, cancel := context.WithTimeout(ctx, aiHTTPTimeout)
@@ -759,11 +784,14 @@ func (a *httpAI) ChatStream(ctx context.Context, req *ChatRequest, emit func(del
 }
 
 func (a *httpAI) streamOnce(ctx context.Context, req *ChatRequest, model string, emit func(delta string) error) (*ChatResponse, error) {
+	ctx = tasktrace.EnsureTaskID(ctx, req.RunID)
 	ctx, span := StartGenAISpan(ctx, "hanzo", "chat", model, req.Org, req.Project)
-	setRunAttr(span, req.RunID)
-	setFeatureAttr(span, req.Feature)
-	setRuntimeDigestAttr(span, req.RuntimeDigest)
-	setCacheConnectorAttr(span, req.CacheConnector)
+	if span.IsRecording() {
+		setRunAttr(span, req.RunID)
+		setFeatureAttr(span, req.Feature)
+		setRuntimeDigestAttr(span, req.RuntimeDigest)
+		setCacheConnectorAttr(span, req.CacheConnector)
+	}
 	defer span.End()
 
 	// The idle gap, not a wall clock (streamIdle): every frame re-arms it, and a
@@ -1088,7 +1116,9 @@ func (a *httpAI) Embed(ctx context.Context, req *EmbedRequest) ([][]float32, err
 
 	ctx, span := StartGenAISpan(ctx, "hanzo", "embeddings", model, req.Org, req.Project)
 	defer span.End()
-	span.SetAttributes(attribute.Int("gen_ai.request.input_count", len(inputs)))
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Int("gen_ai.request.input_count", len(inputs)))
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, aiHTTPTimeout)
 	defer cancel()
@@ -1097,6 +1127,7 @@ func (a *httpAI) Embed(ctx context.Context, req *EmbedRequest) ([][]float32, err
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/embeddings", bytes.NewReader(body))
 	if err != nil {
 		span.RecordError(err)
+		span.SetStatus(codes.Error, "embeddings request build failed")
 		return nil, err
 	}
 	hreq.Header.Set("Content-Type", "application/json")
@@ -1113,6 +1144,8 @@ func (a *httpAI) Embed(ctx context.Context, req *EmbedRequest) ([][]float32, err
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "embeddings read failed")
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
@@ -1130,17 +1163,25 @@ func (a *httpAI) Embed(ctx context.Context, req *EmbedRequest) ([][]float32, err
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "embeddings decode failed")
 		return nil, fmt.Errorf("cloud: embeddings decode: %w", err)
 	}
 	if len(decoded.Data) != len(inputs) {
-		return nil, fmt.Errorf("cloud: embeddings: got %d vectors for %d inputs", len(decoded.Data), len(inputs))
+		err := fmt.Errorf("cloud: embeddings: got %d vectors for %d inputs", len(decoded.Data), len(inputs))
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "embeddings count mismatch")
+		return nil, err
 	}
 	sort.Slice(decoded.Data, func(i, j int) bool { return decoded.Data[i].Index < decoded.Data[j].Index })
 	out := make([][]float32, len(decoded.Data))
 	for i, d := range decoded.Data {
 		out[i] = d.Embedding
 	}
-	span.SetAttributes(attribute.Int("gen_ai.response.embeddings_count", len(out)))
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Int("gen_ai.response.embeddings_count", len(out)))
+	}
+	span.SetStatus(codes.Ok, "")
 	return out, nil
 }
 
@@ -1158,7 +1199,9 @@ func (a *httpAI) Rerank(ctx context.Context, req *RerankRequest) ([]float64, err
 	}
 	ctx, span := StartGenAISpan(ctx, "hanzo", "rerank", model, req.Org, req.Project)
 	defer span.End()
-	span.SetAttributes(attribute.Int("gen_ai.request.input_count", len(req.Documents)))
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Int("gen_ai.request.input_count", len(req.Documents)))
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, aiHTTPTimeout)
 	defer cancel()
@@ -1170,6 +1213,7 @@ func (a *httpAI) Rerank(ctx context.Context, req *RerankRequest) ([]float64, err
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/rerank", bytes.NewReader(body))
 	if err != nil {
 		span.RecordError(err)
+		span.SetStatus(codes.Error, "rerank request build failed")
 		return nil, err
 	}
 	hreq.Header.Set("Content-Type", "application/json")
@@ -1185,6 +1229,8 @@ func (a *httpAI) Rerank(ctx context.Context, req *RerankRequest) ([]float64, err
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "rerank read failed")
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
@@ -1202,19 +1248,28 @@ func (a *httpAI) Rerank(ctx context.Context, req *RerankRequest) ([]float64, err
 		} `json:"results"`
 	}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "rerank decode failed")
 		return nil, fmt.Errorf("cloud: rerank decode: %w", err)
 	}
 	scores := make([]float64, len(req.Documents))
 	seen := make([]bool, len(req.Documents))
 	for _, r := range decoded.Results {
 		if r.Index < 0 || r.Index >= len(scores) || seen[r.Index] {
-			return nil, fmt.Errorf("cloud: rerank: result index %d outside %d documents", r.Index, len(scores))
+			err := fmt.Errorf("cloud: rerank: result index %d outside %d documents", r.Index, len(scores))
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "rerank result invalid")
+			return nil, err
 		}
 		scores[r.Index], seen[r.Index] = r.Score, true
 	}
 	if len(decoded.Results) != len(scores) {
-		return nil, fmt.Errorf("cloud: rerank: %d scores for %d documents", len(decoded.Results), len(scores))
+		err := fmt.Errorf("cloud: rerank: %d scores for %d documents", len(decoded.Results), len(scores))
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "rerank count mismatch")
+		return nil, err
 	}
+	span.SetStatus(codes.Ok, "")
 	return scores, nil
 }
 
@@ -1232,7 +1287,9 @@ func (a *httpAI) Transcribe(ctx context.Context, req *TranscribeRequest) (string
 	}
 	ctx, span := StartGenAISpan(ctx, "hanzo", "transcriptions", model, req.Org, req.Project)
 	defer span.End()
-	span.SetAttributes(attribute.Int("gen_ai.request.audio_bytes", len(req.Audio)))
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Int("gen_ai.request.audio_bytes", len(req.Audio)))
+	}
 
 	ctx, cancel := context.WithTimeout(ctx, aiHTTPTimeout)
 	defer cancel()
@@ -1243,17 +1300,24 @@ func (a *httpAI) Transcribe(ctx context.Context, req *TranscribeRequest) (string
 	_ = form.WriteField("response_format", "json")
 	part, err := form.CreateFormFile("file", cmp.Or(path.Base(req.Name), "audio"))
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "transcriptions form failed")
 		return "", err
 	}
 	if _, err := part.Write(req.Audio); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "transcriptions form write failed")
 		return "", err
 	}
 	if err := form.Close(); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "transcriptions form close failed")
 		return "", err
 	}
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL+"/audio/transcriptions", &body)
 	if err != nil {
 		span.RecordError(err)
+		span.SetStatus(codes.Error, "transcriptions request build failed")
 		return "", err
 	}
 	hreq.Header.Set("Content-Type", form.FormDataContentType())
@@ -1269,6 +1333,8 @@ func (a *httpAI) Transcribe(ctx context.Context, req *TranscribeRequest) (string
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "transcriptions read failed")
 		return "", err
 	}
 	if resp.StatusCode/100 != 2 {
@@ -1283,8 +1349,11 @@ func (a *httpAI) Transcribe(ctx context.Context, req *TranscribeRequest) (string
 		Text string `json:"text"`
 	}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "transcriptions decode failed")
 		return "", fmt.Errorf("cloud: transcriptions decode: %w", err)
 	}
+	span.SetStatus(codes.Ok, "")
 	return decoded.Text, nil
 }
 
@@ -1322,7 +1391,7 @@ func Via(c Client, rt http.RoundTripper) (Client, bool) {
 	}
 	cfg := openai.DefaultConfig("") // no key: the body is all that crosses
 	cfg.BaseURL = h.baseURL
-	trip := &http.Client{Transport: rt}
+	trip := &http.Client{Transport: traceTransport{base: rt}}
 	cfg.HTTPClient = trip
 	p := *h
 	p.client = openai.NewClientWithConfig(cfg)

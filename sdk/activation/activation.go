@@ -31,6 +31,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"hanzo.ai/cloud/sdk/tasktrace"
 )
 
 // Kind is how a session was made ready. The set is closed: a reader groups on it,
@@ -143,17 +144,20 @@ func (c *Clock) End(ctx context.Context, surface, org string, err error, attrs .
 	// The reactivation latency as a number on the span, apart from the span's own
 	// duration: a reader filters and percentiles on the attribute without deriving
 	// it from timestamps, and it never shares a row with gen_ai.latency.ttft_ms.
-	reactivationMs := float64(time.Since(c.at)) / float64(time.Millisecond)
-	span.SetAttributes(
-		attribute.String(AttrKind, string(kind)),
-		attribute.Bool(AttrResumed, resumed),
-		attribute.String(AttrSurface, surface),
-		attribute.Float64(AttrReactivationMs, reactivationMs),
-	)
-	if org != "" {
-		span.SetAttributes(attribute.String(attrOrg, org))
+	if span.IsRecording() {
+		reactivationMs := float64(time.Since(c.at)) / float64(time.Millisecond)
+		span.SetAttributes(
+			attribute.String(AttrKind, string(kind)),
+			attribute.Bool(AttrResumed, resumed),
+			attribute.String(AttrSurface, surface),
+			attribute.Float64(AttrReactivationMs, reactivationMs),
+		)
+		if org != "" {
+			span.SetAttributes(attribute.String(attrOrg, org))
+		}
+		tasktrace.Stamp(ctx, span)
+		span.SetAttributes(attrs...)
 	}
-	span.SetAttributes(attrs...)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "activation failed")

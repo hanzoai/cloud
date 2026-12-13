@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"hanzo.ai/cloud/sdk/env"
 )
 
@@ -261,53 +263,235 @@ func (z *lazy) Drop(ctx context.Context, b string) error {
 	return s.Drop(ctx, b)
 }
 func (z *lazy) Put(ctx context.Context, b, k string, r io.Reader, n int64, o Put) (Info, error) {
+	ctx, span, started := maybeStartVFSSpan(ctx, "put", b, k)
+	if started {
+		defer span.End()
+	}
 	s, err := z.get()
 	if err != nil {
+		if started {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs put failed")
+		}
 		return Info{}, err
 	}
-	return s.Put(ctx, b, k, r, n, o)
+	info, err := s.Put(ctx, b, k, r, n, o)
+	if started {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs put failed")
+		} else {
+			if span.IsRecording() && info.Size >= 0 {
+				span.SetAttributes(attribute.Int64("hanzo.vfs.bytes", info.Size))
+			}
+			span.SetStatus(codes.Ok, "")
+		}
+	}
+	return info, err
 }
 func (z *lazy) Open(ctx context.Context, b, k string, o Get) (*Body, error) {
+	ctx, span, started := maybeStartVFSSpan(ctx, "get", b, k)
+	if started {
+		defer span.End()
+	}
 	s, err := z.get()
 	if err != nil {
+		if started {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs get failed")
+		}
 		return nil, err
 	}
-	return s.Open(ctx, b, k, o)
+	body, err := s.Open(ctx, b, k, o)
+	if started {
+		if err != nil {
+			if Absent(err) {
+				if span.IsRecording() {
+					span.SetAttributes(attribute.Bool("hanzo.vfs.found", false))
+				}
+			} else {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, "vfs get failed")
+			}
+		} else {
+			if span.IsRecording() {
+				attrs := []attribute.KeyValue{attribute.Bool("hanzo.vfs.found", true)}
+				if body != nil && body.Info.Size >= 0 {
+					attrs = append(attrs, attribute.Int64("hanzo.vfs.bytes", body.Info.Size))
+				}
+				span.SetAttributes(attrs...)
+			}
+			span.SetStatus(codes.Ok, "")
+		}
+	}
+	return body, err
 }
 func (z *lazy) Stat(ctx context.Context, b, k string) (Info, error) {
+	ctx, span, started := maybeStartVFSSpan(ctx, "stat", b, k)
+	if started {
+		defer span.End()
+	}
 	s, err := z.get()
 	if err != nil {
+		if started {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs stat failed")
+		}
 		return Info{}, err
 	}
-	return s.Stat(ctx, b, k)
+	info, err := s.Stat(ctx, b, k)
+	if started {
+		if err != nil {
+			if Absent(err) {
+				if span.IsRecording() {
+					span.SetAttributes(attribute.Bool("hanzo.vfs.found", false))
+				}
+			} else {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, "vfs stat failed")
+			}
+		} else {
+			if span.IsRecording() {
+				attrs := []attribute.KeyValue{attribute.Bool("hanzo.vfs.found", true)}
+				if info.Size >= 0 {
+					attrs = append(attrs, attribute.Int64("hanzo.vfs.bytes", info.Size))
+				}
+				span.SetAttributes(attrs...)
+			}
+			span.SetStatus(codes.Ok, "")
+		}
+	}
+	return info, err
 }
 func (z *lazy) Remove(ctx context.Context, b, k string) error {
+	ctx, span, started := maybeStartVFSSpan(ctx, "delete", b, k)
+	if started {
+		defer span.End()
+	}
 	s, err := z.get()
 	if err != nil {
+		if started {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs delete failed")
+		}
 		return err
 	}
-	return s.Remove(ctx, b, k)
+	err = s.Remove(ctx, b, k)
+	if started {
+		if err != nil {
+			if Absent(err) {
+				if span.IsRecording() {
+					span.SetAttributes(attribute.Bool("hanzo.vfs.found", false))
+				}
+			} else {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, "vfs delete failed")
+			}
+		} else {
+			if span.IsRecording() {
+				span.SetAttributes(attribute.Bool("hanzo.vfs.found", true))
+			}
+			span.SetStatus(codes.Ok, "")
+		}
+	}
+	return err
 }
 func (z *lazy) RemoveMany(ctx context.Context, b string, keys []string) error {
+	ctx, span, started := maybeStartVFSSpan(ctx, "delete_many", b, "")
+	if started {
+		defer span.End()
+		if span.IsRecording() {
+			span.SetAttributes(attribute.Int("hanzo.vfs.count", len(keys)))
+		}
+	}
 	s, err := z.get()
 	if err != nil {
+		if started {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs delete_many failed")
+		}
 		return err
 	}
-	return s.RemoveMany(ctx, b, keys)
+	err = s.RemoveMany(ctx, b, keys)
+	if started {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs delete_many failed")
+		} else {
+			span.SetStatus(codes.Ok, "")
+		}
+	}
+	return err
 }
 func (z *lazy) List(ctx context.Context, b string, o List) iter.Seq2[Info, error] {
-	s, err := z.get()
-	if err != nil {
-		return func(yield func(Info, error) bool) { yield(Info{}, err) }
+	return func(yield func(Info, error) bool) {
+		lctx, span, started := maybeStartVFSSpan(ctx, "list", b, o.Prefix)
+		if started {
+			defer span.End()
+		}
+		s, err := z.get()
+		if err != nil {
+			if started {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, "vfs list failed")
+			}
+			yield(Info{}, err)
+			return
+		}
+		count := 0
+		var listErr error
+		for info, err := range s.List(lctx, b, o) {
+			if err != nil {
+				listErr = err
+				if !yield(info, err) {
+					break
+				}
+				continue
+			}
+			count++
+			if !yield(info, nil) {
+				break
+			}
+		}
+		if started {
+			if span.IsRecording() {
+				span.SetAttributes(attribute.Int("hanzo.vfs.count", count))
+			}
+			if listErr != nil {
+				span.RecordError(listErr)
+				span.SetStatus(codes.Error, "vfs list failed")
+			} else {
+				span.SetStatus(codes.Ok, "")
+			}
+		}
 	}
-	return s.List(ctx, b, o)
 }
 func (z *lazy) Copy(ctx context.Context, dst, src Ref, o Copy) (Info, error) {
+	ctx, span, started := maybeStartVFSSpan(ctx, "copy", dst.Bucket, dst.Key)
+	if started {
+		defer span.End()
+	}
 	s, err := z.get()
 	if err != nil {
+		if started {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs copy failed")
+		}
 		return Info{}, err
 	}
-	return s.Copy(ctx, dst, src, o)
+	info, err := s.Copy(ctx, dst, src, o)
+	if started {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "vfs copy failed")
+		} else {
+			if span.IsRecording() && info.Size >= 0 {
+				span.SetAttributes(attribute.Int64("hanzo.vfs.bytes", info.Size))
+			}
+			span.SetStatus(codes.Ok, "")
+		}
+	}
+	return info, err
 }
 func (z *lazy) Share(ctx context.Context, sh Share) (Link, error) {
 	s, err := z.get()

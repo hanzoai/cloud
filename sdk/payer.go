@@ -24,10 +24,11 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"hanzo.ai/account"
 	"hanzo.ai/cloud/sdk/geo"
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/principal"
-	"hanzo.ai/account"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
 )
 
@@ -177,7 +178,12 @@ func (rm *Meter) Reserve(ctx context.Context, p Payer, kind string, costCents in
 		return &Charge{}, err
 	}
 	kept = true
-	ch := &Charge{meter: rm, payer: p, kind: kind}
+	ch := &Charge{
+		meter:    rm,
+		payer:    p,
+		kind:     kind,
+		traceCtx: tasktrace.Detach(context.Background(), ctx),
+	}
 	ch.hold.Store(h)
 	return ch, nil
 }
@@ -189,9 +195,10 @@ func (rm *Meter) Reserve(ctx context.Context, p Payer, kind string, costCents in
 // and both of its methods are no-ops on it, so a surface never branches on
 // whether money is in play. It only has to say what happened.
 type Charge struct {
-	meter *Meter
-	payer Payer
-	kind  string
+	meter    *Meter
+	payer    Payer
+	kind     string
+	traceCtx context.Context
 	// hold is taken by whichever of Debit and Release runs first, atomically, so
 	// exactly one of them owns it. It is a plain field's worth of state guarded the
 	// only way a value with a `defer x.Release()` contract can be: every call site
@@ -238,7 +245,7 @@ func (c *Charge) Debit(usage meter.Usage) {
 	usage.Actor = c.payer.Actor
 	usage.RequestID = c.payer.RequestID
 	usage.ClientIP = c.payer.ClientIP
-	c.meter.record(c.payer.Wallet, c.kind, usage, h.Release)
+	c.meter.recordCtx(c.traceCtx, c.payer.Wallet, c.kind, usage, h.Release)
 }
 
 // Release gives back the commitment without spending it — the work did not
@@ -282,6 +289,7 @@ func Detach(ctx context.Context, c *zip.Ctx) context.Context {
 	// rule reads a signed claim off an HTTP header that a stated caller has no field
 	// for. Resolving it here, while the request is still real, is what makes the two
 	// paths agree on the wallet rather than merely on the org.
+	ctx = tasktrace.Detach(ctx, c.Context())
 	ctx = context.WithValue(ctx, payerKey{}, PayerOf(c.Context()))
 	return zip.WithCaller(ctx, zip.Caller{
 		Org:       strings.Clone(c.Org()),

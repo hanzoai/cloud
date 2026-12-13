@@ -98,8 +98,11 @@ func observeRequest(product, org string, status int, dur time.Duration) {
 
 // productFromPath resolves the product (route group) from a /v1/<group>/... path:
 // the first segment after /v1/. "/v1/agent/foo" → "agents"; "/v1/o11y/logs" →
-// "o11y"; "/v1" or "/v1/" → "" (folds to "unknown" at emit).
+// "o11y"; "/mcp" → "mcp"; "/v1" or "/v1/" → "" (folds to "unknown" at emit).
 func productFromPath(path string) string {
+	if path == "/mcp" {
+		return "mcp"
+	}
 	rest := strings.TrimPrefix(path, "/v1/")
 	if rest == path { // no /v1/ prefix
 		return ""

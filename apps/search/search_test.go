@@ -11,12 +11,16 @@ import (
 	"testing"
 	"time"
 
+	luxlog "github.com/luxfi/log"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"hanzo.ai/cloud/apps/search/rank"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/internal/planetest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
-	luxlog "github.com/luxfi/log"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
 )
 
@@ -369,5 +373,52 @@ func TestDefaultModeFollowsThePeers(t *testing.T) {
 	_, out := post(t, app, "acme", Request{Query: "x"}, true)
 	if out.Mode != ModeSemantic {
 		t.Fatalf("mode = %q, want semantic", out.Mode)
+	}
+}
+
+// TestSearchEmitsRetrievalSpanUnderTaskID verifies that hybrid search emits a
+// hanzo.retrieval span carrying gen_ai.operation.name=retrieval, hanzo.org and
+// hanzo.task_id without gen_ai.system (so LLM views never miscount retrieval).
+func TestSearchEmitsRetrievalSpanUnderTaskID(t *testing.T) {
+	sr := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(sr))
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() { otel.SetTracerProvider(prev); _ = tp.Shutdown(context.Background()) })
+
+	_ = mount(t)
+	ctx := tasktrace.WithTaskID(context.Background(), "task_ret_001")
+	if _, err := ForOrg(ctx, "acme", "u-acme", &Request{Query: "session rotation"}); err != nil {
+		t.Fatalf("ForOrg: %v", err)
+	}
+
+	var retSpan sdktrace.ReadOnlySpan
+	for _, sp := range sr.Ended() {
+		if sp.Name() == tasktrace.SpanRetrieval {
+			retSpan = sp
+			break
+		}
+	}
+	if retSpan == nil {
+		t.Fatalf("no %q span emitted", tasktrace.SpanRetrieval)
+	}
+	attrs := map[string]string{}
+	for _, kv := range retSpan.Attributes() {
+		attrs[string(kv.Key)] = kv.Value.Emit()
+	}
+	if attrs[tasktrace.AttrTaskID] != "task_ret_001" {
+		t.Errorf("%s = %q, want task_ret_001", tasktrace.AttrTaskID, attrs[tasktrace.AttrTaskID])
+	}
+	if attrs[tasktrace.AttrGenAIOperationName] != tasktrace.OpRetrieval {
+		t.Errorf("%s = %q, want %q", tasktrace.AttrGenAIOperationName, attrs[tasktrace.AttrGenAIOperationName], tasktrace.OpRetrieval)
+	}
+	if attrs[tasktrace.AttrGenAIRetrievalTopK] != "10" {
+		t.Errorf("%s = %q, want 10", tasktrace.AttrGenAIRetrievalTopK, attrs[tasktrace.AttrGenAIRetrievalTopK])
+	}
+	if attrs["hanzo.org"] != "acme" {
+		t.Errorf("hanzo.org = %q, want acme", attrs["hanzo.org"])
+	}
+	if _, has := attrs["gen_ai.system"]; has {
+		t.Errorf("retrieval span must not carry gen_ai.system")
 	}
 }

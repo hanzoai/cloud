@@ -1,6 +1,14 @@
 package knowledge
 
-import "context"
+import (
+	"context"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"hanzo.ai/cloud/sdk/tasktrace"
+)
 
 // semantic.go is the vector leg's ONE export. /v1/search (apps/search) fuses
 // this with the lexical leg (apps/index) and must reach the SAME per-org store,
@@ -40,6 +48,8 @@ type SemanticReq struct {
 // score: the whole of a long page would be cut at the reranker's window, before
 // the passage that matched.
 func Semantic(ctx context.Context, r SemanticReq) ([]Hit, error) {
+	ctx, span := otel.Tracer(knowledgeTracerName).Start(ctx, tasktrace.SpanRetrieval, trace.WithSpanKind(trace.SpanKindInternal))
+	defer span.End()
 	req := searchReq{
 		org:      r.Org,
 		query:    r.Query,
@@ -48,11 +58,42 @@ func Semantic(ctx context.Context, r SemanticReq) ([]Hit, error) {
 		doctypes: sanitizeDocTypes(r.DocTypes),
 		subject:  r.Subject,
 	}
+	if span.IsRecording() {
+		attrs := []attribute.KeyValue{
+			attribute.String(tasktrace.AttrGenAIOperationName, tasktrace.OpRetrieval),
+			attribute.Int(tasktrace.AttrGenAIRetrievalTopK, req.window()),
+			attribute.String("hanzo.org", r.Org),
+			attribute.String("hanzo.retrieval.source", "knowledge.semantic"),
+		}
+		if r.Project != "" {
+			attrs = append(attrs, attribute.String("hanzo.project", r.Project))
+		}
+		span.SetAttributes(attrs...)
+		tasktrace.Stamp(ctx, span)
+	}
 	hits, err := idx.searchDoc(ctx, req)
 	if err != nil {
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "retrieval_error"))
+		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "semantic retrieval failed")
 		return nil, err
 	}
-	return present(ctx, req, hits)
+	out, err := present(ctx, req, hits)
+	if err != nil {
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "retrieval_present_error"))
+		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "semantic retrieval present failed")
+		return nil, err
+	}
+	if span.IsRecording() {
+		span.SetAttributes(attribute.Int("hanzo.retrieval.hits", len(out)))
+	}
+	span.SetStatus(codes.Ok, "")
+	return out, nil
 }
 
 // SemanticReady reports whether the vector leg is here: knowledge is mounted in

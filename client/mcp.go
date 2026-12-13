@@ -3,6 +3,8 @@
 package client
 
 import (
+	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -11,12 +13,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/valyala/fasthttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/mcp"
 	"hanzo.ai/cloud/sdk/scrub"
-	"github.com/valyala/fasthttp"
+	"hanzo.ai/cloud/sdk/tasktrace"
 	"zap-proto.io/zip"
 )
 
@@ -308,6 +315,7 @@ func (d *MCP) call(c *zip.Ctx, req message, at At, edge bool) error {
 	var p struct {
 		Name      string          `json:"name"`
 		Arguments json.RawMessage `json:"arguments"`
+		Meta      map[string]any  `json:"_meta"`
 	}
 	_ = json.Unmarshal(req.Params, &p)
 
@@ -359,6 +367,75 @@ func (d *MCP) call(c *zip.Ctx, req message, at At, edge bool) error {
 	if msg == nil || op != p.Name {
 		msg = callBody(req.ID, op, p.Arguments)
 	}
+	// Extract inbound trace context and task id.
+	// Per OpenTelemetry MCP semantic conventions (SEP-414), message-level
+	// params._meta carries per-call traceparent/tracestate/baggage that can
+	// differ from or supplement the outer HTTP transport (which zip also fills
+	// with a fresh traceparent when absent). When params._meta supplies a valid
+	// traceparent, honor it as the MCP call's remote parent and link any active
+	// ambient HTTP server span; when params._meta supplies a valid task id
+	// (hanzo.task_id / X-Hanzo-Task-Id / baggage), honor it at message scope;
+	// otherwise preserve any active local server span and fall back to HTTP
+	// headers via ExtractIfMissing.
+	metaGet := func(k string) string {
+		if len(p.Meta) == 0 {
+			return ""
+		}
+		lk := strings.ToLower(k)
+		if v, ok := p.Meta[lk].(string); ok && v != "" {
+			return v
+		}
+		for mk, mv := range p.Meta {
+			if strings.EqualFold(mk, k) {
+				if v, ok := mv.(string); ok && v != "" {
+					return v
+				}
+			}
+		}
+		if lk == strings.ToLower(tasktrace.HeaderTaskID) {
+			if v, ok := p.Meta[tasktrace.BaggageKeyTaskID].(string); ok && v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	headerGet := func(k string) string { return strings.Clone(c.Header(k)) }
+	callCtx := c.Context()
+	ambientSC := trace.SpanContextFromContext(callCtx)
+	var spanLink trace.SpanStartOption
+	if len(p.Meta) > 0 {
+		mctx := tasktrace.Extract(context.Background(), metaGet)
+		if metaSC := trace.SpanContextFromContext(mctx); metaSC.IsValid() {
+			callCtx = tasktrace.Detach(callCtx, mctx)
+			if ambientSC.IsValid() && ambientSC.SpanID() != metaSC.SpanID() {
+				spanLink = trace.WithLinks(trace.Link{SpanContext: ambientSC})
+			}
+		} else if metaTID := tasktrace.TaskID(mctx); metaTID != "" {
+			callCtx = tasktrace.WithTaskID(callCtx, metaTID)
+		}
+	}
+	callCtx = tasktrace.ExtractIfMissing(callCtx, headerGet)
+	var span trace.Span
+	if spanLink != nil {
+		callCtx, span = otel.Tracer("hanzo.ai/cloud/client/mcp").Start(callCtx, "mcp.tool "+p.Name, trace.WithSpanKind(trace.SpanKindClient), spanLink)
+	} else {
+		callCtx, span = otel.Tracer("hanzo.ai/cloud/client/mcp").Start(callCtx, "mcp.tool "+p.Name, trace.WithSpanKind(trace.SpanKindClient))
+	}
+	defer span.End()
+	if span.IsRecording() {
+		attrs := []attribute.KeyValue{
+			attribute.String(tasktrace.AttrGenAIOperationName, tasktrace.OpExecuteTool),
+			attribute.String("gen_ai.tool.name", p.Name),
+			attribute.String(tasktrace.AttrGenAIToolType, "mcp"),
+			attribute.String(tasktrace.AttrMCPMethodName, "tools/call"),
+			attribute.String("hanzo.mcp.app", app),
+		}
+		if org := strings.Clone(c.Org()); org != "" {
+			attrs = append(attrs, attribute.String("hanzo.org", org))
+		}
+		span.SetAttributes(attrs...)
+		tasktrace.Stamp(callCtx, span)
+	}
 	// The caller's own REQUEST — its headers, so identity propagates — carrying
 	// msg, which for a direct call is the caller's own body byte for byte and for
 	// an envelope is that same call spelled out. The child's registry invokes it,
@@ -367,9 +444,15 @@ func (d *MCP) call(c *zip.Ctx, req message, at At, edge bool) error {
 	hop := fasthttp.AcquireRequest()
 	defer fasthttp.ReleaseRequest(hop)
 	c.Fiber().Request().CopyTo(hop)
+	tasktrace.Inject(callCtx, hop.Header.Set)
 	hop.SetBody(msg)
-	ans := Ask(c.Context(), at, []string{app}, hop)[0]
+	ans := Ask(callCtx, at, []string{app}, hop)[0]
 	if ans.Err != nil {
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, "mcp_hop_error"))
+		}
+		span.RecordError(ans.Err)
+		span.SetStatus(codes.Error, "mcp tool hop failed")
 		// A hop failure is MCP isError content, per the spec: the model reads "this
 		// tool is not available right now" and reacts, where a 503 body is a
 		// transport failure it cannot interpret.
@@ -378,8 +461,50 @@ func (d *MCP) call(c *zip.Ctx, req message, at At, edge bool) error {
 			"isError": true,
 		}))
 	}
+	if errType, errDesc := mcpReplyError(ans.Body); errType != "" {
+		if span.IsRecording() {
+			span.SetAttributes(attribute.String(tasktrace.AttrErrorType, errType))
+		}
+		span.SetStatus(codes.Error, errDesc)
+	} else {
+		span.SetStatus(codes.Ok, "")
+	}
 	c.SetHeader("Content-Type", "application/json")
 	return c.Bytes(200, ans.Body)
+}
+
+var (
+	mcpIsErrorMarker = []byte(`"isError"`)
+	mcpErrorMarker   = []byte(`"error"`)
+)
+
+// mcpReplyError inspects a JSON-RPC MCP tools/call reply for either a JSON-RPC
+// error object or an MCP CallToolResult isError:true flag (per OTel GenAI
+// execute-tool semantic conventions). Fast-paths clean replies with zero JSON
+// decoding overhead.
+func mcpReplyError(body []byte) (errType, desc string) {
+	if !bytes.Contains(body, mcpIsErrorMarker) && !bytes.Contains(body, mcpErrorMarker) {
+		return "", ""
+	}
+	var env struct {
+		Error *struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+		Result struct {
+			IsError bool `json:"isError"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return "", ""
+	}
+	if env.Error != nil {
+		return "jsonrpc_error", "mcp json-rpc error"
+	}
+	if env.Result.IsError {
+		return "mcp_tool_error", "mcp tool returned isError"
+	}
+	return "", ""
 }
 
 // credentialed reports whether the request carries anything the owning plugin
