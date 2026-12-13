@@ -315,9 +315,11 @@ func a2aSend(s *cloud.Service[state], c *zip.Ctx, raw json.RawMessage, org, acto
 		return nil, fail(rpcInternal, "", "agent lookup failed")
 	}
 
-	// Mint the A2A task id and anchor unified task tracing BEFORE pre-run
-	// billing authorization so both authorize and run spans share one task id,
-	// while still honoring an outer X-Hanzo-Task-Id if present.
+	// Mint the authoritative A2A task id and anchor unified task tracing BEFORE
+	// pre-run billing authorization so both authorize and run spans share one
+	// server-owned canonical task id (preserving an authenticated internal peer
+	// task id if already bound, while keeping public caller labels separate in
+	// hanzo.external_correlation_id).
 	taskID := mint.ID("task")
 	ctx = tasktrace.EnsureTaskID(ctx, taskID)
 

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/baggage"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -319,19 +320,28 @@ func TestTracingMiddleware_RefusesAnUnusableCallerContext(t *testing.T) {
 	}
 }
 
-// TestTracingMiddleware_ExtractsAndStampsTaskID proves that an inbound HTTP
-// request carrying X-Hanzo-Task-Id (or W3C baggage hanzo.task_id) propagates
-// the task id onto the request context and stamps hanzo.task_id onto the server
-// span, while malformed headers are rejected and zip.Traceparent publishes the
-// active span position for outbound plane calls.
+// TestTracingMiddleware_ExtractsAndStampsTaskID proves the trust boundary
+// between public ingress (TracingMiddleware) and authenticated internal peers
+// (InternalTracingMiddleware):
+//   - Public ingress downgrades caller X-Hanzo-Task-Id strictly to an untrusted
+//     hanzo.external_correlation_id label (never setting authoritative
+//     hanzo.task_id), strips disallowed caller baggage and tracestate, rejects
+//     malformed headers, and still publishes zip.Traceparent for internal hops.
+//   - Authenticated internal peers accept canonical hanzo.task_id and trace
+//     continuity while stripping disallowed baggage members.
 func TestTracingMiddleware_ExtractsAndStampsTaskID(t *testing.T) {
 	sr := newRecordingTracer(t)
 
-	var seenTaskID, seenTraceparent string
+	var seenTaskID, seenExtCorr, seenTraceparent string
+	var seenBagLen int
+	var seenTraceStateLen int
 	app := zip.New(zip.Config{})
 	app.Use(TracingMiddleware())
 	app.Raw(http.MethodGet, "/v1/models", func(c *zip.Ctx) error {
 		seenTaskID = tasktrace.TaskID(c.Context())
+		seenExtCorr = tasktrace.ExternalCorrelationID(c.Context())
+		seenBagLen = baggage.FromContext(c.Context()).Len()
+		seenTraceStateLen = trace.SpanContextFromContext(c.Context()).TraceState().Len()
 		if zip.Traceparent != nil {
 			seenTraceparent = zip.Traceparent(c.Context())
 		}
@@ -339,19 +349,33 @@ func TestTracingMiddleware_ExtractsAndStampsTaskID(t *testing.T) {
 	})
 
 	req := httptest.NewRequest("GET", "/v1/models", nil)
-	req.Header.Set(tasktrace.HeaderTaskID, "task_http_99")
+	req.Header.Set(tasktrace.HeaderTaskID, "caller_corr_99")
+	req.Header.Set("baggage", "secret=sk_live_leak,tenant_override=admin,hanzo.task_id=caller_bag_99")
+	req.Header.Set("tracestate", "vendor=untrusted")
 	if _, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true}); err != nil {
 		t.Fatalf("request: %v", err)
 	}
-	if seenTaskID != "task_http_99" {
-		t.Fatalf("handler TaskID = %q, want task_http_99", seenTaskID)
+	if seenTaskID != "" {
+		t.Fatalf("public ingress promoted caller header to authoritative TaskID = %q, want empty", seenTaskID)
+	}
+	if seenExtCorr != "caller_corr_99" {
+		t.Fatalf("public ingress ExternalCorrelationID = %q, want caller_corr_99", seenExtCorr)
+	}
+	if seenBagLen != 0 {
+		t.Fatalf("public ingress retained %d caller baggage members, want 0", seenBagLen)
+	}
+	if seenTraceStateLen != 0 {
+		t.Fatalf("public ingress retained %d tracestate entries, want 0", seenTraceStateLen)
 	}
 	span := findSpan(sr.Ended(), "GET /v1/models")
 	if span == nil {
 		t.Fatal("no server span recorded")
 	}
-	if v, ok := attrOf(span, tasktrace.AttrTaskID); !ok || v.AsString() != "task_http_99" {
-		t.Fatalf("server span %s = %q (ok=%v), want task_http_99", tasktrace.AttrTaskID, v.AsString(), ok)
+	if v, ok := attrOf(span, tasktrace.AttrTaskID); ok {
+		t.Fatalf("public ingress server span stamped untrusted %s=%q, want omitted", tasktrace.AttrTaskID, v.AsString())
+	}
+	if v, ok := attrOf(span, tasktrace.AttrExternalCorrelationID); !ok || v.AsString() != "caller_corr_99" {
+		t.Fatalf("server span %s = %q (ok=%v), want caller_corr_99", tasktrace.AttrExternalCorrelationID, v.AsString(), ok)
 	}
 	wantPrefix := "00-" + span.SpanContext().TraceID().String() + "-" + span.SpanContext().SpanID().String() + "-"
 	if seenTraceparent == "" || len(seenTraceparent) < len(wantPrefix) || seenTraceparent[:len(wantPrefix)] != wantPrefix {
@@ -369,27 +393,37 @@ func TestTracingMiddleware_ExtractsAndStampsTaskID(t *testing.T) {
 		if v, ok := attrOf(badSpan, tasktrace.AttrTaskID); ok {
 			t.Fatalf("malformed header stamped %s=%q, want omitted", tasktrace.AttrTaskID, v.AsString())
 		}
+		if v, ok := attrOf(badSpan, tasktrace.AttrExternalCorrelationID); ok {
+			t.Fatalf("malformed header stamped %s=%q, want omitted", tasktrace.AttrExternalCorrelationID, v.AsString())
+		}
 	}
 
-	// Child plugin MCP door (/mcp) must also trace, join the caller's trace, and
-	// propagate hanzo.task_id onto c.Context().
+	// Authenticated internal peer middleware (/mcp on private peer socket) accepts
+	// canonical hanzo.task_id and traceparent while stripping disallowed baggage.
 	sr3 := newRecordingTracer(t)
-	var mcpTaskID string
+	var mcpTaskID, mcpDisallowedBag string
 	var mcpTraceID string
-	app.Raw(http.MethodPost, "/mcp", func(c *zip.Ctx) error {
+	internalApp := zip.New(zip.Config{})
+	internalApp.Use(InternalTracingMiddleware())
+	internalApp.Raw(http.MethodPost, "/mcp", func(c *zip.Ctx) error {
 		mcpTaskID = tasktrace.TaskID(c.Context())
+		mcpDisallowedBag = baggage.FromContext(c.Context()).Member("secret").Value()
 		mcpTraceID = trace.SpanContextFromContext(c.Context()).TraceID().String()
 		return c.JSON(200, map[string]string{"ok": "yes"})
 	})
 	const mcpCallerTrace = "4bf92f3577b34da6a3ce929d0e0e4736"
 	mcpReq := httptest.NewRequest("POST", "/mcp", nil)
 	mcpReq.Header.Set("traceparent", "00-"+mcpCallerTrace+"-00f067aa0ba902b7-01")
-	mcpReq.Header.Set(tasktrace.HeaderTaskID, "task_mcp_child_7")
-	if _, err := app.Test(mcpReq, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true}); err != nil {
+	mcpReq.Header.Set(tasktrace.HeaderTaskID, "run_mcp_canonical_7")
+	mcpReq.Header.Set("baggage", "hanzo.task_id=run_mcp_canonical_7,secret=must_drop")
+	if _, err := internalApp.Test(mcpReq, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true}); err != nil {
 		t.Fatalf("mcp request: %v", err)
 	}
-	if mcpTaskID != "task_mcp_child_7" {
-		t.Fatalf("/mcp handler TaskID = %q, want task_mcp_child_7", mcpTaskID)
+	if mcpTaskID != "run_mcp_canonical_7" {
+		t.Fatalf("/mcp handler TaskID = %q, want run_mcp_canonical_7", mcpTaskID)
+	}
+	if mcpDisallowedBag != "" {
+		t.Fatalf("/mcp handler leaked disallowed baggage secret=%q, want empty", mcpDisallowedBag)
 	}
 	if mcpTraceID != mcpCallerTrace {
 		t.Fatalf("/mcp handler TraceID = %q, want %q", mcpTraceID, mcpCallerTrace)
@@ -398,7 +432,119 @@ func TestTracingMiddleware_ExtractsAndStampsTaskID(t *testing.T) {
 	if mcpSpan == nil {
 		t.Fatal("no POST /mcp server span recorded")
 	}
-	if v, ok := attrOf(mcpSpan, tasktrace.AttrTaskID); !ok || v.AsString() != "task_mcp_child_7" {
-		t.Fatalf("POST /mcp span %s = %q (ok=%v), want task_mcp_child_7", tasktrace.AttrTaskID, v.AsString(), ok)
+	if v, ok := attrOf(mcpSpan, tasktrace.AttrTaskID); !ok || v.AsString() != "run_mcp_canonical_7" {
+		t.Fatalf("POST /mcp span %s = %q (ok=%v), want run_mcp_canonical_7", tasktrace.AttrTaskID, v.AsString(), ok)
+	}
+}
+
+// TestTracingMiddleware_DuplicateExternalTaskLabelsAcrossTwoTenants proves that
+// two separate tenants supplying the EXACT same external X-Hanzo-Task-Id label
+// (and even identical traceparent + disallowed baggage) on public ingress
+// receive distinct server-generated canonical hanzo.task_id values, preserve
+// tenant-scoped lookup and settlement isolation, and never leak baggage.
+func TestTracingMiddleware_DuplicateExternalTaskLabelsAcrossTwoTenants(t *testing.T) {
+	sr := newRecordingTracer(t)
+
+	type settledRecord struct {
+		TenantOrg   string
+		CanonicalID string
+		ExtLabel    string
+	}
+	// Tenant-scoped store + billing ledger fixtures keyed strictly by
+	// (authenticated tenant org, server-generated canonical run id).
+	tenantRuns := map[string]map[string]settledRecord{
+		"tenant-alpha": {},
+		"tenant-beta":  {},
+	}
+	serverRunIDs := map[string]string{
+		"tenant-alpha": "run_alpha_server_001",
+		"tenant-beta":  "run_beta_server_002",
+	}
+
+	app := zip.New(zip.Config{})
+	app.Use(TracingMiddleware())
+	app.Raw(http.MethodPost, "/v1/agent/run", func(c *zip.Ctx) error {
+		// Authenticated tenant org resolved by auth middleware (here via test
+		// fixture header representing validated principal org — never read from
+		// traceparent, baggage, or X-Hanzo-Task-Id).
+		tenantOrg := c.Header("X-Test-Validated-Org")
+		if tenantOrg == "" {
+			return zip.Errorf(http.StatusUnauthorized, "unauthenticated")
+		}
+		if baggage.FromContext(c.Context()).Len() != 0 {
+			t.Errorf("tenant %s: public ingress leaked baggage %v", tenantOrg, baggage.FromContext(c.Context()))
+		}
+		// Server mints canonical run identity; EnsureTaskID must NOT be blocked
+		// by the caller's untrusted X-Hanzo-Task-Id label.
+		canonicalID := serverRunIDs[tenantOrg]
+		runCtx := tasktrace.EnsureTaskID(c.Context(), canonicalID)
+		runCtx, runSpan := httpTracer.Start(runCtx, "agent.run "+tenantOrg)
+		runSpan.SetAttributes(attribute.String("hanzo.org", tenantOrg))
+		tasktrace.Stamp(runCtx, runSpan)
+		runSpan.End()
+
+		// Record durable tenant-scoped run & settlement entry using server-owned IDs only.
+		gotCanonical := tasktrace.TaskID(runCtx)
+		tenantRuns[tenantOrg][gotCanonical] = settledRecord{
+			TenantOrg:   tenantOrg,
+			CanonicalID: gotCanonical,
+			ExtLabel:    tasktrace.ExternalCorrelationID(runCtx),
+		}
+		return c.JSON(200, map[string]string{"run_id": gotCanonical})
+	})
+
+	const dupLabel = "shared-external-ticket-42"
+	const sharedTrace = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	for _, org := range []string{"tenant-alpha", "tenant-beta"} {
+		req := httptest.NewRequest("POST", "/v1/agent/run", nil)
+		req.Header.Set("X-Test-Validated-Org", org)
+		req.Header.Set("traceparent", sharedTrace)
+		req.Header.Set(tasktrace.HeaderTaskID, dupLabel)
+		req.Header.Set("baggage", "hanzo.task_id="+dupLabel+",secret=tenant_secret_"+org)
+		resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("%s request: %v", org, err)
+		}
+		if resp.StatusCode != 200 {
+			t.Fatalf("%s status = %d, want 200", org, resp.StatusCode)
+		}
+	}
+
+	// Verify tenant-scoped durable lookups are completely isolated and keyed by
+	// server-generated canonical IDs, never by the duplicate caller label.
+	if _, leaked := tenantRuns["tenant-alpha"][dupLabel]; leaked {
+		t.Fatalf("tenant-alpha store keyed by untrusted caller label %q", dupLabel)
+	}
+	if _, leaked := tenantRuns["tenant-beta"][dupLabel]; leaked {
+		t.Fatalf("tenant-beta store keyed by untrusted caller label %q", dupLabel)
+	}
+	if _, cross := tenantRuns["tenant-alpha"]["run_beta_server_002"]; cross {
+		t.Fatal("tenant-alpha contains tenant-beta run")
+	}
+	if got := tenantRuns["tenant-alpha"]["run_alpha_server_001"]; got.CanonicalID != "run_alpha_server_001" || got.ExtLabel != dupLabel {
+		t.Fatalf("tenant-alpha record = %+v, want canonical run_alpha_server_001 + ext %q", got, dupLabel)
+	}
+	if got := tenantRuns["tenant-beta"]["run_beta_server_002"]; got.CanonicalID != "run_beta_server_002" || got.ExtLabel != dupLabel {
+		t.Fatalf("tenant-beta record = %+v, want canonical run_beta_server_002 + ext %q", got, dupLabel)
+	}
+
+	// Verify spans carry distinct canonical hanzo.task_id per tenant and keep the
+	// duplicate caller label solely under hanzo.external_correlation_id.
+	alphaSpan := findSpan(sr.Ended(), "agent.run tenant-alpha")
+	betaSpan := findSpan(sr.Ended(), "agent.run tenant-beta")
+	if alphaSpan == nil || betaSpan == nil {
+		t.Fatalf("missing run spans: alpha=%v beta=%v", alphaSpan != nil, betaSpan != nil)
+	}
+	if v, _ := attrOf(alphaSpan, tasktrace.AttrTaskID); v.AsString() != "run_alpha_server_001" {
+		t.Fatalf("alpha span %s = %q, want run_alpha_server_001", tasktrace.AttrTaskID, v.AsString())
+	}
+	if v, _ := attrOf(betaSpan, tasktrace.AttrTaskID); v.AsString() != "run_beta_server_002" {
+		t.Fatalf("beta span %s = %q, want run_beta_server_002", tasktrace.AttrTaskID, v.AsString())
+	}
+	if v, _ := attrOf(alphaSpan, tasktrace.AttrExternalCorrelationID); v.AsString() != dupLabel {
+		t.Fatalf("alpha span %s = %q, want %q", tasktrace.AttrExternalCorrelationID, v.AsString(), dupLabel)
+	}
+	if v, _ := attrOf(betaSpan, tasktrace.AttrExternalCorrelationID); v.AsString() != dupLabel {
+		t.Fatalf("beta span %s = %q, want %q", tasktrace.AttrExternalCorrelationID, v.AsString(), dupLabel)
 	}
 }

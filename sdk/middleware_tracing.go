@@ -41,9 +41,9 @@ const TracerName = "hanzo-cloud"
 // capture is safe and binds to ZAP — never to a later, competing provider.
 var httpTracer = otel.Tracer(TracerName)
 
-// Propagator is how trace context crosses a process boundary: W3C trace context,
-// the format the framework already stamps on every request and forwards on every
-// call it makes.
+// Propagator is how trace context crosses a process boundary: W3C trace context
+// only (never arbitrary W3C baggage on the global propagator). Internal peer
+// hops propagate allowlisted task correlation explicitly via sdk/tasktrace.
 //
 // It is a value HERE rather than a read of otel's global, and that is the point.
 // The global default is an EMPTY composite whose Extract silently returns the
@@ -52,36 +52,13 @@ var httpTracer = otel.Tracer(TracerName)
 // no-op this file exists to remove. Owning the value makes extraction independent
 // of initialization order; initTelemetry publishes this same value to the global
 // so anything that does reach for it there agrees.
-var Propagator propagation.TextMapPropagator = propagation.NewCompositeTextMapPropagator(
-	propagation.TraceContext{},
-	propagation.Baggage{},
-)
+var Propagator propagation.TextMapPropagator = propagation.TraceContext{}
 
 func init() {
 	// Publish the active OpenTelemetry span position onto zip's plane-call hook
 	// so every cross-process plane RPC continues the active span tree rather
 	// than falling back to the outer HTTP request's header or starting detached.
 	zip.Traceparent = tasktrace.Traceparent
-}
-
-// inbound adapts one request's headers to the Propagator's carrier, so the
-// server span can be extracted from whatever the caller sent.
-type inbound struct{ c *zip.Ctx }
-
-// Get reads one header. Cloned so baggage/tracestate values extracted off the
-// request never alias fasthttp's pooled header buffer.
-func (i inbound) Get(k string) string { return strings.Clone(i.c.Header(k)) }
-
-// Set writes a header back onto the inbound request. Extraction never calls it;
-// it is here because the carrier interface is shared with injection.
-func (i inbound) Set(k, v string) { i.c.Fiber().Request().Header.Set(k, v) }
-
-// Keys lists what the carrier holds, read off the request rather than declared,
-// so it stays true if a Propagator that enumerates is ever composed in.
-func (i inbound) Keys() []string {
-	var keys []string
-	i.c.Fiber().Request().Header.VisitAll(func(k, _ []byte) { keys = append(keys, string(k)) })
-	return keys
 }
 
 // traceSkip reports paths that must NOT open a span: the liveness/readiness/
@@ -115,19 +92,29 @@ func traceable(path string) bool {
 	return !traceSkip(path)
 }
 
-// TracingMiddleware emits ONE OpenTelemetry SERVER span per /v1/* request through
-// the global (ZAP) tracer provider, so every api.hanzo.ai request lands in
-// hanzoai/datastore over the ZAP wire alongside the log pipeline. It records the
-// OTel HTTP semantic-convention attributes (method, route, status), sets the span
-// status on error/5xx, and — critically — PROPAGATES the span context onto the
-// request via SetContext so nested spans (agent.run, agent.step, the LLM chat
-// client span in sdk/infer/http.go) parent correctly under the request span. That
-// makes a full agent trace a single tree: request → run → step → chat.
+// TracingMiddleware emits ONE OpenTelemetry SERVER span per public-ingress
+// /v1/* request through the global (ZAP) tracer provider.
 //
-// It is a plain zip.Handler wrapping c.Continue(), the framework's idiomatic
-// middleware form (a plain request-scoped handler); no otelfiber shim is
-// needed because zip already exposes method/path/status/context.
+// Trust boundary: TracingMiddleware sits at public ingress. It joins W3C
+// traceparent (dropping untrusted tracestate and all caller baggage) and records
+// any caller-supplied X-Hanzo-Task-Id strictly as an untrusted observability
+// label (hanzo.external_correlation_id) — never as the authoritative server-owned
+// hanzo.task_id. Downstream handlers (agent runs, A2A tasks) mint their own
+// canonical task identity, preserving tenant isolation and billing integrity.
+// Authenticated internal peer listeners use InternalTracingMiddleware.
 func TracingMiddleware() zip.Handler {
+	return tracingMiddleware(false)
+}
+
+// InternalTracingMiddleware is the authenticated internal-peer counterpart to
+// TracingMiddleware (for unix-socket / co-resident peer hops). It preserves
+// trace continuity and extracts the canonical hanzo.task_id while still
+// stripping all non-allowlisted baggage keys.
+func InternalTracingMiddleware() zip.Handler {
+	return tracingMiddleware(true)
+}
+
+func tracingMiddleware(internalPeer bool) zip.Handler {
 	return func(c *zip.Ctx) error {
 		// c.Path()/c.Method()/headers are ZERO-COPY views over the fasthttp request
 		// buffer (Fiber's default, non-Immutable). The batch span processor
@@ -144,27 +131,19 @@ func TracingMiddleware() zip.Handler {
 		method := strings.Clone(c.Method())
 		start := time.Now()
 
-		// JOIN the caller's trace rather than starting a new one, then write the
-		// enriched context back so the rest of the chain (and every downstream
-		// client that pulls c.Context()) nests under it.
-		//
-		// The framework stamps a W3C traceparent on every inbound request before
-		// this middleware runs — parsing the caller's when there is one, minting a
-		// sampled one at the edge when there is not — and forwards that same header
-		// on every call it makes to another process. So the id that makes one
-		// request's spans ONE trace is already on the wire at every hop. Nothing
-		// here had ever read it, which is why a span tree stopped dead at each
-		// process boundary: the Slack webhook and the agent run it caused were two
-		// unrelated traces, and no query could join them.
-		//
-		// Extracting collapses the two id spaces into one. A span's trace id now
-		// equals the `trace` field the logger already prints for the same request,
-		// so a log line and a span are reachable from each other.
-		extracted := Propagator.Extract(c.Context(), inbound{c})
-		if tid := tasktrace.Sanitize(strings.Clone(c.Header(tasktrace.HeaderTaskID))); tid != "" {
-			extracted = tasktrace.WithTaskID(extracted, tid)
-		} else if tid := tasktrace.TaskID(extracted); tid != "" {
-			extracted = tasktrace.WithTaskID(extracted, tid)
+		// Enforce the ingress trust boundary:
+		//   - Public ingress: extract traceparent only (strip caller tracestate
+		//     and all baggage); downgrade caller X-Hanzo-Task-Id to an untrusted
+		//     external correlation label so caller headers never establish
+		//     canonical task identity.
+		//   - Authenticated internal peer: accept canonical hanzo.task_id and
+		//     allowlisted baggage only.
+		headerGet := func(k string) string { return strings.Clone(c.Header(k)) }
+		var extracted = c.Context()
+		if internalPeer {
+			extracted = tasktrace.Extract(extracted, headerGet)
+		} else {
+			extracted = tasktrace.ExtractPublicIngress(extracted, headerGet)
 		}
 		ctx, span := httpTracer.Start(
 			extracted,

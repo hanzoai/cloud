@@ -102,7 +102,9 @@ func TestMCPDispatchPreservesServerParentExtractsMetaAndPropagatesDownstream(t *
 		return []client.Op{{ID: "probe_echo", Doc: "echo probe"}}
 	}
 
-	// --- Case 1: MCP behind an outer server span (simulating TracingMiddleware) ---
+	// --- Case 1: Internal plane MCP (edge=false) behind an outer server span ---
+	// Canonical hanzo.task_id and trace continuity propagate across the internal
+	// peer hop while disallowed baggage is stripped.
 	hostWithMW := zip.New(zip.Config{AppName: "cloud_mw", DisableStartupMessage: true, MCP: zip.MCPConfig{Disabled: true}})
 	hostWithMW.Use(zip.Handler(func(c *zip.Ctx) error {
 		ex := tasktrace.Extract(c.Context(), func(k string) string { return strings.Clone(c.Header(k)) })
@@ -112,8 +114,9 @@ func TestMCPDispatchPreservesServerParentExtractsMetaAndPropagatesDownstream(t *
 		defer sp.End()
 		return c.Continue()
 	}))
-	d1 := client.Use(hostWithMW, "/v1/mcp", []string{"probe_mcp_child"}, at)
+	d1 := client.Use(zip.New(zip.Config{AppName: "unused_edge", DisableStartupMessage: true, MCP: zip.MCPConfig{Disabled: true}}), "/v1/mcp", []string{"probe_mcp_child"}, at)
 	d1.Catalog = catalog
+	d1.Serve(hostWithMW, "/v1/mcp", at)
 
 	callerCtx, callerSpan := tp.Tracer("agent").Start(tasktrace.WithTaskID(context.Background(), "task_mcp_mw_1"), "agent.tool probe_echo")
 	req := httptestNewReq("POST", "http://cloud/v1/mcp",
@@ -194,12 +197,13 @@ func TestMCPDispatchPreservesServerParentExtractsMetaAndPropagatesDownstream(t *
 		t.Errorf("child.probe_echo %s = %q, want task_mcp_mw_1", tasktrace.AttrTaskID, got)
 	}
 
-	// --- Case 2: No middleware, context propagated via SEP-414 params._meta ---
+	// --- Case 2: Internal plane MCP without middleware, context via SEP-414 params._meta ---
 	sr.Reset()
 	childTraceparent, childTaskID = "", ""
 	hostBare := zip.New(zip.Config{AppName: "cloud_bare", DisableStartupMessage: true, MCP: zip.MCPConfig{Disabled: true}})
-	d2 := client.Use(hostBare, "/v1/mcp", []string{"probe_mcp_child"}, at)
+	d2 := client.Use(zip.New(zip.Config{AppName: "unused_edge2", DisableStartupMessage: true, MCP: zip.MCPConfig{Disabled: true}}), "/v1/mcp", []string{"probe_mcp_child"}, at)
 	d2.Catalog = catalog
+	d2.Serve(hostBare, "/v1/mcp", at)
 
 	metaCallerCtx, metaCallerSpan := tp.Tracer("agent").Start(context.Background(), "agent.tool.meta")
 	metaTP := tasktrace.Traceparent(metaCallerCtx)
@@ -432,6 +436,63 @@ func TestMCPDispatchPreservesServerParentExtractsMetaAndPropagatesDownstream(t *
 	}
 	if got := spanAttrsMap(mcp6)[tasktrace.AttrTaskID]; got != "task_msg_scope_6" {
 		t.Errorf("meta-task-only %s = %q, want task_msg_scope_6", tasktrace.AttrTaskID, got)
+	}
+
+	// --- Case 7: Public edge MCP (edge=true) MUST NOT promote untrusted caller
+	// X-Hanzo-Task-Id or disallowed baggage into canonical hanzo.task_id or forward
+	// them to the downstream child ---
+	sr.Reset()
+	childTraceparent, childTaskID, handlerTaskID = "", "", ""
+	edgeHost := zip.New(zip.Config{AppName: "cloud_edge", DisableStartupMessage: true, MCP: zip.MCPConfig{Disabled: true}})
+	dEdge := client.Use(edgeHost, "/v1/mcp", []string{"probe_mcp_child"}, at)
+	dEdge.Catalog = catalog
+
+	edgePayload, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      7,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "probe_echo",
+			"arguments": map[string]any{"msg": "edge-untrusted"},
+			"_meta": map[string]any{
+				"X-Hanzo-Task-Id": "caller_forged_task_99",
+				"baggage":         "hanzo.task_id=caller_forged_task_99,secret=edge_secret_leak",
+			},
+		},
+	})
+	req7 := httptestNewReq("POST", "http://cloud/v1/mcp", string(edgePayload))
+	req7.Header.Set("Content-Type", "application/json")
+	req7.Header.Set("Authorization", "Bearer test")
+	req7.Header.Set(tasktrace.HeaderTaskID, "caller_forged_task_99")
+	req7.Header.Set("baggage", "hanzo.task_id=caller_forged_task_99,secret=edge_secret_leak")
+	resp7, err := edgeHost.Test(req7, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("edgeHost tools/call: %v", err)
+	}
+	_ = resp7.Body.Close()
+
+	var mcp7 sdktrace.ReadOnlySpan
+	for _, sp := range sr.Ended() {
+		if sp.Name() == "mcp.tool probe_echo" {
+			mcp7 = sp
+			break
+		}
+	}
+	if mcp7 == nil {
+		t.Fatal("edgeHost missing mcp.tool probe_echo span")
+	}
+	attrs7 := spanAttrsMap(mcp7)
+	if got := attrs7[tasktrace.AttrTaskID]; got != "" {
+		t.Errorf("public edge MCP promoted caller header to canonical %s=%q, want empty", tasktrace.AttrTaskID, got)
+	}
+	if got := attrs7[tasktrace.AttrExternalCorrelationID]; got != "caller_forged_task_99" {
+		t.Errorf("public edge MCP %s=%q, want caller_forged_task_99", tasktrace.AttrExternalCorrelationID, got)
+	}
+	if childTaskID != "" {
+		t.Errorf("public edge MCP forwarded untrusted %s=%q to child, want empty", tasktrace.HeaderTaskID, childTaskID)
+	}
+	if handlerTaskID != "" {
+		t.Errorf("child handler saw untrusted TaskID=%q from public edge MCP, want empty", handlerTaskID)
 	}
 }
 

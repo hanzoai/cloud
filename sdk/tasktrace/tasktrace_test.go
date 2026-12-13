@@ -159,19 +159,27 @@ func TestInjectExtractAndTraceparentRoundTrip(t *testing.T) {
 		t.Fatalf("W3C baggage-only round-trip TaskID = %q, want task_wire_42", got)
 	}
 
-	// Inject preserves unrelated W3C baggage members and updates stale hanzo.task_id.
+	// Inject drops non-allowlisted W3C baggage members (env, secret, etc.) and
+	// emits ONLY the allowlisted hanzo.task_id updated to the authoritative value.
 	mEnv, _ := baggage.NewMember("env", "prod")
+	mSecret, _ := baggage.NewMember("secret", "do-not-leak")
 	mStale, _ := baggage.NewMember(BaggageKeyTaskID, "task_stale")
-	bExist, _ := baggage.New(mEnv, mStale)
+	bExist, _ := baggage.New(mEnv, mSecret, mStale)
 	ctxMerged := WithTaskID(baggage.ContextWithBaggage(ctx, bExist), "task_fresh_9")
 	mergedHdrs := map[string]string{}
 	Inject(ctxMerged, func(k, v string) { mergedHdrs[strings.ToLower(k)] = v })
+	if mergedHdrs["baggage"] != BaggageKeyTaskID+"=task_fresh_9" {
+		t.Fatalf("Inject leaked non-allowlisted baggage: got %q, want %q", mergedHdrs["baggage"], BaggageKeyTaskID+"=task_fresh_9")
+	}
 	exMerged := Extract(context.Background(), func(k string) string { return mergedHdrs[strings.ToLower(k)] })
 	if got := TaskID(exMerged); got != "task_fresh_9" {
 		t.Fatalf("merged baggage TaskID = %q, want task_fresh_9", got)
 	}
-	if got := baggage.FromContext(exMerged).Member("env").Value(); got != "prod" {
-		t.Fatalf("merged baggage dropped env member: got %q, want prod", got)
+	if got := baggage.FromContext(exMerged).Member("env").Value(); got != "" {
+		t.Fatalf("merged baggage retained disallowed env member: got %q, want empty", got)
+	}
+	if got := baggage.FromContext(exMerged).Member("secret").Value(); got != "" {
+		t.Fatalf("merged baggage retained disallowed secret member: got %q, want empty", got)
 	}
 	if got := baggage.FromContext(exMerged).Member(BaggageKeyTaskID).Value(); got != "task_fresh_9" {
 		t.Fatalf("merged baggage kept stale %s=%q, want task_fresh_9", BaggageKeyTaskID, got)
@@ -270,18 +278,25 @@ func TestExtractIfMissingPreservesActiveLocalSpan(t *testing.T) {
 		t.Fatalf("ExtractIfMissing overwrote existing TaskID: got %q, want task_existing_88", got)
 	}
 
-	// When both X-Hanzo-Task-Id and W3C baggage are present, X-Hanzo-Task-Id wins.
+	// When both X-Hanzo-Task-Id and W3C baggage are present, X-Hanzo-Task-Id wins
+	// and non-allowlisted baggage members (tier) are stripped.
 	both := map[string]string{
 		"traceparent":                 wire["traceparent"],
 		strings.ToLower(HeaderTaskID): "task_header_wins",
-		"baggage":                     "hanzo.task_id=task_bag_loses,tier=pro",
+		"baggage":                     "hanzo.task_id=task_bag_loses,tier=pro,secret=dropme",
 	}
 	exBoth := ExtractIfMissing(context.Background(), func(k string) string { return both[strings.ToLower(k)] })
 	if got := TaskID(exBoth); got != "task_header_wins" {
 		t.Fatalf("ExtractIfMissing precedence: got %q, want task_header_wins", got)
 	}
-	if got := baggage.FromContext(exBoth).Member("tier").Value(); got != "pro" {
-		t.Fatalf("ExtractIfMissing dropped baggage member tier: got %q", got)
+	if got := baggage.FromContext(exBoth).Member("tier").Value(); got != "" {
+		t.Fatalf("ExtractIfMissing retained disallowed baggage member tier: got %q, want empty", got)
+	}
+	if got := baggage.FromContext(exBoth).Member("secret").Value(); got != "" {
+		t.Fatalf("ExtractIfMissing retained disallowed baggage member secret: got %q, want empty", got)
+	}
+	if got := baggage.FromContext(exBoth).Member(BaggageKeyTaskID).Value(); got != "task_header_wins" {
+		t.Fatalf("ExtractIfMissing allowlisted baggage = %q, want task_header_wins", got)
 	}
 }
 
@@ -304,8 +319,11 @@ func TestDetachPreservesTraceAndTaskWithoutCancellation(t *testing.T) {
 	if got := TaskID(detached); got != "task_detached_1" {
 		t.Fatalf("detached TaskID = %q, want task_detached_1", got)
 	}
-	if got := baggage.FromContext(detached).Member("tenant_tier").Value(); got != "enterprise" {
-		t.Fatalf("detached baggage dropped tenant_tier: got %q, want enterprise", got)
+	if got := baggage.FromContext(detached).Member("tenant_tier").Value(); got != "" {
+		t.Fatalf("Detach leaked disallowed baggage tenant_tier: got %q, want empty", got)
+	}
+	if got := baggage.FromContext(detached).Member(BaggageKeyTaskID).Value(); got != "task_detached_1" {
+		t.Fatalf("Detach allowlisted baggage = %q, want task_detached_1", got)
 	}
 	_, child := tp.Tracer("test").Start(detached, "detached.child")
 	Stamp(detached, child)
@@ -349,6 +367,92 @@ func TestStampOmitsEmptyTaskID(t *testing.T) {
 	for _, kv := range sr.Ended()[0].Attributes() {
 		if string(kv.Key) == AttrTaskID {
 			t.Fatalf("empty/invalid task id still stamped %s=%q", AttrTaskID, kv.Value.Emit())
+		}
+	}
+}
+
+func TestTrustBoundary_PublicIngressAndHostClassification(t *testing.T) {
+	sr := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(sr))
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+
+	// Public ingress with caller traceparent, untrusted tracestate, disallowed
+	// baggage, and caller-chosen X-Hanzo-Task-Id.
+	hdrs := map[string]string{
+		"traceparent":                 "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+		"tracestate":                  "vendor=secret_state",
+		"baggage":                     "secret=sk_live_123,tenant=evil,hanzo.task_id=caller_bag_id",
+		strings.ToLower(HeaderTaskID): "caller_hdr_id",
+	}
+	pubCtx := ExtractPublicIngress(context.Background(), func(k string) string { return hdrs[strings.ToLower(k)] })
+
+	// Trace continuity via traceparent is preserved, while caller tracestate is stripped.
+	sc := trace.SpanContextFromContext(pubCtx)
+	if !sc.IsValid() || sc.TraceID().String() != "4bf92f3577b34da6a3ce929d0e0e4736" {
+		t.Fatalf("public ingress lost traceparent continuity: %+v", sc)
+	}
+	if sc.TraceState().Len() != 0 {
+		t.Fatalf("public ingress retained untrusted tracestate: %v", sc.TraceState())
+	}
+	// All caller baggage is dropped.
+	if baggage.FromContext(pubCtx).Len() != 0 {
+		t.Fatalf("public ingress retained caller baggage: %v", baggage.FromContext(pubCtx))
+	}
+	// Caller correlation id is downgraded strictly to ExternalCorrelationID — NEVER TaskID.
+	if got := TaskID(pubCtx); got != "" {
+		t.Fatalf("public ingress promoted caller header to authoritative TaskID=%q, want empty", got)
+	}
+	if got := ExternalCorrelationID(pubCtx); got != "caller_hdr_id" {
+		t.Fatalf("public ingress ExternalCorrelationID=%q, want caller_hdr_id", got)
+	}
+
+	// EnsureTaskID binds the server-generated canonical id without being blocked
+	// by the untrusted external correlation label.
+	bound := EnsureTaskID(pubCtx, "run_server_canonical_1")
+	if got := TaskID(bound); got != "run_server_canonical_1" {
+		t.Fatalf("EnsureTaskID = %q, want run_server_canonical_1", got)
+	}
+	if got := ExternalCorrelationID(bound); got != "caller_hdr_id" {
+		t.Fatalf("ExternalCorrelationID lost after EnsureTaskID: %q", got)
+	}
+
+	// Span stamps canonical hanzo.task_id and untrusted hanzo.external_correlation_id separately.
+	_, sp := tp.Tracer("test").Start(bound, "op")
+	Stamp(bound, sp)
+	sp.End()
+	attrs := map[string]string{}
+	for _, kv := range sr.Ended()[0].Attributes() {
+		attrs[string(kv.Key)] = kv.Value.AsString()
+	}
+	if attrs[AttrTaskID] != "run_server_canonical_1" {
+		t.Fatalf("span %s = %q, want run_server_canonical_1", AttrTaskID, attrs[AttrTaskID])
+	}
+	if attrs[AttrExternalCorrelationID] != "caller_hdr_id" {
+		t.Fatalf("span %s = %q, want caller_hdr_id", AttrExternalCorrelationID, attrs[AttrExternalCorrelationID])
+	}
+
+	// InjectRemote emits nothing; StripHeaders clears all 4 telemetry headers.
+	remote := map[string]string{
+		"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+		"tracestate":  "k=v",
+		"baggage":     "secret=1",
+		HeaderTaskID:  "run_server_canonical_1",
+	}
+	StripHeaders(func(k string) { delete(remote, k) })
+	InjectRemote(bound, func(k, v string) { remote[k] = v })
+	if len(remote) != 0 {
+		t.Fatalf("StripHeaders + InjectRemote left headers: %v", remote)
+	}
+
+	// Host classification fails closed for external destinations.
+	for _, internal := range []string{"127.0.0.1", "::1", "localhost", "api.localhost", "ai.hanzo.svc", "ai.hanzo.svc.cluster.local", "ai.internal"} {
+		if !IsInternalHost(internal) {
+			t.Errorf("IsInternalHost(%q) = false, want true", internal)
+		}
+	}
+	for _, external := range []string{"", "api.openai.com", "api.hanzo.ai", "example.com", "8.8.8.8", "10.0.0.5"} {
+		if IsInternalHost(external) {
+			t.Errorf("IsInternalHost(%q) = true, want false", external)
 		}
 	}
 }

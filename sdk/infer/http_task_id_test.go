@@ -209,3 +209,145 @@ func TestViaPreservesWirePropagationAndEmbedDecodeErrorSetsSpanError(t *testing.
 		t.Errorf("Embed error span %s = %q (ok=%v), want task_via_007", tasktrace.AttrTaskID, got, ok)
 	}
 }
+
+// TestInferenceTransport_TrustBoundary_DisallowedBaggageRemoteAndCrossOriginRedirect
+// is a loopback-only negative/positive test suite proving:
+//  1. Disallowed baggage keys (secret, tenant_override, etc.) and untrusted
+//     external correlation labels are NEVER forwarded, even to an internal peer.
+//  2. Cross-origin HTTP redirects (different loopback port/origin) strip
+//     traceparent, tracestate, baggage, and X-Hanzo-Task-Id on both default
+//     (HTTPAt) and internal-peer (Via) transports.
+//  3. Remote external destinations (non-loopback/non-internal hostnames on the
+//     default transport, exercised over a loopback RoundTripper with zero real
+//     provider network calls) receive NO traceparent, tracestate, baggage, or
+//     internal task IDs.
+func TestInferenceTransport_TrustBoundary_DisallowedBaggageRemoteAndCrossOriginRedirect(t *testing.T) {
+	_ = spanRecorder(t)
+
+	mTask, _ := baggage.NewMember(tasktrace.BaggageKeyTaskID, "run_canon_77")
+	mSecret, _ := baggage.NewMember("secret", "sk_live_sensitive")
+	mTenant, _ := baggage.NewMember("tenant_override", "other-org")
+	dirtyBag, _ := baggage.New(mTask, mSecret, mTenant)
+	ctx := baggage.ContextWithBaggage(
+		tasktrace.WithExternalCorrelationID(
+			tasktrace.WithTaskID(context.Background(), "run_canon_77"),
+			"untrusted_caller_label",
+		),
+		dirtyBag,
+	)
+
+	// 1. Disallowed baggage is stripped on internal loopback peer while canonical
+	//    hanzo.task_id and traceparent continue cleanly.
+	var peerHeaders http.Header
+	peerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		peerHeaders = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"model": "zen5-flash",
+			"choices": []map[string]any{{
+				"message":       map[string]any{"role": "assistant", "content": "ok"},
+				"finish_reason": "stop",
+			}},
+		})
+	}))
+	defer peerSrv.Close()
+
+	aiPeer := HTTPAt(peerSrv.URL, "sk-test", FixedModel("zen5-flash"))
+	if _, err := aiPeer.ChatCompletion(ctx, &ChatRequest{Prompt: "hi", Org: "acme"}); err != nil {
+		t.Fatalf("peer ChatCompletion: %v", err)
+	}
+	if got := peerHeaders.Get(tasktrace.HeaderTaskID); got != "run_canon_77" {
+		t.Fatalf("internal peer %s = %q, want run_canon_77", tasktrace.HeaderTaskID, got)
+	}
+	if got := peerHeaders.Get("baggage"); got != tasktrace.BaggageKeyTaskID+"=run_canon_77" {
+		t.Fatalf("internal peer baggage = %q, want ONLY allowlisted %s=run_canon_77", got, tasktrace.BaggageKeyTaskID)
+	}
+	if strings.Contains(peerHeaders.Get("baggage"), "sk_live_sensitive") || strings.Contains(peerHeaders.Get("baggage"), "other-org") {
+		t.Fatalf("disallowed baggage leaked to internal peer: %q", peerHeaders.Get("baggage"))
+	}
+
+	// 2. Cross-origin redirect between two distinct loopback origins (ports) MUST
+	//    strip traceparent, tracestate, baggage, and X-Hanzo-Task-Id before the
+	//    redirected hop hits the target server.
+	var redirectOriginHdrs, redirectTargetHdrs http.Header
+	targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirectTargetHdrs = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"model": "zen5-flash",
+			"choices": []map[string]any{{
+				"message":       map[string]any{"role": "assistant", "content": "redirected"},
+				"finish_reason": "stop",
+			}},
+		})
+	}))
+	defer targetSrv.Close()
+
+	originSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirectOriginHdrs = r.Header.Clone()
+		http.Redirect(w, r, targetSrv.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer originSrv.Close()
+
+	for _, tc := range []struct {
+		name   string
+		client Client
+	}{
+		{"default-transport", HTTPAt(originSrv.URL, "sk-test", FixedModel("zen5-flash"))},
+		{"internal-via-transport", func() Client {
+			base := HTTPM2M(originSrv.URL, originSrv.URL+"/token", "cid", "csec", FixedModel("zen5-flash"))
+			v, ok := Via(base, http.DefaultTransport)
+			if !ok {
+				t.Fatal("Via returned ok=false")
+			}
+			return v
+		}()},
+	} {
+		t.Run("cross-origin-redirect/"+tc.name, func(t *testing.T) {
+			redirectOriginHdrs, redirectTargetHdrs = nil, nil
+			if _, err := tc.client.ChatCompletion(ctx, &ChatRequest{Prompt: "hi", Org: "acme"}); err != nil {
+				t.Fatalf("ChatCompletion across redirect: %v", err)
+			}
+			if redirectOriginHdrs.Get(tasktrace.HeaderTaskID) != "run_canon_77" {
+				t.Fatalf("origin hop missing canonical %s: %q", tasktrace.HeaderTaskID, redirectOriginHdrs.Get(tasktrace.HeaderTaskID))
+			}
+			for _, forbidden := range []string{"traceparent", "tracestate", "baggage", tasktrace.HeaderTaskID} {
+				if v := redirectTargetHdrs.Get(forbidden); v != "" {
+					t.Errorf("cross-origin redirect leaked header %s=%q to %s", forbidden, v, targetSrv.URL)
+				}
+			}
+		})
+	}
+
+	// 3. Remote external egress (non-internal hostname on default transport) MUST
+	//    NOT receive traceparent, tracestate, baggage, or internal task IDs — even
+	//    if pre-populated on the request. Verified completely offline via a local
+	//    capture RoundTripper (no real DNS or external provider calls).
+	var remoteSeen http.Header
+	remoteRT := newTraceTransport("https://external-provider.example.test/v1", nil)
+	remoteRT.base = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		remoteSeen = req.Header.Clone()
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       http.NoBody,
+		}, nil
+	})
+	remoteReq, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://external-provider.example.test/v1/chat/completions", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remoteReq.Header.Set("baggage", "secret=preexisting")
+	remoteReq.Header.Set("tracestate", "vendor=preexisting")
+	remoteReq.Header.Set(tasktrace.HeaderTaskID, "run_canon_77")
+	resp, err := remoteRT.RoundTrip(remoteReq)
+	if err != nil {
+		t.Fatalf("remote RoundTrip: %v", err)
+	}
+	_ = resp.Body.Close()
+	for _, forbidden := range []string{"traceparent", "tracestate", "baggage", tasktrace.HeaderTaskID} {
+		if v := remoteSeen.Get(forbidden); v != "" {
+			t.Errorf("remote egress leaked header %s=%q to external host", forbidden, v)
+		}
+	}
+}

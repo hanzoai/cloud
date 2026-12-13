@@ -1575,10 +1575,12 @@ func runAgent(s *cloud.Service[state], ctx context.Context, a Agent, input strin
 	if f := firingOf(ctx); f != "" {
 		id = f // a due minute of a schedule named it, the same on every pod
 	}
-	// Preserve an outer task id (e.g. A2A task_... or caller X-Hanzo-Task-Id),
-	// or anchor the unified task id on this run's id so every downstream span
-	// (model calls, retrieval, MCP tools, VFS, sandbox startup, billing) joins
-	// under one task id.
+	// Preserve an authenticated internal outer task id (e.g. an A2A task_...
+	// or internal peer hop), or anchor the canonical hanzo.task_id on this
+	// server-generated run id so every downstream span (model calls, retrieval,
+	// MCP tools, VFS, sandbox startup, billing) joins under one authoritative
+	// task id. Untrusted public caller labels remain separate in
+	// hanzo.external_correlation_id and never override id.
 	ctx = tasktrace.EnsureTaskID(ctx, id)
 
 	// Root span per run — the whole trace (balance gate → step → LLM call)

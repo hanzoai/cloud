@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"sort"
@@ -229,8 +231,83 @@ func HTTPAt(baseURL, apiKey string, defaultModel ModelFor) Client {
 // rt nil ⇒ the default transport, so HTTPAt is unchanged. When rt dials a
 // fixed socket the base URL's HOST is inert — it names the peer for logs and
 // error text, and the path prefix still matters.
+// traceTransport propagates telemetry strictly within trusted internal peer
+// boundaries:
+//   - Authenticated internal peer transports (HTTPOn / HTTPM2MOn / Via with an
+//     explicit peer RoundTripper such as a unix socket) or default-transport
+//     calls targeting loopback / in-cluster internal hosts receive traceparent,
+//     tracestate, authoritative X-Hanzo-Task-Id, and allowlisted baggage ONLY
+//     when the request stays on the configured origin.
+//   - Remote external destinations and cross-origin redirect targets receive NO
+//     arbitrary baggage, tracestate, traceparent, or internal task IDs; any
+//     pre-existing telemetry headers are stripped before sending.
 type traceTransport struct {
-	base http.RoundTripper
+	base         http.RoundTripper
+	origin       string // normalized scheme://host:port of configured baseURL
+	internalPeer bool   // true when constructed with an explicit internal peer transport (rt != nil)
+}
+
+func newTraceTransport(baseURL string, rt http.RoundTripper) traceTransport {
+	var origin string
+	if u, err := url.Parse(baseURL); err == nil {
+		origin = requestOrigin(u)
+	}
+	return traceTransport{
+		base:         rt,
+		origin:       origin,
+		internalPeer: rt != nil,
+	}
+}
+
+func requestOrigin(u *url.URL) string {
+	if u == nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if port == "" {
+		switch scheme {
+		case "http":
+			port = "80"
+		case "https":
+			port = "443"
+		}
+	}
+	if port != "" {
+		return scheme + "://" + net.JoinHostPort(host, port)
+	}
+	return scheme + "://" + host
+}
+
+func sameOrigin(a, b *url.URL) bool {
+	oa, ob := requestOrigin(a), requestOrigin(b)
+	return oa != "" && oa == ob
+}
+
+// checkRedirectStripTelemetry strips telemetry headers (and prevents cross-origin
+// propagation) whenever an HTTP client follows a redirect to a different origin.
+func checkRedirectStripTelemetry(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if len(via) > 0 && !sameOrigin(req.URL, via[0].URL) {
+		tasktrace.StripHeaders(req.Header.Del)
+	}
+	return nil
+}
+
+func (t traceTransport) allowsPropagation(req *http.Request) bool {
+	if req == nil || req.URL == nil {
+		return false
+	}
+	if t.origin != "" && requestOrigin(req.URL) != t.origin {
+		return false
+	}
+	if t.internalPeer {
+		return true
+	}
+	return tasktrace.IsInternalHost(req.URL.Hostname())
 }
 
 func (t traceTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -239,12 +316,16 @@ func (t traceTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		base = http.DefaultTransport
 	}
 	ctx := req.Context()
-	if trace.SpanContextFromContext(ctx).IsValid() || tasktrace.TaskID(ctx) != "" {
-		r := req.Clone(ctx)
+	r := req.Clone(ctx)
+	// Always clear pre-existing telemetry headers first so untrusted or
+	// redirected requests can never leak arbitrary baggage/tracestate/task IDs.
+	tasktrace.StripHeaders(r.Header.Del)
+	if t.allowsPropagation(r) && (trace.SpanContextFromContext(ctx).IsValid() || tasktrace.TaskID(ctx) != "") {
 		tasktrace.Inject(ctx, r.Header.Set)
-		return base.RoundTrip(r)
+	} else {
+		tasktrace.InjectRemote(ctx, r.Header.Set)
 	}
-	return base.RoundTrip(req)
+	return base.RoundTrip(r)
 }
 
 func HTTPOn(baseURL, apiKey string, defaultModel ModelFor, rt http.RoundTripper) Client {
@@ -255,7 +336,10 @@ func HTTPOn(baseURL, apiKey string, defaultModel ModelFor, rt http.RoundTripper)
 	// tokens already paid for are thrown away. Every call below derives its own
 	// deadline from the caller's context instead, which is the one place that
 	// knows what is being waited for.
-	hc := &http.Client{Transport: traceTransport{base: rt}}
+	hc := &http.Client{
+		Transport:     newTraceTransport(base, rt),
+		CheckRedirect: checkRedirectStripTelemetry,
+	}
 	cfg := openai.DefaultConfig(apiKey)
 	cfg.BaseURL = base
 	cfg.HTTPClient = hc
@@ -311,7 +395,10 @@ func HTTPM2MOn(baseURL, tokenURL, clientID, clientSecret string, defaultModel Mo
 	// returns, which cut every M2M completion and stream at 30s while the model
 	// went on generating for nobody.
 	mint := context.WithValue(context.Background(), oauth2.HTTPClient, &http.Client{Timeout: tokenTimeout})
-	authed := &http.Client{Transport: &oauth2.Transport{Source: cc.TokenSource(mint), Base: traceTransport{base: rt}}}
+	authed := &http.Client{
+		Transport:     &oauth2.Transport{Source: cc.TokenSource(mint), Base: newTraceTransport(base, rt)},
+		CheckRedirect: checkRedirectStripTelemetry,
+	}
 	cfg := openai.DefaultConfig("") // empty authToken → go-openai adds no header
 	cfg.BaseURL = base
 	cfg.HTTPClient = authed
@@ -1391,7 +1478,10 @@ func Via(c Client, rt http.RoundTripper) (Client, bool) {
 	}
 	cfg := openai.DefaultConfig("") // no key: the body is all that crosses
 	cfg.BaseURL = h.baseURL
-	trip := &http.Client{Transport: traceTransport{base: rt}}
+	trip := &http.Client{
+		Transport:     newTraceTransport(h.baseURL, rt),
+		CheckRedirect: checkRedirectStripTelemetry,
+	}
 	cfg.HTTPClient = trip
 	p := *h
 	p.client = openai.NewClientWithConfig(cfg)

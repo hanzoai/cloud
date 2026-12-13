@@ -367,16 +367,15 @@ func (d *MCP) call(c *zip.Ctx, req message, at At, edge bool) error {
 	if msg == nil || op != p.Name {
 		msg = callBody(req.ID, op, p.Arguments)
 	}
-	// Extract inbound trace context and task id.
-	// Per OpenTelemetry MCP semantic conventions (SEP-414), message-level
-	// params._meta carries per-call traceparent/tracestate/baggage that can
-	// differ from or supplement the outer HTTP transport (which zip also fills
-	// with a fresh traceparent when absent). When params._meta supplies a valid
-	// traceparent, honor it as the MCP call's remote parent and link any active
-	// ambient HTTP server span; when params._meta supplies a valid task id
-	// (hanzo.task_id / X-Hanzo-Task-Id / baggage), honor it at message scope;
-	// otherwise preserve any active local server span and fall back to HTTP
-	// headers via ExtractIfMissing.
+	// Extract inbound trace context and task id according to trust boundary:
+	//   - Internal plane MCP (edge == false): trusted sibling on unix socket.
+	//     Honor SEP-414 params._meta traceparent/task id (with allowlisted
+	//     baggage only) and link any ambient server span; fall back to HTTP
+	//     headers via ExtractIfMissing.
+	//   - Public edge MCP (edge == true): untrusted external caller. Extract
+	//     only W3C traceparent (dropping caller tracestate and all baggage) and
+	//     downgrade caller-supplied task ids to untrusted external correlation
+	//     labels — never promoting caller input to canonical hanzo.task_id.
 	metaGet := func(k string) string {
 		if len(p.Meta) == 0 {
 			return ""
@@ -403,18 +402,39 @@ func (d *MCP) call(c *zip.Ctx, req message, at At, edge bool) error {
 	callCtx := c.Context()
 	ambientSC := trace.SpanContextFromContext(callCtx)
 	var spanLink trace.SpanStartOption
-	if len(p.Meta) > 0 {
-		mctx := tasktrace.Extract(context.Background(), metaGet)
-		if metaSC := trace.SpanContextFromContext(mctx); metaSC.IsValid() {
-			callCtx = tasktrace.Detach(callCtx, mctx)
-			if ambientSC.IsValid() && ambientSC.SpanID() != metaSC.SpanID() {
-				spanLink = trace.WithLinks(trace.Link{SpanContext: ambientSC})
+	if edge {
+		if len(p.Meta) > 0 {
+			mctx := tasktrace.ExtractPublicIngress(context.Background(), metaGet)
+			if metaSC := trace.SpanContextFromContext(mctx); metaSC.IsValid() {
+				callCtx = tasktrace.Detach(callCtx, mctx)
+				if ambientSC.IsValid() && ambientSC.SpanID() != metaSC.SpanID() {
+					spanLink = trace.WithLinks(trace.Link{SpanContext: ambientSC})
+				}
+			} else if ext := tasktrace.ExternalCorrelationID(mctx); ext != "" {
+				callCtx = tasktrace.WithExternalCorrelationID(callCtx, ext)
 			}
-		} else if metaTID := tasktrace.TaskID(mctx); metaTID != "" {
-			callCtx = tasktrace.WithTaskID(callCtx, metaTID)
 		}
+		if !trace.SpanContextFromContext(callCtx).IsValid() {
+			callCtx = tasktrace.ExtractPublicIngress(callCtx, headerGet)
+		} else if tasktrace.ExternalCorrelationID(callCtx) == "" {
+			if ext := tasktrace.ExternalCorrelationID(tasktrace.ExtractPublicIngress(context.Background(), headerGet)); ext != "" {
+				callCtx = tasktrace.WithExternalCorrelationID(callCtx, ext)
+			}
+		}
+	} else {
+		if len(p.Meta) > 0 {
+			mctx := tasktrace.Extract(context.Background(), metaGet)
+			if metaSC := trace.SpanContextFromContext(mctx); metaSC.IsValid() {
+				callCtx = tasktrace.Detach(callCtx, mctx)
+				if ambientSC.IsValid() && ambientSC.SpanID() != metaSC.SpanID() {
+					spanLink = trace.WithLinks(trace.Link{SpanContext: ambientSC})
+				}
+			} else if metaTID := tasktrace.TaskID(mctx); metaTID != "" {
+				callCtx = tasktrace.WithTaskID(callCtx, metaTID)
+			}
+		}
+		callCtx = tasktrace.ExtractIfMissing(callCtx, headerGet)
 	}
-	callCtx = tasktrace.ExtractIfMissing(callCtx, headerGet)
 	var span trace.Span
 	if spanLink != nil {
 		callCtx, span = otel.Tracer("hanzo.ai/cloud/client/mcp").Start(callCtx, "mcp.tool "+p.Name, trace.WithSpanKind(trace.SpanKindClient), spanLink)
@@ -444,6 +464,9 @@ func (d *MCP) call(c *zip.Ctx, req message, at At, edge bool) error {
 	hop := fasthttp.AcquireRequest()
 	defer fasthttp.ReleaseRequest(hop)
 	c.Fiber().Request().CopyTo(hop)
+	// Strip raw caller telemetry headers copied from the inbound request before
+	// injecting sanitized, allowlisted internal propagation headers.
+	tasktrace.StripHeaders(hop.Header.Del)
 	tasktrace.Inject(callCtx, hop.Header.Set)
 	hop.SetBody(msg)
 	ans := Ask(callCtx, at, []string{app}, hop)[0]

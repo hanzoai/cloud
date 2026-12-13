@@ -21,6 +21,21 @@
 // (sdk), the MCP client (client) and every subsystem app can stamp and propagate
 // the same task identifier without import cycles or parallel mechanisms.
 //
+// Trust-boundary policy:
+//   - Public ingress (ExtractPublicIngress) accepts only W3C traceparent (with
+//     untrusted tracestate stripped), drops all inbound W3C baggage, and records
+//     any caller-supplied correlation header strictly as an untrusted label
+//     (hanzo.external_correlation_id) — never as the authoritative server-owned
+//     hanzo.task_id.
+//   - Authenticated internal peers (Extract / ExtractIfMissing / Inject / Detach)
+//     propagate trace continuity and the server-owned canonical hanzo.task_id,
+//     filtering W3C baggage strictly through an explicit allowlist containing
+//     only hanzo.task_id so arbitrary or sensitive baggage members never cross
+//     hops or outlive a request.
+//   - Remote egress and cross-origin redirects (InjectRemote / StripHeaders /
+//     IsInternalHost) never forward arbitrary baggage, tracestate, or internal
+//     task identifiers by default.
+//
 // AttrTaskID is intentionally outside the gen_ai.* attribute namespace so
 // non-inference spans (notably sandbox activation, which tests enforce carries
 // no gen_ai.* keys) can correlate under the same task id without being counted
@@ -29,6 +44,7 @@ package tasktrace
 
 import (
 	"context"
+	"net"
 	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -38,21 +54,28 @@ import (
 )
 
 const (
-	// AttrTaskID is the unified task correlation attribute stamped on every span
-	// belonging to an agent task across model calls, retrieval, MCP tools, VFS,
-	// sandbox startup and billing.
+	// AttrTaskID is the authoritative, server-owned task correlation attribute
+	// stamped on every span belonging to an agent task across model calls,
+	// retrieval, MCP tools, VFS, sandbox startup and billing.
 	AttrTaskID = "hanzo.task_id"
 
-	// HeaderTaskID is the HTTP and internal-socket header carrying the task id
-	// across process boundaries alongside W3C traceparent.
+	// AttrExternalCorrelationID records an untrusted correlation label supplied
+	// by an external caller at public ingress. It is strictly an observability
+	// label and must never be used as a durable task, approval, settlement, or
+	// tenant identity.
+	AttrExternalCorrelationID = "hanzo.external_correlation_id"
+
+	// HeaderTaskID is the internal-peer header carrying the canonical task id
+	// across trusted process boundaries alongside W3C traceparent. On public
+	// ingress, any caller-supplied value is downgraded to AttrExternalCorrelationID.
 	HeaderTaskID = "X-Hanzo-Task-Id"
 
-	// BaggageKeyTaskID is the W3C baggage member key carrying the task id when
-	// callers propagate context via standard OpenTelemetry baggage.
+	// BaggageKeyTaskID is the sole allowlisted W3C baggage member key carrying
+	// the server-owned task id across authenticated internal peer hops.
 	BaggageKeyTaskID = "hanzo.task_id"
 
-	// MaxTaskIDLen bounds task ids so malformed or adversarial headers cannot
-	// inflate span cardinality or inject unbounded header values.
+	// MaxTaskIDLen bounds task and correlation ids so malformed or adversarial
+	// headers cannot inflate span cardinality or inject unbounded header values.
 	MaxTaskIDLen = 128
 
 	// OpenTelemetry GenAI semantic-convention attribute keys and operation names
@@ -78,21 +101,68 @@ const (
 	SpanBillingDebit     = "hanzo.billing.debit"
 )
 
-type taskIDKey struct{}
+type (
+	taskIDKey                struct{}
+	externalCorrelationIDKey struct{}
+)
 
 var (
 	traceContextPropagator = propagation.TraceContext{}
 	baggagePropagator      = propagation.Baggage{}
-	wirePropagator         = propagation.NewCompositeTextMapPropagator(
-		propagation.TraceContext{},
-		propagation.Baggage{},
-	)
 )
 
-// Sanitize validates and normalizes a task identifier. Empty, oversized, or
-// character-unsafe values (whitespace, control characters, baggage/header
-// delimiters) return "" so untrusted inputs fail closed to unattributed rather
-// than corrupting traces or injecting headers.
+// IsAllowedBaggageKey reports whether key is permitted to cross internal
+// telemetry boundaries. Only the server-owned opaque task correlation key
+// (hanzo.task_id) is allowlisted; all other baggage members are dropped.
+func IsAllowedBaggageKey(key string) bool {
+	return key == BaggageKeyTaskID
+}
+
+// FilterBaggage returns a W3C baggage value containing only allowlisted keys
+// whose values pass Sanitize. Non-allowlisted members are stripped.
+func FilterBaggage(b baggage.Baggage) baggage.Baggage {
+	if b.Len() == 0 {
+		return baggage.Baggage{}
+	}
+	m := b.Member(BaggageKeyTaskID)
+	if m.Key() == "" {
+		return baggage.Baggage{}
+	}
+	clean := Sanitize(m.Value())
+	if clean == "" {
+		return baggage.Baggage{}
+	}
+	member, err := baggage.NewMember(BaggageKeyTaskID, strings.Clone(clean))
+	if err != nil {
+		return baggage.Baggage{}
+	}
+	filtered, err := baggage.New(member)
+	if err != nil {
+		return baggage.Baggage{}
+	}
+	return filtered
+}
+
+func baggageForTaskID(id string) baggage.Baggage {
+	clean := Sanitize(id)
+	if clean == "" {
+		return baggage.Baggage{}
+	}
+	m, err := baggage.NewMember(BaggageKeyTaskID, strings.Clone(clean))
+	if err != nil {
+		return baggage.Baggage{}
+	}
+	b, err := baggage.New(m)
+	if err != nil {
+		return baggage.Baggage{}
+	}
+	return b
+}
+
+// Sanitize validates and normalizes a task or correlation identifier. Empty,
+// oversized, or character-unsafe values (whitespace, control characters,
+// baggage/header delimiters) return "" so untrusted inputs fail closed to
+// unattributed rather than corrupting traces or injecting headers.
 func Sanitize(id string) string {
 	id = strings.TrimSpace(id)
 	if id == "" || len(id) > MaxTaskIDLen {
@@ -111,9 +181,9 @@ func Sanitize(id string) string {
 	return id
 }
 
-// WithTaskID attaches a sanitized task id to ctx. Empty or invalid ids return
-// ctx unchanged with zero allocation. The stored string is cloned so request
-// arena buffers (fasthttp/Fiber) cannot alias across requests.
+// WithTaskID attaches an authoritative, server-owned task id to ctx. Empty or
+// invalid ids return ctx unchanged with zero allocation. The stored string is
+// cloned so request arena buffers (fasthttp/Fiber) cannot alias across requests.
 func WithTaskID(ctx context.Context, taskID string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -128,9 +198,10 @@ func WithTaskID(ctx context.Context, taskID string) context.Context {
 	return context.WithValue(ctx, taskIDKey{}, strings.Clone(clean))
 }
 
-// EnsureTaskID attaches fallback only when ctx does not already carry a task id,
-// preserving an outer caller's id (e.g. an A2A task or HTTP X-Hanzo-Task-Id)
-// across nested runs and subagents.
+// EnsureTaskID attaches fallback only when ctx does not already carry an
+// authoritative task id, preserving a server-owned outer task id (e.g. an
+// internal A2A task or authenticated peer hop) across nested runs and
+// subagents. Untrusted external correlation labels never block EnsureTaskID.
 func EnsureTaskID(ctx context.Context, fallback string) context.Context {
 	if TaskID(ctx) != "" {
 		return ctx
@@ -138,8 +209,9 @@ func EnsureTaskID(ctx context.Context, fallback string) context.Context {
 	return WithTaskID(ctx, fallback)
 }
 
-// TaskID reads the active task id from ctx, checking the fast context value
-// first and falling back to OpenTelemetry W3C baggage (hanzo.task_id).
+// TaskID reads the authoritative server-owned task id from ctx, checking the
+// fast context value first and falling back only to the allowlisted W3C baggage
+// member (hanzo.task_id). It never returns an untrusted ExternalCorrelationID.
 func TaskID(ctx context.Context) string {
 	if ctx == nil {
 		return ""
@@ -153,9 +225,39 @@ func TaskID(ctx context.Context) string {
 	return ""
 }
 
-// Stamp writes hanzo.task_id onto span when span is recording and either ctx or
-// fallback supplies a valid task id. When tracing is disabled (!IsRecording) it
-// performs zero allocations.
+// WithExternalCorrelationID attaches a sanitized untrusted correlation label
+// supplied by an external caller at public ingress. It is stored separately
+// from the authoritative task id so caller-chosen labels never overwrite
+// server-generated run/task identities or influence authorization/settlement.
+func WithExternalCorrelationID(ctx context.Context, label string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	clean := Sanitize(label)
+	if clean == "" {
+		return ctx
+	}
+	if cur, ok := ctx.Value(externalCorrelationIDKey{}).(string); ok && cur == clean {
+		return ctx
+	}
+	return context.WithValue(ctx, externalCorrelationIDKey{}, strings.Clone(clean))
+}
+
+// ExternalCorrelationID reads the untrusted external caller correlation label
+// from ctx, or "" when none was attached at public ingress.
+func ExternalCorrelationID(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if id, ok := ctx.Value(externalCorrelationIDKey{}).(string); ok {
+		return id
+	}
+	return ""
+}
+
+// Stamp writes hanzo.task_id (from authoritative ctx or fallback) and, when
+// present, hanzo.external_correlation_id onto span when span is recording.
+// When tracing is disabled (!IsRecording) it performs zero allocations.
 func Stamp(ctx context.Context, span trace.Span, fallback ...string) string {
 	if span == nil || !span.IsRecording() {
 		return ""
@@ -168,18 +270,28 @@ func Stamp(ctx context.Context, span trace.Span, fallback ...string) string {
 			}
 		}
 	}
-	if id == "" {
-		return ""
+	ext := ExternalCorrelationID(ctx)
+	if id != "" && ext != "" {
+		span.SetAttributes(
+			attribute.String(AttrTaskID, id),
+			attribute.String(AttrExternalCorrelationID, ext),
+		)
+		return id
 	}
-	span.SetAttributes(attribute.String(AttrTaskID, id))
+	if id != "" {
+		span.SetAttributes(attribute.String(AttrTaskID, id))
+	}
+	if ext != "" {
+		span.SetAttributes(attribute.String(AttrExternalCorrelationID, ext))
+	}
 	return id
 }
 
-// Detach copies the active OpenTelemetry SpanContext, W3C baggage and task id
-// from from onto base without inheriting cancellation or deadlines. Use it
-// whenever work outlives its triggering request (async runs, sandbox leases,
-// detached debits) so downstream spans stay parented under the same trace and
-// task id.
+// Detach copies the active OpenTelemetry SpanContext, authoritative task id,
+// untrusted external correlation label, and ONLY allowlisted baggage
+// (hanzo.task_id) from from onto base without inheriting cancellation or
+// deadlines. Arbitrary/non-allowlisted baggage members are intentionally
+// dropped so sensitive caller baggage never leaks into detached work.
 func Detach(base, from context.Context) context.Context {
 	if base == nil {
 		base = context.Background()
@@ -190,11 +302,18 @@ func Detach(base, from context.Context) context.Context {
 	if sc := trace.SpanContextFromContext(from); sc.IsValid() {
 		base = trace.ContextWithSpanContext(base, sc)
 	}
-	if b := baggage.FromContext(from); b.Len() > 0 {
-		base = baggage.ContextWithBaggage(base, b)
-	}
 	if id := TaskID(from); id != "" {
 		base = WithTaskID(base, id)
+		base = baggage.ContextWithBaggage(base, baggageForTaskID(id))
+	} else {
+		// Ensure no stale or disallowed baggage survives on base when detaching
+		// without an authoritative task id.
+		if baggage.FromContext(base).Len() > 0 {
+			base = baggage.ContextWithBaggage(base, FilterBaggage(baggage.FromContext(base)))
+		}
+	}
+	if ext := ExternalCorrelationID(from); ext != "" {
+		base = WithExternalCorrelationID(base, ext)
 	}
 	return base
 }
@@ -225,41 +344,123 @@ func (c *traceparentCarrier) Set(k, v string) {
 }
 func (c *traceparentCarrier) Keys() []string { return nil }
 
-// Inject writes W3C traceparent/tracestate, W3C baggage (carrying hanzo.task_id
-// alongside any existing baggage members), and X-Hanzo-Task-Id from ctx through
-// set. Empty values are omitted.
+// StripHeaders removes all telemetry propagation headers (W3C traceparent,
+// tracestate, baggage, and X-Hanzo-Task-Id) via del. Call it before forwarding
+// to untrusted remote destinations or following cross-origin redirects.
+func StripHeaders(del func(key string)) {
+	if del == nil {
+		return
+	}
+	del("traceparent")
+	del("tracestate")
+	del("baggage")
+	del(HeaderTaskID)
+}
+
+// IsInternalHost reports whether host names a host-local loopback or in-cluster
+// internal peer rather than a remote external destination. External hostnames
+// and public IP addresses fail closed to false.
+func IsInternalHost(host string) bool {
+	h := strings.TrimSpace(strings.ToLower(host))
+	if h == "" {
+		return false
+	}
+	if strings.HasPrefix(h, "[") && strings.HasSuffix(h, "]") {
+		h = h[1 : len(h)-1]
+	}
+	if h == "localhost" || strings.HasSuffix(h, ".localhost") {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.IsLoopback()
+	}
+	for _, suffix := range []string{".svc", ".svc.cluster.local", ".internal", ".local"} {
+		if strings.HasSuffix(h, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// Inject writes W3C traceparent/tracestate, authoritative X-Hanzo-Task-Id, and
+// allowlisted W3C baggage (carrying ONLY hanzo.task_id) from ctx through set.
+// Use Inject ONLY on authenticated internal peer hops (unix sockets, plane
+// RPCs, in-cluster/loopback peers). Non-allowlisted baggage members and
+// untrusted external correlation labels are never injected.
 func Inject(ctx context.Context, set func(key, value string)) {
 	if ctx == nil || set == nil {
 		return
 	}
 	c := funcCarrier{set: set}
 	traceContextPropagator.Inject(ctx, c)
-	id := TaskID(ctx)
-	b := baggage.FromContext(ctx)
-	if id != "" {
+	if id := TaskID(ctx); id != "" {
 		set(HeaderTaskID, id)
-		if b.Len() == 0 {
-			// Fast path: id is already restricted by Sanitize to W3C baggage-safe
-			// characters, so no percent-encoding or Member allocation is needed.
-			set("baggage", BaggageKeyTaskID+"="+id)
-			return
-		}
-		if b.Member(BaggageKeyTaskID).Value() != id {
-			if m, err := baggage.NewMember(BaggageKeyTaskID, id); err == nil {
-				if updated, err := b.SetMember(m); err == nil {
-					b = updated
-				}
-			}
-		}
-	}
-	if b.Len() > 0 {
-		baggagePropagator.Inject(baggage.ContextWithBaggage(context.Background(), b), c)
+		// Fast path: id is already restricted by Sanitize to W3C baggage-safe
+		// characters, and hanzo.task_id is the sole allowlisted baggage key.
+		set("baggage", BaggageKeyTaskID+"="+id)
 	}
 }
 
-// Extract reads W3C traceparent/tracestate, W3C baggage and X-Hanzo-Task-Id
-// through get onto ctx. Header values are cloned before storage so zero-copy
-// request buffers (fasthttp/Fiber) cannot corrupt retained span or task state.
+// InjectRemote enforces the default-deny egress boundary for remote/external
+// destinations and cross-origin redirects: it deliberately emits no baggage,
+// no tracestate, and no internal task identifier.
+func InjectRemote(_ context.Context, _ func(key, value string)) {}
+
+// ExtractPublicIngress extracts telemetry at an untrusted public ingress
+// boundary:
+//   - Parses W3C traceparent so edge logs and traces stay joinable, while
+//     stripping untrusted caller tracestate.
+//   - Drops ALL inbound W3C baggage members (never attaching caller baggage to
+//     ctx).
+//   - Downgrades any caller-supplied X-Hanzo-Task-Id (or hanzo.task_id baggage
+//     member) strictly to an untrusted ExternalCorrelationID — never binding it
+//     as the authoritative TaskID.
+func ExtractPublicIngress(ctx context.Context, get func(key string) string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if get == nil {
+		return ctx
+	}
+	// Extract only traceparent (never caller tracestate) to keep trace joining
+	// intact without accepting untrusted vendor state.
+	tpOnly := funcCarrier{get: func(k string) string {
+		if strings.EqualFold(k, "traceparent") {
+			return get(k)
+		}
+		return ""
+	}}
+	ctx = traceContextPropagator.Extract(ctx, tpOnly)
+	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() && sc.TraceState().Len() > 0 {
+		ctx = trace.ContextWithSpanContext(ctx, sc.WithTraceState(trace.TraceState{}))
+	}
+	// Never retain arbitrary caller baggage on ctx across public ingress.
+	if baggage.FromContext(ctx).Len() > 0 {
+		ctx = baggage.ContextWithBaggage(ctx, baggage.Baggage{})
+	}
+	if ext := Sanitize(get(HeaderTaskID)); ext != "" {
+		ctx = WithExternalCorrelationID(ctx, ext)
+	} else if rawBag := get("baggage"); rawBag != "" {
+		ephemeral := baggagePropagator.Extract(context.Background(), funcCarrier{get: func(k string) string {
+			if strings.EqualFold(k, "baggage") {
+				return rawBag
+			}
+			return ""
+		}})
+		if m := baggage.FromContext(ephemeral).Member(BaggageKeyTaskID); m.Key() != "" {
+			if ext := Sanitize(m.Value()); ext != "" {
+				ctx = WithExternalCorrelationID(ctx, ext)
+			}
+		}
+	}
+	return ctx
+}
+
+// Extract reads W3C traceparent/tracestate, allowlisted W3C baggage
+// (hanzo.task_id only), and authoritative X-Hanzo-Task-Id through get onto ctx
+// for an authenticated internal peer hop. Non-allowlisted baggage members are
+// stripped. Header values are cloned before storage so zero-copy request
+// buffers (fasthttp/Fiber) cannot corrupt retained span or task state.
 func Extract(ctx context.Context, get func(key string) string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -267,23 +468,35 @@ func Extract(ctx context.Context, get func(key string) string) context.Context {
 	if get == nil {
 		return ctx
 	}
-	ctx = wirePropagator.Extract(ctx, funcCarrier{get: get})
-	if id := Sanitize(get(HeaderTaskID)); id != "" {
-		ctx = WithTaskID(ctx, id)
-	} else if m := baggage.FromContext(ctx).Member(BaggageKeyTaskID); m.Key() != "" {
-		if id := Sanitize(m.Value()); id != "" {
-			ctx = WithTaskID(ctx, id)
+	c := funcCarrier{get: get}
+	ctx = traceContextPropagator.Extract(ctx, c)
+	var bagID string
+	if rawBag := get("baggage"); rawBag != "" {
+		ephemeral := baggagePropagator.Extract(context.Background(), c)
+		filtered := FilterBaggage(baggage.FromContext(ephemeral))
+		if m := filtered.Member(BaggageKeyTaskID); m.Key() != "" {
+			bagID = Sanitize(m.Value())
 		}
+	}
+	id := Sanitize(get(HeaderTaskID))
+	if id == "" {
+		id = bagID
+	}
+	if id != "" {
+		ctx = WithTaskID(ctx, id)
+		ctx = baggage.ContextWithBaggage(ctx, baggageForTaskID(id))
+	} else if baggage.FromContext(ctx).Len() > 0 {
+		ctx = baggage.ContextWithBaggage(ctx, FilterBaggage(baggage.FromContext(ctx)))
 	}
 	return ctx
 }
 
 // ExtractIfMissing extracts W3C trace context only when ctx does not already
-// carry a valid SpanContext, and extracts X-Hanzo-Task-Id (or W3C baggage
-// hanzo.task_id) only when ctx does not already carry a task id. Use it in
-// handlers that may sit either behind TracingMiddleware (which already started
-// a local server span) or directly on an internal socket without middleware, so
-// an active local server span or existing task id is never overwritten.
+// carry a valid SpanContext, and extracts authoritative X-Hanzo-Task-Id (or
+// allowlisted W3C baggage hanzo.task_id) only when ctx does not already carry
+// an authoritative task id. Non-allowlisted baggage members are always stripped.
+// Use it on authenticated internal peer hops that may sit either behind
+// middleware or directly on an internal socket.
 func ExtractIfMissing(ctx context.Context, get func(key string) string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -296,27 +509,26 @@ func ExtractIfMissing(ctx context.Context, get func(key string) string) context.
 	if !trace.SpanContextFromContext(ctx).IsValid() {
 		ctx = traceContextPropagator.Extract(ctx, c)
 	}
-	rawBag := ""
-	if baggage.FromContext(ctx).Len() == 0 {
-		rawBag = get("baggage")
-		if rawBag != "" {
-			ctx = baggagePropagator.Extract(ctx, c)
-		}
-	}
 	if existingTask != "" {
+		ctx = baggage.ContextWithBaggage(ctx, baggageForTaskID(existingTask))
 		return ctx
 	}
 	if id := Sanitize(get(HeaderTaskID)); id != "" {
-		return WithTaskID(ctx, id)
+		ctx = WithTaskID(ctx, id)
+		return baggage.ContextWithBaggage(ctx, baggageForTaskID(id))
 	}
-	if id := TaskID(ctx); id != "" {
-		return WithTaskID(ctx, id)
-	}
-	if rawBag == "" && get("baggage") != "" {
-		bctx := baggagePropagator.Extract(context.Background(), c)
-		if id := TaskID(bctx); id != "" {
-			return WithTaskID(ctx, id)
+	if rawBag := get("baggage"); rawBag != "" {
+		ephemeral := baggagePropagator.Extract(context.Background(), c)
+		filtered := FilterBaggage(baggage.FromContext(ephemeral))
+		if m := filtered.Member(BaggageKeyTaskID); m.Key() != "" {
+			if id := Sanitize(m.Value()); id != "" {
+				ctx = WithTaskID(ctx, id)
+				return baggage.ContextWithBaggage(ctx, filtered)
+			}
 		}
+	}
+	if baggage.FromContext(ctx).Len() > 0 {
+		ctx = baggage.ContextWithBaggage(ctx, FilterBaggage(baggage.FromContext(ctx)))
 	}
 	return ctx
 }
