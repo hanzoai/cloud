@@ -70,6 +70,12 @@ runs `git-runner daemon --once` from that file (`daemonScript`, with the 10-minu
 carries no registration in its environment, which a job's steps can read. The queue asks each
 owner's token once a pass. GitHub runners are unchanged: a just-in-time configuration is single-use.
 
+Each Job's registration Secret is its own: named for the Job with a random part
+(`registrationName`), created after it with the Job as owner, so the garbage collector deletes it
+with the Job and a former Job's Secret of the same runner name is never read or touched. The forge
+answers the owner's latest active token; it has no call that retires one, so the token is not
+rotated per runner.
+
 ## A queued GitHub job is counted against the runners that will take it
 
 A job's runners are named try 0 (the delivery's) and `-r1`…`-r9` (the
@@ -123,7 +129,15 @@ RuntimeClass overhead, runner Jobs pinned but not yet bound, node usage from `me
 runner namespace's ResourceQuotas and LimitRanges. A failed read refuses the launch, except metrics:
 without them placement goes by requests alone and no history is recorded.
 
-- **Size** (`size`). A workload is `<provider>/<repo>/<labels, sorted>` per architecture. With no
+Launches are admitted one at a time (`admitting`): read, place, and create the Job and Secret under
+one process lock, and on a deployment of several replicas only on the one holding the queue's lease
+(`queueLease`, `platform:queue`), with the pass's context ending when the lease does. Another
+replica refuses with `errTooManyRunners`; the job stays queued, and the leader's queue loop starts
+it — a forge job within a tick, a GitHub job at the next reconcile (5 minutes).
+
+- **Size** (`size`). A workload is a pool, `<provider>/<owner>/<labels, sorted>` per architecture:
+  a runner registers under its job's owner (forge owner, GitHub org) with its job's labels, and
+  takes that owner's oldest queued job its labels cover, from any repository. With no
   history a runner asks 1.5 cores / 1.5Gi and may burst to 6 cores / 24Gi. With history it asks the
   p90 of its runs' mean CPU and peak memory, plus headroom. Its limit has a floor: 6 cores, and the
   larger of 24Gi and the largest memory peak in the window plus headroom — one key mixes heavy and
@@ -131,21 +145,27 @@ without them placement goes by requests alone and no history is recorded.
   floor, 4x the request and the p90 of its CPU peaks plus headroom; its memory limit the larger of the
   floor and 2x the request. Limits are held to the LimitRange max and the node's allocatable, then to
   what each quota's limits have left (logged as `limit_clamped_by`); a limit that would fall below
-  its floor or its request is refused, never shrunk. A request is held to the node's room and to half
-  of each quota's requests. The microVM boots at its memory limit.
-- **History** (`usage.go`). The leader samples runner pods' metrics every 15 s; when a pod is gone it
-  writes one row to `platform_runner_usage` (org, pod, workload, arch, mean CPU, peak CPU, peak
-  memory) and keeps the newest 200 per workload. A container terminated `OOMKilled` or with exit 137
-  records its memory peak as its pod's memory limit (limits plus overhead). A runner takes any queued
-  job its labels match, so a row is what a runner launched under that key ran.
+  its floor or its request is refused, never shrunk. Under a LimitRange `maxLimitRequestRatio` the
+  request is raised to what the floor needs, never the limit lowered. A request is held to the
+  node's room and to half of each quota's requests. The microVM boots at its memory limit.
+- **History** (`usage.go`). The leader samples runner pods' metrics every 15 s, each reading held to
+  the pod's limits; when a pod ends it writes one row to `platform_runner_usage` (org, pod, workload,
+  arch, mean CPU, peak CPU, peak memory) and keeps the newest 200 per workload. A container the
+  kubelet terminated `OOMKilled` records its memory peak as its pod's memory limit (limits plus
+  overhead), also when it was killed before its first reading. Exit 137 alone is not read as memory:
+  preemption and the deadline send it too. A microVM's guest kernel can kill for memory before the
+  pod's cgroup limit and the kubelet then reports exit 137, so such a run is recorded at its sampled
+  peak; that case is not detected. A replica that takes the lease records no run that started before
+  it did, unless the run is `OOMKilled`.
 - **Place** (`place`). A node qualifies when it is Ready, unpressured (no Memory/Disk/PID pressure,
   `hanzo.ai/disk` not `pressure`, not cordoned), carries the microVM label and the RuntimeClass
   selector, matches the arch and tolerates its NoSchedule/NoExecute taints. The pod plus overhead must
   fit in allocatable less the reservation less what is requested there; memory must also fit what is
-  in use. The memory limits of the runners on or pinned to the node, plus this one's and the
-  overhead, must fit in allocatable less the reservation less what non-runner pods hold (their
-  requests, or the node's use less the runners' use when metrics say more): each microVM boots at
-  its limit, so live evo and dgx hold three baseline runners apiece. The highest score wins: the smaller of CPU and memory share left (requested or used,
+  in use. The memory limits of the microVMs on the node — runners bound or pinned, and every other
+  pod of the microVM RuntimeClass, a build's too — plus this one's and the overhead, must fit in
+  allocatable less the reservation less what other pods hold (their requests, or the node's use less
+  the microVMs' when metrics say more): each microVM boots at its limit, so live evo and dgx hold
+  three baseline runners apiece. A runner pod is matched to its Job by controller uid, never name. The highest score wins: the smaller of CPU and memory share left (requested or used,
   whichever is more), plus 0.1 for the accelerator a `cuda`/`rocm`/`gpu` label asks for
   (`hanzo.ai/gpu=nvidia|amd`, or `nvidia.com/gpu` / `amd.com/gpu` allocatable), less 0.1 for one a
   plain job would leave idle and 0.1 for a PreferNoSchedule taint; a tie goes to the first name. The
@@ -156,7 +176,8 @@ without them placement goes by requests alone and no history is recorded.
   node has room, when a quota would overflow (overhead and unbound Jobs counted), when the forge's
   runners with this one would hold more than half of any quota's pods, requests or limits (across
   every architecture), or when one org's runners with this one would hold more than half of any
-  quota's requests. An apiserver "exceeded quota" is the same refusal; so is no node of the job's
+  quota's pods, requests or limits, or of the memory the nodes have for microVMs (`vmRoom`). A deploy
+  runner holds no org's share. An apiserver "exceeded quota" is the same refusal; so is no node of the job's
   architecture (`errNoNode`). Both are `cloud.ErrRunnerCapacity`, which the job op answers 429. The queue holds back only the refused (arch,
   accelerator) lane, logs why once per lane, and asks providers for `view.room` runners: the baseline
   count the nodes and the quotas' pods, requests and limits all hold.
@@ -165,8 +186,13 @@ without them placement goes by requests alone and no history is recorded.
   `hanzo-ci` whether or not its scope names `hanzo-deploy` (`quota.counts`).
 - **Stranded runners.** Each queue pass deletes a runner whose pod has waited unbound on its pinned
   node for 5 minutes — the node gone, not Ready, under pressure, cordoned, tainted, or without room —
-  so its job is placed again rather than holding the quota until the 3-hour deadline. The Secret goes
-  first, then the Job, deleted with its UID as precondition. A failed delete is logged as an Error.
+  or whose Job has had no pod for 5 minutes, so its job is placed again rather than holding the quota
+  until the 3-hour deadline. Only the Job is deleted, with its UID as precondition; its Secret goes
+  with it. A failed delete is logged as an Error, and the Job keeps its Secret. A spent forge runner
+  (`reclaimSpentRunner`) is deleted the same way, by the UID read finished.
+- **Forge queue order** (`fairOrder`). One pool at a time: each pool's oldest job, then each one's
+  next. The forge decides which of a pool's jobs a runner takes, so the order shares runners between
+  pools, not repositories.
 
 Knobs are platform switches on admin.hanzo.ai's board (`flagsplane`); a value out of range is its seed.
 
@@ -181,7 +207,8 @@ ResourceQuota of the runner namespace) is the single policy source, read on ever
 assumed. `CLOUD_PLATFORM_MAX_CONCURRENT_RUNNERS` is gone; the quota's `pods` is the count.
 
 The service account needs: `runtimeclasses` get, `nodes` and `pods` list in every namespace,
-`metrics.k8s.io` `nodes` list and `pods` list, and in the runner namespace `jobs` list/create/delete, `secrets` create/delete (no update: a Secret
-left under a runner's name is deleted and made again), and `resourcequotas` and `limitranges` list.
+`metrics.k8s.io` `nodes` list and `pods` list, and in the runner namespace `jobs` list/get/create/delete,
+`secrets` create (no update or delete: each Job has its own, which goes with it), and
+`resourcequotas` and `limitranges` list.
 At start, `checkRunnerGrants` asks the apiserver for each and logs an Error naming every one it lacks
 and what fails without it.

@@ -256,16 +256,17 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 	if len(vols) != 1 || vols[0].(map[string]any)["emptyDir"] == nil || mounts(reg) != runnerState || mounts(c) != runnerState {
 		t.Fatalf("volumes %v: the state file goes from the init container to the runner through one emptyDir at %s", vols, runnerState)
 	}
-	// The registration is read from a Secret the Job owns; the Job itself
-	// carries no credential anywhere.
-	if ref["name"] != name || ref["key"] != "token" {
-		t.Fatalf("GIT_RUNNER_TOKEN must be a secretKeyRef to %s/token, got %v", name, ref)
+	// The registration is read from a Secret of the Job's own, named for it and
+	// owned by it; the Job itself carries no credential anywhere.
+	secretName, _ := ref["name"].(string)
+	if !strings.HasPrefix(secretName, name+"-") || len(secretName) <= len(name)+1 || ref["key"] != "token" {
+		t.Fatalf("GIT_RUNNER_TOKEN must be a secretKeyRef to %s-<random>/token, got %v", name, ref)
 	}
 	raw, _ := json.Marshal(job.Object)
 	if strings.Contains(string(raw), "reg-token") {
 		t.Fatal("the Job object carries the registration in the clear")
 	}
-	secret, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
+	secret, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(context.Background(), secretName, metav1.GetOptions{})
 	if err != nil {
 		t.Fatalf("registration secret not created: %v", err)
 	}
@@ -337,7 +338,7 @@ func TestLaunchPinsAnUnnamedJobToTheRoomiestNode(t *testing.T) {
 		t.Fatalf("pinned to %q, want dgx", got)
 	}
 	if ann, _, _ := unstructured.NestedStringMap(tmpl, "metadata", "annotations"); ann[archAnnotation] != "arm64" ||
-		ann[workloadAnnotation] != "forge/hanzoai/gui/ubuntu-latest" || ann[orgAnnotation] != "hanzo" {
+		ann[workloadAnnotation] != "forge/hanzoai/ubuntu-latest" || ann[orgAnnotation] != "hanzo" {
 		t.Fatalf("annotations %v: the sampler records the runner under its workload, org and node's arch", ann)
 	}
 	if _, ok := spec["topologySpreadConstraints"]; ok {
@@ -619,14 +620,14 @@ func TestLaunchRefusesWhatItCannotName(t *testing.T) {
 // number of microVMs at the namespace's ceiling apiece.
 func TestLaunchRefusesOverTheQuota(t *testing.T) {
 	s := quotaService(t, ciOnly(runnerQuota(map[string]any{"pods": "4"})))
-	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"ubuntu-latest"}}
+	ev := cloud.JobEvent{Provider: "github", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"ubuntu-latest"}}
 	for i := range 4 {
-		ev.ID = int64(100 + i)
+		ev.ID, ev.Org = int64(100+i), []string{"hanzo", "acme"}[i%2]
 		if _, err := launch(s, context.Background(), ev); err != nil {
 			t.Fatalf("runner %d of 4 refused early: %v", i+1, err)
 		}
 	}
-	ev.ID = 999
+	ev.ID, ev.Org = 999, "zoo"
 	_, err := launch(s, context.Background(), ev)
 	if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "quota hanzo-ci-quota pods") {
 		t.Fatalf("over the quota must refuse with errTooManyRunners naming it, got %v", err)
@@ -680,26 +681,26 @@ func TestTheForgeCannotHoldTheWholeQuota(t *testing.T) {
 	}
 }
 
-// No org holds more than half of a quota's requests, across providers: one
-// org's backlog left every other org's jobs queued behind it.
+// No org holds more than half of a quota — its pods, requests or limits —
+// across providers: one org's backlog left every other org's jobs queued
+// behind it.
 func TestNoOrgHoldsHalfTheQuota(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
 	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"ubuntu-latest"}}
-	// A baseline runner charges 2.5 cores of the quota's 24: four are 10, a fifth
-	// would be 12.5.
-	for i := range 4 {
+	// Three of the quota's six pods are half.
+	for i := range 3 {
 		ev.ID = int64(100 + i)
-		if i == 3 {
+		if i == 2 {
 			ev.Provider, ev.URL, ev.Token = "forge", "https://git.hanzo.ai", "reg"
 		}
 		if _, err := launch(s, ctx, ev); err != nil {
-			t.Fatalf("hanzo runner %d of 4 refused: %v", i+1, err)
+			t.Fatalf("hanzo runner %d of 3 refused: %v", i+1, err)
 		}
 	}
 	ev.ID = 199
-	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "org hanzo would hold more than half of quota hanzo-ci-quota requests.cpu") {
-		t.Fatalf("hanzo's fifth runner must be refused for its share, got %v", err)
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "org hanzo would hold more than half of quota hanzo-ci-quota pods") {
+		t.Fatalf("hanzo's fourth runner must be refused for its share, got %v", err)
 	}
 	ev.ID, ev.Org, ev.Provider, ev.Token = 200, "acme", "github", "jit"
 	if _, err := launch(s, ctx, ev); err != nil {
@@ -911,10 +912,10 @@ func forbid(s *cloud.Service[state], verb, resource string) {
 	})
 }
 
-// A Secret left under a runner's name is deleted and made again with the new
-// token: the namespace grants secrets create and delete, not update, so an
-// update failed the launch and left the Job reading the old token.
-func TestAStaleRunnerSecretIsReplaced(t *testing.T) {
+// A runner reads its registration from a Secret of its own Job's, never one a
+// former Job of the name left for the garbage collector: that one is not read,
+// replaced or deleted, and the new Secret holds the new token.
+func TestARunnerReadsOnlyItsOwnSecret(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
 	name := cloud.RunnerName("forge", "cloud", 50, 0)
@@ -924,20 +925,52 @@ func TestAStaleRunnerSecretIsReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	forbid(s, "update", "secrets")
+	forbid(s, "delete", "secrets")
 	if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 50,
 		Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "NEW"}); err != nil {
-		t.Fatalf("launch over a stale secret: %v", err)
+		t.Fatalf("launch beside a former runner's secret: %v", err)
 	}
-	sec, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
+	own := registrationSecret(t, s, name)
+	if own == name {
+		t.Fatalf("the runner reads %s, the name a former Job's Secret may hold", own)
+	}
+	sec, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, own, metav1.GetOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if tok, _, _ := unstructured.NestedString(sec.Object, "stringData", "token"); tok != "NEW" {
 		t.Fatalf("the runner's secret holds %q, want the new token", tok)
 	}
-	if refs := sec.GetOwnerReferences(); len(refs) != 1 || refs[0].Name != name {
+	if refs := sec.GetOwnerReferences(); len(refs) != 1 || refs[0].Name != name || refs[0].UID == "" {
 		t.Fatalf("the secret's owners %v, want its Job", refs)
 	}
+	old, err := s.State.k8s.dyn.Resource(secretsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
+	if tok, _, _ := unstructured.NestedString(old.Object, "stringData", "token"); err != nil || tok != "OLD" {
+		t.Fatalf("the former Secret was touched: %v %q", err, tok)
+	}
+}
+
+// registrationSecret is the Secret runner Job name reads its registration from.
+func registrationSecret(t *testing.T, s *cloud.Service[state], name string) string {
+	t.Helper()
+	job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, _, _ := unstructured.NestedMap(job.Object, "spec", "template", "spec")
+	for _, key := range []string{"initContainers", "containers"} {
+		cs, _, _ := unstructured.NestedSlice(spec, key)
+		for _, c := range cs {
+			env, _, _ := unstructured.NestedSlice(c.(map[string]any), "env")
+			for _, e := range env {
+				if ref, ok, _ := unstructured.NestedString(e.(map[string]any), "valueFrom", "secretKeyRef", "name"); ok {
+					return ref
+				}
+			}
+		}
+	}
+	t.Fatalf("runner %s reads no Secret", name)
+	return ""
 }
 
 func TestRunnerNode(t *testing.T) {
@@ -1050,7 +1083,7 @@ func TestRunnerNameIsAValidObjectName(t *testing.T) {
 func TestAFullNodeRefusesOnlyItsOwnArchitecture(t *testing.T) {
 	s := jobService(t)
 	ctx := context.Background()
-	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"linux-arm64"}}
+	ev := cloud.JobEvent{Provider: "github", Org: "acme", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"linux-arm64"}}
 	// dgx: 117.7Gi, 80% of it for runners, a 24Gi microVM a runner.
 	for i := range 3 {
 		ev.ID = int64(300 + i)
@@ -1062,7 +1095,7 @@ func TestAFullNodeRefusesOnlyItsOwnArchitecture(t *testing.T) {
 			bind(t, s, name, "dgx")
 		}
 	}
-	ev.ID = 999
+	ev.ID, ev.Org = 999, "zoo"
 	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "dgx: no room for memory limits") {
 		t.Fatalf("a fourth arm64 runner on a full dgx must be refused for room, got %v", err)
 	}
@@ -1096,7 +1129,8 @@ func bind(t *testing.T, s *cloud.Service[state], name, node string) {
 		"apiVersion": "v1", "kind": "Pod",
 		"metadata": map[string]any{
 			"name": name + "-pod", "namespace": "hanzo", "creationTimestamp": time.Now().UTC().Format(time.RFC3339),
-			"labels": map[string]any{"hanzo.ai/runner": job.GetLabels()["hanzo.ai/runner"], "job-name": name, "batch.kubernetes.io/job-name": name},
+			"labels": map[string]any{"hanzo.ai/runner": job.GetLabels()["hanzo.ai/runner"], "job-name": name, "batch.kubernetes.io/job-name": name,
+				"controller-uid": string(job.GetUID()), "batch.kubernetes.io/controller-uid": string(job.GetUID())},
 		},
 		"spec": spec,
 	}}

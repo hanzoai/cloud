@@ -26,11 +26,13 @@ package platform
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/client"
@@ -38,6 +40,7 @@ import (
 	"hanzo.ai/cloud/internal/cluster"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -282,8 +285,8 @@ type node struct {
 	held   amount // requested by the pods bound to it, and by runners pinned to it and not yet bound
 	used   amount // what metrics.k8s.io says it uses now; zero when the API is absent
 	down   string // why it takes no pod now: not Ready, or a pressure condition; "" when it does
-	limits int64  // the memory limits, with the runtime's overhead, of the runners on it or pinned to it
-	other  int64  // the memory of every other pod on it: requested, or used when metrics say more
+	limits int64  // the memory every microVM on it, or runner pinned to it, boots with: limits and overhead
+	other  int64  // the memory of every pod on it that is not a microVM: requested, or used when metrics say more
 }
 
 func readNode(obj *unstructured.Unstructured) node {
@@ -416,6 +419,23 @@ func (b bounds) capped(req amount) amount {
 		}
 	}
 	return c
+}
+
+// least is the request a limit of lim needs under the maxLimitRequestRatio: the
+// limit over the ratio, rounded up; zero where no ratio is declared.
+func (b bounds) least(lim amount) amount {
+	var out amount
+	for _, p := range []struct {
+		ratio, lim int64
+		out        *int64
+	}{
+		{b.ratio.cpu, lim.cpu, &out.cpu}, {b.ratio.mem, lim.mem, &out.mem}, {b.ratio.disk, lim.disk, &out.disk},
+	} {
+		if p.ratio != unbounded && p.ratio > 0 && p.lim <= unbounded/1000 {
+			*p.out = (p.lim*1000 + p.ratio - 1) / p.ratio
+		}
+	}
+	return out
 }
 
 // charge is what a runner pod counts against a ResourceQuota: one pod, its
@@ -570,6 +590,7 @@ type runner struct {
 	arch                          string    // the architecture its job asked for; "" for either
 	node                          string    // the node it is pinned to
 	born, bound                   bool      // its pod exists; its pod is on a node
+	created                       time.Time // when its Job was made
 	waiting                       time.Time // when its unbound pod was made
 	shape                         shape
 	tolerate                      []toleration
@@ -623,10 +644,13 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	if err != nil {
 		return v, fmt.Errorf("pods: %w", err)
 	}
-	born, bound := map[string]bool{}, map[string]bool{}
-	waiting := map[string]time.Time{}
+	// A pod's Job is its controller, named by uid: a Job made again under a name
+	// whose former pod is still terminating is not mistaken for that pod's.
+	born, bound := map[types.UID]bool{}, map[types.UID]bool{}
+	waiting := map[types.UID]time.Time{}
 	runnerOn := map[string]string{} // a runner pod's node, by pod name
 	runnerReq := map[string]int64{} // the memory runner pods request, by node
+	vmReq := map[string]int64{}     // the memory every other microVM requests, by node
 	for i := range pods.Items {
 		p := &pods.Items[i]
 		if phase, _, _ := unstructured.NestedString(p.Object, "status", "phase"); phase == "Succeeded" || phase == "Failed" {
@@ -639,20 +663,25 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		if j, ok := at[on]; ok {
 			req := podRequest(spec)
 			v.nodes[j].held = v.nodes[j].held.add(req)
-			if isRunner {
-				v.nodes[j].limits += podMemLimit(spec)
+			// A microVM — a runner's, a build's — boots at its limit, so it holds
+			// that much of the node whatever it uses.
+			switch {
+			case isRunner:
+				v.nodes[j].limits += podLimit(spec).mem
 				runnerOn[p.GetName()] = on
 				runnerReq[on] += req.mem
-			} else {
+			case spec["runtimeClassName"] == microVMRuntime:
+				v.nodes[j].limits += podLimit(spec).mem
+				vmReq[on] += req.mem
+			default:
 				v.nodes[j].other += req.mem
 			}
 		}
-		if isRunner {
-			job := cmp.Or(l["batch.kubernetes.io/job-name"], l["job-name"])
-			born[job] = true
-			bound[job] = bound[job] || on != ""
+		if uid := types.UID(cmp.Or(l["batch.kubernetes.io/controller-uid"], l["controller-uid"])); isRunner && uid != "" {
+			born[uid] = true
+			bound[uid] = bound[uid] || on != ""
 			if on == "" {
-				waiting[job] = p.GetCreationTimestamp().Time
+				waiting[uid] = p.GetCreationTimestamp().Time
 			}
 		}
 	}
@@ -667,7 +696,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			continue
 		}
 		r := readRunner(j)
-		r.born, r.bound, r.waiting = born[r.name], bound[r.name], waiting[r.name]
+		r.born, r.bound, r.waiting = born[r.uid], bound[r.uid], waiting[r.uid]
 		v.runners = append(v.runners, r)
 		// A runner pinned to a node holds its room there from the moment it is
 		// admitted, so two launches never count the same room twice; once its pod is
@@ -686,8 +715,9 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 				v.nodes[j].used = read(usage, 0)
 			}
 		}
-		// What every other pod on a node uses is the node's use less its runners'.
-		// Without the runners' own readings, they are taken to use what they request.
+		// What the pods that are not microVMs use is the node's use less the
+		// microVMs'. Without the runners' own readings, they are taken to use what
+		// they request, as every other microVM is.
 		runnerUse := runnerReq
 		if pm, err := k.dyn.Resource(k8s.PodMetrics).Namespace(ns).List(ctx, metav1.ListOptions{LabelSelector: "hanzo.ai/runner"}); err == nil {
 			runnerUse = map[string]int64{}
@@ -701,7 +731,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			}
 		}
 		for j := range v.nodes {
-			v.nodes[j].other = max(v.nodes[j].other, v.nodes[j].used.mem-runnerUse[v.nodes[j].name])
+			name := v.nodes[j].name
+			v.nodes[j].other = max(v.nodes[j].other, v.nodes[j].used.mem-runnerUse[name]-vmReq[name])
 		}
 	}
 
@@ -736,18 +767,29 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	return v, nil
 }
 
-// podMemLimit is the memory a pod's microVM boots with: its containers' memory
-// limits and the runtime's overhead.
-func podMemLimit(spec map[string]any) int64 {
-	var lim int64
-	containers, _, _ := unstructured.NestedSlice(spec, "containers")
-	for _, c := range containers {
+// podLimit is what a pod may hold at once: per resource, its containers'
+// limits, or an init container's when that is more, and the runtime's overhead.
+// A container with no limit counts what it requests. A microVM boots with its
+// memory.
+func podLimit(spec map[string]any) amount {
+	of := func(c any) amount {
 		m, _ := c.(map[string]any)
 		l, _, _ := unstructured.NestedMap(m, "resources", "limits")
-		lim += read(l, 0).mem
+		r, _, _ := unstructured.NestedMap(m, "resources", "requests")
+		lim, req := read(l, 0), read(r, 0)
+		return amount{cmp.Or(lim.cpu, req.cpu), cmp.Or(lim.mem, req.mem), cmp.Or(lim.disk, req.disk)}
+	}
+	var sum, init amount
+	containers, _, _ := unstructured.NestedSlice(spec, "containers")
+	for _, c := range containers {
+		sum = sum.add(of(c))
+	}
+	inits, _, _ := unstructured.NestedSlice(spec, "initContainers")
+	for _, c := range inits {
+		init = init.max(of(c))
 	}
 	overhead, _, _ := unstructured.NestedMap(spec, "overhead")
-	return lim + read(overhead, 0).mem
+	return sum.max(init).add(read(overhead, 0))
 }
 
 // readRunner reads a runner Job: its org and uid, and its template's provider,
@@ -755,7 +797,8 @@ func podMemLimit(spec map[string]any) int64 {
 // its resources.
 func readRunner(j *unstructured.Unstructured) runner {
 	spec, _, _ := unstructured.NestedMap(j.Object, "spec", "template", "spec")
-	r := runner{name: j.GetName(), provider: j.GetLabels()["hanzo.ai/runner"], org: j.GetLabels()["hanzo.ai/org"], uid: j.GetUID(), node: pinned(spec)}
+	r := runner{name: j.GetName(), provider: j.GetLabels()["hanzo.ai/runner"], org: j.GetLabels()["hanzo.ai/org"],
+		uid: j.GetUID(), created: j.GetCreationTimestamp().Time, node: pinned(spec)}
 	r.priority, _ = spec["priorityClassName"].(string)
 	r.arch, _, _ = unstructured.NestedString(spec, "nodeSelector", "kubernetes.io/arch")
 	tolerations, _, _ := unstructured.NestedSlice(spec, "tolerations")
@@ -870,8 +913,10 @@ func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
 		burst.cpu = max(floor.cpu, 4*want.cpu, up(p90(peak)))
 		burst.mem = max(floor.mem, mib(2*want.mem))
 	}
+	// A maxLimitRequestRatio holds the limit to a multiple of the request, so the
+	// request is raised to what the floor needs under it, never the floor lowered.
 	lim := burst.min(b.max).min(top.lim)
-	req := want.max(b.min).min(lim).min(top.req)
+	req := want.max(b.min).max(b.least(floor.min(lim))).min(lim).min(top.req)
 	lim = lim.min(b.capped(req))
 	return shape{req: req, lim: lim}, floor.max(req).min(lim)
 }
@@ -1098,8 +1143,8 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 }
 
 // share says why a runner of org's job, by provider, at this priority, charging
-// c, would hold more than its share of a quota that counts it, or "". Both
-// shares count the runner being admitted.
+// c, would hold more than its share, or "". Every share counts the runner being
+// admitted.
 //
 // The forge's runners together may hold half of a quota — its pods, requests or
 // limits — across every architecture and accelerator: halves held per lane
@@ -1109,9 +1154,15 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 // day. cloud's own train keeps forge jobs queued most of the day, so a forge
 // drained first held every slot and no GitHub workflow ran.
 //
-// One org's runners may hold half of a quota's requests, so one org's backlog
-// or heavy history cannot take the quota from the others.
-func (v view) share(org, provider, priority string, c charge) string {
+// One org's runners may hold half of a quota — its pods, requests or limits —
+// and half of the memory the cluster's nodes have for microVMs (vmRoom), which
+// is what a heavy runner takes: one org's backlog or heavy history cannot take
+// the cluster from the others. A runner registers in its org's pool (forge
+// owner, GitHub org) and takes that pool's jobs, so the org is the runner's.
+// A deploy runner is the platform's and holds no org's share.
+func (v view) share(org, provider, priority string, c charge, p policy) string {
+	deploy := priority == deployPriorityClass
+	ours := func(r runner) bool { return r.org == org && r.priority != deployPriorityClass }
 	for _, q := range v.quotas {
 		if !q.counts(priority) {
 			continue
@@ -1124,7 +1175,7 @@ func (v view) share(org, provider, priority string, c charge) string {
 			if forgeProvider(r.provider) {
 				forge = forge.add(r.charge(v.runtime.overhead))
 			}
-			if r.org == org {
+			if ours(r) {
 				mine = mine.add(r.charge(v.runtime.overhead))
 			}
 		}
@@ -1133,12 +1184,38 @@ func (v view) share(org, provider, priority string, c charge) string {
 				return "the forge would hold more than half of quota " + q.name + " " + r
 			}
 		}
-		mine = mine.add(c)
-		if r := (quota{hard: charge{pods: unbounded, req: q.hard.req, lim: boundless}}).half(mine); r != "" {
-			return "org " + org + " would hold more than half of quota " + q.name + " " + r
+		if !deploy {
+			if r := q.half(mine.add(c)); r != "" {
+				return "org " + org + " would hold more than half of quota " + q.name + " " + r
+			}
 		}
 	}
+	if deploy {
+		return ""
+	}
+	held := c.lim.mem
+	for _, r := range v.runners {
+		if ours(r) {
+			held += r.shape.lim.mem + v.runtime.overhead.mem
+		}
+	}
+	if room := v.vmRoom(p); held > room-room/2 {
+		return fmt.Sprintf("org %s would hold more than half of the %s the nodes have for microVMs", org, binary(room/mi*mi))
+	}
 	return ""
+}
+
+// vmRoom is the memory the nodes that take runners now have for microVMs: each
+// one's room less what its pods that are not microVMs hold (placement.limitRoom).
+func (v view) vmRoom(p policy) int64 {
+	pl := v.placement(need{}, runnerPriorityClass, p, nil)
+	var room int64
+	for _, n := range v.nodes {
+		if pl.matches(n) && pl.blocked(n) == "" {
+			room += max(0, pl.limitRoom(n))
+		}
+	}
+	return room
 }
 
 // room is how many runners of the baseline size the cluster could start now, in
@@ -1166,9 +1243,10 @@ func (v view) room(p policy) int {
 	return int(n)
 }
 
-// stranded is each runner whose pod has waited unbound for strandGrace by now,
-// with the state of the node it is pinned to: gone, taking no pod, or Ready with
-// no room for it. Its pod would wait until the Job's deadline, holding its place
+// stranded is each runner that has waited strandGrace by now without starting,
+// with why: its Job has no pod (the Job controller could not make one), or its
+// pod is unbound and the node it is pinned to is gone, takes no pod, or is Ready
+// with no room for it. It would wait until the Job's deadline, holding its place
 // in the quota all the while.
 func (v view) stranded(now time.Time) map[string]string {
 	at := map[string]node{}
@@ -1177,7 +1255,13 @@ func (v view) stranded(now time.Time) map[string]string {
 	}
 	out := map[string]string{}
 	for _, r := range v.runners {
-		if !r.born || r.bound || r.node == "" || now.Sub(r.waiting) < strandGrace {
+		switch {
+		case !r.born:
+			if !r.created.IsZero() && now.Sub(r.created) >= strandGrace {
+				out[r.name] = "no pod made"
+			}
+			continue
+		case r.bound || r.node == "" || now.Sub(r.waiting) < strandGrace:
 			continue
 		}
 		n, ok := at[r.node]
@@ -1191,35 +1275,71 @@ func (v view) stranded(now time.Time) map[string]string {
 	return out
 }
 
-// reapStranded deletes every stranded runner — its registration Secret, then
-// its Job, the one this view read and no later one of its name — so its job is
-// queued for a runner again and the next pass places it on a node that takes it.
-// The Secret goes first: a Job of the same name cannot be made while this one
-// stands, so the Secret deleted is this runner's.
+// reapStranded deletes every stranded runner's Job — the one this view read, by
+// its uid, and no later one of its name — so its job is queued for a runner
+// again and the next pass places it on a node that takes it. The registration
+// Secret is the Job's dependent and goes with it; a Job that cannot be deleted
+// keeps it.
 func reapStranded(s *cloud.Service[state], ctx context.Context, ns string, v view) {
-	k := s.State.k8s
 	uid := map[string]types.UID{}
 	for _, r := range v.runners {
 		uid[r.name] = r.uid
 	}
 	stranded := v.stranded(time.Now())
-	background := metav1.DeletePropagationBackground
 	for _, name := range slices.Sorted(maps.Keys(stranded)) {
 		why := stranded[name]
-		if err := k.dyn.Resource(secretsGVR).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
-			s.Log.Error("runner queue: stranded runner's registration not deleted", "runner", name, "node", why, "err", err)
+		if err := deleteJob(ctx, s.State.k8s, ns, name, uid[name]); err != nil {
+			s.Log.Error("runner queue: stranded runner not deleted", "runner", name, "why", why, "err", err)
 			continue
 		}
-		opts := metav1.DeleteOptions{PropagationPolicy: &background}
-		if u := uid[name]; u != "" {
-			opts.Preconditions = &metav1.Preconditions{UID: &u}
-		}
-		if err := k.dyn.Resource(jobsGVR).Namespace(ns).Delete(ctx, name, opts); err != nil && !apierrors.IsNotFound(err) {
-			s.Log.Error("runner queue: stranded runner not deleted", "runner", name, "node", why, "err", err)
-			continue
-		}
-		s.Log.Info("runner queue: runner stranded; deleted to place again", "runner", name, "node", why)
+		s.Log.Info("runner queue: runner stranded; deleted to place again", "runner", name, "why", why)
 	}
+}
+
+// deleteJob deletes Job name in ns if it is still the one of this uid (any,
+// when uid is ""), with its pods and its registration Secret behind it. A Job
+// already gone is no error.
+func deleteJob(ctx context.Context, k *k8sClient, ns, name string, uid types.UID) error {
+	background := metav1.DeletePropagationBackground
+	opts := metav1.DeleteOptions{PropagationPolicy: &background}
+	if uid != "" {
+		opts.Preconditions = &metav1.Preconditions{UID: &uid}
+	}
+	if err := k.dyn.Resource(jobsGVR).Namespace(ns).Delete(ctx, name, opts); err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+	return nil
+}
+
+// admission makes this process's launches one at a time: each reads the
+// cluster, places its runner and creates its Job and Secret before the next
+// reads, so no two place on one view.
+var admission sync.Mutex
+
+// admitting runs admit, the launch's read, placement and creation, alone. A
+// deployment of several replicas admits on the one holding the queue's lease
+// (queueLease), and admit's context ends when that right does; the others
+// refuse with errTooManyRunners, and the job stays queued for the queue loop,
+// which runs on that replica. A GitHub delivery a replica refused so waits for
+// the leader's next reconcile of GitHub's queue (githubEvery).
+func admitting(s *cloud.Service[state], ctx context.Context, admit func(context.Context) error) error {
+	admission.Lock()
+	defer admission.Unlock()
+	co := s.Coord
+	if co == nil {
+		co = coord.Default()
+	}
+	if !co.Peered() {
+		return admit(ctx)
+	}
+	var err error
+	if derr := co.Lead(queueLease).Do(ctx, func(ctx context.Context) { err = admit(ctx) }); derr != nil {
+		if errors.Is(derr, coord.ErrNotHeld) {
+			return fmt.Errorf("%w: runners are admitted by the replica that holds %s", errTooManyRunners, queueLease)
+		}
+		return derr
+	}
+	return err
 }
 
 // admitRunner decides where the runner for a job goes and what it asks for there, or
@@ -1251,7 +1371,7 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 		return c, v, err
 	}
 	charged := charge{pods: 1, req: c.shape.req.add(v.runtime.overhead), lim: c.shape.lim.add(v.runtime.overhead)}
-	if why := v.share(ev.Org, ev.Provider, priority, charged); why != "" {
+	if why := v.share(ev.Org, ev.Provider, priority, charged, p); why != "" {
 		return choice{}, v, fmt.Errorf("%w: %s", errTooManyRunners, why)
 	}
 	return c, v, nil
@@ -1270,8 +1390,7 @@ func runnerGrants(ns string) []grant {
 	const (
 		refused  = "every runner launch is refused"
 		degraded = "runners are placed by requests and sized by the baseline"
-		stuck    = "a stranded runner or a half-made launch stays until its deadline"
-		stale    = "a launch over a stale registration of the same name is refused"
+		stuck    = "a stranded, spent or half-made runner stays until its deadline"
 	)
 	return []grant{
 		{"node.k8s.io", "runtimeclasses", "get", "", refused},
@@ -1282,8 +1401,8 @@ func runnerGrants(ns string) []grant {
 		{"", "limitranges", "list", ns, refused},
 		{"batch", "jobs", "create", ns, refused},
 		{"", "secrets", "create", ns, refused},
+		{"batch", "jobs", "get", ns, stuck},
 		{"batch", "jobs", "delete", ns, stuck},
-		{"", "secrets", "delete", ns, stale},
 		{k8s.NodeMetrics.Group, "nodes", "list", "", degraded},
 		{k8s.PodMetrics.Group, "pods", "list", ns, degraded},
 	}
@@ -1328,19 +1447,21 @@ func checkRunnerGrants(s *cloud.Service[state], ctx context.Context) {
 	}
 }
 
-// workload names what a runner's usage is kept under: the provider, the
-// repository and the labels it registers with, sorted and lower-cased. A runner
-// takes whatever queued job its labels match, so it is the labels more than the
-// repository that say what it will run; the repository keeps two projects that
-// share labels apart.
+// workload names what a runner's usage is kept under: its pool — the provider,
+// the owner of the repository (the forge owner or GitHub org it registers
+// under) — and the labels it registers with, sorted and lower-cased. A runner
+// takes the oldest queued job of its pool its labels match, from any of the
+// owner's repositories, so the repository that queued the job it was launched
+// for says nothing of what it runs.
 func workload(provider, repo string, labels []string) string {
 	if forgeProvider(provider) {
 		provider = "forge"
 	}
+	owner, _, _ := strings.Cut(repo, "/")
 	ls := make([]string, len(labels))
 	for i, l := range labels {
 		ls[i] = strings.ToLower(l)
 	}
 	slices.Sort(ls)
-	return provider + "/" + strings.ToLower(repo) + "/" + strings.Join(slices.Compact(ls), ",")
+	return provider + "/" + strings.ToLower(owner) + "/" + strings.Join(slices.Compact(ls), ",")
 }

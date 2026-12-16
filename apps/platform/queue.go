@@ -72,8 +72,12 @@ const (
 	githubReconcile = 2 * time.Minute
 )
 
+// queueLease is the lease of the queue loop, and of runner admission
+// (admitting): one replica starts runners.
+const queueLease = "platform:queue"
+
 func runQueue(s *cloud.Service[state], ctx context.Context) {
-	lead := s.Coord.Lead("platform:queue")
+	lead := s.Coord.Lead(queueLease)
 	t := time.NewTicker(queueInterval)
 	defer t.Stop()
 	due := false // a GitHub reconcile is owed, and waits for a pass that can run it
@@ -223,23 +227,26 @@ func reconcileGitHub(s *cloud.Service[state], ctx context.Context, ns string, fr
 	}
 }
 
-// fairOrder answers the forge's queue, oldest first, one repository at a time: each
-// repository's oldest job, then each one's next, repositories in the order of their
-// oldest job. A repository with a hundred jobs waiting does not hold every slot ahead of
-// one with a single job.
+// fairOrder answers the forge's queue, oldest first, one pool at a time: each
+// pool's oldest job, then each one's next, pools in the order of their oldest
+// job. A pool is an owner's jobs of one label set (workload): a runner registers
+// under its job's owner with its job's labels, and the forge hands it that
+// owner's oldest waiting job its labels cover, whichever repository queued it.
+// So a pool with a hundred jobs waiting does not hold every slot ahead of one
+// with a single job, while the order within a pool is the forge's.
 func fairOrder(jobs []forge.Job) []forge.Job {
-	var repos []string
+	var pools []string
 	by := map[string][]forge.Job{}
 	for _, j := range jobs {
-		k := j.Owner + "/" + j.Repo
+		k := workload("forge", j.Owner+"/"+j.Repo, j.Labels)
 		if _, ok := by[k]; !ok {
-			repos = append(repos, k)
+			pools = append(pools, k)
 		}
 		by[k] = append(by[k], j)
 	}
 	out := make([]forge.Job, 0, len(jobs))
 	for round := 0; len(out) < len(jobs); round++ {
-		for _, k := range repos {
+		for _, k := range pools {
 			if round < len(by[k]) {
 				out = append(out, by[k][round])
 			}
@@ -248,8 +255,9 @@ func fairOrder(jobs []forge.Job) []forge.Job {
 	return out
 }
 
-// queued starts a runner for each job the forge holds queued, a repository at a time
-// (fairOrder), and answers how many it started.
+// queued starts a runner for each job the forge holds queued, a pool at a time
+// (fairOrder), and answers how many it started. The runner takes its pool's
+// oldest job, which need not be the one it was started for.
 //
 // A job refused for room, or for no node of its architecture, holds its lane —
 // the architecture and accelerator it needs — for the rest of the pass: the jobs
@@ -298,7 +306,7 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		switch {
 		case err == nil:
 			started++
-			s.Log.Info("runner queue: forge job started", "org", org, "repo", repo, "job", j.ID, "runner", name)
+			s.Log.Info("runner queue: runner started for class", "org", org, "owner", j.Owner, "labels", j.Labels, "queued", j.ID, "runner", name)
 		case errors.Is(err, errTooManyRunners), errors.Is(err, errNoNode):
 			full[lane] = true
 			s.Log.Info("runner queue: lane waits", "lane", lane, "repo", repo, "job", j.ID, "err", err)

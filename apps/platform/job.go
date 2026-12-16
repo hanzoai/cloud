@@ -11,6 +11,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
+	mintid "hanzo.ai/cloud/sdk/mint"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -213,19 +214,19 @@ daemon=$!
 wait "$daemon"`
 
 // registerContainer is a forge runner's init container: the only place its
-// registration token reaches. The token registers runners for every job of its
-// owner, and a job's steps run as the daemon's children under the daemon's user.
-// So the token is read here, the runner registered, and this container exits
-// before the job's container starts, which runs the daemon from the state file
-// alone.
-func registerContainer(image, name, url, labels string) map[string]any {
+// registration token, in Secret secret, reaches. The token registers runners for
+// every job of its owner, and a job's steps run as the daemon's children under
+// the daemon's user. So the token is read here, the runner registered, and this
+// container exits before the job's container starts, which runs the daemon from
+// the state file alone.
+func registerContainer(image, name, secret, url, labels string) map[string]any {
 	return map[string]any{
 		"name":    "register",
 		"image":   image,
 		"command": []any{"/bin/sh", "-c", registerScript},
 		"env": []any{
 			map[string]any{"name": "GIT_RUNNER_URL", "value": url},
-			registration("GIT_RUNNER_TOKEN", name),
+			registration("GIT_RUNNER_TOKEN", secret),
 			map[string]any{"name": "RUNNER_NAME", "value": name},
 			map[string]any{"name": "RUNNER_LABELS", "value": labels},
 			map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
@@ -239,18 +240,17 @@ func registerContainer(image, name, url, labels string) map[string]any {
 	}
 }
 
-// runnerSecret writes the registration beside its Job. It is created after the
-// Job, because the owner reference needs the Job's uid; a pod that starts first
-// waits in CreateContainerConfigError and the kubelet retries once it exists. A
-// Secret of the name already there is a former runner's, whose Job is gone and
-// whose Secret the garbage collector has not reached yet: it is deleted and the
-// new one made, which needs no grant to update a Secret.
-func runnerSecret(ctx context.Context, k *k8sClient, ns string, job *unstructured.Unstructured, token string) error {
+// runnerSecret writes the registration beside its Job, as Secret name. It is
+// created after the Job, because the owner reference needs the Job's uid; a pod
+// that starts first waits in CreateContainerConfigError and the kubelet retries
+// once it exists. The name is the Job's own (registrationName), so a former
+// runner's Secret the garbage collector has not reached yet is never this one.
+func runnerSecret(ctx context.Context, k *k8sClient, ns, name string, job *unstructured.Unstructured, token string) error {
 	secret := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1",
 		"kind":       "Secret",
 		"metadata": map[string]any{
-			"name":      job.GetName(),
+			"name":      name,
 			"namespace": ns,
 			"labels":    map[string]any{"hanzo.ai/managed-by": "platform"},
 			"ownerReferences": []any{map[string]any{
@@ -262,18 +262,15 @@ func runnerSecret(ctx context.Context, k *k8sClient, ns string, job *unstructure
 		"type":       "Opaque",
 		"stringData": map[string]any{"token": token},
 	}}
-	_, err := k.dyn.Resource(secretsGVR).Namespace(ns).Create(ctx, secret, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
-		err = k.dyn.Resource(secretsGVR).Namespace(ns).Delete(ctx, job.GetName(), metav1.DeleteOptions{})
-		if err == nil || apierrors.IsNotFound(err) {
-			_, err = k.dyn.Resource(secretsGVR).Namespace(ns).Create(ctx, secret, metav1.CreateOptions{})
-		}
-	}
-	if err != nil {
+	if _, err := k.dyn.Resource(secretsGVR).Namespace(ns).Create(ctx, secret, metav1.CreateOptions{}); err != nil {
 		return fmt.Errorf("runner: registration secret: %w", err)
 	}
 	return nil
 }
+
+// registrationName is the name of runner Job name's registration Secret: the
+// Job's name and a random part, one Secret to one Job.
+func registrationName(name string) string { return strings.ReplaceAll(mintid.ID(name), "_", "-") }
 
 // launch creates the Job for one queued workflow job and answers its name.
 func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (string, error) {
@@ -306,6 +303,7 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		return "", fmt.Errorf("runner: no registration for the job")
 	}
 	name := cloud.RunnerName(ev.Provider, repo, ev.ID, ev.Try)
+	secret := registrationName(name)
 	var env []any
 	var register map[string]any // a forge runner's init container
 	switch ev.Provider {
@@ -317,7 +315,7 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		for i, l := range ev.Labels {
 			labels[i] = l + ":host"
 		}
-		register = registerContainer(image, name, ev.URL, strings.Join(labels, ","))
+		register = registerContainer(image, name, secret, ev.URL, strings.Join(labels, ","))
 		env = []any{
 			map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
 			// A forge that answers a poll after the runner stopped waiting has already assigned
@@ -329,7 +327,7 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		}
 	case "github":
 		env = []any{
-			registration("RUNNER_JITCONFIG", name),
+			registration("RUNNER_JITCONFIG", secret),
 			map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
 		}
 	default:
@@ -342,19 +340,25 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 	}
 	// One delivery becomes one runner, and a runner's memory is its node's, so a
 	// runner starts only where the namespace's quota and a node's room hold it
-	// (capacity.go). A refused job stays queued, and the queue loop starts it once
-	// room frees.
+	// (capacity.go), and one launch at a time decides that (admitting). A refused
+	// job stays queued, and the queue loop starts it once room frees.
 	nd := need{arch: arch, accel: runnerAccel(ev.Labels)}
 	priority := runnerPriority(ev.Org, ev.Labels)
 	work := workload(ev.Provider, ev.Repo, ev.Labels)
-	pick, v, err := admitRunner(s, ctx, ns, ev, nd, priority, work)
-	if err != nil {
-		s.Log.Info("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "job", ev.ID, "err", err)
-		return "", err
-	}
 	var tolerations []any
 	for _, t := range runnerTolerations() {
 		tolerations = append(tolerations, t.render())
+	}
+	annotations := map[string]any{
+		"cluster-autoscaler.kubernetes.io/safe-to-evict": "false",
+		workloadAnnotation: work,
+		orgAnnotation:      ev.Org,
+	}
+	container := map[string]any{
+		"name":            "runner",
+		"image":           image,
+		"env":             env,
+		"securityContext": hardenedContainerSecurityContext(runnerUID, runnerGID),
 	}
 	job := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "batch/v1",
@@ -385,13 +389,8 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 				// The workload, org and arch are what the usage sampler records the
 				// runner's peak under (usage.go).
 				"metadata": map[string]any{
-					"labels": map[string]any{"hanzo.ai/runner": ev.Provider},
-					"annotations": map[string]any{
-						"cluster-autoscaler.kubernetes.io/safe-to-evict": "false",
-						workloadAnnotation: work,
-						orgAnnotation:      ev.Org,
-						archAnnotation:     pick.arch,
-					},
+					"labels":      map[string]any{"hanzo.ai/runner": ev.Provider},
+					"annotations": annotations,
 				},
 				"spec": map[string]any{
 					"restartPolicy":                "Never",
@@ -407,15 +406,7 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 						map[string]any{"name": ghcrPullSecret},
 						map[string]any{"name": ociPullSecret},
 					},
-					"containers": []any{map[string]any{
-						"name":            "runner",
-						"image":           image,
-						"env":             env,
-						"securityContext": hardenedContainerSecurityContext(runnerUID, runnerGID),
-						// The request is what the workload used before and the limit what
-						// the namespace and the node allow (capacity.go size).
-						"resources": pick.shape.resources(),
-					}},
+					"containers": []any{container},
 				},
 			},
 		},
@@ -424,44 +415,57 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 	if register != nil {
 		pod["initContainers"] = []any{register}
 		pod["volumes"] = []any{map[string]any{"name": "state", "emptyDir": map[string]any{"sizeLimit": "64Mi"}}}
-		runner := pod["containers"].([]any)[0].(map[string]any)
-		runner["command"] = []any{"/usr/bin/tini", "--", "/bin/sh", "-c", daemonScript}
-		runner["volumeMounts"] = []any{map[string]any{"name": "state", "mountPath": runnerState}}
+		container["command"] = []any{"/usr/bin/tini", "--", "/bin/sh", "-c", daemonScript}
+		container["volumeMounts"] = []any{map[string]any{"name": "state", "mountPath": runnerState}}
 	}
 	selector := map[string]any{microVMNodeLabel: "true"}
 	if arch != "" {
 		selector["kubernetes.io/arch"] = arch
 	}
 	pod["nodeSelector"] = selector
-	pin(pod, pick.node)
-	k8s.AvoidPressure(pod)
-	created, err := k.dyn.Resource(jobsGVR).Namespace(ns).Create(ctx, job, metav1.CreateOptions{})
+	err = admitting(s, ctx, func(ctx context.Context) error {
+		pick, v, err := admitRunner(s, ctx, ns, ev, nd, priority, work)
+		if err != nil {
+			return err
+		}
+		annotations[archAnnotation] = pick.arch
+		// The request is what the workload used before and the limit what the
+		// namespace and the node allow (capacity.go size).
+		container["resources"] = pick.shape.resources()
+		pin(pod, pick.node)
+		k8s.AvoidPressure(pod)
+		created, err := k.dyn.Resource(jobsGVR).Namespace(ns).Create(ctx, job, metav1.CreateOptions{})
+		if err != nil {
+			// A quota on Jobs themselves (count/jobs.batch) refuses here, and is
+			// capacity like any other: the job waits its turn.
+			if apierrors.IsForbidden(err) && strings.Contains(err.Error(), "exceeded quota") {
+				return fmt.Errorf("%w: %v", errTooManyRunners, err)
+			}
+			return err
+		}
+		if err := runnerSecret(ctx, k, ns, secret, created, ev.Token); err != nil {
+			// A Job without its registration would start a runner that cannot
+			// register; it goes, and with it the name a later launch needs.
+			if derr := deleteJob(ctx, k, ns, name, created.GetUID()); derr != nil {
+				s.Log.Error("runner: Job without its registration not deleted", "runner", name, "err", derr)
+			}
+			return err
+		}
+		// The runner takes the oldest job of its pool its labels cover, which may
+		// be another repository's than the one that queued it.
+		s.Log.Info("runner launched", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "name", name,
+			"workload", work, "node", pick.node, "arch", pick.arch, "accelerator", nd.accel, "priority", priority,
+			"cpu", milli(pick.shape.req.cpu), "memory", binary(pick.shape.req.mem),
+			"cpu_limit", milli(pick.shape.lim.cpu), "memory_limit", binary(pick.shape.lim.mem),
+			"sized_by_runs", pick.runs, "score", fmt.Sprintf("%.3f", pick.score), "metrics", v.metrics,
+			"limit_clamped_by", pick.clamped)
+		return nil
+	})
 	if err != nil {
-		// A quota on Jobs themselves (count/jobs.batch) refuses here, and is
-		// capacity like any other: the job waits its turn.
-		if apierrors.IsForbidden(err) && strings.Contains(err.Error(), "exceeded quota") {
-			return "", fmt.Errorf("%w: %v", errTooManyRunners, err)
+		if errors.Is(err, errTooManyRunners) {
+			s.Log.Info("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "err", err)
 		}
 		return "", err
 	}
-	if err := runnerSecret(ctx, k, ns, created, ev.Token); err != nil {
-		// A Job without its registration would start a runner that cannot
-		// register; it goes, and with it the name a later launch needs.
-		background, uid := metav1.DeletePropagationBackground, created.GetUID()
-		opts := metav1.DeleteOptions{PropagationPolicy: &background}
-		if uid != "" {
-			opts.Preconditions = &metav1.Preconditions{UID: &uid}
-		}
-		if derr := k.dyn.Resource(jobsGVR).Namespace(ns).Delete(ctx, name, opts); derr != nil && !apierrors.IsNotFound(derr) {
-			s.Log.Error("runner: Job without its registration not deleted", "runner", name, "err", derr)
-		}
-		return "", err
-	}
-	s.Log.Info("runner launched", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "job", ev.ID, "name", name,
-		"workload", work, "node", pick.node, "arch", pick.arch, "accelerator", nd.accel, "priority", priority,
-		"cpu", milli(pick.shape.req.cpu), "memory", binary(pick.shape.req.mem),
-		"cpu_limit", milli(pick.shape.lim.cpu), "memory_limit", binary(pick.shape.lim.mem),
-		"sized_by_runs", pick.runs, "score", fmt.Sprintf("%.3f", pick.score), "metrics", v.metrics,
-		"limit_clamped_by", pick.clamped)
 	return name, nil
 }
