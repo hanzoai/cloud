@@ -155,8 +155,9 @@ func exposeJob() {
 				Labels: in.Labels, URL: in.URL, Token: in.Token, Try: in.Try,
 			})
 			if err != nil {
-				// A full cluster is 429; the queue loop starts the job once a slot frees.
-				if errors.Is(err, errTooManyRunners) {
+				// A full cluster, or one with no node of the job's architecture, is
+				// 429; the queue loop starts the job once a node has room for it.
+				if errors.Is(err, cloud.ErrRunnerCapacity) {
 					return nil, zip.Errorf(429, "platform job: %v", err)
 				}
 				return nil, err
@@ -188,7 +189,10 @@ func registration(name, secret string) map[string]any {
 
 // runnerSecret writes the registration beside its Job. It is created after the
 // Job, because the owner reference needs the Job's uid; a pod that starts first
-// waits in CreateContainerConfigError and the kubelet retries once it exists.
+// waits in CreateContainerConfigError and the kubelet retries once it exists. A
+// Secret of the name already there is a former runner's, whose Job is gone and
+// whose Secret the garbage collector has not reached yet: it is deleted and the
+// new one made, which needs no grant to update a Secret.
 func runnerSecret(ctx context.Context, k *k8sClient, ns string, job *unstructured.Unstructured, token string) error {
 	secret := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1",
@@ -208,7 +212,10 @@ func runnerSecret(ctx context.Context, k *k8sClient, ns string, job *unstructure
 	}}
 	_, err := k.dyn.Resource(secretsGVR).Namespace(ns).Create(ctx, secret, metav1.CreateOptions{})
 	if apierrors.IsAlreadyExists(err) {
-		_, err = k.dyn.Resource(secretsGVR).Namespace(ns).Update(ctx, secret, metav1.UpdateOptions{})
+		err = k.dyn.Resource(secretsGVR).Namespace(ns).Delete(ctx, job.GetName(), metav1.DeleteOptions{})
+		if err == nil || apierrors.IsNotFound(err) {
+			_, err = k.dyn.Resource(secretsGVR).Namespace(ns).Create(ctx, secret, metav1.CreateOptions{})
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("runner: registration secret: %w", err)
@@ -295,7 +302,7 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		return "", err
 	}
 	var tolerations []any
-	for _, t := range runnerTolerations(nd) {
+	for _, t := range runnerTolerations() {
 		tolerations = append(tolerations, t.render())
 	}
 	job := &unstructured.Unstructured{Object: map[string]any{
@@ -380,14 +387,23 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		return "", err
 	}
 	if err := runnerSecret(ctx, k, ns, created, ev.Token); err != nil {
-		background := metav1.DeletePropagationBackground
-		_ = k.dyn.Resource(jobsGVR).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{PropagationPolicy: &background})
+		// A Job without its registration would start a runner that cannot
+		// register; it goes, and with it the name a later launch needs.
+		background, uid := metav1.DeletePropagationBackground, created.GetUID()
+		opts := metav1.DeleteOptions{PropagationPolicy: &background}
+		if uid != "" {
+			opts.Preconditions = &metav1.Preconditions{UID: &uid}
+		}
+		if derr := k.dyn.Resource(jobsGVR).Namespace(ns).Delete(ctx, name, opts); derr != nil && !apierrors.IsNotFound(derr) {
+			s.Log.Error("runner: Job without its registration not deleted", "runner", name, "err", derr)
+		}
 		return "", err
 	}
 	s.Log.Info("runner launched", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "job", ev.ID, "name", name,
 		"workload", work, "node", pick.node, "arch", pick.arch, "accelerator", nd.accel, "priority", priority,
 		"cpu", milli(pick.shape.req.cpu), "memory", binary(pick.shape.req.mem),
 		"cpu_limit", milli(pick.shape.lim.cpu), "memory_limit", binary(pick.shape.lim.mem),
-		"sized_by_runs", pick.runs, "score", fmt.Sprintf("%.3f", pick.score), "metrics", v.metrics)
+		"sized_by_runs", pick.runs, "score", fmt.Sprintf("%.3f", pick.score), "metrics", v.metrics,
+		"limit_clamped_by", pick.clamped)
 	return name, nil
 }

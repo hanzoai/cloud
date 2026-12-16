@@ -15,6 +15,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	clienttesting "k8s.io/client-go/testing"
 )
@@ -29,7 +30,8 @@ var open = bounds{max: boundless, pod: boundless, ratio: boundless}
 
 // A runner's shape is its workload's history under the node's, the quota's and
 // the LimitRange's ceilings: the request from the p90 of its runs, the limit
-// from its request and its peaks.
+// from its request and its peaks and never below the baseline limit, and the
+// floor no quota may take the limit below.
 func TestSize(t *testing.T) {
 	top := shape{req: amount{16000, 100 * gi, 300 * gi}, lim: amount{20000, 128 * gi, 400 * gi}}
 	ten := func(cpu, mem int64) []run {
@@ -39,36 +41,49 @@ func TestSize(t *testing.T) {
 		}
 		return rs
 	}
+	base := amount{6000, 24 * gi, 80 * gi}
+	var mixed []run
+	for i := range 20 {
+		r := run{100, 200, 900 * mi}
+		if i == 5 || i == 12 {
+			r = run{800, 1600, 30 * gi}
+		}
+		mixed = append(mixed, r)
+	}
 	for _, c := range []struct {
-		name string
-		runs []run
-		top  shape
-		b    bounds
-		want shape
+		name  string
+		runs  []run
+		top   shape
+		b     bounds
+		want  shape
+		floor amount
 	}{
 		{"no history asks the baseline, up to the baseline limit", nil, top, open,
-			shape{amount{1500, 1536 * mi, 10 * gi}, amount{6000, 24 * gi, 80 * gi}}},
-		{"p90 of mean CPU and peak memory, with headroom; limits four and two times them", ten(1000, 4*gi), top, open,
-			shape{amount{11250, 5 * gi, 10 * gi}, amount{20000, 10 * gi, 80 * gi}}},
+			shape{amount{1500, 1536 * mi, 10 * gi}, base}, base},
+		{"p90 of mean CPU and peak memory, with headroom; a CPU limit four times it", ten(1000, 4*gi), top, open,
+			shape{amount{11250, 5 * gi, 10 * gi}, amount{20000, 24 * gi, 80 * gi}}, amount{11250, 24 * gi, 80 * gi}},
 		{"a CPU limit follows the peaks", []run{{1000, 12000, gi}}, top, open,
-			shape{amount{1250, 1280 * mi, 10 * gi}, amount{15000, 2560 * mi, 80 * gi}}},
-		{"a memory limit reaches the newest run, the request does not", append([]run{{1000, 2000, 10 * gi}}, ten(100, 2*gi)[:9]...), top, open,
-			shape{amount{1125, 2560 * mi, 10 * gi}, amount{4500, 12800 * mi, 80 * gi}}},
-		{"an idle workload asks the floor", []run{{50, 100, 64 * mi}}, top, open,
-			shape{amount{floorCPU, floorMem, 10 * gi}, amount{1000, 512 * mi, 80 * gi}}},
-		{"the LimitRange's max caps request and limit", []run{{20000, 30000, 40 * gi}}, top, bounds{max: amount{8000, 32 * gi, unbounded}, pod: boundless, ratio: boundless},
-			shape{amount{8000, 32 * gi, 10 * gi}, amount{8000, 32 * gi, 80 * gi}}},
+			shape{amount{1250, 1280 * mi, 10 * gi}, amount{15000, 24 * gi, 80 * gi}}, base},
+		{"two heavy runs among eighteen light ones, a light one newest: the limit is the heaviest peak's", mixed, top, open,
+			shape{amount{floorCPU, 1125 * mi, 10 * gi}, amount{6000, 38400 * mi, 80 * gi}}, amount{6000, 38400 * mi, 80 * gi}},
+		{"an idle workload asks the floor and keeps the baseline limit", []run{{50, 100, 64 * mi}}, top, open,
+			shape{amount{floorCPU, floorMem, 10 * gi}, base}, base},
+		{"a big request's memory limit is twice it", []run{{4000, 8000, 20 * gi}}, top, open,
+			shape{amount{5000, 25 * gi, 10 * gi}, amount{20000, 50 * gi, 80 * gi}}, amount{6000, 25 * gi, 80 * gi}},
+		{"the LimitRange's max caps request, limit and floor", []run{{20000, 30000, 40 * gi}}, top, bounds{max: amount{8000, 32 * gi, unbounded}, pod: boundless, ratio: boundless},
+			shape{amount{8000, 32 * gi, 10 * gi}, amount{8000, 32 * gi, 80 * gi}}, amount{8000, 32 * gi, 80 * gi}},
 		{"the node's room caps the request, not the limit", []run{{20000, 20000, 4 * gi}}, shape{req: amount{6000, 100 * gi, 300 * gi}, lim: top.lim}, open,
-			shape{amount{6000, 5 * gi, 10 * gi}, amount{20000, 10 * gi, 80 * gi}}},
+			shape{amount{6000, 5 * gi, 10 * gi}, amount{20000, 24 * gi, 80 * gi}}, amount{6000, 24 * gi, 80 * gi}},
 		{"the LimitRange's min raises it", nil, top, bounds{min: amount{2000, 2 * gi, 0}, max: boundless, pod: boundless, ratio: boundless},
-			shape{amount{2000, 2 * gi, 10 * gi}, amount{6000, 24 * gi, 80 * gi}}},
+			shape{amount{2000, 2 * gi, 10 * gi}, base}, base},
 		{"the LimitRange's ratio caps the limit", nil, top, bounds{max: boundless, pod: boundless, ratio: amount{4000, 2000, unbounded}},
-			shape{amount{1500, 1536 * mi, 10 * gi}, amount{6000, 3072 * mi, 80 * gi}}},
+			shape{amount{1500, 1536 * mi, 10 * gi}, amount{6000, 3072 * mi, 80 * gi}}, amount{6000, 3072 * mi, 80 * gi}},
 		{"memory rounds up to a whole MiB", []run{{1000, 1000, 1000*mi + 1}}, top, open,
-			shape{amount{1250, 1251 * mi, 10 * gi}, amount{5000, 2502 * mi, 80 * gi}}},
+			shape{amount{1250, 1251 * mi, 10 * gi}, base}, base},
 	} {
-		if got := size(c.runs, c.top, c.b, 25); got != c.want {
-			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
+		got, floor := size(c.runs, c.top, c.b, 25)
+		if got != c.want || floor != c.floor {
+			t.Errorf("%s:\n got %+v floor %+v\nwant %+v floor %+v", c.name, got, floor, c.want, c.floor)
 		}
 	}
 }
@@ -96,7 +111,7 @@ func with(n node, f func(*node)) node {
 func TestPlace(t *testing.T) {
 	base := func(nd need) placement {
 		return placement{
-			need: nd, selector: map[string]string{microVMNodeLabel: "true"}, tolerate: runnerTolerations(nd),
+			need: nd, selector: map[string]string{microVMNodeLabel: "true"}, tolerate: runnerTolerations(),
 			bounds: open, runs: map[string][]run{}, policy: policy{reserve: 20, headroom: 25, window: 20},
 		}
 	}
@@ -139,6 +154,9 @@ func TestPlace(t *testing.T) {
 			return p
 		}(), []node{big}, "quota q pods", errTooManyRunners},
 		{"a tie goes to the first by name", base(need{}), []node{with(big, func(n *node) { n.name = "z" }), with(big, func(n *node) { n.name = "m" })}, "m", nil},
+		{"microVM memory limits already on a node", base(need{}), []node{small, with(big, func(n *node) { n.limits = 80 * gi })}, "a", nil},
+		{"other pods' memory leaves no room for a microVM", base(need{}), []node{with(big, func(n *node) { n.other = 80 * gi })}, "b: no room for memory limits", errTooManyRunners},
+		{"a GPU node's taint is not tolerated", base(need{accel: "nvidia"}), []node{small, with(machine("b", "amd64", "nvidia", 32, 128), func(n *node) { n.taints = []taint{{"nvidia.com/gpu", "", "NoSchedule"}} })}, "a", nil},
 	} {
 		got, err := c.pl.place(c.nodes)
 		if c.err != nil {
@@ -154,33 +172,37 @@ func TestPlace(t *testing.T) {
 }
 
 // A workload's history sizes it per architecture; a request is held to half of
-// the quota's requests, and a limit to what the quota's limits have left.
+// the quota's requests, and a limit to what the quota's limits have left, down
+// to its floor and no further.
 func TestPlaceSizesPerArchitectureUnderTheQuota(t *testing.T) {
 	pl := placement{
 		selector: map[string]string{microVMNodeLabel: "true"}, bounds: open, overhead: amount{500, 0, 0},
-		runs:   map[string][]run{"amd64": {{12000, 20000, 8 * gi}}, "arm64": {{2000, 4000, 2 * gi}}},
+		runs:   map[string][]run{"amd64": {{12000, 20000, 16 * gi}}, "arm64": {{2000, 4000, 2 * gi}}},
 		policy: policy{reserve: 20, headroom: 0},
 	}
 	amd := []node{machine("amd", "amd64", "", 32, 128)}
 	c, err := pl.place(amd)
-	if err != nil || c.shape.req.cpu != 12000 || c.shape.req.mem != 8*gi || c.shape.lim.mem != 16*gi || c.runs != 1 {
+	if err != nil || c.shape.req.cpu != 12000 || c.shape.req.mem != 16*gi || c.shape.lim.mem != 32*gi || c.runs != 1 || c.clamped != "" {
 		t.Fatalf("amd64: %+v, %v", c, err)
 	}
 	c, err = pl.place([]node{machine("arm", "arm64", "", 32, 128)})
-	if err != nil || c.shape.req.cpu != 2000 || c.shape.req.mem != 2*gi {
+	if err != nil || c.shape.req.cpu != 2000 || c.shape.req.mem != 2*gi || c.shape.lim.mem != 24*gi {
 		t.Fatalf("arm64: %+v, %v", c, err)
 	}
 	pl.quotas = []quota{{name: "q", hard: charge{pods: unbounded, req: amount{8000, unbounded, unbounded}, lim: boundless}}}
 	if c, err = pl.place(amd); err != nil || c.shape.req.cpu != 3500 {
 		t.Fatalf("under a quota of 8 cores with 0.5 of overhead: %+v, %v; want half of it less the overhead, 3.5 cores", c, err)
 	}
-	pl.quotas = []quota{{name: "q", hard: charge{pods: unbounded, req: boundless, lim: amount{unbounded, 40 * gi, unbounded}}, used: charge{lim: amount{0, 30 * gi, 0}}}}
-	if c, err = pl.place(amd); err != nil || c.shape.req.mem != 8*gi || c.shape.lim.mem != 10*gi {
-		t.Fatalf("with 10Gi of the quota's limits left: %+v, %v; want a limit of 10Gi", c, err)
+	// 28Gi of the quota's limits left: the 32Gi limit is held to it, above its
+	// 24Gi floor, and says so.
+	pl.quotas = []quota{{name: "q", hard: charge{pods: unbounded, req: boundless, lim: amount{unbounded, 60 * gi, unbounded}}, used: charge{lim: amount{0, 32 * gi, 0}}}}
+	if c, err = pl.place(amd); err != nil || c.shape.lim.mem != 28*gi || c.clamped != "q limits.memory" {
+		t.Fatalf("with 28Gi of the quota's limits left: %+v, %v; want a limit of 28Gi, clamped by q", c, err)
 	}
-	pl.quotas[0].used.lim.mem = 33 * gi
+	// 20Gi left is below the floor: the runner waits rather than boot small.
+	pl.quotas[0].used.lim.mem = 40 * gi
 	if _, err = pl.place(amd); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "no quota left for limits.memory") {
-		t.Fatalf("with 7Gi of the quota's limits left for 8Gi of request: %v", err)
+		t.Fatalf("with 20Gi of the quota's limits left for a 24Gi floor: %v", err)
 	}
 	// A Pod LimitRange's max counts the overhead too.
 	pl.quotas, pl.bounds.pod = nil, amount{6000, unbounded, unbounded}
@@ -250,23 +272,25 @@ func TestQuota(t *testing.T) {
 		}
 	}
 
+	// The forge's half counts the runner being admitted: held past half refuses.
+	lim := amount{128000, 224 * gi, unbounded}
 	for _, c := range []struct {
 		hard, held charge
-		half       bool
+		half       string
 	}{
-		{charge{pods: 6, req: boundless, lim: boundless}, charge{pods: 2}, false},
-		{charge{pods: 6, req: boundless, lim: boundless}, charge{pods: 3}, true},
-		{charge{pods: 4, req: boundless, lim: boundless}, charge{pods: 2}, true},
-		{charge{pods: unbounded, req: amount{12000, unbounded, unbounded}, lim: boundless}, charge{pods: 1, req: amount{6000, 0, 0}}, true},
-		{charge{pods: unbounded, req: amount{12000, 24 * gi, unbounded}, lim: boundless}, charge{pods: 1, req: amount{5000, 11 * gi, 0}}, false},
-		{charge{pods: unbounded, req: boundless, lim: boundless}, charge{pods: 99, req: amount{99000, 99 * gi, 0}}, false},
-		// Limits count as requests do.
-		{charge{pods: unbounded, req: boundless, lim: amount{128000, 224 * gi, unbounded}}, charge{pods: 3, lim: amount{21000, 112 * gi, 0}}, true},
-		{charge{pods: unbounded, req: boundless, lim: amount{128000, 224 * gi, unbounded}}, charge{pods: 3, lim: amount{64000, 0, 0}}, true},
-		{charge{pods: unbounded, req: boundless, lim: amount{128000, 224 * gi, unbounded}}, charge{pods: 3, lim: amount{63000, 111 * gi, 0}}, false},
+		{charge{pods: 6, req: boundless, lim: boundless}, charge{pods: 3}, ""},
+		{charge{pods: 6, req: boundless, lim: boundless}, charge{pods: 4}, "pods"},
+		{charge{pods: 4, req: boundless, lim: boundless}, charge{pods: 3}, "pods"},
+		{charge{pods: unbounded, req: amount{12000, unbounded, unbounded}, lim: boundless}, charge{pods: 1, req: amount{6000, 0, 0}}, ""},
+		{charge{pods: unbounded, req: amount{12000, unbounded, unbounded}, lim: boundless}, charge{pods: 1, req: amount{6001, 0, 0}}, "requests.cpu"},
+		{charge{pods: unbounded, req: amount{12000, 24 * gi, unbounded}, lim: boundless}, charge{pods: 1, req: amount{5000, 13 * gi, 0}}, "requests.memory"},
+		{charge{pods: unbounded, req: boundless, lim: boundless}, charge{pods: 99, req: amount{99000, 99 * gi, 0}}, ""},
+		{charge{pods: unbounded, req: boundless, lim: lim}, charge{pods: 3, lim: amount{21000, 112 * gi, 0}}, ""},
+		{charge{pods: unbounded, req: boundless, lim: lim}, charge{pods: 3, lim: amount{21000, 113 * gi, 0}}, "limits.memory"},
+		{charge{pods: unbounded, req: boundless, lim: lim}, charge{pods: 3, lim: amount{64001, 0, 0}}, "limits.cpu"},
 	} {
 		if got := (quota{hard: c.hard}).half(c.held); got != c.half {
-			t.Errorf("hard %+v held %+v: half %v, want %v", c.hard, c.held, got, c.half)
+			t.Errorf("hard %+v held %+v: half %q, want %q", c.hard, c.held, got, c.half)
 		}
 	}
 }
@@ -318,11 +342,13 @@ func TestReadCluster(t *testing.T) {
 	// not name it, so its status does not count it, and readCluster does.
 	pendingPod := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod",
-		"metadata": map[string]any{"name": "runner-d-x", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "github", "job-name": "runner-d"}},
-		"spec":     map[string]any{"containers": []any{map[string]any{"name": "runner"}}},
-		"status":   map[string]any{"phase": "Pending"},
+		"metadata": map[string]any{"name": "runner-d-x", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "github", "job-name": "runner-d"},
+			"creationTimestamp": time.Now().UTC().Format(time.RFC3339)},
+		"spec":   map[string]any{"containers": []any{map[string]any{"name": "runner"}}},
+		"status": map[string]any{"phase": "Pending"},
 	}}
 	q := runnerQuota(map[string]any{"pods": "8", "requests.cpu": "12", "requests.memory": "24Gi"})
+	ciOnly(q)
 	_ = unstructured.SetNestedStringMap(q.Object, map[string]string{"pods": "1", "requests.cpu": "5", "requests.memory": "2Gi"}, "status", "used")
 	lr := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "LimitRange", "metadata": map[string]any{"name": "lr", "namespace": ns},
@@ -369,14 +395,20 @@ func TestReadCluster(t *testing.T) {
 	if !v.metrics || by["evo"].used != (amount{9500, 40 * gi, 0}) || by["dgx"].used != (amount{}) {
 		t.Errorf("usage: metrics %v, evo %+v, dgx %+v", v.metrics, by["evo"].used, by["dgx"].used)
 	}
-	if by["evo"].alloc != (amount{29000, 98 * gi, 400 * gi}) || by["evo"].accel != "" || by["van"].labels[k8s.DiskLabel] != k8s.DiskPressure {
+	if by["evo"].alloc != (amount{29000, 98 * gi, 400 * gi}) || by["evo"].accel != "amd" || by["van"].labels[k8s.DiskLabel] != k8s.DiskPressure {
 		t.Errorf("evo %+v van %+v", by["evo"], by["van"])
+	}
+	// The microVM memory each node holds: runner-d's limit pinned to evo (runner-b's
+	// bound pod declares none) and runner-a's on dgx; and every other pod's memory,
+	// which on evo is what it uses less its runners' readings, none here.
+	if by["evo"].limits != 32*gi+32*mi || by["dgx"].limits != 32*gi+32*mi || by["evo"].other != 40*gi || by["dgx"].other != 0 {
+		t.Errorf("limits evo %d dgx %d, other evo %d dgx %d", by["evo"].limits, by["dgx"].limits, by["evo"].other, by["dgx"].other)
 	}
 	if len(v.runners) != 3 {
 		t.Fatalf("runners %+v", v.runners)
 	}
-	if len(v.stranded()) != 0 {
-		t.Errorf("stranded %v on nodes that take pods", v.stranded())
+	if got := v.stranded(time.Now()); len(got) != 0 {
+		t.Errorf("stranded %v: runner-d has waited a moment", got)
 	}
 	// The quota's own count, runner-a, whose pod is not made yet, and runner-d,
 	// whose pod the quota's scope does not hold.
@@ -430,9 +462,10 @@ func TestViewRoom(t *testing.T) {
 		runtime: runtimeClass{selector: sel},
 		bounds:  open,
 	}
-	// a: 8 cores of room, 5 runners; b: 16, 10 runners; c is under pressure.
-	if got := v.room(policy{reserve: 20}); got != 15 {
-		t.Fatalf("room %d, want 15", got)
+	// a: 8 cores of room, 5 runners by requests, but 51.2Gi of memory, two 24Gi
+	// microVMs; b: 16 cores, 10 runners, 102.4Gi, four microVMs; c is under pressure.
+	if got := v.room(policy{reserve: 20}); got != 6 {
+		t.Fatalf("room %d, want 6", got)
 	}
 	v.quotas = []quota{{name: "q", scopes: []scope{{name: "PriorityClass", op: "In", values: []string{"hanzo-ci"}}},
 		hard: charge{pods: 8, req: boundless, lim: boundless}, used: charge{pods: 3}}}
@@ -446,41 +479,55 @@ func TestViewRoom(t *testing.T) {
 	}
 }
 
-// A runner whose pod waits for a node that takes no pod now is stranded; one
-// bound, not made yet, or waiting for a node that takes it, is not.
+// A runner whose pod has waited unbound for strandGrace is stranded, whatever
+// its node: gone, taking no pod, or Ready without room for it. One bound, not
+// made yet, or waiting less than the grace, is not.
 func TestStranded(t *testing.T) {
+	now := time.Now()
+	long, brief := now.Add(-strandGrace-time.Second), now.Add(-time.Minute)
 	v := view{
 		nodes: []node{
 			machine("evo", "amd64", "", 29, 98),
 			with(machine("van", "amd64", "", 56, 64), func(n *node) { n.labels[k8s.DiskLabel] = k8s.DiskPressure }),
 			with(machine("dgx", "arm64", "", 20, 128), func(n *node) { n.taints = []taint{{"x", "", "NoSchedule"}} }),
+			with(machine("flap", "amd64", "", 20, 128), func(n *node) { n.down = "not Ready" }),
 		},
 		runners: []runner{
-			{name: "on-van", born: true, node: "van"},
-			{name: "gone", born: true, node: "old"},
-			{name: "fine", born: true, node: "evo"},
-			{name: "bound", born: true, bound: true, node: "van"},
+			{name: "on-van", born: true, node: "van", waiting: long, uid: "u1"},
+			{name: "gone", born: true, node: "old", waiting: long},
+			{name: "no-room", born: true, node: "evo", waiting: long},
+			{name: "fresh", born: true, node: "evo", waiting: brief},
+			{name: "flapped", born: true, node: "flap", waiting: brief},
+			{name: "bound", born: true, bound: true, node: "van", waiting: long},
 			{name: "unborn", node: "van"},
-			{name: "tolerates", born: true, node: "dgx", tolerate: []toleration{{key: "x", op: "Exists"}}},
-			{name: "untolerated", born: true, node: "dgx"},
+			{name: "tolerates", born: true, node: "dgx", waiting: long, tolerate: []toleration{{key: "x", op: "Exists"}}},
+			{name: "untolerated", born: true, node: "dgx", waiting: long},
 		},
 	}
-	want := map[string]string{"on-van": "van: disk pressure", "gone": "old: gone", "untolerated": "dgx: taint x"}
-	if got := v.stranded(); !maps.Equal(got, want) {
+	want := map[string]string{"on-van": "van: disk pressure", "gone": "old: gone", "no-room": "evo: no room",
+		"tolerates": "dgx: no room", "untolerated": "dgx: taint x"}
+	if got := v.stranded(now); !maps.Equal(got, want) {
 		t.Fatalf("stranded %v, want %v", got, want)
 	}
-	// The queue loop deletes a stranded runner's Job, and only that.
-	job := func(name string) *unstructured.Unstructured {
+	// The queue loop deletes a stranded runner's registration and Job, and only those.
+	obj := func(kind, name string) *unstructured.Unstructured {
+		api := map[string]string{"Job": "batch/v1", "Secret": "v1"}[kind]
 		return &unstructured.Unstructured{Object: map[string]any{
-			"apiVersion": "batch/v1", "kind": "Job",
+			"apiVersion": api, "kind": kind,
 			"metadata": map[string]any{"name": name, "namespace": "hanzo", "labels": map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "forge"}},
 		}}
 	}
-	s := clusterService(t, nil, job("on-van"), job("fine"))
+	s := clusterService(t, nil, obj("Job", "on-van"), obj("Secret", "on-van"), obj("Job", "fresh"), obj("Secret", "fresh"))
 	reapStranded(s, context.Background(), "hanzo", v)
-	list, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(context.Background(), metav1.ListOptions{})
-	if err != nil || len(list.Items) != 1 || list.Items[0].GetName() != "fine" {
-		t.Fatalf("after reaping: %v, %v; want fine alone", list, err)
+	for _, c := range []struct {
+		gvr  schema.GroupVersionResource
+		name string
+		kept bool
+	}{{jobsGVR, "on-van", false}, {secretsGVR, "on-van", false}, {jobsGVR, "fresh", true}, {secretsGVR, "fresh", true}} {
+		_, err := s.State.k8s.dyn.Resource(c.gvr).Namespace("hanzo").Get(context.Background(), c.name, metav1.GetOptions{})
+		if kept := err == nil; kept != c.kept {
+			t.Errorf("%s %s kept %v, want %v", c.gvr.Resource, c.name, kept, c.kept)
+		}
 	}
 }
 
@@ -504,6 +551,17 @@ func TestMissingGrants(t *testing.T) {
 	}
 	if want := []string{"list limitranges.core in hanzo", "list nodes.metrics.k8s.io in every namespace"}; !slices.Equal(got, want) {
 		t.Fatalf("missing %v, want %v", got, want)
+	}
+	// Every write a runner's life takes is asked too: its Job and Secret made, and
+	// both deleted when a launch fails or the runner is stranded.
+	asked := map[string]bool{}
+	for _, g := range runnerGrants("hanzo") {
+		asked[g.verb+" "+g.resource] = true
+	}
+	for _, w := range []string{"create jobs", "delete jobs", "create secrets", "delete secrets"} {
+		if !asked[w] {
+			t.Errorf("the grant check does not ask %s", w)
+		}
 	}
 }
 
@@ -558,6 +616,13 @@ func TestFold(t *testing.T) {
 	if got := fold(seen, nil, nil); len(got) != 0 || len(seen) != 0 {
 		t.Fatalf("recorded twice: %+v, seen %v", got, seen)
 	}
+	// A pod killed for memory peaked at its limit, whatever the samples showed.
+	c := sampled{name: "c", org: "hanzo", workload: "w", arch: "amd64", running: true}
+	fold(seen, []sampled{c}, map[string]amount{"c": {1000, 2 * gi, 0}})
+	c.running, c.oom = false, 24*gi+32*mi
+	if got := fold(seen, []sampled{c}, nil); len(got) != 1 || got[0].mem != 24*gi+32*mi {
+		t.Fatalf("killed for memory: %+v, want its limit as its peak", got)
+	}
 	// A pod that is gone is recorded as finished.
 	b := sampled{name: "b", org: "hanzo", workload: "w", arch: "arm64", running: true}
 	fold(seen, []sampled{b}, map[string]amount{"b": {500, gi, 0}})
@@ -568,6 +633,36 @@ func TestFold(t *testing.T) {
 
 // The table keeps one row per pod, answers a workload's newest runs on one
 // architecture first, and keeps only the newest usageKept of them.
+// A container terminated OOMKilled, or with exit 137, now or before a restart,
+// was killed at its pod's memory limit: its limits and the runtime's overhead.
+func TestKilledAt(t *testing.T) {
+	pod := func(state string, terminated map[string]any) map[string]any {
+		return map[string]any{
+			"spec": map[string]any{
+				"containers": []any{map[string]any{"name": "runner", "resources": map[string]any{"limits": map[string]any{"memory": "24Gi"}}}},
+				"overhead":   map[string]any{"memory": "32Mi"},
+			},
+			"status": map[string]any{"containerStatuses": []any{map[string]any{"name": "runner", state: map[string]any{"terminated": terminated}}}},
+		}
+	}
+	for _, c := range []struct {
+		name string
+		pod  map[string]any
+		want int64
+	}{
+		{"OOMKilled", pod("state", map[string]any{"reason": "OOMKilled", "exitCode": int64(137)}), 24*gi + 32*mi},
+		{"SIGKILL inside the microVM", pod("state", map[string]any{"reason": "Error", "exitCode": int64(137)}), 24*gi + 32*mi},
+		{"killed before a restart", pod("lastState", map[string]any{"reason": "OOMKilled", "exitCode": int64(137)}), 24*gi + 32*mi},
+		{"a failed build", pod("state", map[string]any{"reason": "Error", "exitCode": int64(1)}), 0},
+		{"finished", pod("state", map[string]any{"reason": "Completed", "exitCode": int64(0)}), 0},
+		{"running", map[string]any{"status": map[string]any{}}, 0},
+	} {
+		if got := killedAt(c.pod); got != c.want {
+			t.Errorf("%s: killed at %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
 func TestRunnerUsageStore(t *testing.T) {
 	st := newTestStore(t)
 	ctx := context.Background()

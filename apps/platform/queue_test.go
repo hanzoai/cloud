@@ -104,11 +104,11 @@ func TestQueuedStartsWhatTheDeliveriesDidNot(t *testing.T) {
 func TestAFullArm64NodeDoesNotHoldBackAnAmd64Job(t *testing.T) {
 	s := jobService(t)
 	ctx := context.Background()
-	// dgx: 20 cores, 80% of them for runners, 1.5 a runner.
-	for id := int64(1); id <= 10; id++ {
+	// dgx: 117.7Gi, 80% of it for runners, a 24Gi microVM a runner.
+	for id := int64(1); id <= 3; id++ {
 		if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: id,
 			Labels: []string{"linux-arm64"}, Token: "jit"}); err != nil {
-			t.Fatalf("arm64 runner %d of 10: %v", id, err)
+			t.Fatalf("arm64 runner %d of 3: %v", id, err)
 		}
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

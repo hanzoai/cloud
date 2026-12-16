@@ -19,18 +19,19 @@ package platform
 //
 // The microVM boots at its container's memory limit, so the limit is what a
 // runner takes of its node's memory and of the quota's limits.memory: it is
-// sized from the workload's history as the request is, never set to the
-// namespace's ceiling for every runner.
+// sized from the workload's history, never below the baseline limit or the
+// largest peak the workload is known to have reached, and the runners pinned to
+// one node may not hold more memory limits than the node has room for.
 
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"hanzo.ai/cloud/client"
 	flagsplane "hanzo.ai/cloud/client/flag"
@@ -41,6 +42,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 const (
@@ -53,8 +55,11 @@ const (
 	baselineCPU = 1500       // millicores
 	baselineMem = 1536 << 20 // bytes
 	// baselineCPULimit and baselineMemLimit are what a workload with no history
-	// may burst to: six cores, all of which cloud's gate uses, and 24Gi, above the
-	// 14-16G the docs export's compile holds with the microVM's sentry beside it.
+	// may burst to, and the least any runner may: six cores, all of which cloud's
+	// gate uses, and 24Gi, above the 14-16G the docs export's compile holds with
+	// the microVM's sentry beside it. A workload's history is keyed by labels and
+	// mixes heavy jobs with light ones, and the sampler can miss a short spike, so
+	// a limit sized from history alone would kill the heavy job a light run sized.
 	baselineCPULimit = 6000
 	baselineMemLimit = 24 << 30
 	// floorCPU and floorMem are the least a runner with history asks, so a
@@ -81,12 +86,18 @@ const (
 	accelWeight = 0.1
 	// unbounded is a ceiling nothing declared.
 	unbounded = math.MaxInt64
+	// strandGrace is how long a runner's pod may wait unbound for the node it is
+	// pinned to before the queue loop deletes it to place it again: past a node's
+	// brief NotReady and a deploy runner's preemption, short of holding the quota
+	// for the Job's three-hour deadline.
+	strandGrace = 5 * time.Minute
 )
 
-// errNoNode is a job no node of this cluster can ever run: no node carries its
-// architecture and the microVM runtime together. Unlike errTooManyRunners it
-// does not pass with time.
-var errNoNode = errors.New("runner: no node in this cluster can run the job")
+// errNoNode is a job no node of this cluster can run: no node carries its
+// architecture and the microVM runtime together. It is a deferral as
+// errTooManyRunners is — the job stays queued, holding its lane, and starts if
+// such a node joins — so a provider does not deliver it again and again.
+var errNoNode = fmt.Errorf("runner: no node in this cluster can run the job: %w", cloud.ErrRunnerCapacity)
 
 // amount is one quantity of each resource a runner is placed by: CPU in
 // millicores, memory and disk in bytes.
@@ -253,18 +264,12 @@ func readTolerations(list []any) []toleration {
 	return out
 }
 
-// runnerTolerations are the taints a runner tolerates: evo's hanzo.ai/no-ci,
-// which it yields to customer work on through its priority class, and, for a
-// job that asks for an accelerator, the taints that keep everything else off a
-// GPU node.
-func runnerTolerations(nd need) []toleration {
-	t := []toleration{{key: "hanzo.ai/no-ci", op: "Exists", effect: "NoSchedule"}}
-	if nd.accel != "" {
-		for _, key := range []string{gpuLabel, "nvidia.com/gpu", "amd.com/gpu"} {
-			t = append(t, toleration{key: key, op: "Exists", effect: "NoSchedule"})
-		}
-	}
-	return t
+// runnerTolerations are the taints a runner tolerates: hanzo.ai/no-ci, which it
+// yields to customer work on through its priority class, and nothing else. A
+// GPU node's taint keeps off what does not use the device, and the microVM is
+// not handed it, so no runner tolerates one.
+func runnerTolerations() []toleration {
+	return []toleration{{key: "hanzo.ai/no-ci", op: "Exists", effect: "NoSchedule"}}
 }
 
 // node is one machine as placement reads it.
@@ -277,6 +282,8 @@ type node struct {
 	held   amount // requested by the pods bound to it, and by runners pinned to it and not yet bound
 	used   amount // what metrics.k8s.io says it uses now; zero when the API is absent
 	down   string // why it takes no pod now: not Ready, or a pressure condition; "" when it does
+	limits int64  // the memory limits, with the runtime's overhead, of the runners on it or pinned to it
+	other  int64  // the memory of every other pod on it: requested, or used when metrics say more
 }
 
 func readNode(obj *unstructured.Unstructured) node {
@@ -496,18 +503,23 @@ func (q quota) overflows(c charge) string {
 	return ""
 }
 
-// half reports whether held — every forge runner the quota counts — already
-// holds half of the pods, or of the CPU or memory requests or limits, the quota
-// allows. The forge loses nothing when refused: it keeps the job queued and the
-// queue loop starts it on a later tick. A refused GitHub job is delivered again
-// only a few times, and GitHub fails it after a day. cloud's own train keeps
-// forge jobs queued most of the day, so a forge drained first held every slot
-// and no GitHub workflow ran.
-func (q quota) half(held charge) bool {
-	reached := func(held, hard int64) bool { return hard != unbounded && held >= hard-hard/2 }
-	return reached(held.pods, q.hard.pods) ||
-		reached(held.req.cpu, q.hard.req.cpu) || reached(held.req.mem, q.hard.req.mem) ||
-		reached(held.lim.cpu, q.hard.lim.cpu) || reached(held.lim.mem, q.hard.lim.mem)
+// half names what held — a group of runners the quota counts, the one being
+// admitted among them — takes past half of the quota: its pods, or its CPU or
+// memory requests or limits; or "".
+func (q quota) half(held charge) string {
+	for _, c := range []struct {
+		name       string
+		held, hard int64
+	}{
+		{"pods", held.pods, q.hard.pods},
+		{"requests.cpu", held.req.cpu, q.hard.req.cpu}, {"requests.memory", held.req.mem, q.hard.req.mem},
+		{"limits.cpu", held.lim.cpu, q.hard.lim.cpu}, {"limits.memory", held.lim.mem, q.hard.lim.mem},
+	} {
+		if c.hard != unbounded && c.held > c.hard-c.hard/2 {
+			return c.name
+		}
+	}
+	return ""
 }
 
 func readQuota(obj *unstructured.Unstructured) quota {
@@ -553,12 +565,14 @@ type runtimeClass struct {
 
 // runner is one unfinished runner Job in the namespace.
 type runner struct {
-	name, provider, priority string
-	arch                     string // the architecture its job asked for; "" for either
-	node                     string // the node it is pinned to
-	born, bound              bool   // its pod exists; its pod is on a node
-	shape                    shape
-	tolerate                 []toleration
+	name, provider, priority, org string
+	uid                           types.UID
+	arch                          string    // the architecture its job asked for; "" for either
+	node                          string    // the node it is pinned to
+	born, bound                   bool      // its pod exists; its pod is on a node
+	waiting                       time.Time // when its unbound pod was made
+	shape                         shape
+	tolerate                      []toleration
 }
 
 // charge is what the runner counts against a quota, with the runtime's overhead.
@@ -610,6 +624,9 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		return v, fmt.Errorf("pods: %w", err)
 	}
 	born, bound := map[string]bool{}, map[string]bool{}
+	waiting := map[string]time.Time{}
+	runnerOn := map[string]string{} // a runner pod's node, by pod name
+	runnerReq := map[string]int64{} // the memory runner pods request, by node
 	for i := range pods.Items {
 		p := &pods.Items[i]
 		if phase, _, _ := unstructured.NestedString(p.Object, "status", "phase"); phase == "Succeeded" || phase == "Failed" {
@@ -617,13 +634,26 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		}
 		spec, _, _ := unstructured.NestedMap(p.Object, "spec")
 		on, _ := spec["nodeName"].(string)
+		l := p.GetLabels()
+		isRunner := p.GetNamespace() == ns && l["hanzo.ai/runner"] != ""
 		if j, ok := at[on]; ok {
-			v.nodes[j].held = v.nodes[j].held.add(podRequest(spec))
+			req := podRequest(spec)
+			v.nodes[j].held = v.nodes[j].held.add(req)
+			if isRunner {
+				v.nodes[j].limits += podMemLimit(spec)
+				runnerOn[p.GetName()] = on
+				runnerReq[on] += req.mem
+			} else {
+				v.nodes[j].other += req.mem
+			}
 		}
-		if l := p.GetLabels(); p.GetNamespace() == ns && l["hanzo.ai/runner"] != "" {
+		if isRunner {
 			job := cmp.Or(l["batch.kubernetes.io/job-name"], l["job-name"])
 			born[job] = true
 			bound[job] = bound[job] || on != ""
+			if on == "" {
+				waiting[job] = p.GetCreationTimestamp().Time
+			}
 		}
 	}
 
@@ -637,13 +667,14 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			continue
 		}
 		r := readRunner(j)
-		r.born, r.bound = born[r.name], bound[r.name]
+		r.born, r.bound, r.waiting = born[r.name], bound[r.name], waiting[r.name]
 		v.runners = append(v.runners, r)
 		// A runner pinned to a node holds its room there from the moment it is
 		// admitted, so two launches never count the same room twice; once its pod is
-		// bound the pod's own requests hold it instead.
+		// bound the pod's own requests and limits hold it instead.
 		if n, ok := at[r.node]; ok && !r.bound {
 			v.nodes[n].held = v.nodes[n].held.add(r.shape.req.add(v.runtime.overhead))
+			v.nodes[n].limits += r.shape.lim.mem + v.runtime.overhead.mem
 		}
 	}
 
@@ -654,6 +685,23 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			if j, ok := at[metrics.Items[i].GetName()]; ok {
 				v.nodes[j].used = read(usage, 0)
 			}
+		}
+		// What every other pod on a node uses is the node's use less its runners'.
+		// Without the runners' own readings, they are taken to use what they request.
+		runnerUse := runnerReq
+		if pm, err := k.dyn.Resource(k8s.PodMetrics).Namespace(ns).List(ctx, metav1.ListOptions{LabelSelector: "hanzo.ai/runner"}); err == nil {
+			runnerUse = map[string]int64{}
+			for i := range pm.Items {
+				containers, _, _ := unstructured.NestedSlice(pm.Items[i].Object, "containers")
+				for _, c := range containers {
+					m, _ := c.(map[string]any)
+					u, _, _ := unstructured.NestedMap(m, "usage")
+					runnerUse[runnerOn[pm.Items[i].GetName()]] += read(u, 0).mem
+				}
+			}
+		}
+		for j := range v.nodes {
+			v.nodes[j].other = max(v.nodes[j].other, v.nodes[j].used.mem-runnerUse[v.nodes[j].name])
 		}
 	}
 
@@ -688,11 +736,26 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	return v, nil
 }
 
-// readRunner reads a runner Job's template: its provider, priority, the
-// architecture its job asked for, the node it is pinned to and its resources.
+// podMemLimit is the memory a pod's microVM boots with: its containers' memory
+// limits and the runtime's overhead.
+func podMemLimit(spec map[string]any) int64 {
+	var lim int64
+	containers, _, _ := unstructured.NestedSlice(spec, "containers")
+	for _, c := range containers {
+		m, _ := c.(map[string]any)
+		l, _, _ := unstructured.NestedMap(m, "resources", "limits")
+		lim += read(l, 0).mem
+	}
+	overhead, _, _ := unstructured.NestedMap(spec, "overhead")
+	return lim + read(overhead, 0).mem
+}
+
+// readRunner reads a runner Job: its org and uid, and its template's provider,
+// priority, the architecture its job asked for, the node it is pinned to and
+// its resources.
 func readRunner(j *unstructured.Unstructured) runner {
 	spec, _, _ := unstructured.NestedMap(j.Object, "spec", "template", "spec")
-	r := runner{name: j.GetName(), provider: j.GetLabels()["hanzo.ai/runner"], node: pinned(spec)}
+	r := runner{name: j.GetName(), provider: j.GetLabels()["hanzo.ai/runner"], org: j.GetLabels()["hanzo.ai/org"], uid: j.GetUID(), node: pinned(spec)}
 	r.priority, _ = spec["priorityClassName"].(string)
 	r.arch, _, _ = unstructured.NestedString(spec, "nodeSelector", "kubernetes.io/arch")
 	tolerations, _, _ := unstructured.NestedSlice(spec, "tolerations")
@@ -776,24 +839,26 @@ func (sh shape) resources() map[string]any {
 
 // size answers a runner's requests and limits from its workload's finished runs,
 // newest first, under top — the most a request and a limit may be on the node
-// being weighed — and the namespace's LimitRange.
+// being weighed — and the namespace's LimitRange, and the least its limits may
+// be (floor): what a quota short of limits may take them down to, and no lower.
 //
 // A workload with no runs asks the baseline and may burst to the baseline
 // limit. One with runs asks the p90 of them with headroom: of each run's mean
 // CPU, because CPU is shared by time and a parallel build's peak is only the
 // idle cores it found — sized by its peak, every build would ratchet up to the
-// whole node — and of each run's peak memory. Its limit is four times its CPU
-// request or the p90 of its CPU peaks with headroom, and twice its memory
-// request or the p90 of its memory peaks, or the newest run's, with headroom,
-// whichever is more: a workload that grew (a release build, a docs export, a
-// CUDA build) may take what it took last time, and one killed at its limit
-// asks a quarter more the next time. Both are held to the LimitRange's max and
-// the node's allocatable.
-func size(runs []run, top shape, b bounds, headroom int64) shape {
+// whole node — and of each run's peak memory. Its CPU limit is four times its
+// request, or the p90 of its CPU peaks with headroom, whichever is more. Its
+// memory limit is twice its request, or the largest peak of the window with
+// headroom, whichever is more: a workload whose label is shared by heavy and
+// light jobs takes what its heaviest job took. No limit is below the baseline
+// limit, and no memory limit below the largest peak with headroom; both are held
+// to the LimitRange's max and the node's allocatable.
+func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
 	up := func(v int64) int64 { return v * (100 + headroom) / 100 }
 	mib := func(v int64) int64 { return (v + 1<<20 - 1) &^ (1<<20 - 1) }
 	want := amount{baselineCPU, baselineMem, runnerDisk}
-	burst := amount{baselineCPULimit, baselineMemLimit, runnerDiskLimit}
+	floor := amount{baselineCPULimit, baselineMemLimit, runnerDiskLimit}
+	burst := floor
 	if len(runs) > 0 {
 		cpu, peak, mem := make([]int64, len(runs)), make([]int64, len(runs)), make([]int64, len(runs))
 		for i, r := range runs {
@@ -801,12 +866,14 @@ func size(runs []run, top shape, b bounds, headroom int64) shape {
 		}
 		want.cpu = max(up(p90(cpu)), floorCPU)
 		want.mem = mib(max(up(p90(mem)), floorMem))
-		burst.cpu = max(4*want.cpu, up(p90(peak)))
-		burst.mem = mib(max(2*want.mem, up(runs[0].mem)))
+		floor.mem = mib(max(floor.mem, up(slices.Max(mem))))
+		burst.cpu = max(floor.cpu, 4*want.cpu, up(p90(peak)))
+		burst.mem = max(floor.mem, mib(2*want.mem))
 	}
 	lim := burst.min(b.max).min(top.lim)
 	req := want.max(b.min).min(lim).min(top.req)
-	return shape{req: req, lim: lim.min(b.capped(req))}
+	lim = lim.min(b.capped(req))
+	return shape{req: req, lim: lim}, floor.max(req).min(lim)
 }
 
 // p90 is the nearest-rank 90th percentile of vs.
@@ -833,6 +900,7 @@ type choice struct {
 	shape      shape
 	runs       int     // finished runs it was sized from; 0 is the baseline
 	score      float64 // the share of the node's tighter resource left after it
+	clamped    string  // the quota limit that held its limits below what it would take, or ""
 }
 
 // matches reports whether n is a node of the job's architecture that carries
@@ -881,12 +949,17 @@ func (pl placement) soft(n node) bool {
 // reservation for serving workloads.
 func (pl placement) room(n node) amount { return n.alloc.percent(100 - pl.policy.reserve) }
 
-// size is the runner's shape on n. A request is held to half of each quota's
-// requests, so a runner the forge's half (quota.half) leaves room for always
-// fits once the forge is under it, and no request waits for more than the
-// quota can ever give it. A limit is held to what each quota's limits have
-// left; one that falls below the request is refused in fits.
-func (pl placement) size(n node) (shape, int) {
+// limitRoom is the memory n's runners may boot their microVMs with in all: its
+// room less what every other pod on it holds.
+func (pl placement) limitRoom(n node) int64 { return pl.room(n).mem - n.other }
+
+// size is the runner's shape on n, the least its limits may be, and the quota
+// limit that took them below what it would take. A request is held to half of
+// each quota's requests, so a runner the halves (view.share) leave room for
+// always fits, and no request waits for more than the quota can ever give it. A
+// limit is held to what each quota's limits have left, down to the floor; fits
+// refuses one held below it.
+func (pl placement) size(n node) (shape, amount, string, int) {
 	top := shape{req: pl.room(n).sub(pl.overhead), lim: n.alloc.min(pl.bounds.pod.sub(pl.overhead))}
 	top.req = top.req.min(top.lim)
 	for _, q := range pl.quotas {
@@ -895,30 +968,41 @@ func (pl placement) size(n node) (shape, int) {
 		top.lim = top.lim.min(q.hard.lim.sub(pl.overhead))
 	}
 	runs := pl.runs[n.labels["kubernetes.io/arch"]]
-	sh := size(runs, top, pl.bounds, pl.policy.headroom)
+	sh, floor := size(runs, top, pl.bounds, pl.policy.headroom)
+	clamped := ""
 	for _, q := range pl.quotas {
-		sh.lim = sh.lim.min(q.hard.lim.sub(q.used.lim).sub(pl.overhead))
+		left := q.hard.lim.sub(q.used.lim).sub(pl.overhead)
+		if r := sh.lim.over(left); r != "" && clamped == "" {
+			clamped = q.name + " limits." + r
+		}
+		sh.lim = sh.lim.min(left)
 	}
-	return sh, len(runs)
+	return sh, floor, clamped, len(runs)
 }
 
-// fits says why a runner of this shape does not fit on n now, or "". Its pod —
-// the shape's requests and the runtime's overhead — must fit in what the node's
-// room has left after every request already on it, and its memory also in what
-// is left after what the node uses now: memory cannot be taken back from a
-// process that holds it, while CPU is shared by time, so CPU usage only weighs
-// in the score. Every quota that counts the runner must hold it too.
-func (pl placement) fits(n node, sh shape) string {
+// fits says why a runner of this shape, whose limits may be no less than floor,
+// does not fit on n now, or "". Its pod — the shape's requests and the
+// runtime's overhead — must fit in what the node's room has left after every
+// request already on it, and its memory also in what is left after what the
+// node uses now: memory cannot be taken back from a process that holds it,
+// while CPU is shared by time, so CPU usage only weighs in the score. Its
+// microVM's memory — the limit and the overhead — must fit beside the other
+// runners' in the node's room less every other pod's memory, because the
+// microVM boots at it. Every quota that counts the runner must hold it too.
+func (pl placement) fits(n node, sh shape, floor amount) string {
 	pod := sh.req.add(pl.overhead)
 	free := pl.room(n).sub(n.held)
 	free.mem = min(free.mem, pl.room(n).mem-n.used.mem)
 	if r := pod.over(free); r != "" {
 		return "no room for " + r
 	}
+	if n.limits+sh.lim.mem+pl.overhead.mem > pl.limitRoom(n) {
+		return "no room for memory limits"
+	}
 	if !(amount{floorCPU, floorMem, 0}).max(pl.bounds.min).within(sh.req) {
 		return "too small for a runner"
 	}
-	if r := sh.req.over(sh.lim); r != "" {
+	if r := floor.over(sh.lim); r != "" {
 		return "no quota left for limits." + r
 	}
 	c := charge{pods: 1, req: pod, lim: sh.lim.add(pl.overhead)}
@@ -974,13 +1058,13 @@ func (pl placement) place(nodes []node) (choice, error) {
 			why = append(why, n.name+": "+r)
 			continue
 		}
-		sh, runs := pl.size(n)
-		if r := pl.fits(n, sh); r != "" {
+		sh, floor, clamped, runs := pl.size(n)
+		if r := pl.fits(n, sh, floor); r != "" {
 			why = append(why, n.name+": "+r)
 			continue
 		}
 		if s := pl.score(n, sh); !found || s > best.score {
-			best = choice{node: n.name, arch: n.labels["kubernetes.io/arch"], shape: sh, runs: runs, score: s}
+			best = choice{node: n.name, arch: n.labels["kubernetes.io/arch"], shape: sh, runs: runs, score: s, clamped: clamped}
 			found = true
 		}
 	}
@@ -1008,38 +1092,59 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 	}
 	return placement{
 		need: nd, selector: selector, overhead: v.runtime.overhead,
-		tolerate: append(runnerTolerations(nd), v.runtime.tolerate...),
+		tolerate: append(runnerTolerations(), v.runtime.tolerate...),
 		bounds:   v.bounds, quotas: quotas, runs: runs, policy: p,
 	}
 }
 
-// forgeFull reports whether the forge's runners already hold half of a quota
-// that counts a runner of this priority (quota.half). The half is one across
-// every architecture and accelerator: a runner is admitted only where a node has
-// room for it now, so none waits on a full node holding the half from another
-// lane, and halves held per lane would add up to the whole quota.
-func (v view) forgeFull(priority string) bool {
+// share says why a runner of org's job, by provider, at this priority, charging
+// c, would hold more than its share of a quota that counts it, or "". Both
+// shares count the runner being admitted.
+//
+// The forge's runners together may hold half of a quota — its pods, requests or
+// limits — across every architecture and accelerator: halves held per lane
+// would add up to the whole quota. The forge loses nothing when refused: it
+// keeps the job queued and the queue loop starts it on a later tick. A refused
+// GitHub job is delivered again only a few times, and GitHub fails it after a
+// day. cloud's own train keeps forge jobs queued most of the day, so a forge
+// drained first held every slot and no GitHub workflow ran.
+//
+// One org's runners may hold half of a quota's requests, so one org's backlog
+// or heavy history cannot take the quota from the others.
+func (v view) share(org, provider, priority string, c charge) string {
 	for _, q := range v.quotas {
 		if !q.counts(priority) {
 			continue
 		}
-		var held charge
+		var forge, mine charge
 		for _, r := range v.runners {
-			if forgeProvider(r.provider) && q.counts(r.priority) {
-				held = held.add(r.charge(v.runtime.overhead))
+			if !q.counts(r.priority) {
+				continue
+			}
+			if forgeProvider(r.provider) {
+				forge = forge.add(r.charge(v.runtime.overhead))
+			}
+			if r.org == org {
+				mine = mine.add(r.charge(v.runtime.overhead))
 			}
 		}
-		if q.half(held) {
-			return true
+		if forgeProvider(provider) {
+			if r := q.half(forge.add(c)); r != "" {
+				return "the forge would hold more than half of quota " + q.name + " " + r
+			}
+		}
+		mine = mine.add(c)
+		if r := (quota{hard: charge{pods: unbounded, req: q.hard.req, lim: boundless}}).half(mine); r != "" {
+			return "org " + org + " would hold more than half of quota " + q.name + " " + r
 		}
 	}
-	return false
+	return ""
 }
 
 // room is how many runners of the baseline size the cluster could start now, in
-// its nodes' room and its quotas' pods, requests and limits — what admission
-// would hold a baseline runner to. The queue loop asks the providers for that
-// many; admission still decides each one.
+// its nodes' room for requests and microVM memory and its quotas' pods,
+// requests and limits — what admission would hold a baseline runner to. The
+// queue loop asks the providers for that many; admission still decides each one.
 func (v view) room(p policy) int {
 	pl := v.placement(need{}, runnerPriorityClass, p, nil)
 	pod := amount{baselineCPU, baselineMem, runnerDisk}.add(v.runtime.overhead)
@@ -1052,7 +1157,7 @@ func (v view) room(p policy) int {
 		if pl.matches(nd) && pl.blocked(nd) == "" {
 			free := pl.room(nd).sub(nd.held)
 			free.mem = min(free.mem, pl.room(nd).mem-nd.used.mem)
-			n += count(free, pod)
+			n += min(count(free, pod), max(0, (pl.limitRoom(nd)-nd.limits)/max(lim.mem, 1)))
 		}
 	}
 	for _, q := range pl.quotas {
@@ -1061,18 +1166,18 @@ func (v view) room(p policy) int {
 	return int(n)
 }
 
-// stranded is each runner whose pod exists, is not on a node, and is pinned to a
-// node that takes no pod now — gone, not Ready, under pressure, cordoned, or
-// tainted against it — with why. Its pod would wait Pending for that node until
-// the Job's deadline, holding its place in the quota all the while.
-func (v view) stranded() map[string]string {
+// stranded is each runner whose pod has waited unbound for strandGrace by now,
+// with the state of the node it is pinned to: gone, taking no pod, or Ready with
+// no room for it. Its pod would wait until the Job's deadline, holding its place
+// in the quota all the while.
+func (v view) stranded(now time.Time) map[string]string {
 	at := map[string]node{}
 	for _, n := range v.nodes {
 		at[n.name] = n
 	}
 	out := map[string]string{}
 	for _, r := range v.runners {
-		if !r.born || r.bound || r.node == "" {
+		if !r.born || r.bound || r.node == "" || now.Sub(r.waiting) < strandGrace {
 			continue
 		}
 		n, ok := at[r.node]
@@ -1081,40 +1186,51 @@ func (v view) stranded() map[string]string {
 			continue
 		}
 		pl := placement{tolerate: append(slices.Clone(r.tolerate), v.runtime.tolerate...)}
-		if why := pl.blocked(n); why != "" {
-			out[r.name] = r.node + ": " + why
-		}
+		out[r.name] = r.node + ": " + cmp.Or(pl.blocked(n), "no room")
 	}
 	return out
 }
 
-// reapStranded deletes every stranded runner's Job, so its job is queued for a
-// runner again and the next pass places it on a node that takes it.
+// reapStranded deletes every stranded runner — its registration Secret, then
+// its Job, the one this view read and no later one of its name — so its job is
+// queued for a runner again and the next pass places it on a node that takes it.
+// The Secret goes first: a Job of the same name cannot be made while this one
+// stands, so the Secret deleted is this runner's.
 func reapStranded(s *cloud.Service[state], ctx context.Context, ns string, v view) {
+	k := s.State.k8s
+	uid := map[string]types.UID{}
+	for _, r := range v.runners {
+		uid[r.name] = r.uid
+	}
+	stranded := v.stranded(time.Now())
 	background := metav1.DeletePropagationBackground
-	stranded := v.stranded()
 	for _, name := range slices.Sorted(maps.Keys(stranded)) {
 		why := stranded[name]
-		err := s.State.k8s.dyn.Resource(jobsGVR).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{PropagationPolicy: &background})
-		if err != nil && !apierrors.IsNotFound(err) {
-			s.Log.Warn("runner queue: stranded runner not deleted", "runner", name, "node", why, "err", err)
+		if err := k.dyn.Resource(secretsGVR).Namespace(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+			s.Log.Error("runner queue: stranded runner's registration not deleted", "runner", name, "node", why, "err", err)
 			continue
 		}
-		s.Log.Info("runner queue: runner stranded on a node that takes no pod; deleted to place again", "runner", name, "node", why)
+		opts := metav1.DeleteOptions{PropagationPolicy: &background}
+		if u := uid[name]; u != "" {
+			opts.Preconditions = &metav1.Preconditions{UID: &u}
+		}
+		if err := k.dyn.Resource(jobsGVR).Namespace(ns).Delete(ctx, name, opts); err != nil && !apierrors.IsNotFound(err) {
+			s.Log.Error("runner queue: stranded runner not deleted", "runner", name, "node", why, "err", err)
+			continue
+		}
+		s.Log.Info("runner queue: runner stranded; deleted to place again", "runner", name, "node", why)
 	}
 }
 
 // admitRunner decides where the runner for a job goes and what it asks for there, or
-// refuses it: errTooManyRunners while the forge holds its half or no node and
-// quota have room, errNoNode when no node can ever take it. work names the
-// workload whose history sizes it (workload).
+// refuses it: errTooManyRunners while no node and quota have room or the runner
+// would take its forge's or its org's share past half (view.share), errNoNode
+// when no node is of its architecture. work names the workload whose history
+// sizes it (workload).
 func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev cloud.JobEvent, nd need, priority, work string) (choice, view, error) {
 	v, err := s.State.k8s.readCluster(ctx, ns)
 	if err != nil {
 		return choice{}, v, fmt.Errorf("runner: read cluster capacity: %w", err)
-	}
-	if forgeProvider(ev.Provider) && v.forgeFull(priority) {
-		return choice{}, v, fmt.Errorf("%w: the forge holds half of the runner quota", errTooManyRunners)
 	}
 	p := runnerPolicy(ctx)
 	runs := map[string][]run{}
@@ -1131,33 +1247,50 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 		}
 	}
 	c, err := v.placement(nd, priority, p, runs).place(v.nodes)
-	return c, v, err
+	if err != nil {
+		return c, v, err
+	}
+	charged := charge{pods: 1, req: c.shape.req.add(v.runtime.overhead), lim: c.shape.lim.add(v.runtime.overhead)}
+	if why := v.share(ev.Org, ev.Provider, priority, charged); why != "" {
+		return choice{}, v, fmt.Errorf("%w: %s", errTooManyRunners, why)
+	}
+	return c, v, nil
 }
 
-// grant is one read a runner launch or the usage sampler makes of the cluster.
-type grant struct{ group, resource, verb, ns string }
+// grant is one thing a runner launch, the queue loop or the usage sampler does
+// to the cluster, and what is lost without it.
+type grant struct{ group, resource, verb, ns, effect string }
 
 func (g grant) String() string {
 	return fmt.Sprintf("%s %s.%s in %s", g.verb, g.resource, cmp.Or(g.group, "core"), cmp.Or(g.ns, "every namespace"))
 }
 
-// runnerGrants are the reads readCluster and the usage sampler make, for
-// runners in ns.
+// runnerGrants are the reads and writes runners in ns depend on.
 func runnerGrants(ns string) []grant {
+	const (
+		refused  = "every runner launch is refused"
+		degraded = "runners are placed by requests and sized by the baseline"
+		stuck    = "a stranded runner or a half-made launch stays until its deadline"
+		stale    = "a launch over a stale registration of the same name is refused"
+	)
 	return []grant{
-		{"node.k8s.io", "runtimeclasses", "get", ""},
-		{"", "nodes", "list", ""},
-		{"", "pods", "list", ""},
-		{"batch", "jobs", "list", ns},
-		{"", "resourcequotas", "list", ns},
-		{"", "limitranges", "list", ns},
-		{k8s.NodeMetrics.Group, "nodes", "list", ""},
-		{k8s.PodMetrics.Group, "pods", "list", ns},
+		{"node.k8s.io", "runtimeclasses", "get", "", refused},
+		{"", "nodes", "list", "", refused},
+		{"", "pods", "list", "", refused},
+		{"batch", "jobs", "list", ns, refused},
+		{"", "resourcequotas", "list", ns, refused},
+		{"", "limitranges", "list", ns, refused},
+		{"batch", "jobs", "create", ns, refused},
+		{"", "secrets", "create", ns, refused},
+		{"batch", "jobs", "delete", ns, stuck},
+		{"", "secrets", "delete", ns, stale},
+		{k8s.NodeMetrics.Group, "nodes", "list", "", degraded},
+		{k8s.PodMetrics.Group, "pods", "list", ns, degraded},
 	}
 }
 
-// missingGrants asks the apiserver, as this process, whether it may make each
-// of the runner reads, and answers those it may not.
+// missingGrants asks the apiserver, as this process, whether it may do each of
+// the runner grants, and answers those it may not.
 func (k *k8sClient) missingGrants(ctx context.Context, ns string) ([]grant, error) {
 	var missing []grant
 	for _, g := range runnerGrants(ns) {
@@ -1179,9 +1312,8 @@ func (k *k8sClient) missingGrants(ctx context.Context, ns string) ([]grant, erro
 	return missing, nil
 }
 
-// checkRunnerGrants logs, once at start, each runner read this process is not
-// granted: without a metrics read placement goes by requests alone and runners
-// are sized by the baseline; without any other, every runner launch is refused.
+// checkRunnerGrants logs, once at start, each runner grant this process lacks
+// and what is lost without it.
 func checkRunnerGrants(s *cloud.Service[state], ctx context.Context) {
 	ns, err := ownNamespace()
 	if err != nil || s.State.k8s.ready() != nil {
@@ -1192,11 +1324,7 @@ func checkRunnerGrants(s *cloud.Service[state], ctx context.Context) {
 		s.Log.Warn("runner capacity: access review", "err", err)
 	}
 	for _, g := range missing {
-		effect := "every runner launch is refused"
-		if g.group == k8s.NodeMetrics.Group {
-			effect = "runners are placed by requests and sized by the baseline"
-		}
-		s.Log.Error("runner capacity: missing grant", "grant", g.String(), "effect", effect)
+		s.Log.Error("runner capacity: missing grant", "grant", g.String(), "effect", g.effect)
 	}
 }
 

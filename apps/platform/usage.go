@@ -6,8 +6,10 @@ package platform
 // While a runner pod runs, its usage is read from metrics.k8s.io every
 // usageInterval; when the pod ends, its mean CPU, peak CPU and peak memory are
 // written to platform_runner_usage under its org, workload and architecture,
-// once. One replica samples at a time. A cluster that serves no metrics API
-// records nothing, and every runner asks the baseline.
+// once. A runner killed for memory is recorded as having peaked at its limit,
+// which a reading every usageInterval would not show, so its next runner's
+// limit grows past it. One replica samples at a time. A cluster that serves no
+// metrics API records nothing, and every runner asks the baseline.
 
 import (
 	"context"
@@ -97,7 +99,7 @@ func sample(s *cloud.Service[state], ctx context.Context, seen map[string]*trace
 		phase, _, _ := unstructured.NestedString(p.Object, "status", "phase")
 		live = append(live, sampled{
 			name: p.GetName(), org: a[orgAnnotation], workload: a[workloadAnnotation], arch: a[archAnnotation],
-			running: phase != "Succeeded" && phase != "Failed",
+			running: phase != "Succeeded" && phase != "Failed", oom: killedAt(p.Object),
 		})
 	}
 	now := time.Now()
@@ -114,7 +116,27 @@ func sample(s *cloud.Service[state], ctx context.Context, seen map[string]*trace
 // sampled is one runner pod as a sampling pass reads it.
 type sampled struct {
 	name, org, workload, arch string
-	running                   bool // not yet Succeeded or Failed
+	running                   bool  // not yet Succeeded or Failed
+	oom                       int64 // its memory limit, when a container was killed for memory; else 0
+}
+
+// killedAt is the memory limit of a pod whose container was killed for memory
+// — terminated OOMKilled, or with exit code 137, the SIGKILL a microVM's
+// guest kernel answers memory exhaustion with — and 0 for any other pod.
+func killedAt(pod map[string]any) int64 {
+	statuses, _, _ := unstructured.NestedSlice(pod, "status", "containerStatuses")
+	for _, st := range statuses {
+		m, _ := st.(map[string]any)
+		for _, state := range []string{"state", "lastState"} {
+			reason, _, _ := unstructured.NestedString(m, state, "terminated", "reason")
+			code, _, _ := unstructured.NestedInt64(m, state, "terminated", "exitCode")
+			if reason == "OOMKilled" || code == 137 {
+				spec, _, _ := unstructured.NestedMap(pod, "spec")
+				return podMemLimit(spec)
+			}
+		}
+	}
+	return 0
 }
 
 // trace is what one runner pod's samples have shown so far: CPU summed over
@@ -139,6 +161,9 @@ type record struct {
 func fold(seen map[string]*trace, pods []sampled, usage map[string]amount) []record {
 	running := map[string]bool{}
 	for _, p := range pods {
+		if o := seen[p.name]; o != nil && p.oom > 0 {
+			o.mem = max(o.mem, p.oom)
+		}
 		if !p.running || p.workload == "" || p.org == "" {
 			continue
 		}
