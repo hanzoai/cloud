@@ -105,12 +105,49 @@ a single-platform build is launched again under its own Job name, up to three ti
 2 min and 5 min; any other failure, a fan-out and a build with no kept request fail at once. The
 failed Job is deleted to free its name, and the next reconcile tick (`askAgain`) launches it.
 
-## Four xl runners share a node
+## A runner is sized by what its workload ran and placed where there is room
 
-An xl runner (`xl-linux-amd64`) asks 7 of a node's 32 cores, so four fit, and the class's spread
-(`topologySpreadConstraints`, `DoNotSchedule`, hostname) used to allow a skew of one. A node out of room
-for another job counts as the least-loaded one whatever else is on it: the cloud builder
-(`builder-hanzo-inc-cloud`, nodeSelector `hanzo.ai/class=xl`, 30 cores, no class label) held one xl node
-with a count of zero, so every other node stopped at a single job. Measured 2026-11-21 09:32 UTC: 127
-runner pods Pending, 50 Running, the eleven other xl nodes at 7 of 32 cores requested and 0-27% busy.
-The skew is `xlPerNode` (4); heavy jobs keep one.
+There are no runner classes. Each launch reads the cluster (`capacity.go`, `readCluster`): Nodes
+(allocatable, labels, taints, Ready, pressure conditions, cordon), every live pod's requests with its
+RuntimeClass overhead, runner Jobs pinned but not yet bound, node usage from `metrics.k8s.io`, and the
+runner namespace's ResourceQuotas and LimitRanges. A failed read refuses the launch, except metrics:
+without them placement goes by requests alone and no history is recorded.
+
+- **Size** (`size`). A workload is `<provider>/<repo>/<labels, sorted>` per architecture. With no
+  history a runner asks 1.5 cores and 1.5Gi. With history it asks the p90 of its runs' mean CPU and
+  the larger of the p90 of their peak memory and the newest run's peak, each plus headroom. Limits are
+  the smallest of the LimitRange max, the node's allocatable and the quota's hard limits; requests stay
+  inside the node's room and the quota's requests.
+- **History** (`usage.go`). The leader samples runner pods' metrics every 15 s; when a pod is gone it
+  writes one row to `platform_runner_usage` (org, pod, workload, arch, mean CPU, peak CPU, peak
+  memory) and keeps the newest 200 per workload. A runner takes any queued job its labels match, so a
+  row is what a runner launched under that key ran.
+- **Place** (`place`). A node qualifies when it is Ready, unpressured (no Memory/Disk/PID pressure,
+  `hanzo.ai/disk` not `pressure`, not cordoned), carries the microVM label and the RuntimeClass
+  selector, matches the arch, tolerates nothing it should not (NoSchedule/NoExecute), and has the
+  accelerator a `cuda`/`rocm`/`gpu` label asks for: `hanzo.ai/gpu=nvidia|amd`, or `nvidia.com/gpu` /
+  `amd.com/gpu` allocatable. The pod plus overhead must fit in allocatable less the reservation less
+  what is requested there; memory must also fit what is in use. The highest score wins: the smaller of
+  CPU and memory share left (requested or used, whichever is more), less 0.1 for an accelerator a plain
+  job would leave idle and 0.1 for a PreferNoSchedule taint; a tie goes to the first name. The pod is
+  pinned by required node affinity on `metadata.name`, so the room it was weighed for is the room it gets.
+- **Admit** (`admitRunner`). A launch is refused with `errTooManyRunners` (the queue retries) when no
+  node has room, when a quota covering its PriorityClass would overflow (overhead and unbound Jobs
+  counted), or when forge runners of its architecture hold half that quota; an apiserver "exceeded
+  quota" is the same refusal. The queue holds back only the refused (arch, accelerator) lane.
+
+Knobs are platform switches on admin.hanzo.ai's board (`flagsplane`); a value out of range is its seed.
+
+| switch | seed | range | what |
+|---|---|---|---|
+| `platform_runner_reserve` | 20 | 0-90 | percent of each node's allocatable runner requests leave to serving pods |
+| `platform_runner_headroom` | 25 | 0-200 | percent added over a workload's p90 |
+| `platform_runner_window` | 20 | 1-200 | newest runs a workload's size reads |
+
+Ceilings are not knobs: universe's `infra/k8s/priority/runner-quota.yaml` (the LimitRange and
+ResourceQuota of the runner namespace) is the single policy source, read on every launch, never
+assumed. `CLOUD_PLATFORM_MAX_CONCURRENT_RUNNERS` is gone; the quota's `pods` is the count.
+
+The service account needs, beyond pods and jobs: `nodes` get/list, `metrics.k8s.io` `nodes` and
+`pods` get/list, and `resourcequotas` and `limitranges` get/list in the runner namespace. Without
+the node or quota reads every launch is refused.

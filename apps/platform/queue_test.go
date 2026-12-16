@@ -31,11 +31,10 @@ import (
 // A job the forge still holds queued gets a runner, oldest first, on one
 // registration token for the pass. A job that has its runner, a namespace no org
 // owns and a platform no node serves are passed over, and the forge's half of the
-// ceiling for an architecture refuses the rest of it — six slots, three of them
+// quota for an architecture refuses the rest of it — six pods, three of them
 // the forge's per architecture.
 func TestQueuedStartsWhatTheDeliveriesDidNot(t *testing.T) {
-	s := jobService(t)
-	s.State.k8s.limits.maxRunners = 6
+	s := quotaService(t, runnerQuota("6", "", ""))
 	ctx := context.Background()
 	if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 1,
 		Labels: []string{"linux-arm64"}, URL: "https://git.hanzo.ai", Token: "reg"}); err != nil {
@@ -100,8 +99,7 @@ func TestQueuedStartsWhatTheDeliveriesDidNot(t *testing.T) {
 // newer amd64 job behind it starts: the queue is oldest first, so ending the pass
 // at the first refusal left every amd64 job behind arm64 legs that could not run.
 func TestAFullArm64ShareDoesNotHoldBackAnAmd64Job(t *testing.T) {
-	s := jobService(t)
-	s.State.k8s.limits.maxRunners = 6 // the forge's share is 3 per architecture
+	s := quotaService(t, runnerQuota("6", "", "")) // the forge's half is 3 per architecture
 	ctx := context.Background()
 	for id := int64(1); id <= 3; id++ {
 		if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: id,
@@ -211,7 +209,6 @@ func TestRedeliverAsksAgainForJobsNeverHandedOver(t *testing.T) {
 // minutes later, and a release waits that long for a runner that is already gone.
 func TestQueuedReclaimsASpentRunner(t *testing.T) {
 	s := jobService(t)
-	s.State.k8s.limits.maxRunners = 3
 	ctx := context.Background()
 	name, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 7,
 		Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg"})
@@ -438,7 +435,6 @@ func TestDrainDoesNotSpamWarningsWhenForgeTokenIsUnconfigured(t *testing.T) {
 	var buf bytes.Buffer
 	s := jobService(t)
 	s.Log = luxlog.New("test").Output(&buf)
-	s.State.k8s.limits.maxRunners = 4
 	ctx := context.Background()
 
 	// Five ticks with FORGE_TRACKER_TOKEN@prod absent in local KMS: zero warnings, at most one info.

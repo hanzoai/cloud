@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"hanzo.ai/cloud/k8s"
 
@@ -21,25 +24,88 @@ import (
 
 func jobService(t *testing.T) *cloud.Service[state] {
 	t.Helper()
-	t.Setenv(runnerImageEnv, "oci.hanzo.ai/hanzoai/git-runner:4")
-	t.Setenv(runnerNamespaceEnv, "hanzo")
 	t.Setenv(runnerRuntimeEnv, "")
 	return runnerService(t, microVMRuntime)
 }
 
-// runnerService is a platform whose cluster installs these runtime classes.
+// runnerService is a platform on the LAN cluster's three machines (lanNodes)
+// that installs these runtime classes, with a store for runner usage.
 func runnerService(t *testing.T, classes ...string) *cloud.Service[state] {
+	t.Helper()
+	return clusterService(t, classes, lanNodes()...)
+}
+
+// clusterService is a platform whose cluster holds objs and installs these
+// runtime classes, with a store for runner usage.
+func clusterService(t *testing.T, classes []string, objs ...runtime.Object) *cloud.Service[state] {
 	t.Helper()
 	t.Setenv(runnerImageEnv, "oci.hanzo.ai/hanzoai/git-runner:4")
 	t.Setenv(runnerNamespaceEnv, "hanzo")
-	var objs []runtime.Object
 	for _, c := range classes {
 		objs = append(objs, &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass",
 			"metadata": map[string]any{"name": c}, "handler": c,
 		}})
 	}
-	return &cloud.Service[state]{Log: log.New("test"), Brand: "hanzo", State: state{k8s: fakeK8sRaw(objs...)}}
+	return &cloud.Service[state]{Log: log.New("test"), Brand: "hanzo", State: state{k8s: fakeK8sRaw(objs...), store: newTestStore(t)}}
+}
+
+// testNode is a Ready node with this much allocatable CPU and memory, 400Gi of
+// disk, and these labels beside its arch and the microVM runtime's.
+func testNode(name, arch, cpu, mem string, labels map[string]any, taints ...map[string]any) *unstructured.Unstructured {
+	l := map[string]any{"kubernetes.io/arch": arch, "kubernetes.io/hostname": name, microVMNodeLabel: "true", ciPool: "true"}
+	maps.Copy(l, labels)
+	var ts []any
+	for _, t := range taints {
+		ts = append(ts, t)
+	}
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1", "kind": "Node",
+		"metadata": map[string]any{"name": name, "labels": l},
+		"spec":     map[string]any{"taints": ts},
+		"status": map[string]any{
+			"allocatable": map[string]any{"cpu": cpu, "memory": mem, "ephemeral-storage": "400Gi"},
+			"conditions":  []any{map[string]any{"type": "Ready", "status": "True"}},
+		},
+	}}
+}
+
+// lanNodes is the LAN cluster: dgx (arm64, NVIDIA), evo (amd64, AMD GPU, with
+// the no-ci taint a runner tolerates) and van (amd64, its disk under pressure).
+func lanNodes() []runtime.Object {
+	return []runtime.Object{
+		testNode("dgx", "arm64", "20", "128Gi", map[string]any{gpuLabel: "nvidia"}),
+		testNode("evo", "amd64", "32", "128Gi", map[string]any{gpuLabel: "amd"},
+			map[string]any{"key": "hanzo.ai/no-ci", "effect": "NoSchedule"}),
+		testNode("van", "amd64", "56", "64Gi", map[string]any{k8s.DiskLabel: k8s.DiskPressure}),
+	}
+}
+
+// runnerQuota is a ResourceQuota in namespace hanzo counting hanzo-ci runners,
+// as universe's runner-quota.yaml declares one: pods, and CPU and memory
+// requests when given.
+func runnerQuota(pods, cpu, mem string) *unstructured.Unstructured {
+	hard := map[string]any{"pods": pods}
+	if cpu != "" {
+		hard["requests.cpu"] = cpu
+	}
+	if mem != "" {
+		hard["requests.memory"] = mem
+	}
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1", "kind": "ResourceQuota",
+		"metadata": map[string]any{"name": "hanzo-ci-quota", "namespace": "hanzo"},
+		"spec": map[string]any{"hard": hard, "scopeSelector": map[string]any{"matchExpressions": []any{
+			map[string]any{"scopeName": "PriorityClass", "operator": "In", "values": []any{"hanzo-ci", "hanzo-besteffort"}},
+		}}},
+	}}
+}
+
+// quotaService is jobService on a namespace that declares q.
+func quotaService(t *testing.T, q *unstructured.Unstructured) *cloud.Service[state] {
+	t.Helper()
+	t.Setenv(runnerRuntimeEnv, "")
+	return clusterService(t, []string{microVMRuntime}, append(lanNodes(), q)...)
 }
 
 // A runner needs Kata. A cluster without it gets no Job at all — a Job
@@ -178,8 +244,10 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 	}
 }
 
-// A GitHub job carries only its just-in-time configuration.
-func TestLaunchPlacesAnUnnamedJobOnEitherNode(t *testing.T) {
+// A job that names no architecture runs on either: its selector holds only the
+// microVM label, and placement pins it to the node with the most room, off the
+// node under disk pressure. No class, no class taint, no spread.
+func TestLaunchPinsAnUnnamedJobToTheRoomiestNode(t *testing.T) {
 	s := jobService(t)
 	name, err := launch(s, context.Background(), cloud.JobEvent{
 		Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 43,
@@ -192,33 +260,45 @@ func TestLaunchPlacesAnUnnamedJobOnEitherNode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("job not created: %v", err)
 	}
-	spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
+	tmpl, _, _ := unstructured.NestedMap(job.Object, "spec", "template")
+	spec := tmpl["spec"].(map[string]any)
 	if sel, _, _ := unstructured.NestedStringMap(spec, "nodeSelector"); len(sel) != 1 || sel["hanzo.ai/kata-clh"] != "true" {
 		t.Fatalf("nodeSelector %v: a job that names no platform runs on either Kata architecture", spec["nodeSelector"])
 	}
-	spread := spec["topologySpreadConstraints"].([]any)[0].(map[string]any)
-	if spread["topologyKey"] != "kubernetes.io/hostname" || spread["maxSkew"] != int64(1) {
-		t.Fatalf("spread %v: runners spread one per node before doubling up", spread)
+	// evo has the most room left: dgx is the smaller machine, van is under disk pressure.
+	if got := pinned(spec); got != "evo" {
+		t.Fatalf("pinned to %q, want evo", got)
+	}
+	if ann, _, _ := unstructured.NestedStringMap(tmpl, "metadata", "annotations"); ann[archAnnotation] != "amd64" ||
+		ann[workloadAnnotation] != "forge/hanzoai/gui/ubuntu-latest" || ann[orgAnnotation] != "hanzo" {
+		t.Fatalf("annotations %v: the sampler records the runner under its workload, org and node's arch", ann)
+	}
+	if _, ok := spec["topologySpreadConstraints"]; ok {
+		t.Fatalf("spread %v: placement decides the node", spec["topologySpreadConstraints"])
 	}
 	if !avoidsPressure(spec) {
 		t.Fatalf("affinity %v: a runner lands on a node under disk pressure", spec["affinity"])
 	}
+	var tolerates []string
+	for _, tol := range spec["tolerations"].([]any) {
+		tolerates = append(tolerates, tol.(map[string]any)["key"].(string))
+	}
+	if !slices.Equal(tolerates, []string{"hanzo.ai/no-ci"}) {
+		t.Fatalf("tolerations %v: a job that asks no accelerator tolerates evo's no-ci taint and nothing else", tolerates)
+	}
 }
 
 // A deploy job outranks every other runner and stays below every workload: it is
-// placed first when a node frees, and the class of the job decides its node as
-// before.
+// placed first when a node frees.
 func TestADeployJobOutranksTheOtherRunners(t *testing.T) {
 	for i, c := range []struct {
 		labels   []string
 		priority string
-		class    any
 	}{
-		{[]string{"xl-deploy-linux-amd64"}, "hanzo-deploy", "xl"},
-		{[]string{"XL-Deploy-Linux-AMD64"}, "hanzo-deploy", "xl"},
-		{[]string{"xl-linux-amd64"}, "hanzo-ci", "xl"},
-		{[]string{"linux-amd64"}, "hanzo-ci", nil},
-		{[]string{"deployer-linux-amd64"}, "hanzo-ci", nil},
+		{[]string{"deploy-linux-amd64"}, "hanzo-deploy"},
+		{[]string{"Deploy-Linux-AMD64"}, "hanzo-deploy"},
+		{[]string{"linux-amd64"}, "hanzo-ci"},
+		{[]string{"deployer-linux-amd64"}, "hanzo-ci"},
 	} {
 		s := jobService(t)
 		name, err := launch(s, context.Background(), cloud.JobEvent{
@@ -236,172 +316,114 @@ func TestADeployJobOutranksTheOtherRunners(t *testing.T) {
 		if got := spec["priorityClassName"]; got != c.priority {
 			t.Errorf("%v: priority %v, want %s", c.labels, got, c.priority)
 		}
-		if got := runnerClass(c.labels); (c.class == nil && got != "") || (c.class != nil && got != c.class) {
-			t.Errorf("%v: class %q, want %v", c.labels, got, c.class)
-		}
 	}
 }
 
-// A heavy job requests the cores it uses and joins no node that runs another
-// while a node without one exists, so two are never packed where each starves.
-// An xl job asks 7 cores and 14 GiB on the xl pool, may burst to the whole
-// node, and goes nowhere else. Every other job keeps the ordinary request and a spread that is
-// a preference.
-func TestAHeavyJobGetsItsCoresAndANodeApart(t *testing.T) {
+// A runner is sized by what its workload used before, and a workload with no
+// history asks the baseline. The limit is the LimitRange's max or the node's
+// allocatable, whichever is smaller, for every workload alike.
+func TestALaunchIsSizedByItsWorkload(t *testing.T) {
+	limits := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1", "kind": "LimitRange",
+		"metadata": map[string]any{"name": "hanzo-default-limits", "namespace": "hanzo"},
+		"spec": map[string]any{"limits": []any{map[string]any{
+			"type": "Container", "max": map[string]any{"cpu": "24", "memory": "56Gi"},
+		}}},
+	}}
+	t.Setenv(runnerRuntimeEnv, "")
+	s := clusterService(t, []string{microVMRuntime}, append(lanNodes(), limits)...)
+	ctx := context.Background()
+	release := []string{"linux-amd64", "release"}
+	work := workload("forge", "hanzo-inc/cloud", release)
+	// A release build: 11-12.5 cores on average, 20-30Gi at its peak.
+	for i, r := range []run{{12000, 20 << 30}, {11000, 22 << 30}, {12500, 30 << 30}} {
+		if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: work, arch: "amd64", pod: fmt.Sprint("p", i),
+			cpu: r.cpu, cpuPeak: 32000, mem: r.mem, samples: 40}, time.Unix(int64(1000+i), 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for i, c := range []struct {
-		provider   string
-		labels     []string
-		cpu, limit string
-		mem, ceil  string
-		spread     string
-		among      map[string]any
-		class      any
-		arch       string
+		labels             []string
+		cpu, mem           string
+		cpuLimit, memLimit string
 	}{
-		{"forge", []string{"linux-amd64"}, "1500m", "6", "1536Mi", "24Gi", "ScheduleAnyway", map[string]any{"hanzo.ai/runner": "forge"}, nil, "amd64"},
-		{"forge", []string{"heavy-linux-amd64"}, "6", "6", "1536Mi", "24Gi", "DoNotSchedule", map[string]any{"hanzo.ai/class": "heavy"}, "heavy", "amd64"},
-		{"forge", []string{"heavy-linux-arm64"}, "6", "6", "1536Mi", "24Gi", "DoNotSchedule", map[string]any{"hanzo.ai/class": "heavy"}, "heavy", "arm64"},
-		{"github", []string{"self-hosted", "heavy-linux-amd64"}, "6", "6", "1536Mi", "24Gi", "DoNotSchedule", map[string]any{"hanzo.ai/class": "heavy"}, "heavy", "amd64"},
-		{"github", []string{"hanzo-build-linux-amd64"}, "1500m", "6", "1536Mi", "24Gi", "ScheduleAnyway", map[string]any{"hanzo.ai/runner": "github"}, nil, "amd64"},
-		{"github", []string{"xl-linux-amd64"}, "7", "32", "14Gi", "56Gi", "DoNotSchedule", map[string]any{"hanzo.ai/class": "xl"}, "xl", "amd64"},
-		{"forge", []string{"XL-Linux-AMD64"}, "7", "32", "14Gi", "56Gi", "DoNotSchedule", map[string]any{"hanzo.ai/class": "xl"}, "xl", "amd64"},
+		// The p90 of the mean CPU (12.5 cores) and of the peak memory (30Gi), each
+		// with 25% headroom.
+		{release, "15625m", "38400Mi", "24", "56Gi"},
+		// Nothing recorded: the baseline, on evo, limited at the LimitRange's max.
+		{[]string{"linux-amd64"}, "1500m", "1536Mi", "24", "56Gi"},
+		// On dgx, whose 20 cores are below the LimitRange's 24.
+		{[]string{"linux-arm64"}, "1500m", "1536Mi", "20", "56Gi"},
 	} {
-		s := jobService(t)
-		name, err := launch(s, context.Background(), cloud.JobEvent{
-			Org: "hanzo", Provider: c.provider, Repo: "hanzo-inc/cloud", ID: int64(100 + i),
+		name, err := launch(s, ctx, cloud.JobEvent{
+			Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: int64(10 + i),
 			Labels: c.labels, URL: "https://git.hanzo.ai", Token: "reg-token",
 		})
 		if err != nil {
 			t.Fatalf("%v: launch: %v", c.labels, err)
 		}
+		job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		containers, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
+		res := containers[0].(map[string]any)["resources"].(map[string]any)
+		req, lim := res["requests"].(map[string]any), res["limits"].(map[string]any)
+		if req["cpu"] != c.cpu || req["memory"] != c.mem || lim["cpu"] != c.cpuLimit || lim["memory"] != c.memLimit {
+			t.Errorf("%v: %v up to %v, want cpu %s memory %s up to %s / %s", c.labels, req, lim, c.cpu, c.mem, c.cpuLimit, c.memLimit)
+		}
+		if req["ephemeral-storage"] != "10Gi" || lim["ephemeral-storage"] != "80Gi" {
+			t.Errorf("%v: disk %v up to %v, want 10Gi up to 80Gi", c.labels, req["ephemeral-storage"], lim["ephemeral-storage"])
+		}
+	}
+}
+
+// An accelerator part in a Linux label places the runner on a node with that
+// accelerator and tolerates the taints that keep other work off it. A job no
+// node of this cluster can run — CUDA on amd64 here, where the NVIDIA node is
+// arm64 — is refused outright, not as a wait for room.
+func TestAnAcceleratorJobGoesToItsNode(t *testing.T) {
+	for i, c := range []struct {
+		labels []string
+		node   string
+	}{
+		{[]string{"cuda-linux-arm64"}, "dgx"},
+		{[]string{"rocm-linux-amd64"}, "evo"},
+		{[]string{"gpu-linux-amd64"}, "evo"},
+		{[]string{"cuda-linux-amd64"}, ""},
+	} {
+		s := jobService(t)
+		name, err := launch(s, context.Background(), cloud.JobEvent{
+			Org: "hanzo", Provider: "github", Repo: "hanzoai/engine", ID: int64(500 + i), Labels: c.labels, Token: "jit",
+		})
+		if c.node == "" {
+			if !errors.Is(err, errNoNode) || errors.Is(err, errTooManyRunners) {
+				t.Errorf("%v: %v, want errNoNode and not a wait for room", c.labels, err)
+			}
+			jobs, _ := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(context.Background(), metav1.ListOptions{})
+			if len(jobs.Items) != 0 {
+				t.Errorf("%v: %d Jobs created for a refused job", c.labels, len(jobs.Items))
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%v: launch: %v", c.labels, err)
+		}
 		job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
 		if err != nil {
-			t.Fatalf("%v: job not created: %v", c.labels, err)
+			t.Fatal(err)
 		}
-		tmpl := job.Object["spec"].(map[string]any)["template"].(map[string]any)
-		spec := tmpl["spec"].(map[string]any)
-		res := spec["containers"].([]any)[0].(map[string]any)["resources"].(map[string]any)
-		requests, limits := res["requests"].(map[string]any), res["limits"].(map[string]any)
-		if requests["cpu"] != c.cpu || limits["cpu"] != c.limit {
-			t.Errorf("%v: cpu %v up to %v, want %s up to %s", c.labels, requests["cpu"], limits["cpu"], c.cpu, c.limit)
+		spec, _, _ := unstructured.NestedMap(job.Object, "spec", "template", "spec")
+		if got := pinned(spec); got != c.node {
+			t.Errorf("%v: pinned to %q, want %s", c.labels, got, c.node)
 		}
-		if requests["memory"] != c.mem || limits["memory"] != c.ceil {
-			t.Errorf("%v: memory %v up to %v, want %s up to %s", c.labels, requests["memory"], limits["memory"], c.mem, c.ceil)
-		}
-		if requests["ephemeral-storage"] != "10Gi" || limits["ephemeral-storage"] != "80Gi" {
-			t.Errorf("%v: disk %v up to %v, want 10Gi up to 80Gi for every class", c.labels, requests["ephemeral-storage"], limits["ephemeral-storage"])
-		}
-		constraints := spec["topologySpreadConstraints"].([]any)
-		if len(constraints) != 1 {
-			t.Fatalf("%v: %d spread constraints, want 1", c.labels, len(constraints))
-		}
-		spread := constraints[0].(map[string]any)
-		skew := int64(1)
-		if c.class == "xl" {
-			skew = 4
-		}
-		if spread["whenUnsatisfiable"] != c.spread || spread["topologyKey"] != "kubernetes.io/hostname" || spread["maxSkew"] != skew {
-			t.Errorf("%v: spread %v, want %s with a skew of %d", c.labels, spread, c.spread, skew)
-		}
-		among := spread["labelSelector"].(map[string]any)["matchLabels"].(map[string]any)
-		if len(among) != len(c.among) {
-			t.Errorf("%v: spread counts %v, want %v", c.labels, among, c.among)
-		}
-		pod := tmpl["metadata"].(map[string]any)["labels"].(map[string]any)
-		for k, v := range c.among {
-			if among[k] != v {
-				t.Errorf("%v: spread counts %v, want %v", c.labels, among, c.among)
-			}
-			// A selector that does not match the pod's own labels counts nothing.
-			if pod[k] != v {
-				t.Errorf("%v: the pod's labels %v do not carry %s=%v, so its spread would not count it", c.labels, pod, k, v)
-			}
-		}
-		if pod["hanzo.ai/class"] != c.class {
-			t.Errorf("%v: class label %v, want %v", c.labels, pod["hanzo.ai/class"], c.class)
-		}
-		// The slot count reads every runner by this label, whatever its class.
-		if pod["hanzo.ai/runner"] != c.provider {
-			t.Errorf("%v: runner label %v, want %s", c.labels, pod["hanzo.ai/runner"], c.provider)
-		}
-		selector := spec["nodeSelector"].(map[string]any)
-		if got := selector["kubernetes.io/arch"]; got != c.arch {
-			t.Errorf("%v: arch %v, want %s", c.labels, got, c.arch)
-		}
-		// Only an xl job is held to the xl pool and tolerates its taint; every
-		// runner tolerates evo's.
-		xl := c.class == "xl"
-		if pinned := selector["hanzo.ai/class"] == "xl"; pinned != xl {
-			t.Errorf("%v: nodeSelector %v, want the xl pool %v", c.labels, selector, xl)
-		}
-		var tolerates []string
+		var keys []string
 		for _, tol := range spec["tolerations"].([]any) {
-			tol := tol.(map[string]any)
-			value, _ := tol["value"].(string)
-			tolerates = append(tolerates, tol["key"].(string)+"="+value)
+			keys = append(keys, tol.(map[string]any)["key"].(string))
 		}
-		want := []string{"hanzo.ai/no-ci="}
-		if xl {
-			want = append(want, "hanzo.ai/class=xl")
+		if !slices.Contains(keys, gpuLabel) || !slices.Contains(keys, "nvidia.com/gpu") {
+			t.Errorf("%v: tolerations %v, want the GPU taints", c.labels, keys)
 		}
-		if !slices.Equal(tolerates, want) {
-			t.Errorf("%v: tolerations %v, want %v", c.labels, tolerates, want)
-		}
-		if spec["priorityClassName"] != "hanzo-ci" {
-			t.Errorf("%v: priority class %v: a runner above hanzo-ci takes a node from a service", c.labels, spec["priorityClassName"])
-		}
-		if !avoidsPressure(spec) {
-			t.Errorf("%v: affinity %v: a runner lands on a node under disk pressure", c.labels, spec["affinity"])
-		}
-	}
-}
-
-// The class is a part of a label between hyphens, as the architecture is.
-func TestRunnerClass(t *testing.T) {
-	for _, c := range []struct {
-		labels []string
-		want   string
-	}{
-		{[]string{"heavy-linux-amd64"}, "heavy"},
-		{[]string{"heavy-linux-arm64"}, "heavy"},
-		{[]string{"Heavy-Linux-AMD64"}, "heavy"},
-		{[]string{"self-hosted", "heavy-linux-amd64"}, "heavy"},
-		{[]string{"xl-linux-amd64"}, "xl"},
-		{[]string{"XL-Linux-AMD64"}, "xl"},
-		{[]string{"self-hosted", "xl-linux-amd64"}, "xl"},
-		{[]string{"heavy-linux-amd64", "xl-linux-amd64"}, "xl"},
-		{[]string{"linux-amd64"}, ""},
-		{[]string{"hanzo-build-linux-amd64"}, ""},
-		{[]string{"ubuntu-latest"}, ""},
-		{[]string{"heavyweight-linux-amd64"}, ""},
-		{[]string{"linux-amd64-superheavy"}, ""},
-		{[]string{"xlarge-linux-amd64"}, ""},
-		{[]string{"c7a.8xl-linux-amd64"}, ""},
-		{nil, ""},
-	} {
-		if got := runnerClass(c.labels); got != c.want {
-			t.Errorf("%v: class %q, want %q", c.labels, got, c.want)
-		}
-	}
-}
-
-// The xl pool is amd64 alone, so an xl job that asks arm64 is refused at launch
-// rather than left Pending for a node no group makes.
-func TestAnXLJobOnArm64IsRefused(t *testing.T) {
-	s := jobService(t)
-	_, err := launch(s, context.Background(), cloud.JobEvent{
-		Org: "hanzo", Provider: "github", Repo: "hanzo-inc/app", ID: 11,
-		Labels: []string{"xl-linux-arm64"}, Token: "jit",
-	})
-	if err == nil || !strings.Contains(err.Error(), "no arm64 node") {
-		t.Fatalf("launch: %v, want the xl class refused on arm64", err)
-	}
-	jobs, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(context.Background(), metav1.ListOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(jobs.Items) != 0 {
-		t.Fatalf("%d Jobs created for a refused job", len(jobs.Items))
 	}
 }
 
@@ -412,7 +434,7 @@ func TestARunnerPodLivesAsLongAsAJobMay(t *testing.T) {
 	s := jobService(t)
 	name, err := launch(s, context.Background(), cloud.JobEvent{
 		Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 9,
-		Labels: []string{"heavy-linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
+		Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
 	})
 	if err != nil {
 		t.Fatalf("launch: %v", err)
@@ -510,91 +532,75 @@ func TestLaunchRefusesWhatItCannotName(t *testing.T) {
 	}
 }
 
-// A runner is refused once the cluster is at its ceiling.
+// A runner is refused once the namespace's quota is full.
 //
 // The failure this prevents: one delivery became one kata microVM with no bound,
 // so a busy repository put seven runners up at once and twelve across the
 // cluster, 9-10 GB of guest RAM apiece, until the kernel started killing
-// processes. The build path already counts its Jobs before starting another;
-// this one did not.
-func TestLaunchRefusesOverTheRunnerCeiling(t *testing.T) {
-	s := jobService(t)
-	ev := cloud.JobEvent{
-		Provider: "github",
-		Org:      "hanzo",
-		Repo:     "hanzoai/gui",
-		ID:       42,
-		Token:    "jit",
-		Labels:   []string{"hanzo-build-linux-amd64"},
-	}
-
-	// Fill the cluster's nodes to the ceiling, then ask for one more.
-	max := s.State.k8s.limits.maxConcurrentRunners()
-	for i := range max {
+// processes. The bound is the quota universe declares, read from the cluster.
+func TestLaunchRefusesOverTheQuota(t *testing.T) {
+	s := quotaService(t, runnerQuota("4", "", ""))
+	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"hanzo-build-linux-amd64"}}
+	for i := range 4 {
 		ev.ID = int64(100 + i)
-		name, err := launch(s, context.Background(), ev)
-		if err != nil {
-			t.Fatalf("runner %d of %d refused early: %v", i+1, max, err)
+		if _, err := launch(s, context.Background(), ev); err != nil {
+			t.Fatalf("runner %d of 4 refused early: %v", i+1, err)
 		}
-		bind(t, s, name, "node-a")
 	}
-
 	ev.ID = 999
 	_, err := launch(s, context.Background(), ev)
-	if !errors.Is(err, errTooManyRunners) {
-		t.Fatalf("over the ceiling must refuse with errTooManyRunners, got %v", err)
+	if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "quota hanzo-ci-quota pods") {
+		t.Fatalf("over the quota must refuse with errTooManyRunners naming it, got %v", err)
 	}
 	if !errors.Is(err, cloud.ErrRunnerCapacity) {
-		t.Fatalf("the ceiling's refusal must be cloud.ErrRunnerCapacity, which receivers answer 202, got %v", err)
+		t.Fatalf("the refusal must be cloud.ErrRunnerCapacity, which receivers answer 202, got %v", err)
+	}
+	// The quota counts hanzo-ci; a deploy runner is outside its scope.
+	ev.ID, ev.Labels = 1000, []string{"deploy-linux-amd64"}
+	if _, err := launch(s, context.Background(), ev); err != nil {
+		t.Fatalf("a deploy runner outside the quota's scope was refused: %v", err)
 	}
 }
 
-// The forge holds at most half the runner slots, and GitHub may take the rest.
+// The forge holds at most half the quota, and GitHub may take the rest.
 //
 // A refused forge job stays in the forge's queue and starts on a later tick. A
-// refused GitHub job is delivered again only a few times and only while a slot
-// is free, and GitHub fails it after a day. cloud's own train keeps forge jobs
+// refused GitHub job is delivered again only a few times and only while there is
+// room, and GitHub fails it after a day. cloud's own train keeps forge jobs
 // queued most of the day, so a forge drained first held every slot and no GitHub
 // workflow ran at all.
-func TestTheForgeCannotHoldEveryRunnerSlot(t *testing.T) {
-	s := jobService(t)
-	max := s.State.k8s.limits.maxConcurrentRunners()
+func TestTheForgeCannotHoldTheWholeQuota(t *testing.T) {
+	s := quotaService(t, runnerQuota("6", "", ""))
 	forge := cloud.JobEvent{
 		Provider: "forge", Org: "hanzo", Repo: "hanzo/cloud",
 		URL: "https://git.hanzo.ai", Token: "tok", Labels: []string{"hanzo-build-linux-amd64"},
 	}
-	share := max - max/2
-	for i := range share {
+	for i := range 3 {
 		forge.ID = int64(100 + i)
 		if _, err := launch(s, context.Background(), forge); err != nil {
-			t.Fatalf("forge runner %d of its %d refused early: %v", i+1, share, err)
+			t.Fatalf("forge runner %d of its 3 refused early: %v", i+1, err)
 		}
 	}
 	forge.ID = 999
 	if _, err := launch(s, context.Background(), forge); !errors.Is(err, errTooManyRunners) {
-		t.Fatalf("a forge runner past half of %d must be refused, got %v", max, err)
+		t.Fatalf("a forge runner past half of 6 pods must be refused, got %v", err)
 	}
-	gh := cloud.JobEvent{
-		Provider: "github", Org: "hanzo", Repo: "hanzoai/gui",
-		Token: "jit", Labels: []string{"hanzo-build-linux-amd64"},
-	}
-	for i := range max - share {
+	gh := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"hanzo-build-linux-amd64"}}
+	for i := range 3 {
 		gh.ID = int64(200 + i)
 		if _, err := launch(s, context.Background(), gh); err != nil {
-			t.Fatalf("github runner %d of the %d the forge left refused: %v", i+1, max-share, err)
+			t.Fatalf("github runner %d of the 3 the forge left refused: %v", i+1, err)
 		}
 	}
 }
 
-// Forge runners waiting for an arm64 node do not hold the forge's amd64 share.
+// Forge runners of one architecture do not hold the forge's half of the other.
 //
-// Five arm64 legs of cloud's train sat Pending on a full arm64 node and held
-// the forge's whole half, so every new amd64 forge job was refused while the
-// amd64 nodes were idle. Waiting pods of one architecture still cannot pile up
-// past the half.
-func TestWaitingArm64RunnersDoNotBlockAnAmd64ForgeJob(t *testing.T) {
-	s := jobService(t)
-	s.State.k8s.limits.maxRunners = 10 // the forge's share is 10 - 10/2 = 5
+// Five arm64 legs of cloud's train sat Pending on a full arm64 node and held the
+// forge's whole half, so every new amd64 forge job was refused while the amd64
+// nodes were idle.
+func TestArm64ForgeRunnersDoNotBlockAnAmd64ForgeJob(t *testing.T) {
+	s := quotaService(t, runnerQuota("10", "", ""))
 	ctx := context.Background()
 	arm := cloud.JobEvent{
 		Provider: "forge", Org: "hanzo", Repo: "hanzo-inc/cloud",
@@ -603,48 +609,17 @@ func TestWaitingArm64RunnersDoNotBlockAnAmd64ForgeJob(t *testing.T) {
 	for i := range 5 {
 		arm.ID = int64(100 + i)
 		if _, err := launch(s, ctx, arm); err != nil {
-			t.Fatalf("waiting arm64 runner %d of 5 refused: %v", i+1, err)
+			t.Fatalf("arm64 runner %d of 5 refused: %v", i+1, err)
 		}
 	}
 	arm.ID = 105
 	if _, err := launch(s, ctx, arm); !errors.Is(err, errTooManyRunners) {
-		t.Fatalf("a sixth waiting arm64 forge runner must be refused, got %v", err)
+		t.Fatalf("a sixth arm64 forge runner must be refused, got %v", err)
 	}
 	amd := arm
 	amd.ID, amd.Labels = 200, []string{"linux-amd64"}
 	if _, err := launch(s, ctx, amd); err != nil {
-		t.Fatalf("an amd64 forge job behind 5 waiting arm64 runners must be admitted, got %v", err)
-	}
-}
-
-// Forge runners waiting on the xl pool do not hold the forge's ordinary share.
-//
-// 76 xl runners (cloud's gate and app's) sat Pending on a full xl pool and, counted with
-// every other runner of their architecture, held the forge's whole half: no ordinary
-// amd64 forge job was started, so a deploy that needs only an ordinary node waited over
-// an hour. Waiting pods of one class still cannot pile up past the half.
-func TestWaitingXLRunnersDoNotBlockAnOrdinaryForgeJob(t *testing.T) {
-	s := jobService(t)
-	s.State.k8s.limits.maxRunners = 10 // the forge's share is 10 - 10/2 = 5
-	ctx := context.Background()
-	xl := cloud.JobEvent{
-		Provider: "forge", Org: "hanzo", Repo: "hanzo-inc/cloud",
-		URL: "https://git.hanzo.ai", Token: "tok", Labels: []string{"xl-linux-amd64"},
-	}
-	for i := range 5 {
-		xl.ID = int64(100 + i)
-		if _, err := launch(s, ctx, xl); err != nil {
-			t.Fatalf("waiting xl runner %d of 5 refused: %v", i+1, err)
-		}
-	}
-	xl.ID = 105
-	if _, err := launch(s, ctx, xl); !errors.Is(err, errTooManyRunners) {
-		t.Fatalf("a sixth waiting xl forge runner must be refused, got %v", err)
-	}
-	plain := xl
-	plain.ID, plain.Labels = 200, []string{"linux-amd64"}
-	if _, err := launch(s, ctx, plain); err != nil {
-		t.Fatalf("an ordinary amd64 forge job behind 5 waiting xl runners must be admitted, got %v", err)
+		t.Fatalf("an amd64 forge job behind 5 arm64 runners must be admitted, got %v", err)
 	}
 }
 
@@ -750,37 +725,53 @@ func TestRunnerNameIsAValidObjectName(t *testing.T) {
 	}
 }
 
-// A runner still waiting for a node holds no slot. The ceiling bounds what the
-// nodes run; a Pending pod runs nothing, and counting it let amd64 runners queued
-// on the one amd64 visor node fill the ceiling while the arm64 node sat idle.
-// For GitHub the waiting pod is the queue itself — a refused job is delivered
-// again only a few times — so a queue deeper than the ceiling is admitted.
-func TestAWaitingRunnerHoldsNoSlot(t *testing.T) {
+// A runner holds its node's room from the moment it is admitted, so a full node
+// refuses the next runner of its architecture — and only of its architecture:
+// amd64 runners queued on a full amd64 node once held every slot while the
+// arm64 node sat idle. Binding a runner's pod moves its hold from the pin to the
+// pod and changes nothing.
+func TestAFullNodeRefusesOnlyItsOwnArchitecture(t *testing.T) {
 	s := jobService(t)
-	max := s.State.k8s.limits.maxConcurrentRunners()
-	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"linux-amd64"}}
-	for i := range 2 * max {
+	ctx := context.Background()
+	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"linux-arm64"}}
+	// dgx: 20 cores, 80% of them for runners, 1.5 a runner.
+	for i := range 10 {
 		ev.ID = int64(300 + i)
-		if _, err := launch(s, context.Background(), ev); err != nil {
-			t.Fatalf("waiting runner %d refused, with no runner on any node: %v", i+1, err)
+		name, err := launch(s, ctx, ev)
+		if err != nil {
+			t.Fatalf("arm64 runner %d of 10 refused: %v", i+1, err)
+		}
+		if i%2 == 0 {
+			bind(t, s, name, "dgx")
 		}
 	}
-	ev.ID, ev.Labels = 999, []string{"linux-arm64"}
-	if _, err := launch(s, context.Background(), ev); err != nil {
-		t.Fatalf("an arm64 runner was refused behind %d amd64 runners that no node has taken: %v", 2*max, err)
+	ev.ID = 999
+	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "dgx: no room for cpu") {
+		t.Fatalf("an eleventh arm64 runner on a full dgx must be refused for room, got %v", err)
+	}
+	ev.ID, ev.Labels = 1000, []string{"linux-amd64"}
+	if _, err := launch(s, ctx, ev); err != nil {
+		t.Fatalf("an amd64 runner was refused behind a full arm64 node: %v", err)
 	}
 }
 
-// bind stands in for the scheduler: the pod of runner Job name is placed on node.
+// bind stands in for the Job controller and the scheduler: runner Job name's pod,
+// with the Job's template, is made and placed on node.
 func bind(t *testing.T, s *cloud.Service[state], name, node string) {
 	t.Helper()
+	job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatalf("bind %s: %v", name, err)
+	}
+	spec, _, _ := unstructured.NestedMap(job.Object, "spec", "template", "spec")
+	spec["nodeName"] = node
 	pod := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod",
 		"metadata": map[string]any{
 			"name": name + "-pod", "namespace": "hanzo",
-			"labels": map[string]any{"hanzo.ai/runner": "github", "job-name": name, "batch.kubernetes.io/job-name": name},
+			"labels": map[string]any{"hanzo.ai/runner": job.GetLabels()["hanzo.ai/runner"], "job-name": name, "batch.kubernetes.io/job-name": name},
 		},
-		"spec": map[string]any{"nodeName": node},
+		"spec": spec,
 	}}
 	if _, err := s.State.k8s.dyn.Resource(k8s.Pods).Namespace("hanzo").Create(context.Background(), pod, metav1.CreateOptions{}); err != nil {
 		t.Fatalf("bind %s: %v", name, err)
