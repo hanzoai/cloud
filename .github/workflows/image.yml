@@ -127,7 +127,7 @@ jobs:
           CONSOLE_CSRF_KEY: "ZGV2LWNzcmYta2V5LWZvci10ZXN0cy1vbmx5LTAwMDA="
         run: |
           set -euo pipefail
-          bash scripts/perf-gate.sh --out perf-gate-receipt.json
+          bash scripts/postgres.sh bash scripts/perf-gate.sh --out perf-gate-receipt.json
 
 
   publish-arch:
