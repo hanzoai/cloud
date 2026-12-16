@@ -114,27 +114,39 @@ runner namespace's ResourceQuotas and LimitRanges. A failed read refuses the lau
 without them placement goes by requests alone and no history is recorded.
 
 - **Size** (`size`). A workload is `<provider>/<repo>/<labels, sorted>` per architecture. With no
-  history a runner asks 1.5 cores and 1.5Gi. With history it asks the p90 of its runs' mean CPU and
-  the larger of the p90 of their peak memory and the newest run's peak, each plus headroom. Limits are
-  the smallest of the LimitRange max, the node's allocatable and the quota's hard limits; requests stay
-  inside the node's room and the quota's requests.
+  history a runner asks 1.5 cores / 1.5Gi and may burst to 6 cores / 24Gi. With history it asks the
+  p90 of its runs' mean CPU and peak memory, plus headroom; its CPU limit is the larger of 4x the
+  request and the p90 of its CPU peaks plus headroom, its memory limit the larger of 2x the request
+  and the newest run's peak plus headroom. Limits are held to the LimitRange max and the node's
+  allocatable, then to what each quota's limits have left; a limit below the request is refused. A
+  request is held to the node's room and to half of each quota's requests. The microVM boots at its
+  memory limit, which is why the limit is per workload and never the namespace ceiling.
 - **History** (`usage.go`). The leader samples runner pods' metrics every 15 s; when a pod is gone it
   writes one row to `platform_runner_usage` (org, pod, workload, arch, mean CPU, peak CPU, peak
   memory) and keeps the newest 200 per workload. A runner takes any queued job its labels match, so a
   row is what a runner launched under that key ran.
 - **Place** (`place`). A node qualifies when it is Ready, unpressured (no Memory/Disk/PID pressure,
   `hanzo.ai/disk` not `pressure`, not cordoned), carries the microVM label and the RuntimeClass
-  selector, matches the arch, tolerates nothing it should not (NoSchedule/NoExecute), and has the
-  accelerator a `cuda`/`rocm`/`gpu` label asks for: `hanzo.ai/gpu=nvidia|amd`, or `nvidia.com/gpu` /
-  `amd.com/gpu` allocatable. The pod plus overhead must fit in allocatable less the reservation less
-  what is requested there; memory must also fit what is in use. The highest score wins: the smaller of
-  CPU and memory share left (requested or used, whichever is more), less 0.1 for an accelerator a plain
-  job would leave idle and 0.1 for a PreferNoSchedule taint; a tie goes to the first name. The pod is
-  pinned by required node affinity on `metadata.name`, so the room it was weighed for is the room it gets.
+  selector, matches the arch and tolerates its NoSchedule/NoExecute taints. The pod plus overhead must
+  fit in allocatable less the reservation less what is requested there; memory must also fit what is
+  in use. The highest score wins: the smaller of CPU and memory share left (requested or used,
+  whichever is more), plus 0.1 for the accelerator a `cuda`/`rocm`/`gpu` label asks for
+  (`hanzo.ai/gpu=nvidia|amd`, or `nvidia.com/gpu` / `amd.com/gpu` allocatable), less 0.1 for one a
+  plain job would leave idle and 0.1 for a PreferNoSchedule taint; a tie goes to the first name. The
+  accelerator is a preference: the microVM is not handed the device. The pod is pinned by required
+  node affinity on `metadata.name`.
 - **Admit** (`admitRunner`). A launch is refused with `errTooManyRunners` (the queue retries) when no
-  node has room, when a quota covering its PriorityClass would overflow (overhead and unbound Jobs
-  counted), or when forge runners of its architecture hold half that quota; an apiserver "exceeded
-  quota" is the same refusal. The queue holds back only the refused (arch, accelerator) lane.
+  node has room, when a quota would overflow (overhead and unbound Jobs counted), or when the forge's
+  runners hold half of any quota's pods, requests or limits, counted across every architecture. An
+  apiserver "exceeded quota" is the same refusal. The queue holds back only the refused (arch,
+  accelerator) lane, logs why once per lane, and asks providers for `view.room` runners: the baseline
+  count the nodes and the quotas' pods, requests and limits all hold.
+- **Deploy priority.** `hanzo-deploy` goes only to the `admin` org's jobs whose labels say deploy;
+  every other job is `hanzo-ci`, whatever its labels. A deploy runner is held to the quota that holds
+  `hanzo-ci` whether or not its scope names `hanzo-deploy` (`quota.counts`).
+- **Stranded runners.** Each queue pass deletes a runner Job whose pod is unbound and pinned to a node
+  that now takes no pod (gone, not Ready, pressure, cordoned, a taint it does not tolerate), so its
+  job is placed again rather than holding the quota until the 3-hour deadline.
 
 Knobs are platform switches on admin.hanzo.ai's board (`flagsplane`); a value out of range is its seed.
 
@@ -144,10 +156,11 @@ Knobs are platform switches on admin.hanzo.ai's board (`flagsplane`); a value ou
 | `platform_runner_headroom` | 25 | 0-200 | percent added over a workload's p90 |
 | `platform_runner_window` | 20 | 1-200 | newest runs a workload's size reads |
 
-Ceilings are not knobs: universe's `infra/k8s/priority/runner-quota.yaml` (the LimitRange and
+Ceilings are not knobs. hanzo-inc/universe `infra/k8s/priority/runner-quota.yaml` (the LimitRange and
 ResourceQuota of the runner namespace) is the single policy source, read on every launch, never
 assumed. `CLOUD_PLATFORM_MAX_CONCURRENT_RUNNERS` is gone; the quota's `pods` is the count.
 
 The service account needs, beyond pods and jobs: `nodes` get/list, `metrics.k8s.io` `nodes` and
-`pods` get/list, and `resourcequotas` and `limitranges` get/list in the runner namespace. Without
+`pods` get/list, and `resourcequotas` and `limitranges` get/list in the runner namespace. At start,
+`checkRunnerGrants` asks the apiserver for each and logs an Error naming every one it lacks; without
 the node or quota reads every launch is refused.

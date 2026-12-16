@@ -44,12 +44,16 @@ const (
 	// runnerPriorityClass ranks a runner below every serving workload, so a
 	// build waits for capacity rather than taking it from a customer.
 	runnerPriorityClass = "hanzo-ci"
-	// deployPriorityClass is a job whose labels say deploy (deploy-linux-amd64): a
-	// site going live. It is still below every serving workload, and above every
-	// other runner, so it is placed first when a node frees and may evict a test
-	// shard for one (universe infra/k8s/priority).
+	// deployPriorityClass is a platform job whose labels say deploy
+	// (deploy-linux-amd64): a site going live. It is still below every serving
+	// workload, and above every other runner, so it is placed first when a node
+	// frees and may evict a test shard for one (universe infra/k8s/priority).
 	deployPriorityClass = "hanzo-deploy"
 	deployPart          = "deploy"
+	// deployOrg is the one org whose jobs may take deployPriorityClass: the
+	// reserved SuperAdmin org (owner == "admin"). A label is the job author's to
+	// write, and the class preempts every other runner.
+	deployOrg = "admin"
 	// runnerDeadline bounds one job in seconds: three hours, the limit the
 	// runner holds (act_runner's default) and the forge holds ([actions]
 	// ENDLESS_TASK_TIMEOUT in universe's hanzo-git values). A job past it is
@@ -102,10 +106,14 @@ func runnerNode(labels []string) (string, error) {
 	return arch, nil
 }
 
-// runnerPriority is the priority class a job's labels name: a deploy job's
-// above every other runner, the rest hanzo-ci. Read as the architecture is, a
-// part between hyphens in any case.
-func runnerPriority(labels []string) string {
+// runnerPriority is the priority class of org's job with these labels: a
+// platform deploy job's above every other runner, every other job's hanzo-ci. A
+// deploy part is read as the architecture is, a part between hyphens in any
+// case, and only for deployOrg.
+func runnerPriority(org string, labels []string) string {
+	if org != deployOrg {
+		return runnerPriorityClass
+	}
 	for _, l := range labels {
 		for part := range strings.SplitSeq(strings.ToLower(l), "-") {
 			if part == deployPart {
@@ -238,22 +246,6 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 	if strings.TrimSpace(ev.Token) == "" {
 		return "", fmt.Errorf("runner: no registration for the job")
 	}
-	runtimeClass, err := runnerRuntimeClass(ctx, k)
-	if err != nil {
-		return "", err
-	}
-	// One delivery becomes one runner, and a runner's memory is its node's, so a
-	// runner starts only where the namespace's quota and a node's room hold it
-	// (capacity.go). A refused job stays queued, and the queue loop starts it once
-	// room frees.
-	nd := need{arch: arch, accel: runnerAccel(ev.Labels)}
-	priority := runnerPriority(ev.Labels)
-	work := workload(ev.Provider, ev.Repo, ev.Labels)
-	pick, v, err := admitRunner(s, ctx, ns, ev, nd, priority, work)
-	if err != nil {
-		s.Log.Debug("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "job", ev.ID, "err", err)
-		return "", err
-	}
 	name := cloud.RunnerName(ev.Provider, repo, ev.ID, ev.Try)
 	var env []any
 	switch ev.Provider {
@@ -286,6 +278,22 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		return "", fmt.Errorf("runner: unknown provider %q", ev.Provider)
 	}
 	env = append(env, map[string]any{"name": "RUNNER_NAME", "value": name})
+	runtimeClass, err := runnerRuntimeClass(ctx, k)
+	if err != nil {
+		return "", err
+	}
+	// One delivery becomes one runner, and a runner's memory is its node's, so a
+	// runner starts only where the namespace's quota and a node's room hold it
+	// (capacity.go). A refused job stays queued, and the queue loop starts it once
+	// room frees.
+	nd := need{arch: arch, accel: runnerAccel(ev.Labels)}
+	priority := runnerPriority(ev.Org, ev.Labels)
+	work := workload(ev.Provider, ev.Repo, ev.Labels)
+	pick, v, err := admitRunner(s, ctx, ns, ev, nd, priority, work)
+	if err != nil {
+		s.Log.Info("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "job", ev.ID, "err", err)
+		return "", err
+	}
 	var tolerations []any
 	for _, t := range runnerTolerations(nd) {
 		tolerations = append(tolerations, t.render())

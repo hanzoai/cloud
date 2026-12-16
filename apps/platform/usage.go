@@ -196,7 +196,7 @@ func (s *Store) recordRun(ctx context.Context, r record, at time.Time) error {
 // runs is a workload's newest n finished runs on one architecture, newest first.
 func (s *Store) runs(ctx context.Context, org, workload, arch string, n int) ([]run, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT cpu, memory FROM platform_runner_usage WHERE org=$1 AND workload=$2 AND arch=$3 ORDER BY ended_at DESC, pod DESC LIMIT $4`,
+		`SELECT cpu, cpu_peak, memory FROM platform_runner_usage WHERE org=$1 AND workload=$2 AND arch=$3 ORDER BY ended_at DESC, pod DESC LIMIT $4`,
 		org, workload, arch, n)
 	if err != nil {
 		return nil, fmt.Errorf("runner usage: %w", err)
@@ -205,7 +205,7 @@ func (s *Store) runs(ctx context.Context, org, workload, arch string, n int) ([]
 	var out []run
 	for rows.Next() {
 		var r run
-		if err := rows.Scan(&r.cpu, &r.mem); err != nil {
+		if err := rows.Scan(&r.cpu, &r.peak, &r.mem); err != nil {
 			return nil, fmt.Errorf("runner usage: %w", err)
 		}
 		out = append(out, r)
