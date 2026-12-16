@@ -742,6 +742,19 @@ const keyOrgNotOpen = "key_org_not_open"
 // case and a trailing slash, so asking about the spelling the client sent would let
 // /v1/BILLING reach billing while being judged as some other capability.
 func (c *idClaims) admits(z *zip.Ctx) error {
+	// A build's forge-reader bearer is for the forge's own source and
+	// package endpoints. It has no Cloud operations, including indirect
+	// calls through MCP or the graph. Refuse it before minting any tenant
+	// headers, even when IAM issued an empty scope or a different audience.
+	// IAM names a workload <org>-<service account> in the signed azp and
+	// <app owner>/<app name> in sub. Neither is a request header.
+	if appPrincipal(c) {
+		reader := c.Owner + "-forge-reader"
+		_, name, _ := strings.Cut(c.Subject, "/")
+		if c.Azp == reader || name == reader {
+			return zip.Errorf(http.StatusForbidden, "a build reader credential cannot access the Cloud API")
+		}
+	}
 	path := RoutePath(z.Path())
 	// A confined token reaches its model addresses and nothing else, a door
 	// included (confined.go). A refusal is logged with who acted: it is code in a
