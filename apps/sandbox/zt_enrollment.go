@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/x509"
-	"encoding/pem"
+	encpem "encoding/pem"
 	"errors"
 )
 
@@ -68,7 +68,7 @@ func parseZTEnrollmentPEM(bundle string) ([]*x509.Certificate, error) {
 		if bytes.Count(data[:i], []byte("-----BEGIN")) != 1 || (n < len(data) && data[n] != '\n' && data[n] != '\r') {
 			return nil, errors.New("invalid PEM boundary")
 		}
-		block, rest := pem.Decode(data[:n])
+		block, rest := encpem.Decode(data[:n])
 		if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 || len(rest) != 0 {
 			return nil, errors.New("invalid PEM certificate")
 		}

@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/pem"
+	encpem "encoding/pem"
 	"math/big"
 	"testing"
 	"time"
@@ -27,7 +27,7 @@ func TestVerifyZTEnrollment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+		return string(encpem.EncodeToMemory(&encpem.Block{Type: "CERTIFICATE", Bytes: der}))
 	}
 	now := time.Now()
 	root := x509.Certificate{
