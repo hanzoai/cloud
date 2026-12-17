@@ -42,7 +42,7 @@ import (
 func TestQueuedStartsWhatTheDeliveriesDidNot(t *testing.T) {
 	s := quotaService(t, runnerQuota(map[string]any{"pods": "6"}))
 	ctx := context.Background()
-	s.State.demand.rival("github", time.Now())
+	s.State.rivals.wait("github", "", time.Now())
 	if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 1,
 		Labels: []string{"linux-arm64"}, URL: "https://git.hanzo.ai", Token: "reg"}); err != nil {
 		t.Fatalf("the runner job 1's delivery started: %v", err)
@@ -200,16 +200,16 @@ func TestAFullArm64NodeDoesNotHoldBackAnAmd64Job(t *testing.T) {
 	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, "runner-factory-cloud-6", metav1.GetOptions{}); err != nil {
 		t.Fatalf("the amd64 job got no runner: %v", err)
 	}
-	// Job 5 waited behind job 4 without reading the cluster: one read for each of
-	// jobs 4 and 6.
+	// Job 5 waited behind job 4 without reading the cluster, and job 6 was
+	// placed on job 4's read: one read for the pass, which made no Job before.
 	nodes := 0
 	for _, a := range s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient).Actions()[before:] {
 		if a.GetVerb() == "list" && a.GetResource() == k8s.Nodes {
 			nodes++
 		}
 	}
-	if nodes != 2 {
-		t.Fatalf("%d cluster reads, want 2", nodes)
+	if nodes != 1 {
+		t.Fatalf("%d cluster reads, want 1", nodes)
 	}
 }
 

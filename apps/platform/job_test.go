@@ -661,7 +661,7 @@ func TestLaunchRefusesOverTheQuota(t *testing.T) {
 func TestTheForgeCannotHoldTheWholeQuota(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
-	s.State.demand.rival("github", time.Now())
+	s.State.rivals.wait("github", "", time.Now())
 	forge := cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzo/cloud", URL: "https://git.hanzo.ai", Token: "tok"}
 	for i, labels := range [][]string{{"linux-amd64"}, {"linux-arm64"}, {"ubuntu-latest"}} {
 		forge.ID, forge.Labels = int64(100+i), labels
@@ -881,7 +881,7 @@ func TestANodeHoldsRunnersByTheirLimits(t *testing.T) {
 func TestTheForgeHalfCountsTheRunnerItAdds(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
-	s.State.demand.rival("github", time.Now())
+	s.State.rivals.wait("github", "", time.Now())
 	for i, c := range []struct {
 		repo, label, arch string
 		cpu               int64
@@ -950,7 +950,7 @@ func TestTheForgeAloneTakesTheQuota(t *testing.T) {
 			}
 			switch c.github {
 			case "waits":
-				s.State.demand.rival("github", time.Now())
+				s.State.rivals.wait("github", "", time.Now())
 			case "holds":
 				if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/cloud", ID: 9, Labels: []string{"linux-amd64"}, Token: "jit"}); err != nil {
 					t.Fatalf("the GitHub runner: %v", err)
