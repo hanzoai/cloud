@@ -599,23 +599,78 @@ func (c *Client) members(ctx context.Context, owner string) (int64, error) {
 // forge's own sign-in made, never a seat (seats do not sign in).
 type Signer struct {
 	Login string
-	// Subject is the IAM subject the account is bound to: its login_name.
+	// Subject is the IAM subject the account is bound to: the subject linked to
+	// it ([Client.links]), else its login_name.
 	Subject string
 }
 
+// lapsed marks the login_name of an account [Client.Bar] barred: "lapsed:<subject>".
+// A marked account resolves from no subject by login name, and only a bar this
+// package placed carries it, so [Client.Reinstate] never lifts an administrator's.
+const lapsed = "lapsed:"
+
 // Signers lists every account that may sign in, is no site administrator, and
-// is bound to an IAM subject (a login_name that is a UUID, as IAM's subjects
-// are). Each row is checked against those filters, so a search that ignored
-// them lists nobody it should not. It reads one page past the bound and refuses
-// a forge with more.
+// is bound to an IAM subject: the subject linked to it, else a login_name that
+// is a UUID, as IAM's subjects are. Each row is checked against those filters,
+// so a search that ignored them lists nobody it should not. It reads one page
+// past the bound and refuses a forge with more.
 func (c *Client) Signers(ctx context.Context) ([]Signer, error) {
 	if !c.machine {
 		return nil, fmt.Errorf("forge: accounts are listed by the machine identity, not %q", c.actor)
 	}
+	linked, err := c.links(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := c.accounts(ctx, false)
+	if err != nil {
+		return nil, err
+	}
 	var out []Signer
+	for _, u := range rows {
+		if u.Login == "" || u.Prohibited || u.Admin {
+			continue
+		}
+		sub, ok := linked[strings.ToLower(u.Login)]
+		if !ok {
+			sub = u.LoginName
+		}
+		if subject(sub) {
+			out = append(out, Signer{Login: u.Login, Subject: sub})
+		}
+	}
+	return out, nil
+}
+
+// Lapsed lists the accounts [Client.Bar] barred: barred from sign-in, no site
+// administrator, and marked lapsed with the subject they were barred for.
+func (c *Client) Lapsed(ctx context.Context) ([]Signer, error) {
+	if !c.machine {
+		return nil, fmt.Errorf("forge: accounts are listed by the machine identity, not %q", c.actor)
+	}
+	rows, err := c.accounts(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	var out []Signer
+	for _, u := range rows {
+		sub, ok := strings.CutPrefix(u.LoginName, lapsed)
+		if u.Login == "" || !u.Prohibited || u.Admin || !ok || !subject(sub) {
+			continue
+		}
+		out = append(out, Signer{Login: u.Login, Subject: sub})
+	}
+	return out, nil
+}
+
+// accounts lists the accounts that are no site administrator and are, or are
+// not, barred from sign-in. It reads one page past the bound and refuses a forge
+// with more.
+func (c *Client) accounts(ctx context.Context, barred bool) ([]account, error) {
+	var out []account
 	for p := 1; ; p++ {
 		q := url.Values{
-			"is_prohibit_login": {"false"},
+			"is_prohibit_login": {strconv.FormatBool(barred)},
 			"is_admin":          {"false"},
 			"sort":              {"id"},
 			"limit":             {strconv.Itoa(page)},
@@ -626,15 +681,49 @@ func (c *Client) Signers(ctx context.Context) ([]Signer, error) {
 			return nil, fmt.Errorf("forge: list the accounts: %w", err)
 		}
 		if p > maxPages && len(rows) > 0 {
-			return nil, fmt.Errorf("forge: more than %d accounts sign in", maxPages*page)
+			return nil, fmt.Errorf("forge: more than %d accounts", maxPages*page)
 		}
-		for _, u := range rows {
-			if u.Login == "" || u.Prohibited || u.Admin || !subject(u.LoginName) {
-				continue
+		out = append(out, rows...)
+		if len(rows) < page {
+			return out, nil
+		}
+	}
+}
+
+// links is every individual account's linked IAM subject, by lowercased login
+// (GET /admin/iam). A forge without the route (404) links nothing: it binds by
+// login_name. An account linked to two subjects resolves from neither, so it is
+// left out.
+func (c *Client) links(ctx context.Context) (map[string]string, error) {
+	out := map[string]string{}
+	two := map[string]bool{}
+	for p := 1; ; p++ {
+		var rows []struct {
+			Login   string `json:"login"`
+			Subject string `json:"subject"`
+		}
+		q := url.Values{"limit": {strconv.Itoa(page)}, "page": {strconv.Itoa(p)}}
+		err := c.do(ctx, "/admin/iam", q, &rows)
+		if errors.Is(err, ErrNotFound) && p == 1 {
+			return out, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("forge: list the IAM links: %w", err)
+		}
+		if p > maxPages && len(rows) > 0 {
+			return nil, fmt.Errorf("forge: more than %d IAM links", maxPages*page)
+		}
+		for _, r := range rows {
+			login := strings.ToLower(r.Login)
+			if prev, ok := out[login]; ok && prev != r.Subject {
+				two[login] = true
 			}
-			out = append(out, Signer{Login: u.Login, Subject: u.LoginName})
+			out[login] = r.Subject
 		}
 		if len(rows) < page {
+			for login := range two {
+				delete(out, login)
+			}
 			return out, nil
 		}
 	}
@@ -647,9 +736,22 @@ func subject(s string) bool {
 	return err == nil && len(s) == 36
 }
 
-// Bar stops s's account signing in (prohibit_login), keeping its binding. The
-// forge refuses an IAM token for an account that may not sign in.
+// Bar stops s's account signing in (prohibit_login) and marks its login_name
+// lapsed with s.Subject. The forge refuses an IAM token for an account that may
+// not sign in.
 func (c *Client) Bar(ctx context.Context, s Signer) error {
+	return c.prohibit(ctx, s, true)
+}
+
+// Reinstate lifts a bar [Client.Bar] placed: sign-in back, and login_name the
+// subject again.
+func (c *Client) Reinstate(ctx context.Context, s Signer) error {
+	return c.prohibit(ctx, s, false)
+}
+
+// prohibit bars s's account (login_name lapsed:<subject>) or lifts the bar
+// (login_name <subject>).
+func (c *Client) prohibit(ctx context.Context, s Signer, bar bool) error {
 	if !c.machine {
 		return fmt.Errorf("forge: an account is barred by the machine identity, not %q", c.actor)
 	}
@@ -659,10 +761,14 @@ func (c *Client) Bar(ctx context.Context, s Signer) error {
 	if !subject(s.Subject) {
 		return fmt.Errorf("forge: %q is not an IAM subject", s.Subject)
 	}
+	name := s.Subject
+	if bar {
+		name = lapsed + s.Subject
+	}
 	return c.send(ctx, sendOpts{
 		method: http.MethodPatch,
 		path:   "/admin/users/" + url.PathEscape(s.Login),
-		body:   map[string]any{"login_name": s.Subject, "prohibit_login": true},
+		body:   map[string]any{"login_name": name, "prohibit_login": bar},
 	})
 }
 

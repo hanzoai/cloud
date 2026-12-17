@@ -11,88 +11,179 @@ import (
 	"hanzo.ai/authz"
 	"hanzo.ai/cloud/client"
 	iampeer "hanzo.ai/cloud/client/iam"
+	o11ypeer "hanzo.ai/cloud/client/o11y"
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/sdk"
 )
 
-// A forge account that signs in is bound to an IAM subject (its login_name).
-// When IAM deletes that subject or forbids it, the account stays able to sign in
-// until something bars it. lapse does, every lapseEvery, on the one process
-// holding the loop's lease.
+// A forge account that signs in is bound to an IAM subject (the subject linked
+// to it, else its login_name). When IAM deletes that subject or forbids it, the
+// account stays able to sign in until something bars it; when IAM reinstates
+// it, the bar stays until something lifts it. lapse does both, every lapseEvery,
+// on the one process holding the loop's lease.
+//
+// IAM's directory names the candidates. Each is confirmed by asking IAM for that
+// one subject (iampeer.IAMSubject), so a directory that leaves people out bars
+// nobody it left out. One pass bars at most lapseCap accounts; the rest wait
+// for the next pass, and the pass pages the on-call (o11ypeer.O11yPage), as it
+// does when the directory cannot be read. A pass pages once, then again only
+// after a pass that refused nothing.
 
-// lapseEvery is how often the forge's signing-in accounts are checked against
-// IAM's directory.
+// lapseEvery is how often the forge's accounts are checked against IAM.
 const lapseEvery = 15 * time.Minute
 
-// lapseFloor is how many accounts one pass may always bar. Past it a pass bars
-// at most a tenth of the accounts: a directory that leaves out more is read as a
-// failed directory, and the pass bars nobody.
+// lapseFloor is how many accounts one pass may always bar; past it, a tenth of
+// the accounts that sign in.
 const lapseFloor = 5
 
-// directoryFn is IAM's directory, a variable so a test can answer it.
-var directoryFn = iampeer.IAMDirectory
+// lapseCap is how many of n signing-in accounts one pass may bar.
+func lapseCap(n int) int { return max(lapseFloor, n/10) }
+
+// IAM's directory, one subject as IAM holds it, and the on-call: variables so a
+// test can answer them.
+var (
+	directoryFn = iampeer.IAMDirectory
+	subjectFn   = iampeer.IAMSubject
+	pageFn      = o11ypeer.O11yPage
+)
+
+// pass is what one lapse did.
+type pass struct {
+	Barred     []forge.Signer
+	Reinstated []forge.Signer
+	// Refused says why the pass left accounts IAM no longer holds able to sign
+	// in: the directory could not be read, or the cap held some back.
+	Refused string
+}
 
 // runLapse runs lapse every lapseEvery until ctx ends.
 func runLapse(s *cloud.Service[state], ctx context.Context) {
 	lead := s.Coord.Lead("git:lapse")
 	t := time.NewTicker(lapseEvery)
 	defer t.Stop()
+	paged := false
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 			_ = lead.Do(ctx, func(ctx context.Context) {
-				barred, err := lapse(ctx)
-				for _, b := range barred {
-					s.Log.Warn("git: forge account barred: its IAM subject is deleted or forbidden", "login", b.Login, "subject", b.Subject)
+				p, err := lapse(ctx)
+				for _, b := range p.Barred {
+					s.Log.Warn("git: forge account barred: IAM deleted or forbids its subject", "login", b.Login, "subject", b.Subject)
+				}
+				for _, b := range p.Reinstated {
+					s.Log.Warn("git: forge account reinstated: IAM holds its subject again", "login", b.Login, "subject", b.Subject)
 				}
 				if err != nil {
-					s.Log.Warn("git: barring the forge accounts of lapsed IAM subjects", "barred", len(barred), "err", err)
+					s.Log.Warn("git: checking the forge's accounts against IAM", "err", err)
+				}
+				if paged, err = page(ctx, p, paged); err != nil {
+					s.Log.Warn("git: paging the on-call", "err", err)
 				}
 			})
 		}
 	}
 }
 
-// lapse bars every forge account whose IAM subject the directory no longer
-// holds or holds forbidden, and answers the accounts it barred. A directory that
-// cannot be read, names nobody, or would bar more than the ceiling bars nobody.
-func lapse(ctx context.Context) ([]forge.Signer, error) {
+// page tells the on-call when p refused and no refusal stands paged, and
+// answers whether one now does. A page that did not land is tried again on the
+// next refusing pass.
+func page(ctx context.Context, p pass, paged bool) (bool, error) {
+	switch {
+	case p.Refused == "":
+		return false, nil
+	case paged:
+		return true, nil
+	}
+	text := "git: forge accounts whose IAM subject is deleted or forbidden stay able to sign in: " + p.Refused
+	if _, err := pageFn(cloud.For(ctx, authz.AdminOrg), &client.Page{Text: text}); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// lapse lifts the bars of the accounts whose subject IAM holds again, then bars
+// the accounts whose subject IAM no longer holds or forbids, at most lapseCap.
+func lapse(ctx context.Context) (pass, error) {
+	var p pass
 	fc, err := madeSource(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("the forge is unreachable: %w", err)
+		return p, fmt.Errorf("the forge is unreachable: %w", err)
 	}
 	m := fc.Machine()
+	platform := cloud.For(ctx, authz.AdminOrg)
+	var errs []error
+
+	barred, err := m.Lapsed(ctx)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	for _, b := range barred {
+		if live, err := standing(platform, b.Subject); err != nil {
+			errs = append(errs, err)
+		} else if live {
+			if err := m.Reinstate(ctx, b); err != nil {
+				errs = append(errs, fmt.Errorf("reinstate %s: %w", b.Login, err))
+			} else {
+				p.Reinstated = append(p.Reinstated, b)
+			}
+		}
+	}
+
 	signers, err := m.Signers(ctx)
 	if err != nil || len(signers) == 0 {
-		return nil, err
+		return p, errors.Join(append(errs, err)...)
 	}
-	dir, err := directoryFn(cloud.For(ctx, authz.AdminOrg))
-	if err != nil {
-		return nil, fmt.Errorf("read the IAM directory: %w", err)
+	dir, err := directoryFn(platform)
+	switch {
+	case err != nil:
+		p.Refused = fmt.Sprintf("IAM's directory could not be read: %v", err)
+	case dir == nil || len(dir.Users) == 0:
+		p.Refused = "IAM's directory names nobody"
 	}
-	if dir == nil || len(dir.Users) == 0 {
-		return nil, errors.New("the IAM directory names nobody")
+	if p.Refused != "" {
+		return p, errors.Join(append(errs, errors.New(p.Refused))...)
 	}
-	gone := lapsed(signers, dir.Users)
-	if ceiling := max(lapseFloor, len(signers)/10); len(gone) > ceiling {
-		return nil, fmt.Errorf("%d of %d accounts have no live IAM subject, past the ceiling of %d: none barred", len(gone), len(signers), ceiling)
+
+	var gone []forge.Signer
+	for _, c := range candidates(signers, dir.Users) {
+		if live, err := standing(platform, c.Subject); err != nil {
+			errs = append(errs, err)
+		} else if !live {
+			gone = append(gone, c)
+		}
 	}
-	var barred []forge.Signer
-	var errs []error
+	if limit := lapseCap(len(signers)); len(gone) > limit {
+		p.Refused = fmt.Sprintf("IAM confirms %d of %d accounts' subjects deleted or forbidden, past one pass's cap of %d: %d wait for the next pass",
+			len(gone), len(signers), limit, len(gone)-limit)
+		gone = gone[:limit]
+	}
 	for _, g := range gone {
 		if err := m.Bar(ctx, g); err != nil {
 			errs = append(errs, fmt.Errorf("bar %s: %w", g.Login, err))
 			continue
 		}
-		barred = append(barred, g)
+		p.Barred = append(p.Barred, g)
 	}
-	return barred, errors.Join(errs...)
+	return p, errors.Join(errs...)
 }
 
-// lapsed is the signers whose subject users does not hold, or holds forbidden.
-func lapsed(signers []forge.Signer, users []client.DirectoryUser) []forge.Signer {
+// standing asks IAM whether it holds sub live: a record, not deleted, not forbidden.
+func standing(ctx context.Context, sub string) (bool, error) {
+	l, err := subjectFn(ctx, &client.SubjectIn{Subject: sub})
+	if err != nil {
+		return false, fmt.Errorf("ask IAM for %s: %w", sub, err)
+	}
+	if l == nil {
+		return false, fmt.Errorf("ask IAM for %s: no answer", sub)
+	}
+	return l.Held && !l.Forbidden, nil
+}
+
+// candidates is the signers whose subject users does not hold, or holds
+// forbidden.
+func candidates(signers []forge.Signer, users []client.DirectoryUser) []forge.Signer {
 	live := make(map[string]bool, len(users))
 	for _, u := range users {
 		if !u.Forbidden {
