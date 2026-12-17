@@ -847,6 +847,7 @@ func mount(app *zip.App, a manifest.App, pinned bool) error {
 	// zip v1.23 removed (*App).Add: Use is the ONE composition verb, and zip.Load
 	// already returns the leaf *App — which IS a zip.Component — so the child is
 	// included by reference rather than through a second registration call.
+	recordLaunch(app, p)
 	leaf, err := zip.Load(p, a.Prefixes...)
 	if err != nil {
 		if p.Addr != "" {
