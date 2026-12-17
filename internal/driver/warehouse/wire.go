@@ -39,6 +39,8 @@ type Req struct {
 	SQL string `json:"sql,omitempty"`
 	// Table and Where are a named operation's table and condition.
 	Table string `json:"table,omitempty"`
+	// All asks for a read across every org; only a verified SuperAdmin's request has it.
+	All   bool   `json:"all,omitempty"`
 	Where string `json:"where,omitempty"`
 	Args  []Val  `json:"args,omitempty"`
 	// Rows are a batch's rows: each is the arguments of one row of the statement.

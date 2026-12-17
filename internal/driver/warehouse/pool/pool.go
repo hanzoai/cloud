@@ -27,10 +27,6 @@ type Config struct {
 	Database string // default "hanzo"; a bare identifier
 	User     string // default "default"
 	Password string
-	// Scoped puts each statement's Scope on it as the server settings SQL_org and
-	// SQL_grant, which the row policies and insert constraints of tenant tables read.
-	// The host's own code (no scope on its context) runs under the grant "host".
-	Scoped bool
 	// AdminUser and AdminPassword are the credential that creates the row policies and
 	// constraints; the pool's own user holds no access management. Default: User.
 	AdminUser     string
@@ -40,7 +36,10 @@ type Config struct {
 }
 
 // Env reads the warehouse from DATASTORE_ADDR, DATASTORE_DB, DATASTORE_USER and
-// DATASTORE_PASSWORD, and DATASTORE_SCOPED=1 for Scoped.
+// DATASTORE_PASSWORD, and the credential that creates policies from DATASTORE_ADMIN_USER
+// and DATASTORE_ADMIN_PASSWORD. Every statement carries its scope as the server
+// settings SQL_org and SQL_grant, so the server must allow the SQL_ prefix for custom
+// settings (custom_settings_prefixes).
 func Env() Config {
 	get := func(k, def string) string {
 		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
@@ -50,20 +49,22 @@ func Env() Config {
 	}
 	return Config{
 		Addr: get("DATASTORE_ADDR", ""), Database: get("DATASTORE_DB", "hanzo"), User: get("DATASTORE_USER", "default"),
-		Password: os.Getenv("DATASTORE_PASSWORD"), Scoped: get("DATASTORE_SCOPED", "") == "1",
+		Password:  os.Getenv("DATASTORE_PASSWORD"),
 		AdminUser: get("DATASTORE_ADMIN_USER", ""), AdminPassword: os.Getenv("DATASTORE_ADMIN_PASSWORD"),
 	}
 }
 
-// scoped is ctx with the statement's scope as settings, when the pool enforces them.
+// scoped is ctx with the statement's scope as settings, which the row policies and
+// insert constraints of enrolled tables read. The host's own code (no scope on its
+// context) reaches every table.
 func (l *Local) scoped(ctx context.Context) context.Context {
-	if !l.cfg.Scoped {
-		return ctx
-	}
-	grant := ",*," // the host's own code reaches every table
+	grant := ",*,"
 	var org string
 	if s, ok := wh.ScopeOf(ctx); ok {
 		org, grant = s.Org, ","+strings.Join(s.Tables, ",")+","
+		if s.All {
+			grant = ",*,"
+		}
 	}
 	return ds.Context(ctx, ds.WithSettings(ds.Settings{"SQL_org": ds.CustomSetting{Value: org}, "SQL_grant": ds.CustomSetting{Value: grant}}))
 }
@@ -175,12 +176,10 @@ func (l *Local) connect() {
 			}
 			l.conn = c
 			l.mu.Unlock()
-			if l.cfg.Scoped {
-				// Policies first, then traffic: the pool is not ready until the tables
-				// that already exist are enrolled.
-				if err := l.Enrol(context.Background(), l.Tables(), false); err != nil {
-					l.log.Warn("warehouse: enrol", "err", err)
-				}
+			// Policies first, then traffic: the pool is not ready until the tables that
+			// already exist are enrolled.
+			if err := l.Enrol(context.Background(), l.Tables(), false); err != nil {
+				l.log.Warn("warehouse: enrol", "err", err)
 			}
 			close(l.ready)
 			return
@@ -424,7 +423,7 @@ func (l *Local) adminConn() (driver.Conn, error) {
 // Existing rows are not checked by the constraint; the policy hides a row whose org
 // is not a request's from every scoped read (it is not deleted).
 func (l *Local) Enrol(ctx context.Context, ts []wh.Table, force bool) error {
-	if !l.cfg.Scoped || len(ts) == 0 {
+	if len(ts) == 0 {
 		return nil
 	}
 	l.emu.Lock()
@@ -471,9 +470,7 @@ func (l *Local) Enrol(ctx context.Context, ts []wh.Table, force bool) error {
 }
 
 // Unenrol is the rollback: it drops each table's policy and constraint and forgets
-// that it was done. Rows are untouched. Stop scoping (Config.Scoped off) only after
-// this, because a table that still has a policy errors for a statement that sets no
-// scope.
+// that it was done, and nothing enrols again in this process. Rows are untouched.
 func (l *Local) Unenrol(ctx context.Context) error {
 	l.emu.Lock()
 	defer l.emu.Unlock()

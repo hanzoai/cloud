@@ -41,6 +41,12 @@ var Enrolled = []Table{
 	{Name: "fleet_subscriptions"},
 	{Name: "fleet_invoices"},
 	{DB: "analytics", Name: "serving_org_overview"},
+	{DB: "analytics", Name: "state_org_balances"},
+	{DB: "analytics", Name: "state_subscriptions"},
+	{DB: "analytics", Name: "state_invoices"},
+	{DB: "analytics", Name: "dim_orgs"},
+	{DB: "analytics", Name: "dim_users"},
+	{Name: "compute_samples_hourly"},
 }
 
 // Views are the materialized views that may be created over an enrolled table: each

@@ -16,6 +16,10 @@ type Scope struct {
 	// Tables are the tables a background grant reaches across orgs: one grant per app,
 	// naming each table it needs, qualified. No request stands behind such work.
 	Tables []string
+	// All is a SuperAdmin's explicit read across every org's rows of the enforced
+	// tables. The host sets it, only from a verified SuperAdmin, after it has recorded
+	// the read.
+	All bool
 }
 
 type scopeKey struct{}
@@ -24,6 +28,17 @@ type scopeKey struct{}
 func WithScope(ctx context.Context, s Scope) context.Context {
 	return context.WithValue(ctx, scopeKey{}, s)
 }
+
+type allKey struct{}
+
+// WithAllOrgs marks the reads under ctx as a SuperAdmin's read across every org. The
+// host decides: a child that is not serving a verified SuperAdmin's request is refused.
+func WithAllOrgs(ctx context.Context) context.Context {
+	return context.WithValue(ctx, allKey{}, true)
+}
+
+// AllOrgs reports whether ctx asks for a read across every org.
+func AllOrgs(ctx context.Context) bool { b, _ := ctx.Value(allKey{}).(bool); return b }
 
 // ScopeOf is the scope ctx carries. A context with none is the host's own code.
 func ScopeOf(ctx context.Context) (Scope, bool) {

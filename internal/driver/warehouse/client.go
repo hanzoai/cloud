@@ -34,6 +34,7 @@ func (r *Remote) open(ctx context.Context, q *Req) (*link.Stream, error) {
 	if link.RefOf(ctx) == "" {
 		q.System = SystemGrant
 	}
+	q.All = AllOrgs(ctx)
 	// A statement that fits one open frame goes in it, and costs no further message;
 	// a larger one opens with only the operation and sends the rest as messages.
 	whole, err := json.Marshal(q)
@@ -43,7 +44,7 @@ func (r *Remote) open(ctx context.Context, q *Req) (*link.Stream, error) {
 	small := len(whole) <= openRoom
 	head := whole
 	if !small {
-		if head, err = json.Marshal(&Req{Op: q.Op, System: q.System}); err != nil {
+		if head, err = json.Marshal(&Req{Op: q.Op, System: q.System, All: q.All}); err != nil {
 			return nil, err
 		}
 	}

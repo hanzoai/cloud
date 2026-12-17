@@ -15,7 +15,7 @@ package warehouse
 //
 // Each statement runs under a Scope the host decides: the verified request's org, or the
 // tables a background grant names for the app. The pool puts it on the statement as the
-// server settings SQL_org and SQL_grant (Config.Scoped; the grant is the comma-fenced
+// server settings SQL_org and SQL_grant (the grant is the comma-fenced
 // list of tables, or ",*," for the host's own code). A table in Enrolled has a row
 // policy and an insert constraint that read them:
 //
@@ -27,8 +27,7 @@ package warehouse
 // does not have them yet; a table a child creates is enrolled after its CREATE. Doing it
 // again changes nothing. Adding a constraint checks no row already there: a row whose
 // org no request carries stays in the table, and is hidden from every scoped read.
-// Unenrol is the rollback (rows untouched); stop scoping only after it, because a
-// policied table errors for a statement that sets no scope.
+// Unenrol is the rollback (rows untouched); nothing enrols again until restart.
 //
 // A child cannot name the settings: Screen refuses any SQL_ word, a second statement and
 // any statement that does not begin with a read, write or table definition. The pool's

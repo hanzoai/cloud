@@ -11,10 +11,14 @@ import (
 // that work reaches across orgs. One grant per app, each table named: an app not
 // listed reaches none, and a table not enforced needs no grant.
 var warehouseTables = map[string][]string{
-	"analytics":   {"analytics.serving_org_overview", "hanzo.compute_samples"},
-	"commerce":    {"hanzo.fleet_org_books", "hanzo.fleet_subscriptions", "hanzo.fleet_invoices", "analytics.serving_org_overview"},
-	"compute":     {"hanzo.compute_samples"},
-	"agents":      {"hanzo.compute_samples"},
+	"analytics": {"analytics.serving_org_overview", "hanzo.compute_samples", "hanzo.compute_samples_hourly",
+		"analytics.state_org_balances", "analytics.state_subscriptions", "analytics.state_invoices",
+		"analytics.dim_orgs", "analytics.dim_users"},
+	"commerce": {"hanzo.fleet_org_books", "hanzo.fleet_subscriptions", "hanzo.fleet_invoices",
+		"analytics.serving_org_overview", "analytics.state_org_balances", "analytics.state_subscriptions",
+		"analytics.state_invoices", "analytics.dim_orgs", "analytics.dim_users"},
+	"compute":     {"hanzo.compute_samples", "hanzo.compute_samples_hourly"},
+	"agents":      {"hanzo.compute_samples", "hanzo.compute_samples_hourly"},
 	"destination": {"hanzo.ad_report"},
 	"eval":        {"hanzo.eval_traces", "hanzo.eval_scores"},
 	"o11y":        {"hanzo.eval_traces", "hanzo.eval_scores"},

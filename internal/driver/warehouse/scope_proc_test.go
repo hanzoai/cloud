@@ -7,6 +7,7 @@ import (
 	"time"
 
 	wh "hanzo.ai/cloud/internal/driver/warehouse"
+	link "hanzo.ai/cloud/internal/session"
 )
 
 // The pilot: one table whose rows the server itself limits to the verified request's org.
@@ -337,5 +338,44 @@ func TestUnenrol(t *testing.T) {
 	}
 	if got := r.run("q", "app", r.ref("acme"), "SELECT count() AS n FROM wt.p", 0); got.Applied != 250 {
 		t.Fatalf("after the rollback a read saw %d rows, want all 250", got.Applied)
+	}
+}
+
+// A read across every org is a verified SuperAdmin's, on the audit trail before it runs.
+func TestAllOrgsReadIsASuperAdminsAndAudited(t *testing.T) {
+	r := pilot(t)
+	super := string(r.refs.Issue("app", link.Caller{Org: "admin", User: "root", Super: true}, 5*time.Minute))
+	plain := r.ref("acme")
+	const q = "SELECT count() AS n FROM wt.p"
+
+	if got := r.run("qall", "app", super, q, 0); got.Err != "" || got.Applied != 250 {
+		t.Fatalf("a SuperAdmin's read across every org: %+v", got)
+	}
+	r.mu.Lock()
+	n := len(r.audited)
+	r.mu.Unlock()
+	if n != 1 || !strings.Contains(r.audited[0], "root") {
+		t.Fatalf("the read was not on the trail: %v", r.audited)
+	}
+	// Without it the same SuperAdmin reads their own org's rows only.
+	if got := r.run("q", "app", super, q, 0); got.Applied != 0 {
+		t.Fatalf("an ordinary read by a SuperAdmin saw %d rows of other orgs", got.Applied)
+	}
+	// A member asking for it, or background work with no request, is refused.
+	for _, ref := range []string{plain, ""} {
+		if got := r.run("qall", "app", ref, q, 0); got.Kind != "forbidden" {
+			t.Errorf("ref %q read across every org: %+v", ref, got)
+		}
+	}
+	// It is a read: a write, or a deletion, under it is refused.
+	if got := r.run("qall", "app", super, "SELECT 1; DROP TABLE wt.p", 0); got.Kind != "forbidden" {
+		t.Errorf("a second statement under it: %+v", got)
+	}
+	// With no trail to take the record, the read does not happen.
+	r.mu.Lock()
+	r.auditFails = true
+	r.mu.Unlock()
+	if got := r.run("qall", "app", super, q, 0); got.Err == "" {
+		t.Fatalf("a read ran with the trail down: %+v", got)
 	}
 }

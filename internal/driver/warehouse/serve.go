@@ -40,6 +40,7 @@ type Server struct {
 	st      Store
 	systems Systems
 	tables  func(app string) []string
+	audit   func(ctx context.Context, app string, who link.Caller, sql string) error
 	// MaxResult bounds the bytes of one result sent; zero is the default (256 MiB).
 	MaxResult int
 
@@ -58,6 +59,22 @@ func (s *Server) reach(app string) []string {
 		return nil
 	}
 	return s.tables(app)
+}
+
+// Audit sets where a SuperAdmin's read across every org is recorded: the app that
+// asked, the verified caller, and the statement.
+func (s *Server) Audit(f func(ctx context.Context, app string, who link.Caller, sql string) error) *Server {
+	s.audit = f
+	return s
+}
+
+// readsOnly reports whether sql begins with a read.
+func readsOnly(sql string) bool {
+	switch firstWord(sql) {
+	case "SELECT", "WITH", "EXISTS", "DESCRIBE", "DESC", "SHOW", "EXPLAIN":
+		return true
+	}
+	return false
 }
 
 // New returns a server over st.
@@ -163,6 +180,26 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 			fail(ctx, st, CodeForbidden, err)
 			return
 		}
+	}
+	// A read across every org is a SuperAdmin's, decided here from the identity the
+	// host verified and never from the child, and it is on the audit trail before it
+	// runs: if the trail cannot take the record the read does not happen.
+	if q.All {
+		who, ok := st.Caller()
+		if !ok || !who.Super || !readsOnly(q.SQL) {
+			fail(ctx, st, CodeForbidden, errors.New("a read across every org is a verified SuperAdmin's read"))
+			return
+		}
+		if s.audit == nil {
+			fail(ctx, st, CodeGone, errors.New("a read across every org needs the audit trail"))
+			return
+		}
+		if err := s.audit(ctx, p.App, who, q.SQL); err != nil {
+			fail(ctx, st, CodeGone, errors.New("the audit trail did not take the read"))
+			return
+		}
+		scope.All = true
+		ctx = WithScope(ctx, scope)
 	}
 	var after func()
 	if en, ok := s.st.(Enroller); ok && q.SQL != "" {

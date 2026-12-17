@@ -145,6 +145,18 @@ func runChild(sc string) int {
 		if err != nil {
 			r.Err, r.Kind = err.Error(), kind(err)
 		}
+	case "qall": // a read across every org
+		rows, err := st.Query(wh.WithAllOrgs(ctx), arg)
+		if err != nil {
+			r.Err, r.Kind = err.Error(), kind(err)
+			break
+		}
+		r.N = len(rows)
+		for _, v := range rows[0] {
+			if u, ok := v.(uint64); ok {
+				r.Applied = int(u)
+			}
+		}
 	case "x": // arg is a statement
 		if err := st.Exec(ctx, arg); err != nil {
 			r.Err, r.Kind = err.Error(), kind(err)
@@ -236,17 +248,19 @@ type kid struct {
 
 // rig is a warehouse server, a host serving the session, and the means to start children.
 type rig struct {
-	t    *testing.T
-	addr string
-	ch   *exec.Cmd
-	dir  string
-	sock string
-	st   *pool.Local // the admin
-	pl   *pool.Local // the restricted user, scoped
-	refs *link.RefTable
-	mu   sync.Mutex
-	pids map[int]string
-	srv  *wh.Server
+	audited    []string
+	auditFails bool
+	t          *testing.T
+	addr       string
+	ch         *exec.Cmd
+	dir        string
+	sock       string
+	st         *pool.Local // the admin
+	pl         *pool.Local // the restricted user, scoped
+	refs       *link.RefTable
+	mu         sync.Mutex
+	pids       map[int]string
+	srv        *wh.Server
 }
 
 func freePort(t *testing.T) int {
@@ -350,14 +364,22 @@ func newRigWith(t *testing.T, systems wh.Systems, scoped bool) *rig {
 				t.Fatal(err)
 			}
 		}
-		r.pl = pool.Open(pool.Config{Addr: r.addr, Database: "wt", User: "pool", Password: "pw", Scoped: true, AdminUser: "default", Tables: scopedTables})
+		r.pl = pool.Open(pool.Config{Addr: r.addr, Database: "wt", User: "pool", Password: "pw", AdminUser: "default", Tables: scopedTables})
 		t.Cleanup(func() { _ = r.pl.Close() })
 		if err := r.pl.Wait(ctx); err != nil {
 			t.Fatal(err)
 		}
 		served = r.pl
 	}
-	r.srv = wh.New(served, systems).Reach(func(string) []string { return []string{"wt.p"} })
+	r.srv = wh.New(served, systems).Audit(func(_ context.Context, app string, who link.Caller, sql string) error {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.auditFails {
+			return errors.New("trail down")
+		}
+		r.audited = append(r.audited, app+" "+who.Org+" "+who.User+" "+sql)
+		return nil
+	}).Reach(func(string) []string { return []string{"wt.p"} })
 	r.srv.Serve(ss)
 	go func() { _ = ss.Serve(ln) }()
 	if err := r.st.Exec(ctx, "CREATE TABLE IF NOT EXISTS wt.t (org String, v UInt64, at DateTime, tags Array(String)) ENGINE = MergeTree ORDER BY (org, v)"); err != nil {
