@@ -163,6 +163,7 @@ func TestZTClientProvisionEnrollAndDeprovision(t *testing.T) {
 		createdPolicies = map[string]map[string]any{}
 		deletedPaths    []string
 		failNextSession atomic.Bool
+		swapNextKey     atomic.Bool
 		seq             atomic.Int32
 	)
 
@@ -229,7 +230,11 @@ func TestZTClientProvisionEnrollAndDeprovision(t *testing.T) {
 				KeyUsage:     x509.KeyUsageDigitalSignature,
 				ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 			}
-			leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, csr.PublicKey, caKey)
+			publicKey := csr.PublicKey
+			if swapNextKey.Swap(false) {
+				publicKey = caKey.Public()
+			}
+			leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, publicKey, caKey)
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
@@ -344,6 +349,19 @@ func TestZTClientProvisionEnrollAndDeprovision(t *testing.T) {
 				t.Fatalf("%s: refused provision leaked %d identities", tc.name, nIDs)
 			}
 		})
+	}
+
+	// A correctly signed response for another key must unwind the identity
+	// before any policy or tunnel credential can be created.
+	swapNextKey.Store(true)
+	if binding, err := cl.Provision(ctx, "acme", "m_wrong_key", []string{"api.acme"}); err == nil || binding != nil {
+		t.Fatal("accepted enrollment for a different key")
+	}
+	mu.Lock()
+	leaked := len(createdIDs) != 0 || len(createdPolicies) != 0
+	mu.Unlock()
+	if leaked {
+		t.Fatal("failed enrollment left a controller identity or policy behind")
 	}
 
 	// 2. Provision with explicit org services + SANDBOX_ZT_CONTROLLER_URL rewrite + 401 session retry.

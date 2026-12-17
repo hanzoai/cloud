@@ -606,21 +606,25 @@ func (cl *ztClient) enrollOTT(ctx context.Context, identityID, ottToken, jwtIssu
 	q.Set("token", ottToken)
 	enrollURL := base + ztClientBase + "/enroll?" + q.Encode()
 
+	// Both the URL in a transport error and an echoed response can contain the OTT.
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, enrollURL, bytes.NewReader(csrPEM))
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "zt: build enroll request: %v", err)
+		return nil, zip.Errorf(http.StatusInternalServerError, "zt: build enroll request failed")
 	}
 	req.Header.Set("Content-Type", "application/x-pem-file")
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := cl.cc.Do(req)
 	if err != nil {
-		return nil, zip.Errorf(http.StatusBadGateway, "zt: enroll unreachable: %v", err)
+		return nil, zip.Errorf(http.StatusBadGateway, "zt: enroll unreachable")
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, ztMaxBody))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, ztMaxBody+1))
+	if err != nil || len(raw) > ztMaxBody {
+		return nil, zip.Errorf(http.StatusBadGateway, "zt: invalid enrollment response")
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, zip.Errorf(http.StatusBadGateway, "zt: enroll %d: %s", resp.StatusCode, ztErrMsg(raw))
+		return nil, zip.Errorf(http.StatusBadGateway, "zt: enroll returned HTTP %d", resp.StatusCode)
 	}
 
 	certPEM, inlineCA, err := extractEnrollCert(resp.Header.Get("Content-Type"), raw)
@@ -635,6 +639,10 @@ func (cl *ztClient) enrollOTT(ctx context.Context, identityID, ottToken, jwtIssu
 		} else if err != nil {
 			return nil, err
 		}
+	}
+
+	if err := verifyZTEnrollment(certPEM, caPEM, identityID, priv.Public()); err != nil {
+		return nil, zip.Errorf(http.StatusBadGateway, "zt: invalid enrollment certificate: %v", err)
 	}
 
 	ztAPI := ztClientAPIURL(cl.target)
