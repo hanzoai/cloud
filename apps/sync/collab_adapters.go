@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/sdk/env"
 )
 
@@ -25,7 +26,6 @@ const (
 	provForge = "forge"
 
 	defaultGitHubAPIBase = "https://api.github.com"
-	defaultForgeAPIBase  = "https://forge.hanzo.ai/api/v1"
 	defaultGitLabAPIBase = "https://gitlab.com/api/v4"
 )
 
@@ -256,8 +256,9 @@ func parseCollabRepo(provider, locator string) (collabRepo, string, error) {
 				base = origin
 			}
 		case provForge:
+			// Any other host is not this deployment's forge; the factory refuses it.
 			if host != "forge.hanzo.ai" && host != "git.hanzo.ai" {
-				base = origin + "/api/v1"
+				base = origin
 			}
 		case provGitLab:
 			if host != "gitlab.com" {
@@ -763,33 +764,24 @@ func (c *githubCollabClient) SetCommitStatus(ctx context.Context, repo collabRep
 	return doCollabJSON(ctx, c.hc, http.MethodPost, u, c.headers(), payload, nil)
 }
 
-// ── Hanzo Forge / Gitea Adapter (forge.hanzo.ai/api/v1) ──────────────────────
+// ── Hanzo Forge Adapter (<forge>/v1) ────────────────────────────────────────
 
+// forgeCollabClient speaks the forge's REST API at base (<origin>/v1) with auth,
+// the Authorization value of the deployment's own forge client ([platformForge]).
 type forgeCollabClient struct {
-	base  string
-	token string
-	hc    *http.Client
+	base string
+	auth string
+	hc   *http.Client
 }
 
-func newForgeCollabClient(baseURL, token string, hc *http.Client) *forgeCollabClient {
-	b := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	if b == "" {
-		b = strings.TrimRight(env.Or("FORGE_API_URL", env.Or("HANZO_FORGE_URL", defaultForgeAPIBase)), "/")
-	}
-	if !strings.HasSuffix(b, "/api/v1") && !strings.HasSuffix(b, "/v1") {
-		b += "/api/v1"
-	}
-	return &forgeCollabClient{base: b, token: token, hc: hc}
+func newForgeCollabClient(base, auth string, hc *http.Client) *forgeCollabClient {
+	return &forgeCollabClient{base: strings.TrimRight(strings.TrimSpace(base), "/"), auth: auth, hc: hc}
 }
 
 func (c *forgeCollabClient) Provider() string { return provForge }
 
 func (c *forgeCollabClient) headers() map[string]string {
-	h := map[string]string{}
-	if c.token != "" {
-		h["Authorization"] = "token " + c.token
-	}
-	return h
+	return map[string]string{"Authorization": c.auth}
 }
 
 type giteaUser struct {
@@ -1488,6 +1480,33 @@ func (c *gitlabCollabClient) SetCommitStatus(ctx context.Context, repo collabRep
 
 // ── Default client factory ───────────────────────────────────────────────────
 
+// platformForge is the deployment's own forge client, for a collab endpoint on
+// repo, once repo is found to sit in a namespace org owns: its workspace
+// ([workspaceOf]) or an estate account the closed table gives it
+// ([forge.AccountOrg]).
+//
+// The client calls as the deployment's IAM workload identity ([forge.Source]),
+// which may write anywhere on the forge, so the namespace check is what keeps an
+// org's sync inside its own repositories. A locator is the tenant's to write;
+// the namespace it may reach is not.
+func platformForge(ctx context.Context, org string, repo collabRepo) (*forge.Client, error) {
+	s := mounted.Load()
+	if s == nil {
+		return nil, errors.New("sync: not mounted")
+	}
+	c, ws, err := forgeAt(ctx, s, org, false)
+	if err != nil {
+		return nil, err
+	}
+	if o, err := forge.AccountOrg(repo.Owner); fold(repo.Owner) != fold(ws) && (err != nil || o != fold(org)) {
+		return nil, fmt.Errorf("sync: forge namespace %q is not %s's", repo.Owner, org)
+	}
+	if c.Authorization() == "" {
+		return nil, forge.ErrNoToken
+	}
+	return c, nil
+}
+
 // collabClientFactory builds a forge client + repo coordinate for one endpoint.
 type collabClientFactory func(ctx context.Context, org string, ep Endpoint, ev Event) (collabClient, collabRepo, error)
 
@@ -1512,10 +1531,14 @@ func defaultCollabClient(ctx context.Context, org string, ep Endpoint, ev Event)
 		}
 		return newGitHubCollabClient(customBase, tok, collabHTTPClient), repo, nil
 	case provForge:
-		if tok == "" {
-			tok = strings.TrimSpace(env.Or("FORGE_TOKEN", env.Or("HANZO_FORGE_TOKEN", "")))
+		if customBase != "" {
+			return nil, collabRepo{}, fmt.Errorf("sync: a forge endpoint names this deployment's forge, not %s", customBase)
 		}
-		return newForgeCollabClient(customBase, tok, collabHTTPClient), repo, nil
+		c, err := platformForge(ctx, org, repo)
+		if err != nil {
+			return nil, collabRepo{}, err
+		}
+		return newForgeCollabClient(c.Origin()+forge.API, c.Authorization(), collabHTTPClient), repo, nil
 	case provGitLab:
 		if tok == "" {
 			tok = strings.TrimSpace(env.Or("GITLAB_TOKEN", ""))

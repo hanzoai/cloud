@@ -1212,3 +1212,15 @@ func validSegment(name string) error {
 // subprocess env-only, never argv or a log, and only to read a repository the
 // forge has already said, as the person asking, that they may (apps/git link.go).
 func (c *Client) Basic() (user, password string) { return "hanzo", c.token }
+
+// Authorization is the Authorization header value this client calls the forge's
+// REST API with: the deployment's own credential, as [Client.do] attaches it.
+// It is for a caller that speaks the forge's API itself (apps/sync collab), which
+// confines what it reaches to its org's namespaces. Empty when the client holds no
+// credential.
+func (c *Client) Authorization() string {
+	if c.token == "" {
+		return ""
+	}
+	return authorization(c.token)
+}
