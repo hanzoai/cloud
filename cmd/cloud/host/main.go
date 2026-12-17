@@ -282,6 +282,10 @@ func run(addr, zapAddr string) (runErr error) {
 	// priming, coordinator watching, and signal waiting). halt cancels it first
 	// so teardown never races with new child starts or leaks background tickers.
 	hostCtx, stopHost := context.WithCancel(context.Background())
+	if err := startSession(hostCtx, app); err != nil {
+		stopHost()
+		return err
+	}
 	defer stopHost()
 
 	if pprofAddr := env.Or("CLOUD_PPROF_ADDR", ""); pprofAddr != "" {
@@ -832,7 +836,7 @@ func mount(app *zip.App, a manifest.App, pinned bool) error {
 	if a.Coresident {
 		return nil
 	}
-	p := a.Plugin()
+	p := confined(a, a.Plugin())
 	p.Lazy = true
 	if pinned {
 		p.IdleAfter = 0
