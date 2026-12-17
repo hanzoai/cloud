@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"hanzo.ai/cloud/sdk/dialect"
@@ -21,8 +23,12 @@ import (
 // or the org's application identity for a fleet device. The file is the org
 // boundary and the subject is the owner boundary inside it. The only reads past
 // the subject are a member's reads of what the org shares with them (ListOrg,
-// GetOrg, GetTeamShared) and Link's count of revoked rows holding the key it is
-// asked to link; there is no org-admin or SuperAdmin read.
+// GetOrg, GetTeamShared) and the ban (banned), a count of the org's revoked rows
+// holding the key a link, beat or usage report presents; there is no org-admin or
+// SuperAdmin read.
+//
+// A method that takes an id answers errNotFound for one the registry never mints
+// (minted), so no other text reaches a query.
 type Store struct {
 	db *sql.DB
 	d  dialect.Dialect
@@ -56,6 +62,36 @@ const (
 // fleetRow is the SQL predicate for a row the org's application identity owns: its
 // subject carries the `app:` mark (fleet).
 const fleetRow = `substr(subject, 1, 4) = 'app:'`
+
+// minted reports that id is one of prefixes, an underscore and 32 lowercase hex
+// digits: the shape mint.ID makes.
+func minted(id string, prefixes ...string) bool {
+	p, h, ok := strings.Cut(id, "_")
+	return ok && slices.Contains(prefixes, p) && len(h) == 32 && strings.Trim(h, "0123456789abcdef") == ""
+}
+
+// deviceID reports that id names a device: `dev_`, or `src_` for one linked before
+// /v1/devices, then 32 lowercase hex digits.
+func deviceID(id string) bool { return minted(id, "dev", "src") }
+
+// banned is errKeyRevoked when key may not act for subject in this org: a revoked
+// row holds it under subject itself, under any subject once a signed heartbeat
+// proved the key (last_seen set), or under the org's application identity (a fleet
+// row, which only the org's own client_credentials identity can create, so a member
+// cannot plant one). A revoked row of another person that the key never beat on
+// binds only that person: linking proves nothing about a key, so a member who links
+// someone else's public key and revokes it bans nobody.
+func banned(ctx context.Context, tx *sql.Tx, key, subject string) error {
+	var n int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sources WHERE key=$1 AND revoked_at<>0 AND (subject=$2 OR last_seen<>0 OR `+fleetRow+`)`, key, subject).Scan(&n); err != nil {
+		return fmt.Errorf("ban: %w", err)
+	}
+	if n > 0 {
+		return errKeyRevoked
+	}
+	return nil
+}
 
 // limits are the active and hourly link bounds for subject.
 func limits(subject string) (active, hourly int) {
@@ -138,6 +174,7 @@ CREATE TABLE IF NOT EXISTS sources (
   memory_gb              BIGINT NOT NULL DEFAULT 0
 )`, `
 CREATE INDEX IF NOT EXISTS ix_sources_subject ON sources(subject, last_seen)`, `
+CREATE INDEX IF NOT EXISTS ix_sources_key ON sources(key)`, `
 CREATE TABLE IF NOT EXISTS source_providers (
   id          TEXT NOT NULL,
   provider    TEXT NOT NULL,
@@ -295,11 +332,8 @@ func encodeExecutionClasses(ecs []string) (string, error) {
 
 // Link registers d for its subject, or refreshes the subject's active source that
 // already holds the same device key (idempotent on subject+key) and reports
-// created=false. Otherwise a revoked row holding the key refuses the link
-// (errKeyRevoked) when it is the subject's own, or when a signed heartbeat proved
-// the key (last_seen set) under any subject of this org. A revoked row the key
-// never beat on binds only its own subject: linking needs no proof of the key, so
-// a member who links someone else's public key and revokes that row bans nobody.
+// created=false. A banned key (banned) is errKeyRevoked either way: a row linked
+// before the ban does not keep the key alive.
 func (s *Store) Link(ctx context.Context, owner string, d row, id string, now time.Time) (row, bool, error) {
 	execClassesJSON, err := encodeExecutionClasses(d.ExecutionClasses)
 	if err != nil {
@@ -313,6 +347,9 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 		return row{}, false, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := banned(ctx, tx, d.Key, d.Subject); err != nil {
+		return row{}, false, err
+	}
 
 	got, err := scan(tx.QueryRowContext(ctx,
 		`SELECT `+cols+` FROM sources WHERE subject=$1 AND key=$2 AND revoked_at=0`, d.Subject, d.Key))
@@ -353,14 +390,6 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 		return got, false, nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return row{}, false, fmt.Errorf("lookup: %w", err)
-	}
-	var revoked int
-	if err := tx.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM sources WHERE key=$1 AND revoked_at<>0 AND (subject=$2 OR last_seen<>0)`, d.Key, d.Subject).Scan(&revoked); err != nil {
-		return row{}, false, fmt.Errorf("lookup: %w", err)
-	}
-	if revoked > 0 {
-		return row{}, false, errKeyRevoked
 	}
 
 	capActive, capHourly := limits(d.Subject)
@@ -442,6 +471,9 @@ func (s *Store) readRows(ctx context.Context, rows *sql.Rows) ([]row, error) {
 // Get is the subject's own source by id, revoked or not. Another person's id is
 // errNotFound, the same answer as an id that does not exist.
 func (s *Store) Get(ctx context.Context, subject, id string) (row, error) {
+	if !deviceID(id) {
+		return row{}, errNotFound
+	}
 	d, err := scan(s.db.QueryRowContext(ctx,
 		`SELECT `+cols+` FROM sources WHERE subject=$1 AND id=$2`, subject, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -460,6 +492,9 @@ func (s *Store) Get(ctx context.Context, subject, id string) (row, error) {
 // explicitly shared with the team or org (`share_scope IN ('team', 'org')`).
 // Private, devices-only, revoked, or absent sources all return errNotFound.
 func (s *Store) GetTeamShared(ctx context.Context, id string) (row, error) {
+	if !deviceID(id) {
+		return row{}, errNotFound
+	}
 	d, err := scan(s.db.QueryRowContext(ctx,
 		`SELECT `+cols+` FROM sources WHERE id=$1 AND revoked_at=0 AND share_scope IN ('team', 'org')`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -478,6 +513,9 @@ func (s *Store) GetTeamShared(ctx context.Context, id string) (row, error) {
 // one shared with the team or org, or a fleet device. It reads and never
 // dispatches; dispatch takes GetTeamShared, which a fleet device never meets.
 func (s *Store) GetOrg(ctx context.Context, id string) (row, error) {
+	if !deviceID(id) {
+		return row{}, errNotFound
+	}
 	d, err := scan(s.db.QueryRowContext(ctx,
 		`SELECT `+cols+` FROM sources WHERE id=$1 AND revoked_at=0 AND (share_scope IN ('team', 'org') OR `+fleetRow+`)`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -495,7 +533,10 @@ func (s *Store) GetOrg(ctx context.Context, id string) (row, error) {
 // SetShareScope updates the sharing scope of a source owned by subject.
 // Another person's source is errNotFound; a revoked source is errRevoked.
 func (s *Store) SetShareScope(ctx context.Context, subject, id, scope string) (row, error) {
-	if err := dialect.Text(subject, id, scope); err != nil {
+	if !deviceID(id) {
+		return row{}, errNotFound
+	}
+	if err := dialect.Text(subject, scope); err != nil {
 		return row{}, fmt.Errorf("source: %w", err)
 	}
 	tx, err := s.d.BeginWrite(ctx, s.db)
@@ -530,12 +571,18 @@ func (s *Store) SetShareScope(ctx context.Context, subject, id, scope string) (r
 // leases. Revoking twice answers the same row; fresh is true only for the call that
 // revoked it.
 func (s *Store) Revoke(ctx context.Context, subject, id string, now time.Time) (d row, fresh bool, err error) {
+	if !deviceID(id) {
+		return row{}, false, errNotFound
+	}
 	return s.revoke(ctx, `subject=$1 AND id=$2`, now, subject, id)
 }
 
 // RevokeFleet is Revoke for one of the org's fleet devices, whoever linked it:
 // errNotFound when id names no fleet device.
 func (s *Store) RevokeFleet(ctx context.Context, id string, now time.Time) (d row, fresh bool, err error) {
+	if !deviceID(id) {
+		return row{}, false, errNotFound
+	}
 	return s.revoke(ctx, `id=$1 AND `+fleetRow, now, id)
 }
 
@@ -573,10 +620,13 @@ func (s *Store) revoke(ctx context.Context, where string, now time.Time, args ..
 
 // Beat records a heartbeat for the subject's source: version and zap as given,
 // last_seen as now, and the provider set replaced whole. It refuses a revoked
-// source (errRevoked), a beat under minBeat after the last (errTooSoon) and one
-// whose signed `at` is not newer than the last accepted (errStale), so a captured
-// beat cannot be replayed.
+// source (errRevoked), a banned key (banned, errKeyRevoked), a beat under minBeat
+// after the last (errTooSoon) and one whose signed `at` is not newer than the last
+// accepted (errStale), so a captured beat cannot be replayed.
 func (s *Store) Beat(ctx context.Context, subject, id string, b beat, now time.Time) error {
+	if !deviceID(id) {
+		return errNotFound
+	}
 	if err := dialect.Text(b.Version, b.Zap, b.Accelerator); err != nil {
 		return fmt.Errorf("source: %w", err)
 	}
@@ -592,9 +642,13 @@ func (s *Store) Beat(ctx context.Context, subject, id string, b beat, now time.T
 	if err != nil {
 		return fmt.Errorf("get: %w", err)
 	}
-	switch {
-	case d.RevokedAt != 0:
+	if d.RevokedAt != 0 {
 		return errRevoked
+	}
+	if err := banned(ctx, tx, d.Key, subject); err != nil {
+		return err
+	}
+	switch {
 	case d.LastSeen != 0 && now.Sub(time.Unix(d.LastSeen, 0)) < minBeat:
 		return errTooSoon
 	case b.At <= d.BeatAt:

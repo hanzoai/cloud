@@ -191,7 +191,7 @@ func (o ops) store(ctx context.Context) (*Store, string, string, error) {
 func (o ops) open(org string) (*Store, error) {
 	sto, err := o.s.State.stores.For(namespaceOf(org))
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, o.failed(err)
 	}
 	return sto, nil
 }
@@ -291,12 +291,21 @@ func (o ops) recordWith(ctx context.Context, action, id, result, reason string, 
 }
 
 // failed answers a store error no named case took: 400 for text the store cannot
-// hold (a NUL byte or invalid UTF-8, dialect.ErrText), 500 for anything else.
-func failed(err error) error {
+// hold (a NUL byte or invalid UTF-8, dialect.ErrText), else 500 with a fixed
+// sentence. The error is logged and never sent: it carries driver text, SQL and
+// paths that are ours, not the caller's.
+func (o ops) failed(err error) error {
 	if errors.Is(err, dialect.ErrText) {
 		return zip.ErrBadRequest("a field holds a NUL byte or is not valid UTF-8")
 	}
-	return zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
+	o.s.Log.Error("devices: registry failed", "err", err)
+	return zip.ErrInternal("the device registry failed")
+}
+
+// keyGone answers a banned device key (banned): the device stops and links again
+// with a new key.
+func keyGone() error {
+	return zip.Errorf(http.StatusGone, "this key was revoked: link with a new key")
 }
 
 // SourceBeat is one heartbeat: the beat document and the device key's signature
@@ -339,9 +348,13 @@ type SourceBeatReply struct {
 	Revoked bool `json:"revoked"`
 }
 
+// b64 decodes s as n bytes of unpadded base64url and accepts only the one spelling
+// of those bytes. The decoder skips CR and LF and ignores the unused low bits of the
+// last character, so one key has many spellings; any s that is not the encoding of
+// what it decodes to is refused.
 func b64(s string, n int) ([]byte, bool) {
 	b, err := base64.RawURLEncoding.DecodeString(s)
-	return b, err == nil && len(b) == n
+	return b, err == nil && len(b) == n && base64.RawURLEncoding.EncodeToString(b) == s
 }
 
 func text(name, v string, max int, required bool) error {
@@ -524,7 +537,7 @@ func (o ops) heartbeat(ctx context.Context, in *SourceBeat) (*SourceBeatReply, e
 		return nil, zip.ErrNotFound("source not found")
 	}
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, o.failed(err)
 	}
 	if r.RevokedAt != 0 {
 		return nil, zip.Errorf(http.StatusGone, "source revoked")
@@ -585,12 +598,14 @@ func (o ops) heartbeat(ctx context.Context, in *SourceBeat) (*SourceBeatReply, e
 	switch {
 	case errors.Is(err, errRevoked):
 		return nil, zip.Errorf(http.StatusGone, "source revoked")
+	case errors.Is(err, errKeyRevoked):
+		return nil, keyGone()
 	case errors.Is(err, errTooSoon):
 		return nil, zip.Errorf(http.StatusTooManyRequests, "heartbeat too soon")
 	case errors.Is(err, errStale):
 		return nil, zip.Errorf(http.StatusConflict, "heartbeat is not newer than the last")
 	case err != nil:
-		return nil, failed(err)
+		return nil, o.failed(err)
 	}
 	return &SourceBeatReply{Interval: interval, Level: level, Revoked: false}, nil
 }

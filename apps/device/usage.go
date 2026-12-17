@@ -331,24 +331,33 @@ func usageMessage(id string, body []byte) []byte {
 
 // PutUsage replaces the source's cost rows by (day, provider, model) and its
 // snapshots by provider, so a resend never double counts. A revoked source is
-// errRevoked and a report under minUsage after the last is errUsageSoon.
+// errRevoked, a banned key (banned) errKeyRevoked, and a report under minUsage
+// after the last is errUsageSoon.
 func (s *Store) PutUsage(ctx context.Context, owner, subject, id string, r *UsageReport, now time.Time) (int, error) {
+	if !deviceID(id) {
+		return 0, errNotFound
+	}
 	tx, err := s.d.BeginWrite(ctx, s.db)
 	if err != nil {
 		return 0, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	var revoked, at int64
-	err = tx.QueryRowContext(ctx, `SELECT revoked_at, usage_at FROM sources WHERE subject=$1 AND id=$2`, subject, id).Scan(&revoked, &at)
+	var key string
+	err = tx.QueryRowContext(ctx, `SELECT revoked_at, usage_at, key FROM sources WHERE subject=$1 AND id=$2`, subject, id).Scan(&revoked, &at, &key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, errNotFound
 	}
 	if err != nil {
 		return 0, fmt.Errorf("get: %w", err)
 	}
-	switch {
-	case revoked != 0:
+	if revoked != 0 {
 		return 0, errRevoked
+	}
+	if err := banned(ctx, tx, key, subject); err != nil {
+		return 0, err
+	}
+	switch {
 	case at != 0 && now.Sub(time.Unix(at, 0)) < minUsage:
 		return 0, errUsageSoon
 	}
@@ -484,7 +493,7 @@ func (o ops) report(c *zip.Ctx) error {
 		return zip.ErrNotFound("source not found")
 	}
 	if err != nil {
-		return zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return o.failed(err)
 	}
 	if r.RevokedAt != 0 {
 		return zip.Errorf(http.StatusGone, "source revoked")
@@ -509,12 +518,14 @@ func (o ops) report(c *zip.Ctx) error {
 	switch {
 	case errors.Is(err, errRevoked):
 		return zip.Errorf(http.StatusGone, "source revoked")
+	case errors.Is(err, errKeyRevoked):
+		return keyGone()
 	case errors.Is(err, errUsageSoon):
 		return zip.Errorf(http.StatusTooManyRequests, "usage reported too soon")
 	case errors.Is(err, errNotFound):
 		return zip.ErrNotFound("source not found")
 	case err != nil:
-		return zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return o.failed(err)
 	}
 	return c.JSON(http.StatusOK, ReportAccepted{Accepted: n})
 }
@@ -576,11 +587,11 @@ func (o ops) usage(ctx context.Context, in *UsageQuery) (*UsageView, error) {
 	}
 	rows, err := sto.Rows(ctx, subject, in.By, from, to, in.By == "user" && orgAdmin(ctx, org))
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, o.failed(err)
 	}
 	snaps, err := sto.Snapshots(ctx, subject)
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, o.failed(err)
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Key < rows[j].Key })
 	return &UsageView{Rows: rows, Snapshots: snaps}, nil

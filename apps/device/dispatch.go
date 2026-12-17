@@ -50,6 +50,9 @@ func (s *Store) Lease(ctx context.Context, subject, source, instance string, now
 // Release drops the subject's own lease on source. One that is not theirs, or is
 // gone, is errNotFound.
 func (s *Store) Release(ctx context.Context, subject, source, lease string) error {
+	if !deviceID(source) || !minted(lease, "lse") {
+		return errNotFound
+	}
 	res, err := s.db.ExecContext(ctx, `DELETE FROM source_lease WHERE source=$1 AND lease=$2 AND subject=$3`, source, lease, subject)
 	if err != nil {
 		return fmt.Errorf("release: %w", err)
@@ -146,7 +149,7 @@ func (o ops) dispatchFor(ctx context.Context, sto *Store, subject string, in *So
 		owned = false
 	}
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, o.failed(err)
 	}
 	provider, instance := in.Provider, in.Instance
 	var matched *prov
@@ -222,7 +225,7 @@ func (o ops) dispatchFor(ctx context.Context, sto *Store, subject string, in *So
 		return deny(refuse(http.StatusConflict, "busy", "a run is already using this login"))
 	}
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, o.failed(err)
 	}
 	o.recordWith(ctx, "source.dispatch", r.ID, "success", "", map[string]string{
 		"provider": provider, "instance": instance, "lease": lease, "caller": subject, "owner": r.Subject,
@@ -247,7 +250,7 @@ func (o ops) releaseFor(ctx context.Context, sto *Store, subject string, in *Sou
 	if err := sto.Release(ctx, subject, in.ID, in.Lease); errors.Is(err, errNotFound) {
 		return nil, zip.ErrNotFound("lease not found")
 	} else if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, o.failed(err)
 	}
 	o.recordWith(ctx, "source.release", in.ID, "success", "", map[string]string{"lease": in.Lease})
 	return &SourceReleased{Lease: in.Lease, Released: true}, nil

@@ -15,6 +15,7 @@ import (
 	"zap-proto.io/go/rpc"
 
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/rendezvous"
 	model "hanzo.ai/iam/pkg/model"
@@ -53,7 +54,7 @@ func TestDeviceWSZapRelay(t *testing.T) {
 		Arch:    "arm64",
 		Version: "1.1.88",
 		Key:     "dGhpcyBpcyBhIDMyIGJ5dGUgZGV2aWNlIGtleSEhISE",
-	}, "dev_test_ra", time.Now())
+	}, mint.ID("dev"), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

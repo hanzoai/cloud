@@ -3,6 +3,7 @@
 package device
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/ed25519"
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +23,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/rendezvous"
 	"zap-proto.io/zip"
@@ -355,7 +358,7 @@ func TestTheZapSessionFindsTheDeviceInTheHomeOrg(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dev, _, err := sto.Link(context.Background(), "acme", row{Subject: "alice", Kind: "desktop", Name: "ra", OS: "darwin", Arch: "arm64", Version: "1", Key: "dGhpcyBpcyBhIDMyIGJ5dGUgZGV2aWNlIGtleSEhISE"}, "dev_ra", time.Now())
+	dev, _, err := sto.Link(context.Background(), "acme", row{Subject: "alice", Kind: "desktop", Name: "ra", OS: "darwin", Arch: "arm64", Version: "1", Key: "dGhpcyBpcyBhIDMyIGJ5dGUgZGV2aWNlIGtleSEhISE"}, mint.ID("dev"), time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,4 +424,258 @@ func TestTheZapSessionFindsTheDeviceInTheHomeOrg(t *testing.T) {
 	if pushed := read(host); pushed.PromiseID != 1 || len(pushed.Body) <= 4 {
 		t.Fatalf("the phone did not reach the host: %+v", pushed)
 	}
+}
+
+// respell is a second spelling of key's 32 bytes: the decoder ignores the two
+// unused low bits of the last character, so flipping one changes the text and not
+// the key.
+func respell(t *testing.T, key string) string {
+	t.Helper()
+	const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	i := strings.IndexByte(alpha, key[len(key)-1])
+	other := key[:len(key)-1] + string(alpha[i^1])
+	a, _ := base64.RawURLEncoding.DecodeString(key)
+	b, err := base64.RawURLEncoding.DecodeString(other)
+	if err != nil || !bytes.Equal(a, b) || other == key {
+		t.Fatalf("not a second spelling of the key: %v", err)
+	}
+	return other
+}
+
+// broken is key with a line break inside, which the decoder skips.
+func broken(key string) string { return key[:20] + "\n" + key[20:] }
+
+// A key has one spelling. A second one of a revoked key is refused 400, not linked
+// past the ban, and a second one of an active key does not make it two rows.
+func TestARevokedKeyCannotBeSpelledAgain(t *testing.T) {
+	sqlite(t, func(t *testing.T) {
+		r := mount(t)
+		d := newDevice(t)
+		id := r.link("alice", "acme", d)
+		if code, _ := r.as(http.MethodDelete, "/v1/devices/"+id, "alice", "acme", nil); code != http.StatusOK {
+			t.Fatalf("revoke: %d", code)
+		}
+		for key, want := range map[string]int{d.pub: http.StatusGone, respell(t, d.pub): http.StatusBadRequest, broken(d.pub): http.StatusBadRequest} {
+			l := d.link("mac")
+			l["key"] = key
+			if code, b := r.as(http.MethodPost, "/v1/devices", "alice", "acme", l); code != want {
+				t.Errorf("relink as %q: want %d, got %d %s", key, want, code, b)
+			}
+		}
+		e := newDevice(t)
+		r.link("alice", "acme", e)
+		l := e.link("mac2")
+		l["key"] = respell(t, e.pub)
+		if code, b := r.as(http.MethodPost, "/v1/devices", "alice", "acme", l); code != http.StatusBadRequest {
+			t.Fatalf("an active key spelled again: want 400, got %d %s", code, b)
+		}
+		if got := r.list("alice", ""); got.Total != 1 {
+			t.Fatalf("one key, %d rows", got.Total)
+		}
+	})
+}
+
+// A fleet seat an admin revoked after it beat does not come back under another
+// spelling, as a fleet node or as a person's desktop.
+func TestARevokedFleetSeatCannotBeSpelledBack(t *testing.T) {
+	sqlite(t, func(t *testing.T) {
+		r := mount(t)
+		dgx := newDevice(t)
+		a := r.linkNode(grid, dgx, "dgx")
+		if code, b := r.as(http.MethodPost, "/v1/devices/"+a+"/heartbeat", grid, "acme", dgx.nodeBeat(a, r.now, nil)); code != http.StatusOK {
+			t.Fatalf("beat: %d %s", code, b)
+		}
+		withHdr(r, admin, func() {
+			if code, _ := r.as(http.MethodDelete, "/v1/devices/"+a, "acme-admin", "acme", nil); code != http.StatusOK {
+				t.Fatalf("admin revoke: %d", code)
+			}
+		})
+		for key, want := range map[string]int{dgx.pub: http.StatusGone, respell(t, dgx.pub): http.StatusBadRequest, broken(dgx.pub): http.StatusBadRequest} {
+			n := dgx.node("dgx")
+			n["key"] = key
+			if code, b := r.as(http.MethodPost, "/v1/devices", grid, "acme", n); code != want {
+				t.Errorf("fleet relink as %q: want %d, got %d %s", key, want, code, b)
+			}
+			l := dgx.link("dgx")
+			l["key"] = key
+			if code, b := r.as(http.MethodPost, "/v1/devices", "alice", "acme", l); code != want {
+				t.Errorf("a desktop as %q: want %d, got %d %s", key, want, code, b)
+			}
+		}
+		if got := r.list("bob", "?scope=team"); got.Total != 0 {
+			t.Fatalf("a revoked seat is back in the org's view: %+v", got)
+		}
+	})
+}
+
+// A line break is no part of a key or a signature: a link carrying one is 400, and
+// a beat whose signature carries one is 401 like any other bad signature.
+func TestALineBreakIsNoPartOfAKey(t *testing.T) {
+	sqlite(t, func(t *testing.T) {
+		r := mount(t)
+		d := newDevice(t)
+		l := d.link("mac")
+		l["key"] = broken(d.pub)
+		if code, b := r.as(http.MethodPost, "/v1/devices", "alice", "acme", l); code != http.StatusBadRequest {
+			t.Fatalf("a key with a line break: want 400, got %d %s", code, b)
+		}
+		id := r.link("alice", "acme", d)
+		b := d.beat(id, r.now, nil)
+		b.Sig = broken(b.Sig)
+		if code, body := r.as(http.MethodPost, "/v1/devices/"+id+"/heartbeat", "alice", "acme", b); code != http.StatusUnauthorized {
+			t.Fatalf("a signature with a line break: want 401, got %d %s", code, body)
+		}
+	})
+}
+
+// A ban reaches every row holding the key: a row another subject linked before the
+// key was banned neither beats, reports usage nor relinks. hanzod and the CLI share
+// one key file, so honest software makes such a row.
+func TestABannedKeyActsThroughNoRow(t *testing.T) {
+	sqlite(t, func(t *testing.T) {
+		r := mount(t)
+		dgx := newDevice(t)
+		a := r.linkNode(grid, dgx, "dgx")
+		p := r.link("alice", "acme", dgx)
+		if code, b := r.as(http.MethodPost, "/v1/devices/"+a+"/heartbeat", grid, "acme", dgx.nodeBeat(a, r.now, nil)); code != http.StatusOK {
+			t.Fatalf("fleet beat: %d %s", code, b)
+		}
+		withHdr(r, admin, func() {
+			if code, _ := r.as(http.MethodDelete, "/v1/devices/"+a, "acme-admin", "acme", nil); code != http.StatusOK {
+				t.Fatalf("admin revoke: %d", code)
+			}
+		})
+		r.now = r.now.Add(time.Minute)
+		if code, b := r.as(http.MethodPost, "/v1/devices/"+p+"/heartbeat", "alice", "acme", dgx.beat(p, r.now, nil)); code != http.StatusGone {
+			t.Errorf("a beat through a row linked before the ban: want 410, got %d %s", code, b)
+		}
+		if code, b := r.report("alice", "acme", dgx, p, report(p, nil)); code != http.StatusGone {
+			t.Errorf("a usage report through it: want 410, got %d %s", code, b)
+		}
+		if code, b := r.as(http.MethodPost, "/v1/devices", "alice", "acme", dgx.link("dgx")); code != http.StatusGone {
+			t.Errorf("a relink of it: want 410, got %d %s", code, b)
+		}
+	})
+}
+
+// A fleet seat revoked before it ever beat is banned all the same: only the org's
+// application identity creates a fleet row, so its revoke is the org's decision
+// about the key and no member can plant one.
+func TestAnUnbeatenRevokedFleetSeatLinksNowhere(t *testing.T) {
+	sqlite(t, func(t *testing.T) {
+		r := mount(t)
+		dgx := newDevice(t)
+		a := r.linkNode(grid, dgx, "dgx")
+		withHdr(r, admin, func() {
+			if code, _ := r.as(http.MethodDelete, "/v1/devices/"+a, "acme-admin", "acme", nil); code != http.StatusOK {
+				t.Fatalf("admin revoke: %d", code)
+			}
+		})
+		if code, b := r.as(http.MethodPost, "/v1/devices", "app:acme/acme-ci", "acme", dgx.node("dgx")); code != http.StatusGone {
+			t.Errorf("under another application: want 410, got %d %s", code, b)
+		}
+		if code, b := r.as(http.MethodPost, "/v1/devices", "alice", "acme", dgx.link("dgx")); code != http.StatusGone {
+			t.Errorf("as a person's desktop: want 410, got %d %s", code, b)
+		}
+		if got := r.list("bob", "?scope=team"); got.Total != 0 {
+			t.Fatalf("a revoked seat is back in the org's view: %+v", got)
+		}
+	})
+}
+
+// An id the registry never minted names nothing: every route that takes one answers
+// 404 (a bulk revoke, missing) without asking the store, and no answer carries the
+// store's text.
+func TestAnUnmintedIDNamesNothing(t *testing.T) {
+	sqlite(t, func(t *testing.T) {
+		r := mount(t)
+		d := newDevice(t)
+		id := r.link("alice", "acme", d)
+		hex := id[len("dev_"):]
+		for _, bad := range []string{"dev_\x00x", "dev_" + hex[:31] + "\x00", "dev_" + strings.ToUpper(hex), "dev_" + hex[:31], "dev_" + hex + "0", "acct_" + hex} {
+			p := "/v1/devices/" + url.PathEscape(bad)
+			type call struct {
+				name, method, path, user string
+				hdr                      map[string]string
+				body                     any
+				want                     int
+			}
+			for _, c := range []call{
+				{"get", http.MethodGet, p, "alice", nil, nil, http.StatusNotFound},
+				{"revoke", http.MethodDelete, p, "alice", nil, nil, http.StatusNotFound},
+				{"admin revoke", http.MethodDelete, p, "acme-admin", admin, nil, http.StatusNotFound},
+				{"heartbeat", http.MethodPost, p + "/heartbeat", "alice", nil, &SourceBeat{Beat: "{}", Sig: "AA"}, http.StatusNotFound},
+				{"share", http.MethodPatch, p + "/share", "alice", nil, map[string]string{"share_scope": "team"}, http.StatusNotFound},
+				{"dispatch", http.MethodPost, p + "/dispatch", "alice", nil, map[string]string{"provider": "claude", "instance": "c"}, http.StatusNotFound},
+				{"release", http.MethodDelete, "/v1/devices/" + id + "/dispatch/" + url.PathEscape(strings.Replace(bad, "dev_", "lse_", 1)), "alice", nil, nil, http.StatusNotFound},
+				{"account delete", http.MethodDelete, "/v1/devices/accounts/" + url.PathEscape(strings.Replace(bad, "dev_", "acct_", 1)), "alice", nil, nil, http.StatusNotFound},
+				{"account share", http.MethodPatch, "/v1/devices/accounts/" + url.PathEscape(strings.Replace(bad, "dev_", "acct_", 1)) + "/share", "alice", nil, map[string]string{"share_scope": "team"}, http.StatusNotFound},
+				{"bulk revoke", http.MethodPost, "/v1/devices/revoke", "acme-admin", admin, FleetRevoke{IDs: []string{bad}}, http.StatusOK},
+			} {
+				var code int
+				var b string
+				withHdr(r, c.hdr, func() { code, b = r.as(c.method, c.path, c.user, "acme", c.body) })
+				if code != c.want || strings.Contains(b, "SQLSTATE") || strings.Contains(b, "byte sequence") || strings.Contains(b, "sql:") {
+					t.Errorf("%s %q: want %d, got %d %s", c.name, bad, c.want, code, b)
+				}
+				if c.name == "bulk revoke" && !strings.Contains(b, `"revoked":[]`) {
+					t.Errorf("bulk revoke %q: want it missing, got %s", bad, b)
+				}
+			}
+			if code, b := r.send(p+"/usage", "alice", "acme", []byte(`{}`), "AA"); code != http.StatusNotFound {
+				t.Errorf("usage %q: want 404, got %d %s", bad, code, b)
+			}
+		}
+	})
+}
+
+// A store fault is ours to read: the caller gets 500 and a fixed sentence, none of
+// the driver's text.
+func TestAStoreFaultSaysNothingOfTheStore(t *testing.T) {
+	sqlite(t, func(t *testing.T) {
+		r := mount(t)
+		id := r.link("alice", "acme", newDevice(t))
+		sto, err := r.sto.For(namespaceOf("acme"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = sto.db.Close()
+		for _, p := range []string{"/v1/devices", "/v1/devices/" + id} {
+			code, b := r.as(http.MethodGet, p, "alice", "acme", nil)
+			if code != http.StatusInternalServerError || !strings.Contains(b, "the device registry failed") || strings.Contains(b, "closed") {
+				t.Errorf("GET %s on a closed store: %d %s", p, code, b)
+			}
+		}
+	})
+}
+
+// The ban reads the key on every link, beat and usage report under the org's write
+// lock, so the key is indexed, and a store opened before the index gains it.
+func TestTheKeyIsIndexed(t *testing.T) {
+	sqlite(t, func(t *testing.T) {
+		s := testStore(t)
+		q := `SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='ix_sources_key'`
+		if s.d.Postgres() {
+			q = `SELECT COUNT(*) FROM pg_indexes WHERE indexname='ix_sources_key'`
+		}
+		indexed := func() bool {
+			var n int
+			if err := s.db.QueryRow(q).Scan(&n); err != nil {
+				t.Fatalf("catalog: %v", err)
+			}
+			return n > 0
+		}
+		if !indexed() {
+			t.Fatal("a new store has no index on key")
+		}
+		if _, err := s.db.Exec(`DROP INDEX ix_sources_key`); err != nil {
+			t.Fatalf("drop: %v", err)
+		}
+		if _, err := openStore(s.db); err != nil {
+			t.Fatalf("reopen: %v", err)
+		}
+		if !indexed() {
+			t.Fatal("a store opened before the index did not gain it")
+		}
+	})
 }

@@ -10,10 +10,11 @@ import (
 	// devmaster keys this test binary: cek opens nothing without a master.
 	_ "hanzo.ai/cloud/sdk/kit/master"
 
+	luxlog "github.com/luxfi/log"
 	"hanzo.ai/cloud/internal/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/locus"
-	luxlog "github.com/luxfi/log"
+	"hanzo.ai/cloud/sdk/mint"
 )
 
 // sqlite runs a test body on both engines (SQLite and PostgreSQL): "sources" is
@@ -42,7 +43,7 @@ func key(n int) string { return fmt.Sprintf("key-%d", n) }
 func link(t *testing.T, s *Store, subject string, n int, at time.Time) (row, bool, error) {
 	t.Helper()
 	return s.Link(context.Background(), "acme", row{Subject: subject, Kind: "desktop", Name: "mac", OS: "darwin", Arch: "arm64", Version: "1", Key: key(n)},
-		fmt.Sprintf("src_%s_%d", subject, n), at)
+		mint.ID("src"), at)
 }
 
 func TestStoreLink(t *testing.T) {

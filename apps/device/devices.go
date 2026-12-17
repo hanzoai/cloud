@@ -281,7 +281,7 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 		}
 	}
 	if _, ok := b64(in.Key, ed25519.PublicKeySize); !ok {
-		return nil, zip.ErrBadRequest("key must be a 32 byte ed25519 public key, base64url")
+		return nil, zip.ErrBadRequest("key must be a 32 byte ed25519 public key in canonical unpadded base64url")
 	}
 	if err := zapURL(in.Zap); err != nil {
 		return nil, err
@@ -306,7 +306,7 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 	case errors.Is(err, errKind):
 		return nil, zip.Errorf(http.StatusConflict, "this key is already linked as another device kind")
 	case errors.Is(err, errKeyRevoked):
-		return nil, zip.Errorf(http.StatusGone, "this key was revoked: link with a new key")
+		return nil, keyGone()
 	case errors.Is(err, errCap):
 		active, _ := limits(subject)
 		return nil, zip.Errorf(http.StatusConflict, "at most %d devices can be linked: revoke one first", active)
@@ -314,7 +314,7 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 		_, hourly := limits(subject)
 		return nil, zip.Errorf(http.StatusTooManyRequests, "at most %d devices can be linked an hour", hourly)
 	case err != nil:
-		return nil, failed(err)
+		return nil, o.failed(err)
 	}
 	if created {
 		cloud.Created(ctx)
@@ -357,7 +357,7 @@ func (o ops) listDevices(ctx context.Context, in *DeviceQuery) (*DeviceList, err
 		rows, err = sto.List(ctx, subject)
 	}
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
+		return nil, o.failed(err)
 	}
 
 	out := &DeviceList{Devices: []Device{}}
@@ -399,7 +399,7 @@ func (o ops) getDevice(ctx context.Context, in *DeviceRef) (*Device, error) {
 		return nil, zip.ErrNotFound("device not found")
 	}
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
+		return nil, o.failed(err)
 	}
 	dev := o.deviceView(r, subject)
 	return &dev, nil
@@ -426,7 +426,7 @@ func (o ops) shareDevice(ctx context.Context, in *DeviceShare) (*Device, error) 
 	case errors.Is(err, errRevoked):
 		return nil, zip.Errorf(http.StatusGone, "device revoked")
 	case err != nil:
-		return nil, failed(err)
+		return nil, o.failed(err)
 	}
 	o.recordWith(ctx, "device.share", r.ID, "success", "", map[string]string{"share_scope": r.ShareScope})
 	dev := o.deviceView(r, subject)
@@ -455,7 +455,7 @@ func (o ops) revokeDevice(ctx context.Context, in *DeviceRef) (*DeviceRevoked, e
 		return nil, zip.ErrNotFound("device not found")
 	}
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
+		return nil, o.failed(err)
 	}
 	if fresh {
 		o.record(ctx, "device.revoke", r.ID)
@@ -493,7 +493,7 @@ func (o ops) revokeFleet(ctx context.Context, in *FleetRevoke) (*FleetRevoked, e
 		case errors.Is(err, errNotFound):
 			out.Missing = append(out.Missing, id)
 		case err != nil:
-			return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
+			return nil, o.failed(err)
 		default:
 			o.fleetRevoked(ctx, r, fresh)
 			out.Revoked = append(out.Revoked, r.ID)
