@@ -46,6 +46,13 @@ type Run struct {
 	URL string
 	// Actor is the forge login that started the run, or the pusher of its commit.
 	Actor string
+	// Pull is the number of the pull request a run of a pull request event was
+	// started for, and 0 for any other run.
+	Pull int
+	// SupersededBy is the id of the newer run of the same ref and workflow that
+	// cancelled the queued jobs of this attempt, and 0 when none did. Such a
+	// run's own conclusion reads cancelled.
+	SupersededBy int64
 	// StartedAt and EndedAt are zero while unknown; the forge reports an unset
 	// time as the Unix epoch, which is read as unset.
 	StartedAt time.Time
@@ -84,10 +91,17 @@ type runWire struct {
 	Actor      *struct {
 		Login string `json:"login"`
 	} `json:"actor"`
+	Pulls []struct {
+		Number int `json:"number"`
+	} `json:"pull_requests"`
+	SupersededBy int64 `json:"superseded_by"`
 }
 
 // run reads the forge's answer: the workflow without the ref the forge appends
-// to its path, and the times as [when] reads them.
+// to its path, the times as [when] reads them, and the pull request a pull
+// request event's run names (a push's run lists the open pull requests of its
+// branch, which did not start it). A forge that writes no superseded_by
+// supersedes nothing.
 func (r runWire) run() Run {
 	workflow, _, _ := strings.Cut(r.Path, "@")
 	out := Run{
@@ -95,9 +109,13 @@ func (r runWire) run() Run {
 		Title: r.Title, Event: r.Event, Ref: r.Branch, SHA: r.SHA,
 		Status: r.Status, Conclusion: r.Conclusion, URL: r.URL,
 		StartedAt: when(r.Started), EndedAt: when(r.Completed),
+		SupersededBy: r.SupersededBy,
 	}
 	if r.Actor != nil {
 		out.Actor = r.Actor.Login
+	}
+	if strings.HasPrefix(r.Event, "pull_request") && len(r.Pulls) > 0 {
+		out.Pull = r.Pulls[0].Number
 	}
 	return out
 }
@@ -352,17 +370,21 @@ const (
 var severity = map[string]int{None: 0, Passed: 1, Queued: 2, Running: 3, Failed: 4}
 
 // Counted are the runs a commit is judged by, as indices into runs: the latest
-// attempt of each workflow, per ref and per event that started it. The one the
-// forge numbered last stands, a later attempt of the same run beating an
-// earlier one. A tag and the branch it was cut from are different refs, and a
-// push and a pull request are different events, so each is judged on its own
-// and a green one never hides a red one.
+// attempt of each workflow, per ref, per event that started it and per pull
+// request. The one the forge numbered last stands, a later attempt of the same
+// run beating an earlier one. A tag and the branch it was cut from are different
+// refs, a push and a pull request are different events, and two pull requests
+// of one commit are different pull requests, so each is judged on its own and a
+// green one never hides a red one.
 func Counted(runs []Run) []int {
-	type key struct{ workflow, ref, event string }
+	type key struct {
+		workflow, ref, event string
+		pull                 int
+	}
 	latest := map[key]int{}
 	var order []key
 	for i, r := range runs {
-		k := key{r.Workflow, r.Ref, r.Event}
+		k := key{r.Workflow, r.Ref, r.Event, r.Pull}
 		p, ok := latest[k]
 		if !ok {
 			order = append(order, k)
@@ -381,6 +403,10 @@ func Counted(runs []Run) []int {
 // Verdict answers "is this commit green?" from the runs on it and each run's
 // jobs (jobs[i] are runs[i]'s, and only the [Counted] runs' are read): passed,
 // failed, running, queued or none.
+//
+// A superseded run is judged by the jobs that ran: its own cancelled conclusion
+// and each job it cancelled before a runner took it are passed over, and a job
+// that ran and failed still fails the commit.
 func Verdict(runs []Run, jobs [][]Job) string {
 	out := None
 	see := func(status, conclusion string) {
@@ -389,12 +415,25 @@ func Verdict(runs []Run, jobs [][]Job) string {
 		}
 	}
 	for _, i := range Counted(runs) {
-		see(runs[i].Status, runs[i].Conclusion)
+		superseded := runs[i].SupersededBy != 0
+		if !superseded {
+			see(runs[i].Status, runs[i].Conclusion)
+		}
 		for _, j := range jobs[i] {
+			if superseded && unrun(j) {
+				continue
+			}
 			see(j.Status, j.Conclusion)
 		}
 	}
 	return out
+}
+
+// unrun is whether j was cancelled before any runner ran it. A job a runner ran
+// has steps; a reusable workflow's caller has none, being run by no runner, and
+// the jobs it called are judged beside it.
+func unrun(j Job) bool {
+	return j.Conclusion == "cancelled" && len(j.Steps) == 0
 }
 
 // stateOf reads one run's or one job's status and conclusion as a state.

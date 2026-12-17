@@ -195,12 +195,20 @@ func newGateWorld(t *testing.T) *gateWorld {
 				w.closed = append(w.closed, strings.TrimPrefix(p, "/repos/hanzo-inc/cloud/pulls/"))
 			}
 			out(map[string]any{})
-		case p == "/repos/hanzo-inc/cloud/actions/runs/7":
-			out(w.runs[0])
 		case p == "/repos/hanzo-inc/cloud/actions/runs":
 			out(map[string]any{"workflow_runs": w.runs, "total_count": len(w.runs)})
 		case p == "/repos/hanzo-inc/cloud/actions/runs/7/jobs":
 			out(map[string]any{"jobs": w.jobs, "total_count": len(w.jobs)})
+		case p == "/repos/hanzo-inc/cloud/actions/runs/8/jobs":
+			out(map[string]any{"jobs": []any{map[string]any{"id": 3, "run_id": 8, "name": "gate", "status": "completed", "conclusion": "cancelled"}}, "total_count": 1})
+		case strings.HasPrefix(p, "/repos/hanzo-inc/cloud/actions/runs/"):
+			for _, run := range w.runs {
+				if p == "/repos/hanzo-inc/cloud/actions/runs/"+strconv.Itoa(run["id"].(int)) {
+					out(run)
+					return
+				}
+			}
+			http.NotFound(rw, r)
 		default:
 			http.NotFound(rw, r)
 		}
@@ -269,9 +277,15 @@ func forgePullOf(number int, state string) map[string]any {
 
 func jobDelivery(t *testing.T, action string) []byte {
 	t.Helper()
+	return jobOfRun(t, action, 7)
+}
+
+// jobOfRun is a delivery of a job of run id.
+func jobOfRun(t *testing.T, action string, id int) []byte {
+	t.Helper()
 	b, err := json.Marshal(map[string]any{
 		"action":       action,
-		"workflow_job": map[string]any{"id": 11, "run_id": 7, "name": "gate", "labels": []string{"linux-amd64"}},
+		"workflow_job": map[string]any{"id": 11, "run_id": id, "name": "gate", "labels": []string{"linux-amd64"}},
 		"repository":   map[string]any{"name": "cloud", "owner": map[string]any{"login": "hanzo-inc"}},
 	})
 	if err != nil {
@@ -310,6 +324,44 @@ func TestAJobOfAPullRequestWritesItsVerdictToTheHead(t *testing.T) {
 	w.wait(func() bool { return len(w.statuses) == 3 })
 	if s := w.statuses[2]; s["state"] != gateFailure || s["description"] != "gate failure" || s["sha"] != gateHead {
 		t.Fatalf("status = %v", s)
+	}
+}
+
+// A run a newer run superseded is not the verdict: the pull request's newer run
+// on the commit was superseded when its head moved on, and its cancel is the
+// forge reclaiming the queue, so the newest run not superseded speaks and the
+// superseded run's jobs are never read. A commit whose every pull request run
+// was superseded gets no status at all.
+func TestASupersededRunIsNotTheVerdict(t *testing.T) {
+	w := newGateWorld(t)
+	w.runs[0]["pull_requests"] = []any{map[string]any{"number": 12}}
+	w.runs = append(w.runs, map[string]any{
+		"id": 8, "run_number": 4, "run_attempt": 1, "path": "cicd.yml@refs/pull/12/head", "event": "pull_request",
+		"head_branch": "agent-fix", "head_sha": gateHead, "status": "completed", "conclusion": "cancelled",
+		"html_url": "https://git.hanzo.ai/hanzo-inc/cloud/actions/runs/8", "superseded_by": 9,
+		"pull_requests": []any{map[string]any{"number": 12}},
+	})
+	app := forgeApp(t, "s3cret")
+	resp := forgePost(t, app, "s3cret", jobOfRun(t, "completed", 8))
+	resp.Body.Close()
+	w.wait(func() bool { return len(w.statuses) == 1 })
+	if s := w.statuses[0]; s["sha"] != gateHead || s["state"] != gateSuccess || s["description"] != "passed on the forge" || s["target_url"] != gateRunA {
+		t.Fatalf("status = %v, want run 7's success", s)
+	}
+	if n := w.asks("GET " + forge.API + "/repos/hanzo-inc/cloud/actions/runs/8/jobs"); n != 0 {
+		t.Fatalf("the superseded run's jobs were read %d times", n)
+	}
+
+	w.mu.Lock()
+	w.runs = w.runs[1:]
+	w.mu.Unlock()
+	before := w.asks("GET " + forge.API + "/repos/hanzo-inc/cloud/actions/runs")
+	resp = forgePost(t, app, "s3cret", jobOfRun(t, "completed", 8))
+	resp.Body.Close()
+	w.wait(func() bool { return w.askedLocked("GET "+forge.API+"/repos/hanzo-inc/cloud/actions/runs") > before })
+	time.Sleep(150 * time.Millisecond)
+	if len(w.statuses) != 1 {
+		t.Fatalf("a commit whose every pull request run was superseded was written %v", w.statuses[1:])
 	}
 }
 

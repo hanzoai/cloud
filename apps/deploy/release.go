@@ -113,7 +113,9 @@ type Built struct {
 	// Commit is the source commit.
 	Commit string `json:"commit"`
 	// State answers "is this commit green?": passed, failed, running, queued or
-	// none, over the latest attempt of each workflow on it.
+	// none, over the latest attempt of each workflow on it. A superseded attempt
+	// is judged by the jobs that ran, the ones it cancelled before a runner took
+	// them passed over (forge.Verdict).
 	State string `json:"state"`
 	// Run is the newest run on the commit, by its id on the forge, as `hanzo git
 	// runs get` takes it with the repository.

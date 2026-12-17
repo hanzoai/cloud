@@ -201,6 +201,11 @@ func gateLanded(ctx context.Context, s *cloud.Service[state], owner, repo, branc
 // gateJob writes what the runs on the commit of run id say, for a pull request's
 // run. Deliveries of one commit are written in turn, so the last to arrive writes
 // last, from what the forge says by then.
+//
+// A run a newer run superseded is dropped before the runs are counted: its
+// cancel is the forge reclaiming the queue, not a verdict, so the newest run
+// not superseded speaks. A commit whose every pull request run was superseded
+// gets no status from it, as the forge posts none for a superseded job.
 func gateJob(ctx context.Context, s *cloud.Service[state], owner, repo string, id int64) error {
 	if id <= 0 {
 		return nil
@@ -218,7 +223,10 @@ func gateJob(ctx context.Context, s *cloud.Service[state], owner, repo string, i
 	if err != nil {
 		return err
 	}
-	runs := slices.DeleteFunc(all, func(r forge.Run) bool { return r.Event != "pull_request" })
+	runs := slices.DeleteFunc(all, func(r forge.Run) bool { return r.Event != "pull_request" || r.SupersededBy != 0 })
+	if len(runs) == 0 && run.SupersededBy != 0 {
+		return nil
+	}
 	jobs := make([][]forge.Job, len(runs))
 	for _, i := range forge.Counted(runs) {
 		if jobs[i], err = fc.Jobs(ctx, owner, repo, runs[i].ID); err != nil {

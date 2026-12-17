@@ -83,3 +83,53 @@ func TestVerdictReadsTheLatestAttemptOfEachRef(t *testing.T) {
 		t.Fatalf("counted = %v, want each (workflow, ref, event) once, its latest run, in first-seen order", got)
 	}
 }
+
+// A superseded run is judged by the jobs that ran. Its own cancelled conclusion
+// and the jobs it cancelled before a runner took them say nothing; a job that
+// ran and failed, or that a runner held when it was cancelled, still fails the
+// commit. A run not superseded is judged as before, its cancel a failure.
+func TestASupersededRunIsJudgedByTheJobsThatRan(t *testing.T) {
+	ran := func(name, conclusion string) Job {
+		return Job{Name: name, Status: "completed", Conclusion: conclusion, Steps: []Step{{Number: 1, Name: "run", Status: "completed", Conclusion: conclusion}}}
+	}
+	unrun := Job{Name: "image", Status: "completed", Conclusion: "cancelled"}
+	caller := Job{Name: "release", Status: "completed", Conclusion: "cancelled"}
+	superseded := Run{ID: 811, Number: 411, Attempt: 1, Workflow: "cicd.yml", Ref: "main", Event: "push", Status: "completed", Conclusion: "cancelled", SupersededBy: 812}
+	for _, c := range []struct {
+		name string
+		jobs []Job
+		want string
+	}{
+		{"a job that ran and failed", []Job{ran("test", "failure"), unrun}, Failed},
+		{"a job cancelled while a runner held it", []Job{ran("test", "cancelled"), unrun}, Failed},
+		{"every job that ran passed", []Job{ran("test", "success"), unrun}, Passed},
+		{"a reusable caller cancelled through a job it called", []Job{caller, ran("release / build", "success"), unrun}, Passed},
+		{"nothing ran", []Job{unrun}, None},
+		{"a job still running", []Job{{Name: "test", Status: "in_progress", Steps: []Step{{Number: 1}}}, unrun}, Running},
+	} {
+		if got := Verdict([]Run{superseded}, [][]Job{c.jobs}); got != c.want {
+			t.Errorf("superseded, %s: verdict = %q, want %q", c.name, got, c.want)
+		}
+	}
+	cancelled := superseded
+	cancelled.SupersededBy = 0
+	if got := Verdict([]Run{cancelled}, [][]Job{{ran("test", "success"), unrun}}); got != Failed {
+		t.Fatalf("a run cancelled by no newer run: verdict = %q, want failed", got)
+	}
+}
+
+// Two pull requests of one commit are counted apart by their numbers, whatever
+// head_branch the forge writes for them, so one's green run never hides the
+// other's red one.
+func TestTwoPullRequestsOfOneCommitAreCountedApart(t *testing.T) {
+	red := verdictRun{Run{ID: 830, Number: 30, Attempt: 1, Workflow: "cicd.yml", Event: "pull_request", Pull: 12, Status: "completed", Conclusion: "failure"}, nil}
+	green := verdictRun{Run{ID: 831, Number: 31, Attempt: 1, Workflow: "cicd.yml", Event: "pull_request", Pull: 13, Status: "completed", Conclusion: "success"}, nil}
+	if got := verdictOf(green, red); got != Failed {
+		t.Fatalf("pull request 13's green run hid pull request 12's red one: %q", got)
+	}
+	again := red
+	again.ID, again.Number, again.Conclusion = 832, 32, "success"
+	if got := verdictOf(green, red, again); got != Passed {
+		t.Fatalf("pull request 12's newer green run did not stand: %q", got)
+	}
+}
