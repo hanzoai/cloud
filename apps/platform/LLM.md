@@ -74,7 +74,13 @@ Each Job's registration Secret is its own: named for the Job with a random part
 (`registrationName`), created after it with the Job as owner, so the garbage collector deletes it
 with the Job and a former Job's Secret of the same runner name is never read or touched. Both
 containers run in `/data` (`workingDir`), whatever the image's WORKDIR. The register container's
-resources go through the LimitRange as a runner's do (`registerShape`). The forge answers the
+resources go through the LimitRange as a runner's do (`registerShape`: its min raises both, its max
+holds the limits, its ratio raises the requests). The register step (`registerScript`) tries
+again only when it never reached the forge — `i/o timeout`, `no such host`, `server misbehaving`,
+`connection refused`/`reset`, `network is unreachable`, a TLS handshake timeout — six tries, 2 to
+10 s apart; any answer the forge gave fails at once. The script prints the token nowhere. A 401 on
+the token ask is `forge.ErrCredentialRejected` and drops the cached forge credential, as a 401 on
+the queue read does; the pass stops there. The forge answers the
 owner's latest active token; it has no call that retires one, so the token is not rotated per
 runner. The token is asked by platform (queue pass, forge webhook), never from the pod: a refusal
 is one Error line naming the route and status, and no Job is made.
@@ -138,11 +144,14 @@ without them placement goes by requests alone and no history is recorded.
 
 Launches are admitted one at a time (`admitting`): read, place, and create the Job and Secret under
 one process lock, and only on the process holding the queue's lease (`queueLease`,
-`platform:queue`) — taken every time, since a rolling update runs two processes of one replica —
-with the pass's context ending when the lease does. Another process refuses with
-`errTooManyRunners`; the job stays queued, and the holder's queue loop starts it — a forge job
-within a tick, a GitHub job at the next reconcile (5 minutes). A launch whose context ends after
-its Job is made deletes the Job on a context of its own (`cleanupTimeout`).
+`platform:queue`) — taken every time, since any number of processes may run whatever the
+deployment declares — with the pass's context ending when the lease does. The lease is fenced
+(`coord.Fence`): it never runs on the object store's silence, so while the store fails no process
+admits, even where `CLOUD_REPLICAS`/`CLOUD_PEERS` under-declare the writers. Another process
+refuses with `errElsewhere` (an `errTooManyRunners`) and marks the org waiting; the job stays
+queued, and the holder's queue loop starts it — a forge job within a tick, a GitHub job at the next
+reconcile (5 minutes). A launch whose context ends after its Job is made deletes the Job on a
+context of its own (`cleanupTimeout`).
 
 - **Size** (`size`). A workload is a pool, `<provider>/<owner>/<labels, sorted>` per architecture:
   a runner registers under its job's owner (forge owner, GitHub org) with its job's labels, and
@@ -188,19 +197,30 @@ its Job is made deletes the Job on a context of its own (`cleanupTimeout`).
   quota's pods, requests or limits, or of the memory the nodes have for microVMs (`vmRoom`), or
   when deploy runners with this one would hold more than half of any quota. Fairness between orgs
   is a contention rule, not a cap: the org half applies only while another org holds a runner or
-  waits for one (`demand`: a launch in flight, a refusal within 10 minutes, a forge job held behind
-  its lane), so an org alone takes what the quota and the nodes hold. A deploy runner holds no
+  waits for room on nodes of this runner's architecture (`demand`: a launch in flight, a refusal
+  within 10 minutes, a forge job held behind its lane), so an org alone takes what the quota and
+  the nodes hold. A wait is per architecture: one refused only for its nodes' room (`errLane`) or
+  by a replica without the lease (`errElsewhere`) waits on its job's; one a quota or a share
+  refused waits on every one, since a quota is every lane's. While the cluster has no room
+  (`drain`'s `free <= 0`) no wait lapses (`stall`). Every process marks its waits in the KV
+  (`coord.Mark`, set `platform:waiting`, `<arch>/<org>`, 10-minute TTL, signed); the lease holder
+  adds them to its own on every pass and admission (`heard`), so a refusal on any replica is demand
+  on the one that admits. With the KV down each process sees only its own. A deploy runner holds no
   org's share and is no org's demand. An apiserver "exceeded quota" is the same refusal; so is no node of the job's
-  architecture (`errNoNode`). Both are `cloud.ErrRunnerCapacity`, which the job op answers 429. The queue holds back only the refused (arch,
-  accelerator) lane, logs why once per lane, and asks providers for `view.room` runners: the baseline
-  count the nodes and the quotas' pods, requests and limits all hold.
+  architecture (`errNoNode`). Both are `cloud.ErrRunnerCapacity`, which the job op answers 429. The
+  queue holds back the refused (arch, accelerator) lane for a room, no-node or forge-half refusal,
+  but only the refused share — that org's jobs, or the deploy runners' — for an org-half or
+  deploy-half refusal (`errShare`), so another org's job in the lane still takes the room. It logs
+  why once per refusal, and asks providers for `view.room` runners: the baseline count the nodes and
+  the quotas' pods, requests and limits all hold.
 - **Deploy priority.** `hanzo-deploy` goes only to the `admin` org's jobs whose labels say deploy;
   every other job is `hanzo-ci`, whatever its labels. A deploy runner is held to the quota that holds
   `hanzo-ci` whether or not its scope names `hanzo-deploy` (`quota.counts`).
 - **Stranded runners.** Each queue pass deletes a runner whose pod has waited unbound on its pinned
   node for 5 minutes — the node gone, not Ready, under pressure, cordoned, tainted, or without room —
   or whose Job has had no pod, or whose pod waits in `CreateContainerConfigError` (its Secret gone),
-  for 5 minutes, so its job is placed again rather than holding the quota until the 3-hour
+  for 5 minutes — counted from the later of the Job, the pod and the kubelet taking the pod
+  (`status.startTime`), since the error starts no sooner — so its job is placed again rather than holding the quota until the 3-hour
   deadline. A Job whose pod ran and ended (its status a moment behind) had a pod: runner pods are
   read in every phase for this. Only the Job is deleted, with its UID as precondition; its Secret goes
   with it. A failed delete is logged as an Error, and the Job keeps its Secret. A spent forge runner

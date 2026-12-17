@@ -540,8 +540,9 @@ func TestStranded(t *testing.T) {
 }
 
 // A runner whose pod waits in CreateContainerConfigError — its registration
-// Secret gone — is stranded once its Job is strandGrace old; a runner whose pod
-// ran and ended, its Job's status a moment behind, had a pod.
+// Secret gone — is stranded once its Job is strandGrace old, and its pod too:
+// one the kubelet took late has its own grace. A runner whose pod ran and ended,
+// its Job's status a moment behind, had a pod.
 func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 	ns := "hanzo"
 	old := time.Now().Add(-strandGrace - time.Minute)
@@ -568,8 +569,10 @@ func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 		"state": map[string]any{"waiting": map[string]any{"reason": "CreateContainerConfigError"}}}}}
 	oom := map[string]any{"containerStatuses": []any{map[string]any{"name": "runner",
 		"state": map[string]any{"terminated": map[string]any{"reason": "OOMKilled", "exitCode": int64(137)}}}}}
+	late := maps.Clone(stuck)
+	late["startTime"] = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
 	objs := append(lanNodes(), kataClass(), job("stuck"), pod("stuck", "Pending", stuck), job("ended"), pod("ended", "Failed", oom),
-		job("running"), pod("running", "Running", map[string]any{}))
+		job("running"), pod("running", "Running", map[string]any{}), job("late"), pod("late", "Pending", late))
 	k := fakeK8sRaw(objs...)
 	v, err := k.readCluster(context.Background(), ns)
 	if err != nil {

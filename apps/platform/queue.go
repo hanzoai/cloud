@@ -42,6 +42,7 @@ import (
 	providerpeer "hanzo.ai/cloud/client/provider"
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/secret"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -73,8 +74,11 @@ const (
 )
 
 // queueLease is the lease of the queue loop, and of runner admission
-// (admitting): one replica starts runners.
+// (admitting): one replica starts runners. It is fenced: two processes admitting
+// at once would each place a runner on room the other already took.
 const queueLease = "platform:queue"
+
+func init() { coord.Fence(queueLease) }
 
 func runQueue(s *cloud.Service[state], ctx context.Context) {
 	lead := s.Coord.Lead(queueLease)
@@ -122,7 +126,9 @@ func forgeUnconfigured(err error) bool {
 // drain fills the cluster's room for runners from the forge's queue, then from
 // GitHub's failed deliveries, then — when github is set — from GitHub's queue
 // counted against its runners, and answers whether it reconciled GitHub's queue.
-// A full cluster reads none. free counts runners of the baseline size
+// A full cluster reads none, and while it is full no org's wait lapses (stall):
+// nothing it waits for has been offered. Every pass first hears the waits other
+// processes marked (heard). free counts runners of the baseline size
 // (view.room); each launch is still admitted on its own size. A runner stranded
 // on a node that takes no pod (view.stranded) is deleted first, so its job is
 // placed again.
@@ -138,8 +144,10 @@ func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
 		return false
 	}
 	reapStranded(s, ctx, ns, v)
+	heard(s, ctx)
 	free := v.room(runnerPolicy(ctx))
 	if free <= 0 {
+		s.State.demand.stall(time.Now())
 		return false
 	}
 	if now := time.Now(); now.UnixNano() < forgeAbsentUntil.Load() {
@@ -259,11 +267,15 @@ func fairOrder(jobs []forge.Job) []forge.Job {
 // (fairOrder), and answers how many it started. The runner takes its pool's
 // oldest job, which need not be the one it was started for.
 //
-// A job refused for room, or for no node of its architecture, holds its lane —
-// the architecture and accelerator it needs — for the rest of the pass: the jobs
-// behind it in that lane wait with it, so a smaller one does not take the room
-// it is waiting for, while a job of another lane, whose nodes may have room,
-// still starts. The refusal is logged once per lane, naming each node's reason.
+// A job refused for room, for no node of its architecture, or for the forge's
+// half, holds its lane — the architecture and accelerator it needs — for the
+// rest of the pass: the jobs behind it in that lane wait with it, so a smaller
+// one does not take the room it is waiting for, while a job of another lane,
+// whose nodes may have room, still starts. A job refused for its share (errShare)
+// holds back only the jobs of that share — its org's, or the deploy runners' —
+// so another org's job in the same lane still takes the room. Each refusal is
+// logged once, naming each node's reason, and an owner the forge gives no
+// registration once, with how many of its jobs wait for it.
 func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int {
 	jobs, err := fc.Queued(ctx)
 	if err != nil {
@@ -273,8 +285,13 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		s.Log.Warn("runner queue: forge queue", "err", err)
 		return 0
 	}
-	started, full := 0, map[string]bool{}
+	started := 0
+	full := map[string]error{}    // each lane held this pass, by the refusal that holds it
+	spent := map[string]bool{}    // each share refused this pass
 	tokens := map[string]string{} // each owner's registration, asked once a pass; "" when refused
+	refused := map[string]error{} // why the forge gave an owner none
+	unserved := map[string]int{}  // the jobs of each such owner
+	waited := map[waiter]bool{}   // each org marked waiting this pass, by architecture
 	for _, j := range fairOrder(jobs) {
 		org, err := forge.Org(j.Owner)
 		if err != nil {
@@ -285,20 +302,34 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 			continue // a macOS or Windows job, which a host takes and a pod cannot
 		}
 		lane := runnerLane(need{arch: arch, accel: runnerAccel(j.Labels)})
-		if full[lane] {
-			if runnerPriority(org, j.Labels) != deployPriorityClass {
-				s.State.demand.note(org, time.Now()) // it waits behind its lane's refusal
+		priority := runnerPriority(org, j.Labels)
+		share := org
+		if priority == deployPriorityClass {
+			share = deployPriorityClass
+		}
+		if why := full[lane]; why != nil || spent[share] {
+			if w := (waiter{org, waitsOn(why, arch)}); errors.Is(why, errTooManyRunners) && priority != deployPriorityClass && !waited[w] {
+				waited[w] = true
+				waits(s, ctx, w.org, w.arch) // it waits for room behind its lane's refusal
 			}
 			continue
 		}
 		token, asked := tokens[j.Owner]
 		if !asked {
 			if token, err = fc.RunnerToken(ctx, j.Owner); err != nil {
-				s.Log.Error("runner queue: forge registration token", "owner", j.Owner, "err", err)
+				refused[j.Owner] = err
+				if errors.Is(err, forge.ErrCredentialRejected) {
+					// The forge refused the machine's credential, not the owner: every
+					// owner's ask would be refused alike until it is minted again.
+					forge.Invalidate()
+					s.Log.Error("runner queue: forge registration token", "owner", j.Owner, "err", err)
+					return started
+				}
 			}
 			tokens[j.Owner] = token
 		}
 		if token == "" {
+			unserved[j.Owner]++
 			continue // the owner's jobs wait for a pass the forge answers
 		}
 		repo := j.Owner + "/" + j.Repo
@@ -310,8 +341,11 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		case err == nil:
 			started++
 			s.Log.Info("runner queue: runner started for class", "org", org, "owner", j.Owner, "labels", j.Labels, "queued", j.ID, "runner", name)
+		case errors.Is(err, errShare):
+			spent[share] = true
+			s.Log.Info("runner queue: share waits", "share", share, "repo", repo, "job", j.ID, "err", err)
 		case errors.Is(err, errTooManyRunners), errors.Is(err, errNoNode):
-			full[lane] = true
+			full[lane] = err
 			s.Log.Info("runner queue: lane waits", "lane", lane, "repo", repo, "job", j.ID, "err", err)
 		case apierrors.IsAlreadyExists(err):
 			// The job has its runner — unless that runner is SPENT. An ephemeral
@@ -332,6 +366,9 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		default:
 			s.Log.Warn("runner queue: forge job not started", "repo", repo, "job", j.ID, "err", err)
 		}
+	}
+	for _, owner := range slices.Sorted(maps.Keys(unserved)) {
+		s.Log.Error("runner queue: forge registration token", "owner", owner, "waiting", unserved[owner], "err", refused[owner])
 	}
 	return started
 }

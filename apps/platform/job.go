@@ -199,8 +199,29 @@ func registration(name, secret string) map[string]any {
 const runnerState = "/data"
 
 // registerScript registers a forge runner for one job, as an ephemeral runner,
-// and leaves its state file in runnerState.
-const registerScript = `exec git-runner register --no-interactive --ephemeral --instance "$GIT_RUNNER_URL" --token "$GIT_RUNNER_TOKEN" --name "$RUNNER_NAME" --labels "$RUNNER_LABELS"`
+// and leaves its state file in runnerState. It runs at the pod's first moment,
+// when a microVM's network may not answer yet, and the pod is never restarted:
+// so a register that failed to reach the forge — a dial or DNS failure, which
+// the forge never saw — is tried again, six times in all, 2, 4, 6, 8 and 10 s
+// apart. Anything else, an HTTP status the forge answered among them, fails at
+// once. What register prints is printed as it is; the script prints the token
+// nowhere.
+const registerScript = `try=1
+while :; do
+  if out=$(git-runner register --no-interactive --ephemeral --instance "$GIT_RUNNER_URL" --token "$GIT_RUNNER_TOKEN" --name "$RUNNER_NAME" --labels "$RUNNER_LABELS" 2>&1); then
+    printf '%s\n' "$out"
+    exit 0
+  fi
+  printf '%s\n' "$out" >&2
+  case $out in
+  *"i/o timeout"* | *"no such host"* | *"server misbehaving"* | *"connection refused"* | *"connection reset"* | *"network is unreachable"* | *"TLS handshake timeout"* | *"tls handshake timed out"* | *"dialing to the given TCP address timed out"*) ;;
+  *) exit 1 ;;
+  esac
+  [ "$try" -lt 6 ] || exit 1
+  printf 'register: the forge was not reached (try %d of 6); again in %ds\n' "$try" $((2 * try)) >&2
+  sleep $((2 * try))
+  try=$((try + 1))
+done`
 
 // daemonScript runs a registered forge runner for its one job. A job runs as the
 // daemon's children, so ten minutes with none is a runner with nothing left to
@@ -242,11 +263,11 @@ func registerContainer(image, name, secret, url, labels string) map[string]any {
 }
 
 // registerShape is the register container's requests and limits under the
-// namespace's LimitRange: its max holds the limits, and a maxLimitRequestRatio
-// raises the requests, as it does a runner's (size), so the pod is admitted
-// wherever a GitHub runner's is.
+// namespace's LimitRange: its min raises both and its max holds the limits, and
+// a maxLimitRequestRatio raises the requests, as it does a runner's (size), so
+// the pod is admitted wherever a GitHub runner's is.
 func registerShape(b bounds) shape {
-	lim := amount{1000, 256 * mi, 64 * mi}.min(b.max)
+	lim := amount{1000, 256 * mi, 64 * mi}.max(b.min).min(b.max)
 	req := amount{100, 64 * mi, 16 * mi}.max(b.min).max(b.least(lim)).min(lim)
 	return shape{req: req, lim: lim}
 }
@@ -436,8 +457,9 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 	}
 	pod["nodeSelector"] = selector
 	// An org's launch counts as its demand while it runs, and as its waiting
-	// when refused for room (view.share). A deploy runner is the platform's: it
-	// holds no org's share and is no org's demand.
+	// when refused for room, on the architecture the refusal binds it to
+	// (waitsOn, view.share). A deploy runner is the platform's: it holds no
+	// org's share and is no org's demand.
 	deploy := priority == deployPriorityClass
 	if !deploy {
 		defer s.State.demand.enter(ev.Org)()
@@ -490,7 +512,7 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 	if err != nil {
 		if errors.Is(err, errTooManyRunners) {
 			if !deploy {
-				s.State.demand.note(ev.Org, time.Now())
+				waits(s, ctx, ev.Org, waitsOn(err, arch))
 			}
 			s.Log.Info("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "err", err)
 		}

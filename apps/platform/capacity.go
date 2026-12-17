@@ -105,6 +105,19 @@ const (
 // such a node joins — so a provider does not deliver it again and again.
 var errNoNode = fmt.Errorf("runner: no node in this cluster can run the job: %w", cloud.ErrRunnerCapacity)
 
+// Each refusal for room is errTooManyRunners, and says what held it back, which
+// decides what else waits with it (queued) and where its org waits (waitsOn):
+var (
+	// errLane is room only the nodes of the job's architecture can give: each
+	// refused it for its own room or condition, and no quota did.
+	errLane = fmt.Errorf("%w", errTooManyRunners)
+	// errShare is a share — an org's, or the deploy runners' — with no room left,
+	// where the cluster may still have room for another org's runner.
+	errShare = fmt.Errorf("%w", errTooManyRunners)
+	// errElsewhere is this process not holding the queue lease: another admits.
+	errElsewhere = fmt.Errorf("%w", errTooManyRunners)
+)
+
 // amount is one quantity of each resource a runner is placed by: CPU in
 // millicores, memory and disk in bytes.
 type amount struct{ cpu, mem, disk int64 }
@@ -595,6 +608,7 @@ type runner struct {
 	born, bound                   bool      // its pod exists or ran; its pod is or was on a node
 	unready                       bool      // its pod cannot read what a container needs (CreateContainerConfigError)
 	created                       time.Time // when its Job was made
+	started                       time.Time // when its pod was made, or the kubelet took it, whichever is later
 	waiting                       time.Time // when its unbound pod was made
 	shape                         shape
 	tolerate                      []toleration
@@ -615,7 +629,7 @@ type view struct {
 	runtime runtimeClass
 	runners []runner
 	metrics bool            // metrics.k8s.io answered, so nodes carry live usage
-	waiting map[string]bool // the orgs with a runner waiting for room (demand)
+	waiting map[waiter]bool // the orgs with a runner waiting for room, by architecture (demand)
 }
 
 // readCluster reads what placing a runner in ns depends on. A read the cluster
@@ -689,7 +703,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		return v, fmt.Errorf("runner pods: %w", err)
 	}
 	born, bound, unready := map[types.UID]bool{}, map[types.UID]bool{}, map[types.UID]bool{}
-	waiting := map[types.UID]time.Time{}
+	waiting, started := map[types.UID]time.Time{}, map[types.UID]time.Time{}
 	for i := range mine.Items {
 		p := &mine.Items[i]
 		l := p.GetLabels()
@@ -703,6 +717,15 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		born[uid] = true
 		bound[uid] = bound[uid] || on != "" || ran
 		unready[uid] = unready[uid] || !ran && configWaiting(p.Object)
+		at := p.GetCreationTimestamp().Time
+		if st, _, _ := unstructured.NestedString(p.Object, "status", "startTime"); st != "" {
+			if t, err := time.Parse(time.RFC3339, st); err == nil && t.After(at) {
+				at = t
+			}
+		}
+		if at.After(started[uid]) {
+			started[uid] = at
+		}
 		if on == "" && !ran {
 			waiting[uid] = p.GetCreationTimestamp().Time
 		}
@@ -718,7 +741,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 			continue
 		}
 		r := readRunner(j)
-		r.born, r.bound, r.unready, r.waiting = born[r.uid], bound[r.uid], unready[r.uid], waiting[r.uid]
+		r.born, r.bound, r.unready, r.waiting, r.started = born[r.uid], bound[r.uid], unready[r.uid], waiting[r.uid], started[r.uid]
 		v.runners = append(v.runners, r)
 		// A runner pinned to a node holds its room there from the moment it is
 		// admitted, so two launches never count the same room twice; once its pod is
@@ -1064,37 +1087,38 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 }
 
 // fits says why a runner of this shape, whose limits may be no less than floor,
-// does not fit on n now, or "". Its pod — the shape's requests and the
-// runtime's overhead — must fit in what the node's room has left after every
-// request already on it, and its memory also in what is left after what the
-// node uses now: memory cannot be taken back from a process that holds it,
-// while CPU is shared by time, so CPU usage only weighs in the score. Its
-// microVM's memory — the limit and the overhead — must fit beside the other
-// runners' in the node's room less every other pod's memory, because the
-// microVM boots at it. Every quota that counts the runner must hold it too.
-func (pl placement) fits(n node, sh shape, floor amount) string {
+// does not fit on n now, or "", and whether a quota is what refused it. Its pod
+// — the shape's requests and the runtime's overhead — must fit in what the
+// node's room has left after every request already on it, and its memory also
+// in what is left after what the node uses now: memory cannot be taken back from
+// a process that holds it, while CPU is shared by time, so CPU usage only weighs
+// in the score. Its microVM's memory — the limit and the overhead — must fit
+// beside the other runners' in the node's room less every other pod's memory,
+// because the microVM boots at it. Every quota that counts the runner must hold
+// it too.
+func (pl placement) fits(n node, sh shape, floor amount) (string, bool) {
 	pod := sh.req.add(pl.overhead)
 	free := pl.room(n).sub(n.held)
 	free.mem = min(free.mem, pl.room(n).mem-n.used.mem)
 	if r := pod.over(free); r != "" {
-		return "no room for " + r
+		return "no room for " + r, false
 	}
 	if n.limits+sh.lim.mem+pl.overhead.mem > pl.limitRoom(n) {
-		return "no room for memory limits"
+		return "no room for memory limits", false
 	}
 	if !(amount{floorCPU, floorMem, 0}).max(pl.bounds.min).within(sh.req) {
-		return "too small for a runner"
+		return "too small for a runner", false
 	}
 	if r := floor.over(sh.lim); r != "" {
-		return "no quota left for limits." + r
+		return "no quota left for limits." + r, true
 	}
 	c := charge{pods: 1, req: pod, lim: sh.lim.add(pl.overhead)}
 	for _, q := range pl.quotas {
 		if r := q.overflows(c); r != "" {
-			return "quota " + q.name + " " + r
+			return "quota " + q.name + " " + r, true
 		}
 	}
-	return ""
+	return "", false
 }
 
 // score is the share of n's tighter resource, CPU or memory, its room has left
@@ -1126,11 +1150,12 @@ func (pl placement) score(n node, sh shape) float64 {
 // those that take a pod now and have room for its shape there, the one with the
 // most room left after it, the first by name on a tie. It answers errNoNode when
 // no node is of the job's architecture and errTooManyRunners, saying why for
-// each node, when none has room now.
+// each node, when none has room now: errLane when no quota was among the
+// reasons, so only room on those nodes would admit it.
 func (pl placement) place(nodes []node) (choice, error) {
 	nodes = slices.SortedFunc(slices.Values(nodes), func(a, b node) int { return strings.Compare(a.name, b.name) })
 	var best choice
-	found, kind := false, false
+	found, kind, quota := false, false, false
 	var why []string
 	for _, n := range nodes {
 		if !pl.matches(n) {
@@ -1142,8 +1167,9 @@ func (pl placement) place(nodes []node) (choice, error) {
 			continue
 		}
 		sh, floor, clamped, runs := pl.size(n)
-		if r := pl.fits(n, sh, floor); r != "" {
+		if r, q := pl.fits(n, sh, floor); r != "" {
 			why = append(why, n.name+": "+r)
+			quota = quota || q
 			continue
 		}
 		if s := pl.score(n, sh); !found || s > best.score {
@@ -1154,8 +1180,10 @@ func (pl placement) place(nodes []node) (choice, error) {
 	switch {
 	case !kind:
 		return choice{}, fmt.Errorf("%w: %s", errNoNode, pl.need)
-	case !found:
+	case !found && quota:
 		return choice{}, fmt.Errorf("%w: %s", errTooManyRunners, strings.Join(why, "; "))
+	case !found:
+		return choice{}, fmt.Errorf("%w: %s", errLane, strings.Join(why, "; "))
 	}
 	return best, nil
 }
@@ -1180,9 +1208,12 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 	}
 }
 
-// share says why a runner of org's job, by provider, at this priority, charging
-// c, would hold more than its share, or "". Every share counts the runner being
-// admitted.
+// share refuses a runner of org's job, by provider, at this priority, placed on
+// a node of arch and charging c, that would hold more than its share, saying
+// why; nil when it would not. Every share counts the runner being admitted. The
+// forge's half is errTooManyRunners, which holds back every forge job of its lane
+// with it (queued); an org's half and the deploy runners' are errShare, which
+// hold back only the jobs of that share.
 //
 // The forge's runners together may hold half of a quota — its pods, requests or
 // limits — across every architecture and accelerator: halves held per lane
@@ -1194,20 +1225,21 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 // which preempt every other, together hold half of a quota the same way.
 //
 // An org's share is a rule for contention, not a cap: while another org holds a
-// runner or waits for one, one org's runners may hold half of a quota — its
-// pods, requests or limits — and half of the memory the cluster's nodes have for
-// microVMs (vmRoom), which is what a heavy runner takes, so one org's backlog or
-// heavy history cannot take the cluster from the others. With no other org in
-// the cluster, an org takes what the quota and the nodes hold. A runner
-// registers in its org's pool (forge owner, GitHub org) and takes that pool's
-// jobs, so the org is the runner's. A deploy runner is the platform's and holds
-// no org's share.
-func (v view) share(org, provider, priority string, c charge, p policy) string {
+// runner, or waits for room on nodes of arch, one org's runners may hold half of
+// a quota — its pods, requests or limits — and half of the memory the cluster's
+// nodes have for microVMs (vmRoom), which is what a heavy runner takes, so one
+// org's backlog or heavy history cannot take the cluster from the others. An org
+// waiting only for another architecture's nodes could not use this runner's room,
+// so it is no contention for it. With no other org in the cluster, an org takes
+// what the quota and the nodes hold. A runner registers in its org's pool (forge
+// owner, GitHub org) and takes that pool's jobs, so the org is the runner's. A
+// deploy runner is the platform's and holds no org's share.
+func (v view) share(org, provider, priority, arch string, c charge, p policy) error {
 	deploy := priority == deployPriorityClass
 	ours := func(r runner) bool { return r.org == org && r.priority != deployPriorityClass }
 	contended := false
-	for o := range v.waiting {
-		contended = contended || o != org
+	for w := range v.waiting {
+		contended = contended || w.org != org && (w.arch == "" || arch == "" || w.arch == arch)
 	}
 	for _, r := range v.runners {
 		contended = contended || r.org != org && r.priority != deployPriorityClass
@@ -1233,21 +1265,21 @@ func (v view) share(org, provider, priority string, c charge, p policy) string {
 		}
 		if forgeProvider(provider) {
 			if r := q.half(forge.add(c)); r != "" {
-				return "the forge would hold more than half of quota " + q.name + " " + r
+				return fmt.Errorf("%w: the forge would hold more than half of quota %s %s", errTooManyRunners, q.name, r)
 			}
 		}
 		if deploy {
 			if r := q.half(deploys.add(c)); r != "" {
-				return "deploy runners would hold more than half of quota " + q.name + " " + r
+				return fmt.Errorf("%w: deploy runners would hold more than half of quota %s %s", errShare, q.name, r)
 			}
 		} else if contended {
 			if r := q.half(mine.add(c)); r != "" {
-				return "org " + org + " would hold more than half of quota " + q.name + " " + r
+				return fmt.Errorf("%w: org %s would hold more than half of quota %s %s", errShare, org, q.name, r)
 			}
 		}
 	}
 	if deploy || !contended {
-		return ""
+		return nil
 	}
 	held := c.lim.mem
 	for _, r := range v.runners {
@@ -1256,25 +1288,36 @@ func (v view) share(org, provider, priority string, c charge, p policy) string {
 		}
 	}
 	if room := v.vmRoom(p); held > room-room/2 {
-		return fmt.Sprintf("org %s would hold more than half of the %s the nodes have for microVMs", org, binary(room/mi*mi))
+		return fmt.Errorf("%w: org %s would hold more than half of the %s the nodes have for microVMs", errShare, org, binary(room/mi*mi))
 	}
-	return ""
+	return nil
 }
 
-// demand is which orgs have a runner waiting for room: a launch in flight, one
-// refused for room within demandWindow, or a forge job the queue loop last saw
-// queued. It is the queue lease holder's, where every runner is admitted
-// (admitting), and is what makes an org's share apply (view.share).
+// demand is which orgs have a runner waiting for room, and on which
+// architecture: a launch in flight, one refused within demandWindow, or a forge
+// job the queue loop last saw held behind its lane. It is what makes an org's
+// share apply (view.share). Every process keeps its own and marks each wait in
+// the deployment's KV (waits); the queue lease holder, where every runner is
+// admitted (admitting), adds the others' to its own (heard), so a refusal on any
+// replica is demand where it counts.
 type demand struct {
 	mu     sync.Mutex
 	flight map[string]int       // launches of each org not yet decided
-	seen   map[string]time.Time // when each org was last seen waiting
+	seen   map[waiter]time.Time // when each org was last seen waiting, by architecture
+	full   time.Time            // when the queue loop last found no room for a runner
 }
 
-// demandWindow is how long an org refused a runner counts as waiting: two of
-// the queue loop's reconciles of GitHub's queue, which deliver a refused job
-// again while it waits.
+// waiter is an org waiting for room on nodes of one architecture, "" for any.
+type waiter struct{ org, arch string }
+
+// demandWindow is how long an org refused a runner counts as waiting while the
+// cluster has room: two of the queue loop's reconciles of GitHub's queue, which
+// deliver a refused job again while it waits. While it has none, nothing is
+// offered and no wait lapses (stall).
 const demandWindow = 2 * githubEvery * queueInterval
+
+// demandMarks is the KV set every process marks a wait in, "<arch>/<org>".
+const demandMarks = "platform:waiting"
 
 // enter counts a launch of org in flight until the answer it returns is called.
 func (d *demand) enter(org string) func() {
@@ -1293,32 +1336,101 @@ func (d *demand) enter(org string) func() {
 	}
 }
 
-// note records that org has a runner waiting at at.
-func (d *demand) note(org string, at time.Time) {
+// wait records that org has a runner waiting at at for room on nodes of arch.
+func (d *demand) wait(org, arch string, at time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.seen == nil {
-		d.seen = map[string]time.Time{}
+		d.seen = map[waiter]time.Time{}
 	}
-	d.seen[org] = at
+	d.seen[waiter{org, arch}] = at
 }
 
-// orgs is every org with a runner waiting at now.
-func (d *demand) orgs(now time.Time) map[string]bool {
+// hear records a wait another process marked at at, unless this one saw it later.
+func (d *demand) hear(org, arch string, at time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	out := map[string]bool{}
-	for org := range d.flight {
-		out[org] = true
+	if d.seen == nil {
+		d.seen = map[waiter]time.Time{}
 	}
-	for org, at := range d.seen {
-		if now.Sub(at) < demandWindow {
-			out[org] = true
+	if w := (waiter{org, arch}); at.After(d.seen[w]) {
+		d.seen[w] = at
+	}
+}
+
+// stall records that the cluster had no room for a runner at now.
+func (d *demand) stall(now time.Time) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.full = now
+}
+
+// waiting is every org with a runner waiting at now, by architecture. A wait
+// lapses demandWindow after it was last seen or the cluster last had no room,
+// whichever is later.
+func (d *demand) waiting(now time.Time) map[waiter]bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := map[waiter]bool{}
+	for org := range d.flight {
+		out[waiter{org: org}] = true
+	}
+	for w, at := range d.seen {
+		if now.Sub(later(at, d.full)) < demandWindow {
+			out[w] = true
 		} else {
-			delete(d.seen, org)
+			delete(d.seen, w)
 		}
 	}
 	return out
+}
+
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// shared is the deployment's Coord when its processes share a KV, else nil: a
+// process alone holds all of its demand itself.
+func shared(s *cloud.Service[state]) *coord.Coord {
+	if s.Coord != nil && s.Coord.Shared() {
+		return s.Coord
+	}
+	return nil
+}
+
+// waits records that org has a runner waiting now for room on nodes of arch,
+// here and in the deployment's KV.
+func waits(s *cloud.Service[state], ctx context.Context, org, arch string) {
+	s.State.demand.wait(org, arch, time.Now())
+	if c := shared(s); c != nil {
+		c.Mark(ctx, demandMarks, arch+"/"+org, demandWindow)
+	}
+}
+
+// heard adds every wait the deployment's processes marked to this one's demand.
+func heard(s *cloud.Service[state], ctx context.Context) {
+	c := shared(s)
+	if c == nil {
+		return
+	}
+	for id, at := range c.Marked(ctx, demandMarks, demandWindow) {
+		if arch, org, ok := strings.Cut(id, "/"); ok && org != "" {
+			s.State.demand.hear(org, arch, at)
+		}
+	}
+}
+
+// waitsOn is the architecture a runner refused with err waits on: its job's,
+// arch, when only its nodes' room (errLane) or another process (errElsewhere)
+// held it back; any ("") when a quota or a share did, which every lane shares.
+func waitsOn(err error, arch string) string {
+	if errors.Is(err, errLane) || errors.Is(err, errElsewhere) {
+		return arch
+	}
+	return ""
 }
 
 // vmRoom is the memory the nodes that take runners now have for microVMs: each
@@ -1361,7 +1473,8 @@ func (v view) room(p policy) int {
 
 // stranded is each runner that has waited strandGrace by now without starting,
 // with why: its Job has no pod (the Job controller could not make one), its pod
-// cannot read what a container needs (its registration Secret is gone), or its
+// has not read what a container needs since it was made or the kubelet took it
+// (its registration Secret is gone), or its
 // pod is unbound and the node it is pinned to is gone, takes no pod, or is Ready
 // with no room for it. It would wait until the Job's deadline, holding its place
 // in the quota and its node's room all the while.
@@ -1374,7 +1487,9 @@ func (v view) stranded(now time.Time) map[string]string {
 	for _, r := range v.runners {
 		switch {
 		case !r.born, r.unready:
-			if r.created.IsZero() || now.Sub(r.created) < strandGrace {
+			// A pod's error can start no sooner than its pod, or than the kubelet
+			// taking it, so a pod made or bound late has its own strandGrace.
+			if since := later(r.created, r.started); r.created.IsZero() || now.Sub(since) < strandGrace {
 				continue
 			}
 			out[r.name] = "no pod made"
@@ -1440,18 +1555,21 @@ var admission sync.Mutex
 // admitting runs admit, the launch's read, placement and creation, alone: in
 // this process under admission, and in the deployment on the process holding
 // the queue's lease (queueLease) — every time, as the queue loop takes it, since
-// a rolling update runs two processes of a one-replica deployment. admit's
-// context ends when that right does; another process refuses with
-// errTooManyRunners, and the job stays queued for the queue loop, which runs on
-// the holder. A GitHub delivery refused so waits for the holder's next
-// reconcile of GitHub's queue (githubEvery).
+// any number of processes may run, whatever the deployment declares (a rolling
+// update's two, or one Deployment per node). The lease is fenced (coord.Fence):
+// a process admits only while it holds it, never on the object store's silence,
+// so while the store fails no process admits. admit's context ends when that
+// right does; another process refuses with errElsewhere, marks its org waiting
+// (waits), and the job stays queued for the queue loop, which runs on the
+// holder. A GitHub delivery refused so waits for the holder's next reconcile of
+// GitHub's queue (githubEvery).
 func admitting(s *cloud.Service[state], ctx context.Context, admit func(context.Context) error) error {
 	admission.Lock()
 	defer admission.Unlock()
 	var err error
 	if derr := s.Coord.Lead(queueLease).Do(ctx, func(ctx context.Context) { err = admit(ctx) }); derr != nil {
 		if errors.Is(derr, coord.ErrNotHeld) {
-			return fmt.Errorf("%w: runners are admitted by the replica that holds %s", errTooManyRunners, queueLease)
+			return fmt.Errorf("%w: runners are admitted by the replica that holds %s", errElsewhere, queueLease)
 		}
 		return derr
 	}
@@ -1468,7 +1586,8 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 	if err != nil {
 		return choice{}, v, fmt.Errorf("runner: read cluster capacity: %w", err)
 	}
-	v.waiting = s.State.demand.orgs(time.Now())
+	heard(s, ctx)
+	v.waiting = s.State.demand.waiting(time.Now())
 	p := runnerPolicy(ctx)
 	runs := map[string][]run{}
 	for _, n := range v.nodes {
@@ -1488,8 +1607,8 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 		return c, v, err
 	}
 	charged := charge{pods: 1, req: c.shape.req.add(v.runtime.overhead), lim: c.shape.lim.add(v.runtime.overhead)}
-	if why := v.share(ev.Org, ev.Provider, priority, charged, p); why != "" {
-		return choice{}, v, fmt.Errorf("%w: %s", errTooManyRunners, why)
+	if err := v.share(ev.Org, ev.Provider, priority, c.arch, charged, p); err != nil {
+		return choice{}, v, err
 	}
 	return c, v, nil
 }

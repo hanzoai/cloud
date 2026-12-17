@@ -6,8 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1166,5 +1170,57 @@ func bind(t *testing.T, s *cloud.Service[state], name, node string) {
 		if _, err := dyn.Resource(resourceQuotasGVR).Namespace("hanzo").Update(ctx, q, metav1.UpdateOptions{}); err != nil {
 			t.Fatalf("bind %s: %v", name, err)
 		}
+	}
+}
+
+// registerRun runs registerScript against a git-runner that answers each call
+// with the next of answers (exit status, output) and a sleep that only records
+// how long it was asked to wait, and answers the script's error, its output, how
+// many times it registered and the waits.
+func registerRun(t *testing.T, answers ...string) (error, string, int, string) {
+	t.Helper()
+	dir := t.TempDir()
+	count, slept := filepath.Join(dir, "count"), filepath.Join(dir, "slept")
+	var cases strings.Builder
+	for i, a := range answers {
+		code, out, _ := strings.Cut(a, " ")
+		fmt.Fprintf(&cases, "%d) echo '%s' >&2; exit %s ;;\n", i+1, out, code)
+	}
+	runner := "#!/bin/sh\nn=$(cat \"" + count + "\" 2>/dev/null || echo 0)\nn=$((n+1)); echo \"$n\" > \"" + count + "\"\ncase $n in\n" + cases.String() + "*) echo 'no answer left' >&2; exit 9 ;;\nesac\n"
+	sleep := "#!/bin/sh\necho \"$1\" >> \"" + slept + "\"\n"
+	for name, body := range map[string]string{"git-runner": runner, "sleep": sleep} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("/bin/sh", "-c", registerScript)
+	cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "GIT_RUNNER_URL=https://factory.hanzo.ai", "GIT_RUNNER_TOKEN=reg-SECRET",
+		"RUNNER_NAME=runner-factory-cli-1", "RUNNER_LABELS=linux-amd64:host"}
+	out, err := cmd.CombinedOutput()
+	n, _ := os.ReadFile(count)
+	calls, _ := strconv.Atoi(strings.TrimSpace(string(n)))
+	waits, _ := os.ReadFile(slept)
+	return err, string(out), calls, strings.Join(strings.Fields(string(waits)), " ")
+}
+
+// The register step tries again only when it never reached the forge — six
+// tries, 2 to 10 s apart — and stops at the first answer the forge gave. It
+// prints the token nowhere.
+func TestTheRegisterStepRetriesOnlyANetworkFailure(t *testing.T) {
+	blip := "1 zip: call post_runner_register at factory.hanzo.ai: dial tcp: lookup factory.hanzo.ai: no such host"
+	err, out, calls, waits := registerRun(t, blip, blip, blip, blip, blip, blip, blip)
+	if err == nil || calls != 6 || waits != "2 4 6 8 10" {
+		t.Fatalf("a forge never reached: err %v after %d calls, waits %q; want a failure after 6, waiting 2 4 6 8 10", err, calls, waits)
+	}
+	err, _, calls, waits = registerRun(t, "1 zip: call post_runner_register: runner registration token is invalid")
+	if err == nil || calls != 1 || waits != "" {
+		t.Fatalf("a forge that answered: err %v after %d calls, waits %q; want a failure at once", err, calls, waits)
+	}
+	err, _, calls, _ = registerRun(t, "1 poller: connection reset by peer", "0 registered")
+	if err != nil || calls != 2 {
+		t.Fatalf("a reset then a register: err %v after %d calls, want success on the second", err, calls)
+	}
+	if strings.Contains(out, "reg-SECRET") {
+		t.Fatalf("the register step printed the token:\n%s", out)
 	}
 }

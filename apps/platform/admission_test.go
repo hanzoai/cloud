@@ -180,13 +180,13 @@ func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 	held := charge{pods: 1, req: amount{1000, gi, 0}, lim: amount{1000, 56 * gi, 0}}
-	if r := v.share("hog", "github", runnerPriorityClass, held, runnerPolicy(ctx)); r != "" {
-		t.Fatalf("one 56Gi runner: %s", r)
+	if err := v.share("hog", "github", runnerPriorityClass, "amd64", held, runnerPolicy(ctx)); err != nil {
+		t.Fatalf("one 56Gi runner: %v", err)
 	}
 	v.runners = append(v.runners, runner{org: "hog", provider: "github", priority: runnerPriorityClass, shape: shape{lim: amount{0, 56 * gi, 0}}})
 	v.quotas = nil
-	if r := v.share("hog", "github", runnerPriorityClass, held, runnerPolicy(ctx)); !strings.Contains(r, "org hog would hold more than half of the") {
-		t.Fatalf("a second 56Gi runner of one org: %q, want the microVM half's refusal", r)
+	if err := v.share("hog", "github", runnerPriorityClass, "amd64", held, runnerPolicy(ctx)); !errors.Is(err, errShare) || !strings.Contains(err.Error(), "org hog would hold more than half of the") {
+		t.Fatalf("a second 56Gi runner of one org: %v, want the microVM half's refusal", err)
 	}
 	ev := cloud.JobEvent{Provider: "github", Org: "hog", Repo: "hog/big", Token: "jit", Labels: []string{"linux-amd64"}, ID: 1}
 	if _, err := launch(s, ctx, ev); err != nil {
@@ -436,4 +436,16 @@ func TestTheRegisterContainerMeetsTheNamespace(t *testing.T) {
 			}
 		}
 	}
+}
+
+// note records that org has a runner waiting at at for room on any node.
+func (d *demand) note(org string, at time.Time) { d.wait(org, "", at) }
+
+// orgs is every org with a runner waiting at now, on any architecture.
+func (d *demand) orgs(now time.Time) map[string]bool {
+	out := map[string]bool{}
+	for w := range d.waiting(now) {
+		out[w.org] = true
+	}
+	return out
 }
