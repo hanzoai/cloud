@@ -34,6 +34,7 @@ type stood struct {
 	srv      *httptest.Server
 	minted   atomic.Int32
 	asked    atomic.Value // the scope the last mint asked for
+	resource atomic.Value // the resource (aud) the last mint named
 	userHits atomic.Int32
 }
 
@@ -53,6 +54,7 @@ func standForge(t *testing.T, ttl int, authority http.HandlerFunc, api http.Hand
 			}
 			f.minted.Add(1)
 			f.asked.Store(r.Form.Get("scope"))
+			f.resource.Store(r.Form.Get("resource"))
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": machineJWT, "token_type": "Bearer", "expires_in": ttl, "scope": r.Form.Get("scope")})
 		case "/v1/identity-authority":
@@ -84,8 +86,10 @@ func standForge(t *testing.T, ttl int, authority http.HandlerFunc, api http.Hand
 
 // THE CREDENTIAL IS THE DEPLOYMENT'S IAM IDENTITY, AS A BEARER, FOR ITS LIFETIME.
 // One mint serves calls inside the token's life, the mint asks for the forge
-// scope, nothing is read from KMS but the pin, and the forge is never asked who
-// the token is: what it may do is the forge's to enforce on each call.
+// scope (no admin scope: no program is a site administrator) with the forge's
+// origin as the token's audience, nothing is read from KMS but the pin, and the
+// forge is never asked who the token is: what it may do is the forge's to
+// enforce on each call.
 func TestSourceMintsTheIAMBearerWithTheForgeScopeAndCachesInsideItsLifetime(t *testing.T) {
 	f := standForge(t, 120, nil, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/repos/hanzoai/test" || r.Header.Get("Authorization") != "Bearer "+machineJWT {
@@ -110,6 +114,14 @@ func TestSourceMintsTheIAMBearerWithTheForgeScopeAndCachesInsideItsLifetime(t *t
 	}
 	if got := f.asked.Load(); got != Scope {
 		t.Fatalf("scope asked = %q, want %q", got, Scope)
+	}
+	for _, s := range strings.Fields(Scope) {
+		if s == "all" || strings.HasSuffix(s, ":admin") {
+			t.Fatalf("Scope asks %q: no program is a site administrator", s)
+		}
+	}
+	if got := f.resource.Load(); got != f.srv.URL {
+		t.Fatalf("resource asked = %q, want the forge's origin %q", got, f.srv.URL)
 	}
 	if kms.reads.Load() != 1 {
 		t.Fatalf("KMS reads = %d, want the pin alone", kms.reads.Load())

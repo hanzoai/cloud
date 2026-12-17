@@ -1795,7 +1795,7 @@ func TestTheAuditSkipsAnAbsentWorkloadIdentityWithoutWarningSpam(t *testing.T) {
 			store: mounted.State.store,
 			// The stand's mint, counted: no projected assertion is no identity,
 			// and one projected is exchanged for the stand's token.
-			forge: &forge.Source{WorkloadToken: func(context.Context, string) (*oauth2.Token, error) {
+			forge: &forge.Source{WorkloadToken: func(context.Context, string, string) (*oauth2.Token, error) {
 				mu.Lock()
 				mints++
 				mu.Unlock()

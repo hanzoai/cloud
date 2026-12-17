@@ -17,17 +17,18 @@ import (
 )
 
 // Scope is what this deployment's forge client asks IAM for, in the forge's own
-// scope vocabulary (RFC 9068 `scope` claim): runners and runs (admin),
-// organizations, teams and members (organization), repositories, keys, branch
-// protection and git transport (repository), issue comments and labels (issue),
-// and account lookups (user).
+// scope vocabulary (RFC 9068 `scope` claim), and nothing it does not use:
+// repositories, keys, branch protection, runs and git transport (repository);
+// organizations, teams and members (organization); issue comments and labels
+// (issue); and account lookups (user).
 //
 // IAM grants a scope only when the application declares it (the application's
-// `scopes` in IAM provisioning), and the forge narrows the grant again to the
-// account the token's subject names: write:admin, and Sudo, only for a site
-// administrator. Neither side is decided here, and a refusal from either is the
-// answer, never a reason to present another credential.
-const Scope = "write:admin write:organization write:repository write:issue read:user"
+// `scopes` in IAM provisioning) and strips the rest. The forge then holds the
+// token to its bot account's own grants: team membership in each organization,
+// never site administrator, which no program is (IAM mints no token for an
+// application of the reserved org). So no admin scope is asked, and a call that
+// needs site administration (`/admin/*`, Sudo) is the forge's 403 to answer.
+const Scope = "write:repository write:organization write:issue read:user"
 
 // ErrNoIdentity means this process holds no workload identity to present to IAM:
 // no projected assertion, as on a local or dev Cloud. It is a permanent condition
@@ -38,8 +39,8 @@ var ErrNoIdentity = errors.New("forge: this process has no workload identity")
 // forge it is about to be presented to names the same IAM as its authority.
 //
 // The pod's projected assertion is exchanged (RFC 7523) for a short-lived JWT
-// carrying [Scope]; [secret.WorkloadToken] refuses one IAM did not grant every
-// scope of. Discovery is then asked WITH that bearer, so a forge that requires
+// carrying [Scope] whose audience is the forge's origin (RFC 8707 resource);
+// [secret.WorkloadToken] refuses one IAM did not grant every scope of. Discovery is then asked WITH that bearer, so a forge that requires
 // sign-in for every API (REQUIRE_SIGNIN_VIEW) answers it too. A forge that does
 // not answer as hanzo-iam, names another issuer, or refuses the identity (401,
 // 403) is an error; there is no other credential to fall back to.
@@ -59,7 +60,7 @@ func (s *Source) iamToken(ctx context.Context, domain string) (string, time.Dura
 	if mint == nil {
 		mint = secret.WorkloadToken
 	}
-	token, err := mint(ctx, Scope)
+	token, err := mint(ctx, Scope, base.Origin())
 	if err != nil {
 		// The cause says which half failed: no workload assertion on this host
 		// (a process outside a pod has no projected token) or IAM refusing it.

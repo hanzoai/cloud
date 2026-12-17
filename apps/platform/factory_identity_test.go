@@ -13,9 +13,9 @@ func TestNativeFactoryBuildUsesNativeIAMAndKeepsAssertionOutOfSolve(t *testing.T
 	t.Setenv("CLOUD_FACTORY_BUILD_AUTH", "iam")
 	t.Setenv("CLOUD_FACTORY_TOKEN_IMAGE", "ghcr.io/hanzoai/factory-token:5@sha256:"+strings.Repeat("a", 64))
 	t.Setenv("CLOUD_FACTORY_BUILD_SA", "")
-	was := forgeHost
-	forgeHost = "factory.hanzo.ai"
-	t.Cleanup(func() { forgeHost = was })
+	was, wasResource := forgeHost, forgeResource
+	forgeHost, forgeResource = "factory.hanzo.ai", "https://factory.hanzo.ai"
+	t.Cleanup(func() { forgeHost, forgeResource = was, wasResource })
 	k := fakeK8s()
 	job := k.buildJobSpec(estate, "test", "bld_test", "hanzo", "git", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, defaultArch, solveSecrets(estate, "https://factory.hanzo.ai/hanzoai/git.git#main", false))
 	pod := podSpec(job.Object)
@@ -34,7 +34,7 @@ func TestNativeFactoryBuildUsesNativeIAMAndKeepsAssertionOutOfSolve(t *testing.T
 		t.Fatalf("initContainer name = %v, want factory-identity", init["name"])
 	}
 	cmd, _, _ := unstructured.NestedStringSlice(init, "command")
-	wantCmd := []string{"/cloud", "secret", "token", "--out", factoryTokenPath, "--scope", "read:repository read:package"}
+	wantCmd := []string{"/cloud", "secret", "token", "--out", factoryTokenPath, "--scope", "read:repository read:package", "--resource", "https://factory.hanzo.ai"}
 	if !slices.Equal(cmd, wantCmd) {
 		t.Fatalf("factory-identity command = %v, want %v", cmd, wantCmd)
 	}

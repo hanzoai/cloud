@@ -158,7 +158,7 @@ func fromEnv(keys []string) (map[string]string, error) {
 // the same endpoint and the same shape as the client_credentials exchange
 // beside it — one token endpoint, one encoding, a different grant.
 func login(ctx context.Context, assertion string) (string, error) {
-	token, err := exchangeToken(ctx, assertion, "")
+	token, err := exchangeToken(ctx, assertion, "", "")
 	if err != nil {
 		return "", err
 	}
@@ -166,8 +166,10 @@ func login(ctx context.Context, assertion string) (string, error) {
 }
 
 // WorkloadToken exchanges this pod's projected assertion using the native IAM
-// grant, asking for scope (RFC 6749 §3.3; empty asks for none). Callers keep the
-// returned bearer in memory and refresh before its expiry.
+// grant, asking for scope (RFC 6749 §3.3; empty asks for none) and naming the
+// resource server the token is for (RFC 8707; IAM makes it the token's `aud`, and
+// empty leaves the application's own). Callers keep the returned bearer in memory
+// and refresh before its expiry.
 //
 // IAM holds the request to the scopes the application declares, and drops what
 // the application does not hold rather than refusing. Each scope asked is
@@ -175,15 +177,15 @@ func login(ctx context.Context, assertion string) (string, error) {
 // token: a narrower token would fail at the resource server, and one with none of
 // its forge scopes is read there as an unscoped token, which is wider than any
 // read-only request.
-func WorkloadToken(ctx context.Context, scope string) (*oauth2.Token, error) {
+func WorkloadToken(ctx context.Context, scope, resource string) (*oauth2.Token, error) {
 	assertion, err := os.ReadFile(env.Or(tokenVar, tokenFile))
 	if err != nil {
 		return nil, fmt.Errorf("secret: read workload assertion: %w", err)
 	}
-	return exchangeToken(ctx, string(assertion), scope)
+	return exchangeToken(ctx, string(assertion), scope, resource)
 }
 
-func exchangeToken(ctx context.Context, assertion, scope string) (*oauth2.Token, error) {
+func exchangeToken(ctx context.Context, assertion, scope, resource string) (*oauth2.Token, error) {
 	form := url.Values{
 		"grant_type": {bearerGrant},
 		"assertion":  {strings.TrimSpace(assertion)},
@@ -191,6 +193,9 @@ func exchangeToken(ctx context.Context, assertion, scope string) (*oauth2.Token,
 	asked := strings.Fields(scope)
 	if len(asked) > 0 {
 		form.Set("scope", strings.Join(asked, " "))
+	}
+	if resource = strings.TrimSpace(resource); resource != "" {
+		form.Set("resource", resource)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, host(iamVar, iamHost)+tokenRoute, strings.NewReader(form.Encode()))
 	if err != nil {

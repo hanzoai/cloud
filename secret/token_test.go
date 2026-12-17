@@ -4,24 +4,28 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-const buildScope = "read:repository read:package"
+const (
+	buildScope = "read:repository read:package"
+	forge      = "https://git.hanzo.ai"
+)
 
 // grants is an IAM double for the workload grant: it admits the projected
-// assertion, records the scope asked, and answers with the scope it grants.
-func grants(t *testing.T, ttl int, granted string, asked *string) http.HandlerFunc {
+// assertion, records the form asked, and answers with the scope it grants.
+func grants(t *testing.T, ttl int, granted string, asked *url.Values) http.HandlerFunc {
 	t.Helper()
 	return func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		if r.Form.Get("assertion") != "assertion.jwt" {
 			t.Error("wrong workload assertion")
 		}
-		*asked = r.Form.Get("scope")
+		*asked = r.Form
 		answer := map[string]any{"access_token": "eyNative.e30.signature", "expires_in": ttl}
 		if granted != "" {
 			answer["scope"] = granted
@@ -37,12 +41,12 @@ func noKMS(t *testing.T) http.HandlerFunc {
 func TestWorkloadTokenFileNeverContainsAssertionAndRefusesShortExpiry(t *testing.T) {
 	for _, ttl := range []int{3600, 60} {
 		t.Run(strconv.Itoa(ttl), func(t *testing.T) {
-			var asked string
+			var asked url.Values
 			stand(t, grants(t, ttl, buildScope, &asked), noKMS(t))
 			path := t.TempDir() + "/token"
-			err := Run(t.Context(), []string{"token", "--out", path, "--scope", buildScope})
-			if asked != buildScope {
-				t.Fatalf("scope asked = %q, want %q", asked, buildScope)
+			err := Run(t.Context(), []string{"token", "--out", path, "--scope", buildScope, "--resource", forge})
+			if asked.Get("scope") != buildScope || asked.Get("resource") != forge {
+				t.Fatalf("asked scope %q resource %q, want %q for %q", asked.Get("scope"), asked.Get("resource"), buildScope, forge)
 			}
 			if ttl < 1800 {
 				if err == nil {
@@ -78,7 +82,7 @@ func TestWorkloadTokenRejectsAScopeIAMDidNotGrant(t *testing.T) {
 		"other":  "openid write:repository",
 	} {
 		t.Run(name, func(t *testing.T) {
-			var asked string
+			var asked url.Values
 			stand(t, grants(t, 3600, granted, &asked), noKMS(t))
 			path := t.TempDir() + "/token"
 			err := Run(t.Context(), []string{"token", "--out", path, "--scope", buildScope})
@@ -93,12 +97,15 @@ func TestWorkloadTokenRejectsAScopeIAMDidNotGrant(t *testing.T) {
 }
 
 func TestWorkloadTokenRequiresScopeAndRejectsUnknownFlags(t *testing.T) {
-	var asked string
+	var asked url.Values
 	stand(t, grants(t, 3600, buildScope, &asked), noKMS(t))
 	for name, args := range map[string][]string{
-		"no scope":     {"token", "--out", "OUT"},
-		"blank scope":  {"token", "--out", "OUT", "--scope", "  "},
-		"unknown flag": {"token", "--out", "OUT", "--scope", buildScope, "--role", "reader"},
+		"no scope":           {"token", "--out", "OUT"},
+		"blank scope":        {"token", "--out", "OUT", "--scope", "  "},
+		"unknown flag":       {"token", "--out", "OUT", "--scope", buildScope, "--role", "reader"},
+		"cleartext resource": {"token", "--out", "OUT", "--scope", buildScope, "--resource", "http://git.hanzo.ai"},
+		"resource with path": {"token", "--out", "OUT", "--scope", buildScope, "--resource", forge + "/hanzoai/cloud"},
+		"bare host resource": {"token", "--out", "OUT", "--scope", buildScope, "--resource", "git.hanzo.ai"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := t.TempDir() + "/token"
@@ -115,7 +122,7 @@ func TestWorkloadTokenRequiresScopeAndRejectsUnknownFlags(t *testing.T) {
 			}
 		})
 	}
-	if asked != "" {
+	if asked != nil {
 		t.Fatal("a refused invocation reached IAM")
 	}
 }

@@ -17,6 +17,11 @@ const factoryTokenPath = "/run/hanzo/factory/token"
 // on this deployment's own surfaces too (sdk repo_scope.go).
 const buildScope = "read:repository read:package"
 
+// forgeResource is the forge's origin as an RFC 8707 resource (forge.Resource),
+// resolved at Mount beside forgeHost: the `aud` of the token a build mints, so the
+// token is for the forge and nothing else.
+var forgeResource string
+
 func nativeFactoryBuilds() bool { return env.Or("CLOUD_FACTORY_BUILD_AUTH", "legacy") == "iam" }
 
 func factoryTokenImage() string { return env.Or("CLOUD_FACTORY_TOKEN_IMAGE", "") }
@@ -43,7 +48,7 @@ func addFactoryIdentity(pod map[string]any) {
 	init := map[string]any{
 		"name":            "factory-identity",
 		"image":           factoryTokenImage(),
-		"command":         []any{"/cloud", "secret", "token", "--out", factoryTokenPath, "--scope", buildScope},
+		"command":         tokenCommand(),
 		"env":             []any{envVar("HANZO_IAM_URL", iamOrigin()), envVar("HANZO_SA_TOKEN", "/run/hanzo/assertion/token")},
 		"volumeMounts":    []any{map[string]any{"name": "factory-assertion", "mountPath": "/run/hanzo/assertion", "readOnly": true}, factoryIdentityMount(false)},
 		"securityContext": confined(),
@@ -51,6 +56,15 @@ func addFactoryIdentity(pod map[string]any) {
 	}
 	old, _ := pod["initContainers"].([]any)
 	pod["initContainers"] = append([]any{init}, old...)
+}
+
+// tokenCommand is the init container's argv: mint buildScope for the forge.
+func tokenCommand() []any {
+	cmd := []any{"/cloud", "secret", "token", "--out", factoryTokenPath, "--scope", buildScope}
+	if forgeResource != "" {
+		cmd = append(cmd, "--resource", forgeResource)
+	}
+	return cmd
 }
 
 func factoryIdentityMount(readOnly bool) map[string]any {
