@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // collab_identity_test.go proves who the collab sync is on the platform's forge:
@@ -97,5 +98,111 @@ func TestForgeCollabNeverCallsAnotherHost(t *testing.T) {
 	}
 	if got := append(rec.list(), elsewhere.list()...); len(got) != 0 {
 		t.Fatalf("a credential left: %q", got)
+	}
+}
+
+// A locator a tenant writes, aimed past the namespace check: another namespace
+// through an escaped or dotted path, another host by any spelling, or a "." or
+// ".." where a name goes. Each is refused before the forge is called.
+func TestForgeCollabRefusesLocatorEdges(t *testing.T) {
+	rec := platform(t)
+	ctx := context.Background()
+	for _, loc := range []string{
+		"https://forge.hanzo.ai/hanzoai%2F..%2Fzooai/widgets",
+		"https://forge.hanzo.ai/zooai/../hanzoai/widgets",
+		"https://forge.hanzo.ai/hanzoai/../zooai/widgets",
+		"hanzoai/../zooai/widgets",
+		"https://forge.hanzo.ai./hanzoai/widgets",
+		"https://evil.example/hanzoai/widgets",
+		"https://forge.hanzo.ai@evil.example/hanzoai/widgets",
+		"https://evil.example\\@forge.hanzo.ai/hanzoai/widgets",
+		"https://xn--forge-.hanzo.ai/hanzoai/widgets",
+		"https://git.hanzo.ai/hanzoai/..",
+		"https://forge.hanzo.ai/hanzoai/.",
+		"https://forge.hanzo.ai/hanzoai/..git",
+		"https://forge.hanzo.ai/./widgets",
+		"hanzoai/.",
+		"hanzoai/..",
+		"./widgets",
+		"native:hanzoai/x",
+	} {
+		if _, _, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: loc}, eventToken); err == nil {
+			t.Errorf("accepted %q", loc)
+		}
+	}
+	if got := rec.list(); len(got) != 0 {
+		t.Fatalf("the forge was called: %q", got)
+	}
+
+	// The org's own namespace in another case is the same namespace.
+	c, repo, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/HANZOAI/widgets"}, eventToken)
+	if err != nil {
+		t.Fatalf("HANZOAI/widgets: %v", err)
+	}
+	if _, err := c.ListIssues(ctx, repo); err != nil {
+		t.Fatalf("ListIssues: %v", err)
+	}
+	if got, want := rec.list(), []string{"token " + forgeToken + " /v1/repos/HANZOAI/widgets/issues"}; strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("the forge saw %q, want %q", got, want)
+	}
+}
+
+// A sync whose endpoint is refused says so on its row, and the next reconcile
+// that reaches both endpoints clears it.
+func TestForgeCollabRefusalIsOnTheSyncRow(t *testing.T) {
+	rec := platform(t)
+	ctx := context.Background()
+	st, err := storeFor(mounted.Load(), forgeOrg)
+	if err != nil {
+		t.Fatalf("storeFor: %v", err)
+	}
+	now := time.Now().Unix()
+	put := func(id, target, refused string) Sync {
+		t.Helper()
+		sy := Sync{
+			ID: id, Org: forgeOrg, Kind: kindCollab, Direction: dirPull, Trigger: "manual",
+			Source:    Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/hanzoai/widgets"},
+			Target:    Endpoint{Provider: provForge, Locator: target},
+			CreatedAt: now, UpdatedAt: now, Refused: refused,
+		}
+		if err := st.Upsert(ctx, sy); err != nil {
+			t.Fatalf("upsert %s: %v", id, err)
+		}
+		got, err := st.Get(ctx, forgeOrg, id)
+		if err != nil {
+			t.Fatalf("get %s: %v", id, err)
+		}
+		return got
+	}
+	run := func(sy Sync) Sync {
+		t.Helper()
+		runOne(ctx, st, sy, Event{Provider: provForge, Org: forgeOrg, Manual: true})
+		got, err := st.Get(ctx, forgeOrg, sy.ID)
+		if err != nil {
+			t.Fatalf("get %s: %v", sy.ID, err)
+		}
+		return got
+	}
+
+	foreign := run(put("sync_foreign", "https://forge.hanzo.ai/zooai/widgets", ""))
+	if !strings.Contains(foreign.Refused, `"zooai" is not hanzo's`) {
+		t.Fatalf("refused = %q, want the namespace refusal", foreign.Refused)
+	}
+	if foreign.UpdatedAt != now {
+		t.Fatalf("a refused sync reads as synced at %d", foreign.UpdatedAt)
+	}
+	if v := syncToView(foreign); v.Refused != foreign.Refused {
+		t.Fatalf("the view says %q", v.Refused)
+	}
+	if got := rec.list(); len(got) != 0 {
+		t.Fatalf("the forge was called: %q", got)
+	}
+
+	// A re-declaration does not clear it; only a reconcile that reaches both does.
+	if again := put("sync_foreign", "https://forge.hanzo.ai/zooai/widgets", ""); again.Refused != foreign.Refused {
+		t.Fatalf("re-declaring cleared the refusal: %q", again.Refused)
+	}
+	if ok := run(put("sync_own", "https://forge.hanzo.ai/hanzo-apps/widgets", "stale")); ok.Refused != "" {
+		t.Fatalf("refused = %q after a reconcile that reached both endpoints", ok.Refused)
 	}
 }

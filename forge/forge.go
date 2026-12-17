@@ -1186,9 +1186,9 @@ func isMissing(err error) bool {
 //
 // The name reaches this package from a validated principal, so a bad value is a
 // bug rather than an attack — but it is interpolated into a URL PATH, and a
-// value bearing "/" or ".." would address a different endpoint than the one the
-// call site wrote. Refusing here means no call site can be the place that
-// forgot.
+// value bearing "/" or "..", or a lone ".", would address a different endpoint
+// than the one the call site wrote. Refusing here means no call site can be the
+// place that forgot.
 //
 // It refuses rather than folds, unlike kms.OrgPath, and the difference is which
 // namespace owns the name: a KMS path is ours to derive, while a forge owner is a
@@ -1201,11 +1201,16 @@ func validSegment(name string) error {
 	if name != strings.TrimSpace(name) {
 		return fmt.Errorf("%w: %q has surrounding space", ErrBadName, name)
 	}
-	if strings.ContainsAny(name, "/\\?#%") || strings.Contains(name, "..") {
+	if name == "." || strings.ContainsAny(name, "/\\?#%") || strings.Contains(name, "..") {
 		return fmt.Errorf("%w: %q is not a path segment", ErrBadName, name)
 	}
 	return nil
 }
+
+// Segment is the rule every call of this package holds an owner or repository
+// name to ([ErrBadName]), for a caller that addresses the forge's API itself
+// (apps/sync collab) and so must refuse what this package would.
+func Segment(name string) error { return validSegment(name) }
 
 // Basic is the deployment's own credential for git over HTTPS to this forge, as
 // a basic-auth pair (the forge takes a token as the password). It reaches a git

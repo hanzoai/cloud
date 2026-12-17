@@ -256,6 +256,9 @@ func parseCollabRepo(provider, locator string) (collabRepo, string, error) {
 				base = origin
 			}
 		case provForge:
+			if err := forgeNames(repo); err != nil {
+				return collabRepo{}, "", err
+			}
 			// Any other host is not this deployment's forge; the factory refuses it.
 			if host != "forge.hanzo.ai" && host != "git.hanzo.ai" {
 				base = origin
@@ -272,7 +275,25 @@ func parseCollabRepo(provider, locator string) (collabRepo, string, error) {
 	if i <= 0 || i == len(trimmed)-1 {
 		return collabRepo{}, "", fmt.Errorf("%s locator %q must be owner/repo or https URL", p, locator)
 	}
-	return collabRepo{Owner: trimmed[:i], Repo: trimmed[i+1:]}, "", nil
+	repo := collabRepo{Owner: trimmed[:i], Repo: trimmed[i+1:]}
+	if p == provForge {
+		if err := forgeNames(repo); err != nil {
+			return collabRepo{}, "", err
+		}
+	}
+	return repo, "", nil
+}
+
+// forgeNames refuses a forge repo whose owner or name is not one path segment
+// ([forge.Segment]). The forge collab client writes the forge's URLs itself, so a
+// "." or ".." there would address another repository than the locator names.
+func forgeNames(repo collabRepo) error {
+	for _, name := range []string{repo.Owner, repo.Repo} {
+		if err := forge.Segment(name); err != nil {
+			return fmt.Errorf("forge locator: %w", err)
+		}
+	}
+	return nil
 }
 
 // ── Shared HTTP JSON helper ──────────────────────────────────────────────────

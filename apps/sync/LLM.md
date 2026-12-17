@@ -140,3 +140,15 @@ Pinned by `TestOwnReplicaIsAnExactMatch`, `TestNoCredentialPresentsNone`,
 `TestADeclaredRemoteCarriesOnlyItsOwnCredential`,
 `TestADeclaredTargetNeverCarriesTheDeploymentCredential` and
 `TestOnlyTheOrgsOwnReplicaCarriesTheDeploymentCredential`.
+
+### Collab on the forge: the deployment's identity, the org's namespaces
+
+A `collab`/`ci` endpoint on the forge is called at `<forge>/v1` with the
+deployment's own credential (`platformForge` → `forge.Source`), never an env or
+event token, and only for a namespace the org owns: its workspace or an estate
+account `forge.AccountOrg` gives it. A forge locator's owner and repo must each be
+one path segment (`forge.Segment`: no `/`, `\`, `..`, lone `.`, `?`, `#`, `%`), so
+a dotted name cannot address another repository; another host is refused. A
+refused endpoint is written to the sync row (`sync.refused`, `refused` on
+`GET /v1/sync`) and cleared by the next reconcile that reaches both endpoints;
+`updated_at` stays the last real sync. Pinned by `TestForgeCollab*`.
