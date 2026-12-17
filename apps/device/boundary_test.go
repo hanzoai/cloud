@@ -558,10 +558,10 @@ func TestABannedKeyActsThroughNoRow(t *testing.T) {
 	})
 }
 
-// A fleet seat revoked before it ever beat is banned all the same: only the org's
-// application identity creates a fleet row, so its revoke is the org's decision
-// about the key and no member can plant one.
-func TestAnUnbeatenRevokedFleetSeatLinksNowhere(t *testing.T) {
+// A fleet seat revoked before it ever beat bans its key for every application, and
+// for no person: linking takes only a public key, so a row the key never signed on
+// says nothing about the person who holds it.
+func TestAnUnbeatenRevokedFleetSeatBindsOnlyApplications(t *testing.T) {
 	sqlite(t, func(t *testing.T) {
 		r := mount(t)
 		dgx := newDevice(t)
@@ -574,8 +574,8 @@ func TestAnUnbeatenRevokedFleetSeatLinksNowhere(t *testing.T) {
 		if code, b := r.as(http.MethodPost, "/v1/devices", "app:acme/acme-ci", "acme", dgx.node("dgx")); code != http.StatusGone {
 			t.Errorf("under another application: want 410, got %d %s", code, b)
 		}
-		if code, b := r.as(http.MethodPost, "/v1/devices", "alice", "acme", dgx.link("dgx")); code != http.StatusGone {
-			t.Errorf("as a person's desktop: want 410, got %d %s", code, b)
+		if code, b := r.as(http.MethodPost, "/v1/devices", "alice", "acme", dgx.link("dgx")); code != http.StatusCreated {
+			t.Errorf("as a person's desktop: want 201, got %d %s", code, b)
 		}
 		if got := r.list("bob", "?scope=team"); got.Total != 0 {
 			t.Fatalf("a revoked seat is back in the org's view: %+v", got)

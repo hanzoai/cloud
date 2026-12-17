@@ -83,10 +83,10 @@ func Shutdown(_ context.Context) error {
 	return err
 }
 
-// Owns is nil when subject, in org, owns the device id and it is not revoked. It is the
-// ownership rule the registry itself applies, for a caller that serves a device's
-// session: another person's device and an absent one are the same answer. A fleet
-// subject owns no session.
+// Owns is nil when subject, in org, owns the device id, it is not revoked and its key
+// is not banned (owned). It is the ownership rule the registry itself applies, for a
+// caller that serves a device's session: another person's device and an absent one
+// are the same answer. A fleet subject owns no session.
 func Owns(ctx context.Context, org, subject, id string) error {
 	if fleet(subject) {
 		return errors.New("a fleet device holds no session")
@@ -98,14 +98,7 @@ func Owns(ctx context.Context, org, subject, id string) error {
 	if err != nil {
 		return err
 	}
-	r, err := sto.Get(ctx, subject, id)
-	if err != nil {
-		return err
-	}
-	if r.RevokedAt != 0 {
-		return errors.New("source revoked")
-	}
-	return nil
+	return sto.owned(ctx, subject, id)
 }
 
 // zipdoc lifts each typed op's doc comment into zipdoc_gen.go, the only way that

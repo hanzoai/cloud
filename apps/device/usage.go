@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"
@@ -331,8 +332,8 @@ func usageMessage(id string, body []byte) []byte {
 
 // PutUsage replaces the source's cost rows by (day, provider, model) and its
 // snapshots by provider, so a resend never double counts. A revoked source is
-// errRevoked, a banned key (banned) errKeyRevoked, and a report under minUsage
-// after the last is errUsageSoon.
+// errRevoked, a banned key (banned) errKeyRevoked, a report under minUsage after
+// the last errUsageSoon, and a cost model PostgreSQL would refuse dialect.ErrText.
 func (s *Store) PutUsage(ctx context.Context, owner, subject, id string, r *UsageReport, now time.Time) (int, error) {
 	if !deviceID(id) {
 		return 0, errNotFound
@@ -362,6 +363,9 @@ func (s *Store) PutUsage(ctx context.Context, owner, subject, id string, r *Usag
 		return 0, errUsageSoon
 	}
 	for _, c := range r.Cost {
+		if err := dialect.Text(*c.Model); err != nil {
+			return 0, fmt.Errorf("cost: %w", err)
+		}
 		var usd any
 		if c.CostUsd != nil {
 			usd = *c.CostUsd

@@ -18,19 +18,23 @@ const leaseTTL = 15 * time.Minute
 
 var errBusy = errors.New("source: login instance already leased")
 
-// Lease takes the one live lease on (source, instance) for subject, after dropping
-// any that has expired. A live one held by anyone is errBusy.
-func (s *Store) Lease(ctx context.Context, subject, source, instance string, now time.Time) (string, time.Time, error) {
+// Lease takes the one live lease on (src, instance) for subject, after dropping
+// any that has expired. A live one held by anyone is errBusy, and a banned key of
+// src (banned, for its owner) is errKeyRevoked.
+func (s *Store) Lease(ctx context.Context, subject string, src row, instance string, now time.Time) (string, time.Time, error) {
 	tx, err := s.d.BeginWrite(ctx, s.db)
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := banned(ctx, tx, src.Key, src.Subject); err != nil {
+		return "", time.Time{}, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM source_lease WHERE expires_at<=$1`, now.Unix()); err != nil {
 		return "", time.Time{}, fmt.Errorf("lease: %w", err)
 	}
 	var held string
-	switch err := tx.QueryRowContext(ctx, `SELECT lease FROM source_lease WHERE source=$1 AND instance=$2`, source, instance).Scan(&held); {
+	switch err := tx.QueryRowContext(ctx, `SELECT lease FROM source_lease WHERE source=$1 AND instance=$2`, src.ID, instance).Scan(&held); {
 	case err == nil:
 		return "", time.Time{}, errBusy
 	case !errors.Is(err, sql.ErrNoRows):
@@ -38,7 +42,7 @@ func (s *Store) Lease(ctx context.Context, subject, source, instance string, now
 	}
 	lease, exp := mint.ID("lse"), now.Add(leaseTTL)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO source_lease (source, instance, lease, subject, expires_at) VALUES ($1,$2,$3,$4,$5)`,
-		source, instance, lease, subject, exp.Unix()); err != nil {
+		src.ID, instance, lease, subject, exp.Unix()); err != nil {
 		return "", time.Time{}, fmt.Errorf("lease: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -220,7 +224,10 @@ func (o ops) dispatchFor(ctx context.Context, sto *Store, subject string, in *So
 			return deny(refuse(http.StatusForbidden, "not_shared", "this provider is not shared with the team"))
 		}
 	}
-	lease, exp, err := sto.Lease(ctx, subject, r.ID, instance, now)
+	lease, exp, err := sto.Lease(ctx, subject, r, instance, now)
+	if errors.Is(err, errKeyRevoked) {
+		return deny(refuse(http.StatusGone, "revoked", "this source's key was revoked"))
+	}
 	if errors.Is(err, errBusy) {
 		return deny(refuse(http.StatusConflict, "busy", "a run is already using this login"))
 	}

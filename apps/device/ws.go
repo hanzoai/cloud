@@ -88,19 +88,14 @@ func (o ops) serveZapWS(c *zip.Ctx, valid wsVerifier, hub *rendezvous.Hub) error
 	})(c)
 }
 
+// checkOwnership is Owns on this service's stores: the relay's rule for a host or a
+// peer of the device's session.
 func (o ops) checkOwnership(ctx context.Context, org, subject, id string) error {
 	sto, err := o.s.State.stores.For(namespaceOf(org))
 	if err != nil {
 		return err
 	}
-	r, err := sto.Get(ctx, subject, id)
-	if err != nil {
-		return err
-	}
-	if r.RevokedAt != 0 {
-		return errNotFound
-	}
-	return nil
+	return sto.owned(ctx, subject, id)
 }
 
 func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *rendezvous.Hub) {

@@ -24,8 +24,8 @@ import (
 // boundary and the subject is the owner boundary inside it. The only reads past
 // the subject are a member's reads of what the org shares with them (ListOrg,
 // GetOrg, GetTeamShared) and the ban (banned), a count of the org's revoked rows
-// holding the key a link, beat or usage report presents; there is no org-admin or
-// SuperAdmin read.
+// holding the key of the row that links, beats, reports usage, takes a lease or
+// holds a session; there is no org-admin or SuperAdmin read.
 //
 // A method that takes an id answers errNotFound for one the registry never mints
 // (minted), so no other text reaches a query.
@@ -75,16 +75,20 @@ func minted(id string, prefixes ...string) bool {
 func deviceID(id string) bool { return minted(id, "dev", "src") }
 
 // banned is errKeyRevoked when key may not act for subject in this org: a revoked
-// row holds it under subject itself, under any subject once a signed heartbeat
-// proved the key (last_seen set), or under the org's application identity (a fleet
-// row, which only the org's own client_credentials identity can create, so a member
-// cannot plant one). A revoked row of another person that the key never beat on
-// binds only that person: linking proves nothing about a key, so a member who links
-// someone else's public key and revokes it bans nobody.
-func banned(ctx context.Context, tx *sql.Tx, key, subject string) error {
+// row holds it under subject itself, or under any subject once a signed heartbeat
+// proved the key (last_seen set). A revoked row the key never beat on proves
+// nothing about the key, since linking takes only its public half, so it binds its
+// own subject and, when subject is an application, every fleet row: a person's key
+// is banned by no row it never signed on. q is the store or the write transaction
+// the act runs in.
+func banned(ctx context.Context, q dialect.Querier, key, subject string) error {
+	unproven := ""
+	if fleet(subject) {
+		unproven = ` OR ` + fleetRow
+	}
 	var n int
-	if err := tx.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM sources WHERE key=$1 AND revoked_at<>0 AND (subject=$2 OR last_seen<>0 OR `+fleetRow+`)`, key, subject).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sources WHERE key=$1 AND revoked_at<>0 AND (subject=$2 OR last_seen<>0`+unproven+`)`, key, subject).Scan(&n); err != nil {
 		return fmt.Errorf("ban: %w", err)
 	}
 	if n > 0 {
@@ -486,6 +490,20 @@ func (s *Store) Get(ctx context.Context, subject, id string) (row, error) {
 		return row{}, err
 	}
 	return d, nil
+}
+
+// owned is nil when subject's device id is active: not revoked (errRevoked) and its
+// key not banned (banned, errKeyRevoked). It is the one rule for a session on the
+// device, the relay's and the plane's (Owns).
+func (s *Store) owned(ctx context.Context, subject, id string) error {
+	r, err := s.Get(ctx, subject, id)
+	if err != nil {
+		return err
+	}
+	if r.RevokedAt != 0 {
+		return errRevoked
+	}
+	return banned(ctx, s.db, r.Key, subject)
 }
 
 // GetTeamShared returns a non-revoked source in this org store that has been
