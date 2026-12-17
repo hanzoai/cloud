@@ -204,3 +204,18 @@ the machine already beats, so it now rides the beat.
 - `/v1/agents/targets` (plural) is the same route: the router rewrites the other number of a
   capability's name (`manifest.Normalize`).
 - Pinned by `targetterminal_test.go`, including `TestAReapedLinkSessionLeavesTheMachineItsTerminal`.
+
+## A machine names its device record (`deviceId`, `apps/agents/targets_http.go`)
+
+A fleet view joins a run-target row to its `/v1/devices` record only by id, never by host name.
+
+- The run-target row has `device_id`. `POST /v1/agent/targets` and `PATCH /v1/agent/targets/:id`
+  take an optional `deviceId`. On register, absent leaves a re-linked row's alone. On patch,
+  absent leaves it and `""` clears it. `targetView.deviceId` returns it.
+- `deviceOf` admits only a device the caller linked. It asks the device registry's own rule
+  (`client/devices.DevicesOwns`, apps/device `Owns`: same org, same subject, not revoked, key
+  not banned), keyed on `principal.SubjectFrom`, the subject a link is stored under.
+- Another person's device, an absent one, or a call that names no person: 403, nothing written.
+  Over 128 bytes: 400. Registry unreachable: 503, never an unchecked id. An application's
+  device holds no session, so its id is refused too.
+- Pinned by `targetdevice_test.go`. The test replaces `ownsDevice`.

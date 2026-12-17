@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/client"
+	devicespeer "hanzo.ai/cloud/client/devices"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
@@ -55,6 +57,43 @@ func targetOwns(ctx context.Context, t Target) bool {
 	}
 	me, err := self(ctx, t.Org)
 	return err == nil && owner(t, me)
+}
+
+// ownsDevice is nil when subject, in org, linked device id and it is live: the
+// device registry's own rule (apps/device Owns), asked on the plane, since the
+// registry is the devices app's store. A test replaces it.
+var ownsDevice = func(ctx context.Context, org, subject, id string) error {
+	out, err := devicespeer.DevicesOwns(zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}),
+		&client.SourceOwnsIn{ID: id, Subject: subject})
+	if err != nil {
+		return zip.Errorf(http.StatusServiceUnavailable, "device registry: %v", err)
+	}
+	if !out.Owned {
+		return zip.ErrForbidden("deviceId names no device you linked")
+	}
+	return nil
+}
+
+// deviceOf is the deviceId a heartbeat may record: "" (none), or a device the
+// caller linked, the same principal the device registry keys a link on. Anything
+// else is refused, so a row never claims another person's device.
+func deviceOf(ctx context.Context, org, id string) (string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", nil
+	}
+	if len(id) > maxTargetID {
+		return "", zip.ErrBadRequest("deviceId too long")
+	}
+	subject, ok := principal.SubjectFrom(ctx)
+	subject = strings.TrimSpace(subject)
+	if !ok || subject == "" {
+		return "", zip.ErrForbidden("deviceId names a device a person linked, and this call names no person")
+	}
+	if err := ownsDevice(ctx, org, subject, id); err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 // targetRef addresses one target. The id is the path segment: the URL is the
@@ -119,6 +158,10 @@ type patchTargetIn struct {
 	// Omit it and the stored terminal is left alone, so a heartbeat from a process
 	// that publishes none never wipes another's. The server stamps the time.
 	Terminal *string `json:"terminal"`
+	// DeviceID names the /v1/devices record this machine is, which must be a
+	// device the caller linked (403 otherwise; 503 when the registry cannot be
+	// asked). "" clears it; omit it to leave it alone.
+	DeviceID *string `json:"deviceId"`
 }
 
 // zipdoc lifts the doc comment off each typed op and its In/Out fields into
@@ -195,6 +238,10 @@ type targetReq struct {
 	// machine only while the machine beats and restates it within the 90-second
 	// window.
 	Terminal *string `json:"terminal"`
+	// DeviceID names the /v1/devices record this machine is, which must be a
+	// device the caller linked (403 otherwise; 503 when the registry cannot be
+	// asked). Omit it to leave a re-linked row's alone.
+	DeviceID string `json:"deviceId,omitempty"`
 }
 
 // RegisterTarget registers a machine as an agent target, or re-links one that is
@@ -256,6 +303,10 @@ func (o targetOps) registerTarget(ctx context.Context, in *targetReq) (*targetVi
 	if err := published.publish(body.Terminal, now); err != nil {
 		return nil, err
 	}
+	deviceID, err := deviceOf(ctx, org, body.DeviceID)
+	if err != nil {
+		return nil, err
+	}
 
 	// The registering person OWNS this machine (least privilege): only they (or an
 	// admin, see targetOwns) may later mint the claim key, claim runs, report,
@@ -293,6 +344,9 @@ func (o targetOps) registerTarget(ctx context.Context, in *targetReq) (*targetVi
 			if body.Terminal != nil {
 				existing.Terminal, existing.TerminalAt = published.Terminal, published.TerminalAt
 			}
+			if deviceID != "" {
+				existing.DeviceID = deviceID
+			}
 			existing.UpdatedAt = now
 			if err := sto.UpdateTarget(ctx, existing); err != nil {
 				return nil, zip.Errorf(http.StatusInternalServerError, "persist: %v", err)
@@ -309,6 +363,7 @@ func (o targetOps) registerTarget(ctx context.Context, in *targetReq) (*targetVi
 		Capacity: capacity, Host: host, Spec: spec, Metrics: metrics, MetricsAt: metricsAt,
 		InstructionsHash: instructionsHash,
 		Terminal:         published.Terminal, TerminalAt: published.TerminalAt,
+		DeviceID:  deviceID,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if err := sto.CreateTarget(ctx, t); err != nil {
@@ -446,6 +501,13 @@ func (o targetOps) patchTarget(ctx context.Context, in *patchTargetIn) (*targetV
 			return nil, zip.ErrBadRequest("instructionsHash too long")
 		}
 		t.InstructionsHash = nh
+	}
+	if body.DeviceID != nil {
+		id, err := deviceOf(ctx, org, *body.DeviceID)
+		if err != nil {
+			return nil, err
+		}
+		t.DeviceID = id
 	}
 	now := time.Now().Unix()
 	if body.Spec != nil {
