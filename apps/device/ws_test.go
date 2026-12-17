@@ -17,8 +17,12 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/rendezvous"
+	model "hanzo.ai/iam/pkg/model"
 	"zap-proto.io/zip"
 )
+
+// home is a signed membership set whose home org is org.
+func home(org string) []model.OrgRef { return []model.OrgRef{{Org: org, Role: "member"}} }
 
 type stubWSVerifier struct {
 	tokens map[string]cloud.VerifiedIdentity
@@ -56,10 +60,10 @@ func TestDeviceWSZapRelay(t *testing.T) {
 
 	valid := stubWSVerifier{
 		tokens: map[string]cloud.VerifiedIdentity{
-			"tok-alice": {Subject: "alice", User: "alice", Owner: "acme"},
-			"tok-bob":   {Subject: "bob", User: "bob", Owner: "acme"},
+			"tok-alice": {Subject: "alice", User: "alice", Owner: "acme", Orgs: home("acme")},
+			"tok-bob":   {Subject: "bob", User: "bob", Owner: "acme", Orgs: home("acme")},
 			// An application whose raw sub is a person's id still holds no session.
-			"tok-app": {Subject: "alice", User: "app:acme/alice", Kind: principal.App, Owner: "acme"},
+			"tok-app": {Subject: "alice", User: "app:acme/alice", Kind: principal.App, Owner: "acme", Orgs: home("acme")},
 		},
 	}
 	hub := rendezvous.New(nil, "device", "device offline")

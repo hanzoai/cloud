@@ -416,7 +416,7 @@ func (o ops) createAccount(ctx context.Context, in *AccountNew) (*Account, error
 		if errors.Is(err, errAccountCap) {
 			return nil, zip.Errorf(http.StatusConflict, "at most %d provider accounts: delete one first", maxAccounts)
 		}
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, failed(err)
 	}
 	o.record(ctx, "provider.account.create", id)
 	v := o.accountViewFor(a, subject)
@@ -445,7 +445,7 @@ func (o ops) shareAccount(ctx context.Context, in *AccountShare) (*Account, erro
 		return nil, zip.ErrNotFound("account not found")
 	}
 	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, failed(err)
 	}
 	o.recordWith(ctx, "provider.account.share", a.ID, "success", "", map[string]string{"share_scope": a.ShareScope})
 	v := o.accountViewFor(a, subject)

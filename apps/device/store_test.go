@@ -65,7 +65,7 @@ func TestStoreLink(t *testing.T) {
 		}
 		// A revoked key stays revoked for its subject; another subject's link of the
 		// same key is its own.
-		if _, err := s.Revoke(context.Background(), "alice", a.ID, t0.Add(time.Minute)); err != nil {
+		if _, _, err := s.Revoke(context.Background(), "alice", a.ID, t0.Add(time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 		if _, _, err := s.Link(context.Background(), "acme", row{Subject: "alice", Kind: "desktop", Name: "mac", OS: "darwin", Arch: "arm64", Version: "1", Key: key(1)}, "src_new", t0.Add(2*time.Minute)); !errors.Is(err, errKeyRevoked) {
@@ -123,7 +123,7 @@ func TestStoreIsolationAndRevoke(t *testing.T) {
 		if _, err := s.Get(ctx, "bob", a.ID); !errors.Is(err, errNotFound) {
 			t.Errorf("bob Get alice's: want errNotFound, got %v", err)
 		}
-		if _, err := s.Revoke(ctx, "bob", a.ID, t0); !errors.Is(err, errNotFound) {
+		if _, _, err := s.Revoke(ctx, "bob", a.ID, t0); !errors.Is(err, errNotFound) {
 			t.Errorf("bob Revoke alice's: want errNotFound, got %v", err)
 		}
 		if err := s.Beat(ctx, "bob", a.ID, beat{At: 1}, t0); !errors.Is(err, errNotFound) {
@@ -139,7 +139,7 @@ func TestStoreIsolationAndRevoke(t *testing.T) {
 		if err := s.Beat(ctx, "alice", a.ID, beat{At: 100, Version: "1", Providers: []prov{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max"}}}, t0); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Revoke(ctx, "alice", a.ID, t0.Add(time.Hour)); err != nil {
+		if _, _, err := s.Revoke(ctx, "alice", a.ID, t0.Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 		first, _ := s.Get(ctx, "alice", a.ID)
@@ -147,7 +147,7 @@ func TestStoreIsolationAndRevoke(t *testing.T) {
 			t.Errorf("revoked row: %+v", first)
 		}
 		// Revoking again keeps the first revoked_at.
-		if _, err := s.Revoke(ctx, "alice", a.ID, t0.Add(2*time.Hour)); err != nil {
+		if _, _, err := s.Revoke(ctx, "alice", a.ID, t0.Add(2*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 		if second, _ := s.Get(ctx, "alice", a.ID); second.RevokedAt != first.RevokedAt {

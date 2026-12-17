@@ -17,6 +17,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/rendezvous"
 	"hanzo.ai/cloud/sdk/secret"
@@ -278,7 +279,7 @@ func (o ops) recordWith(ctx context.Context, action, id, result, reason string, 
 		Actor:    audit.Actor{Org: w.Org, Sub: w.User, Email: w.Email},
 		Action:   action,
 		Resource: audit.Resource{Type: strings.SplitN(action, ".", 2)[0], ID: id},
-		Auth:     audit.AuthContext{Method: "jwt", IsAdmin: false},
+		Auth:     audit.AuthContext{Method: "jwt", IsAdmin: principal.SuperFrom(ctx)},
 		Outcome:  audit.Outcome{Result: result, Status: status, Reason: reason},
 	}
 	if len(after) > 0 {
@@ -287,6 +288,15 @@ func (o ops) recordWith(ctx context.Context, action, id, result, reason string, 
 	if _, err := o.s.State.audit.Append(ctx, rec); err != nil {
 		o.s.Log.Warn("source: audit not recorded", "action", action, "source", id, "err", err)
 	}
+}
+
+// failed answers a store error no named case took: 400 for text the store cannot
+// hold (a NUL byte or invalid UTF-8, dialect.ErrText), 500 for anything else.
+func failed(err error) error {
+	if errors.Is(err, dialect.ErrText) {
+		return zip.ErrBadRequest("a field holds a NUL byte or is not valid UTF-8")
+	}
+	return zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
 }
 
 // SourceBeat is one heartbeat: the beat document and the device key's signature
@@ -519,6 +529,9 @@ func (o ops) heartbeat(ctx context.Context, in *SourceBeat) (*SourceBeatReply, e
 	if r.RevokedAt != 0 {
 		return nil, zip.Errorf(http.StatusGone, "source revoked")
 	}
+	if in.Beat == "" {
+		return nil, zip.ErrBadRequest("beat is required: a heartbeat carries its signed document")
+	}
 	if len(in.Beat) > maxBeat {
 		return nil, zip.Errorf(http.StatusRequestEntityTooLarge, "a heartbeat is at most 64 KiB")
 	}
@@ -577,7 +590,7 @@ func (o ops) heartbeat(ctx context.Context, in *SourceBeat) (*SourceBeatReply, e
 	case errors.Is(err, errStale):
 		return nil, zip.Errorf(http.StatusConflict, "heartbeat is not newer than the last")
 	case err != nil:
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
+		return nil, failed(err)
 	}
 	return &SourceBeatReply{Interval: interval, Level: level, Revoked: false}, nil
 }

@@ -21,7 +21,8 @@ import (
 // or the org's application identity for a fleet device. The file is the org
 // boundary and the subject is the owner boundary inside it. The only reads past
 // the subject are a member's reads of what the org shares with them (ListOrg,
-// GetOrg, GetTeamShared); there is no org-admin or SuperAdmin read.
+// GetOrg, GetTeamShared) and Link's count of revoked rows holding the key it is
+// asked to link; there is no org-admin or SuperAdmin read.
 type Store struct {
 	db *sql.DB
 	d  dialect.Dialect
@@ -292,9 +293,13 @@ func encodeExecutionClasses(ecs []string) (string, error) {
 	return string(b), nil
 }
 
-// Link registers d for its subject, or refreshes the active source that already
-// holds the same device key (idempotent on subject+key) and reports created=false.
-// A revoked source's key may link again as a new source.
+// Link registers d for its subject, or refreshes the subject's active source that
+// already holds the same device key (idempotent on subject+key) and reports
+// created=false. Otherwise a revoked row holding the key refuses the link
+// (errKeyRevoked) when it is the subject's own, or when a signed heartbeat proved
+// the key (last_seen set) under any subject of this org. A revoked row the key
+// never beat on binds only its own subject: linking needs no proof of the key, so
+// a member who links someone else's public key and revokes that row bans nobody.
 func (s *Store) Link(ctx context.Context, owner string, d row, id string, now time.Time) (row, bool, error) {
 	execClassesJSON, err := encodeExecutionClasses(d.ExecutionClasses)
 	if err != nil {
@@ -351,7 +356,7 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 	}
 	var revoked int
 	if err := tx.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM sources WHERE subject=$1 AND key=$2 AND revoked_at<>0`, d.Subject, d.Key).Scan(&revoked); err != nil {
+		`SELECT COUNT(*) FROM sources WHERE key=$1 AND revoked_at<>0 AND (subject=$2 OR last_seen<>0)`, d.Key, d.Subject).Scan(&revoked); err != nil {
 		return row{}, false, fmt.Errorf("lookup: %w", err)
 	}
 	if revoked > 0 {
@@ -522,46 +527,48 @@ func (s *Store) SetShareScope(ctx context.Context, subject, id, scope string) (r
 }
 
 // Revoke revokes the subject's own device id and drops its providers, snapshots and
-// leases. Revoking twice answers the same row.
-func (s *Store) Revoke(ctx context.Context, subject, id string, now time.Time) (row, error) {
+// leases. Revoking twice answers the same row; fresh is true only for the call that
+// revoked it.
+func (s *Store) Revoke(ctx context.Context, subject, id string, now time.Time) (d row, fresh bool, err error) {
 	return s.revoke(ctx, `subject=$1 AND id=$2`, now, subject, id)
 }
 
 // RevokeFleet is Revoke for one of the org's fleet devices, whoever linked it:
 // errNotFound when id names no fleet device.
-func (s *Store) RevokeFleet(ctx context.Context, id string, now time.Time) (row, error) {
+func (s *Store) RevokeFleet(ctx context.Context, id string, now time.Time) (d row, fresh bool, err error) {
 	return s.revoke(ctx, `id=$1 AND `+fleetRow, now, id)
 }
 
-// revoke revokes the one row where selects.
-func (s *Store) revoke(ctx context.Context, where string, now time.Time, args ...any) (row, error) {
+// revoke revokes the one row where selects, and reports whether this call did.
+func (s *Store) revoke(ctx context.Context, where string, now time.Time, args ...any) (row, bool, error) {
 	tx, err := s.d.BeginWrite(ctx, s.db)
 	if err != nil {
-		return row{}, fmt.Errorf("begin: %w", err)
+		return row{}, false, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	d, err := scan(tx.QueryRowContext(ctx, `SELECT `+cols+` FROM sources WHERE `+where, args...))
 	if errors.Is(err, sql.ErrNoRows) {
-		return row{}, errNotFound
+		return row{}, false, errNotFound
 	}
 	if err != nil {
-		return row{}, fmt.Errorf("get: %w", err)
+		return row{}, false, fmt.Errorf("get: %w", err)
 	}
-	if d.RevokedAt == 0 {
+	fresh := d.RevokedAt == 0
+	if fresh {
 		d.RevokedAt = now.Unix()
 		if _, err := tx.ExecContext(ctx, `UPDATE sources SET revoked_at=$1 WHERE id=$2 AND subject=$3`, d.RevokedAt, d.ID, d.Subject); err != nil {
-			return row{}, fmt.Errorf("revoke: %w", err)
+			return row{}, false, fmt.Errorf("revoke: %w", err)
 		}
 	}
 	for _, q := range []string{`DELETE FROM source_providers WHERE id=$1`, `DELETE FROM source_snapshot WHERE source=$1`, `DELETE FROM source_lease WHERE source=$1`} {
 		if _, err := tx.ExecContext(ctx, q, d.ID); err != nil {
-			return row{}, fmt.Errorf("revoke: %w", err)
+			return row{}, false, fmt.Errorf("revoke: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return row{}, fmt.Errorf("commit: %w", err)
+		return row{}, false, fmt.Errorf("commit: %w", err)
 	}
-	return d, nil
+	return d, fresh, nil
 }
 
 // Beat records a heartbeat for the subject's source: version and zap as given,

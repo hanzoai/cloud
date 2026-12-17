@@ -92,8 +92,12 @@ func (b *bridge) source(call rpc.Call, env []byte) ([]byte, error) {
 		if len(call.Cap) == 0 {
 			return refusal(call, rpc.StatusUnauthorized, "the first envelope carries the IAM bearer"), nil
 		}
+		// The org is the person's home tenant (Home), the org a link over HTTP acts
+		// in unselected; the `owner` claim names the app the token was minted
+		// through and selects no store.
 		who, err := b.valid.Validate(string(call.Cap))
-		if err != nil || who.Subject == "" || who.Owner == "" {
+		org := who.Home()
+		if err != nil || who.Subject == "" || org == "" {
 			return refusal(call, rpc.StatusUnauthorized, "the bearer is not valid"), nil
 		}
 		if who.Kind == principal.App {
@@ -102,11 +106,11 @@ func (b *bridge) source(call rpc.Call, env []byte) ([]byte, error) {
 		// A device is keyed on the caller's user id, the subject the registry stores.
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if owned(ctx, who.Owner, who.User, b.id) != nil {
+		if owned(ctx, org, who.User, b.id) != nil {
 			return refusal(call, http.StatusForbidden, "this source is not yours"), nil
 		}
 		if call.Method == methodHost {
-			h := desktops.Attach(b.id, rendezvous.Who{Owner: who.Owner, Subject: who.User}, b.pusher(), call.PromiseID)
+			h := desktops.Attach(b.id, rendezvous.Who{Owner: org, Subject: who.User}, b.pusher(), call.PromiseID)
 			b.rel = &relay{host: h}
 			go func() { <-b.doneCh(); desktops.Detach(b.id, h) }()
 			return rpc.BuildResponse(http.StatusOK, call.PromiseID, nil), nil
@@ -115,7 +119,7 @@ func (b *bridge) source(call rpc.Call, env []byte) ([]byte, error) {
 		if h == nil {
 			return refusal(call, http.StatusConflict, "Mac offline"), nil
 		}
-		if h.Who() != (rendezvous.Who{Owner: who.Owner, Subject: who.User}) {
+		if h.Who() != (rendezvous.Who{Owner: org, Subject: who.User}) {
 			return refusal(call, http.StatusForbidden, "this source is not yours"), nil
 		}
 		ch, ok := h.Join(b.pusher())

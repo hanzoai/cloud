@@ -314,7 +314,7 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 		_, hourly := limits(subject)
 		return nil, zip.Errorf(http.StatusTooManyRequests, "at most %d devices can be linked an hour", hourly)
 	case err != nil:
-		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
+		return nil, failed(err)
 	}
 	if created {
 		cloud.Created(ctx)
@@ -426,7 +426,7 @@ func (o ops) shareDevice(ctx context.Context, in *DeviceShare) (*Device, error) 
 	case errors.Is(err, errRevoked):
 		return nil, zip.Errorf(http.StatusGone, "device revoked")
 	case err != nil:
-		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
+		return nil, failed(err)
 	}
 	o.recordWith(ctx, "device.share", r.ID, "success", "", map[string]string{"share_scope": r.ShareScope})
 	dev := o.deviceView(r, subject)
@@ -443,11 +443,11 @@ func (o ops) revokeDevice(ctx context.Context, in *DeviceRef) (*DeviceRevoked, e
 		return nil, err
 	}
 	now := o.s.State.now()
-	r, err := sto.Revoke(ctx, subject, in.ID, now)
+	r, fresh, err := sto.Revoke(ctx, subject, in.ID, now)
 	if errors.Is(err, errNotFound) && orgAdmin(ctx, org) {
-		r, err = sto.RevokeFleet(ctx, in.ID, now)
+		r, fresh, err = sto.RevokeFleet(ctx, in.ID, now)
 		if err == nil {
-			o.recordWith(ctx, "device.revoke", r.ID, "success", "", map[string]string{"owner": r.Subject})
+			o.fleetRevoked(ctx, r, fresh)
 			return &DeviceRevoked{ID: r.ID, Revoked: true}, nil
 		}
 	}
@@ -457,7 +457,9 @@ func (o ops) revokeDevice(ctx context.Context, in *DeviceRef) (*DeviceRevoked, e
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
 	}
-	o.record(ctx, "device.revoke", r.ID)
+	if fresh {
+		o.record(ctx, "device.revoke", r.ID)
+	}
 	return &DeviceRevoked{ID: r.ID, Revoked: true}, nil
 }
 
@@ -480,17 +482,31 @@ func (o ops) revokeFleet(ctx context.Context, in *FleetRevoke) (*FleetRevoked, e
 	}
 	now := o.s.State.now()
 	out := &FleetRevoked{Revoked: []string{}, Missing: []string{}}
+	seen := make(map[string]bool, len(in.IDs))
 	for _, id := range in.IDs {
-		r, err := sto.RevokeFleet(ctx, id, now)
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		r, fresh, err := sto.RevokeFleet(ctx, id, now)
 		switch {
 		case errors.Is(err, errNotFound):
 			out.Missing = append(out.Missing, id)
 		case err != nil:
 			return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
 		default:
-			o.recordWith(ctx, "device.revoke", r.ID, "success", "", map[string]string{"owner": r.Subject})
+			o.fleetRevoked(ctx, r, fresh)
 			out.Revoked = append(out.Revoked, r.ID)
 		}
 	}
 	return out, nil
+}
+
+// fleetRevoked audits an org admin's revoke of a fleet device once: on the call
+// that revoked it, with the owner it was taken from and the authority it was taken
+// under.
+func (o ops) fleetRevoked(ctx context.Context, r row, fresh bool) {
+	if fresh {
+		o.recordWith(ctx, "device.revoke", r.ID, "success", "", map[string]string{"owner": r.Subject, "authority": "org-admin"})
+	}
 }

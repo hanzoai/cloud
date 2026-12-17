@@ -186,8 +186,12 @@ func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *re
 				_ = writeBin(rpc.BuildResponse(rpc.StatusUnauthorized, call.PromiseID, []byte("the first envelope carries the IAM bearer")))
 				continue
 			}
+			// The org is the person's home tenant (Home), the org a link over HTTP acts
+			// in unselected; the `owner` claim names the app the token was minted
+			// through and selects no store.
 			who, err := valid.Validate(string(call.Cap))
-			if err != nil || who.Subject == "" || who.Owner == "" {
+			org := who.Home()
+			if err != nil || who.Subject == "" || org == "" {
 				_ = writeBin(rpc.BuildResponse(rpc.StatusUnauthorized, call.PromiseID, []byte("the bearer is not valid")))
 				continue
 			}
@@ -198,14 +202,14 @@ func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *re
 				continue
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			ownErr := o.checkOwnership(ctx, who.Owner, who.User, id)
+			ownErr := o.checkOwnership(ctx, org, who.User, id)
 			cancel()
 			if ownErr != nil {
 				_ = writeBin(rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("this device is not yours")))
 				continue
 			}
 			if call.Method == methodHost {
-				host = hub.Attach(id, rendezvous.Who{Owner: who.Owner, Subject: who.User}, pushFn, call.PromiseID)
+				host = hub.Attach(id, rendezvous.Who{Owner: org, Subject: who.User}, pushFn, call.PromiseID)
 				if err := writeBin(rpc.BuildResponse(http.StatusOK, call.PromiseID, nil)); err != nil {
 					return
 				}
@@ -216,7 +220,7 @@ func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *re
 				_ = writeBin(rpc.BuildResponse(http.StatusConflict, call.PromiseID, []byte("device offline")))
 				continue
 			}
-			if h.Who() != (rendezvous.Who{Owner: who.Owner, Subject: who.User}) {
+			if h.Who() != (rendezvous.Who{Owner: org, Subject: who.User}) {
 				_ = writeBin(rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("this device is not yours")))
 				continue
 			}
