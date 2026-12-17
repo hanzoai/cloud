@@ -105,16 +105,25 @@ func fetch(ctx context.Context, args []string) error {
 // writeToken lends a short-lived native Hanzo IAM workload bearer to a non-Go
 // container via tmpfs. The projected assertion stays mounted only in the init
 // container.
+//
+//	cloud secret token --out <file> --scope "<scope> [<scope> …]"
+//
+// --scope is required: a token handed to another container states what it is for,
+// and IAM must grant every scope named (WorkloadToken) or no file is written.
 func writeToken(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("cloud secret token", flag.ContinueOnError)
 	out := flags.String("out", "", "token file on a memory-backed emptyDir")
+	scope := flags.String("scope", "", "space-separated OAuth scopes the token is for; IAM must grant each")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if *out == "" {
 		return errors.New("cloud secret token: --out is required")
 	}
-	token, err := WorkloadToken(ctx)
+	if strings.TrimSpace(*scope) == "" {
+		return errors.New("cloud secret token: --scope is required")
+	}
+	token, err := WorkloadToken(ctx, *scope)
 	if err != nil {
 		return err
 	}

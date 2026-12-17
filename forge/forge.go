@@ -345,7 +345,7 @@ func (c *Client) open(ctx context.Context, path string, q url.Values, accept str
 	if err != nil {
 		return nil, fmt.Errorf("forge: build request: %w", err)
 	}
-	req.Header.Set("Authorization", authorization(c.token))
+	req.Header.Set("Authorization", "Bearer "+c.token)
 	// Sudo as a HEADER, never as a ?sudo= query parameter. Both work, but a query
 	// parameter lands in access logs and proxy traces, so the actor of every
 	// request would be written into logs the forge and every hop keep. The header
@@ -951,7 +951,7 @@ func (c *Client) send(ctx context.Context, o sendOpts) error {
 	if err != nil {
 		return fmt.Errorf("forge: build request: %w", err)
 	}
-	req.Header.Set("Authorization", authorization(c.token))
+	req.Header.Set("Authorization", "Bearer "+c.token)
 	if !c.machine {
 		req.Header.Set("Sudo", c.actor)
 	}
@@ -1227,5 +1227,5 @@ func (c *Client) Authorization() string {
 	if c.token == "" {
 		return ""
 	}
-	return authorization(c.token)
+	return "Bearer " + c.token
 }

@@ -34,7 +34,7 @@ func TestNativeFactoryBuildUsesNativeIAMAndKeepsAssertionOutOfSolve(t *testing.T
 		t.Fatalf("initContainer name = %v, want factory-identity", init["name"])
 	}
 	cmd, _, _ := unstructured.NestedStringSlice(init, "command")
-	wantCmd := []string{"/cloud", "secret", "token", "--out", factoryTokenPath}
+	wantCmd := []string{"/cloud", "secret", "token", "--out", factoryTokenPath, "--scope", "read:repository read:package"}
 	if !slices.Equal(cmd, wantCmd) {
 		t.Fatalf("factory-identity command = %v, want %v", cmd, wantCmd)
 	}
