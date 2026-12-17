@@ -212,10 +212,22 @@ A fleet view joins a run-target row to its `/v1/devices` record only by id, neve
 - The run-target row has `device_id`. `POST /v1/agent/targets` and `PATCH /v1/agent/targets/:id`
   take an optional `deviceId`. On register, absent leaves a re-linked row's alone. On patch,
   absent leaves it and `""` clears it. `targetView.deviceId` returns it.
-- `deviceOf` admits only a device the caller linked. It asks the device registry's own rule
+- `mayName` admits only a device the caller linked. It asks the device registry's own rule
   (`client/devices.DevicesOwns`, apps/device `Owns`: same org, same subject, not revoked, key
-  not banned), keyed on `principal.SubjectFrom`, the subject a link is stored under.
+  not banned), keyed on `principal.SubjectFrom`, the subject a link is stored under, under
+  `cloud.For` and a 5 s bound.
+- The registry is asked only when a row's device CHANGES. A heartbeat restating the recorded id
+  never waits on or fails with the registry, so a registry outage never stops metrics, status,
+  terminal or spec from landing.
+- On patch, naming a device is the machine owner's (`owner(t, self)`). An admin who manages a
+  member's machine (`targetOwns`) may clear its device, never name one of their own on it.
 - Another person's device, an absent one, or a call that names no person: 403, nothing written.
-  Over 128 bytes: 400. Registry unreachable: 503, never an unchecked id. An application's
-  device holds no session, so its id is refused too.
-- Pinned by `targetdevice_test.go`. The test replaces `ownsDevice`.
+  Over 128 bytes: 400. Registry unreachable: 503, never an unchecked id. apps/device `owns`
+  answers "not owned" only for not found, revoked, banned key or a fleet subject; any other
+  fault is its own 503. An application's fleet node holds no session, so naming it is 403:
+  only a person's machine names a device here (hanzod's target runner runs only when a person
+  is signed in).
+- Several rows may name one device: a renamed host registers a new row and carries the same
+  device. A view takes the newest by `updatedAt`.
+- Pinned by `targetdevice_test.go` (replaces `ownsDevice`) and apps/device
+  `TestOwnsTellsAFaultFromNotOwned` (a real registry: person, fleet node, unreachable).

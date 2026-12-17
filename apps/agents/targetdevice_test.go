@@ -32,8 +32,8 @@ func (l *linked) owns(_ context.Context, org, subject, id string) error {
 	return zip.ErrForbidden("deviceId names no device you linked")
 }
 
-// machineDevice reads the deviceId a machine lists with.
-func machineDevice(t *testing.T, list []byte, id string) string {
+// machineField reads one string field a machine lists with.
+func machineField(t *testing.T, list []byte, id, field string) string {
 	t.Helper()
 	var out struct {
 		Targets []map[string]any `json:"targets"`
@@ -43,7 +43,7 @@ func machineDevice(t *testing.T, list []byte, id string) string {
 	}
 	for _, m := range out.Targets {
 		if m["id"] == id {
-			s, _ := m["deviceId"].(string)
+			s, _ := m[field].(string)
 			return s
 		}
 	}
@@ -54,7 +54,7 @@ func machineDevice(t *testing.T, list []byte, id string) string {
 func TestHeartbeatDeviceIDIsTheCallersOwnDevice(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		reg := &linked{devices: map[[2]string][]string{
-			{"acme", "ada"}:   {"dev_ada"},
+			{"acme", "ada"}:   {"dev_ada", "dev_ada2"},
 			{"acme", "grace"}: {"dev_grace"},
 		}}
 		prev := ownsDevice
@@ -68,10 +68,11 @@ func TestHeartbeatDeviceIDIsTheCallersOwnDevice(t *testing.T) {
 		patch := func(id string, body map[string]any) (int, []byte) {
 			return reqAs(t, app, http.MethodPatch, "/v1/agent/targets/"+id, "acme", "ada", false, "", body)
 		}
-		deviceOn := func(id string) string {
+		field := func(id, name string) string {
 			_, b := reqAs(t, app, http.MethodGet, "/v1/agent/targets", "acme", "ada", false, "", nil)
-			return machineDevice(t, b, id)
+			return machineField(t, b, id, name)
 		}
+		deviceOn := func(id string) string { return field(id, "deviceId") }
 		beat := map[string]any{"load1": 0.5}
 
 		// A heartbeat naming the caller's own device records it and returns it.
@@ -148,11 +149,57 @@ func TestHeartbeatDeviceIDIsTheCallersOwnDevice(t *testing.T) {
 			t.Fatalf("re-link want 200 on %s with dev_ada, got %d (%s)", made.ID, code, b)
 		}
 
-		// When the registry cannot be asked, the beat fails rather than recording
+		// An org admin manages ada's machine but names no device on it, not even
+		// one the admin linked; the admin may clear it.
+		admin := func(body map[string]any) (int, []byte) {
+			return reqAs(t, app, http.MethodPatch, "/v1/agent/targets/"+made.ID, "acme", "grace", true, "", body)
+		}
+		if code, b := admin(map[string]any{"deviceId": "dev_grace"}); code != http.StatusForbidden {
+			t.Fatalf("admin naming their own device on a member's machine want 403, got %d (%s)", code, b)
+		}
+		if got := deviceOn(made.ID); got != "dev_ada" {
+			t.Fatalf("a refused admin patch changed deviceId to %q", got)
+		}
+		if code, b := admin(map[string]any{"status": "online", "deviceId": "dev_ada"}); code != http.StatusOK {
+			t.Fatalf("admin restating the recorded device want 200, got %d (%s)", code, b)
+		}
+		if code, b := admin(map[string]any{"deviceId": ""}); code != http.StatusOK {
+			t.Fatalf("admin clearing want 200, got %d (%s)", code, b)
+		}
+		if got := deviceOn(made.ID); got != "" {
+			t.Fatalf("admin clear left %q", got)
+		}
+		if code, b := patch(made.ID, map[string]any{"deviceId": "dev_ada"}); code != http.StatusOK {
+			t.Fatalf("owner re-naming want 200, got %d (%s)", code, b)
+		}
+
+		// While the registry cannot be asked, a beat restating the recorded device
+		// lands whole without asking it; only a CHANGE fails, rather than recording
 		// an unchecked id.
 		reg.down = true
-		if code, _ := patch(made.ID, map[string]any{"metrics": beat, "deviceId": "dev_ada"}); code != http.StatusServiceUnavailable {
-			t.Fatalf("registry down want 503, got %d", code)
+		asked := len(reg.asked)
+		if code, b := patch(made.ID, map[string]any{"metrics": beat, "status": "draining", "deviceId": "dev_ada"}); code != http.StatusOK {
+			t.Fatalf("unchanged device, registry down: want 200, got %d (%s)", code, b)
+		}
+		if got := field(made.ID, "status"); got != "draining" {
+			t.Fatalf("the beat did not land: status %q", got)
+		}
+		code, b = register("ada", map[string]any{"label": "dbc", "host": "dbc", "metrics": beat, "deviceId": "dev_ada"})
+		if code != http.StatusOK {
+			t.Fatalf("re-link with unchanged device, registry down: want 200, got %d (%s)", code, b)
+		}
+		if len(reg.asked) != asked {
+			t.Fatalf("the registry was asked about an unchanged device: %v", reg.asked[asked:])
+		}
+		if code, _ := patch(made.ID, map[string]any{"metrics": beat, "status": "offline", "deviceId": "dev_ada2"}); code != http.StatusServiceUnavailable {
+			t.Fatalf("changed device, registry down: want 503, got %d", code)
+		}
+		if code, _ := register("ada", map[string]any{"label": "dbc", "host": "dbc", "deviceId": "dev_ada2"}); code != http.StatusServiceUnavailable {
+			t.Fatalf("re-link changing device, registry down: want 503, got %d", code)
+		}
+		// The re-link above set it online; neither refused change wrote.
+		if got, st := deviceOn(made.ID), field(made.ID, "status"); got != "dev_ada" || st != "online" {
+			t.Fatalf("a refused change wrote: deviceId %q status %q", got, st)
 		}
 	})
 }

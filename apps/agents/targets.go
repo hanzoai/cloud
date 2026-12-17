@@ -670,9 +670,11 @@ type targetView struct {
 	// machine's owner (or an org admin); a colleague's machine never carries it.
 	Terminal string `json:"terminal,omitempty"`
 	// DeviceID is the /v1/devices record this machine is, as its heartbeat last
-	// named it: a device the same person linked, checked against the device
-	// registry when it was sent. It is how a fleet view joins this row to that
-	// record. Absent when the machine names none.
+	// named it: a device the machine's owner linked, checked against the device
+	// registry when it was first named. It is how a fleet view joins this row to
+	// that record. Several rows may name one device (a renamed host registers a
+	// new row); a view takes the newest by updatedAt. Absent when the machine
+	// names none.
 	DeviceID string `json:"deviceId,omitempty"`
 }
 
