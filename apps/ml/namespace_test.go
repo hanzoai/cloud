@@ -184,3 +184,37 @@ func TestEnsureNamespaceRefusesAHeldNamespace(t *testing.T) {
 		t.Fatalf("created namespace is held by %+v, want acme/bar", got)
 	}
 }
+
+// bind reads who holds each namespace from one List shared by every tenant, not
+// one read per request: requests from three scopes list the namespaces once and
+// get none of them.
+func TestBindListsNamespacesOncePerTTL(t *testing.T) {
+	dyn := clusterOf(
+		mlNamespace("ml-acme", scopeLabels("acme", "")), isvc("ml-acme", "a"),
+		mlNamespace("ml-globex", scopeLabels("globex", "")), isvc("ml-globex", "g"),
+		mlNamespace("ml-acme-foo", scopeLabels("acme", "foo")), isvc("ml-acme-foo", "f"),
+	)
+	app := servedApp(t, dyn)
+	for range 3 {
+		for _, sc := range [][2]string{{"acme", ""}, {"globex", ""}, {"acme", "foo"}} {
+			if code, _ := listAs(t, app, sc[0], sc[1]); code != http.StatusOK {
+				t.Fatalf("%v listed %d", sc, code)
+			}
+		}
+	}
+	var lists, gets int
+	for _, a := range dyn.Actions() {
+		if a.GetResource().Resource != "namespaces" {
+			continue
+		}
+		switch a.GetVerb() {
+		case "list":
+			lists++
+		case "get":
+			gets++
+		}
+	}
+	if lists != 1 || gets != 0 {
+		t.Fatalf("nine requests read namespaces with %d lists and %d gets, want 1 list and 0 gets", lists, gets)
+	}
+}
