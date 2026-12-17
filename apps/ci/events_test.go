@@ -20,7 +20,10 @@ import (
 	luxlog "github.com/luxfi/log"
 	upstream "hanzo.ai/ci"
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/internal/sqltest"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/namespace"
 	"zap-proto.io/zip"
 )
 
@@ -293,4 +296,126 @@ func TestPollerObservationEmitsCompletedRunsOnceAndDeduplicates(t *testing.T) {
 	if n := st.observeCompletedRuns(t.Context()); n != 0 || count.Load() != 1 {
 		t.Fatalf("second observeCompletedRuns should deduplicate: n=%d count=%d, want 0/1", n, count.Load())
 	}
+}
+
+// A cancelled run the poller sees is read from the Forge once, before its event
+// is first recorded, and the event carries what superseded it, so Auto and the
+// release qualification tell a superseded run from a plain cancel. A run already
+// recorded is not read again; a run that is not cancelled is never read.
+func TestPollerCarriesWhatSupersededACancelledRun(t *testing.T) {
+	base := cloud.Base{DataDir: t.TempDir(), Log: luxlog.New("test")}
+	var reads atomic.Int32
+	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != forge.API+"/repos/hanzoai/cloud/actions/runs/40003" {
+			http.NotFound(w, r)
+			return
+		}
+		reads.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": 40003, "event": "push", "status": "completed", "conclusion": "cancelled", "superseded_by": 40009})
+	})
+	snap := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(upstream.Executions{
+			Executions: []upstream.Execution{
+				{ID: 40001, Org: "hanzoai", Repo: "cloud", Workflow: "cicd.yml", Status: "completed", Conclusion: "success", Branch: "main", SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+				{ID: 40003, Org: "hanzoai", Repo: "cloud", Workflow: "cicd.yml", Status: "completed", Conclusion: "cancelled", Branch: "main", SHA: "cccccccccccccccccccccccccccccccccccccccc"},
+			},
+			FetchedAt: time.Now().UTC(),
+		})
+	})
+	var (
+		mu       sync.Mutex
+		payloads = map[int64]map[string]any{}
+	)
+	st := state{
+		h:         snap,
+		stores:    cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
+		now:       time.Now,
+		dialForge: func(context.Context) (*forge.Client, error) { return fc, nil },
+		emitEvent: func(_ context.Context, ev *client.ProductEvent) (*client.ProductEventDelivered, error) {
+			var p map[string]any
+			if err := json.Unmarshal(ev.Payload, &p); err != nil {
+				return nil, err
+			}
+			mu.Lock()
+			payloads[int64(p["runId"].(float64))] = p
+			mu.Unlock()
+			return &client.ProductEventDelivered{Matched: 1}, nil
+		},
+	}
+	if n := st.observeCompletedRuns(t.Context()); n != 2 {
+		t.Fatalf("observeCompletedRuns = %d, want 2", n)
+	}
+	if n := st.observeCompletedRuns(t.Context()); n != 0 || reads.Load() != 1 {
+		t.Fatalf("second pass: emitted %d, forge read %d times; want 0 and 1", n, reads.Load())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if by := payloads[40003]["supersededBy"]; by != float64(40009) {
+		t.Fatalf("the superseded run's event carries supersededBy %v, want 40009", by)
+	}
+	if by := payloads[40001]["supersededBy"]; by != float64(0) {
+		t.Fatalf("the green run's event carries supersededBy %v, want 0", by)
+	}
+	es, err := st.storeFor("hanzo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, err := es.runsOnCommit(t.Context(), "hanzoai/cloud", "cccccccccccccccccccccccccccccccccccccccc")
+	if err != nil || len(recs) != 1 || recs[0].SupersededBy != 40009 {
+		t.Fatalf("recorded = %+v, %v; want run 40003 superseded by 40009", recs, err)
+	}
+}
+
+// A store recorded before superseded_by existed gains the column on open, every
+// run it holds superseded by nothing, and records it from then on.
+func TestAnEventStoreFromBeforeGainsSupersededBy(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, open sqltest.Open) {
+		db := open(namespace.System(), "ci")
+		if _, err := db.ExecContext(t.Context(), `
+CREATE TABLE ci_run_events (
+	idempotency_key TEXT PRIMARY KEY,
+	org             TEXT NOT NULL,
+	repo            TEXT NOT NULL,
+	run_id          INTEGER NOT NULL,
+	attempt         INTEGER NOT NULL,
+	sha             TEXT NOT NULL,
+	ref             TEXT NOT NULL DEFAULT '',
+	workflow        TEXT NOT NULL DEFAULT '',
+	status          TEXT NOT NULL DEFAULT 'completed',
+	conclusion      TEXT NOT NULL,
+	provenance      TEXT NOT NULL,
+	payload_json    TEXT NOT NULL,
+	delivery_state  TEXT NOT NULL DEFAULT 'pending',
+	matched_flows   INTEGER NOT NULL DEFAULT 0,
+	attempts        INTEGER NOT NULL DEFAULT 0,
+	last_error      TEXT NOT NULL DEFAULT '',
+	created_at      INTEGER NOT NULL,
+	delivered_at    INTEGER NOT NULL DEFAULT 0
+)`); err != nil {
+			t.Fatalf("old schema: %v", err)
+		}
+		const sha = "dddddddddddddddddddddddddddddddddddddddd"
+		if _, err := db.ExecContext(t.Context(), `INSERT INTO ci_run_events
+			(idempotency_key, org, repo, run_id, attempt, sha, conclusion, provenance, payload_json, created_at)
+			VALUES ('7:1:`+sha+`', 'hanzo', 'hanzoai/cloud', 7, 1, '`+sha+`', 'cancelled', 'poller:forge', '{}', 1)`); err != nil {
+			t.Fatalf("old row: %v", err)
+		}
+		es, err := openEventStore(db)
+		if err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		if _, err := openEventStore(db); err != nil {
+			t.Fatalf("open again: %v", err)
+		}
+		if _, _, err := es.record(t.Context(), RunEventRecord{IdempotencyKey: "8:1:" + sha, Org: "hanzo", Repo: "hanzoai/cloud",
+			RunID: 8, Attempt: 1, SHA: sha, Conclusion: "cancelled", SupersededBy: 9, Provenance: "poller:forge", CreatedAt: time.Unix(2, 0)}, "{}"); err != nil {
+			t.Fatalf("record: %v", err)
+		}
+		recs, err := es.runsOnCommit(t.Context(), "hanzoai/cloud", sha)
+		if err != nil || len(recs) != 2 || recs[0].RunID != 8 || recs[0].SupersededBy != 9 || recs[1].SupersededBy != 0 {
+			t.Fatalf("runs = %+v, %v; want run 8 superseded by 9 and run 7 by nothing", recs, err)
+		}
+	})
 }

@@ -78,6 +78,10 @@ type RunCompletedEventIn struct {
 	Status string `json:"status,omitempty"`
 	// Conclusion is the terminal conclusion (success, failure, cancelled, skipped, timed_out).
 	Conclusion string `json:"conclusion"`
+	// SupersededBy is the Forge run that superseded this one by cancelling its
+	// queued jobs, and 0 when none did. A superseded run's conclusion reads
+	// cancelled like any other cancel; this tells them apart.
+	SupersededBy int64 `json:"supersededBy,omitempty"`
 	// Actor is the Forge login that triggered the run.
 	Actor string `json:"actor,omitempty"`
 	// URL is the run's web URL on the Forge.
@@ -148,6 +152,8 @@ type RunEventRecord struct {
 	Workflow string `json:"workflow,omitempty"`
 	// Conclusion is the terminal run conclusion.
 	Conclusion string `json:"conclusion"`
+	// SupersededBy is the Forge run that superseded this one, or 0.
+	SupersededBy int64 `json:"supersededBy,omitempty"`
 	// Provenance records the verified ingress source.
 	Provenance string `json:"provenance"`
 	// DeliveryState is pending or delivered.
@@ -198,6 +204,7 @@ CREATE TABLE IF NOT EXISTS ci_run_events (
 	workflow        TEXT NOT NULL DEFAULT '',
 	status          TEXT NOT NULL DEFAULT 'completed',
 	conclusion      TEXT NOT NULL,
+	superseded_by   INTEGER NOT NULL DEFAULT 0,
 	provenance      TEXT NOT NULL,
 	payload_json    TEXT NOT NULL,
 	delivery_state  TEXT NOT NULL DEFAULT 'pending',
@@ -248,6 +255,17 @@ CREATE TABLE IF NOT EXISTS ci_attestations (
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return nil, fmt.Errorf("ci event store schema: %w", err)
 	}
+	// superseded_by came after the first schema: a store from before gains it
+	// here, every run it recorded superseded by nothing.
+	has, err := s.d.HasColumn(ctx, db, "ci_run_events", "superseded_by")
+	if err != nil {
+		return nil, fmt.Errorf("ci event store superseded_by: %w", err)
+	}
+	if !has {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE ci_run_events ADD COLUMN superseded_by INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return nil, fmt.Errorf("ci event store superseded_by: %w", err)
+		}
+	}
 	return s, nil
 }
 
@@ -278,12 +296,12 @@ func (s *eventStore) record(ctx context.Context, rec RunEventRecord, payloadJSON
 	var cur RunEventRecord
 	var createdUnix, deliveredUnix int64
 	row := s.db.QueryRowContext(ctx, `
-		SELECT idempotency_key, org, repo, run_id, attempt, sha, ref, workflow, conclusion,
+		SELECT idempotency_key, org, repo, run_id, attempt, sha, ref, workflow, conclusion, superseded_by,
 		       provenance, delivery_state, matched_flows, attempts, last_error, created_at, delivered_at
 		FROM ci_run_events WHERE idempotency_key = $1`, rec.IdempotencyKey)
 	scanErr := row.Scan(
 		&cur.IdempotencyKey, &cur.Org, &cur.Repo, &cur.RunID, &cur.Attempt, &cur.SHA,
-		&cur.Ref, &cur.Workflow, &cur.Conclusion, &cur.Provenance, &cur.DeliveryState,
+		&cur.Ref, &cur.Workflow, &cur.Conclusion, &cur.SupersededBy, &cur.Provenance, &cur.DeliveryState,
 		&cur.MatchedFlows, &cur.Attempts, &cur.LastError, &createdUnix, &deliveredUnix,
 	)
 	if scanErr == nil {
@@ -304,11 +322,11 @@ func (s *eventStore) record(ctx context.Context, rec RunEventRecord, payloadJSON
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO ci_run_events (
 			idempotency_key, org, repo, run_id, attempt, sha, ref, workflow, status,
-			conclusion, provenance, payload_json, delivery_state, matched_flows,
+			conclusion, superseded_by, provenance, payload_json, delivery_state, matched_flows,
 			attempts, last_error, created_at, delivered_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'completed', $9, $10, $11, 'pending', 0, 0, '', $12, 0)`,
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'completed', $9, $10, $11, $12, 'pending', 0, 0, '', $13, 0)`,
 		rec.IdempotencyKey, rec.Org, rec.Repo, rec.RunID, rec.Attempt, rec.SHA,
-		rec.Ref, rec.Workflow, rec.Conclusion, rec.Provenance, payloadJSON,
+		rec.Ref, rec.Workflow, rec.Conclusion, rec.SupersededBy, rec.Provenance, payloadJSON,
 		rec.CreatedAt.Unix(),
 	)
 	if err != nil {
@@ -317,6 +335,15 @@ func (s *eventStore) record(ctx context.Context, rec RunEventRecord, payloadJSON
 	rec.Event = EventNameRunCompleted
 	rec.DeliveryState = "pending"
 	return &rec, false, nil
+}
+
+// recorded is whether the event keyed key is in the store.
+func (s *eventStore) recorded(ctx context.Context, key string) (bool, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM ci_run_events WHERE idempotency_key = $1`, key).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 func (s *eventStore) markDelivered(ctx context.Context, key string, matched int, at time.Time) error {
@@ -397,7 +424,7 @@ func (s *eventStore) list(ctx context.Context, repoFilter, stateFilter string, l
 		limit = 200
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT idempotency_key, org, repo, run_id, attempt, sha, ref, workflow, conclusion,
+		SELECT idempotency_key, org, repo, run_id, attempt, sha, ref, workflow, conclusion, superseded_by,
 		       provenance, delivery_state, matched_flows, attempts, last_error, created_at, delivered_at
 		FROM ci_run_events
 		ORDER BY created_at DESC, run_id DESC
@@ -412,7 +439,7 @@ func (s *eventStore) list(ctx context.Context, repoFilter, stateFilter string, l
 		var createdUnix, deliveredUnix int64
 		if err := rows.Scan(
 			&r.IdempotencyKey, &r.Org, &r.Repo, &r.RunID, &r.Attempt, &r.SHA,
-			&r.Ref, &r.Workflow, &r.Conclusion, &r.Provenance, &r.DeliveryState,
+			&r.Ref, &r.Workflow, &r.Conclusion, &r.SupersededBy, &r.Provenance, &r.DeliveryState,
 			&r.MatchedFlows, &r.Attempts, &r.LastError, &createdUnix, &deliveredUnix,
 		); err != nil {
 			return nil, err
@@ -489,6 +516,9 @@ func (o ops) ingestRunCompleted(ctx context.Context, in *RunCompletedEventIn) (*
 	attempt := in.Attempt
 	if attempt <= 0 {
 		attempt = 1
+	}
+	if in.SupersededBy < 0 {
+		return nil, zip.ErrBadRequest("supersededBy must be a run id or 0")
 	}
 
 	// Authenticate provenance: signed Forge HMAC webhook OR attested IAM principal.
@@ -622,6 +652,7 @@ func (s *state) publishRunCompleted(ctx context.Context, iamOrg, provenance stri
 		"workflow":       in.Workflow,
 		"status":         "completed",
 		"conclusion":     in.Conclusion,
+		"supersededBy":   in.SupersededBy,
 		"actor":          in.Actor,
 		"url":            in.URL,
 		"durationMs":     in.DurationMs,
@@ -643,6 +674,7 @@ func (s *state) publishRunCompleted(ctx context.Context, iamOrg, provenance stri
 		Ref:            in.Ref,
 		Workflow:       in.Workflow,
 		Conclusion:     in.Conclusion,
+		SupersededBy:   in.SupersededBy,
 		Provenance:     provenance,
 		CreatedAt:      nowFn().UTC(),
 	}
@@ -777,25 +809,56 @@ func (s *state) observeCompletedRuns(ctx context.Context) int {
 			continue
 		}
 		iamOrg := forgeOwnerToIAMOrg(ex.Org)
+		by, err := s.supersededBy(ctx, iamOrg, ex)
+		if err != nil {
+			continue // read again next tick, rather than record a superseded run as a plain cancel
+		}
 		receipt, err := s.publishRunCompleted(ctx, iamOrg, "poller:forge", RunCompletedEventIn{
-			RunID:      ex.ID,
-			Attempt:    1,
-			Org:        ex.Org,
-			Repo:       ex.Org + "/" + ex.Repo,
-			Ref:        ex.Branch,
-			SHA:        ex.SHA,
-			Workflow:   ex.Workflow,
-			Status:     "completed",
-			Conclusion: ex.Conclusion,
-			Actor:      ex.Actor,
-			URL:        ex.URL,
-			DurationMs: durationMs(ex.StartedAt, ex.EndedAt),
+			RunID:        ex.ID,
+			Attempt:      1,
+			Org:          ex.Org,
+			Repo:         ex.Org + "/" + ex.Repo,
+			Ref:          ex.Branch,
+			SHA:          ex.SHA,
+			Workflow:     ex.Workflow,
+			Status:       "completed",
+			Conclusion:   ex.Conclusion,
+			SupersededBy: by,
+			Actor:        ex.Actor,
+			URL:          ex.URL,
+			DurationMs:   durationMs(ex.StartedAt, ex.EndedAt),
 		})
 		if err == nil && receipt != nil && !receipt.Duplicate {
 			emitted++
 		}
 	}
 	return emitted
+}
+
+// supersededBy is the run that superseded ex, read from the Forge for a
+// cancelled run whose event is not recorded yet: the snapshot says cancelled
+// for a superseded run as for any other cancel. A run already recorded, or not
+// cancelled, is not read.
+func (s *state) supersededBy(ctx context.Context, iamOrg string, ex upstream.Execution) (int64, error) {
+	if !strings.EqualFold(strings.TrimSpace(ex.Conclusion), "cancelled") {
+		return 0, nil
+	}
+	st, err := s.storeFor(iamOrg)
+	if err != nil {
+		return 0, err
+	}
+	if done, err := st.recorded(ctx, idempotencyKeyFor(ex.ID, 1, ex.SHA)); err != nil || done {
+		return 0, err
+	}
+	fc, err := s.forgeClientState(ctx)
+	if err != nil {
+		return 0, err
+	}
+	r, err := fc.Machine().Run(ctx, ex.Org, ex.Repo, ex.ID)
+	if err != nil {
+		return 0, err
+	}
+	return r.SupersededBy, nil
 }
 
 func (s *state) runEventLoop(ctx context.Context) {
