@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	luxlog "github.com/luxfi/log"
 	"hanzo.ai/cloud/k8s"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -584,6 +586,26 @@ func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 	}
 	if got, want := v.stranded(time.Now()), map[string]string{"stuck": "CreateContainerConfigError"}; !maps.Equal(got, want) {
 		t.Fatalf("stranded %v, want %v", got, want)
+	}
+}
+
+// A runner namespace no quota holds runners in is named once at start: the
+// nodes are then all that bounds them.
+func TestTheBootSaysWhenNoQuotaHoldsRunners(t *testing.T) {
+	for _, c := range []struct {
+		objs []runtime.Object
+		warn bool
+	}{
+		{append(lanNodes(), liveLimits(), kataClass()), true},
+		{append(lanNodes(), liveQuota(), liveLimits(), kataClass()), false},
+	} {
+		s := clusterService(t, nil, c.objs...)
+		var buf bytes.Buffer
+		s.Log = luxlog.New("test").Output(&buf)
+		checkRunnerGrants(s, context.Background())
+		if got := strings.Count(buf.String(), `{"level":"warn","namespace":"hanzo","priorityClass":"hanzo-ci"`); got != map[bool]int{true: 1, false: 0}[c.warn] {
+			t.Fatalf("with a quota %v: warned %d times\n%s", !c.warn, got, buf.String())
+		}
 	}
 }
 
