@@ -175,10 +175,12 @@ the forge hold the same proposal (`gateOpen`); every forge job delivery
 (`forge_webhook.go`) writes the status `hanzo/ci` to the commit as the App, linked to
 its run (`gateJob`). Green is proven (`judge`); a fork is never held on the forge and
 gets an error status; the status is not a required check. A run the forge marks
-`superseded_by` (a newer run of its ref cancelled its queued jobs) is dropped before
-`forge.Counted`, so its cancel is never "error"; the newest run not superseded speaks,
-and a commit whose every pull request run was superseded gets no status. Runs of two
-pull requests on one commit are counted apart by `pull_requests[].number`, never by
+`superseded_by` (a newer run of its ref cancelled its queued jobs) never stands for its
+key in `forge.Counted`: the newest run not superseded speaks, and a superseded run
+counts only for a job of it that ran and did not pass (`forge.Speaks`), so it can fail
+the commit, never pass it, and its cancel is never "error". A commit whose every pull
+request run was superseded with nothing failed gets no status. Runs of two pull
+requests on one commit are counted apart by `pull_requests[].number`, never by
 `head_branch`. Proof: `TestJudge`, `TestAJobOfAPullRequestWritesItsVerdictToTheHead`,
 `TestTheForgeHoldsThePullRequestItWillRun`, `TestASupersededRunIsNotTheVerdict`.
 

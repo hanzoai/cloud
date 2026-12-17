@@ -51,7 +51,7 @@ type Run struct {
 	Pull int
 	// SupersededBy is the id of the newer run of the same ref and workflow that
 	// cancelled the queued jobs of this attempt, and 0 when none did. Such a
-	// run's own conclusion reads cancelled.
+	// run's own conclusion reads cancelled; [Speaks] says which of its jobs count.
 	SupersededBy int64
 	// StartedAt and EndedAt are zero while unknown; the forge reports an unset
 	// time as the Unix epoch, which is read as unset.
@@ -376,20 +376,29 @@ var severity = map[string]int{None: 0, Passed: 1, Queued: 2, Running: 3, Failed:
 // refs, a push and a pull request are different events, and two pull requests
 // of one commit are different pull requests, so each is judged on its own and a
 // green one never hides a red one.
+//
+// A superseded run never stands for its key: the latest run not superseded
+// does, and each superseded run numbered after it is counted beside it, for
+// what it says ([Speaks]).
 func Counted(runs []Run) []int {
 	type key struct {
 		workflow, ref, event string
 		pull                 int
 	}
+	keyOf := func(r Run) key { return key{r.Workflow, r.Ref, r.Event, r.Pull} }
+	after := func(a, b Run) bool { return a.Number > b.Number || a.Number == b.Number && a.Attempt > b.Attempt }
 	latest := map[key]int{}
 	var order []key
 	for i, r := range runs {
-		k := key{r.Workflow, r.Ref, r.Event, r.Pull}
+		if r.SupersededBy != 0 {
+			continue
+		}
+		k := keyOf(r)
 		p, ok := latest[k]
 		if !ok {
 			order = append(order, k)
 		}
-		if !ok || r.Number > runs[p].Number || r.Number == runs[p].Number && r.Attempt > runs[p].Attempt {
+		if !ok || after(r, runs[p]) {
 			latest[k] = i
 		}
 	}
@@ -397,16 +406,19 @@ func Counted(runs []Run) []int {
 	for _, k := range order {
 		out = append(out, latest[k])
 	}
+	for i, r := range runs {
+		if p, ok := latest[keyOf(r)]; r.SupersededBy != 0 && (!ok || after(r, runs[p])) {
+			out = append(out, i)
+		}
+	}
 	return out
 }
 
 // Verdict answers "is this commit green?" from the runs on it and each run's
 // jobs (jobs[i] are runs[i]'s, and only the [Counted] runs' are read): passed,
-// failed, running, queued or none.
-//
-// A superseded run is judged by the jobs that ran: its own cancelled conclusion
-// and each job it cancelled before a runner took it are passed over, and a job
-// that ran and failed still fails the commit.
+// failed, running, queued or none. A run not superseded is read whole; a
+// superseded run only for the jobs of it that [Speaks], so it can fail the
+// commit or hold it running and never make it green.
 func Verdict(runs []Run, jobs [][]Job) string {
 	out := None
 	see := func(status, conclusion string) {
@@ -415,25 +427,26 @@ func Verdict(runs []Run, jobs [][]Job) string {
 		}
 	}
 	for _, i := range Counted(runs) {
-		superseded := runs[i].SupersededBy != 0
-		if !superseded {
+		if runs[i].SupersededBy == 0 {
 			see(runs[i].Status, runs[i].Conclusion)
 		}
 		for _, j := range jobs[i] {
-			if superseded && unrun(j) {
-				continue
+			if Speaks(runs[i], j) {
+				see(j.Status, j.Conclusion)
 			}
-			see(j.Status, j.Conclusion)
 		}
 	}
 	return out
 }
 
-// unrun is whether j was cancelled before any runner ran it. A job a runner ran
-// has steps; a reusable workflow's caller has none, being run by no runner, and
-// the jobs it called are judged beside it.
-func unrun(j Job) bool {
-	return j.Conclusion == "cancelled" && len(j.Steps) == 0
+// Speaks is whether job j of run r says anything about the commit. Every job of
+// a run not superseded does. The forge marks a run superseded only when it
+// cancelled a job of it that no runner had taken, so a superseded run never
+// proves the commit green: only a job of it that a runner ran (it has steps)
+// and that did not pass speaks, failed or still running. A reusable workflow's
+// caller has no steps; the jobs it called speak for it.
+func Speaks(r Run, j Job) bool {
+	return r.SupersededBy == 0 || len(j.Steps) > 0 && stateOf(j.Status, j.Conclusion) != Passed
 }
 
 // stateOf reads one run's or one job's status and conclusion as a state.

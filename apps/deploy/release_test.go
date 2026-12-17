@@ -225,9 +225,10 @@ func TestReleaseIsScopedLikeLive(t *testing.T) {
 	}
 }
 
-// A run a newer run superseded is judged by the jobs that ran: a job that ran
-// and failed still fails the release check, and the jobs it cancelled before a
-// runner took them are no failure.
+// A run a newer run superseded is judged by the jobs that ran and did not pass:
+// a job that ran and failed still fails the release check, the jobs it
+// cancelled before a runner took them are no failure, and what ran green is no
+// proof, since a job of it never ran.
 func TestASupersededRunFailsOnlyByTheJobsThatRan(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -236,7 +237,7 @@ func TestASupersededRunFailsOnlyByTheJobsThatRan(t *testing.T) {
 		fail  []string
 	}{
 		{"a job that ran and failed", "failure", forge.Failed, []string{"test-amd64"}},
-		{"every job that ran passed", "success", forge.Passed, nil},
+		{"every job that ran passed is no proof", "success", forge.None, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
