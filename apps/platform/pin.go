@@ -3,7 +3,7 @@
 //
 // A release builds an image, proves it boots, and mints a tag. None of that makes
 // it live. cd.hanzo.ai does not watch the registry: the ApplicationSet at
-// universe `infra/k8s/hanzo-cd/applicationset-fleet.yaml` runs a git generator over
+// universe `deploy/aws/hanzo-cd/applicationset-fleet.yaml` runs a git generator over
 // `charts/app/values/*/*.yaml` in hanzo-inc/universe, and the Application it
 // generates renders `charts/app` against that file. The `image.tag` scalar in it IS
 // what runs. Until it moves, a release is a published image nobody pulls.
@@ -92,7 +92,7 @@ const (
 
 // universeRemote names the repository that holds every declaration: the one the
 // fleet ApplicationSet's git generator reads (universe
-// infra/k8s/hanzo-cd/applicationset-fleet.yaml, repoURL). It is the name asked
+// deploy/aws/hanzo-cd/applicationset-fleet.yaml, repoURL). It is the name asked
 // for, not the address used: universeGrant reads where GitHub says the repository
 // lives now and clones and pushes there, so a transferred or renamed universe is
 // read and written at its new name with no release in between. git.hanzo.ai

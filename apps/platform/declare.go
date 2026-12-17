@@ -1,7 +1,7 @@
 // declare.go — the DECLARATION plane. An app IS a values file in universe.
 //
 // cd.hanzo.ai does not watch a registry and it does not take an API call. The
-// `fleet` ApplicationSet (universe `infra/k8s/hanzo-cd/applicationset-fleet.yaml`)
+// `fleet` ApplicationSet (universe `deploy/aws/hanzo-cd/applicationset-fleet.yaml`)
 // runs a git generator over `charts/app/values/*/*.yaml` on main, and every file
 // it matches becomes one Application rendering the shared `charts/app` chart.
 // So there is exactly one way to deploy: write a values file. This file is that
@@ -338,7 +338,7 @@ func platformOwned(dir string) bool {
 //
 // ★ `tenant-` IS THE RENAME'S OWN SHADOW. Dropping the prefix from this API made
 // `tenant-` an ordinary name, but the cluster's live fences are still spelled
-// with it: universe infra/k8s/hanzo-cd/project-tenants.yaml declares AppProjects
+// with it: universe deploy/aws/hanzo-cd/project-tenants.yaml declares AppProjects
 // tenant-hanzo, tenant-lux, tenant-zoo, tenant-zen and tenant-maxpower, each
 // admitting namespace `tenant-<org>`. Unreserved, an IAM org named
 // `tenant-maxpower` is a clean label Sanitize passes through untouched, so it
@@ -623,10 +623,10 @@ type valuesDoc struct {
 }
 
 // overlayPrefix is where a cluster's own layer over a declaration lives. The
-// ApplicationSet renders every file with `infra/aws/values/<dir>/<file>` merged
+// ApplicationSet renders every file with `deploy/aws/values/<dir>/<file>` merged
 // over it when that file exists, so what runs is the MERGE — an overlay moves
 // replicas, the image and the ingress for a good share of the fleet.
-const overlayPrefix = "infra/aws/values"
+const overlayPrefix = "deploy/aws/values"
 
 // The chart's own KMS defaults (charts/app/values.yaml), which a kmsSecrets or
 // secrets entry inherits when it names no project or environment.
@@ -822,7 +822,7 @@ func flattenHosts(items []any) []string {
 // Application's AppProject. It travels in the same repository as the values
 // files, so a clone that carries a declaration also carries the rule that will
 // fence it.
-const fleetSet = "infra/k8s/hanzo-cd/applicationset-fleet.yaml"
+const fleetSet = "deploy/aws/hanzo-cd/applicationset-fleet.yaml"
 
 // checkFence refuses to put a declaration on main unless the ApplicationSet
 // would fence it EXACTLY as this API reports.

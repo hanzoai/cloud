@@ -28,9 +28,9 @@ import (
 // twoOrgs is a universe where two orgs each declare one app.
 func twoOrgs() map[string]string {
 	return map[string]string{
-		"charts/app/values/acme/web.yaml":              "partOf: web\nimage:\n  repository: ghcr.io/acme/web\n  tag: v1.0.0\n",
-		"charts/app/values/beta/api.yaml":              "partOf: api\nimage:\n  repository: ghcr.io/beta/api\n  tag: v1.0.0\n",
-		"infra/k8s/hanzo-cd/applicationset-fleet.yaml": fleetSetFixture,
+		"charts/app/values/acme/web.yaml":               "partOf: web\nimage:\n  repository: ghcr.io/acme/web\n  tag: v1.0.0\n",
+		"charts/app/values/beta/api.yaml":               "partOf: api\nimage:\n  repository: ghcr.io/beta/api\n  tag: v1.0.0\n",
+		"deploy/aws/hanzo-cd/applicationset-fleet.yaml": fleetSetFixture,
 	}
 }
 
@@ -487,11 +487,11 @@ func TestSyncRefusesWhatItCannotApply(t *testing.T) {
 			return o
 		}
 		h := harnessOf(t, map[string]string{
-			"charts/app/values/hanzo/a.yaml":               "partOf: p\nimage:\n  repository: ghcr.io/hanzoai/a\n  tag: v1.0.0\n",
-			"charts/app/values/hanzo/b.yaml":               "partOf: p\nimage:\n  repository: ghcr.io/hanzoai/b\n  tag: v1.0.0\n",
-			"charts/app/values/hanzo/c.yaml":               "partOf: p\nimage:\n  repository: ghcr.io/hanzoai/c\n  tag: v1.0.0\n",
-			"charts/app/values/hanzo/d.yaml":               "partOf: p\nimage:\n  repository: ghcr.io/hanzoai/d\n  tag: v1.0.0\n",
-			"infra/k8s/hanzo-cd/applicationset-fleet.yaml": fleetSetFixture,
+			"charts/app/values/hanzo/a.yaml":                "partOf: p\nimage:\n  repository: ghcr.io/hanzoai/a\n  tag: v1.0.0\n",
+			"charts/app/values/hanzo/b.yaml":                "partOf: p\nimage:\n  repository: ghcr.io/hanzoai/b\n  tag: v1.0.0\n",
+			"charts/app/values/hanzo/c.yaml":                "partOf: p\nimage:\n  repository: ghcr.io/hanzoai/c\n  tag: v1.0.0\n",
+			"charts/app/values/hanzo/d.yaml":                "partOf: p\nimage:\n  repository: ghcr.io/hanzoai/d\n  tag: v1.0.0\n",
+			"deploy/aws/hanzo-cd/applicationset-fleet.yaml": fleetSetFixture,
 		},
 			app("hanzo-a", "values/hanzo/a.yaml", nil),
 			app("hanzo-b", "values/hanzo/b.yaml", func(o *unstructured.Unstructured) {

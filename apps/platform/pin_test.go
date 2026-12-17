@@ -518,7 +518,7 @@ func gitRemote(t *testing.T, cloudValues string) (url, bare string) {
 	// fixture carries the RESERVATION form — the one an org's bare name needs —
 	// so a commit here exercises the post-companion-change world.
 	// declare_test.go's TestCommitRefusesAStaleFence covers the other form.
-	setDir := filepath.Join(seed, "infra", "k8s", "hanzo-cd")
+	setDir := filepath.Join(seed, "deploy", "aws", "hanzo-cd")
 	if err := os.MkdirAll(setDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

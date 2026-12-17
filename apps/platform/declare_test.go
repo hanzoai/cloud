@@ -579,7 +579,7 @@ spec:
 
 func writeFleetSet(t *testing.T, root, body string) {
 	t.Helper()
-	dir := filepath.Join(root, "infra", "k8s", "hanzo-cd")
+	dir := filepath.Join(root, "deploy", "aws", "hanzo-cd")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -723,7 +723,7 @@ func TestCommitRefusesAStaleFence(t *testing.T) {
 	// Rewrite the remote's template to the stale form, on main.
 	work := t.TempDir()
 	mustGit(t, "", "clone", "-q", bare, work)
-	set := filepath.Join(work, "infra", "k8s", "hanzo-cd", "applicationset-fleet.yaml")
+	set := filepath.Join(work, "deploy", "aws", "hanzo-cd", "applicationset-fleet.yaml")
 	if err := os.WriteFile(set, []byte(stale), 0o644); err != nil {
 		t.Fatal(err)
 	}

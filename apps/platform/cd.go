@@ -61,7 +61,7 @@ import (
 
 // cdNamespace is where the fleet ApplicationSet generates its Applications. It
 // is the ApplicationSet's own namespace (universe
-// infra/k8s/hanzo-cd/applicationset-fleet.yaml), and naming it here is what
+// deploy/aws/hanzo-cd/applicationset-fleet.yaml), and naming it here is what
 // bounds the access this subsystem needs to one namespace.
 const cdNamespace = "hanzo-cd"
 

@@ -165,8 +165,8 @@ func newDeployHarness(t *testing.T) *deployHarness {
 	inventory.invalidate()
 	t.Cleanup(inventory.invalidate)
 	remote, bare := universeRemoteWith(t, map[string]string{
-		"charts/app/values/hanzo/cloud.yaml":           "partOf: cloud\nimage:\n  repository: ghcr.io/hanzoai/cloud\n  tag: v1.0.0\n",
-		"infra/k8s/hanzo-cd/applicationset-fleet.yaml": fleetSetFixture,
+		"charts/app/values/hanzo/cloud.yaml":            "partOf: cloud\nimage:\n  repository: ghcr.io/hanzoai/cloud\n  tag: v1.0.0\n",
+		"deploy/aws/hanzo-cd/applicationset-fleet.yaml": fleetSetFixture,
 	})
 	t.Cleanup(swapUniverseRemote(remote))
 	reg := fakeRegistry(t, map[string]bool{"v1.0.0": true})

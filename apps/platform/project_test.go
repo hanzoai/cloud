@@ -465,12 +465,12 @@ kmsSecrets:
   secretsPath: /insights
   keys: [DATABASE_URL]
 `,
-		"charts/app/values/hanzo/insights-worker.yaml": "partOf: insights\nimage:\n  repository: ghcr.io/hanzoai/insights-worker\n  tag: v2.0.1\n",
-		"charts/app/values/hanzo/cloud.yaml":           "partOf: cloud\nimage:\n  repository: ghcr.io/hanzoai/cloud\n  tag: v1.0.0\n",
-		"infra/aws/values/hanzo/cloud.yaml":            "partOf: cloud\nreplicas: 2\n",
-		"charts/app/values/hanzo/loose.yaml":           "image:\n  repository: ghcr.io/hanzoai/loose\n  tag: v1.0.0\n",
-		"charts/app/values/acme/web.yaml":              "partOf: shop\nimage:\n  repository: ghcr.io/acme/web\n  tag: v1.0.0\n",
-		"infra/k8s/hanzo-cd/applicationset-fleet.yaml": fleetSetFixture,
+		"charts/app/values/hanzo/insights-worker.yaml":  "partOf: insights\nimage:\n  repository: ghcr.io/hanzoai/insights-worker\n  tag: v2.0.1\n",
+		"charts/app/values/hanzo/cloud.yaml":            "partOf: cloud\nimage:\n  repository: ghcr.io/hanzoai/cloud\n  tag: v1.0.0\n",
+		"deploy/aws/values/hanzo/cloud.yaml":            "partOf: cloud\nreplicas: 2\n",
+		"charts/app/values/hanzo/loose.yaml":            "image:\n  repository: ghcr.io/hanzoai/loose\n  tag: v1.0.0\n",
+		"charts/app/values/acme/web.yaml":               "partOf: shop\nimage:\n  repository: ghcr.io/acme/web\n  tag: v1.0.0\n",
+		"deploy/aws/hanzo-cd/applicationset-fleet.yaml": fleetSetFixture,
 	},
 		cdApplication("hanzo-insights-web", "values/hanzo/insights-web.yaml", "Synced", "aaa111", nil),
 		cdApplication("hanzo-insights-worker", "values/hanzo/insights-worker.yaml", "OutOfSync", "bbb222", []any{
