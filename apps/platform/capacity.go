@@ -1602,7 +1602,8 @@ func waits(s *cloud.Service[state], ctx context.Context, org, arch string) {
 // for room on nodes of arch, here and in the deployment's KV: while it does, the
 // forge holds no more than half of a quota (view.share). The wait ends only by
 // age: while a runner of the provider runs, it holds the quota itself, and a
-// runner admitted says nothing of the provider's other jobs still waiting.
+// runner admitted says nothing of the provider's other jobs still waiting, so
+// its admission marks the wait again, on any architecture (launch).
 func contends(s *cloud.Service[state], ctx context.Context, provider, arch string) {
 	rivals(s).mark(s, ctx, provider, arch)
 }

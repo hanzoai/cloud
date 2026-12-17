@@ -668,9 +668,9 @@ func TestARivalOutlivesAFullClusterOnTheNextHolder(t *testing.T) {
 }
 
 // A provider waits only when its runner is refused for room: a replica without
-// the queue's lease refuses for no room, and nothing is marked. Its runner
-// admitted ends no wait: the provider may have other jobs waiting, and while the
-// runner runs it holds the quota itself, so its waits end only by age.
+// the queue's lease refuses for no room, and marks nothing. Its runner admitted
+// ends no wait and marks one again on any architecture: the provider may have
+// other jobs waiting, and while the runner runs it holds the quota itself.
 func TestARivalWaitsOnlyForRoomAndEndsOnlyByAge(t *testing.T) {
 	one := liveService(t)
 	pods := coordtest.Replicas(t, 2)
@@ -694,8 +694,8 @@ func TestARivalWaitsOnlyForRoomAndEndsOnlyByAge(t *testing.T) {
 	if errors.Is(errs[0], errElsewhere) == errors.Is(errs[1], errElsewhere) {
 		t.Fatalf("two replicas' launches: %v; want one refused for the lease", errs)
 	}
-	if marked := one.Coord.Marked(ctx, rivalMarks, demandWindow); len(marked) != 0 {
-		t.Fatalf("a launch refused for the lease marked GitHub waiting: %v (%v)", marked, errs)
+	if marked := one.Coord.Marked(ctx, rivalMarks, demandWindow); len(marked) != 1 || marked["/github"].IsZero() {
+		t.Fatalf("rival marks %v (%v), want GitHub's admission alone, on any architecture: the launch refused for the lease marks none", marked, errs)
 	}
 	for _, s := range []*cloud.Service[state]{one, two} {
 		heard(s, ctx)

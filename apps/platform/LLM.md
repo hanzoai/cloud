@@ -298,11 +298,17 @@ context of its own (`cleanupTimeout`).
   this runner's architecture or any (`state.rivals`, a second `demand` keyed by provider: a GitHub
   launch refused for room — never for its org's share or the lease — waits on `waitsOn`'s
   architecture, `contends`, KV set `platform:rivals`; a wait ends only by age, since a runner of
-  the provider admitted says nothing of its other jobs and holds the quota itself while it runs; a
-  full pass, and a pass whose forge runners took the room before GitHub's queue was asked, stop
+  the provider admitted says nothing of its other jobs and holds the quota itself while it runs, and
+  each admission marks the wait again on any architecture, so a burst served one job at a time
+  never outlives its one refusal; a full pass, and a pass whose forge runners took the room before GitHub's queue was asked, stop
   the waits' age and mark them again, `ledger.renew`, so a wait outlives the lease moving; full
   passes renew the orgs' waits the same way; with no other provider the forge takes what the quota
-  and the nodes hold), or when one org's runners with this one would hold more than half of any
+  and the nodes hold. Two gaps stand: the forge's queue is asked before GitHub's, as on main, so
+  while the forge's oldest pool is amd64 it takes van's room first and GitHub's amd64 jobs wait
+  behind it (asking GitHub first while a GitHub wait lives, or halving the waited architecture's
+  node room, would close it); and where a lane's node room is less than the forge's half (van),
+  the forge fills it without reaching its half, GitHub is not asked, and its wait, renewed each
+  such pass, stays alive for as long as that lasts), or when one org's runners with this one would hold more than half of any
   quota's pods, requests or limits, or of the memory the nodes have for microVMs (`vmRoom`), or
   when deploy runners with this one would hold more than half of any quota. Fairness between orgs
   is a contention rule, not a cap: the org half applies only while another org holds a runner or
