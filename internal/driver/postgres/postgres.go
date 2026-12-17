@@ -105,6 +105,8 @@ type server struct {
 	inMove sync.Map             // schema -> struct{}: moving in this process right now
 	mover  chan struct{}        // 1-slot gate: at most one move runs in this process at a time
 	locks  lockPool
+	broker brokerState
+	remote bool // reached through the host's session: no pool of its own
 }
 
 // entry is what the process knows of one DSN: the server once it has been proven, or
@@ -213,6 +215,9 @@ func serverOf(dsn string) (*server, error) {
 }
 
 func dial(dsn string) (*server, error) {
+	if inSession() {
+		return &server{remote: true, mover: make(chan struct{}, 1)}, nil
+	}
 	u, err := url.Parse(dsn)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || (u.Host == "" && u.Query().Get("host") == "") {
 		return nil, fmt.Errorf("%s must be a postgres:// URL naming a server", Env)
@@ -415,6 +420,17 @@ func (s *server) ensure(schema string, ns namespace.Namespace, subsystem string)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
 	defer cancel()
+	if s.remote {
+		got, err := remoteEnsure(ctx, ns, subsystem)
+		if err != nil {
+			return err
+		}
+		if got != schema {
+			return fmt.Errorf("postgres: the host made schema %q for a store that is %q", got, schema)
+		}
+		s.made.Store(schema, struct{}{})
+		return nil
+	}
 	// schema is s_ and base32 from Schema, so it is a safe identifier to quote.
 	if err := s.locked(ctx, schema, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `CREATE SCHEMA IF NOT EXISTS "`+schema+`"`); err != nil {
@@ -484,6 +500,12 @@ func Locks() (*sql.DB, error) {
 		return nil, err
 	}
 	s.locks.once.Do(func() {
+		if s.remote {
+			s.locks.db = remoteDB(kindLock, "")
+			s.locks.db.SetMaxOpenConns(lockMax)
+			s.locks.db.SetMaxIdleConns(0)
+			return
+		}
 		s.locks.db = pool(s.cfg, "")
 		s.locks.db.SetMaxOpenConns(lockMax)
 		s.locks.db.SetMaxIdleConns(0)
@@ -496,6 +518,9 @@ func Locks() (*sql.DB, error) {
 // to schema over the server's ONE bounded shared pool (MaxIdleConns=0 on the
 // facade; all idle PG backends live in s.shared up to CLOUD_SQL_MAX_IDLE).
 func (s *server) pool(schema string) *sql.DB {
+	if s.remote {
+		return remoteDB(kindStore, schema)
+	}
 	return multiplexedPool(s.shared, schema)
 }
 
@@ -503,6 +528,9 @@ func (s *server) pool(schema string) *sql.DB {
 // server's ONE bounded describe-exec shared pool for engines that alter tables
 // as they run (hanzoai/base).
 func (s *server) described(schema string) *sql.DB {
+	if s.remote {
+		return remoteDB(kindStore, schema)
+	}
 	return multiplexedPool(s.shared, schema)
 }
 
@@ -540,6 +568,9 @@ func Stores(subsystem string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.remote {
+		return remoteNames(msg{op: opStores, text: subsystem})
+	}
 	rows, err := s.admin.Query(`SELECT namespace FROM `+registry+` WHERE subsystem = $1 AND state = 'moved' ORDER BY namespace`, subsystem)
 	if err != nil {
 		return nil, fmt.Errorf("list %s stores: %w", subsystem, err)
@@ -564,6 +595,9 @@ func Subsystems(ns namespace.Namespace) ([]string, error) {
 	s, err := serverOf(DSN())
 	if err != nil {
 		return nil, err
+	}
+	if s.remote {
+		return remoteNames(msg{op: opSubsystems, text: ns.String()})
 	}
 	rows, err := s.admin.Query(`SELECT subsystem FROM `+registry+` WHERE namespace = $1 ORDER BY subsystem`, ns.String())
 	if err != nil {
@@ -595,6 +629,9 @@ func Exists(ns namespace.Namespace, subsystem string) (bool, error) {
 	if _, ok := s.made.Load(schema); ok {
 		return true, nil
 	}
+	if s.remote {
+		return remoteExists(ns, subsystem)
+	}
 	var one int
 	err = s.admin.QueryRow(`SELECT 1 FROM `+registry+` WHERE schema = $1 AND state = 'moved'`, schema).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -621,6 +658,9 @@ func Lease(ns namespace.Namespace, subsystem, holder string, ttl time.Duration) 
 	s, err := serverOf(DSN())
 	if err != nil {
 		return false, 0, err
+	}
+	if s.remote {
+		return remoteLease(ns, subsystem, holder, ttl)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
 	defer cancel()
@@ -658,6 +698,10 @@ func Unlease(holder string) error {
 		s, err := serverOf(DSN())
 		if err != nil {
 			done <- err
+			return
+		}
+		if s.remote {
+			done <- remoteUnlease(holder)
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), unleaseWithin)

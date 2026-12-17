@@ -41,6 +41,7 @@ var SQLStores = map[string]string{
 	"agent-shares":       "agent",
 	"ai":                 "ai",
 	"agents":             "agent",
+	"audit-audit":        "audit",
 	"authors":            "author",
 	"automations":        "auto",
 	"base":               "base",
@@ -303,20 +304,219 @@ func SQLOwners() []string {
 	return out
 }
 
-// sqlEnv is the CLOUD_SQL_CONNS this app's child is started with, or nothing when the
-// deployment keeps no stores on hanzo-sql.
-func (a App) sqlEnv() []string {
-	if strings.TrimSpace(os.Getenv(sqlDSNEnv)) == "" {
-		return nil
-	}
+// SQLShare is the most connections to hanzo-sql the named app's child may hold at once:
+// an equal part of the replica's budget for an app that opens stores, one for any other.
+// The host's SQL service enforces it, and the child is told it through its environment.
+func SQLShare(app string) int {
 	total := sqlConnsDefault
 	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(sqlConnsEnv))); err == nil && n > 0 {
 		total = n
 	}
 	owners := SQLOwners()
-	share := 1
-	if slices.Contains(owners, a.Name) {
-		share = max(sqlShareFloor, total/len(owners))
+	if slices.Contains(owners, app) {
+		return max(sqlShareFloor, total/len(owners))
 	}
-	return []string{sqlConnsEnv + "=" + strconv.Itoa(share)}
+	return 1
 }
+
+// SQLOwned is the subsystems whose stores the named app opens, sorted.
+func SQLOwned(app string) []string {
+	var out []string
+	for sub, owner := range SQLStores {
+		if owner == app {
+			out = append(out, sub)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// sqlMarker stands for the server's address in a child's environment. A child holds no
+// credential and dials nothing: every statement goes to the host over the session, and
+// the variable only says that stores live on hanzo-sql.
+const sqlMarker = "postgres://session@localhost/session?sslmode=disable"
+
+// sqlEnv is what this app's child is started with to reach hanzo-sql, or nothing when
+// the deployment keeps no stores on hanzo-sql.
+func (a App) sqlEnv() []string {
+	if strings.TrimSpace(os.Getenv(sqlDSNEnv)) == "" {
+		return nil
+	}
+	return []string{sqlDSNEnv + "=" + sqlMarker, sqlConnsEnv + "=" + strconv.Itoa(SQLShare(a.Name))}
+}
+
+// SQLRefRequiredApps names the apps whose statements the host runs only for a verified
+// request or under a named system grant. An app moves here when the host hands it a
+// reference for each request it serves and its background work names a grant.
+var SQLRefRequiredApps = map[string]bool{
+	// the apps with no work outside a request
+	"ask":        true,
+	"blueprint":  true,
+	"bot":        true,
+	"captable":   true,
+	"cloudflare": true,
+	"content":    true,
+	"crawl":      true,
+	"dns":        true,
+	"edge":       true,
+	"engine":     true,
+	"explorer":   true,
+	"kv":         true,
+	"lsp":        true,
+	"market":     true,
+	"meet":       true,
+	"ml":         true,
+	"mq":         true,
+	"patent":     true,
+	"pubsub":     true,
+	"registry":   true,
+	"s3":         true,
+	"skills":     true,
+	"standing":   true,
+	"trust":      true,
+	"usage":      true,
+	"web3":       true,
+	"workflow":   true,
+	"worlds":     true,
+	// one place that opens a store outside a request, now under a grant
+	"amqp":        true,
+	"code":        true,
+	"environment": true,
+	"exec":        true,
+	"experiment":  true,
+	"flow":        true,
+	"graph":       true,
+	"kafka":       true,
+	"label":       true,
+	"patrol":      true,
+	"research":    true,
+	"review":      true,
+	"sbom":        true,
+	"search":      true,
+	"seo":         true,
+	"share":       true,
+	"space":       true,
+	"tax":         true,
+	"template":    true,
+	// two such places, reviewed
+	"account":   true,
+	"ad":        true,
+	"allowance": true,
+	"author":    true,
+	"campaign":  true,
+	"catalog":   true,
+	"compute":   true,
+	"cyber":     true,
+	"email":     true,
+	"esign":     true,
+	"eval":      true,
+	"help":      true,
+	"index":     true,
+	"link":      true,
+	"network":   true,
+	"pref":      true,
+	"prompt":    true,
+	"security":  true,
+	"settings":  true,
+	"validator": true,
+	"websearch": true,
+}
+
+// SQLSystemGrants names, for each app, the system grants its statements may claim: work
+// that no request stands behind.
+//
+// "platform" lets an app use a store in the platform namespace (an engine's own state,
+// a table no tenant owns) with no request behind it; "migrate" lets a store's schema
+// migration run when it is opened outside the request that first needed it.
+var SQLSystemGrants = map[string][]string{
+	"ask":         standard,
+	"blueprint":   standard,
+	"bot":         standard,
+	"captable":    standard,
+	"cloudflare":  standard,
+	"content":     standard,
+	"crawl":       standard,
+	"dns":         standard,
+	"edge":        standard,
+	"engine":      standard,
+	"explorer":    standard,
+	"kv":          standard,
+	"lsp":         standard,
+	"market":      standard,
+	"meet":        standard,
+	"ml":          standard,
+	"mq":          standard,
+	"patent":      standard,
+	"pubsub":      standard,
+	"registry":    standard,
+	"s3":          standard,
+	"skills":      standard,
+	"standing":    standard,
+	"trust":       standard,
+	"usage":       standard,
+	"web3":        standard,
+	"workflow":    standard,
+	"worlds":      standard,
+	"amqp":        standard,
+	"code":        standard,
+	"environment": standard,
+	"exec":        standard,
+	"experiment":  standard,
+	"flow":        standard,
+	"graph":       standard,
+	"kafka":       standard,
+	"label":       standard,
+	"patrol":      standard,
+	"research":    standard,
+	"review":      standard,
+	"sbom":        standard,
+	"search":      standard,
+	"seo":         standard,
+	"share":       standard,
+	"space":       standard,
+	"tax":         standard,
+	"template":    standard,
+	"account":     standard,
+	"ad":          standard,
+	"allowance":   standard,
+	"author":      standard,
+	"campaign":    standard,
+	"catalog":     standardPlus,
+	"compute":     standardPlus,
+	"cyber":       standard,
+	"email":       standard,
+	"esign":       standard,
+	"eval":        standard,
+	"help":        standard,
+	"index":       standard,
+	"link":        standard,
+	"network":     standard,
+	"pref":        standard,
+	"prompt":      standard,
+	"security":    standard,
+	"settings":    standard,
+	"validator":   standard,
+	"websearch":   standard,
+}
+
+// standard is what an app that reaches only its tenants' stores through requests holds:
+// the platform namespace (its engine's own state) and its stores' migrations.
+var standard = []string{"platform", "migrate"}
+
+// standardPlus adds background work that names its own grant (a periodic sync, an ingest
+// that outlives its request).
+var standardPlus = []string{"platform", "migrate", "background"}
+
+// SQLSharedStores are the subsystems whose stores every app may open, not only the app
+// that owns them: a platform-wide plane each process reads (the gateway's policy). The
+// host's SQL service refuses any other cross-app open.
+var SQLSharedStores = []string{"gateway"}
+
+// SQLShared reports whether any app may open the named subsystem's stores.
+func SQLShared(subsystem string) bool { return slices.Contains(SQLSharedStores, subsystem) }
+
+// SQLRefRequired reports whether the named app must present a reference or a grant.
+func SQLRefRequired(app string) bool { return SQLRefRequiredApps[app] }
+
+// SQLSystem reports whether app holds the system grant name.
+func SQLSystem(app, name string) bool { return slices.Contains(SQLSystemGrants[app], name) }

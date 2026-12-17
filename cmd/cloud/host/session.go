@@ -1,0 +1,90 @@
+package host
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"hanzo.ai/cloud/internal/driver/postgres"
+	"hanzo.ai/cloud/internal/session"
+	"zap-proto.io/zip"
+)
+
+// childStreams bounds the streams one child holds open on its session. A pooled
+// database connection in a child is a stream, so this is its pool sizes summed, not a
+// count of server connections (those are bounded by the app's share).
+const childStreams = 1024
+
+// childBoot is how long the host waits to recognise a connecting child: it connects to
+// open its stores while it boots, and zip records it as running when it is ready.
+const childBoot = 2 * time.Minute
+
+// startSession serves the children's session: the one local connection each plugin
+// child has to this host, and the services on it. A child is named by the process the
+// kernel says is on the socket, matched to the process zip started for it, so it is
+// never a claim the child makes. The listener closes with ctx.
+func startSession(ctx context.Context, app *zip.App, refs *session.RefTable) error {
+	dir := strings.TrimSpace(os.Getenv("ZIP_RUNTIME_DIR"))
+	if dir == "" {
+		return errors.New("session: no runtime directory")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, session.SocketName)
+	_ = os.Remove(path) // a socket file outlives the process that bound it
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return fmt.Errorf("session: %w", err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		_ = ln.Close()
+		return err
+	}
+	srv := session.NewServer(session.Config{
+		Refs: refs,
+		Identify: func(c session.Cred) (string, error) {
+			name, err := childOf(app, c)
+			if err != nil {
+				app.Logger().Warn("session: connection refused", "pid", c.PID, "err", err)
+			}
+			return name, err
+		},
+		// A child opens its stores while it boots, before zip records it as running.
+		IdentifyWait: childBoot,
+		MaxStreams:   childStreams,
+	})
+	postgres.Serve(srv, refs)
+	go func() {
+		<-ctx.Done()
+		_ = ln.Close()
+	}()
+	go func() { _ = srv.Serve(ln) }()
+	return nil
+}
+
+// startSlack is how far a process's start may be from when zip records starting it: the
+// two clocks are read a moment apart, and a process that reuses a dead child's id starts
+// long after.
+const startSlack = 5 * time.Second
+
+// childOf is the app zip started as the process c. The id must match the one zip holds
+// for a running child AND the process must have started when zip says it started that
+// child, so a later process that was given a dead child's id is nobody.
+func childOf(app *zip.App, c session.Cred) (string, error) {
+	for _, s := range app.Plugins() {
+		if !s.Running || s.PID != c.PID {
+			continue
+		}
+		if d := c.Start.Sub(s.Since); d < -startSlack || d > startSlack {
+			return "", fmt.Errorf("session: process %d did not start when %s was started", c.PID, s.Name)
+		}
+		return s.Name, nil
+	}
+	return "", fmt.Errorf("session: process %d is not a child of this host", c.PID)
+}
