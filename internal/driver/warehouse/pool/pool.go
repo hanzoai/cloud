@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"reflect"
 	"regexp"
 	"strings"
@@ -18,15 +19,46 @@ import (
 	ds "github.com/hanzo-ds/go"
 	"github.com/hanzo-ds/go/lib/driver"
 	"github.com/hanzo-ds/go/lib/proto"
-	orm "hanzo.ai/orm/datastore"
 )
 
-// Config addresses one warehouse; Env reads it from DATASTORE_ADDR, DATASTORE_DB,
-// DATASTORE_USER and DATASTORE_PASSWORD.
-type Config = orm.Config
+// Config addresses one warehouse.
+type Config struct {
+	Addr     string // host:port of the native port; empty disables the plane
+	Database string // default "hanzo"; a bare identifier
+	User     string // default "default"
+	Password string
+	// Scoped puts each statement's Scope on it as the server settings SQL_org and
+	// SQL_grant, which the row policies and insert constraints of tenant tables read.
+	// The host's own code (no scope on its context) runs under the grant "host".
+	Scoped bool
+}
 
-// Env is the process environment's warehouse.
-func Env() Config { return orm.Env() }
+// Env reads the warehouse from DATASTORE_ADDR, DATASTORE_DB, DATASTORE_USER and
+// DATASTORE_PASSWORD, and DATASTORE_SCOPED=1 for Scoped.
+func Env() Config {
+	get := func(k, def string) string {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
+		return def
+	}
+	return Config{
+		Addr: get("DATASTORE_ADDR", ""), Database: get("DATASTORE_DB", "hanzo"), User: get("DATASTORE_USER", "default"),
+		Password: os.Getenv("DATASTORE_PASSWORD"), Scoped: get("DATASTORE_SCOPED", "") == "1",
+	}
+}
+
+// scoped is ctx with the statement's scope as settings, when the pool enforces them.
+func (l *Local) scoped(ctx context.Context) context.Context {
+	if !l.cfg.Scoped {
+		return ctx
+	}
+	s, ok := wh.ScopeOf(ctx)
+	if !ok {
+		s = wh.Scope{Grant: "host"}
+	}
+	return ds.Context(ctx, ds.WithSettings(ds.Settings{"SQL_org": ds.CustomSetting{Value: s.Org}, "SQL_grant": ds.CustomSetting{Value: s.Grant}}))
+}
 
 const (
 	dialTimeout      = 5 * time.Second
@@ -212,7 +244,7 @@ func (l *Local) Exec(ctx context.Context, stmt string, args ...any) error {
 	if c == nil {
 		return wh.ErrUnavailable
 	}
-	return unsure(c.Exec(ctx, stmt, args...))
+	return unsure(c.Exec(l.scoped(ctx), stmt, args...))
 }
 
 func (l *Local) Query(ctx context.Context, q string, args ...any) ([]map[string]any, error) {
@@ -236,7 +268,7 @@ func (l *Local) Rows(ctx context.Context, q string, args ...any) (wh.Rows, error
 	if c == nil {
 		return nil, wh.ErrUnavailable
 	}
-	rs, err := c.Query(ctx, q, args...)
+	rs, err := c.Query(l.scoped(ctx), q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +325,7 @@ func (l *Local) Batch(ctx context.Context, stmt string, rows [][]any) (int, erro
 	if loc == nil || !strings.HasPrefix(strings.ToUpper(strings.TrimSpace(stmt)), "INSERT") {
 		return 0, errors.New("warehouse: a batch is one INSERT INTO t (cols) VALUES (?, ...)")
 	}
-	b, err := c.PrepareBatch(ctx, stmt[:loc[0]])
+	b, err := c.PrepareBatch(l.scoped(ctx), stmt[:loc[0]])
 	if err != nil {
 		return 0, err
 	}

@@ -1,6 +1,7 @@
 package warehouse
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,6 +38,8 @@ type Systems func(app string) []string
 type Server struct {
 	st      Store
 	systems Systems
+	// MaxResult bounds the bytes of one result sent; zero is the default (256 MiB).
+	MaxResult int
 
 	mu   sync.Mutex
 	host int
@@ -97,10 +100,11 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 	// The org the ask counts against is the verified request's. With no request the
 	// ask must be under a grant the host recorded for this app.
 	var org string
+	var scope Scope
 	if who, ok := st.Caller(); ok && who.Org != "" {
-		org = who.Org
+		org, scope = who.Org, Scope{Org: who.Org}
 	} else if q.System != "" && slices.Contains(s.systems(p.App), q.System) {
-		org = "system:" + p.App + ":" + q.System
+		org, scope = "system:"+p.App+":"+q.System, Scope{Grant: q.System}
 	} else {
 		fail(ctx, st, CodeForbidden, errors.New("a statement needs a verified request or a system grant the app holds"))
 		return
@@ -111,7 +115,7 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 		return
 	}
 	defer release()
-	ctx, cancel := context.WithTimeout(ctx, maxTime)
+	ctx, cancel := context.WithTimeout(WithScope(ctx, scope), maxTime)
 	defer cancel()
 	// The statement and its arguments are the stream's first message, and a batch's
 	// rows the ones after it, each bounded before it is held.
@@ -140,6 +144,12 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 	if len(q.SQL) > maxSQL || len(q.Args) > maxArgs || len(q.Rows) > maxBatch {
 		fail(ctx, st, CodeBad, errors.New("the statement is over a bound"))
 		return
+	}
+	if q.SQL != "" {
+		if err := Screen(q.SQL); err != nil {
+			fail(ctx, st, CodeForbidden, err)
+			return
+		}
 	}
 	switch q.Op {
 	case OpReady:
@@ -245,7 +255,7 @@ func (s *Server) query(ctx context.Context, st *link.Stream, q *Req) {
 		}
 		batch = append(batch, row)
 		total += size - before
-		if total > maxResult {
+		if total > cmp.Or(s.MaxResult, maxResult) {
 			fail(ctx, st, CodeFailed, errors.New("the result is over the size one statement may return"))
 			return
 		}
