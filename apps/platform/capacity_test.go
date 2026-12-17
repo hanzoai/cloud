@@ -828,3 +828,20 @@ func TestRunnerUsageStore(t *testing.T) {
 		t.Fatalf("arm64: %+v, %v", arm, err)
 	}
 }
+
+// A quota that bounds nothing a runner pod is charged — services and configmaps
+// alone — does not silence the warning.
+func TestAQuotaThatBoundsNoRunnerKeepsTheWarning(t *testing.T) {
+	plain := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1", "kind": "ResourceQuota",
+		"metadata": map[string]any{"name": "object-counts", "namespace": "hanzo"},
+		"spec":     map[string]any{"hard": map[string]any{"services": "10", "configmaps": "50"}},
+	}}
+	s := clusterService(t, nil, append(lanNodes(), runtime.Object(plain), liveLimits(), kataClass())...)
+	var buf bytes.Buffer
+	s.Log = luxlog.New("test").Output(&buf)
+	checkRunnerGrants(s, context.Background())
+	if strings.Count(buf.String(), "no resource quota holds runners") != 1 {
+		t.Fatalf("a quota of services and configmaps alone silenced the warning\n%s", buf.String())
+	}
+}

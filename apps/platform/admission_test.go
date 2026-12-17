@@ -588,3 +588,45 @@ func TestAnAdmittedRunnerServesItsOrgsWait(t *testing.T) {
 		t.Fatalf("served marks %v, want amd64/acme and /acme", served)
 	}
 }
+
+// ending is a shared KV that answers nothing to a caller whose context ended,
+// as the driver does.
+type ending struct{ coord.Backend }
+
+func (e ending) Join(ctx context.Context, set string, r coord.Record, ttl time.Duration, force bool) (*coord.Record, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return e.Backend.Join(ctx, set, r, ttl, force)
+}
+
+func endingPod(b coord.Backend, id string) *coord.Coord {
+	return coord.OnBackend(ending{b}, coord.Config{Deployment: "memory", Self: coord.Member{ID: id, Addr: id + ":8443"}, Instance: id})
+}
+
+// A serve is marked in the KV even when the admission's context has ended: the
+// lease ending between the Job and the mark is when the next holder reads it.
+func TestAServeMarkedAsTheLeaseEndsIsSeenByTheNextHolder(t *testing.T) {
+	one := liveService(t)
+	m := coord.NewMemory()
+	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store}}
+	one.Coord, two.Coord = endingPod(m.Backend(), "cloud-0"), endingPod(m.Backend(), "cloud-1")
+	ctx := context.Background()
+	t.Cleanup(func() { one.Coord.Close(ctx); two.Coord.Close(ctx) })
+	for i, l := range []string{"linux-arm64", "linux-arm64", "linux-amd64"} {
+		if _, err := launch(one, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: int64(100 + i),
+			Labels: []string{l}, Token: "jit"}); err != nil {
+			t.Fatalf("hanzo runner %d: %v", i, err)
+		}
+	}
+	waits(one, ctx, "lux", "")
+	lost, cancel := context.WithCancel(ctx)
+	cancel()
+	serves(one, lost, "lux", "amd64")
+	if served := two.Coord.Marked(ctx, servedMarks, 2*demandWindow); served["amd64/lux"].IsZero() || served["/lux"].IsZero() {
+		t.Fatalf("the serve did not reach the KV: %v", served)
+	}
+	if _, err := launch(two, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: 199, Labels: []string{"linux-amd64"}, Token: "jit"}); err != nil {
+		t.Fatalf("lux, served as the lease moved, still waits on the next holder %v; hanzo refused: %v", two.State.demand.orgs(time.Now()), err)
+	}
+}

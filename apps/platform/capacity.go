@@ -525,6 +525,12 @@ func (q quota) counts(priority string) bool {
 	return q.covers(priority) || priority == deployPriorityClass && q.covers(runnerPriorityClass)
 }
 
+// bounds reports whether the quota limits anything a runner pod is charged:
+// pods, requests or limits. One of services and configmaps alone holds no runner.
+func (q quota) bounds() bool {
+	return q.hard.pods != unbounded || q.hard.req != boundless || q.hard.lim != boundless
+}
+
 // overflows names what c would take the quota past, or "".
 func (q quota) overflows(c charge) string {
 	if c.pods > q.hard.pods-q.used.pods {
@@ -1503,12 +1509,14 @@ func waits(s *cloud.Service[state], ctx context.Context, org, arch string) {
 // meets its wait there and its wait for any architecture, here and in the
 // deployment's KV: the process that admits next, wherever the lease goes, does
 // not hear those waits again. It ends them here no earlier than the KV marks
-// them, so the mark, heard back, ends nothing seen since.
+// them, so the mark, heard back, ends nothing seen since. The marks are written
+// past the end of ctx, the admission's: a lease that ends between the Job and
+// this call is exactly when the next holder reads them.
 func serves(s *cloud.Service[state], ctx context.Context, org, arch string) {
 	var skew time.Duration
 	if c := shared(s); c != nil {
 		for _, a := range []string{arch, ""} {
-			c.Mark(ctx, servedMarks, a+"/"+org, 2*demandWindow)
+			c.Mark(context.WithoutCancel(ctx), servedMarks, a+"/"+org, 2*demandWindow)
 		}
 		skew = c.Skew()
 	}
@@ -1801,7 +1809,7 @@ func checkRunnerGrants(s *cloud.Service[state], ctx context.Context) {
 		return // a grant it lacks is named above
 	}
 	for i := range quotas.Items {
-		if readQuota(&quotas.Items[i]).counts(runnerPriorityClass) {
+		if q := readQuota(&quotas.Items[i]); q.counts(runnerPriorityClass) && q.bounds() {
 			return
 		}
 	}
