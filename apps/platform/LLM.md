@@ -67,7 +67,12 @@ A forge runner registers with its owner's token (`forge.Client.RunnerToken`, `PO
 owner's jobs. The token is a credential for the owner's whole pool, so the pod splits in two: the init container `register` reads the token from the Job's Secret,
 registers an ephemeral runner and writes `.runner` to an emptyDir at `/data`; the runner container
 runs `git-runner daemon --once` from that file (`daemonScript`, with the 10-minute idle exit) and
-carries no registration in its environment, which a job's steps can read. The queue asks each
+carries no registration in its environment, which a job's steps can read. The daemon declares
+before it asks for work; a declare that never left the pod ends it, and the script runs it again
+as register is run (below). git-runner itself sends such a declare again from hanzoai/git-runner#1
+on (typed: `*net.DNSError`, a dial `*net.OpError`); the runner image carries it once hanzoai/ci
+`runner/Dockerfile` `GIT_RUNNER_REV` names that merge (`runner/VERSION` 9.1.2) and universe's
+`RUNNER_IMAGE` pins that image. The queue asks each
 owner's token once a pass. GitHub runners are unchanged: a just-in-time configuration is single-use.
 
 Each Job's registration Secret is its own: named for the Job with a random part
@@ -75,10 +80,13 @@ Each Job's registration Secret is its own: named for the Job with a random part
 with the Job and a former Job's Secret of the same runner name is never read or touched. Both
 containers run in `/data` (`workingDir`), whatever the image's WORKDIR. The register container's
 resources go through the LimitRange as a runner's do (`registerShape`: its min raises both, its max
-holds the limits, its ratio raises the requests). The register step (`registerScript`) tries
-again only when it never reached the forge — `i/o timeout`, `no such host`, `server misbehaving`,
-`connection refused`/`reset`, `network is unreachable`, a TLS handshake timeout — six tries, 2 to
-10 s apart; any answer the forge gave fails at once. The script prints the token nowhere. A 401 on
+holds the limits, its ratio raises the requests). The register step (`registerScript`) sends a
+register again only when it never left the pod (`unsent`): zip's transport failure, `zip: call
+<op> at <host>: `, on `lookup ` (DNS), `error when dialing ` or `dial tcp` — six tries, 2 to 10 s
+apart. Any answer the forge gave, and a reply that never came after the request was sent (`error
+when reading response headers: read tcp ...`), fails at once: the forge may have registered it. The
+register container gets the daemon's `RUNNER_FETCH_TIMEOUT`, so a slow answer is waited for rather
+than given up on. The script prints the token nowhere. A 401 on
 the token ask is `forge.ErrCredentialRejected` and drops the cached forge credential, as a 401 on
 the queue read does; the pass stops there. The forge answers the
 owner's latest active token; it has no call that retires one, so the token is not rotated per
@@ -148,7 +156,9 @@ one process lock, and only on the process holding the queue's lease (`queueLease
 deployment declares — with the pass's context ending when the lease does. The lease is fenced
 (`coord.Fence`): it never runs on the object store's silence, so while the store fails no process
 admits, even where `CLOUD_REPLICAS`/`CLOUD_PEERS` under-declare the writers. Another process
-refuses with `errElsewhere` (an `errTooManyRunners`) and marks the org waiting; the job stays
+refuses with `errElsewhere` (an `errTooManyRunners`) and marks the org waiting; the holder asks
+the lease again (`Hold`) right before it creates the Job, so a process that stalled since it read
+the cluster creates nothing after a takeover. The job stays
 queued, and the holder's queue loop starts it — a forge job within a tick, a GitHub job at the next
 reconcile (5 minutes). A launch whose context ends after its Job is made deletes the Job on a
 context of its own (`cleanupTimeout`).
@@ -198,19 +208,26 @@ context of its own (`cleanupTimeout`).
   when deploy runners with this one would hold more than half of any quota. Fairness between orgs
   is a contention rule, not a cap: the org half applies only while another org holds a runner or
   waits for room on nodes of this runner's architecture (`demand`: a launch in flight, a refusal
-  within 10 minutes, a forge job held behind its lane), so an org alone takes what the quota and
-  the nodes hold. A wait is per architecture: one refused only for its nodes' room (`errLane`) or
-  by a replica without the lease (`errElsewhere`) waits on its job's; one a quota or a share
-  refused waits on every one, since a quota is every lane's. While the cluster has no room
-  (`drain`'s `free <= 0`) no wait lapses (`stall`). Every process marks its waits in the KV
-  (`coord.Mark`, set `platform:waiting`, `<arch>/<org>`, 10-minute TTL, signed); the lease holder
+  not served since, a forge job held behind its lane), and only to an org that holds a runner, so
+  an org alone takes what the quota and the nodes hold and an org's first runner is never refused
+  by its share (`quota.half` likewise never refuses a group's first: forge, deploy, org). A wait
+  is per architecture: one refused only for its nodes' room (`errLane`) or by a replica without
+  the lease (`errElsewhere`) waits on its job's; one a quota or a share refused waits on every one,
+  since a quota is every lane's. A wait ages only while the cluster has room: its age is the time
+  since it was seen less the time the cluster was full since, each full pass (`drain`'s `free <=
+  0`, `stall`) counting until the next is due; it lapses at 10 minutes of age, and ends when its
+  org's runner is admitted on that architecture (`serve`, which also ends its any-architecture
+  wait). A mark no later than a wait's end is not heard again. Every process marks its waits in
+  the KV (`coord.Mark`, set `platform:waiting`, `<arch>/<org>`, 10-minute TTL, signed with its
+  own key over the set's name, so a mark is no live-set member); the lease holder
   adds them to its own on every pass and admission (`heard`), so a refusal on any replica is demand
   on the one that admits. With the KV down each process sees only its own. A deploy runner holds no
   org's share and is no org's demand. An apiserver "exceeded quota" is the same refusal; so is no node of the job's
   architecture (`errNoNode`). Both are `cloud.ErrRunnerCapacity`, which the job op answers 429. The
   queue holds back the refused (arch, accelerator) lane for a room, no-node or forge-half refusal,
-  but only the refused share — that org's jobs, or the deploy runners' — for an org-half or
-  deploy-half refusal (`errShare`), so another org's job in the lane still takes the room. It logs
+  but only the refused share in that lane — that org's jobs, or the deploy runners' — for an
+  org-half or deploy-half refusal (`errShare`), so another org's job in the lane still takes the
+  room and the org's job in another lane is still asked. It logs
   why once per refusal, and asks providers for `view.room` runners: the baseline count the nodes and
   the quotas' pods, requests and limits all hold.
 - **Deploy priority.** `hanzo-deploy` goes only to the `admin` org's jobs whose labels say deploy;

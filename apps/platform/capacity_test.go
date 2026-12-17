@@ -267,25 +267,29 @@ func TestQuota(t *testing.T) {
 		}
 	}
 
-	// The forge's half counts the runner being admitted: held past half refuses.
+	// A half counts the runner being admitted: held past half refuses. A group
+	// holding none is never refused, whatever its first runner's size.
 	lim := amount{128000, 224 * gi, unbounded}
+	one := charge{pods: 1}
 	for _, c := range []struct {
-		hard, held charge
-		half       string
+		hard, held, c charge
+		half          string
 	}{
-		{charge{pods: 6, req: boundless, lim: boundless}, charge{pods: 3}, ""},
-		{charge{pods: 6, req: boundless, lim: boundless}, charge{pods: 4}, "pods"},
-		{charge{pods: 4, req: boundless, lim: boundless}, charge{pods: 3}, "pods"},
-		{charge{pods: unbounded, req: amount{12000, unbounded, unbounded}, lim: boundless}, charge{pods: 1, req: amount{6000, 0, 0}}, ""},
-		{charge{pods: unbounded, req: amount{12000, unbounded, unbounded}, lim: boundless}, charge{pods: 1, req: amount{6001, 0, 0}}, "requests.cpu"},
-		{charge{pods: unbounded, req: amount{12000, 24 * gi, unbounded}, lim: boundless}, charge{pods: 1, req: amount{5000, 13 * gi, 0}}, "requests.memory"},
-		{charge{pods: unbounded, req: boundless, lim: boundless}, charge{pods: 99, req: amount{99000, 99 * gi, 0}}, ""},
-		{charge{pods: unbounded, req: boundless, lim: lim}, charge{pods: 3, lim: amount{21000, 112 * gi, 0}}, ""},
-		{charge{pods: unbounded, req: boundless, lim: lim}, charge{pods: 3, lim: amount{21000, 113 * gi, 0}}, "limits.memory"},
-		{charge{pods: unbounded, req: boundless, lim: lim}, charge{pods: 3, lim: amount{64001, 0, 0}}, "limits.cpu"},
+		{charge{pods: 6, req: boundless, lim: boundless}, charge{pods: 2}, one, ""},
+		{charge{pods: 6, req: boundless, lim: boundless}, charge{pods: 3}, one, "pods"},
+		{charge{pods: 4, req: boundless, lim: boundless}, charge{pods: 2}, one, "pods"},
+		{charge{pods: 1, req: boundless, lim: boundless}, charge{}, one, ""},
+		{charge{pods: unbounded, req: amount{12000, unbounded, unbounded}, lim: boundless}, charge{pods: 1, req: amount{3000, 0, 0}}, charge{pods: 1, req: amount{3000, 0, 0}}, ""},
+		{charge{pods: unbounded, req: amount{12000, unbounded, unbounded}, lim: boundless}, charge{pods: 1, req: amount{3000, 0, 0}}, charge{pods: 1, req: amount{3001, 0, 0}}, "requests.cpu"},
+		{charge{pods: unbounded, req: amount{12000, unbounded, unbounded}, lim: boundless}, charge{}, charge{pods: 1, req: amount{12000, 0, 0}}, ""},
+		{charge{pods: unbounded, req: amount{12000, 24 * gi, unbounded}, lim: boundless}, charge{pods: 1, req: amount{2000, 6 * gi, 0}}, charge{pods: 1, req: amount{3000, 7 * gi, 0}}, "requests.memory"},
+		{charge{pods: unbounded, req: boundless, lim: boundless}, charge{pods: 98, req: amount{98000, 98 * gi, 0}}, charge{pods: 1, req: amount{1000, gi, 0}}, ""},
+		{charge{pods: unbounded, req: boundless, lim: lim}, charge{pods: 2, lim: amount{14000, 75 * gi, 0}}, charge{pods: 1, lim: amount{7000, 37 * gi, 0}}, ""},
+		{charge{pods: unbounded, req: boundless, lim: lim}, charge{pods: 2, lim: amount{14000, 75 * gi, 0}}, charge{pods: 1, lim: amount{7000, 38 * gi, 0}}, "limits.memory"},
+		{charge{pods: unbounded, req: boundless, lim: lim}, charge{pods: 2, lim: amount{60000, 0, 0}}, charge{pods: 1, lim: amount{4001, 0, 0}}, "limits.cpu"},
 	} {
-		if got := (quota{hard: c.hard}).half(c.held); got != c.half {
-			t.Errorf("hard %+v held %+v: half %q, want %q", c.hard, c.held, got, c.half)
+		if got := (quota{hard: c.hard}).half(c.held, c.c); got != c.half {
+			t.Errorf("hard %+v held %+v admitting %+v: half %q, want %q", c.hard, c.held, c.c, got, c.half)
 		}
 	}
 }

@@ -272,10 +272,11 @@ func fairOrder(jobs []forge.Job) []forge.Job {
 // rest of the pass: the jobs behind it in that lane wait with it, so a smaller
 // one does not take the room it is waiting for, while a job of another lane,
 // whose nodes may have room, still starts. A job refused for its share (errShare)
-// holds back only the jobs of that share — its org's, or the deploy runners' —
-// so another org's job in the same lane still takes the room. Each refusal is
-// logged once, naming each node's reason, and an owner the forge gives no
-// registration once, with how many of its jobs wait for it.
+// holds back only the jobs of that share in its lane — its org's, or the deploy
+// runners' — so another org's job in the same lane still takes the room, and the
+// org's job in another lane, where no one may contend, is still asked. Each
+// refusal is logged once, naming each node's reason, and an owner the forge gives
+// no registration once, with how many of its jobs wait for it.
 func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int {
 	jobs, err := fc.Queued(ctx)
 	if err != nil {
@@ -287,7 +288,7 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 	}
 	started := 0
 	full := map[string]error{}    // each lane held this pass, by the refusal that holds it
-	spent := map[string]bool{}    // each share refused this pass
+	spent := map[string]bool{}    // each share refused this pass, by lane
 	tokens := map[string]string{} // each owner's registration, asked once a pass; "" when refused
 	refused := map[string]error{} // why the forge gave an owner none
 	unserved := map[string]int{}  // the jobs of each such owner
@@ -307,7 +308,7 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		if priority == deployPriorityClass {
 			share = deployPriorityClass
 		}
-		if why := full[lane]; why != nil || spent[share] {
+		if why := full[lane]; why != nil || spent[share+" "+lane] {
 			if w := (waiter{org, waitsOn(why, arch)}); errors.Is(why, errTooManyRunners) && priority != deployPriorityClass && !waited[w] {
 				waited[w] = true
 				waits(s, ctx, w.org, w.arch) // it waits for room behind its lane's refusal
@@ -340,10 +341,12 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		switch {
 		case err == nil:
 			started++
+			delete(waited, waiter{org, arch}) // launch served these waits (demand.serve)
+			delete(waited, waiter{org, ""})
 			s.Log.Info("runner queue: runner started for class", "org", org, "owner", j.Owner, "labels", j.Labels, "queued", j.ID, "runner", name)
 		case errors.Is(err, errShare):
-			spent[share] = true
-			s.Log.Info("runner queue: share waits", "share", share, "repo", repo, "job", j.ID, "err", err)
+			spent[share+" "+lane] = true
+			s.Log.Info("runner queue: share waits", "share", share, "lane", lane, "repo", repo, "job", j.ID, "err", err)
 		case errors.Is(err, errTooManyRunners), errors.Is(err, errNoNode):
 			full[lane] = err
 			s.Log.Info("runner queue: lane waits", "lane", lane, "repo", repo, "job", j.ID, "err", err)

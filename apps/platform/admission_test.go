@@ -449,3 +449,86 @@ func (d *demand) orgs(now time.Time) map[string]bool {
 	}
 	return out
 }
+
+// A wait ages only while the cluster has room: each full pass stands for a
+// queueInterval in which it does not age, and none restarts it. A wait ends when
+// its org is served, or once it is demandWindow old, and the mark it was heard
+// from is not heard again; a later mark is.
+func TestAWaitAgesOnlyWhileTheClusterHasRoom(t *testing.T) {
+	var d demand
+	t0 := time.Unix(1_000_000, 0)
+	d.wait("lux", "", t0)
+	d.stall(t0.Add(time.Minute))
+	d.stall(t0.Add(time.Minute + queueInterval)) // one full minute, two passes
+	if !d.waiting(t0.Add(demandWindow))[waiter{"lux", ""}] {
+		t.Fatalf("lux lapsed %v after it was seen, %v of it full", demandWindow, 2*queueInterval)
+	}
+	if d.waiting(t0.Add(demandWindow + 2*queueInterval))[waiter{"lux", ""}] {
+		t.Fatalf("lux waits after %v of room", demandWindow)
+	}
+	d.hear("lux", "", t0)
+	if d.waiting(t0.Add(demandWindow + 2*queueInterval))[waiter{"lux", ""}] {
+		t.Fatal("the mark of a wait that lapsed was heard again")
+	}
+
+	d.wait("acme", "amd64", t0)
+	d.serve("acme", "amd64", t0.Add(time.Second))
+	d.hear("acme", "amd64", t0)
+	if d.waiting(t0.Add(2 * time.Second))[waiter{"acme", "amd64"}] {
+		t.Fatal("acme waits after its runner was admitted")
+	}
+	d.hear("acme", "amd64", t0.Add(3*time.Second))
+	if !d.waiting(t0.Add(4 * time.Second))[waiter{"acme", "amd64"}] {
+		t.Fatal("acme refused again after it was served does not wait")
+	}
+}
+
+// An org holding no runner is never refused by its share. A runner whose own
+// limit is more than half the memory the nodes have for microVMs (evo down)
+// would otherwise wait on every other org, and two such orgs on each other,
+// while dgx idles.
+func TestAnOrgHoldingNoRunnerIsNotRefusedByItsShare(t *testing.T) {
+	evoDown := testNode("evo", "amd64", "29", "98Gi", nil)
+	_ = unstructured.SetNestedSlice(evoDown.Object, []any{map[string]any{"type": "Ready", "status": "False"}}, "status", "conditions")
+	t.Setenv(runnerRuntimeEnv, "")
+	s := clusterService(t, nil, testNode("dgx", "arm64", "20", "117.7Gi", nil), evoDown, liveQuota(), liveLimits(), kataClass())
+	ctx := context.Background()
+	for _, org := range []string{"acme", "hog"} {
+		work := workload("github", org+"/big", []string{"linux-arm64"})
+		for i := range 20 {
+			mem := gi
+			if i == 0 {
+				mem = 50 * gi // its p90 limit: 56Gi with headroom, past half of what dgx holds for microVMs
+			}
+			if err := s.State.store.recordRun(ctx, record{org: org, workload: work, arch: "arm64", pod: fmt.Sprint(work, i),
+				cpu: 1000, cpuPeak: 2000, mem: mem, samples: 40}, time.Unix(int64(1000+i), 0)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	s.State.demand.wait("acme", "arm64", time.Now())
+	_, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "hog", Repo: "hog/big", Token: "jit", Labels: []string{"linux-arm64"}, ID: 1})
+	if err != nil {
+		t.Fatalf("hog's first runner with acme waiting, on an idle dgx: %v", err)
+	}
+	_, err = launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "hog", Repo: "hog/big", Token: "jit", Labels: []string{"linux-arm64"}, ID: 2})
+	if !errors.Is(err, errTooManyRunners) {
+		t.Fatalf("hog's second heavy runner with acme waiting: %v, want a refusal", err)
+	}
+}
+
+// An org whose runner is admitted no longer waits there.
+func TestAnAdmittedRunnerServesItsOrgsWait(t *testing.T) {
+	s := liveService(t)
+	ctx := context.Background()
+	s.State.demand.wait("acme", "", time.Now())
+	s.State.demand.wait("acme", "amd64", time.Now())
+	s.State.demand.wait("acme", "arm64", time.Now())
+	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-amd64"}, ID: 1}); err != nil {
+		t.Fatalf("acme's runner: %v", err)
+	}
+	got := s.State.demand.waiting(time.Now())
+	if got[waiter{"acme", ""}] || got[waiter{"acme", "amd64"}] || !got[waiter{"acme", "arm64"}] {
+		t.Fatalf("after acme's amd64 runner was admitted: %v, want acme waiting on arm64 alone", got)
+	}
+}

@@ -526,3 +526,51 @@ func TestDrainDoesNotSpamWarningsWhenForgeTokenIsUnconfigured(t *testing.T) {
 		t.Fatalf("transient KMS outage must warn 'runner queue: no forge client', got:\n%s", logs)
 	}
 }
+
+// queueForge is a forge whose queue holds jobs, each {owner, repo, label}, and
+// that gives every owner a registration.
+func queueForge(t *testing.T, jobs [][3]string) *forge.Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if owner, ok := ownerToken(r); ok {
+			_ = json.NewEncoder(w).Encode(map[string]any{"token": "reg-" + owner})
+			return
+		}
+		if r.Method+" "+r.URL.Path != "GET /v1/admin/actions/jobs" {
+			http.NotFound(w, r)
+			return
+		}
+		out := []map[string]any{}
+		for i, j := range jobs {
+			out = append(out, map[string]any{"id": 10 + i, "labels": []string{j[2]},
+				"url": fmt.Sprintf("https://git.hanzo.ai/v1/repos/%s/%s/actions/jobs/%d", j[0], j[1], 10+i)})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"jobs": out, "total_count": len(out)})
+	}))
+	t.Cleanup(srv.Close)
+	fc, err := forge.New(srv.URL, "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fc.Machine()
+}
+
+// A share refused in one lane holds back the org's jobs in that lane alone:
+// its job in a lane where no other org contends still starts.
+func TestAShareRefusalHoldsOnlyItsLane(t *testing.T) {
+	s := liveService(t)
+	ctx := context.Background()
+	for i, l := range []string{"linux-arm64", "linux-arm64", "linux-amd64"} {
+		if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: int64(100 + i),
+			Labels: []string{l}, Token: "jit"}); err != nil {
+			t.Fatalf("hanzo runner %d: %v", i, err)
+		}
+	}
+	s.State.demand.wait("lux", "amd64", time.Now()) // lux waits for amd64 nodes only
+	if started := queued(s, ctx, queueForge(t, [][3]string{{"hanzoai", "cli", "linux-amd64"}, {"hanzoai", "cli", "linux-arm64"}})); started != 1 {
+		t.Fatalf("started %d, want hanzo's arm64 job, whose lane lux does not contend", started)
+	}
+	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, "runner-factory-cli-11", metav1.GetOptions{}); err != nil {
+		t.Fatalf("hanzo's arm64 forge job has no runner: %v", err)
+	}
+}

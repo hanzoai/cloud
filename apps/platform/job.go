@@ -198,15 +198,25 @@ func registration(name, secret string) map[string]any {
 // ephemeral runner takes, not the registration.
 const runnerState = "/data"
 
+// unsent is a shell case pattern matching what git-runner prints when its call
+// of op failed before it left the pod: zip's transport failure, "zip: call <op>
+// at <host>: ", on a name that did not resolve ("lookup") or a connection that
+// was never made ("error when dialing", "dial tcp"). An answer the forge gave,
+// or one that never came after the request was sent ("error when reading
+// response headers: read tcp ...: i/o timeout"), does not match: the forge may
+// have acted on that request, so it is not sent again.
+func unsent(op string) string {
+	at := `*"zip: call ` + op + ` at "*": `
+	return at + `lookup "* | ` + at + `error when dialing "* | ` + at + `dial tcp"*`
+}
+
 // registerScript registers a forge runner for one job, as an ephemeral runner,
 // and leaves its state file in runnerState. It runs at the pod's first moment,
 // when a microVM's network may not answer yet, and the pod is never restarted:
-// so a register that failed to reach the forge — a dial or DNS failure, which
-// the forge never saw — is tried again, six times in all, 2, 4, 6, 8 and 10 s
-// apart. Anything else, an HTTP status the forge answered among them, fails at
-// once. What register prints is printed as it is; the script prints the token
-// nowhere.
-const registerScript = `try=1
+// so a register that never left the pod (unsent) is sent again, six times in
+// all, 2, 4, 6, 8 and 10 s apart. Anything else fails at once. What register
+// prints is printed as it is; the script prints the token nowhere.
+var registerScript = `try=1
 while :; do
   if out=$(git-runner register --no-interactive --ephemeral --instance "$GIT_RUNNER_URL" --token "$GIT_RUNNER_TOKEN" --name "$RUNNER_NAME" --labels "$RUNNER_LABELS" 2>&1); then
     printf '%s\n' "$out"
@@ -214,7 +224,7 @@ while :; do
   fi
   printf '%s\n' "$out" >&2
   case $out in
-  *"i/o timeout"* | *"no such host"* | *"server misbehaving"* | *"connection refused"* | *"connection reset"* | *"network is unreachable"* | *"TLS handshake timeout"* | *"tls handshake timed out"* | *"dialing to the given TCP address timed out"*) ;;
+  ` + unsent("post_runner_register") + `) ;;
   *) exit 1 ;;
   esac
   [ "$try" -lt 6 ] || exit 1
@@ -223,20 +233,45 @@ while :; do
   try=$((try + 1))
 done`
 
-// daemonScript runs a registered forge runner for its one job. A job runs as the
-// daemon's children, so ten minutes with none is a runner with nothing left to
-// do — the job went to another runner, or its task ended and the forge dropped
-// the ephemeral registration — and it exits rather than poll until the deadline.
-const daemonScript = `git-runner daemon --once &
-daemon=$!
-( idle=0
-  while kill -0 "$daemon" 2>/dev/null; do
-    sleep 30
-    if pgrep -P "$daemon" >/dev/null 2>&1; then idle=0; else idle=$((idle + 30)); fi
-    [ "$idle" -lt 600 ] || kill "$daemon" 2>/dev/null
-  done
-) &
-wait "$daemon"`
+// daemonScript runs a registered forge runner for its one job. The daemon first
+// declares the runner to the forge, and a declare that never left the pod
+// (unsent) ends it before it asks for work: the daemon is run again, as register
+// is, six times in all, 2, 4, 6, 8 and 10 s apart. What it prints passes through
+// a reader that notes such a declare. A job runs as the daemon's children, so ten
+// minutes with none is a runner with nothing left to do — the job went to
+// another runner, or its task ended and the forge dropped the ephemeral
+// registration — and it exits rather than poll until the deadline.
+var daemonScript = `dir=$(mktemp -d) && mkfifo "$dir/out" || exit 1
+trap 'rm -rf "$dir"' EXIT
+try=1
+while :; do
+  rm -f "$dir/unsent"
+  ( while IFS= read -r line || [ -n "$line" ]; do
+      printf '%s\n' "$line"
+      case $line in
+      ` + unsent("post_runner_declare") + `) : > "$dir/unsent" ;;
+      esac
+    done < "$dir/out" ) &
+  reader=$!
+  git-runner daemon --once > "$dir/out" 2>&1 &
+  daemon=$!
+  ( idle=0
+    while kill -0 "$daemon" 2>/dev/null; do
+      sleep 30
+      if pgrep -P "$daemon" >/dev/null 2>&1; then idle=0; else idle=$((idle + 30)); fi
+      [ "$idle" -lt 600 ] || kill "$daemon"
+    done
+  ) >/dev/null 2>&1 &
+  wait "$daemon"
+  rc=$?
+  [ "$rc" -ne 0 ] || exit 0
+  n=0
+  while kill -0 "$reader" 2>/dev/null && [ "$n" -lt 5 ]; do sleep 1; n=$((n + 1)); done
+  [ -e "$dir/unsent" ] && [ "$try" -lt 6 ] || exit "$rc"
+  printf 'daemon: the forge was not reached to declare (try %d of 6); again in %ds\n' "$try" $((2 * try)) >&2
+  sleep $((2 * try))
+  try=$((try + 1))
+done`
 
 // registerContainer is a forge runner's init container: the only place its
 // registration token, in Secret secret, reaches. The token registers runners for
@@ -255,6 +290,9 @@ func registerContainer(image, name, secret, url, labels string) map[string]any {
 			map[string]any{"name": "RUNNER_NAME", "value": name},
 			map[string]any{"name": "RUNNER_LABELS", "value": labels},
 			map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
+			// A register the forge answered late is not sent again (unsent), so it
+			// waits as long as the daemon's calls do.
+			map[string]any{"name": "RUNNER_FETCH_TIMEOUT", "value": runnerFetchTimeout},
 		},
 		"workingDir":      runnerState,
 		"volumeMounts":    []any{map[string]any{"name": "state", "mountPath": runnerState}},
@@ -478,6 +516,11 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		}
 		pin(pod, pick.node)
 		k8s.AvoidPressure(pod)
+		// The lease is asked again as the Job is made: a process that stalled
+		// since it read the cluster may have lost it to one admitting now.
+		if err := s.Coord.Lead(queueLease).Hold(ctx); err != nil {
+			return fmt.Errorf("%w: runners are admitted by the replica that holds %s", errElsewhere, queueLease)
+		}
 		created, err := k.dyn.Resource(jobsGVR).Namespace(ns).Create(ctx, job, metav1.CreateOptions{})
 		if err != nil {
 			// A quota on Jobs themselves (count/jobs.batch) refuses here, and is
@@ -498,6 +541,9 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 				s.Log.Error("runner: Job without its registration not deleted", "runner", name, "err", derr)
 			}
 			return err
+		}
+		if !deploy {
+			s.State.demand.serve(ev.Org, pick.arch, time.Now())
 		}
 		// The runner takes the oldest job of its pool its labels cover, which may
 		// be another repository's than the one that queued it.

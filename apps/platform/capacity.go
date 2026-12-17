@@ -539,10 +539,17 @@ func (q quota) overflows(c charge) string {
 	return ""
 }
 
-// half names what held — a group of runners the quota counts, the one being
-// admitted among them — takes past half of the quota: its pods, or its CPU or
-// memory requests or limits; or "".
-func (q quota) half(held charge) string {
+// half names what c, a runner being admitted to a group of runners the quota
+// counts that holds held already, takes the group past half of the quota: its
+// pods, or its CPU or memory requests or limits; or "". A group holding no
+// runner is never refused: its first runner, whatever its size, is the quota's
+// to refuse (overflows), and a half that refused it would hold the group back
+// for good.
+func (q quota) half(held, c charge) string {
+	if held.pods == 0 {
+		return ""
+	}
+	held = held.add(c)
 	for _, c := range []struct {
 		name       string
 		held, hard int64
@@ -1231,19 +1238,24 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 // org's backlog or heavy history cannot take the cluster from the others. An org
 // waiting only for another architecture's nodes could not use this runner's room,
 // so it is no contention for it. With no other org in the cluster, an org takes
-// what the quota and the nodes hold. A runner registers in its org's pool (forge
-// owner, GitHub org) and takes that pool's jobs, so the org is the runner's. A
-// deploy runner is the platform's and holds no org's share.
+// what the quota and the nodes hold. An org holding no runner is never refused
+// by its share: a runner whose own charge is more than half would otherwise wait
+// on every other org, and two such orgs on each other, while the nodes idle. A
+// runner registers in its org's pool (forge owner, GitHub org) and takes that
+// pool's jobs, so the org is the runner's. A deploy runner is the platform's and
+// holds no org's share.
 func (v view) share(org, provider, priority, arch string, c charge, p policy) error {
 	deploy := priority == deployPriorityClass
 	ours := func(r runner) bool { return r.org == org && r.priority != deployPriorityClass }
-	contended := false
+	holds, contended := false, false
 	for w := range v.waiting {
 		contended = contended || w.org != org && (w.arch == "" || arch == "" || w.arch == arch)
 	}
 	for _, r := range v.runners {
+		holds = holds || ours(r)
 		contended = contended || r.org != org && r.priority != deployPriorityClass
 	}
+	binds := holds && contended
 	for _, q := range v.quotas {
 		if !q.counts(priority) {
 			continue
@@ -1264,21 +1276,21 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 			}
 		}
 		if forgeProvider(provider) {
-			if r := q.half(forge.add(c)); r != "" {
+			if r := q.half(forge, c); r != "" {
 				return fmt.Errorf("%w: the forge would hold more than half of quota %s %s", errTooManyRunners, q.name, r)
 			}
 		}
 		if deploy {
-			if r := q.half(deploys.add(c)); r != "" {
+			if r := q.half(deploys, c); r != "" {
 				return fmt.Errorf("%w: deploy runners would hold more than half of quota %s %s", errShare, q.name, r)
 			}
-		} else if contended {
-			if r := q.half(mine.add(c)); r != "" {
+		} else if binds {
+			if r := q.half(mine, c); r != "" {
 				return fmt.Errorf("%w: org %s would hold more than half of quota %s %s", errShare, org, q.name, r)
 			}
 		}
 	}
-	if deploy || !contended {
+	if deploy || !binds {
 		return nil
 	}
 	held := c.lim.mem
@@ -1294,26 +1306,37 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 }
 
 // demand is which orgs have a runner waiting for room, and on which
-// architecture: a launch in flight, one refused within demandWindow, or a forge
+// architecture: a launch in flight, one refused and not served since, or a forge
 // job the queue loop last saw held behind its lane. It is what makes an org's
 // share apply (view.share). Every process keeps its own and marks each wait in
 // the deployment's KV (waits); the queue lease holder, where every runner is
 // admitted (admitting), adds the others' to its own (heard), so a refusal on any
 // replica is demand where it counts.
+//
+// A wait ages only while the cluster has room: a full cluster offers nothing,
+// so a wait is not refreshed while it is full and must not lapse for that. Its
+// age is the time since it was last seen less the time the cluster was full
+// since, each pass that found it full (stall) counting as full until the next
+// pass is due; a full pass stops a wait's age and never restarts it. A wait ends
+// when its org's runner is admitted (serve) or once it is demandWindow old, and
+// a mark no later than its end is not heard again.
 type demand struct {
 	mu     sync.Mutex
 	flight map[string]int       // launches of each org not yet decided
-	seen   map[waiter]time.Time // when each org was last seen waiting, by architecture
-	full   time.Time            // when the queue loop last found no room for a runner
+	seen   map[waiter]time.Time // when each wait was last seen
+	ended  map[waiter]time.Time // each wait that ended, by when it was last seen or served
+	full   []span               // when the cluster was full, in order and apart
 }
 
 // waiter is an org waiting for room on nodes of one architecture, "" for any.
 type waiter struct{ org, arch string }
 
+// span is the time from from until to.
+type span struct{ from, to time.Time }
+
 // demandWindow is how long an org refused a runner counts as waiting while the
 // cluster has room: two of the queue loop's reconciles of GitHub's queue, which
-// deliver a refused job again while it waits. While it has none, nothing is
-// offered and no wait lapses (stall).
+// deliver a refused job again while it waits.
 const demandWindow = 2 * githubEvery * queueInterval
 
 // demandMarks is the KV set every process marks a wait in, "<arch>/<org>".
@@ -1346,28 +1369,65 @@ func (d *demand) wait(org, arch string, at time.Time) {
 	d.seen[waiter{org, arch}] = at
 }
 
-// hear records a wait another process marked at at, unless this one saw it later.
+// hear records a wait another process marked at at, unless this one saw it
+// since, or ended it then or since.
 func (d *demand) hear(org, arch string, at time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.seen == nil {
 		d.seen = map[waiter]time.Time{}
 	}
-	if w := (waiter{org, arch}); at.After(d.seen[w]) {
+	w := waiter{org, arch}
+	if at.After(d.seen[w]) && at.After(d.ended[w]) {
 		d.seen[w] = at
 	}
 }
 
-// stall records that the cluster had no room for a runner at now.
+// serve records that org's runner was admitted at at on nodes of arch: its wait
+// there, and its wait for any architecture, are met.
+func (d *demand) serve(org, arch string, at time.Time) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.ended == nil {
+		d.ended = map[waiter]time.Time{}
+	}
+	for _, w := range []waiter{{org, arch}, {org, ""}} {
+		delete(d.seen, w)
+		d.ended[w] = later(d.ended[w], at)
+	}
+}
+
+// stall records that the cluster had no room for a runner at now: it counts as
+// full until the next pass is due, and with the full time before it when that
+// ended less than a pass before now, as a late pass's does.
 func (d *demand) stall(now time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.full = now
+	full := append(slices.Clone(d.full), span{now, now.Add(queueInterval)})
+	slices.SortFunc(full, func(a, b span) int { return a.from.Compare(b.from) })
+	merged := full[:1:1]
+	for _, s := range full[1:] {
+		if last := &merged[len(merged)-1]; s.from.Before(last.to.Add(queueInterval)) {
+			last.to = later(last.to, s.to)
+		} else {
+			merged = append(merged, s)
+		}
+	}
+	d.full = merged
 }
 
-// waiting is every org with a runner waiting at now, by architecture. A wait
-// lapses demandWindow after it was last seen or the cluster last had no room,
-// whichever is later.
+// age is how long the cluster had room from at until now. Caller holds d.mu.
+func (d *demand) age(at, now time.Time) time.Duration {
+	age := now.Sub(at)
+	for _, s := range d.full {
+		if from, to := later(s.from, at), earlier(s.to, now); to.After(from) {
+			age -= to.Sub(from)
+		}
+	}
+	return age
+}
+
+// waiting is every org with a runner waiting at now, by architecture.
 func (d *demand) waiting(now time.Time) map[waiter]bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -1375,14 +1435,33 @@ func (d *demand) waiting(now time.Time) map[waiter]bool {
 	for org := range d.flight {
 		out[waiter{org: org}] = true
 	}
+	if d.ended == nil {
+		d.ended = map[waiter]time.Time{}
+	}
+	keep := now.Add(-2 * demandWindow) // no mark that old is heard (Marked)
 	for w, at := range d.seen {
-		if now.Sub(later(at, d.full)) < demandWindow {
+		if d.age(at, now) < demandWindow {
 			out[w] = true
+			keep = earlier(keep, at)
 		} else {
 			delete(d.seen, w)
+			d.ended[w] = later(d.ended[w], at)
 		}
 	}
+	for w, at := range d.ended {
+		if at.Before(now.Add(-2 * demandWindow)) {
+			delete(d.ended, w)
+		}
+	}
+	d.full = slices.DeleteFunc(d.full, func(s span) bool { return s.to.Before(keep) })
 	return out
+}
+
+func earlier(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
 }
 
 func later(a, b time.Time) time.Time {
