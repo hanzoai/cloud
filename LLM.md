@@ -59,6 +59,15 @@ make hooks    # git config core.hooksPath .githooks (public-only pre-push guard)
 
 Beside it: `sdk/driver/{postgres,kv,s3}` (the hanzo-sql, KV and object-store backends; `postgres.Declare` names the subsystems that live on hanzo-sql), and the test kits `sdk/sqltest`, `sdk/sqlcheck`, `sdk/driver/kv/kvtest`, `sdk/coord/coordtest`. Tests that exercise a billing ledger, the private app registry or the private host live with those.
 
+## Egress: a plugin makes no connection of its own
+
+A plugin's outbound HTTP goes to the host over its session (`sdk/egress`: an `http.RoundTripper` that writes each request onto one session stream and streams both bodies as length-prefixed chunks; 101 upgrades turn the stream raw). The host's `internal/egress.Gate` serves the stream for the child that owns the session: the child's rule (`manifest/egress.go`: hosts, in-flight, body and time bounds, credentials the host adds from the secret store) decides, the pooled upstream (`hanzo.ai/outbound`'s dialer, which refuses non-public addresses at the connect, so DNS rebinding fails) calls, and no redirect is followed on the child's behalf. Each call becomes a `Call` record (child, org as stated, method, host, status, bytes, time, reuse; never path, query, headers or bodies) to metrics and, for refusals and host-added credentials, the audit chain.
+
+- `egress.Install(open)` replaces `http.DefaultTransport`, which covers every `http.Client` that names no Transport. A client with its own Transport, or a package variable that captures `http.DefaultTransport` before `Install` runs, bypasses it.
+- `go run ./cmd/egress` fails on a plugin that dials, listens, speaks TLS, opens a database, bus or mail connection, runs a network tool, or links crypto/tls or a driver, unless `egress.allow` lists it. The file only shrinks; a listed kind that is gone fails too.
+- A private target (a sibling service, a crawl pod) is not egress: the gate refuses it. Reach it as a plane op.
+- The stream is whatever the session offers (`sdk/egress.Stream`: read, write, `CloseWrite`, close); `sdk/egress/egresstest` is a unix-socket stand-in for tests.
+
 ## Apps: one source each
 
 An app under `apps/<name>` imports zip, the standard library and public modules, and nothing of its host: not `github.com/hanzoai/cloud` itself and not another of this repo's packages (`apps/imports_test.go` fails the build on one). It exports `Mount(app *zip.App, ...) error`, taking the router and exactly what it reads from its host, and `apps.Wire()` adapts `cloud.Deps` to that. An app written this way mounts unchanged in any host that hands it those values, which is how the private build runs the same source.
