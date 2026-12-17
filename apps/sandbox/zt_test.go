@@ -164,6 +164,7 @@ func TestZTClientProvisionEnrollAndDeprovision(t *testing.T) {
 		deletedPaths    []string
 		failNextSession atomic.Bool
 		swapNextKey     atomic.Bool
+		inlineOnly      atomic.Bool
 		seq             atomic.Int32
 	)
 
@@ -176,7 +177,7 @@ func TestZTClientProvisionEnrollAndDeprovision(t *testing.T) {
 	}
 
 	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/edge/management/v1/authenticate":
 			if r.URL.Query().Get("method") != "ext-jwt" {
@@ -201,6 +202,10 @@ func TestZTClientProvisionEnrollAndDeprovision(t *testing.T) {
 			return
 
 		case r.Method == http.MethodGet && r.URL.Path == "/.well-known/est/cacerts":
+			if inlineOnly.Load() {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
 			w.Header().Set("Content-Type", "application/pkcs7-mime")
 			_, _ = w.Write([]byte(caPKCS7B64))
 			return
@@ -242,7 +247,7 @@ func TestZTClientProvisionEnrollAndDeprovision(t *testing.T) {
 			leafPEM := encpem.EncodeToMemory(&encpem.Block{Type: "CERTIFICATE", Bytes: leafDER})
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": map[string]any{"cert": string(leafPEM)},
+				"data": map[string]any{"cert": string(leafPEM), "ca": string(encpem.EncodeToMemory(&encpem.Block{Type: "CERTIFICATE", Bytes: caCert.Raw}))},
 			})
 			return
 		}
@@ -350,6 +355,13 @@ func TestZTClientProvisionEnrollAndDeprovision(t *testing.T) {
 			}
 		})
 	}
+
+	// Even a matching inline CA must not rescue a failed EST bootstrap.
+	inlineOnly.Store(true)
+	if binding, err := cl.Provision(ctx, "acme", "m_inline_ca", nil); err == nil || binding != nil {
+		t.Fatal("accepted an inline CA after EST refusal")
+	}
+	inlineOnly.Store(false)
 
 	// A correctly signed response for another key must unwind the identity
 	// before any policy or tunnel credential can be created.
