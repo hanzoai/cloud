@@ -55,6 +55,8 @@ type store interface {
 	Ready() bool
 	Query(ctx context.Context, stmt string, args ...any) ([]map[string]any, error)
 	Exec(ctx context.Context, stmt string, args ...any) error
+	// DropPartition drops the verified request's partition of a table; the host names the tenant.
+	DropPartition(ctx context.Context, table string, rest ...any) error
 }
 
 // warehouse is the production store: cloud's one warehouse connection.
@@ -66,6 +68,10 @@ func (warehouse) Query(ctx context.Context, stmt string, args ...any) ([]map[str
 }
 func (warehouse) Exec(ctx context.Context, stmt string, args ...any) error {
 	return datastore.Exec(ctx, stmt, args...)
+}
+
+func (warehouse) DropPartition(ctx context.Context, table string, rest ...any) error {
+	return datastore.DropPartition(ctx, table, rest...)
 }
 
 // errStore is the honest gap, and it is ONE thing: the warehouse did not answer.
@@ -535,7 +541,7 @@ func (p *plane) dispose(ctx context.Context, k tenant.Key, name string, es []ent
 	if !p.store.Ready() {
 		return errStore
 	}
-	if err := p.store.Exec(ctx, "ALTER TABLE "+rowTable+" DROP PARTITION (?, ?)", k.String(), name); err != nil {
+	if err := p.store.DropPartition(ctx, rowTable, name); err != nil {
 		return fmt.Errorf("%w: dispose rows: %v", errStore, err)
 	}
 	marks := make([]entry, 0, len(es))

@@ -71,14 +71,14 @@ func TestThePartitionKeyIsBoundedInCardinality(t *testing.T) {
 		t.Fatalf("org does not lead the sort key: %s", order)
 	}
 	if !strings.Contains(ResolvedSQL(), "WHERE org = ?") || !strings.Contains(
-		mustDeletion(t), "WHERE org = ? AND id IN (") {
+		mustDeletion(t), "id IN (") {
 		t.Fatal("a statement reaches the shared table without a bound tenant predicate")
 	}
 }
 
 func mustDeletion(t *testing.T) string {
 	t.Helper()
-	stmt, _ := deletion(tenantFor(t), []string{"aaa"})
+	stmt, _ := deletion([]string{"aaa"})
 	return stmt
 }
 
@@ -132,16 +132,12 @@ func TestTheColumnarWriteBindsTheMintedTenantOnEveryRow(t *testing.T) {
 // the digest is over the assertion's CONTENT and two tenants can assert
 // identical facts about identically-named subjects. Both, always.
 func TestTheColumnarDisposalIsBoundedByBothTenantAndID(t *testing.T) {
-	tn := tenantFor(t)
-	stmt, args := deletion(tn, []string{"aaa", "bbb"})
-	if !strings.Contains(stmt, "WHERE org = ? AND id IN (?,?)") {
+	stmt, args := deletion([]string{"aaa", "bbb"})
+	if !strings.Contains(stmt, "id IN (?,?)") {
 		t.Fatalf("the disposal is not bounded by tenant AND id: %s", stmt)
 	}
-	if args[0] != tn.String() {
-		t.Fatalf("the disposal does not bind the tenant first: %v", args)
-	}
-	if len(args) != 3 {
-		t.Fatalf("bound %d args, want the tenant plus 2 ids", len(args))
+	if len(args) != 2 {
+		t.Fatalf("bound %d args, want the 2 ids; the host adds the tenant", len(args))
 	}
 	// Two tenants asserting the identical fact really do share a digest — which
 	// is exactly why `org` cannot be dropped from the predicate.

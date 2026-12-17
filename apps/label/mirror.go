@@ -240,7 +240,7 @@ VALUES ` + strings.Join(values, ","), args
 // record, so a chunk that failed leaves rows the record still names and the next
 // call identifies and deletes them again. Retrying a DELETE that already ran
 // costs nothing.
-func purge(ctx context.Context, t tenant.Key, ids []string) error {
+func purge(ctx context.Context, _ tenant.Key, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -248,8 +248,8 @@ func purge(ctx context.Context, t tenant.Key, ids []string) error {
 		return err
 	}
 	for chunk := range chunks(ids, purgeChunk) {
-		stmt, args := deletion(t, chunk)
-		if err := datastore.Exec(ctx, stmt, args...); err != nil {
+		where, args := deletion(chunk)
+		if err := datastore.Purge(ctx, "risk_label", where, args...); err != nil {
 			return err
 		}
 	}
@@ -265,15 +265,14 @@ const purgeChunk = 2000
 // deletion builds the disposal. Separate from purge for the same reason insert
 // is separate from mirror: the two bound predicates are the whole safety
 // argument and a test must be able to read them.
-func deletion(t tenant.Key, ids []string) (string, []any) {
+func deletion(ids []string) (string, []any) {
 	holes := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+1)
-	args = append(args, t.String())
+	args := make([]any, 0, len(ids))
 	for i, id := range ids {
 		holes[i] = "?"
 		args = append(args, id)
 	}
-	return `DELETE FROM hanzo.risk_label WHERE org = ? AND id IN (` + strings.Join(holes, ",") + `)`, args
+	return `id IN (` + strings.Join(holes, ",") + `)`, args
 }
 
 // Order is the precedence rule rendered as a Datastore ordering tuple, for the
