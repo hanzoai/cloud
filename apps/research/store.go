@@ -66,6 +66,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	cloud "hanzo.ai/cloud/sdk"
 	"slices"
 	"sort"
 	"strconv"
@@ -218,7 +219,7 @@ func openStore(raw *sql.DB) (*store, error) {
 		return nil, fmt.Errorf("research open store: %w", err)
 	}
 	s := &store{db: db, raw: raw}
-	if err := s.migrateLegacy(context.Background()); err != nil {
+	if err := s.migrateLegacy(cloud.AsSystem(context.Background(), "migrate")); err != nil {
 		_ = raw.Close()
 		return nil, fmt.Errorf("research legacy migration: %w", err)
 	}
