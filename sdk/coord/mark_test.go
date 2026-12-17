@@ -27,6 +27,31 @@ func TestAMarkIsReadOnEveryPod(t *testing.T) {
 	}
 }
 
+// A mark is signed with a key of its own over its set: a pod's live record
+// copied into a mark set, or a mark copied into another set, names nothing.
+func TestAMarkNamesNothingOutsideItsSet(t *testing.T) {
+	m := NewMemory()
+	a, b := m.Pod("cloud-0"), m.Pod("cloud-1")
+	ctx := context.Background()
+	a.Mark(ctx, "waiting", "amd64/lux", time.Minute)
+	rs, err := m.b.Members(ctx, a.Key("mark", "waiting"), time.Minute)
+	if err != nil || len(rs) != 1 {
+		t.Fatalf("mark set: %v %v", rs, err)
+	}
+	if _, err := m.b.Join(ctx, a.Key("mark", "other"), rs[0], time.Minute, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.b.Join(ctx, a.Key("mark", "waiting"), a.record(), time.Minute, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Marked(ctx, "other", time.Minute); len(got) != 0 {
+		t.Fatalf("a mark copied into another set: %v, want nothing", got)
+	}
+	if got := b.Marked(ctx, "waiting", time.Minute); len(got) != 1 || got["amd64/lux"].IsZero() {
+		t.Fatalf("a live record copied into a mark set: %v, want amd64/lux alone", got)
+	}
+}
+
 // A KV that cannot be asked leaves a pod its own marks.
 func TestMarksFallBackToThePodsOwn(t *testing.T) {
 	c := over(down{ErrUnavailable}, newMem(), true, Config{Periods: fast, Self: Member{ID: "cloud-0"}, Secret: secret})
