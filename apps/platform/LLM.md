@@ -58,9 +58,24 @@ Rootful buildkitd was the alternative. It needs `privileged` (a privileged Kata 
 handed the host's devices) or root with CAP_SYS_ADMIN. Rootless keeps uid 1000 and adds two
 capabilities.
 
-`microVMOnly` enforces the boundary at `createBuildJob` and at the runner create: a pod that
-relaxes any confinement is refused unless it runs `kata-clh` on a `hanzo.ai/kata-clh=true`
-node, and `privileged` is refused everywhere.
+`microVMOnly` (at `createBuildJob` and the runner create) and universe's
+`infra/k8s/zt/runtime-isolation-admission.yaml` (variable `microVM`) state one rule. The
+cluster policy is the fence; `microVMOnly` is the early refusal with a readable reason.
+
+- On every class, never: privileged, hostPID/hostNetwork/hostIPC, hostPath, root (uid or gid
+  0, `runAsNonRoot: false`), Localhost profiles, pod-level profiles other than
+  `RuntimeDefault`, a container not dropping ALL or leaving `allowPrivilegeEscalation` unset,
+  an added capability other than SETUID/SETGID.
+- In a Kata class (`kata-clh`, `kata-fc`: names, because a policy cannot read a handler), a
+  container may also run Unconfined, escalate, add SETUID/SETGID, and unmask `/proc` under
+  `hostUsers: false`. Off one, it keeps `hardenedContainerSecurityContext`.
+- No node label in the rule. Placement is the RuntimeClass's `scheduling`, which the API
+  server merges into the pod, and universe's `kata-runtime-contract.yaml` pins it.
+
+Build Jobs reach `hanzo-build` only through this door: universe's
+`infra/k8s/zt/build-door.yaml` refuses Jobs, CronJobs, bare pods, exec and ephemeral
+containers from anyone but `system:serviceaccount:hanzo:cloud`. A probe goes through the
+door or into its own namespace.
 
 ### The delivery board is typed, and the gate had to move for it to be safe
 
