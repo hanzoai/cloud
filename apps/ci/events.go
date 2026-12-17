@@ -48,6 +48,10 @@ const (
 	// eventRecoveryTick bounds how quickly pending events recover after transient
 	// peer failure or process restart (<5s SLO).
 	eventRecoveryTick = 2 * time.Second
+
+	// forgeRead bounds the poller's read of one run from the Forge, so a Forge
+	// that does not answer holds that run for a tick and stalls nothing else.
+	forgeRead = 5 * time.Second
 )
 
 var webhookSigHeaders = []string{"X-Git-Signature", "X-Gitea-Signature", "X-Hub-Signature-256"}
@@ -252,19 +256,24 @@ CREATE TABLE IF NOT EXISTS ci_attestations (
 	UNIQUE (repo, commit_sha, kind, subject)
 );
 `
-	if _, err := db.ExecContext(ctx, schema); err != nil {
-		return nil, fmt.Errorf("ci event store schema: %w", err)
-	}
-	// superseded_by came after the first schema: a store from before gains it
-	// here, every run it recorded superseded by nothing.
-	has, err := s.d.HasColumn(ctx, db, "ci_run_events", "superseded_by")
-	if err != nil {
-		return nil, fmt.Errorf("ci event store superseded_by: %w", err)
-	}
-	if !has {
-		if _, err := db.ExecContext(ctx, `ALTER TABLE ci_run_events ADD COLUMN superseded_by INTEGER NOT NULL DEFAULT 0`); err != nil {
-			return nil, fmt.Errorf("ci event store superseded_by: %w", err)
+	if err := s.d.Migrate(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, schema); err != nil {
+			return err
 		}
+		// superseded_by came after the first schema: a store from before gains it
+		// here, every run it recorded superseded by nothing.
+		has, err := s.d.HasColumn(ctx, tx, "ci_run_events", "superseded_by")
+		if err != nil {
+			return fmt.Errorf("read ci_run_events columns: %w", err)
+		}
+		if !has {
+			if _, err := tx.ExecContext(ctx, `ALTER TABLE ci_run_events ADD COLUMN superseded_by INTEGER NOT NULL DEFAULT 0`); err != nil {
+				return fmt.Errorf("add ci_run_events.superseded_by: %w", err)
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("ci event store schema: %w", err)
 	}
 	return s, nil
 }
@@ -337,13 +346,17 @@ func (s *eventStore) record(ctx context.Context, rec RunEventRecord, payloadJSON
 	return &rec, false, nil
 }
 
-// recorded is whether the event keyed key is in the store.
-func (s *eventStore) recorded(ctx context.Context, key string) (bool, error) {
-	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM ci_run_events WHERE idempotency_key = $1`, key).Scan(&n); err != nil {
-		return false, err
+// latestAttempt is the newest attempt of run recorded on sha, and its
+// conclusion; found is false when no attempt of it is recorded.
+func (s *eventStore) latestAttempt(ctx context.Context, run int64, sha string) (attempt int, conclusion string, found bool, err error) {
+	err = s.db.QueryRowContext(ctx, `
+		SELECT attempt, conclusion FROM ci_run_events
+		WHERE run_id = $1 AND lower(sha) = lower($2)
+		ORDER BY attempt DESC LIMIT 1`, run, sha).Scan(&attempt, &conclusion)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", false, nil
 	}
-	return n > 0, nil
+	return attempt, conclusion, err == nil, err
 }
 
 func (s *eventStore) markDelivered(ctx context.Context, key string, matched int, at time.Time) error {
@@ -809,25 +822,11 @@ func (s *state) observeCompletedRuns(ctx context.Context) int {
 			continue
 		}
 		iamOrg := forgeOwnerToIAMOrg(ex.Org)
-		by, err := s.supersededBy(ctx, iamOrg, ex)
-		if err != nil {
-			continue // read again next tick, rather than record a superseded run as a plain cancel
+		in, ok := s.observed(ctx, iamOrg, ex)
+		if !ok {
+			continue // held: read again next tick
 		}
-		receipt, err := s.publishRunCompleted(ctx, iamOrg, "poller:forge", RunCompletedEventIn{
-			RunID:        ex.ID,
-			Attempt:      1,
-			Org:          ex.Org,
-			Repo:         ex.Org + "/" + ex.Repo,
-			Ref:          ex.Branch,
-			SHA:          ex.SHA,
-			Workflow:     ex.Workflow,
-			Status:       "completed",
-			Conclusion:   ex.Conclusion,
-			SupersededBy: by,
-			Actor:        ex.Actor,
-			URL:          ex.URL,
-			DurationMs:   durationMs(ex.StartedAt, ex.EndedAt),
-		})
+		receipt, err := s.publishRunCompleted(ctx, iamOrg, "poller:forge", in)
 		if err == nil && receipt != nil && !receipt.Duplicate {
 			emitted++
 		}
@@ -835,30 +834,47 @@ func (s *state) observeCompletedRuns(ctx context.Context) int {
 	return emitted
 }
 
-// supersededBy is the run that superseded ex, read from the Forge for a
-// cancelled run whose event is not recorded yet: the snapshot says cancelled
-// for a superseded run as for any other cancel. A run already recorded, or not
-// cancelled, is not read.
-func (s *state) supersededBy(ctx context.Context, iamOrg string, ex upstream.Execution) (int64, error) {
-	if !strings.EqualFold(strings.TrimSpace(ex.Conclusion), "cancelled") {
-		return 0, nil
+// observed is the event the poller records for the completed run ex, and false
+// when the run is held for the next tick. The snapshot names neither the attempt
+// nor what superseded a run, so the Forge is read where the store cannot answer:
+// a cancelled run not yet recorded, since a superseded run reads cancelled like
+// any other cancel; and a run recorded with another conclusion, a re-run, which
+// is recorded under its own attempt so that its newest attempt is the one that
+// qualifies the commit. The Forge's answer is what is recorded, and one not yet
+// completed is held. A run recorded as it stands is published again under its
+// recorded attempt: a duplicate, which retries a pending delivery.
+func (s *state) observed(ctx context.Context, iamOrg string, ex upstream.Execution) (RunCompletedEventIn, bool) {
+	in := RunCompletedEventIn{
+		RunID: ex.ID, Attempt: 1, Org: ex.Org, Repo: ex.Org + "/" + ex.Repo, Ref: ex.Branch, SHA: ex.SHA,
+		Workflow: ex.Workflow, Status: "completed", Conclusion: ex.Conclusion,
+		Actor: ex.Actor, URL: ex.URL, DurationMs: durationMs(ex.StartedAt, ex.EndedAt),
 	}
 	st, err := s.storeFor(iamOrg)
 	if err != nil {
-		return 0, err
+		return in, false
 	}
-	if done, err := st.recorded(ctx, idempotencyKeyFor(ex.ID, 1, ex.SHA)); err != nil || done {
-		return 0, err
+	attempt, conclusion, found, err := st.latestAttempt(ctx, ex.ID, ex.SHA)
+	switch {
+	case err != nil:
+		return in, false
+	case found && strings.EqualFold(conclusion, ex.Conclusion):
+		in.Attempt = attempt
+		return in, true
+	case !found && !strings.EqualFold(strings.TrimSpace(ex.Conclusion), "cancelled"):
+		return in, true
 	}
-	fc, err := s.forgeClientState(ctx)
+	rctx, cancel := context.WithTimeout(ctx, forgeRead)
+	defer cancel()
+	fc, err := s.forgeClientState(rctx)
 	if err != nil {
-		return 0, err
+		return in, false
 	}
-	r, err := fc.Machine().Run(ctx, ex.Org, ex.Repo, ex.ID)
-	if err != nil {
-		return 0, err
+	r, err := fc.Machine().Run(rctx, ex.Org, ex.Repo, ex.ID)
+	if err != nil || r.Status != "completed" || r.Conclusion == "" {
+		return in, false
 	}
-	return r.SupersededBy, nil
+	in.Attempt, in.Conclusion, in.SupersededBy = max(r.Attempt, 1), r.Conclusion, r.SupersededBy
+	return in, true
 }
 
 func (s *state) runEventLoop(ctx context.Context) {

@@ -893,7 +893,7 @@ func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger
 	case passed:
 		add(StateNativeCI, true, "", runsToEvidence(latest)...)
 	case len(latest) == 0:
-		add(StateNativeCI, false, "no completed run is recorded for this commit")
+		add(StateNativeCI, false, "no completed run that a newer run did not supersede is recorded for this commit")
 	default:
 		add(StateNativeCI, false, "a workflow's latest attempt did not succeed: "+failingWorkflows(latest), runsToEvidence(latest)...)
 	}

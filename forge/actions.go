@@ -378,8 +378,10 @@ var severity = map[string]int{None: 0, Passed: 1, Queued: 2, Running: 3, Failed:
 // green one never hides a red one.
 //
 // A superseded run never stands for its key: the latest run not superseded
-// does, and each superseded run numbered after it is counted beside it, for
-// what it says ([Speaks]).
+// does, and the newest superseded run, when it is numbered after that one, is
+// counted beside it for what it says ([Speaks]). An older superseded run is
+// history, as an earlier attempt is, so a key's jobs are read for two runs at
+// most however often its head moved.
 func Counted(runs []Run) []int {
 	type key struct {
 		workflow, ref, event string
@@ -402,14 +404,30 @@ func Counted(runs []Run) []int {
 			latest[k] = i
 		}
 	}
-	out := make([]int, 0, len(order))
+	newest := map[key]int{}
+	var later []key
+	for i, r := range runs {
+		if r.SupersededBy == 0 {
+			continue
+		}
+		k := keyOf(r)
+		if p, ok := latest[k]; ok && !after(r, runs[p]) {
+			continue
+		}
+		q, ok := newest[k]
+		if !ok {
+			later = append(later, k)
+		}
+		if !ok || after(r, runs[q]) {
+			newest[k] = i
+		}
+	}
+	out := make([]int, 0, len(order)+len(later))
 	for _, k := range order {
 		out = append(out, latest[k])
 	}
-	for i, r := range runs {
-		if p, ok := latest[keyOf(r)]; r.SupersededBy != 0 && (!ok || after(r, runs[p])) {
-			out = append(out, i)
-		}
+	for _, k := range later {
+		out = append(out, newest[k])
 	}
 	return out
 }

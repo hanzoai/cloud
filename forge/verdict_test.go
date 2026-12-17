@@ -123,9 +123,9 @@ func TestASupersededRunIsJudgedByTheJobsThatRan(t *testing.T) {
 }
 
 // A superseded run never stands for its key. The latest run not superseded
-// does, whichever the forge numbered last; a superseded run numbered after it is
-// counted beside it and fails the commit only for a job of it that ran and
-// failed; one numbered before it is history.
+// does, whichever the forge numbered last; the newest superseded run numbered
+// after it is counted beside it and fails the commit only for a job of it that
+// ran and failed; an older superseded run is history, however many there are.
 func TestASupersededRunNeverStandsForItsKey(t *testing.T) {
 	ran := func(name, conclusion string) Job {
 		return Job{Name: name, Status: "completed", Conclusion: conclusion, Steps: []Step{{Number: 1}}}
@@ -146,6 +146,19 @@ func TestASupersededRunNeverStandsForItsKey(t *testing.T) {
 	}
 	if got := Verdict([]Run{green, earlier}, [][]Job{{ran("test", "success")}, {ran("build", "failure"), unrun}}); got != Passed {
 		t.Fatalf("a superseded run before the green one was counted: %q", got)
+	}
+	// A head moved many times: one superseded run of the key is counted, the newest.
+	moved := make([]Run, 0, 50)
+	for n := range 50 {
+		r := later
+		r.ID, r.Number = int64(900+n), 100+n
+		moved = append(moved, r)
+	}
+	if got := Counted(moved); len(got) != 1 || got[0] != 49 {
+		t.Fatalf("counted = %v, want only the newest superseded run", got)
+	}
+	if got := Counted(append(moved, green)); len(got) != 2 || got[0] != 50 || got[1] != 49 {
+		t.Fatalf("counted = %v, want the green run, then the newest superseded run", got)
 	}
 }
 

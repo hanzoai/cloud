@@ -419,3 +419,105 @@ CREATE TABLE ci_run_events (
 		}
 	})
 }
+
+const redSHA = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+
+func redState(t *testing.T, runs *atomic.Value, fc *forge.Client) state {
+	t.Helper()
+	base := cloud.Base{DataDir: t.TempDir(), Log: luxlog.New("test")}
+	snap := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(upstream.Executions{Executions: runs.Load().([]upstream.Execution), FetchedAt: time.Now().UTC()})
+	})
+	return state{
+		h:         snap,
+		stores:    cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
+		now:       time.Now,
+		dialForge: func(context.Context) (*forge.Client, error) { return fc, nil },
+		emitEvent: func(context.Context, *client.ProductEvent) (*client.ProductEventDelivered, error) {
+			return &client.ProductEventDelivered{Matched: 1}, nil
+		},
+	}
+}
+
+// A release commit: its main push run went red (a flake), its tag run green.
+// The main run is re-run to green. The snapshot names no attempt, so the poller
+// reads the re-run from the Forge, which answers its attempt, and records it
+// under that attempt: the newest attempt of the main run qualifies the commit.
+func TestRedRerunNeverHealsQualification(t *testing.T) {
+	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != forge.API+"/repos/hanzoai/cloud/actions/runs/50001" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": 50001, "run_attempt": 2, "event": "push", "status": "completed", "conclusion": "success", "head_sha": redSHA})
+	})
+	var runs atomic.Value
+	runs.Store([]upstream.Execution{
+		{ID: 50001, Number: 1, Org: "hanzoai", Repo: "cloud", Workflow: "cicd.yml", Event: "push", Status: "completed", Conclusion: "failure", Branch: "main", SHA: redSHA},
+		{ID: 50002, Number: 2, Org: "hanzoai", Repo: "cloud", Workflow: "cicd.yml", Event: "push", Status: "completed", Conclusion: "success", Branch: "", SHA: redSHA},
+	})
+	st := redState(t, &runs, fc)
+	st.observeCompletedRuns(t.Context())
+	es, err := st.storeFor("hanzo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, _ := es.runsOnCommit(t.Context(), "hanzoai/cloud", redSHA)
+	if ok, _ := qualifiedRuns(recs); ok {
+		t.Fatalf("a red main run qualified the commit: %+v", recs)
+	}
+
+	// The main run re-run to green (attempt 2 of run 50001).
+	runs.Store([]upstream.Execution{
+		{ID: 50001, Number: 1, Org: "hanzoai", Repo: "cloud", Workflow: "cicd.yml", Event: "push", Status: "completed", Conclusion: "success", Branch: "main", SHA: redSHA},
+		{ID: 50002, Number: 2, Org: "hanzoai", Repo: "cloud", Workflow: "cicd.yml", Event: "push", Status: "completed", Conclusion: "success", Branch: "", SHA: redSHA},
+	})
+	st.observeCompletedRuns(t.Context())
+	recs, _ = es.runsOnCommit(t.Context(), "hanzoai/cloud", redSHA)
+	ok, latest := qualifiedRuns(recs)
+	if !ok {
+		t.Errorf("re-run to green, commit still not qualified: %+v", latest)
+	}
+	if n := st.observeCompletedRuns(t.Context()); n != 0 {
+		t.Fatalf("a third pass recorded %d events; the re-run is recorded once", n)
+	}
+}
+
+// The Forge is down for the read of a cancelled run: the run is held, and
+// recorded with what superseded it once the Forge answers.
+func TestRedHeldCancelledRunLandsAfterOutage(t *testing.T) {
+	var down atomic.Bool
+	down.Store(true)
+	var reads atomic.Int32
+	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		reads.Add(1)
+		if down.Load() {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": 50003, "event": "push", "status": "completed", "conclusion": "cancelled", "superseded_by": 50004})
+	})
+	var runs atomic.Value
+	runs.Store([]upstream.Execution{
+		{ID: 50003, Number: 3, Org: "hanzoai", Repo: "cloud", Workflow: "cicd.yml", Event: "push", Status: "completed", Conclusion: "cancelled", Branch: "main", SHA: redSHA},
+	})
+	st := redState(t, &runs, fc)
+	for range 3 {
+		if n := st.observeCompletedRuns(t.Context()); n != 0 {
+			t.Fatalf("recorded during the outage: %d", n)
+		}
+	}
+	down.Store(false)
+	if n := st.observeCompletedRuns(t.Context()); n != 1 {
+		t.Fatalf("after the outage: emitted %d, want 1", n)
+	}
+	es, _ := st.storeFor("hanzo")
+	recs, _ := es.runsOnCommit(t.Context(), "hanzoai/cloud", redSHA)
+	if len(recs) != 1 || recs[0].SupersededBy != 50004 {
+		t.Fatalf("recorded %+v", recs)
+	}
+	t.Logf("forge reads: %d", reads.Load())
+}
