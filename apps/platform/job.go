@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/k8s"
@@ -68,6 +69,9 @@ const (
 	runnerFetchIntervalMax = "15s"
 	// runnerTTL keeps a finished Job for its log, then lets it go.
 	runnerTTL = int64(600)
+	// cleanupTimeout bounds the delete of a Job a launch made and could not
+	// finish, which runs past the launch's own context.
+	cleanupTimeout = 30 * time.Second
 )
 
 // safeLabel is what a runner label or a repository segment may be. It is an
@@ -231,13 +235,20 @@ func registerContainer(image, name, secret, url, labels string) map[string]any {
 			map[string]any{"name": "RUNNER_LABELS", "value": labels},
 			map[string]any{"name": "GIT_TERMINAL_PROMPT", "value": "0"},
 		},
+		"workingDir":      runnerState,
 		"volumeMounts":    []any{map[string]any{"name": "state", "mountPath": runnerState}},
 		"securityContext": hardenedContainerSecurityContext(runnerUID, runnerGID),
-		"resources": map[string]any{
-			"requests": map[string]any{"cpu": "100m", "memory": "64Mi", "ephemeral-storage": "16Mi"},
-			"limits":   map[string]any{"cpu": "1", "memory": "256Mi", "ephemeral-storage": "64Mi"},
-		},
 	}
+}
+
+// registerShape is the register container's requests and limits under the
+// namespace's LimitRange: its max holds the limits, and a maxLimitRequestRatio
+// raises the requests, as it does a runner's (size), so the pod is admitted
+// wherever a GitHub runner's is.
+func registerShape(b bounds) shape {
+	lim := amount{1000, 256 * mi, 64 * mi}.min(b.max)
+	req := amount{100, 64 * mi, 16 * mi}.max(b.min).max(b.least(lim)).min(lim)
+	return shape{req: req, lim: lim}
 }
 
 // runnerSecret writes the registration beside its Job, as Secret name. It is
@@ -416,6 +427,7 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		pod["initContainers"] = []any{register}
 		pod["volumes"] = []any{map[string]any{"name": "state", "emptyDir": map[string]any{"sizeLimit": "64Mi"}}}
 		container["command"] = []any{"/usr/bin/tini", "--", "/bin/sh", "-c", daemonScript}
+		container["workingDir"] = runnerState
 		container["volumeMounts"] = []any{map[string]any{"name": "state", "mountPath": runnerState}}
 	}
 	selector := map[string]any{microVMNodeLabel: "true"}
@@ -423,6 +435,13 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		selector["kubernetes.io/arch"] = arch
 	}
 	pod["nodeSelector"] = selector
+	// An org's launch counts as its demand while it runs, and as its waiting
+	// when refused for room (view.share). A deploy runner is the platform's: it
+	// holds no org's share and is no org's demand.
+	deploy := priority == deployPriorityClass
+	if !deploy {
+		defer s.State.demand.enter(ev.Org)()
+	}
 	err = admitting(s, ctx, func(ctx context.Context) error {
 		pick, v, err := admitRunner(s, ctx, ns, ev, nd, priority, work)
 		if err != nil {
@@ -432,6 +451,9 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		// The request is what the workload used before and the limit what the
 		// namespace and the node allow (capacity.go size).
 		container["resources"] = pick.shape.resources()
+		if register != nil {
+			register["resources"] = registerShape(v.bounds).resources()
+		}
 		pin(pod, pick.node)
 		k8s.AvoidPressure(pod)
 		created, err := k.dyn.Resource(jobsGVR).Namespace(ns).Create(ctx, job, metav1.CreateOptions{})
@@ -445,8 +467,12 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		}
 		if err := runnerSecret(ctx, k, ns, secret, created, ev.Token); err != nil {
 			// A Job without its registration would start a runner that cannot
-			// register; it goes, and with it the name a later launch needs.
-			if derr := deleteJob(ctx, k, ns, name, created.GetUID()); derr != nil {
+			// register; it goes, and with it the name a later launch needs. ctx
+			// may be what ended (the lease lost, the caller gone), so the delete
+			// runs on its own; a Job it cannot delete is reaped (stranded).
+			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+			defer cancel()
+			if derr := deleteJob(dctx, k, ns, name, created.GetUID()); derr != nil {
 				s.Log.Error("runner: Job without its registration not deleted", "runner", name, "err", derr)
 			}
 			return err
@@ -463,6 +489,9 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 	})
 	if err != nil {
 		if errors.Is(err, errTooManyRunners) {
+			if !deploy {
+				s.State.demand.note(ev.Org, time.Now())
+			}
 			s.Log.Info("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "err", err)
 		}
 		return "", err

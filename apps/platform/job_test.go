@@ -681,12 +681,15 @@ func TestTheForgeCannotHoldTheWholeQuota(t *testing.T) {
 	}
 }
 
-// No org holds more than half of a quota — its pods, requests or limits —
-// across providers: one org's backlog left every other org's jobs queued
-// behind it.
+// While another org is in the cluster, no org holds more than half of a quota —
+// its pods, requests or limits — across providers: one org's backlog left every
+// other org's jobs queued behind it.
 func TestNoOrgHoldsHalfTheQuota(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
+	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", ID: 1, Token: "jit", Labels: []string{"ubuntu-latest"}}); err != nil {
+		t.Fatalf("acme's runner: %v", err)
+	}
 	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"ubuntu-latest"}}
 	// Three of the quota's six pods are half.
 	for i := range 3 {
@@ -805,14 +808,19 @@ func TestHistorySizedRunnersUnderTheLiveQuota(t *testing.T) {
 	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "evo: no room for memory limits") {
 		t.Fatalf("a second amd64 runner beside a 56Gi microVM: %v, want evo's refusal for limits", err)
 	}
-	// hanzo holds 12 of the quota's 24 cores; another org's arm64 runner fits.
-	ev.ID, ev.Labels = 3, []string{"linux-arm64"}
+	// hanzo holds 12 of the quota's 24 cores. With acme's runner in the cluster,
+	// hanzo's next is past half of them; acme's next fits.
+	acme := cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-arm64"}, ID: 3}
+	if _, err := launch(s, ctx, acme); err != nil {
+		t.Fatalf("acme's arm64 runner: %v", err)
+	}
+	ev.ID, ev.Labels = 4, []string{"linux-arm64"}
 	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "org hanzo would hold more than half") {
 		t.Fatalf("hanzo past half the quota's requests: %v, want its share's refusal", err)
 	}
-	ev.ID, ev.Org = 4, "acme"
-	if _, err := launch(s, ctx, ev); err != nil {
-		t.Fatalf("acme's arm64 runner: %v", err)
+	acme.ID = 5
+	if _, err := launch(s, ctx, acme); err != nil {
+		t.Fatalf("acme's second arm64 runner: %v", err)
 	}
 }
 

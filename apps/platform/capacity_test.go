@@ -20,11 +20,6 @@ import (
 	clienttesting "k8s.io/client-go/testing"
 )
 
-const (
-	gi = int64(1 << 30)
-	mi = int64(1 << 20)
-)
-
 // open is a LimitRange that declares nothing.
 var open = bounds{max: boundless, pod: boundless, ratio: boundless}
 
@@ -541,6 +536,47 @@ func TestStranded(t *testing.T) {
 		if kept := err == nil; kept != c.kept {
 			t.Errorf("%s %s kept %v, want %v", c.gvr.Resource, c.name, kept, c.kept)
 		}
+	}
+}
+
+// A runner whose pod waits in CreateContainerConfigError — its registration
+// Secret gone — is stranded once its Job is strandGrace old; a runner whose pod
+// ran and ended, its Job's status a moment behind, had a pod.
+func TestARunnerPodsStateDecidesStranded(t *testing.T) {
+	ns := "hanzo"
+	old := time.Now().Add(-strandGrace - time.Minute)
+	job := func(name string) *unstructured.Unstructured {
+		pod := map[string]any{"priorityClassName": runnerPriorityClass, "containers": []any{map[string]any{"name": "runner"}}}
+		pin(pod, "evo")
+		return &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "batch/v1", "kind": "Job",
+			"metadata": map[string]any{"name": name, "namespace": ns, "uid": "uid-" + name, "creationTimestamp": old.UTC().Format(time.RFC3339),
+				"labels": map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "forge"}},
+			"spec": map[string]any{"template": map[string]any{"spec": pod}},
+		}}
+	}
+	pod := func(name, phase string, status map[string]any) *unstructured.Unstructured {
+		status["phase"] = phase
+		return &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "v1", "kind": "Pod",
+			"metadata": map[string]any{"name": name + "-x", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "forge", "batch.kubernetes.io/controller-uid": "uid-" + name}},
+			"spec":     map[string]any{"nodeName": "evo", "containers": []any{map[string]any{"name": "runner"}}},
+			"status":   status,
+		}}
+	}
+	stuck := map[string]any{"initContainerStatuses": []any{map[string]any{"name": "register",
+		"state": map[string]any{"waiting": map[string]any{"reason": "CreateContainerConfigError"}}}}}
+	oom := map[string]any{"containerStatuses": []any{map[string]any{"name": "runner",
+		"state": map[string]any{"terminated": map[string]any{"reason": "OOMKilled", "exitCode": int64(137)}}}}}
+	objs := append(lanNodes(), kataClass(), job("stuck"), pod("stuck", "Pending", stuck), job("ended"), pod("ended", "Failed", oom),
+		job("running"), pod("running", "Running", map[string]any{}))
+	k := fakeK8sRaw(objs...)
+	v, err := k.readCluster(context.Background(), ns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := v.stranded(time.Now()), map[string]string{"stuck": "CreateContainerConfigError"}; !maps.Equal(got, want) {
+		t.Fatalf("stranded %v, want %v", got, want)
 	}
 }
 

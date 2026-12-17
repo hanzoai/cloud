@@ -286,12 +286,15 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		}
 		lane := runnerLane(need{arch: arch, accel: runnerAccel(j.Labels)})
 		if full[lane] {
+			if runnerPriority(org, j.Labels) != deployPriorityClass {
+				s.State.demand.note(org, time.Now()) // it waits behind its lane's refusal
+			}
 			continue
 		}
 		token, asked := tokens[j.Owner]
 		if !asked {
 			if token, err = fc.RunnerToken(ctx, j.Owner); err != nil {
-				s.Log.Warn("runner queue: forge registration token", "owner", j.Owner, "err", err)
+				s.Log.Error("runner queue: forge registration token", "owner", j.Owner, "err", err)
 			}
 			tokens[j.Owner] = token
 		}

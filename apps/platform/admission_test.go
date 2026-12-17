@@ -150,9 +150,10 @@ func TestBuildMicroVMsHoldTheirLimits(t *testing.T) {
 	}
 }
 
-// One org holds at most half of the memory the nodes have for microVMs. An org
-// whose history has one heavy peak asks 56Gi limits; two such runners would
-// take evo whole and most of dgx, leaving every other org one runner.
+// While another org is in the cluster, one org holds at most half of the
+// memory the nodes have for microVMs. An org whose history has one heavy peak
+// asks 56Gi limits; two such runners would take evo whole and most of dgx,
+// leaving every other org one runner.
 func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
@@ -169,7 +170,11 @@ func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 			}
 		}
 	}
-	// Past half of the quota's 224Gi of limits, and of the nodes' 172Gi.
+	acme := cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-arm64"}, ID: 10}
+	if _, err := launch(s, ctx, acme); err != nil {
+		t.Fatalf("acme's runner: %v", err)
+	}
+	// Past half of the nodes' 172Gi, with the quota's half of limits out of the way.
 	v, err := s.State.k8s.readCluster(ctx, "hanzo")
 	if err != nil {
 		t.Fatal(err)
@@ -191,10 +196,46 @@ func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 	if _, err := launch(s, ctx, ev); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "org hog would hold more than half") {
 		t.Fatalf("hog's second 56Gi runner: %v, want its share's refusal", err)
 	}
-	for i := range 2 {
-		if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-arm64"}, ID: int64(10 + i)}); err != nil {
-			t.Fatalf("acme's arm64 runner %d of 2 beside hog's: %v", i+1, err)
+	acme.ID = 11
+	if _, err := launch(s, ctx, acme); err != nil {
+		t.Fatalf("acme's second runner beside hog's: %v", err)
+	}
+}
+
+// An org's share is a rule for contention, not a cap. Every forge namespace of
+// the estate is org hanzo's, so hanzo's forge holding the forge's half is
+// hanzo's org half too: with no other org in the cluster hanzo's GitHub job
+// takes a free pod. Once another org waits — refused, or with a launch in
+// flight — or holds a runner, the share applies.
+func TestAnOrgsShareAppliesOnlyUnderContention(t *testing.T) {
+	s := liveService(t)
+	ctx := context.Background()
+	forge := cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cli", Token: "reg", URL: "https://git.hanzo.ai"}
+	for i, l := range []string{"linux-arm64", "linux-arm64", "linux-amd64"} {
+		forge.ID, forge.Labels = int64(300+i), []string{l}
+		if _, err := launch(s, ctx, forge); err != nil {
+			t.Fatalf("hanzo forge runner %d of 3: %v", i+1, err)
 		}
+	}
+	gh := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/gui", Token: "jit", Labels: []string{"linux-amd64"}, ID: 400}
+	if _, err := launch(s, ctx, gh); err != nil {
+		t.Fatalf("hanzo's GitHub runner with 3 of 6 pods free and no other org: %v", err)
+	}
+	s.State.demand.note("acme", time.Now())
+	gh.ID, gh.Labels = 401, []string{"linux-arm64"}
+	if _, err := launch(s, ctx, gh); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "org hanzo would hold more than half") {
+		t.Fatalf("hanzo's fifth runner with acme waiting: %v, want its share's refusal", err)
+	}
+	if got := s.State.demand.orgs(time.Now().Add(demandWindow)); got["acme"] {
+		t.Fatalf("acme waits %v after it was last refused: %v", demandWindow, got)
+	}
+	done := s.State.demand.enter("zoo")
+	if got := s.State.demand.orgs(time.Now().Add(demandWindow)); !got["zoo"] {
+		t.Fatalf("a launch in flight is not waiting: %v", got)
+	}
+	done()
+	if got := s.State.demand.orgs(time.Now().Add(demandWindow)); got["zoo"] {
+		t.Fatalf("a launch decided still waits: %v", got)
 	}
 }
 
@@ -203,6 +244,9 @@ func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 func TestADeployRunnerHoldsNoOrgsShare(t *testing.T) {
 	s := liveService(t)
 	ctx := context.Background()
+	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-amd64"}, ID: 1}); err != nil {
+		t.Fatalf("acme's runner: %v", err)
+	}
 	for i := range 3 {
 		if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "admin", Repo: "hanzoai/ci", Token: "jit", Labels: []string{"linux-arm64"}, ID: int64(100 + i)}); err != nil {
 			t.Fatalf("admin CI runner %d of 3: %v", i+1, err)
@@ -214,6 +258,29 @@ func TestADeployRunnerHoldsNoOrgsShare(t *testing.T) {
 	}
 	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "admin", Repo: "hanzoai/site", Token: "jit", Labels: []string{"deploy-linux-amd64"}, ID: 200}); err != nil {
 		t.Fatalf("admin's deploy runner with evo and the quota holding room for it: %v", err)
+	}
+}
+
+// Deploy runners, which preempt every other and are chosen by a job's own
+// label, together hold at most half of a quota, so CI keeps the rest; a
+// deploy waiting is no org's demand.
+func TestDeployRunnersHoldHalfTheQuota(t *testing.T) {
+	s := liveService(t)
+	ctx := context.Background()
+	for i, l := range []string{"deploy-linux-amd64", "deploy-linux-arm64", "deploy-linux-arm64"} {
+		if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "admin", Repo: "hanzoai/site", Token: "jit", Labels: []string{l}, ID: int64(700 + i)}); err != nil {
+			t.Fatalf("deploy runner %d of 3: %v", i+1, err)
+		}
+	}
+	_, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "admin", Repo: "hanzoai/site", Token: "jit", Labels: []string{"deploy-linux-amd64"}, ID: 799})
+	if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "deploy runners would hold more than half of quota hanzo-ci-quota pods") {
+		t.Fatalf("a fourth deploy runner: %v, want the deploy half's refusal", err)
+	}
+	if got := s.State.demand.orgs(time.Now()); len(got) != 0 {
+		t.Fatalf("a refused deploy runner is an org's demand: %v", got)
+	}
+	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "github", Org: "acme", Repo: "acme/web", Token: "jit", Labels: []string{"linux-amd64"}, ID: 800}); err != nil {
+		t.Fatalf("acme's CI beside three deploys: %v", err)
 	}
 }
 
@@ -238,5 +305,135 @@ func TestReclaimDeletesOnlyTheJobItRead(t *testing.T) {
 	}
 	if asked == nil || asked.UID == nil || *asked.UID != "u1" {
 		t.Fatalf("reclaim deleted with preconditions %+v; want the uid it read (u1)", asked)
+	}
+}
+
+// deadAfterJob ends the launch's context once its Job lands and refuses every
+// call on an ended context, as client-go does: the queue lease lost, or the
+// delivery's caller gone, between the Job and its Secret.
+type deadAfterJob struct {
+	dynamic.Interface
+	cancel context.CancelFunc
+}
+
+func (d deadAfterJob) Resource(r schema.GroupVersionResource) dynamic.NamespaceableResourceInterface {
+	return deadAfterJobIn{d.Interface.Resource(r), r, d.cancel}
+}
+
+type deadAfterJobIn struct {
+	dynamic.NamespaceableResourceInterface
+	r      schema.GroupVersionResource
+	cancel context.CancelFunc
+}
+
+func (d deadAfterJobIn) Namespace(ns string) dynamic.ResourceInterface {
+	return deadAfterJobNS{d.NamespaceableResourceInterface.Namespace(ns), d.r, d.cancel}
+}
+
+type deadAfterJobNS struct {
+	dynamic.ResourceInterface
+	r      schema.GroupVersionResource
+	cancel context.CancelFunc
+}
+
+func (d deadAfterJobNS) Create(ctx context.Context, obj *unstructured.Unstructured, opts metav1.CreateOptions, sub ...string) (*unstructured.Unstructured, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	out, err := d.ResourceInterface.Create(ctx, obj, opts, sub...)
+	if err == nil && d.r == jobsGVR {
+		d.cancel()
+	}
+	return out, err
+}
+
+func (d deadAfterJobNS) Delete(ctx context.Context, name string, opts metav1.DeleteOptions, sub ...string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return d.ResourceInterface.Delete(ctx, name, opts, sub...)
+}
+
+// A launch whose context ends between its Job and its Secret deletes the Job
+// all the same: left, its pod would wait for a Secret that never comes, holding
+// a quota pod and its node's room until the Job's deadline.
+func TestAnAdmissionCutShortLeavesNoJob(t *testing.T) {
+	s := liveService(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s.State.k8s.dyn = deadAfterJob{s.State.k8s.dyn, cancel}
+	if _, err := launch(s, ctx, cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cli", ID: 7, Token: "reg",
+		URL: "https://git.hanzo.ai", Labels: []string{"linux-amd64"}}); err == nil {
+		t.Fatal("a launch whose context ended before its Secret succeeded")
+	}
+	jobs, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(context.Background(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs.Items) != 0 {
+		t.Fatalf("%d Job(s) left with no registration", len(jobs.Items))
+	}
+}
+
+// A rolling update runs two processes of a deployment that declares one
+// replica. Each takes the queue's lease to admit, so only one does.
+func TestARollingUpdateAdmitsOnOneProcess(t *testing.T) {
+	one := liveService(t)
+	pods := coordtest.Replicas(t, 1)
+	two := &cloud.Service[state]{Log: one.Log, Brand: one.Brand, State: state{k8s: one.State.k8s, store: one.State.store}}
+	one.Coord, two.Coord = pods("cloud-old"), pods("cloud-new")
+	admitted, deferred := 0, 0
+	for i, s := range []*cloud.Service[state]{one, two} {
+		_, err := launch(s, context.Background(), cloud.JobEvent{Provider: "github", Org: "hanzo",
+			Repo: "hanzoai/gui", ID: int64(650 + i), Token: "jit", Labels: []string{"linux-amd64"}})
+		switch {
+		case err == nil:
+			admitted++
+		case errors.Is(err, errTooManyRunners) && strings.Contains(err.Error(), queueLease):
+			deferred++
+		default:
+			t.Fatalf("launch on process %d: %v", i, err)
+		}
+	}
+	if admitted != 1 || deferred != 1 {
+		t.Fatalf("two processes of one replica: %d admitted, %d deferred; want one and one", admitted, deferred)
+	}
+}
+
+// A forge runner's two containers run in the state directory the register
+// container writes .runner to, whatever the image's WORKDIR; and the register
+// container's shape meets the LimitRange's maxLimitRequestRatio as the runner's
+// does, or the pod is refused while GitHub's start.
+func TestTheRegisterContainerMeetsTheNamespace(t *testing.T) {
+	lr := liveLimits()
+	limits, _, _ := unstructured.NestedSlice(lr.Object, "spec", "limits")
+	limits[0].(map[string]any)["maxLimitRequestRatio"] = map[string]any{"cpu": "4", "memory": "2"}
+	_ = unstructured.SetNestedSlice(lr.Object, limits, "spec", "limits")
+	t.Setenv(runnerRuntimeEnv, "")
+	s := clusterService(t, nil, append(lanNodes(), liveQuota(), lr, kataClass())...)
+	name, err := launch(s, context.Background(), cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cli", ID: 9, Token: "reg",
+		URL: "https://git.hanzo.ai", Labels: []string{"linux-amd64"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := podSpec(job.Object)
+	for _, key := range []string{"initContainers", "containers"} {
+		cs, _, _ := unstructured.NestedSlice(spec, key)
+		for _, c := range cs {
+			m := c.(map[string]any)
+			if m["workingDir"] != runnerState {
+				t.Errorf("%s %v runs in %v, want %s", key, m["name"], m["workingDir"], runnerState)
+			}
+			l, _, _ := unstructured.NestedMap(m, "resources", "limits")
+			r, _, _ := unstructured.NestedMap(m, "resources", "requests")
+			lim, req := read(l, 0), read(r, 0)
+			if lim.cpu > 4*req.cpu || lim.mem > 2*req.mem {
+				t.Errorf("%s %v: limits %+v over requests %+v past the ratio of 4 CPU, 2 memory", key, m["name"], lim, req)
+			}
+		}
 	}
 }

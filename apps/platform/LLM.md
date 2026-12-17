@@ -72,9 +72,16 @@ owner's token once a pass. GitHub runners are unchanged: a just-in-time configur
 
 Each Job's registration Secret is its own: named for the Job with a random part
 (`registrationName`), created after it with the Job as owner, so the garbage collector deletes it
-with the Job and a former Job's Secret of the same runner name is never read or touched. The forge
-answers the owner's latest active token; it has no call that retires one, so the token is not
-rotated per runner.
+with the Job and a former Job's Secret of the same runner name is never read or touched. Both
+containers run in `/data` (`workingDir`), whatever the image's WORKDIR. The register container's
+resources go through the LimitRange as a runner's do (`registerShape`). The forge answers the
+owner's latest active token; it has no call that retires one, so the token is not rotated per
+runner. The token is asked by platform (queue pass, forge webhook), never from the pod: a refusal
+is one Error line naming the route and status, and no Job is made.
+
+Next step, not built: cloud registers the runner itself and hands the pod only the single-use
+`.runner` credential, and the forge gains a route that resets an owner's token. Until then the
+owner token reaches the register init container's environment and is never rotated.
 
 ## A queued GitHub job is counted against the runners that will take it
 
@@ -130,10 +137,12 @@ runner namespace's ResourceQuotas and LimitRanges. A failed read refuses the lau
 without them placement goes by requests alone and no history is recorded.
 
 Launches are admitted one at a time (`admitting`): read, place, and create the Job and Secret under
-one process lock, and on a deployment of several replicas only on the one holding the queue's lease
-(`queueLease`, `platform:queue`), with the pass's context ending when the lease does. Another
-replica refuses with `errTooManyRunners`; the job stays queued, and the leader's queue loop starts
-it — a forge job within a tick, a GitHub job at the next reconcile (5 minutes).
+one process lock, and only on the process holding the queue's lease (`queueLease`,
+`platform:queue`) — taken every time, since a rolling update runs two processes of one replica —
+with the pass's context ending when the lease does. Another process refuses with
+`errTooManyRunners`; the job stays queued, and the holder's queue loop starts it — a forge job
+within a tick, a GitHub job at the next reconcile (5 minutes). A launch whose context ends after
+its Job is made deletes the Job on a context of its own (`cleanupTimeout`).
 
 - **Size** (`size`). A workload is a pool, `<provider>/<owner>/<labels, sorted>` per architecture:
   a runner registers under its job's owner (forge owner, GitHub org) with its job's labels, and
@@ -176,8 +185,12 @@ it — a forge job within a tick, a GitHub job at the next reconcile (5 minutes)
   node has room, when a quota would overflow (overhead and unbound Jobs counted), when the forge's
   runners with this one would hold more than half of any quota's pods, requests or limits (across
   every architecture), or when one org's runners with this one would hold more than half of any
-  quota's pods, requests or limits, or of the memory the nodes have for microVMs (`vmRoom`). A deploy
-  runner holds no org's share. An apiserver "exceeded quota" is the same refusal; so is no node of the job's
+  quota's pods, requests or limits, or of the memory the nodes have for microVMs (`vmRoom`), or
+  when deploy runners with this one would hold more than half of any quota. Fairness between orgs
+  is a contention rule, not a cap: the org half applies only while another org holds a runner or
+  waits for one (`demand`: a launch in flight, a refusal within 10 minutes, a forge job held behind
+  its lane), so an org alone takes what the quota and the nodes hold. A deploy runner holds no
+  org's share and is no org's demand. An apiserver "exceeded quota" is the same refusal; so is no node of the job's
   architecture (`errNoNode`). Both are `cloud.ErrRunnerCapacity`, which the job op answers 429. The queue holds back only the refused (arch,
   accelerator) lane, logs why once per lane, and asks providers for `view.room` runners: the baseline
   count the nodes and the quotas' pods, requests and limits all hold.
@@ -186,8 +199,10 @@ it — a forge job within a tick, a GitHub job at the next reconcile (5 minutes)
   `hanzo-ci` whether or not its scope names `hanzo-deploy` (`quota.counts`).
 - **Stranded runners.** Each queue pass deletes a runner whose pod has waited unbound on its pinned
   node for 5 minutes — the node gone, not Ready, under pressure, cordoned, tainted, or without room —
-  or whose Job has had no pod for 5 minutes, so its job is placed again rather than holding the quota
-  until the 3-hour deadline. Only the Job is deleted, with its UID as precondition; its Secret goes
+  or whose Job has had no pod, or whose pod waits in `CreateContainerConfigError` (its Secret gone),
+  for 5 minutes, so its job is placed again rather than holding the quota until the 3-hour
+  deadline. A Job whose pod ran and ended (its status a moment behind) had a pod: runner pods are
+  read in every phase for this. Only the Job is deleted, with its UID as precondition; its Secret goes
   with it. A failed delete is logged as an Error, and the Job keeps its Secret. A spent forge runner
   (`reclaimSpentRunner`) is deleted the same way, by the UID read finished.
 - **Forge queue order** (`fairOrder`). One pool at a time: each pool's oldest job, then each one's
