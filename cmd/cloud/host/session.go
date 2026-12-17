@@ -47,6 +47,10 @@ func startSession(ctx context.Context, app *zip.App) error {
 		MaxStreams: childStreams,
 	})
 	postgres.Serve(srv)
+	if err := startConfine(ctx, app, dir, app.Logger()); err != nil {
+		_ = ln.Close()
+		return fmt.Errorf("confine: %w", err)
+	}
 	go func() {
 		<-ctx.Done()
 		_ = ln.Close()
