@@ -134,6 +134,17 @@ func runChild(sc string) int {
 				}
 			}
 		}
+	case "purge", "droppart": // the named deletions on wt.p; arg is a condition
+		rm, _ := st.(*wh.Remote)
+		var err error
+		if sc == "purge" {
+			err = rm.Purge(ctx, "wt.p", arg)
+		} else {
+			err = rm.DropPartition(ctx, "wt.p")
+		}
+		if err != nil {
+			r.Err, r.Kind = err.Error(), kind(err)
+		}
 	case "x": // arg is a statement
 		if err := st.Exec(ctx, arg); err != nil {
 			r.Err, r.Kind = err.Error(), kind(err)
@@ -288,6 +299,10 @@ func (r *rig) stopServer() {
 
 func newRig(t *testing.T, systems wh.Systems) *rig { return newRigWith(t, systems, false) }
 
+// scopedTables are the tables the rig's server enforces: p can be deleted from by the
+// named operations, pagg is reached by no background grant.
+var scopedTables = []wh.Table{{DB: "wt", Name: "p", Mutate: true, PartitionOrg: true}, {DB: "wt", Name: "pagg"}}
+
 // newRigWith is newRig, and with scoped the host's statements for children run as a
 // restricted user with each statement's scope on it.
 func newRigWith(t *testing.T, systems wh.Systems, scoped bool) *rig {
@@ -328,20 +343,21 @@ func newRigWith(t *testing.T, systems wh.Systems, scoped bool) *rig {
 	if scoped {
 		for _, s := range []string{
 			"CREATE USER IF NOT EXISTS pool IDENTIFIED BY 'pw'",
-			"GRANT SELECT, INSERT, CREATE TABLE, CREATE VIEW, DROP VIEW ON wt.* TO pool",
+			"GRANT SELECT, INSERT, CREATE TABLE, CREATE VIEW, DROP VIEW, ALTER ADD COLUMN, ALTER DELETE ON wt.* TO pool",
+			"GRANT TABLE ENGINE ON MergeTree TO pool",
 		} {
 			if err := r.st.Exec(ctx, s); err != nil {
 				t.Fatal(err)
 			}
 		}
-		r.pl = pool.Open(pool.Config{Addr: r.addr, Database: "wt", User: "pool", Password: "pw", Scoped: true})
+		r.pl = pool.Open(pool.Config{Addr: r.addr, Database: "wt", User: "pool", Password: "pw", Scoped: true, AdminUser: "default", Tables: scopedTables})
 		t.Cleanup(func() { _ = r.pl.Close() })
 		if err := r.pl.Wait(ctx); err != nil {
 			t.Fatal(err)
 		}
 		served = r.pl
 	}
-	r.srv = wh.New(served, systems)
+	r.srv = wh.New(served, systems).Reach(func(string) []string { return []string{"wt.p"} })
 	r.srv.Serve(ss)
 	go func() { _ = ss.Serve(ln) }()
 	if err := r.st.Exec(ctx, "CREATE TABLE IF NOT EXISTS wt.t (org String, v UInt64, at DateTime, tags Array(String)) ENGINE = MergeTree ORDER BY (org, v)"); err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,6 +39,7 @@ type Systems func(app string) []string
 type Server struct {
 	st      Store
 	systems Systems
+	tables  func(app string) []string
 	// MaxResult bounds the bytes of one result sent; zero is the default (256 MiB).
 	MaxResult int
 
@@ -45,6 +47,17 @@ type Server struct {
 	host int
 	apps map[string]int
 	orgs map[string]int
+}
+
+// Reach sets the tables each app's background grant reaches across orgs, from the
+// host's own record. An app with none reaches none.
+func (s *Server) Reach(f func(app string) []string) *Server { s.tables = f; return s }
+
+func (s *Server) reach(app string) []string {
+	if s.tables == nil {
+		return nil
+	}
+	return s.tables(app)
 }
 
 // New returns a server over st.
@@ -104,7 +117,7 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 	if who, ok := st.Caller(); ok && who.Org != "" {
 		org, scope = who.Org, Scope{Org: who.Org}
 	} else if q.System != "" && slices.Contains(s.systems(p.App), q.System) {
-		org, scope = "system:"+p.App+":"+q.System, Scope{Grant: q.System}
+		org, scope = "system:"+p.App+":"+q.System, Scope{Tables: s.reach(p.App)}
 	} else {
 		fail(ctx, st, CodeForbidden, errors.New("a statement needs a verified request or a system grant the app holds"))
 		return
@@ -119,7 +132,7 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 	defer cancel()
 	// The statement and its arguments are the stream's first message, and a batch's
 	// rows the ones after it, each bounded before it is held.
-	if q.Op != OpReady && q.Op != OpWait && q.SQL == "" {
+	if q.Op != OpReady && q.Op != OpWait && q.Op != OpPurge && q.Op != OpDropPart && q.SQL == "" {
 		raw, err := st.Recv(ctx)
 		var body Req
 		if err != nil || json.Unmarshal(raw, &body) != nil {
@@ -151,7 +164,26 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 			return
 		}
 	}
+	var after func()
+	if en, ok := s.st.(Enroller); ok && q.SQL != "" {
+		hit, err := Classify(q.SQL, en.Database(), en.Tables())
+		if err != nil {
+			fail(ctx, st, CodeForbidden, err)
+			return
+		}
+		if len(hit) > 0 {
+			if err := en.Enrol(ctx, hit, false); err != nil {
+				fail(ctx, st, CodeFailed, err)
+				return
+			}
+			if f := firstWord(q.SQL); f == "CREATE" || f == "ALTER" {
+				after = func() { _ = en.Enrol(context.WithoutCancel(ctx), hit, true) }
+			}
+		}
+	}
 	switch q.Op {
+	case OpPurge, OpDropPart:
+		s.mutate(ctx, st, &q, scope)
 	case OpReady:
 		_ = send(ctx, st, &Msg{Kind: KindDone, Yes: s.st.Ready()})
 	case OpWait:
@@ -169,6 +201,9 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 		if err := s.st.Exec(ctx, q.SQL, args...); err != nil {
 			fail(ctx, st, codeOf(err), err)
 			return
+		}
+		if after != nil {
+			after() // the table now exists: put its policy and constraint on it
 		}
 		_ = send(ctx, st, &Msg{Kind: KindDone, N: 1})
 	case OpBatch:
@@ -272,4 +307,75 @@ func (s *Server) query(ctx context.Context, st *link.Stream, q *Req) {
 	if !flush(true) {
 		return
 	}
+}
+
+// mutate runs the named operations that delete from an enrolled table. The org in the
+// statement is the verified request's, put there by the host, because a policy does
+// not govern a mutation; a background grant has no org and is refused.
+func (s *Server) mutate(ctx context.Context, st *link.Stream, q *Req, scope Scope) {
+	en, ok := s.st.(Enroller)
+	if !ok || scope.Org == "" {
+		fail(ctx, st, CodeForbidden, errors.New("a deletion acts for a verified org"))
+		return
+	}
+	var t *Table
+	for _, c := range en.Tables() {
+		if c.Mutate && (q.Table == c.Name || q.Table == c.Qualified(en.Database())) {
+			t = &c
+			break
+		}
+	}
+	if t == nil {
+		fail(ctx, st, CodeForbidden, errors.New("no deletion is offered on that table"))
+		return
+	}
+	args, err := decodeAll(q.Args)
+	if err != nil || len(args) > maxArgs {
+		fail(ctx, st, CodeBad, errors.New("bad arguments"))
+		return
+	}
+	var stmt string
+	switch q.Op {
+	case OpPurge:
+		if !fragment(q.Where) {
+			fail(ctx, st, CodeForbidden, ErrScreened)
+			return
+		}
+		stmt = "ALTER TABLE " + t.Qualified(en.Database()) + " DELETE WHERE " + t.Column() + " = ? AND (" + q.Where + ")"
+	case OpDropPart:
+		if !t.PartitionOrg || q.Where != "" {
+			fail(ctx, st, CodeForbidden, errors.New("no partition deletion is offered on that table"))
+			return
+		}
+		stmt = "ALTER TABLE " + t.Qualified(en.Database()) + " DROP PARTITION (?" + strings.Repeat(", ?", len(args)) + ")"
+	}
+	if err := s.st.Exec(ctx, stmt, append([]any{scope.Org}, args...)...); err != nil {
+		fail(ctx, st, codeOf(err), err)
+		return
+	}
+	_ = send(ctx, st, &Msg{Kind: KindDone, N: 1})
+}
+
+// fragment reports whether where is a plain condition that cannot end the group the
+// host wraps it in: no comments, no second statement, no scope word, balanced.
+func fragment(where string) bool {
+	if where == "" || strings.Contains(where, "--") || strings.Contains(where, "/*") || Screen("SELECT 1 WHERE "+where) != nil {
+		return false
+	}
+	depth := 0
+	for i := 0; i < len(where); i++ {
+		switch where[i] {
+		case '\'':
+			i = skipQuoted(where, i, '\'') - 1
+		case '"', '`':
+			i = skipQuoted(where, i, where[i]) - 1
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth < 0 {
+				return false
+			}
+		}
+	}
+	return depth == 0
 }

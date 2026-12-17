@@ -8,13 +8,14 @@ import (
 
 // Scope is whose rows a statement may touch, as the host decided it from the verified
 // request and the grants it recorded, never from anything in the statement. The pool
-// puts it on the statement as server settings (SQL_org, SQL_grant), and the row policy
+// puts it on the statement as server settings (SQL_org, SQL_grant, the grant being the comma-fenced list of its tables), and the row policy
 // and insert constraint on a table read them there.
 type Scope struct {
 	// Org is the verified request's org; its rows and no others.
 	Org string
-	// Grant names background work no request stands behind; it sees every org's rows.
-	Grant string
+	// Tables are the tables a background grant reaches across orgs: one grant per app,
+	// naming each table it needs, qualified. No request stands behind such work.
+	Tables []string
 }
 
 type scopeKey struct{}

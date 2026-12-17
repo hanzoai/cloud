@@ -52,7 +52,7 @@ func startSession(ctx context.Context, app *zip.App, co *coord.Coord) error {
 		MaxStreams: childStreams,
 	})
 	postgres.Serve(srv)
-	warehouse.New(datastore.Store(), manifest.WarehouseSystem).Serve(srv)
+	warehouse.New(datastore.Store(), manifest.WarehouseSystem).Reach(manifest.WarehouseTables).Serve(srv)
 	if b, bus := co.Backing(); b != nil {
 		relay.New(b, bus, co.Prefix(), manifest.KVSpaces).Serve(srv)
 	}

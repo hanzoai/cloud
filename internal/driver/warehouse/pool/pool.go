@@ -31,6 +31,12 @@ type Config struct {
 	// SQL_grant, which the row policies and insert constraints of tenant tables read.
 	// The host's own code (no scope on its context) runs under the grant "host".
 	Scoped bool
+	// AdminUser and AdminPassword are the credential that creates the row policies and
+	// constraints; the pool's own user holds no access management. Default: User.
+	AdminUser     string
+	AdminPassword string
+	// Tables are the enrolled tables; nil is warehouse.Enrolled.
+	Tables []wh.Table
 }
 
 // Env reads the warehouse from DATASTORE_ADDR, DATASTORE_DB, DATASTORE_USER and
@@ -45,6 +51,7 @@ func Env() Config {
 	return Config{
 		Addr: get("DATASTORE_ADDR", ""), Database: get("DATASTORE_DB", "hanzo"), User: get("DATASTORE_USER", "default"),
 		Password: os.Getenv("DATASTORE_PASSWORD"), Scoped: get("DATASTORE_SCOPED", "") == "1",
+		AdminUser: get("DATASTORE_ADMIN_USER", ""), AdminPassword: os.Getenv("DATASTORE_ADMIN_PASSWORD"),
 	}
 }
 
@@ -53,11 +60,12 @@ func (l *Local) scoped(ctx context.Context) context.Context {
 	if !l.cfg.Scoped {
 		return ctx
 	}
-	s, ok := wh.ScopeOf(ctx)
-	if !ok {
-		s = wh.Scope{Grant: "host"}
+	grant := ",*," // the host's own code reaches every table
+	var org string
+	if s, ok := wh.ScopeOf(ctx); ok {
+		org, grant = s.Org, ","+strings.Join(s.Tables, ",")+","
 	}
-	return ds.Context(ctx, ds.WithSettings(ds.Settings{"SQL_org": ds.CustomSetting{Value: s.Org}, "SQL_grant": ds.CustomSetting{Value: s.Grant}}))
+	return ds.Context(ctx, ds.WithSettings(ds.Settings{"SQL_org": ds.CustomSetting{Value: org}, "SQL_grant": ds.CustomSetting{Value: grant}}))
 }
 
 const (
@@ -83,6 +91,11 @@ type Local struct {
 	ready  chan struct{}
 	stop   chan struct{}
 	off    bool
+
+	emu    sync.Mutex // serializes enrolment
+	admin  driver.Conn
+	rolled bool            // Unenrol ran: nothing enrols again
+	done   map[string]bool // qualified tables whose policy and constraint are in place
 }
 
 var _ wh.Store = (*Local)(nil)
@@ -90,7 +103,7 @@ var _ wh.Store = (*Local)(nil)
 // Open starts connecting and returns at once. An empty address, or a database that is
 // not a bare identifier, leaves it never ready.
 func Open(cfg Config) *Local {
-	l := &Local{cfg: cfg, log: slog.Default(), ready: make(chan struct{}), stop: make(chan struct{})}
+	l := &Local{cfg: cfg, log: slog.Default(), ready: make(chan struct{}), stop: make(chan struct{}), done: map[string]bool{}}
 	if l.cfg.Database == "" {
 		l.cfg.Database = "hanzo"
 	}
@@ -162,6 +175,13 @@ func (l *Local) connect() {
 			}
 			l.conn = c
 			l.mu.Unlock()
+			if l.cfg.Scoped {
+				// Policies first, then traffic: the pool is not ready until the tables
+				// that already exist are enrolled.
+				if err := l.Enrol(context.Background(), l.Tables(), false); err != nil {
+					l.log.Warn("warehouse: enrol", "err", err)
+				}
+			}
 			close(l.ready)
 			return
 		}
@@ -204,6 +224,9 @@ func (l *Local) live() driver.Conn {
 
 // Close ends connecting and closes the pool.
 func (l *Local) Close() error {
+	if l.admin != nil {
+		_ = l.admin.Close()
+	}
 	l.mu.Lock()
 	if l.closed {
 		l.mu.Unlock()
@@ -353,4 +376,123 @@ func unsure(err error) error {
 		return err
 	}
 	return errors.Join(wh.ErrUnknown, err)
+}
+
+// Database is the pool's own database.
+func (l *Local) Database() string { return l.cfg.Database }
+
+// Tables is what the server enforces.
+func (l *Local) Tables() []wh.Table {
+	if l.cfg.Tables != nil {
+		return l.cfg.Tables
+	}
+	return wh.Enrolled
+}
+
+var _ wh.Enroller = (*Local)(nil)
+
+// The policy and the constraint share one expression: the row's org is the request's,
+// or the app's background grant names this table (or the host itself is asking).
+func (l *Local) expr(t wh.Table) string {
+	q := t.Qualified(l.cfg.Database)
+	return fmt.Sprintf("%s = getSetting('SQL_org') OR position(getSetting('SQL_grant'), ',%s,') > 0 OR position(getSetting('SQL_grant'), ',*,') > 0", t.Column(), q)
+}
+
+func (l *Local) adminConn() (driver.Conn, error) {
+	if l.admin != nil {
+		return l.admin, nil
+	}
+	user, pass := l.cfg.AdminUser, l.cfg.AdminPassword
+	if user == "" {
+		user, pass = l.cfg.User, l.cfg.Password
+	}
+	c, err := ds.Open(&ds.Options{
+		Addr:        []string{l.cfg.Addr},
+		Auth:        ds.Auth{Database: l.cfg.Database, Username: user, Password: pass},
+		DialTimeout: dialTimeout, MaxOpenConns: 2, MaxIdleConns: 1,
+	})
+	if err != nil {
+		return nil, err
+	}
+	l.admin = c
+	return c, nil
+}
+
+// Enrol puts a row policy on each table of ts that exists and a constraint beside it,
+// and is safe to run again: the policy is replaced, the constraint added if absent. A
+// table that does not exist yet is left for after its CREATE, which calls this again.
+// Existing rows are not checked by the constraint; the policy hides a row whose org
+// is not a request's from every scoped read (it is not deleted).
+func (l *Local) Enrol(ctx context.Context, ts []wh.Table, force bool) error {
+	if !l.cfg.Scoped || len(ts) == 0 {
+		return nil
+	}
+	l.emu.Lock()
+	defer l.emu.Unlock()
+	if l.rolled {
+		return nil
+	}
+	c, err := l.adminConn()
+	if err != nil {
+		return err
+	}
+	for _, t := range ts {
+		q := t.Qualified(l.cfg.Database)
+		if l.done[q] && !force {
+			continue
+		}
+		rows, err := c.Query(ctx, "EXISTS TABLE "+q)
+		if err != nil {
+			return err
+		}
+		exists := false
+		for rows.Next() {
+			var n uint8
+			if err := rows.Scan(&n); err == nil {
+				exists = n == 1
+			}
+		}
+		_ = rows.Close()
+		if !exists {
+			continue
+		}
+		e := l.expr(t)
+		for _, st := range []string{
+			"CREATE ROW POLICY OR REPLACE tenant ON " + q + " USING " + e + " TO " + l.cfg.User,
+			"ALTER TABLE " + q + " ADD CONSTRAINT IF NOT EXISTS own1 CHECK " + e,
+		} {
+			if err := c.Exec(ctx, st); err != nil {
+				return fmt.Errorf("warehouse: enrol %s: %w", q, err)
+			}
+		}
+		l.done[q] = true
+	}
+	return nil
+}
+
+// Unenrol is the rollback: it drops each table's policy and constraint and forgets
+// that it was done. Rows are untouched. Stop scoping (Config.Scoped off) only after
+// this, because a table that still has a policy errors for a statement that sets no
+// scope.
+func (l *Local) Unenrol(ctx context.Context) error {
+	l.emu.Lock()
+	defer l.emu.Unlock()
+	l.rolled = true
+	c, err := l.adminConn()
+	if err != nil {
+		return err
+	}
+	for _, t := range l.Tables() {
+		q := t.Qualified(l.cfg.Database)
+		for _, st := range []string{
+			"DROP ROW POLICY IF EXISTS tenant ON " + q,
+			"ALTER TABLE " + q + " DROP CONSTRAINT IF EXISTS own1",
+		} {
+			if err := c.Exec(ctx, st); err != nil && !strings.Contains(err.Error(), "UNKNOWN_TABLE") && !strings.Contains(err.Error(), "doesn't exist") && !strings.Contains(err.Error(), "does not exist") {
+				return err
+			}
+		}
+		delete(l.done, q)
+	}
+	return nil
 }
