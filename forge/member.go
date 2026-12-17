@@ -42,6 +42,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/google/uuid"
 )
 
 // throwaway is the password an account is made with, which nobody ever holds.
@@ -536,8 +538,10 @@ func (c *Client) members(ctx context.Context, owner string) (int64, error) {
 	path := "/orgs/" + url.PathEscape(owner) + "/teams"
 	// find reads every page: a team past the first is still found, and so is
 	// never made a second time.
+	// It reads one page past the bound, so exactly maxPages full pages is not an
+	// error.
 	find := func() (int64, error) {
-		for p := 1; p <= maxPages; p++ {
+		for p := 1; ; p++ {
 			var teams []struct {
 				ID   int64  `json:"id"`
 				Name string `json:"name"`
@@ -545,6 +549,9 @@ func (c *Client) members(ctx context.Context, owner string) (int64, error) {
 			q := url.Values{"limit": {strconv.Itoa(page)}, "page": {strconv.Itoa(p)}}
 			if err := c.do(ctx, path, q, &teams); err != nil {
 				return 0, fmt.Errorf("forge: read the teams of %s: %w", owner, err)
+			}
+			if p > maxPages && len(teams) > 0 {
+				return 0, fmt.Errorf("forge: %s has more than %d teams", owner, maxPages*page)
 			}
 			for _, t := range teams {
 				if strings.EqualFold(t.Name, team) {
@@ -555,10 +562,12 @@ func (c *Client) members(ctx context.Context, owner string) (int64, error) {
 				return 0, nil
 			}
 		}
-		return 0, fmt.Errorf("forge: %s has more than %d teams", owner, maxPages*page)
 	}
 	if id, err := find(); err != nil || id != 0 {
 		return id, err
+	}
+	var made struct {
+		ID int64 `json:"id"`
 	}
 	err := c.send(ctx, sendOpts{
 		method: http.MethodPost,
@@ -571,8 +580,12 @@ func (c *Client) members(ctx context.Context, owner string) (int64, error) {
 			"can_create_org_repo":       false,
 			"units_map":                 teamUnits,
 		},
+		out: &made,
 	})
-	if err != nil && !errors.Is(err, ErrInvalid) { // ErrInvalid: a racing call made it first
+	switch {
+	case err == nil && made.ID != 0:
+		return made.ID, nil
+	case err != nil && !errors.Is(err, ErrInvalid): // ErrInvalid: a racing call made it first
 		return 0, fmt.Errorf("forge: make team %q in %s: %w", team, owner, err)
 	}
 	id, err := find()
@@ -580,6 +593,77 @@ func (c *Client) members(ctx context.Context, owner string) (int64, error) {
 		err = fmt.Errorf("%w: team %q in %s is not listed", ErrUnanswered, team, owner)
 	}
 	return id, err
+}
+
+// Signer is a forge account an IAM subject signs in to: one Provision made or the
+// forge's own sign-in made, never a seat (seats do not sign in).
+type Signer struct {
+	Login string
+	// Subject is the IAM subject the account is bound to: its login_name.
+	Subject string
+}
+
+// Signers lists every account that may sign in, is no site administrator, and
+// is bound to an IAM subject (a login_name that is a UUID, as IAM's subjects
+// are). Each row is checked against those filters, so a search that ignored
+// them lists nobody it should not. It reads one page past the bound and refuses
+// a forge with more.
+func (c *Client) Signers(ctx context.Context) ([]Signer, error) {
+	if !c.machine {
+		return nil, fmt.Errorf("forge: accounts are listed by the machine identity, not %q", c.actor)
+	}
+	var out []Signer
+	for p := 1; ; p++ {
+		q := url.Values{
+			"is_prohibit_login": {"false"},
+			"is_admin":          {"false"},
+			"sort":              {"id"},
+			"limit":             {strconv.Itoa(page)},
+			"page":              {strconv.Itoa(p)},
+		}
+		var rows []account
+		if err := c.do(ctx, "/admin/users", q, &rows); err != nil {
+			return nil, fmt.Errorf("forge: list the accounts: %w", err)
+		}
+		if p > maxPages && len(rows) > 0 {
+			return nil, fmt.Errorf("forge: more than %d accounts sign in", maxPages*page)
+		}
+		for _, u := range rows {
+			if u.Login == "" || u.Prohibited || u.Admin || !subject(u.LoginName) {
+				continue
+			}
+			out = append(out, Signer{Login: u.Login, Subject: u.LoginName})
+		}
+		if len(rows) < page {
+			return out, nil
+		}
+	}
+}
+
+// subject reports whether s is shaped as an IAM subject: a UUID in its canonical
+// 36-character form.
+func subject(s string) bool {
+	_, err := uuid.Parse(s)
+	return err == nil && len(s) == 36
+}
+
+// Bar stops s's account signing in (prohibit_login), keeping its binding. The
+// forge refuses an IAM token for an account that may not sign in.
+func (c *Client) Bar(ctx context.Context, s Signer) error {
+	if !c.machine {
+		return fmt.Errorf("forge: an account is barred by the machine identity, not %q", c.actor)
+	}
+	if err := validSegment(s.Login); err != nil {
+		return err
+	}
+	if !subject(s.Subject) {
+		return fmt.Errorf("forge: %q is not an IAM subject", s.Subject)
+	}
+	return c.send(ctx, sendOpts{
+		method: http.MethodPatch,
+		path:   "/admin/users/" + url.PathEscape(s.Login),
+		body:   map[string]any{"login_name": s.Subject, "prohibit_login": true},
+	})
 }
 
 // seat puts login in team id, and says whether this call did.

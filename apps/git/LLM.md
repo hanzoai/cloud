@@ -701,6 +701,15 @@ that name is never overwritten. The forge's push webhook (`apps/provider
 forge_webhook.go forgePush`, the system webhook's Push trigger) tells git as
 GitHub's does, for namespaces `forge.Org` maps.
 
+**Lapse** (`lapse.go`): every 15 minutes, on the process holding the `git:lapse`
+lease, the forge's signing-in accounts bound to an IAM subject
+(`forge.Client.Signers`: login_name a UUID, not admin, not barred) are checked
+against IAM's directory; one whose subject is deleted or forbidden is barred
+(`forge.Client.Bar`, prohibit_login, which the forge's IAM token reader honours).
+A directory that fails, names nobody, or leaves out more than max(5, a tenth)
+of the accounts bars nobody (`TestALapsedSubjectsAccountIsBarred`,
+`TestAFailedDirectoryBarsNobody`).
+
 **There is no cache to bound.** `GIT_CACHE_BYTES` and the release of idle linked
 directories are gone with the directories: the copy is the bucket's. What a replica
 remembers is when it last asked each host (`cache`, 30 s). A row linked to another

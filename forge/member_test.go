@@ -109,13 +109,26 @@ func (r *roll) serve(w http.ResponseWriter, q *http.Request) {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	switch {
 	case path == "/admin/users" && q.Method == http.MethodGet:
-		src, _ := strconv.ParseInt(q.URL.Query().Get("source_id"), 10, 64)
-		name := q.URL.Query().Get("login_name")
+		qs := q.URL.Query()
+		src, _ := strconv.ParseInt(qs.Get("source_id"), 10, 64)
+		name := qs.Get("login_name")
+		// A search by login name, or a listing by the sign-in and admin filters.
+		match := func(p *person) bool {
+			if qs.Has("login_name") {
+				return (src == 0 || p.Source == src) && p.LoginName == name
+			}
+			return qs.Get("is_prohibit_login") == strconv.FormatBool(p.Prohibited) && qs.Get("is_admin") == strconv.FormatBool(p.Admin)
+		}
 		out := []*person{}
 		for _, p := range r.people {
-			if r.loose || ((src == 0 || p.Source == src) && p.LoginName == name) {
+			if r.loose || match(p) {
 				out = append(out, p)
 			}
+		}
+		if n, _ := strconv.Atoi(qs.Get("limit")); n > 0 && qs.Has("page") {
+			p, _ := strconv.Atoi(qs.Get("page"))
+			lo := min(max(p-1, 0)*n, len(out))
+			out = out[lo:min(lo+n, len(out))]
 		}
 		_ = json.NewEncoder(w).Encode(out)
 
@@ -819,5 +832,79 @@ func TestEnrollMigratesPre725SeatOffRealEmail(t *testing.T) {
 	}
 	if strings.EqualFold(p.Email, josh.Address) || !strings.HasPrefix(p.Email, "seat-") {
 		t.Fatalf("seat email = %q, want synthetic seat-* address", p.Email)
+	}
+}
+
+// A NAMESPACE AT THE BOUND IS READ WHOLE: exactly maxPages full pages of teams
+// and no members team among them makes the team; one team more is refused.
+func TestEnrollReadsTeamsUpToTheBound(t *testing.T) {
+	for _, n := range []int{maxPages * page, maxPages*page + 1} {
+		r := newRoll(t, "acme")
+		for i := range n {
+			r.orgs["acme"] = append(r.orgs["acme"], &crew{ID: int64(i + 1), Name: fmt.Sprintf("team-%d", i), seats: map[string]bool{}})
+		}
+		r.nextID = int64(n)
+		got, err := r.machine(t).Enroll(context.Background(), "acme", josh)
+		if n == maxPages*page {
+			if err != nil || !got.Seated || !slices.Contains(r.wrote(), "POST /orgs/acme/teams") {
+				t.Fatalf("%d teams: Enroll = %+v, %v; wrote %v", n, got, err, r.wrote())
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "more than") {
+			t.Fatalf("%d teams: Enroll = %+v, %v; want refused", n, got, err)
+		}
+	}
+}
+
+// THE SIGNERS ARE THE ACCOUNTS AN IAM SUBJECT SIGNS IN TO: a seat, a barred
+// account, a site administrator and an account bound to no UUID are not among
+// them, read over every page and whether or not the forge honours its filters.
+func TestSignersAreTheAccountsASubjectSignsInTo(t *testing.T) {
+	const sub = "0b9f5e2c-6a1d-4c3e-9f7a-2d4b8c1e0a55"
+	for _, loose := range []bool{false, true} {
+		r := newRoll(t)
+		r.loose = loose
+		var want []string
+		for i := range page + 10 {
+			login := fmt.Sprintf("p%d", i)
+			r.people = append(r.people, &person{ID: int64(i + 1), Login: login, LoginName: fmt.Sprintf("%s%04d", sub[:32], i), Restricted: true})
+			want = append(want, login)
+		}
+		r.people = append(r.people,
+			&person{ID: 901, Login: "seat-x", LoginName: seat + sub, Prohibited: true, Restricted: true},
+			&person{ID: 902, Login: "gone", LoginName: sub, Prohibited: true},
+			&person{ID: 903, Login: "root", LoginName: sub, Admin: true},
+			&person{ID: 904, Login: "local", LoginName: "local"},
+			&person{ID: 905, Login: "bare"})
+		got, err := r.machine(t).Signers(context.Background())
+		if err != nil {
+			t.Fatalf("loose=%v: Signers: %v", loose, err)
+		}
+		var logins []string
+		for _, s := range got {
+			logins = append(logins, s.Login)
+		}
+		if !slices.Equal(logins, want) {
+			t.Fatalf("loose=%v: Signers = %v, want %v", loose, logins, want)
+		}
+	}
+}
+
+// BAR STOPS AN ACCOUNT SIGNING IN and keeps its binding; a subject that is no
+// UUID is refused before anything is written.
+func TestBarProhibitsSignIn(t *testing.T) {
+	const sub = "0b9f5e2c-6a1d-4c3e-9f7a-2d4b8c1e0a55"
+	r := newRoll(t)
+	r.people = append(r.people, &person{ID: 1, Login: "dave", LoginName: sub, Restricted: true})
+	m := r.machine(t)
+	if err := m.Bar(context.Background(), Signer{Login: "dave", Subject: "dave"}); err == nil || len(r.wrote()) != 0 {
+		t.Fatalf("Bar of a non-subject = %v, wrote %v", err, r.wrote())
+	}
+	if err := m.Bar(context.Background(), Signer{Login: "dave", Subject: sub}); err != nil {
+		t.Fatal(err)
+	}
+	if p := r.find("dave"); !p.Prohibited || p.LoginName != sub {
+		t.Fatalf("after Bar: %+v", p)
 	}
 }
