@@ -79,3 +79,18 @@ func TestNativeFactoryBuildHonorsConfiguredWorkloadSA(t *testing.T) {
 		t.Fatalf("serviceAccountName = %v, want hanzo-builder", pod["serviceAccountName"])
 	}
 }
+
+// The build door's token is read-only, whatever the deployment's own forge client
+// holds: it runs inside a tenant's solve, so it clones and reads packages and never
+// carries an admin scope (write:admin makes an application token a forge site
+// administrator, with Sudo).
+func TestTheBuildDoorScopeIsReadOnlyAndNeverAdmin(t *testing.T) {
+	if buildScope != "read:repository read:package" {
+		t.Fatalf("buildScope = %q, want %q", buildScope, "read:repository read:package")
+	}
+	for _, s := range strings.Fields(buildScope) {
+		if !strings.HasPrefix(s, "read:") || strings.HasSuffix(s, ":admin") || s == "all" {
+			t.Fatalf("buildScope asks %q", s)
+		}
+	}
+}

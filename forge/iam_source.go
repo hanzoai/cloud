@@ -18,17 +18,18 @@ import (
 
 // Scope is what this deployment's forge client asks IAM for, in the forge's own
 // scope vocabulary (RFC 9068 `scope` claim), and nothing it does not use:
+// runners and jobs across the forge, account provisioning and Sudo (admin);
 // repositories, keys, branch protection, runs and git transport (repository);
 // organizations, teams and members (organization); issue comments and labels
 // (issue); and account lookups (user).
 //
 // IAM grants a scope only when the application declares it (the application's
-// `scopes` in IAM provisioning) and strips the rest. The forge then holds the
-// token to its bot account's own grants: team membership in each organization,
-// never site administrator, which no program is (IAM mints no token for an
-// application of the reserved org). So no admin scope is asked, and a call that
-// needs site administration (`/admin/*`, Sudo) is the forge's 403 to answer.
-const Scope = "write:repository write:organization write:issue read:user"
+// `scopes` in IAM provisioning) and strips the rest. The forge makes an
+// application token a site administrator only when its scope holds write:admin
+// (read:admin is read-only and never Sudo), and only for a token whose `aud` is
+// the forge. Every other token, a build's included, is held to its scope and its
+// bot account's team grants.
+const Scope = "write:admin write:repository write:organization write:issue read:user"
 
 // ErrNoIdentity means this process holds no workload identity to present to IAM:
 // no projected assertion, as on a local or dev Cloud. It is a permanent condition

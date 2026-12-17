@@ -86,10 +86,9 @@ func standForge(t *testing.T, ttl int, authority http.HandlerFunc, api http.Hand
 
 // THE CREDENTIAL IS THE DEPLOYMENT'S IAM IDENTITY, AS A BEARER, FOR ITS LIFETIME.
 // One mint serves calls inside the token's life, the mint asks for the forge
-// scope (no admin scope: no program is a site administrator) with the forge's
-// origin as the token's audience, nothing is read from KMS but the pin, and the
-// forge is never asked who the token is: what it may do is the forge's to
-// enforce on each call.
+// scope with the forge's origin as the token's audience, nothing is read from KMS
+// but the pin, and the forge is never asked who the token is: what it may do is
+// the forge's to enforce on each call.
 func TestSourceMintsTheIAMBearerWithTheForgeScopeAndCachesInsideItsLifetime(t *testing.T) {
 	f := standForge(t, 120, nil, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/repos/hanzoai/test" || r.Header.Get("Authorization") != "Bearer "+machineJWT {
@@ -116,8 +115,8 @@ func TestSourceMintsTheIAMBearerWithTheForgeScopeAndCachesInsideItsLifetime(t *t
 		t.Fatalf("scope asked = %q, want %q", got, Scope)
 	}
 	for _, s := range strings.Fields(Scope) {
-		if s == "all" || strings.HasSuffix(s, ":admin") {
-			t.Fatalf("Scope asks %q: no program is a site administrator", s)
+		if s == "all" || s == "read:admin" {
+			t.Fatalf("Scope asks %q: the client names each scope it uses, and admin is write:admin", s)
 		}
 	}
 	if got := f.resource.Load(); got != f.srv.URL {
