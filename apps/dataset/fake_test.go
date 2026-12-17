@@ -24,6 +24,7 @@ package dataset
 import (
 	"context"
 	"fmt"
+	"hanzo.ai/cloud/tenant"
 	"hash/fnv"
 	"regexp"
 	"sort"
@@ -543,4 +544,13 @@ func (f *fake) forget() {
 	f.mu.Lock()
 	f.calls = nil
 	f.mu.Unlock()
+}
+
+// DropPartition is the host's named deletion: the tenant is the key the host builds.
+func (f *fake) DropPartition(ctx context.Context, table string, rest ...any) error {
+	k, err := tenant.Of(ctx, brand)
+	if err != nil {
+		return err
+	}
+	return f.Exec(ctx, "ALTER TABLE "+table+" DROP PARTITION (?, ?)", append([]any{k.String()}, rest...)...)
 }

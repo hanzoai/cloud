@@ -40,6 +40,7 @@ type Server struct {
 	st      Store
 	systems Systems
 	tables  func(app string) []string
+	key     func(org string) (string, error)
 	audit   func(ctx context.Context, app string, who link.Caller, sql string) error
 	// MaxResult bounds the bytes of one result sent; zero is the default (256 MiB).
 	MaxResult int
@@ -60,6 +61,10 @@ func (s *Server) reach(app string) []string {
 	}
 	return s.tables(app)
 }
+
+// Key sets how the host builds the brand-qualified tenant key of a verified org, from
+// its own brand; a tenant it cannot name gets none, and matches no keyed row.
+func (s *Server) Key(f func(org string) (string, error)) *Server { s.key = f; return s }
 
 // Audit sets where a SuperAdmin's read across every org is recorded: the app that
 // asked, the verified caller, and the statement.
@@ -133,6 +138,9 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 	var scope Scope
 	if who, ok := st.Caller(); ok && who.Org != "" {
 		org, scope = who.Org, Scope{Org: who.Org}
+		if s.key != nil {
+			scope.Key, _ = s.key(who.Org)
+		}
 	} else if q.System != "" && slices.Contains(s.systems(p.App), q.System) {
 		org, scope = "system:"+p.App+":"+q.System, Scope{Tables: s.reach(p.App)}
 	} else {
@@ -202,6 +210,10 @@ func (s *Server) handle(ctx context.Context, p link.Peer, open []byte, st *link.
 		ctx = WithScope(ctx, scope)
 	}
 	var after func()
+	if en, ok := s.st.(Enroller); ok && q.SQL != "" && scope.Org != "" && readOnlyHit(q.SQL, en.Database(), en.ReadOnly()) {
+		fail(ctx, st, CodeForbidden, errors.New("that table is global data a request may only read"))
+		return
+	}
 	if en, ok := s.st.(Enroller); ok && q.SQL != "" {
 		hit, err := Classify(q.SQL, en.Database(), en.Tables())
 		if err != nil {
@@ -355,38 +367,23 @@ func (s *Server) mutate(ctx context.Context, st *link.Stream, q *Req, scope Scop
 		fail(ctx, st, CodeForbidden, errors.New("a deletion acts for a verified org"))
 		return
 	}
-	var t *Table
-	for _, c := range en.Tables() {
-		if c.Mutate && (q.Table == c.Name || q.Table == c.Qualified(en.Database())) {
-			t = &c
-			break
-		}
-	}
-	if t == nil {
-		fail(ctx, st, CodeForbidden, errors.New("no deletion is offered on that table"))
-		return
-	}
 	args, err := decodeAll(q.Args)
 	if err != nil || len(args) > maxArgs {
 		fail(ctx, st, CodeBad, errors.New("bad arguments"))
 		return
 	}
-	var stmt string
-	switch q.Op {
-	case OpPurge:
-		if !fragment(q.Where) {
-			fail(ctx, st, CodeForbidden, ErrScreened)
-			return
+	who := scope.Org
+	for _, c := range en.Tables() {
+		if c.Keyed && (q.Table == c.Name || q.Table == c.Qualified(en.Database())) {
+			who = scope.Key
 		}
-		stmt = "ALTER TABLE " + t.Qualified(en.Database()) + " DELETE WHERE " + t.Column() + " = ? AND (" + q.Where + ")"
-	case OpDropPart:
-		if !t.PartitionOrg || q.Where != "" {
-			fail(ctx, st, CodeForbidden, errors.New("no partition deletion is offered on that table"))
-			return
-		}
-		stmt = "ALTER TABLE " + t.Qualified(en.Database()) + " DROP PARTITION (?" + strings.Repeat(", ?", len(args)) + ")"
 	}
-	if err := s.st.Exec(ctx, stmt, append([]any{scope.Org}, args...)...); err != nil {
+	stmt, sargs, err := Mutation(en, q.Op, q.Table, q.Where, who, args)
+	if err != nil {
+		fail(ctx, st, CodeForbidden, err)
+		return
+	}
+	if err := s.st.Exec(ctx, stmt, sargs...); err != nil {
 		fail(ctx, st, codeOf(err), err)
 		return
 	}

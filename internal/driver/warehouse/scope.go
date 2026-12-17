@@ -16,6 +16,9 @@ type Scope struct {
 	// Tables are the tables a background grant reaches across orgs: one grant per app,
 	// naming each table it needs, qualified. No request stands behind such work.
 	Tables []string
+	// Key is the brand-qualified tenant key the host built from its own brand and the
+	// verified org; empty when it could not, which matches nothing.
+	Key string
 	// All is a SuperAdmin's explicit read across every org's rows of the enforced
 	// tables. The host sets it, only from a verified SuperAdmin, after it has recorded
 	// the read.

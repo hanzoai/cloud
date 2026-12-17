@@ -2,6 +2,7 @@ package warehouse
 
 import (
 	"context"
+	"errors"
 	"strings"
 )
 
@@ -19,6 +20,9 @@ type Table struct {
 	// apps that delete from it. A policy does not govern a mutation, so a child's own
 	// DELETE, UPDATE, DROP or TRUNCATE of an enrolled table is refused.
 	Mutate bool
+	// Keyed says the org column holds the brand-qualified tenant key the host builds
+	// from its own brand and the verified org, not the bare org.
+	Keyed bool
 	// PartitionOrg says the table's partition key begins with the org.
 	PartitionOrg bool
 }
@@ -47,7 +51,14 @@ var Enrolled = []Table{
 	{DB: "analytics", Name: "dim_orgs"},
 	{DB: "analytics", Name: "dim_users"},
 	{Name: "compute_samples_hourly"},
+	{Name: "risk_dataset", Keyed: true, Mutate: true, PartitionOrg: true},
+	{Name: "risk_row", Keyed: true, Mutate: true, PartitionOrg: true},
+	{Name: "risk_label", Keyed: true, Mutate: true},
 }
+
+// ReadOnlyTables is the global data a request may only read; the host's background work
+// alone maintains it.
+var ReadOnlyTables = []Table{{Name: "reference_source"}, {Name: "reference_entry"}}
 
 // Views are the materialized views that may be created over an enrolled table: each
 // copies rows as they are inserted, outside any policy, so only the ones named here
@@ -60,6 +71,8 @@ type Enroller interface {
 	Database() string
 	// Tables is what it enforces.
 	Tables() []Table
+	// ReadOnly is global data a request may only read.
+	ReadOnly() []Table
 	// Enrol makes sure every table in ts that exists has its policy and constraint, and
 	// returns once it does. force repeats it for tables already done (after DDL).
 	Enrol(ctx context.Context, ts []Table, force bool) error
@@ -228,4 +241,53 @@ func firstWord(sql string) string {
 		}
 	}
 	return ""
+}
+
+// Mutation is the statement of a named deletion on t for the verified caller, and its
+// arguments. who is the caller's org, or its key for a keyed table; the host puts it in,
+// and the caller supplies only the condition (Purge) or the rest of the partition.
+func Mutation(en Enroller, op, table, where string, who string, args []any) (string, []any, error) {
+	var t *Table
+	for _, c := range en.Tables() {
+		if c.Mutate && (table == c.Name || table == c.Qualified(en.Database())) {
+			t = &c
+			break
+		}
+	}
+	if t == nil {
+		return "", nil, errors.New("no deletion is offered on that table")
+	}
+	if who == "" {
+		return "", nil, errors.New("a deletion acts for a verified org")
+	}
+	q := t.Qualified(en.Database())
+	switch op {
+	case OpPurge:
+		if !fragment(where) {
+			return "", nil, ErrScreened
+		}
+		return "ALTER TABLE " + q + " DELETE WHERE " + t.Column() + " = ? AND (" + where + ")", append([]any{who}, args...), nil
+	case OpDropPart:
+		if !t.PartitionOrg || where != "" {
+			return "", nil, errors.New("no partition deletion is offered on that table")
+		}
+		return "ALTER TABLE " + q + " DROP PARTITION (?" + strings.Repeat(", ?", len(args)) + ")", append([]any{who}, args...), nil
+	}
+	return "", nil, errors.New("not a deletion")
+}
+
+// forbiddenReadOnly reports whether sql changes a table in readOnly, which a request
+// may only read: the global data only the host's own background work maintains.
+func readOnlyHit(sql, db string, readOnly []Table) bool {
+	names, _ := mentions(sql, db)
+	have := map[string]bool{}
+	for _, n := range names {
+		have[strings.ToLower(n)] = true
+	}
+	for _, t := range readOnly {
+		if have[strings.ToLower(t.Qualified(db))] && !readsOnly(sql) {
+			return true
+		}
+	}
+	return false
 }

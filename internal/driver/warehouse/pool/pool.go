@@ -59,14 +59,14 @@ func Env() Config {
 // context) reaches every table.
 func (l *Local) scoped(ctx context.Context) context.Context {
 	grant := ",*,"
-	var org string
+	var org, key string
 	if s, ok := wh.ScopeOf(ctx); ok {
-		org, grant = s.Org, ","+strings.Join(s.Tables, ",")+","
+		org, key, grant = s.Org, s.Key, ","+strings.Join(s.Tables, ",")+","
 		if s.All {
 			grant = ",*,"
 		}
 	}
-	return ds.Context(ctx, ds.WithSettings(ds.Settings{"SQL_org": ds.CustomSetting{Value: org}, "SQL_grant": ds.CustomSetting{Value: grant}}))
+	return ds.Context(ctx, ds.WithSettings(ds.Settings{"SQL_org": ds.CustomSetting{Value: org}, "SQL_key": ds.CustomSetting{Value: key}, "SQL_grant": ds.CustomSetting{Value: grant}}))
 }
 
 const (
@@ -380,6 +380,9 @@ func unsure(err error) error {
 // Database is the pool's own database.
 func (l *Local) Database() string { return l.cfg.Database }
 
+// ReadOnly is the global data a request may only read.
+func (l *Local) ReadOnly() []wh.Table { return wh.ReadOnlyTables }
+
 // Tables is what the server enforces.
 func (l *Local) Tables() []wh.Table {
 	if l.cfg.Tables != nil {
@@ -394,7 +397,11 @@ var _ wh.Enroller = (*Local)(nil)
 // or the app's background grant names this table (or the host itself is asking).
 func (l *Local) expr(t wh.Table) string {
 	q := t.Qualified(l.cfg.Database)
-	return fmt.Sprintf("%s = getSetting('SQL_org') OR position(getSetting('SQL_grant'), ',%s,') > 0 OR position(getSetting('SQL_grant'), ',*,') > 0", t.Column(), q)
+	who := "SQL_org"
+	if t.Keyed {
+		who = "SQL_key"
+	}
+	return fmt.Sprintf("%s = getSetting('"+who+"') OR position(getSetting('SQL_grant'), ',%s,') > 0 OR position(getSetting('SQL_grant'), ',*,') > 0", t.Column(), q)
 }
 
 func (l *Local) adminConn() (driver.Conn, error) {
@@ -492,4 +499,33 @@ func (l *Local) Unenrol(ctx context.Context) error {
 		delete(l.done, q)
 	}
 	return nil
+}
+
+// Purge deletes the verified request's rows of an enrolled table that match where. In
+// the host's own code there is no verified request, and nothing is deleted.
+func (l *Local) Purge(ctx context.Context, table, where string, args ...any) error {
+	return l.mutate(ctx, wh.OpPurge, table, where, args)
+}
+
+// DropPartition drops the verified request's partition of an enrolled table.
+func (l *Local) DropPartition(ctx context.Context, table string, rest ...any) error {
+	return l.mutate(ctx, wh.OpDropPart, table, "", rest)
+}
+
+func (l *Local) mutate(ctx context.Context, op, table, where string, args []any) error {
+	s, ok := wh.ScopeOf(ctx)
+	if !ok {
+		return wh.ErrForbidden
+	}
+	who := s.Org
+	for _, t := range l.Tables() {
+		if t.Keyed && (table == t.Name || table == t.Qualified(l.cfg.Database)) {
+			who = s.Key
+		}
+	}
+	stmt, sargs, err := wh.Mutation(l, op, table, where, who, args)
+	if err != nil {
+		return err
+	}
+	return l.Exec(ctx, stmt, sargs...)
 }

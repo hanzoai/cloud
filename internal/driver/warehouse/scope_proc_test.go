@@ -18,6 +18,13 @@ func pilot(t *testing.T) *rig {
 	ctx := context.Background()
 	for _, s := range []string{
 		"CREATE TABLE wt.p (org String, v UInt64) ENGINE = MergeTree PARTITION BY org ORDER BY (org, v)",
+		// a table keyed by the brand-qualified tenant key, and global read-only data
+		"CREATE TABLE wt.k (org String, v UInt64) ENGINE = MergeTree PARTITION BY org ORDER BY (org, v)",
+		"INSERT INTO wt.k SELECT 'hanzo/acme', number FROM numbers(30)",
+		"INSERT INTO wt.k SELECT 'hanzo/other', number FROM numbers(20)",
+		"CREATE TABLE wt.reference_entry (org String, v UInt64) ENGINE = MergeTree ORDER BY v",
+		"INSERT INTO wt.reference_entry SELECT '', number FROM numbers(5)",
+		"GRANT ALTER DELETE, ALTER UPDATE ON wt.reference_entry TO pool",
 		// a table not yet enrolled, with the same rows
 		"CREATE TABLE wt.u (org String, v UInt64) ENGINE = MergeTree ORDER BY (org, v)",
 		// a view over the pilot, a materialized view into an enrolled table, a dictionary
@@ -377,5 +384,59 @@ func TestAllOrgsReadIsASuperAdminsAndAudited(t *testing.T) {
 	r.mu.Unlock()
 	if got := r.run("qall", "app", super, q, 0); got.Err == "" {
 		t.Fatalf("a read ran with the trail down: %+v", got)
+	}
+}
+
+// A keyed table's org column holds the brand-qualified key the host builds from its own
+// brand and the verified org: a request reads and deletes its own and no other.
+func TestKeyedTableIsScopedByTheHostsKey(t *testing.T) {
+	r := pilot(t)
+	acme, other := r.ref("acme"), r.ref("other")
+	if got := r.run("q", "app", acme, "SELECT count() AS n FROM wt.k", 0); got.Applied != 30 {
+		t.Fatalf("acme read %d keyed rows, want 30: %+v", got.Applied, got)
+	}
+	if got := r.run("q", "app", acme, "SELECT count() AS n FROM wt.k WHERE org = 'hanzo/other'", 0); got.Applied != 0 {
+		t.Fatalf("acme read %d of other's keyed rows", got.Applied)
+	}
+	if got := r.run("purge", "app", acme, "v < 10", 1); got.Err != "" {
+		t.Fatalf("purge: %+v", got)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	rows, err := r.st.Query(context.Background(), "SELECT org, count() AS n FROM wt.k GROUP BY org ORDER BY org")
+	if err != nil || len(rows) != 2 || rows[0]["n"].(uint64) != 20 || rows[1]["n"].(uint64) != 20 {
+		t.Fatalf("after acme's purge: %v %v", rows, err)
+	}
+	if got := r.run("droppart", "app", other, "", 1); got.Err != "" {
+		t.Fatalf("drop partition: %+v", got)
+	}
+	if rows, _ := r.st.Query(context.Background(), "SELECT count() AS n FROM wt.k"); rows[0]["n"].(uint64) != 20 {
+		t.Fatalf("other's partition drop left %v", rows)
+	}
+}
+
+// Global reference data is read by customers and changed by none of them.
+func TestReferenceIsReadOnlyToARequest(t *testing.T) {
+	r := pilot(t)
+	acme := r.ref("acme")
+	if got := r.run("q", "app", acme, "SELECT count() AS n FROM wt.reference_entry", 0); got.Err != "" || got.Applied != 5 {
+		t.Fatalf("a read of reference data: %+v", got)
+	}
+	for _, s := range []string{
+		"ALTER TABLE wt.reference_entry DELETE WHERE 1",
+		"ALTER TABLE wt.reference_entry UPDATE v = 0 WHERE 1",
+		"INSERT INTO wt.reference_entry SELECT '', 1",
+	} {
+		if got := r.run("q", "app", acme, s, 0); got.Kind != "forbidden" {
+			t.Errorf("%q was not refused: %+v", s, got)
+		}
+	}
+}
+
+// A SuperAdmin acting as another org carries no Super: the all-orgs read is refused.
+func TestSuperActingAsAnotherOrgReadsNoMore(t *testing.T) {
+	r := pilot(t)
+	acting := string(r.refs.Issue("app", link.Caller{Org: "acme", User: "root", Super: false}, 5*time.Minute))
+	if got := r.run("qall", "app", acting, "SELECT count() AS n FROM wt.p", 0); got.Kind != "forbidden" {
+		t.Fatalf("a SuperAdmin acting as acme read across orgs: %+v", got)
 	}
 }

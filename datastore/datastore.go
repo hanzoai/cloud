@@ -21,6 +21,31 @@ func Use(s wh.Store) { store.Store(&s) }
 // for the request, records it, and refuses it for anyone else.
 func AllOrgs(ctx context.Context) context.Context { return wh.WithAllOrgs(ctx) }
 
+// Purge deletes from an enrolled table the rows of the verified request's tenant that
+// match where (a condition with ? placeholders). The host puts the tenant in, so the
+// caller names only what to delete.
+func Purge(ctx context.Context, table, where string, args ...any) error {
+	m, ok := open().(interface {
+		Purge(context.Context, string, string, ...any) error
+	})
+	if !ok {
+		return ErrUnavailable
+	}
+	return m.Purge(ctx, table, where, args...)
+}
+
+// DropPartition drops the verified request's partition of an enrolled table; rest is
+// the partition key after the tenant.
+func DropPartition(ctx context.Context, table string, rest ...any) error {
+	m, ok := open().(interface {
+		DropPartition(context.Context, string, ...any) error
+	})
+	if !ok {
+		return ErrUnavailable
+	}
+	return m.DropPartition(ctx, table, rest...)
+}
+
 // ErrUnavailable is what a call returns when there is no warehouse to ask.
 var ErrUnavailable = wh.ErrUnavailable
 

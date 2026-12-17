@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/datastore"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/tenant"
 	"hanzo.ai/cloud/internal/driver/postgres"
 	"hanzo.ai/cloud/internal/driver/relay"
 	"hanzo.ai/cloud/internal/driver/warehouse"
@@ -55,7 +57,7 @@ func startSession(ctx context.Context, app *zip.App, co *coord.Coord) error {
 		MaxStreams: childStreams,
 	})
 	postgres.Serve(srv)
-	warehouse.New(datastore.Store(), manifest.WarehouseSystem).Reach(manifest.WarehouseTables).Audit(auditAll).Serve(srv)
+	warehouse.New(datastore.Store(), manifest.WarehouseSystem).Reach(manifest.WarehouseTables).Audit(auditAll).Key(tenantKey).Serve(srv)
 	if b, bus := co.Backing(); b != nil {
 		relay.New(b, bus, co.Prefix(), manifest.KVSpaces).Serve(srv)
 	}
@@ -65,6 +67,13 @@ func startSession(ctx context.Context, app *zip.App, co *coord.Coord) error {
 	}()
 	go func() { _ = srv.Serve(ln) }()
 	return nil
+}
+
+// tenantKey is the brand-qualified key of a verified org, built from this deployment's
+// own brand: the key the dataset and label planes file their rows under.
+func tenantKey(org string) (string, error) {
+	k, err := tenant.Mint(cloud.Brand(), org)
+	return k.String(), err
 }
 
 // auditAll puts a SuperAdmin's read across every org on the audit trail. The statement

@@ -137,10 +137,14 @@ func runChild(sc string) int {
 	case "purge", "droppart": // the named deletions on wt.p; arg is a condition
 		rm, _ := st.(*wh.Remote)
 		var err error
+		tbl := "wt.p"
+		if n == 1 { // the keyed table
+			tbl = "wt.k"
+		}
 		if sc == "purge" {
-			err = rm.Purge(ctx, "wt.p", arg)
+			err = rm.Purge(ctx, tbl, arg)
 		} else {
-			err = rm.DropPartition(ctx, "wt.p")
+			err = rm.DropPartition(ctx, tbl)
 		}
 		if err != nil {
 			r.Err, r.Kind = err.Error(), kind(err)
@@ -315,7 +319,7 @@ func newRig(t *testing.T, systems wh.Systems) *rig { return newRigWith(t, system
 
 // scopedTables are the tables the rig's server enforces: p can be deleted from by the
 // named operations, pagg is reached by no background grant.
-var scopedTables = []wh.Table{{DB: "wt", Name: "p", Mutate: true, PartitionOrg: true}, {DB: "wt", Name: "pagg"}}
+var scopedTables = []wh.Table{{DB: "wt", Name: "p", Mutate: true, PartitionOrg: true}, {DB: "wt", Name: "pagg"}, {DB: "wt", Name: "k", Keyed: true, Mutate: true, PartitionOrg: true}}
 
 // newRigWith is newRig, and with scoped the host's statements for children run as a
 // restricted user with each statement's scope on it.
@@ -379,7 +383,7 @@ func newRigWith(t *testing.T, systems wh.Systems, scoped bool) *rig {
 		}
 		r.audited = append(r.audited, app+" "+who.Org+" "+who.User+" "+sql)
 		return nil
-	}).Reach(func(string) []string { return []string{"wt.p"} })
+	}).Reach(func(string) []string { return []string{"wt.p"} }).Key(func(org string) (string, error) { return "hanzo/" + org, nil })
 	r.srv.Serve(ss)
 	go func() { _ = ss.Serve(ln) }()
 	if err := r.st.Exec(ctx, "CREATE TABLE IF NOT EXISTS wt.t (org String, v UInt64, at DateTime, tags Array(String)) ENGINE = MergeTree ORDER BY (org, v)"); err != nil {
