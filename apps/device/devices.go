@@ -153,6 +153,21 @@ type DeviceRevoked struct {
 	Revoked bool `json:"revoked"`
 }
 
+// FleetRevoke names fleet devices an org admin revokes at once.
+type FleetRevoke struct {
+	// IDs are the fleet devices to revoke: 1 to 1024, each a fleet device of the
+	// caller's org.
+	IDs []string `json:"ids"`
+}
+
+// FleetRevoked answers a fleet revoke.
+type FleetRevoked struct {
+	// Revoked are the ids now revoked, including any already revoked.
+	Revoked []string `json:"revoked"`
+	// Missing are the ids that name no fleet device of the org.
+	Missing []string `json:"missing"`
+}
+
 // Use mounts /v1/devices, the one registry of linked devices: a person's devices
 // and the org's fleet devices.
 func Use(app cloud.Router, deps cloud.Deps) error {
@@ -187,6 +202,7 @@ func deviceRoutes(app cloud.Router, s *service) {
 	d.Post("", o.linkDevice)
 	d.Get("", o.listDevices)
 	d.Get("/usage", o.usage)
+	d.Post("/revoke", o.revokeFleet)
 	d.Get("/:id", o.getDevice)
 	d.Patch("/:id/share", o.shareDevice)
 	d.Delete("/:id", o.revokeDevice)
@@ -219,7 +235,7 @@ func (o ops) deviceView(r row, callerSubject string) Device {
 	case r.LastSeen != 0 && o.s.State.now().Sub(time.Unix(r.LastSeen, 0)) <= online:
 		d.State = "online"
 	}
-	d.Routable = d.State == "online" && strings.TrimSpace(d.Zap) != ""
+	d.Routable = !d.Fleet && d.State == "online" && strings.TrimSpace(d.Zap) != ""
 	for _, p := range r.Providers {
 		if !owned && !isProviderTeamShared(r.ShareScope, p) {
 			continue
@@ -252,6 +268,9 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 	}
 	if fleet(subject) && kind != "node" {
 		return nil, zip.ErrBadRequest("an application links only kind node")
+	}
+	if fleet(subject) && in.Zap != "" {
+		return nil, zip.ErrBadRequest("a fleet device advertises no zap")
 	}
 	for _, f := range []struct {
 		n, v string
@@ -286,6 +305,8 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 	switch {
 	case errors.Is(err, errKind):
 		return nil, zip.Errorf(http.StatusConflict, "this key is already linked as another device kind")
+	case errors.Is(err, errKeyRevoked):
+		return nil, zip.Errorf(http.StatusGone, "this key was revoked: link with a new key")
 	case errors.Is(err, errCap):
 		active, _ := limits(subject)
 		return nil, zip.Errorf(http.StatusConflict, "at most %d devices can be linked: revoke one first", active)
@@ -412,15 +433,24 @@ func (o ops) shareDevice(ctx context.Context, in *DeviceShare) (*Device, error) 
 	return &dev, nil
 }
 
-// RevokeDevice unlinks one of the caller's own devices and drops its active
-// routing state so nothing dispatches to it. An application revokes the fleet
-// devices it linked.
+// RevokeDevice unlinks one of the caller's own devices, or, for an org admin acting
+// in their own org, one of the org's fleet devices, and drops its active routing
+// state so nothing dispatches to it. A revoked key cannot link again. An
+// application token is refused: every seat of a fleet holds the same one.
 func (o ops) revokeDevice(ctx context.Context, in *DeviceRef) (*DeviceRevoked, error) {
-	sto, _, subject, err := o.registry(ctx)
+	sto, org, subject, err := o.store(ctx)
 	if err != nil {
 		return nil, err
 	}
-	r, err := sto.Revoke(ctx, subject, in.ID, o.s.State.now())
+	now := o.s.State.now()
+	r, err := sto.Revoke(ctx, subject, in.ID, now)
+	if errors.Is(err, errNotFound) && orgAdmin(ctx, org) {
+		r, err = sto.RevokeFleet(ctx, in.ID, now)
+		if err == nil {
+			o.recordWith(ctx, "device.revoke", r.ID, "success", "", map[string]string{"owner": r.Subject})
+			return &DeviceRevoked{ID: r.ID, Revoked: true}, nil
+		}
+	}
 	if errors.Is(err, errNotFound) {
 		return nil, zip.ErrNotFound("device not found")
 	}
@@ -429,4 +459,38 @@ func (o ops) revokeDevice(ctx context.Context, in *DeviceRef) (*DeviceRevoked, e
 	}
 	o.record(ctx, "device.revoke", r.ID)
 	return &DeviceRevoked{ID: r.ID, Revoked: true}, nil
+}
+
+// RevokeFleet revokes up to 1024 of the org's fleet devices at once, for an org
+// admin acting in their own org; anyone else is 403. Each revoked key cannot link
+// again, and each revoke is audited. An id that names no fleet device of the org
+// is answered in missing, never as another person's device.
+//
+// Example: {"ids": ["dev_0123456789abcdef0123456789abcdef"]}
+func (o ops) revokeFleet(ctx context.Context, in *FleetRevoke) (*FleetRevoked, error) {
+	sto, org, _, err := o.store(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !orgAdmin(ctx, org) {
+		return nil, zip.ErrForbidden("only an org admin revokes the org's fleet devices")
+	}
+	if len(in.IDs) == 0 || len(in.IDs) > maxFleet {
+		return nil, zip.ErrBadRequest("ids must name 1 to 1024 fleet devices")
+	}
+	now := o.s.State.now()
+	out := &FleetRevoked{Revoked: []string{}, Missing: []string{}}
+	for _, id := range in.IDs {
+		r, err := sto.RevokeFleet(ctx, id, now)
+		switch {
+		case errors.Is(err, errNotFound):
+			out.Missing = append(out.Missing, id)
+		case err != nil:
+			return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
+		default:
+			o.recordWith(ctx, "device.revoke", r.ID, "success", "", map[string]string{"owner": r.Subject})
+			out.Revoked = append(out.Revoked, r.ID)
+		}
+	}
+	return out, nil
 }

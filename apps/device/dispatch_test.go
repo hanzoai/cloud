@@ -1,31 +1,20 @@
 package device
 
 import (
-	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 )
 
-// A fixed beat, signed over fixed bytes: the exact message the desktop and the
-// extension must produce.
+// A fixed beat, signed over fixed bytes: the exact message every device signs, the
+// digest of the beat document it sends.
 func TestHeartbeatMessageIsByteExact(t *testing.T) {
-	b := &SourceBeat{At: "2026-11-20T10:00:00Z", Version: "1.8.4", Zap: "https://mac.example/zap", Busy: 0,
-		Providers: []SourceProvider{
-			{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max", Shared: true},
-			{Provider: "openai", Instance: "key-1", Kind: "key", State: "limited"},
-		}}
-	want := "hanzo-source-heartbeat/1\n" +
-		"src_0123456789abcdef0123456789abcdef\n" +
-		"2026-11-20T10:00:00Z\n" +
-		"1.8.4\n" +
-		"https://mac.example/zap\n" +
-		"0\n" +
-		"claude,claude-1,login,ready,max,true\n" +
-		"openai,key-1,key,limited,,false\n"
-	if got := string(beatMessage("src_0123456789abcdef0123456789abcdef", b)); got != want {
+	const doc = `{"at":"2026-11-20T10:00:00Z","version":"1.8.4","zap":"","providers":[],"busy":0}`
+	want := "hanzo-source-heartbeat/2\n" +
+		"dev_0123456789abcdef0123456789abcdef\n" +
+		"4981f45477ae97110fc33cc7ef4e46190ce3030f2c3c136beafd9c8b4b508ab2\n"
+	if got := string(beatMessage("dev_0123456789abcdef0123456789abcdef", doc)); got != want {
 		t.Errorf("message\n got %q\nwant %q", got, want)
 	}
 }
@@ -177,10 +166,9 @@ func TestDispatchRefusals(t *testing.T) {
 		_, body := x.r.as("POST", "/v1/devices", "alice", "acme", m)
 		var l DeviceLinked
 		_ = json.Unmarshal([]byte(body), &l)
-		b := d2.beat(l.ID, x.r.now, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Shared: true}})
-		b.Zap = ""
-		b.Sig = base64.RawURLEncoding.EncodeToString(ed25519.Sign(d2.priv, beatMessage(l.ID, b)))
-		x.r.as("POST", "/v1/devices/"+l.ID+"/heartbeat", "alice", "acme", b)
+		bare := doc(x.r.now, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Shared: true}})
+		bare.Zap = ""
+		x.r.as("POST", "/v1/devices/"+l.ID+"/heartbeat", "alice", "acme", d2.signBeat(l.ID, bare))
 		code, body := x.r.as("POST", "/v1/devices/"+l.ID+"/dispatch", "alice", "acme", map[string]string{"provider": "claude", "instance": "claude-1"})
 		if code != 409 || codeOf(body) != "no_endpoint" {
 			t.Errorf("no endpoint: %d %s", code, body)

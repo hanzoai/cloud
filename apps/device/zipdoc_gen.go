@@ -10,7 +10,7 @@ import (
 
 func init() {
 	zip.Describe("hanzo.ai/cloud/apps/device DELETE /v1/devices/:id", zip.Doc{
-		Description: "Unlinks one of the caller's own devices and drops its active\nrouting state so nothing dispatches to it. An application revokes the fleet\ndevices it linked.",
+		Description: "Unlinks one of the caller's own devices, or, for an org admin acting\nin their own org, one of the org's fleet devices, and drops its active routing\nstate so nothing dispatches to it. A revoked key cannot link again. An\napplication token is refused: every seat of a fleet holds the same one.",
 		Fields: map[string]string{
 			"DeviceRef.id":          "ID is the device identifier, from the path.",
 			"DeviceRevoked.id":      "ID is the device that was revoked.",
@@ -200,7 +200,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"acct_0123456789abcdef0123456789abcdef","share_scope":"team"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /sources/dispatch", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/device POST /devices/dispatch", zip.Doc{
 		Description: "Runs the same dispatch policy, leasing and audit as POST /v1/devices/:id/dispatch.",
 		Fields: map[string]string{
 			"SourceDispatchIn.id":       "the source id, src_ and 32 hex digits",
@@ -209,18 +209,18 @@ func init() {
 			"SourceDispatchIn.subject":  "the person's IAM subject",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /sources/owns", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/device POST /devices/owns", zip.Doc{
 		Description: "Answers for the caller's org: the subject owns id and it is not revoked.",
 		Fields: map[string]string{
 			"SourceOwnsIn.id":      "the source id, src_ and 32 hex digits",
 			"SourceOwnsIn.subject": "the person's IAM subject",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /sources/release", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/device POST /devices/release", zip.Doc{
 		Description: "Drops a lease held by subject on id.",
 		Fields: map[string]string{
 			"SourceLeaseIn.id":      "the source id",
-			"SourceLeaseIn.lease":   "the lease id returned by SourcesDispatch",
+			"SourceLeaseIn.lease":   "the lease id returned by DevicesDispatch",
 			"SourceLeaseIn.subject": "the person's IAM subject",
 		},
 	})
@@ -258,31 +258,16 @@ func init() {
 		Example: json.RawMessage(`{"id":"src_0123456789abcdef0123456789abcdef","provider":"claude","instance":"claude-1"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/device POST /v1/devices/:id/heartbeat", zip.Doc{
-		Description: "Records that a source is alive and what its providers can do, and\nanswers the interval and usage level. The beat is signed by the source's device\nkey, so a stolen token alone cannot impersonate it: a bad or missing signature is\n401. A revoked source is answered 410 and should forget the link. A source is\nonline for 90 seconds after a beat; beats closer than 10 seconds are refused 429.\nProviders are state only and carry no token, email or key material.",
+		Description: "Records that a device is alive and what its providers can do, and\nanswers the interval and usage level. The beat document is signed by the device\nkey, so a stolen token alone cannot impersonate it or rewrite what it reports: a\nbad or missing signature is 401. A revoked device is answered 410 and should stop\nbeating; its key cannot link again. A device is online for 90 seconds after a\nbeat; beats closer than 10 seconds are refused 429. A fleet device advertises no\nzap. Providers are state only and carry no token, email or key material.",
 		Fields: map[string]string{
-			"SourceBeat.accelerator":       "Accelerator optionally updates the primary hardware accelerator (up to 128 chars).",
-			"SourceBeat.at":                "At is when the source made the beat, RFC 3339. It must be within five\nminutes of the server clock and newer than the last accepted beat.",
-			"SourceBeat.busy":              "Busy is how many runs the source is executing.",
-			"SourceBeat.execution_classes": "ExecutionClasses optionally updates supported execution classes (`cpu`, `cuda`, `rocm`, `metal`, `vulkan`, `inference`, `train`).",
-			"SourceBeat.id":                "ID is the source, from the path.",
-			"SourceBeat.memory_gb":         "MemoryGB optionally updates device memory in GiB (non-negative).",
-			"SourceBeat.providers":         "Providers is the state of each provider instance on the source, replacing\nthe last set. State only; at most 32.",
-			"SourceBeat.sig":               "Sig is the ed25519 signature by the device key over the beat, unpadded base64url.\nThe signed message is `hanzo-source-heartbeat/1`, then one line each (LF\nterminated) for id, at, version, zap, busy, and per provider in order\n`provider,instance,kind,state,plan,shared` (shared as `true` or `false`).",
-			"SourceBeat.version":           "Version is the Dev app version now.",
-			"SourceBeat.zap":               "Zap is the source's reachable ZAP endpoint now. Empty clears it.",
-			"SourceBeatReply.interval":     "Interval is the heartbeat period in seconds.",
-			"SourceBeatReply.level":        "Level is the usage level the person chose.",
-			"SourceBeatReply.revoked":      "Revoked is false: a revoked source is answered 410 instead.",
-			"SourceProvider.instance":      "Instance names this login, key, or local AI engine on the source, for example `claude-1` or `ollama-local`.",
-			"SourceProvider.kind":          "Kind is `login` (a subscription session that stays on the source), `key`, or `local_ai` (a local private AI engine).",
-			"SourceProvider.models":        "Models lists optional local or advertised model IDs exposed by this provider instance (at most 128).",
-			"SourceProvider.plan":          "Plan is the plan label the provider reports, for example `max`. May be empty.",
-			"SourceProvider.provider":      "Provider is the provider's catalog name, for example `claude` or `ollama`.",
-			"SourceProvider.share_scope":   "ShareScope optionally overrides the device's share_scope for this provider (`private`, `devices`, `team`, `org`); empty inherits from the device.",
-			"SourceProvider.shared":        "Shared is the person's local choice to offer this login to their other surfaces\n(default off). It is reported, never decided here.",
-			"SourceProvider.state":         "State is `ready`, `needs_login` or `limited`.",
+			"SourceBeat.beat":          "Beat is the heartbeat document, a JSON object written as a string so the\nsignature covers its exact bytes (at most 64 KiB). Its fields: `at` (RFC 3339,\nwithin five minutes of the server clock and newer than the last accepted beat),\n`version`, `zap` (the reachable ZAP endpoint; empty clears it, and a fleet\ndevice sends none), `providers` (state only, at most 32, replacing the last\nset), `busy`, and optionally `execution_classes`, `accelerator` and\n`memory_gb`. A field it does not name is refused.",
+			"SourceBeat.id":            "ID is the device, from the path.",
+			"SourceBeat.sig":           "Sig is the ed25519 signature by the device key, unpadded base64url, over\n`hanzo-source-heartbeat/2\\n<id>\\n<lowercase hex sha256 of beat>\\n`.",
+			"SourceBeatReply.interval": "Interval is the heartbeat period in seconds.",
+			"SourceBeatReply.level":    "Level is the usage level the person chose.",
+			"SourceBeatReply.revoked":  "Revoked is false: a revoked source is answered 410 instead.",
 		},
-		Example: json.RawMessage(`{"id":"src_0123456789abcdef0123456789abcdef","at":"2026-11-20T10:00:00Z","version":"1.8.4","zap":"","providers":[{"provider":"claude","instance":"claude-1","kind":"login","state":"ready","plan":"max"}],"busy":0,"sig":"c2lnbmF0dXJl"}`),
+		Example: json.RawMessage(`{"id":"dev_0123456789abcdef0123456789abcdef","beat":"{\"at\":\"2026-11-20T10:00:00Z\",\"version\":\"1.8.4\",\"zap\":\"\",\"providers\":[{\"provider\":\"claude\",\"instance\":\"claude-1\",\"kind\":\"login\",\"state\":\"ready\",\"plan\":\"max\",\"shared\":false}],\"busy\":0}","sig":"c2lnbmF0dXJl"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/device POST /v1/devices/:id/usage", zip.Doc{
 		Description: "usage is the raw handler: the signature covers the exact body bytes and rides in\na header, neither of which a typed op can see.",
@@ -313,5 +298,14 @@ func init() {
 			"AccountNew.value":       "Value is the key. It is sealed into KMS and appears in no response, log or audit.",
 		},
 		Example: json.RawMessage(`{"provider":"anthropic","kind":"key","label":"work","value":"sk-ant-…"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/device POST /v1/devices/revoke", zip.Doc{
+		Description: "Revokes up to 1024 of the org's fleet devices at once, for an org\nadmin acting in their own org; anyone else is 403. Each revoked key cannot link\nagain, and each revoke is audited. An id that names no fleet device of the org\nis answered in missing, never as another person's device.",
+		Fields: map[string]string{
+			"FleetRevoke.ids":      "IDs are the fleet devices to revoke: 1 to 1024, each a fleet device of the\ncaller's org.",
+			"FleetRevoked.missing": "Missing are the ids that name no fleet device of the org.",
+			"FleetRevoked.revoked": "Revoked are the ids now revoked, including any already revoked.",
+		},
+		Example: json.RawMessage(`{"ids":["dev_0123456789abcdef0123456789abcdef"]}`),
 	})
 }

@@ -1,6 +1,6 @@
 {
-  "paths": 2286,
-  "operations": 3165,
+  "paths": 2288,
+  "operations": 3167,
   "products": {
     "account": 11,
     "ad": 7,
@@ -37,7 +37,7 @@
     "dataset": 7,
     "deploy": 22,
     "destination": 5,
-    "devices": 15,
+    "devices": 16,
     "dns": 12,
     "domain": 7,
     "edge": 9,

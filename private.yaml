@@ -29556,6 +29556,29 @@ components:
             `team`, or `org`.'
           type: string
       type: object
+    devices.FleetRevoke:
+      properties:
+        ids:
+          description: |-
+            IDs are the fleet devices to revoke: 1 to 1024, each a fleet device of the
+            caller's org.
+          items:
+            type: string
+          type: array
+      type: object
+    devices.FleetRevoked:
+      properties:
+        missing:
+          description: Missing are the ids that name no fleet device of the org.
+          items:
+            type: string
+          type: array
+        revoked:
+          description: Revoked are the ids now revoked, including any already revoked.
+          items:
+            type: string
+          type: array
+      type: object
     devices.Incident:
       properties:
         impact:
@@ -29605,52 +29628,23 @@ components:
       type: object
     devices.SourceBeat:
       properties:
-        accelerator:
-          description: Accelerator optionally updates the primary hardware accelerator
-            (up to 128 chars).
-          type: string
-        at:
+        beat:
           description: |-
-            At is when the source made the beat, RFC 3339. It must be within five
-            minutes of the server clock and newer than the last accepted beat.
+            Beat is the heartbeat document, a JSON object written as a string so the
+            signature covers its exact bytes (at most 64 KiB). Its fields: `at` (RFC 3339,
+            within five minutes of the server clock and newer than the last accepted beat),
+            `version`, `zap` (the reachable ZAP endpoint; empty clears it, and a fleet
+            device sends none), `providers` (state only, at most 32, replacing the last
+            set), `busy`, and optionally `execution_classes`, `accelerator` and
+            `memory_gb`. A field it does not name is refused.
           type: string
-        busy:
-          description: Busy is how many runs the source is executing.
-          format: int64
-          type: integer
-        execution_classes:
-          description: ExecutionClasses optionally updates supported execution classes
-            (`cpu`, `cuda`, `rocm`, `metal`, `vulkan`, `inference`, `train`).
-          items:
-            type: string
-          type: array
         id:
-          description: ID is the source, from the path.
+          description: ID is the device, from the path.
           type: string
-        memory_gb:
-          description: MemoryGB optionally updates device memory in GiB (non-negative).
-          format: int64
-          type: integer
-        providers:
-          description: |-
-            Providers is the state of each provider instance on the source, replacing
-            the last set. State only; at most 32.
-          items:
-            $ref: '#/components/schemas/devices.SourceProvider'
-          type: array
         sig:
           description: |-
-            Sig is the ed25519 signature by the device key over the beat, unpadded base64url.
-            The signed message is `hanzo-source-heartbeat/1`, then one line each (LF
-            terminated) for id, at, version, zap, busy, and per provider in order
-            `provider,instance,kind,state,plan,shared` (shared as `true` or `false`).
-          type: string
-        version:
-          description: Version is the Dev app version now.
-          type: string
-        zap:
-          description: Zap is the source's reachable ZAP endpoint now. Empty clears
-            it.
+            Sig is the ed25519 signature by the device key, unpadded base64url, over
+            `hanzo-source-heartbeat/2\n<id>\n<lowercase hex sha256 of beat>\n`.
           type: string
       type: object
     devices.SourceBeatReply:
@@ -137441,9 +137435,10 @@ paths:
   /v1/devices/{id}:
     delete:
       description: |-
-        Unlinks one of the caller's own devices and drops its active
-        routing state so nothing dispatches to it. An application revokes the fleet
-        devices it linked.
+        Unlinks one of the caller's own devices, or, for an org admin acting
+        in their own org, one of the org's fleet devices, and drops its active routing
+        state so nothing dispatches to it. A revoked key cannot link again. An
+        application token is refused: every seat of a fleet holds the same one.
       operationId: delete_devices_by_id
       parameters:
       - description: ID is the device identifier, from the path.
@@ -137465,7 +137460,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Unlinks one of the caller's own devices and drops its active routing
+      summary: Unlinks one of the caller's own devices, or, for an org admin acting
+        in their own org, one of the org's fleet devices, and drops its active routing
         state so nothing dispatches to it.
       tags:
       - devices
@@ -137607,16 +137603,17 @@ paths:
   /v1/devices/{id}/heartbeat:
     post:
       description: |-
-        Records that a source is alive and what its providers can do, and
-        answers the interval and usage level. The beat is signed by the source's device
-        key, so a stolen token alone cannot impersonate it: a bad or missing signature is
-        401. A revoked source is answered 410 and should forget the link. A source is
-        online for 90 seconds after a beat; beats closer than 10 seconds are refused 429.
-        Providers are state only and carry no token, email or key material.
+        Records that a device is alive and what its providers can do, and
+        answers the interval and usage level. The beat document is signed by the device
+        key, so a stolen token alone cannot impersonate it or rewrite what it reports: a
+        bad or missing signature is 401. A revoked device is answered 410 and should stop
+        beating; its key cannot link again. A device is online for 90 seconds after a
+        beat; beats closer than 10 seconds are refused 429. A fleet device advertises no
+        zap. Providers are state only and carry no token, email or key material.
       operationId: post_devices_by_id_heartbeat
       parameters:
-      - description: ID is the source, from the path.
-        example: src_0123456789abcdef0123456789abcdef
+      - description: ID is the device, from the path.
+        example: dev_0123456789abcdef0123456789abcdef
         in: path
         name: id
         required: true
@@ -137626,18 +137623,9 @@ paths:
         content:
           application/json:
             example:
-              at: "2026-11-20T10:00:00Z"
-              busy: 0
-              id: src_0123456789abcdef0123456789abcdef
-              providers:
-              - instance: claude-1
-                kind: login
-                plan: max
-                provider: claude
-                state: ready
+              beat: '{"at":"2026-11-20T10:00:00Z","version":"1.8.4","zap":"","providers":[{"provider":"claude","instance":"claude-1","kind":"login","state":"ready","plan":"max","shared":false}],"busy":0}'
+              id: dev_0123456789abcdef0123456789abcdef
               sig: c2lnbmF0dXJl
-              version: 1.8.4
-              zap: ""
             schema:
               $ref: '#/components/schemas/devices.SourceBeat'
         required: true
@@ -137654,7 +137642,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
-      summary: Records that a source is alive and what its providers can do, and answers
+      summary: Records that a device is alive and what its providers can do, and answers
         the interval and usage level.
       tags:
       - devices
@@ -137888,6 +137876,43 @@ paths:
           description: refused
       summary: Updates the opt-in sharing scope (`private`, `devices`, `team`, or
         `org`) of one of the signed-in person's own KMS-sealed API key accounts.
+      tags:
+      - devices
+      x-app: devices
+      x-public: true
+      x-tool: true
+  /v1/devices/revoke:
+    post:
+      description: |-
+        Revokes up to 1024 of the org's fleet devices at once, for an org
+        admin acting in their own org; anyone else is 403. Each revoked key cannot link
+        again, and each revoke is audited. An id that names no fleet device of the org
+        is answered in missing, never as another person's device.
+      operationId: post_devices_revoke
+      requestBody:
+        content:
+          application/json:
+            example:
+              ids:
+              - dev_0123456789abcdef0123456789abcdef
+            schema:
+              $ref: '#/components/schemas/devices.FleetRevoke'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/devices.FleetRevoked'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Revokes up to 1024 of the org's fleet devices at once, for an org admin
+        acting in their own org; anyone else is 403.
       tags:
       - devices
       x-app: devices
@@ -143771,7 +143796,7 @@ paths:
         "key" is forced to the key in the URL, so a document can never be filed under a
         name other than the one it was addressed by. Every write bumps the version and
         appends to the change log under the caller's identity. A key that lets an org
-        into a capability that is not ga — research, machines — is a SuperAdmin's to
+        into a capability that is not ga — research, worlds — is a SuperAdmin's to
         set, never an org admin's, and its write is on the audit trail before it lands;
         every other key is an owner's or admin's of the org, never a member's.
       operationId: put_flag_defs_by_key

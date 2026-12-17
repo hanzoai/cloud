@@ -2416,7 +2416,7 @@
   },
   {
    "id": "delete_devices_by_id",
-   "doc": "Unlinks one of the caller's own devices and drops its active\nrouting state so nothing dispatches to it. An application revokes the fleet\ndevices it linked."
+   "doc": "Unlinks one of the caller's own devices, or, for an org admin acting\nin their own org, one of the org's fleet devices, and drops its active routing\nstate so nothing dispatches to it. A revoked key cannot link again. An\napplication token is refused: every seat of a fleet holds the same one."
   },
   {
    "id": "delete_devices_by_id_dispatch_by_lease",
@@ -2464,7 +2464,11 @@
   },
   {
    "id": "post_devices_by_id_heartbeat",
-   "doc": "Records that a source is alive and what its providers can do, and\nanswers the interval and usage level. The beat is signed by the source's device\nkey, so a stolen token alone cannot impersonate it: a bad or missing signature is\n401. A revoked source is answered 410 and should forget the link. A source is\nonline for 90 seconds after a beat; beats closer than 10 seconds are refused 429.\nProviders are state only and carry no token, email or key material."
+   "doc": "Records that a device is alive and what its providers can do, and\nanswers the interval and usage level. The beat document is signed by the device\nkey, so a stolen token alone cannot impersonate it or rewrite what it reports: a\nbad or missing signature is 401. A revoked device is answered 410 and should stop\nbeating; its key cannot link again. A device is online for 90 seconds after a\nbeat; beats closer than 10 seconds are refused 429. A fleet device advertises no\nzap. Providers are state only and carry no token, email or key material."
+  },
+  {
+   "id": "post_devices_revoke",
+   "doc": "Revokes up to 1024 of the org's fleet devices at once, for an org\nadmin acting in their own org; anyone else is 403. Each revoked key cannot link\nagain, and each revoke is audited. An id that names no fleet device of the org\nis answered in missing, never as another person's device."
   }
  ],
  "dns": [],
@@ -3039,7 +3043,7 @@
   },
   {
    "id": "put_flag_defs_by_key",
-   "doc": "Creates or replaces the flag definition at the path's key and\nreturns the stored row. The BODY IS THE DEFINITION DOCUMENT — the flag-definition\nJSON object the evaluator consumes — and it is stored verbatim except that its\n\"key\" is forced to the key in the URL, so a document can never be filed under a\nname other than the one it was addressed by. Every write bumps the version and\nappends to the change log under the caller's identity. A key that lets an org\ninto a capability that is not ga — research, machines — is a SuperAdmin's to\nset, never an org admin's, and its write is on the audit trail before it lands;\nevery other key is an owner's or admin's of the org, never a member's."
+   "doc": "Creates or replaces the flag definition at the path's key and\nreturns the stored row. The BODY IS THE DEFINITION DOCUMENT — the flag-definition\nJSON object the evaluator consumes — and it is stored verbatim except that its\n\"key\" is forced to the key in the URL, so a document can never be filed under a\nname other than the one it was addressed by. Every write bumps the version and\nappends to the change log under the caller's identity. A key that lets an org\ninto a capability that is not ga — research, worlds — is a SuperAdmin's to\nset, never an org admin's, and its write is on the audit trail before it lands;\nevery other key is an owner's or admin's of the org, never a member's."
   },
   {
    "id": "put_flag_optin",

@@ -28,13 +28,14 @@ type Store struct {
 }
 
 var (
-	errKind     = errors.New("source: kind cannot change after link")
-	errNotFound = errors.New("source: not found")
-	errRevoked  = errors.New("source: revoked")
-	errCap      = errors.New("source: too many linked sources")
-	errLinkRate = errors.New("source: too many links this hour")
-	errTooSoon  = errors.New("source: heartbeat too soon")
-	errStale    = errors.New("source: heartbeat not newer than the last")
+	errKind       = errors.New("source: kind cannot change after link")
+	errKeyRevoked = errors.New("source: key revoked")
+	errNotFound   = errors.New("source: not found")
+	errRevoked    = errors.New("source: revoked")
+	errCap        = errors.New("source: too many linked sources")
+	errLinkRate   = errors.New("source: too many links this hour")
+	errTooSoon    = errors.New("source: heartbeat too soon")
+	errStale      = errors.New("source: heartbeat not newer than the last")
 )
 
 const (
@@ -348,6 +349,14 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 	case !errors.Is(err, sql.ErrNoRows):
 		return row{}, false, fmt.Errorf("lookup: %w", err)
 	}
+	var revoked int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sources WHERE subject=$1 AND key=$2 AND revoked_at<>0`, d.Subject, d.Key).Scan(&revoked); err != nil {
+		return row{}, false, fmt.Errorf("lookup: %w", err)
+	}
+	if revoked > 0 {
+		return row{}, false, errKeyRevoked
+	}
 
 	capActive, capHourly := limits(d.Subject)
 	var active, recent int
@@ -512,15 +521,26 @@ func (s *Store) SetShareScope(ctx context.Context, subject, id, scope string) (r
 	return d, nil
 }
 
-// Revoke marks the subject's source revoked and forgets its provider rows, so
-// nothing routes through it. Revoking again keeps the first revoked_at.
+// Revoke revokes the subject's own device id and drops its providers, snapshots and
+// leases. Revoking twice answers the same row.
 func (s *Store) Revoke(ctx context.Context, subject, id string, now time.Time) (row, error) {
+	return s.revoke(ctx, `subject=$1 AND id=$2`, now, subject, id)
+}
+
+// RevokeFleet is Revoke for one of the org's fleet devices, whoever linked it:
+// errNotFound when id names no fleet device.
+func (s *Store) RevokeFleet(ctx context.Context, id string, now time.Time) (row, error) {
+	return s.revoke(ctx, `id=$1 AND `+fleetRow, now, id)
+}
+
+// revoke revokes the one row where selects.
+func (s *Store) revoke(ctx context.Context, where string, now time.Time, args ...any) (row, error) {
 	tx, err := s.d.BeginWrite(ctx, s.db)
 	if err != nil {
 		return row{}, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	d, err := scan(tx.QueryRowContext(ctx, `SELECT `+cols+` FROM sources WHERE subject=$1 AND id=$2`, subject, id))
+	d, err := scan(tx.QueryRowContext(ctx, `SELECT `+cols+` FROM sources WHERE `+where, args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return row{}, errNotFound
 	}
@@ -529,12 +549,12 @@ func (s *Store) Revoke(ctx context.Context, subject, id string, now time.Time) (
 	}
 	if d.RevokedAt == 0 {
 		d.RevokedAt = now.Unix()
-		if _, err := tx.ExecContext(ctx, `UPDATE sources SET revoked_at=$1 WHERE id=$2 AND subject=$3`, d.RevokedAt, id, subject); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE sources SET revoked_at=$1 WHERE id=$2 AND subject=$3`, d.RevokedAt, d.ID, d.Subject); err != nil {
 			return row{}, fmt.Errorf("revoke: %w", err)
 		}
 	}
 	for _, q := range []string{`DELETE FROM source_providers WHERE id=$1`, `DELETE FROM source_snapshot WHERE source=$1`, `DELETE FROM source_lease WHERE source=$1`} {
-		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+		if _, err := tx.ExecContext(ctx, q, d.ID); err != nil {
 			return row{}, fmt.Errorf("revoke: %w", err)
 		}
 	}

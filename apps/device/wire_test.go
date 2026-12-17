@@ -68,6 +68,10 @@ func (r *rig) as(method, path, user, org string, body any) (int, string) {
 	if user != "" {
 		req.Header.Set("X-User-Id", user)
 	}
+	// The boundary marks an application's user id `app:` and states its kind.
+	if strings.HasPrefix(user, appSubject) {
+		req.Header.Set("X-User-IsApp", "true")
+	}
 	if org != "" {
 		req.Header.Set("X-Org-Id", org)
 	}
@@ -100,11 +104,20 @@ func (d device) link(name string) map[string]any {
 	return map[string]any{"kind": "desktop", "name": name, "os": "darwin", "arch": "arm64", "version": "1.8.4", "key": d.pub, "zap": "https://mac.example/zap"}
 }
 
+// doc is a desktop's beat document at the rig's clock.
+func doc(at time.Time, ps []SourceProvider) *beatDoc {
+	return &beatDoc{At: at.Format(time.RFC3339), Version: "1.8.4", Zap: "https://mac.example/zap", Providers: ps}
+}
+
+// signBeat is the heartbeat that carries b, signed by the device key.
+func (d device) signBeat(id string, b *beatDoc) *SourceBeat {
+	raw, _ := json.Marshal(b)
+	return &SourceBeat{ID: id, Beat: string(raw), Sig: base64.RawURLEncoding.EncodeToString(ed25519.Sign(d.priv, beatMessage(id, string(raw))))}
+}
+
 // beat builds a signed heartbeat for id at the rig's clock.
 func (d device) beat(id string, at time.Time, ps []SourceProvider) *SourceBeat {
-	b := &SourceBeat{ID: id, At: at.Format(time.RFC3339), Version: "1.8.4", Zap: "https://mac.example/zap", Providers: ps}
-	b.Sig = base64.RawURLEncoding.EncodeToString(ed25519.Sign(d.priv, beatMessage(id, b)))
-	return b
+	return d.signBeat(id, doc(at, ps))
 }
 
 func (r *rig) link(user, org string, d device) string {
@@ -249,7 +262,7 @@ func TestHeartbeat(t *testing.T) {
 		// A bad signature: wrong key, tampered content, and none at all.
 		forged := other.beat(id, t0, ps)
 		tampered := d.beat(id, t0, ps)
-		tampered.Providers = []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "limited", Plan: "max"}}
+		tampered.Beat = d.beat(id, t0, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "limited", Plan: "max"}}).Beat
 		unsigned := d.beat(id, t0, ps)
 		unsigned.Sig = ""
 		for name, b := range map[string]*SourceBeat{"wrong key": forged, "tampered": tampered, "unsigned": unsigned} {
@@ -300,6 +313,15 @@ func TestHeartbeat(t *testing.T) {
 		if code, _ := r.as("POST", path, "alice", "acme", d.beat(id, r.now.Add(-time.Hour), ps)); code != 400 {
 			t.Errorf("skewed at: want 400, got %d", code)
 		}
+		// Everything a beat reports is under the signature: a field the document does
+		// not name is refused, even signed.
+		extra := doc(r.now, ps)
+		raw, _ := json.Marshal(extra)
+		odd := `{"gpu":"h100",` + string(raw[1:])
+		forgedField := &SourceBeat{ID: id, Beat: odd, Sig: base64.RawURLEncoding.EncodeToString(ed25519.Sign(d.priv, beatMessage(id, odd)))}
+		if code, _ := r.as("POST", path, "alice", "acme", forgedField); code != 400 {
+			t.Errorf("unknown beat field: want 400, got %d", code)
+		}
 		// An application's beat reaches only the fleet it linked: a person's device is 404.
 		if code, _ := r.as("POST", path, "app:acme/ci", "acme", d.beat(id, r.now, ps)); code != 404 {
 			t.Errorf("application beat: want 404, got %d", code)
@@ -338,6 +360,10 @@ func TestRevokeThenGone(t *testing.T) {
 		}
 		if code, _ := r.as("DELETE", path, "alice", "acme", nil); code != 200 {
 			t.Errorf("second revoke: want 200, got %d", code)
+		}
+		// The revoked key cannot link again; a new key can.
+		if code, body := r.as("POST", "/v1/devices", "alice", "acme", d.link("again")); code != 410 {
+			t.Errorf("relink of a revoked key: want 410, got %d %s", code, body)
 		}
 		// Audited: the link and the revoke, each by the person, naming the source.
 		rows := r.auditRows()
@@ -384,7 +410,7 @@ func TestEveryRouteIsTypedOrNamed(t *testing.T) {
 			}
 		}
 	}
-	if served != 15 {
-		t.Errorf("served %d operations, want 15", served)
+	if served != 16 {
+		t.Errorf("served %d operations, want 16", served)
 	}
 }

@@ -249,7 +249,7 @@ func on(ctx context.Context) (context.Context, func(), error) {
 // apps/device on the internal plane; a test replaces it.
 var dispatchSource = func(ctx context.Context, org, subject, id, provider, instance string) (*client.SourceRouteOut, error) {
 	return cloud.Ask[client.SourceDispatchIn, client.SourceRouteOut](
-		zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}), "devices", client.SourcesDispatch,
+		zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}), "devices", client.DevicesDispatch,
 		&client.SourceDispatchIn{ID: id, Subject: subject, Provider: provider, Instance: instance})
 }
 
@@ -257,7 +257,7 @@ var dispatchSource = func(ctx context.Context, org, subject, id, provider, insta
 // plane; a test replaces it.
 var releaseSource = func(ctx context.Context, org, subject, id, lease string) error {
 	_, err := cloud.Ask[client.SourceLeaseIn, client.SourceReleasedOut](
-		zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}), "devices", client.SourcesRelease,
+		zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}), "devices", client.DevicesRelease,
 		&client.SourceLeaseIn{ID: id, Subject: subject, Lease: lease})
 	return err
 }

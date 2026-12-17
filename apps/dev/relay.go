@@ -30,6 +30,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/rendezvous"
 	"zap-proto.io/zip"
 )
@@ -74,7 +75,7 @@ func refusal(call rpc.Call, status uint32, msg string) []byte {
 var owned = func(ctx context.Context, org, subject, id string) error {
 	// The registry is the devices app's, served by its own binary: ask it on the plane.
 	out, err := cloud.Ask[client.SourceOwnsIn, client.SourceOwned](
-		zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}), "devices", client.SourcesOwns,
+		zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}), "devices", client.DevicesOwns,
 		&client.SourceOwnsIn{ID: id, Subject: subject})
 	if err != nil {
 		return err
@@ -95,13 +96,17 @@ func (b *bridge) source(call rpc.Call, env []byte) ([]byte, error) {
 		if err != nil || who.Subject == "" || who.Owner == "" {
 			return refusal(call, rpc.StatusUnauthorized, "the bearer is not valid"), nil
 		}
+		if who.Kind == principal.App {
+			return refusal(call, http.StatusForbidden, "an application holds no session"), nil
+		}
+		// A device is keyed on the caller's user id, the subject the registry stores.
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if owned(ctx, who.Owner, who.Subject, b.id) != nil {
+		if owned(ctx, who.Owner, who.User, b.id) != nil {
 			return refusal(call, http.StatusForbidden, "this source is not yours"), nil
 		}
 		if call.Method == methodHost {
-			h := desktops.Attach(b.id, rendezvous.Who{Owner: who.Owner, Subject: who.Subject}, b.pusher(), call.PromiseID)
+			h := desktops.Attach(b.id, rendezvous.Who{Owner: who.Owner, Subject: who.User}, b.pusher(), call.PromiseID)
 			b.rel = &relay{host: h}
 			go func() { <-b.doneCh(); desktops.Detach(b.id, h) }()
 			return rpc.BuildResponse(http.StatusOK, call.PromiseID, nil), nil
@@ -110,7 +115,7 @@ func (b *bridge) source(call rpc.Call, env []byte) ([]byte, error) {
 		if h == nil {
 			return refusal(call, http.StatusConflict, "Mac offline"), nil
 		}
-		if h.Who() != (rendezvous.Who{Owner: who.Owner, Subject: who.Subject}) {
+		if h.Who() != (rendezvous.Who{Owner: who.Owner, Subject: who.User}) {
 			return refusal(call, http.StatusForbidden, "this source is not yours"), nil
 		}
 		ch, ok := h.Join(b.pusher())

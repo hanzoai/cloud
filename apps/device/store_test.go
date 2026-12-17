@@ -63,13 +63,16 @@ func TestStoreLink(t *testing.T) {
 		if err != nil || !created || b.ID == a.ID {
 			t.Fatalf("bob same key: %+v created=%v err=%v", b, created, err)
 		}
-		// A revoked source's key links anew.
+		// A revoked key stays revoked for its subject; another subject's link of the
+		// same key is its own.
 		if _, err := s.Revoke(context.Background(), "alice", a.ID, t0.Add(time.Minute)); err != nil {
 			t.Fatal(err)
 		}
-		c, created, err := s.Link(context.Background(), "acme", row{Subject: "alice", Kind: "desktop", Name: "mac", OS: "darwin", Arch: "arm64", Version: "1", Key: key(1)}, "src_new", t0.Add(2*time.Minute))
-		if err != nil || !created || c.ID != "src_new" {
-			t.Fatalf("relink after revoke: %+v created=%v err=%v", c, created, err)
+		if _, _, err := s.Link(context.Background(), "acme", row{Subject: "alice", Kind: "desktop", Name: "mac", OS: "darwin", Arch: "arm64", Version: "1", Key: key(1)}, "src_new", t0.Add(2*time.Minute)); !errors.Is(err, errKeyRevoked) {
+			t.Fatalf("relink after revoke: err=%v, want errKeyRevoked", err)
+		}
+		if again, created, err := s.Link(context.Background(), "acme", row{Subject: "bob", Kind: "desktop", Name: "mac", OS: "darwin", Arch: "arm64", Version: "1", Key: key(1)}, "src_bob2", t0.Add(2*time.Minute)); err != nil || created || again.ID != b.ID {
+			t.Fatalf("bob after alice's revoke: %+v created=%v err=%v", again, created, err)
 		}
 	})
 }

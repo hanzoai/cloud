@@ -28,9 +28,9 @@ import (
 	"github.com/valyala/fasthttp"
 	"zap-proto.io/go/rpc"
 
-	"hanzo.ai/cloud/sdk/rendezvous"
-
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/rendezvous"
 	"zap-proto.io/zip"
 	"zap-proto.io/zip/wsx"
 )
@@ -191,15 +191,21 @@ func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *re
 				_ = writeBin(rpc.BuildResponse(rpc.StatusUnauthorized, call.PromiseID, []byte("the bearer is not valid")))
 				continue
 			}
+			// A device is keyed on the caller's user id, the subject the registry
+			// stores; an application holds no session.
+			if consistent(who.User, who.Kind == principal.App) != nil || fleet(who.User) {
+				_ = writeBin(rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("an application holds no session")))
+				continue
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			ownErr := o.checkOwnership(ctx, who.Owner, who.Subject, id)
+			ownErr := o.checkOwnership(ctx, who.Owner, who.User, id)
 			cancel()
 			if ownErr != nil {
 				_ = writeBin(rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("this device is not yours")))
 				continue
 			}
 			if call.Method == methodHost {
-				host = hub.Attach(id, rendezvous.Who{Owner: who.Owner, Subject: who.Subject}, pushFn, call.PromiseID)
+				host = hub.Attach(id, rendezvous.Who{Owner: who.Owner, Subject: who.User}, pushFn, call.PromiseID)
 				if err := writeBin(rpc.BuildResponse(http.StatusOK, call.PromiseID, nil)); err != nil {
 					return
 				}
@@ -210,7 +216,7 @@ func (o ops) runDeviceRelay(conn *wsx.Conn, id string, valid wsVerifier, hub *re
 				_ = writeBin(rpc.BuildResponse(http.StatusConflict, call.PromiseID, []byte("device offline")))
 				continue
 			}
-			if h.Who() != (rendezvous.Who{Owner: who.Owner, Subject: who.Subject}) {
+			if h.Who() != (rendezvous.Who{Owner: who.Owner, Subject: who.User}) {
 				_ = writeBin(rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("this device is not yours")))
 				continue
 			}

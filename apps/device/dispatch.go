@@ -130,7 +130,7 @@ func (o ops) dispatch(ctx context.Context, in *SourceDispatch) (*SourceRoute, er
 }
 
 // dispatchFor enforces the dispatch policy and takes a lease for subject on sto.
-// Both POST /v1/devices/:id/dispatch and the internal plane SourcesDispatch op
+// Both POST /v1/devices/:id/dispatch and the internal plane DevicesDispatch op
 // call it so every caller obeys the exact same rules and audit.
 func (o ops) dispatchFor(ctx context.Context, sto *Store, subject string, in *SourceDispatch) (*SourceRoute, error) {
 	owned := true

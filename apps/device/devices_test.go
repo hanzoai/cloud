@@ -299,10 +299,11 @@ func TestDeviceCapabilitiesFilteringAndLegacyCompatibility(t *testing.T) {
 		}
 
 		// Heartbeat can update capability fields on an existing device.
-		hbUpdate := legacy.beat(legacyLinked.ID, r.now.Add(15*time.Second), nil)
-		hbUpdate.ExecutionClasses = []string{"ROCm", "inference"}
-		hbUpdate.Accelerator = "AMD Strix Halo"
-		hbUpdate.MemoryGB = 128
+		upd := doc(r.now.Add(15*time.Second), nil)
+		upd.ExecutionClasses = []string{"ROCm", "inference"}
+		upd.Accelerator = "AMD Strix Halo"
+		upd.MemoryGB = 128
+		hbUpdate := legacy.signBeat(legacyLinked.ID, upd)
 		r.now = r.now.Add(15 * time.Second)
 		if c, b := r.as(http.MethodPost, "/v1/devices/"+legacyLinked.ID+"/heartbeat", "alice", "acme", hbUpdate); c != http.StatusOK {
 			t.Fatalf("heartbeat capability update: status=%d body=%s", c, b)

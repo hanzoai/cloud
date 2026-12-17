@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/rendezvous"
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/go/transport/quic"
@@ -32,8 +33,10 @@ func ownsAs(t *testing.T, rows map[string]string) {
 }
 
 var tokens = accepts{
-	"mine":   {Owner: "hanzo", Subject: "sub-1"},
-	"theirs": {Owner: "hanzo", Subject: "sub-2"},
+	"mine":   {Owner: "hanzo", Subject: "sub-1", User: "sub-1"},
+	"theirs": {Owner: "hanzo", Subject: "sub-2", User: "sub-2"},
+	// An application whose raw sub equals a person's id.
+	"app": {Owner: "hanzo", Subject: "sub-1", User: "app:hanzo/sub-1", Kind: principal.App},
 }
 
 type wire struct{ got chan [3]any }
@@ -76,6 +79,21 @@ func TestANonOwnerIsRefusedOnEitherEnd(t *testing.T) {
 	}
 	if desktops.Find(context.Background(), "src_b") != nil {
 		t.Error("another person's desktop was attached")
+	}
+}
+
+// An application holds no session on either end, whatever its raw sub.
+func TestAnApplicationIsRefusedOnEitherEnd(t *testing.T) {
+	ownsAs(t, map[string]string{"src_a": "sub-1"})
+	for name, method := range map[string]uint32{"desktop": methodHost, "phone": 0} {
+		b := newBridge("src_a", wire{make(chan [3]any, 4)})
+		resp, _ := b.dispatch(rpc.BuildRequest(rpc.Call{Method: method, PromiseID: 1, Cap: []byte("app")}))
+		if status(t, resp) != http.StatusForbidden {
+			t.Errorf("%s as an application answered %d, want 403", name, status(t, resp))
+		}
+	}
+	if desktops.Find(context.Background(), "src_a") != nil {
+		t.Error("an application attached a desktop")
 	}
 }
 

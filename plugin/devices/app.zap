@@ -121,17 +121,19 @@ struct DeviceShare {
     ShareScope text @8
 }
 
+struct FleetRevoke {
+    IDs list<text> @0
+}
+
+struct FleetRevoked {
+    Revoked list<text> @0
+    Missing list<text> @8
+}
+
 struct SourceBeat {
-    ID               text        @0
-    At               text        @8
-    Version          text        @16
-    Zap              text        @24
-    Providers        list<bytes> @32
-    Busy             i64         @40
-    ExecutionClasses list<text>  @48
-    Accelerator      text        @56
-    MemoryGB         i64         @64
-    Sig              text        @72
+    ID   text @0
+    Beat text @8
+    Sig  text @16
 }
 
 struct SourceBeatReply {
@@ -181,9 +183,10 @@ interface devices {
     # cannot, the answer is 502 and the account stays. Another person's id is 404. A
     # login cannot be deleted here: it goes when the person logs out on its source.
     delete_devices_accounts_by_id(req: AccountRef) returns (rep: AccountDeleted)
-    # Unlinks one of the caller's own devices and drops its active
-    # routing state so nothing dispatches to it. An application revokes the fleet
-    # devices it linked.
+    # Unlinks one of the caller's own devices, or, for an org admin acting
+    # in their own org, one of the org's fleet devices, and drops its active routing
+    # state so nothing dispatches to it. A revoked key cannot link again. An
+    # application token is refused: every seat of a fleet holds the same one.
     delete_devices_by_id(req: DeviceRef) returns (rep: DeviceRevoked)
     # Ends a run's hold on a login instance, so the next run can start
     # before the lease lapses. Only the person who holds the lease can release it; any
@@ -248,22 +251,27 @@ interface devices {
     # caller subject and device owner. A refusal carries `code`: revoked (410),
     # class (403), no_endpoint, offline, not_ready, not_shared (409/403), busy (409).
     post_devices_by_id_dispatch(req: SourceDispatch) returns (rep: SourceRoute)
-    # Records that a source is alive and what its providers can do, and
-    # answers the interval and usage level. The beat is signed by the source's device
-    # key, so a stolen token alone cannot impersonate it: a bad or missing signature is
-    # 401. A revoked source is answered 410 and should forget the link. A source is
-    # online for 90 seconds after a beat; beats closer than 10 seconds are refused 429.
-    # Providers are state only and carry no token, email or key material.
+    # Records that a device is alive and what its providers can do, and
+    # answers the interval and usage level. The beat document is signed by the device
+    # key, so a stolen token alone cannot impersonate it or rewrite what it reports: a
+    # bad or missing signature is 401. A revoked device is answered 410 and should stop
+    # beating; its key cannot link again. A device is online for 90 seconds after a
+    # beat; beats closer than 10 seconds are refused 429. A fleet device advertises no
+    # zap. Providers are state only and carry no token, email or key material.
     post_devices_by_id_heartbeat(req: SourceBeat) returns (rep: SourceBeatReply)
+    # Revokes up to 1024 of the org's fleet devices at once, for an org
+    # admin acting in their own org; anyone else is 403. Each revoked key cannot link
+    # again, and each revoke is audited. An id that names no fleet device of the org
+    # is answered in missing, never as another person's device.
+    post_devices_revoke(req: FleetRevoke) returns (rep: FleetRevoked)
 }
 
 # ---------------------------------------------------------------------
-# 13 op(s) here. What follows is what this schema does not carry.
+# 14 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (6) — crosses, arrives without its name:
+# opaque (5) — crosses, arrives without its name:
 #   AccountList.Accounts  device.Account (list element)
 #   Device.Providers  device.SourceProvider (list element)
 #   DeviceList.Devices  device.Device (list element)
-#   SourceBeat.Providers  device.SourceProvider (list element)
 #   UsageView.Rows  device.UsageRow (list element)
 #   UsageView.Snapshots  device.ProviderUsage (list element)
