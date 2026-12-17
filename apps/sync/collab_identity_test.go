@@ -2,6 +2,8 @@ package sync
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -185,8 +187,8 @@ func TestForgeCollabRefusalIsOnTheSyncRow(t *testing.T) {
 	}
 
 	foreign := run(put("sync_foreign", "https://forge.hanzo.ai/zooai/widgets", ""))
-	if !strings.Contains(foreign.Refused, `"zooai" is not hanzo's`) {
-		t.Fatalf("refused = %q, want the namespace refusal", foreign.Refused)
+	if want := "target: the forge namespace is not the org's"; foreign.Refused != want {
+		t.Fatalf("refused = %q, want %q", foreign.Refused, want)
 	}
 	if foreign.UpdatedAt != now {
 		t.Fatalf("a refused sync reads as synced at %d", foreign.UpdatedAt)
@@ -204,5 +206,67 @@ func TestForgeCollabRefusalIsOnTheSyncRow(t *testing.T) {
 	}
 	if ok := run(put("sync_own", "https://forge.hanzo.ai/hanzo-apps/widgets", "stale")); ok.Refused != "" {
 		t.Fatalf("refused = %q after a reconcile that reached both endpoints", ok.Refused)
+	}
+}
+
+// Each refusal reaches the row as one of a fixed set of sentences, whatever the
+// error that carried it says.
+func TestForgeCollabRefusalIsAFixedSentence(t *testing.T) {
+	platform(t)
+	ctx := context.Background()
+	for loc, want := range map[string]string{
+		"https://forge.hanzo.ai/zooai/widgets": "the forge namespace is not the org's",
+		"https://evil.example/hanzoai/widgets": "the locator names a host other than this deployment's forge",
+		"hanzoai/..":                           "the locator's owner or repository is not one path segment",
+		"widgets":                              "the locator is not owner/repo or an https URL of one",
+	} {
+		_, _, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: loc}, eventToken)
+		if err == nil {
+			t.Fatalf("%q accepted", loc)
+		}
+		if got := refusal(err); got != want {
+			t.Errorf("%q: refusal = %q, want %q", loc, got, want)
+		}
+	}
+	_, _, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: "svn", Locator: "hanzoai/widgets"}, eventToken)
+	if got, want := refusal(err), "the provider is not github, gitlab or forge"; got != want {
+		t.Errorf("provider: refusal = %q, want %q", got, want)
+	}
+}
+
+// An error that names the deployment's internals reaches the log, never the row
+// every member of the org reads.
+func TestForgeCollabRefusalKeepsTheDeploymentsInternals(t *testing.T) {
+	platform(t)
+	ctx := context.Background()
+	const internals = "kms:/hanzo/forge/token https://iam.internal/v1/token dial tcp 10.0.0.19:443"
+	setCollabClientFactory(func(context.Context, string, Endpoint, Event) (collabClient, collabRepo, error) {
+		return nil, collabRepo{}, fmt.Errorf("sync: the forge is unreachable: %w", errors.New(internals))
+	})
+	t.Cleanup(func() { setCollabClientFactory(nil) })
+	st, err := storeFor(mounted.Load(), forgeOrg)
+	if err != nil {
+		t.Fatalf("storeFor: %v", err)
+	}
+	now := time.Now().Unix()
+	sy := Sync{
+		ID: "sync_down", Org: forgeOrg, Kind: kindCollab, Direction: dirPull, Trigger: "manual",
+		Source:    Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/hanzoai/widgets"},
+		Target:    Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/hanzo-apps/widgets"},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := st.Upsert(ctx, sy); err != nil {
+		t.Fatalf("upsert: %v", err)
+	}
+	_, rerr := reconcileCollab(ctx, sy, Event{Provider: provForge, Org: forgeOrg, Manual: true}, false)
+	if rerr == nil || !strings.Contains(rerr.Error(), internals) {
+		t.Fatalf("the error for the log lost its cause: %v", rerr)
+	}
+	got, err := st.Get(ctx, forgeOrg, sy.ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if want := "source: the endpoint could not be reached"; got.Refused != want {
+		t.Fatalf("refused = %q, want %q", got.Refused, want)
 	}
 }

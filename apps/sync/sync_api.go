@@ -159,8 +159,9 @@ type syncView struct {
 	// read — an unread forge is not reported as a healthy one.
 	Native *nativeView `json:"native,omitempty"`
 	// Refused is why the engine would not reach one of the link's endpoints the
-	// last time it tried — a locator naming another host, or a namespace that is
-	// not the org's — so the link moves nothing until it is fixed. Absent once a
+	// last time it tried, as "source: " or "target: " and one of a fixed set of
+	// reasons — a locator naming another host, a namespace that is not the
+	// org's — so the link moves nothing until it is fixed. Absent once a
 	// reconcile reaches both.
 	Refused string `json:"refused,omitempty"`
 }

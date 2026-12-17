@@ -1501,6 +1501,35 @@ func (c *gitlabCollabClient) SetCommitStatus(ctx context.Context, repo collabRep
 
 // ── Default client factory ───────────────────────────────────────────────────
 
+// Why a collab endpoint is refused, in words a sync row may show ([refusal]).
+var (
+	errLocator   = errors.New("the locator is not owner/repo or an https URL of one")
+	errHost      = errors.New("the locator names a host other than this deployment's forge")
+	errNamespace = errors.New("the forge namespace is not the org's")
+	errProvider  = errors.New("the provider is not github, gitlab or forge")
+)
+
+// refusal is what a sync row says about err: one of a fixed set of sentences.
+// The row is read by every member of the org, and err can carry the
+// deployment's internals (a KMS path, the IAM URL, a cluster address), so it is
+// never stored. The log keeps err whole.
+func refusal(err error) string {
+	switch {
+	case errors.Is(err, forge.ErrBadName):
+		return "the locator's owner or repository is not one path segment"
+	case errors.Is(err, errNoWorkspace):
+		return "the org has no workspace on the forge yet"
+	case errors.Is(err, forge.ErrNoToken):
+		return "the deployment holds no credential for its forge"
+	}
+	for _, known := range []error{errLocator, errHost, errNamespace, errProvider} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	return "the endpoint could not be reached"
+}
+
 // platformForge is the deployment's own forge client, for a collab endpoint on
 // repo, once repo is found to sit in a namespace org owns: its workspace
 // ([workspaceOf]) or an estate account the closed table gives it
@@ -1520,7 +1549,7 @@ func platformForge(ctx context.Context, org string, repo collabRepo) (*forge.Cli
 		return nil, err
 	}
 	if o, err := forge.AccountOrg(repo.Owner); fold(repo.Owner) != fold(ws) && (err != nil || o != fold(org)) {
-		return nil, fmt.Errorf("sync: forge namespace %q is not %s's", repo.Owner, org)
+		return nil, fmt.Errorf("sync: forge namespace %q is not %s's: %w", repo.Owner, org, errNamespace)
 	}
 	if c.Authorization() == "" {
 		return nil, forge.ErrNoToken
@@ -1535,7 +1564,7 @@ func defaultCollabClient(ctx context.Context, org string, ep Endpoint, ev Event)
 	prov := canonicalCollabProvider(ep.Provider)
 	repo, customBase, err := parseCollabRepo(prov, ep.Locator)
 	if err != nil {
-		return nil, collabRepo{}, err
+		return nil, collabRepo{}, fmt.Errorf("%w: %w", errLocator, err)
 	}
 	tok := ""
 	if strings.TrimSpace(ev.Token) != "" && canonicalCollabProvider(ev.Provider) == prov {
@@ -1553,7 +1582,7 @@ func defaultCollabClient(ctx context.Context, org string, ep Endpoint, ev Event)
 		return newGitHubCollabClient(customBase, tok, collabHTTPClient), repo, nil
 	case provForge:
 		if customBase != "" {
-			return nil, collabRepo{}, fmt.Errorf("sync: a forge endpoint names this deployment's forge, not %s", customBase)
+			return nil, collabRepo{}, fmt.Errorf("sync: a forge endpoint names this deployment's forge, not %s: %w", customBase, errHost)
 		}
 		c, err := platformForge(ctx, org, repo)
 		if err != nil {
@@ -1566,6 +1595,6 @@ func defaultCollabClient(ctx context.Context, org string, ep Endpoint, ev Event)
 		}
 		return newGitLabCollabClient(customBase, tok, collabHTTPClient), repo, nil
 	default:
-		return nil, collabRepo{}, fmt.Errorf("unsupported collab provider %q", ep.Provider)
+		return nil, collabRepo{}, fmt.Errorf("%w: %q", errProvider, ep.Provider)
 	}
 }

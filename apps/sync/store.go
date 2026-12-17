@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"hanzo.ai/cloud/sdk/dialect"
@@ -366,16 +365,10 @@ func (s *store) SetCursor(ctx context.Context, org, id, cursor string, at int64)
 	return nil
 }
 
-// refusedMax bounds the reason a sync row keeps, in bytes.
-const refusedMax = 1 << 10
-
-// SetRefused records why the engine would not reach one of the sync's endpoints,
-// or clears it with "". UpdatedAt stays the last time it synced.
+// SetRefused records why the engine would not reach one of the sync's endpoints
+// ([refusal]'s words), or clears it with "". UpdatedAt stays the last time it
+// synced.
 func (s *store) SetRefused(ctx context.Context, org, id, reason string) error {
-	reason = strings.ToValidUTF8(strings.ReplaceAll(reason, "\x00", ""), "\uFFFD")
-	if len(reason) > refusedMax {
-		reason = strings.ToValidUTF8(reason[:refusedMax], "")
-	}
 	res, err := s.db.ExecContext(ctx, `UPDATE sync SET refused=$1 WHERE org=$2 AND id=$3`, reason, org, id)
 	if err != nil {
 		return fmt.Errorf("set refused: %w", err)

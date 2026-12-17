@@ -63,11 +63,13 @@ func resolveCollabClient(ctx context.Context, org string, ep Endpoint, ev Event)
 	return defaultCollabClient(ctx, org, ep, ev)
 }
 
-// refuse records err on the sync's row ([store.SetRefused]), so a link the engine
-// will not reach says why on GET /v1/sync rather than standing declared and
-// idle, and returns it.
-func refuse(ctx context.Context, st *store, sy Sync, err error) error {
-	if serr := st.SetRefused(ctx, sy.Org, sy.ID, err.Error()); serr != nil {
+// refuse records on the sync's row why side's endpoint was refused, in the fixed
+// words of [refusal], so a link the engine will not reach says why on GET
+// /v1/sync rather than standing declared and idle. It returns err whole, for the
+// log.
+func refuse(ctx context.Context, st *store, sy Sync, side string, err error) error {
+	err = fmt.Errorf("collab %s client: %w", side, err)
+	if serr := st.SetRefused(ctx, sy.Org, sy.ID, side+": "+refusal(err)); serr != nil {
 		return errors.Join(err, serr)
 	}
 	return err
@@ -339,11 +341,11 @@ func reconcileCollab(ctx context.Context, sy Sync, ev Event, statusOnly bool) (b
 
 	cSrc, rSrc, err := resolveCollabClient(ctx, sy.Org, sy.Source, ev)
 	if err != nil {
-		return false, refuse(ctx, st, sy, fmt.Errorf("collab source client: %w", err))
+		return false, refuse(ctx, st, sy, "source", err)
 	}
 	cTgt, rTgt, err := resolveCollabClient(ctx, sy.Org, sy.Target, ev)
 	if err != nil {
-		return false, refuse(ctx, st, sy, fmt.Errorf("collab target client: %w", err))
+		return false, refuse(ctx, st, sy, "target", err)
 	}
 	if sy.Refused != "" {
 		if err := st.SetRefused(ctx, sy.Org, sy.ID, ""); err != nil {
