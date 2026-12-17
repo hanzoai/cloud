@@ -69,12 +69,14 @@ func TestSize(t *testing.T) {
 			shape{amount{floorCPU, floorMem, 10 * gi}, amount{6000, floorMem, 80 * gi}}, amount{6000, floorMem, 80 * gi}},
 		{"a heavy workload takes its peak with headroom, above the baseline", []run{{4000, 8000, 20 * gi}}, top, open,
 			shape{amount{5000, 25 * gi, 10 * gi}, amount{20000, 25 * gi, 80 * gi}}, amount{6000, 25 * gi, 80 * gi}},
-		{"the LimitRange's max caps request, limit and floor", []run{{20000, 30000, 40 * gi}}, top, bounds{max: amount{8000, 32 * gi, unbounded}, pod: boundless, ratio: boundless},
-			shape{amount{8000, 32 * gi, 10 * gi}, amount{8000, 32 * gi, 80 * gi}}, amount{8000, 32 * gi, 80 * gi}},
+		{"the LimitRange's max caps request and limit; the memory floor stays above the peak", []run{{20000, 30000, 40 * gi}}, top, bounds{max: amount{8000, 32 * gi, unbounded}, pod: boundless, ratio: boundless},
+			shape{amount{8000, 32 * gi, 10 * gi}, amount{8000, 32 * gi, 80 * gi}}, amount{8000, 40*gi + mi, 80 * gi}},
 		{"the node's room caps the CPU request, not the CPU limit", []run{{20000, 20000, 4 * gi}}, shape{req: amount{6000, 100 * gi, 300 * gi}, lim: top.lim}, open,
 			shape{amount{6000, 8 * gi, 10 * gi}, amount{20000, 8 * gi, 80 * gi}}, amount{6000, 8 * gi, 80 * gi}},
 		{"the node's room caps the memory, request and limit alike", nil, shape{req: amount{16000, 12 * gi, 300 * gi}, lim: top.lim}, open,
 			shape{amount{1500, 12 * gi, 10 * gi}, amount{6000, 12 * gi, 80 * gi}}, amount{6000, 12 * gi, 80 * gi}},
+		{"a node's room below the peak caps the memory, not its floor", []run{{1000, 1000, 20 * gi}}, shape{req: amount{16000, 12 * gi, 300 * gi}, lim: top.lim}, open,
+			shape{amount{1250, 12 * gi, 10 * gi}, amount{6000, 12 * gi, 80 * gi}}, amount{6000, 20*gi + mi, 80 * gi}},
 		{"the LimitRange's min raises it", nil, top, bounds{min: amount{2000, 20 * gi, 0}, max: boundless, pod: boundless, ratio: boundless},
 			shape{amount{2000, 20 * gi, 10 * gi}, amount{6000, 20 * gi, 80 * gi}}, amount{6000, 20 * gi, 80 * gi}},
 		{"the LimitRange's ratio raises the CPU request to hold the floor; memory meets any ratio", nil, top, bounds{max: boundless, pod: boundless, ratio: amount{2000, 1000, unbounded}},
@@ -86,8 +88,12 @@ func TestSize(t *testing.T) {
 		if got != c.want || floor != c.floor {
 			t.Errorf("%s:\n got %+v floor %+v\nwant %+v floor %+v", c.name, got, floor, c.want, c.floor)
 		}
-		if got.req.mem != got.lim.mem || floor.mem != got.lim.mem {
-			t.Errorf("%s: memory request %d, limit %d, floor %d: want one figure", c.name, got.req.mem, got.lim.mem, floor.mem)
+		var peak int64
+		for _, r := range c.runs {
+			peak = max(peak, r.mem)
+		}
+		if got.req.mem != got.lim.mem || floor.mem < got.lim.mem || floor.mem <= peak {
+			t.Errorf("%s: memory request %d, limit %d, floor %d, peak %d: want one figure, its floor above the peak", c.name, got.req.mem, got.lim.mem, floor.mem, peak)
 		}
 	}
 }
@@ -182,10 +188,11 @@ func TestPlace(t *testing.T) {
 func TestPlaceSizesPerArchitectureUnderTheQuota(t *testing.T) {
 	pl := placement{
 		selector: map[string]string{microVMNodeLabel: "true"}, bounds: open, overhead: amount{500, 0, 0},
-		runs:   map[string][]run{"amd64": {{12000, 20000, 16 * gi}}, "arm64": {{2000, 4000, 2 * gi}}},
+		runs:   map[string][]run{"amd64": {{12000, 20000, 16*gi - mi}}, "arm64": {{2000, 4000, 2 * gi}}},
 		policy: policy{reserve: 20, headroom: 0},
 	}
 	amd := []node{machine("amd", "amd64", "", 32, 128)}
+	// With no headroom the memory is still above the peak: 16Gi for 1Mi less.
 	c, err := pl.place(amd)
 	if err != nil || c.shape.req.cpu != 12000 || c.shape.lim.cpu != 32000 || c.shape.req.mem != 16*gi || c.shape.lim.mem != 16*gi || c.runs != 1 || c.clamped != "" {
 		t.Fatalf("amd64: %+v, %v", c, err)
@@ -423,9 +430,9 @@ func TestReadCluster(t *testing.T) {
 	}
 	// The microVM memory each node holds: runner-d's limit pinned to evo, and
 	// runner-b's bound pod, which declares no limit, at its request; runner-a's on
-	// dgx; and every other pod's memory, which on evo is what it uses less its
-	// runners' readings, none here.
-	if by["evo"].limits != 34*gi+32*mi || by["dgx"].limits != 32*gi+32*mi || by["evo"].other != 40*gi || by["dgx"].other != 0 {
+	// dgx; and every other pod's memory, which on evo is what it uses less the
+	// memory.max of the microVMs on it, runner-b's 2Gi.
+	if by["evo"].limits != 34*gi+32*mi || by["dgx"].limits != 32*gi+32*mi || by["evo"].other != 38*gi || by["dgx"].other != 0 {
 		t.Errorf("limits evo %d dgx %d, other evo %d dgx %d", by["evo"].limits, by["dgx"].limits, by["evo"].other, by["dgx"].other)
 	}
 	if len(v.runners) != 3 {

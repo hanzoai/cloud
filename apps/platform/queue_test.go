@@ -210,6 +210,60 @@ func TestAFullArm64NodeDoesNotHoldBackAnAmd64Job(t *testing.T) {
 	}
 }
 
+// A job whose workload peaked above the most memory any node of its
+// architecture gives one runner holds no lane: no room that frees would admit
+// it, so the newer job behind it in the amd64 lane, of another workload (its
+// labels differ), starts at its own size, and the pass says why the older one
+// waits.
+func TestAnOutgrownJobDoesNotHoldBackItsLane(t *testing.T) {
+	t.Setenv(runnerRuntimeEnv, "")
+	s := clusterService(t, nil, measuredLAN()...)
+	var buf bytes.Buffer
+	s.Log = luxlog.New("test").Output(&buf)
+	ctx := context.Background()
+	org, err := forge.Org("hanzo-inc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// van, the one amd64 node of the microVM runtime, gives a runner 38653Mi at
+	// most: 80% of its 54.68Gi less the 6Gi overhead.
+	labels := []string{"linux-amd64"}
+	if err := s.State.store.recordRun(ctx, record{org: org, workload: workload("forge", "hanzo-inc/big", labels), arch: "amd64", pod: "b0",
+		cpu: 1000, cpuPeak: 2000, mem: 38 * gi, samples: 40}, time.Unix(1000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/admin/actions/jobs":
+			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": 2, "jobs": []map[string]any{
+				{"id": 4, "labels": labels, "url": "https://git.hanzo.ai/v1/repos/hanzo-inc/big/actions/jobs/4"},
+				{"id": 5, "labels": []string{"heavy-linux-amd64"}, "url": "https://git.hanzo.ai/v1/repos/hanzo-inc/cloud/actions/jobs/5"},
+			}})
+		case "POST /v1/orgs/hanzo-inc/actions/runners/registration-token":
+			_ = json.NewEncoder(w).Encode(map[string]any{"token": "reg"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	fc, err := forge.New(srv.URL, "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := queued(s, ctx, fc.Machine()); n != 1 {
+		t.Fatalf("started %d, want 1 (job 5)\n%s", n, buf.String())
+	}
+	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, "runner-factory-cloud-5", metav1.GetOptions{}); err != nil {
+		t.Fatalf("job 5 got no runner behind the outgrown job 4: %v", err)
+	}
+	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, "runner-factory-big-4", metav1.GetOptions{}); err == nil {
+		t.Fatal("job 4 got a runner below its 38Gi peak")
+	}
+	if want := "van: no room above its largest peak: 38913Mi needed, 38653Mi at most"; !strings.Contains(buf.String(), want) {
+		t.Fatalf("the pass logged:\n%s\nwant %s", buf.String(), want)
+	}
+}
+
 // GitHub is asked to deliver again only a queued job whose every attempt was
 // refused for capacity or a fault: oldest first, and no more than the free slots.
 func TestRedeliverAsksAgainForJobsNeverHandedOver(t *testing.T) {

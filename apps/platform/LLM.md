@@ -150,7 +150,9 @@ failed Job is deleted to free its name, and the next reconcile tick (`askAgain`)
 There are no runner classes. Each launch reads the cluster (`capacity.go`, `readCluster`): Nodes
 (allocatable, labels, taints, Ready, pressure conditions, cordon), every live pod's requests with its
 RuntimeClass overhead, runner Jobs pinned but not yet bound, node usage from `metrics.k8s.io`, and the
-runner namespace's ResourceQuotas and LimitRanges. A failed read refuses the launch, except metrics:
+runner namespace's ResourceQuotas and LimitRanges. One list of every pod gives both what each node
+holds and which runner Jobs have a pod, so a runner bound while the cluster is read is charged once,
+by its pod or by its Job's pin. A failed read refuses the launch, except metrics:
 without them placement goes by requests alone and no history is recorded.
 
 Launches are admitted one at a time (`admitting`): read, place, and create the Job and Secret under
@@ -177,8 +179,10 @@ context of its own (`cleanupTimeout`).
   it is `baselineMem`, 16Gi (the heaviest runner measured, cloud's gate at 12144Mi, plus 25%); with
   history the largest memory peak in the window plus headroom, never below `floorMem`, 8Gi (every
   other runner's whole sandbox measured at most 5.5Gi of host memory) — one key mixes heavy and
-  light jobs, so neither the newest run nor a percentile sets it. Memory is held to the LimitRange
-  min/max and the node's room for a request; the CPU limit to the LimitRange max and the node's
+  light jobs, so neither the newest run nor a percentile sets it, and always above that peak, whatever
+  the headroom. Memory is held to the LimitRange min/max and the node's room for a request, but never
+  to the peak or below: a node that cannot give more refuses the runner, so one killed for memory
+  (recorded at its limit) is next sized above it or not at all; the CPU limit to the LimitRange max and the node's
   allocatable, then to what each quota's limits have left (logged as `limit_clamped_by`). A limit
   that would fall below its floor — any memory, or CPU below its floor or request — is refused,
   never shrunk. Under a LimitRange `maxLimitRequestRatio` the CPU request is raised to what the
@@ -200,7 +204,8 @@ context of its own (`cleanupTimeout`).
   in use. The memory limits of the microVMs on the node — runners bound or pinned, and every other
   pod of the microVM RuntimeClass, a build's too — plus this one's and the overhead, must fit in
   allocatable less the reservation less what other pods hold (their requests, or the node's use less
-  the microVMs' when metrics say more): each microVM boots at its limit. On the LAN as measured
+  every microVM's `memory.max` when metrics say more — a microVM's pod metrics read only its guest's
+  container, not the sandbox it holds on the host): each microVM boots at its limit. On the LAN as measured
   (6Gi overhead, a 10Gi serving pod on van) van holds two 8Gi runners or one 16Gi one. A runner pod is matched to its Job by controller uid, never name. The highest score wins: the smaller of CPU and memory share left (requested or used,
   whichever is more), plus 0.1 for the accelerator a `cuda`/`rocm`/`gpu` label asks for
   (`hanzo.ai/gpu=nvidia|amd`, or `nvidia.com/gpu` / `amd.com/gpu` allocatable), less 0.1 for one a
@@ -233,7 +238,10 @@ context of its own (`cleanupTimeout`).
   adds them to its own on every pass and admission (`heard`), so a refusal on any replica is demand
   on the one that admits. With the KV down each process sees only its own. A deploy runner holds no
   org's share and is no org's demand. An apiserver "exceeded quota" is the same refusal; so is no node of the job's
-  architecture (`errNoNode`). Both are `cloud.ErrRunnerCapacity`, which the job op answers 429. The
+  architecture (`errNoNode`). A workload whose peak is at or above the most memory every node of its
+  kind gives one runner (`van: no room above its largest peak: 38913Mi needed, 38653Mi at most`) is
+  `errOutgrown`: no room that frees admits it, so it holds no lane and its job stays queued. All
+  three are `cloud.ErrRunnerCapacity`, which the job op answers 429. The
   queue holds back the refused (arch, accelerator) lane for a room, no-node or forge-half refusal,
   but only the refused share in that lane — that org's jobs, or the deploy runners' — for an
   org-half or deploy-half refusal (`errShare`), so another org's job in the lane still takes the
