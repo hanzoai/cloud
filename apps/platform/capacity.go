@@ -17,11 +17,13 @@ package platform
 // with errTooManyRunners, and the queue loop starts it once room frees; a runner
 // no node of this cluster can ever take is refused with errNoNode.
 //
-// The microVM boots at its container's memory limit, so the limit is what a
-// runner takes of its node's memory and of the quota's limits.memory: it is
-// sized from the workload's history, never below the baseline limit or the
-// largest peak the workload is known to have reached, and the runners pinned to
-// one node may not hold more memory limits than the node has room for.
+// The microVM boots at its container's memory limit and holds what its guest
+// touches until it exits, so a runner's memory request is its limit: the
+// scheduler, the quota and placement each charge the pod's whole memory.max —
+// the limit and the runtime's overhead — and no node is promised memory a
+// microVM already holds. The limit is sized from the workload's history, never
+// below the largest peak the workload is known to have reached, and the runners
+// pinned to one node may not hold more memory than the node has room for.
 
 import (
 	"cmp"
@@ -52,26 +54,31 @@ const (
 	// mi and gi are a mebibyte and a gibibyte.
 	mi = int64(1 << 20)
 	gi = int64(1 << 30)
-	// baselineCPU and baselineMem are what a workload with no history asks,
-	// measured across 123 samples of 27 runners: CPU p50 1.12 and p90 1.87 cores,
-	// memory p50 656Mi and p90 1.4Gi. At 1 CPU the scheduler packed more runners
-	// onto a node than it had cores and every one of them ran starved; at 2Gi
-	// memory filled a node's requests at 59% real use and refused runners it could
-	// run.
-	baselineCPU = 1500       // millicores
-	baselineMem = 1536 << 20 // bytes
-	// baselineCPULimit and baselineMemLimit are what a workload with no history
-	// may burst to, and the least any runner may: six cores, all of which cloud's
-	// gate uses, and 24Gi, above the 14-16G the docs export's compile holds with
-	// the microVM's sentry beside it. A workload's history is keyed by labels and
-	// mixes heavy jobs with light ones, and the sampler can miss a short spike, so
-	// a limit sized from history alone would kill the heavy job a light run sized.
+	// baselineCPU is the CPU a workload with no history asks, measured across 123
+	// samples of 27 runners: p50 1.12 and p90 1.87 cores. At 1 CPU the scheduler
+	// packed more runners onto a node than it had cores and every one of them ran
+	// starved.
+	baselineCPU = 1500 // millicores
+	// baselineCPULimit is what a workload with no history may burst to, and the
+	// least any runner may: six cores, all of which cloud's gate uses.
 	baselineCPULimit = 6000
-	baselineMemLimit = 24 << 30
-	// floorCPU and floorMem are the least a runner with history asks, so a
-	// workload that idled once is not placed with nothing.
+	// baselineMem is the memory of a workload with no history, request and limit:
+	// the heaviest runner measured, cloud's gate, whose container held 12144Mi
+	// after 2h20m, with the 25% headroom history adds (15180Mi), rounded up. A
+	// workload nothing is known of is sized as the heaviest one is, so its first
+	// run is not killed for memory.
+	baselineMem = 16 << 30
+	// floorMem is the least memory a workload with history takes, however light
+	// its runs: every other runner measured held at most 5.5Gi of host memory
+	// for its whole sandbox (guest, hypervisor and file cache; 2.3Gi in its
+	// container), 6.9Gi with headroom, rounded up. A workload's history is keyed
+	// by labels and mixes heavy jobs with light ones, and the sampler can miss a
+	// short spike, so a size from light runs alone would kill a heavier job of
+	// the same labels.
+	floorMem = 8 << 30
+	// floorCPU is the least CPU a runner with history asks, so a workload that
+	// idled once is not placed with nothing.
 	floorCPU = 250
-	floorMem = 256 << 20
 	// runnerDisk is every runner's disk request and runnerDiskLimit its ceiling.
 	// A runner with no ephemeral-storage request is best-effort for disk: the
 	// scheduler places it on a node that is already full and the kubelet evicts it
@@ -959,22 +966,26 @@ func (sh shape) resources() map[string]any {
 // being weighed — and the namespace's LimitRange, and the least its limits may
 // be (floor): what a quota short of limits may take them down to, and no lower.
 //
-// A workload with no runs asks the baseline and may burst to the baseline
-// limit. One with runs asks the p90 of them with headroom: of each run's mean
-// CPU, because CPU is shared by time and a parallel build's peak is only the
-// idle cores it found — sized by its peak, every build would ratchet up to the
-// whole node — and of each run's peak memory. Its CPU limit is four times its
-// request, or the p90 of its CPU peaks with headroom, whichever is more. Its
-// memory limit is twice its request, or the largest peak of the window with
-// headroom, whichever is more: a workload whose label is shared by heavy and
-// light jobs takes what its heaviest job took. No limit is below the baseline
-// limit, and no memory limit below the largest peak with headroom; both are held
-// to the LimitRange's max and the node's allocatable.
+// CPU is shared by time. A workload with no runs asks the baseline and may
+// burst to the baseline limit. One with runs asks the p90 of its runs' mean CPU
+// with headroom, because a parallel build's peak is only the idle cores it
+// found — sized by its peak, every build would ratchet up to the whole node —
+// and may burst to four times that, or the p90 of its peaks with headroom,
+// whichever is more, and never below the baseline limit.
+//
+// Memory is one figure, the request and the limit alike: the microVM boots at
+// it and holds what it touches, so whatever charged less than the limit would
+// promise a node memory the guest already holds. A workload with no runs takes
+// baselineMem; one with runs, the largest peak of its window with headroom, and
+// no less than floorMem: a workload whose label is shared by heavy and light jobs
+// takes what its heaviest job took. It is held to the LimitRange's min and max
+// and to the node's room for a request, and it is its own floor: a quota short of
+// limits refuses the runner rather than boot it smaller.
 func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
 	up := func(v int64) int64 { return v * (100 + headroom) / 100 }
 	mib := func(v int64) int64 { return (v + 1<<20 - 1) &^ (1<<20 - 1) }
 	want := amount{baselineCPU, baselineMem, runnerDisk}
-	floor := amount{baselineCPULimit, baselineMemLimit, runnerDiskLimit}
+	floor := amount{baselineCPULimit, 0, runnerDiskLimit}
 	burst := floor
 	if len(runs) > 0 {
 		cpu, peak, mem := make([]int64, len(runs)), make([]int64, len(runs)), make([]int64, len(runs))
@@ -982,11 +993,11 @@ func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
 			cpu[i], peak[i], mem[i] = r.cpu, r.peak, r.mem
 		}
 		want.cpu = max(up(p90(cpu)), floorCPU)
-		want.mem = mib(max(up(p90(mem)), floorMem))
-		floor.mem = mib(max(floor.mem, up(slices.Max(mem))))
+		want.mem = mib(max(up(slices.Max(mem)), floorMem))
 		burst.cpu = max(floor.cpu, 4*want.cpu, up(p90(peak)))
-		burst.mem = max(floor.mem, mib(2*want.mem))
 	}
+	want.mem = min(max(want.mem, b.min.mem), b.max.mem, top.lim.mem, top.req.mem)
+	floor.mem, burst.mem = want.mem, want.mem
 	// A maxLimitRequestRatio holds the limit to a multiple of the request, so the
 	// request is raised to what the floor needs under it, never the floor lowered.
 	lim := burst.min(b.max).min(top.lim)
@@ -1114,10 +1125,11 @@ func (pl placement) fits(n node, sh shape, floor amount) (string, bool) {
 	free := pl.room(n).sub(n.held)
 	free.mem = min(free.mem, pl.room(n).mem-n.used.mem)
 	if r := pod.over(free); r != "" {
-		return "no room for " + r, false
+		return "no room for " + r + ": " + gap(r, pod, free), false
 	}
-	if n.limits+sh.lim.mem+pl.overhead.mem > pl.limitRoom(n) {
-		return "no room for memory limits", false
+	vm := sh.lim.mem + pl.overhead.mem
+	if left := pl.limitRoom(n) - n.limits; vm > left {
+		return "no room for memory limits: " + gap("memory", amount{mem: vm}, amount{mem: left}), false
 	}
 	if !(amount{floorCPU, floorMem, 0}).max(pl.bounds.min).within(sh.req) {
 		return "too small for a runner", false
@@ -1128,10 +1140,31 @@ func (pl placement) fits(n node, sh shape, floor amount) (string, bool) {
 	c := charge{pods: 1, req: pod, lim: sh.lim.add(pl.overhead)}
 	for _, q := range pl.quotas {
 		if r := q.overflows(c); r != "" {
-			return "quota " + q.name + " " + r, true
+			return "quota " + q.name + " " + r + ": " + q.gap(r, c), true
 		}
 	}
 	return "", false
+}
+
+// gap renders what a runner asks of resource r and what is free of it, as a
+// refusal names them: memory and disk to the MiB below, none below zero.
+func gap(r string, ask, free amount) string {
+	free = free.max(amount{})
+	free.mem, free.disk = free.mem/mi*mi, free.disk/mi*mi
+	return fmt.Sprintf("%v asked, %v free", ask.list()[r], free.list()[r])
+}
+
+// gap renders what c asks of the quota's r — pods, or requests. or limits. and a
+// resource, as overflows names it — and what the quota has left of it.
+func (q quota) gap(r string, c charge) string {
+	if r == "pods" {
+		return fmt.Sprintf("1 asked, %d free", max(0, q.hard.pods-q.used.pods))
+	}
+	kind, res, _ := strings.Cut(r, ".")
+	if kind == "limits" {
+		return gap(res, c.lim, q.hard.lim.sub(q.used.lim))
+	}
+	return gap(res, c.req, q.hard.req.sub(q.used.req))
 }
 
 // score is the share of n's tighter resource, CPU or memory, its room has left
@@ -1568,38 +1601,62 @@ func (v view) vmRoom(p policy) int64 {
 	return room
 }
 
-// room is how many runners of the baseline size the cluster could start now, in
-// its nodes' room for requests and microVM memory and its quotas' pods,
-// requests and limits — what admission would hold a baseline runner to. The
-// queue loop asks the providers for that many; admission still decides each one.
-func (v view) room(p policy) int {
+// room is how many runners of the least size — the baseline CPU and floorMem,
+// the smallest a runner with history is — the cluster could start now, in its
+// nodes' room for requests and microVM memory and its quotas' pods, requests and
+// limits, and, when it could start none, why: each node's reason and each
+// quota's. The queue loop asks the providers for that many; admission still
+// decides each one at its own size.
+func (v view) room(p policy) (int, string) {
 	pl := v.placement(need{}, runnerPriorityClass, p, nil)
-	pod := amount{baselineCPU, baselineMem, runnerDisk}.add(v.runtime.overhead)
-	lim := amount{baselineCPULimit, baselineMemLimit, runnerDiskLimit}.min(v.bounds.max).add(v.runtime.overhead)
+	sh := shape{req: amount{baselineCPU, floorMem, runnerDisk}, lim: amount{baselineCPULimit, floorMem, runnerDiskLimit}.min(v.bounds.max)}
+	pod, lim := sh.req.add(v.runtime.overhead), sh.lim.add(v.runtime.overhead)
 	count := func(free, each amount) int64 {
 		return max(0, min(free.cpu/max(each.cpu, 1), free.mem/max(each.mem, 1), free.disk/max(each.disk, 1)))
 	}
 	var n int64
-	for _, nd := range v.nodes {
-		if pl.matches(nd) && pl.blocked(nd) == "" {
-			free := pl.room(nd).sub(nd.held)
-			free.mem = min(free.mem, pl.room(nd).mem-nd.used.mem)
-			n += min(count(free, pod), max(0, (pl.limitRoom(nd)-nd.limits)/max(lim.mem, 1)))
+	var why []string
+	for _, nd := range slices.SortedFunc(slices.Values(v.nodes), func(a, b node) int { return strings.Compare(a.name, b.name) }) {
+		if !pl.matches(nd) {
+			continue
 		}
+		if r := pl.blocked(nd); r != "" {
+			why = append(why, nd.name+": "+r)
+			continue
+		}
+		free := pl.room(nd).sub(nd.held)
+		free.mem = min(free.mem, pl.room(nd).mem-nd.used.mem)
+		k := min(count(free, pod), max(0, (pl.limitRoom(nd)-nd.limits)/max(lim.mem, 1)))
+		if k == 0 {
+			r, _ := pl.fits(nd, sh, sh.lim)
+			why = append(why, nd.name+": "+cmp.Or(r, "full"))
+		}
+		n += k
 	}
+	if n == 0 && why == nil {
+		why = append(why, "no node of the microVM runtime")
+	}
+	c := charge{pods: 1, req: pod, lim: lim}
 	for _, q := range pl.quotas {
-		n = min(n, max(0, q.hard.pods-q.used.pods), count(q.hard.req.sub(q.used.req), pod), count(q.hard.lim.sub(q.used.lim), lim))
+		k := min(max(0, q.hard.pods-q.used.pods), count(q.hard.req.sub(q.used.req), pod), count(q.hard.lim.sub(q.used.lim), lim))
+		if r := q.overflows(c); k == 0 && r != "" {
+			why = append(why, "quota "+q.name+" "+r+": "+q.gap(r, c))
+		}
+		n = min(n, k)
 	}
-	return int(n)
+	if n > 0 {
+		return int(n), ""
+	}
+	return 0, strings.Join(why, "; ")
 }
 
 // stranded is each runner that has waited strandGrace by now without starting,
 // with why: its Job has no pod (the Job controller could not make one), its pod
 // has not read what a container needs since it was made or the kubelet took it
-// (its registration Secret is gone), or its
-// pod is unbound and the node it is pinned to is gone, takes no pod, or is Ready
-// with no room for it. It would wait until the Job's deadline, holding its place
-// in the quota and its node's room all the while.
+// (its registration Secret is gone), or its pod is unbound and was placed on no
+// node (a runner made without admission) or the node it is pinned to is gone,
+// takes no pod, or is Ready with no room for it. It would wait until the Job's
+// deadline, holding its place in the quota and its node's room all the while.
 func (v view) stranded(now time.Time) map[string]string {
 	at := map[string]node{}
 	for _, n := range v.nodes {
@@ -1619,7 +1676,10 @@ func (v view) stranded(now time.Time) map[string]string {
 				out[r.name] = "CreateContainerConfigError"
 			}
 			continue
-		case r.bound || r.node == "" || now.Sub(r.waiting) < strandGrace:
+		case r.bound || now.Sub(r.waiting) < strandGrace:
+			continue
+		case r.node == "":
+			out[r.name] = "placed on no node"
 			continue
 		}
 		n, ok := at[r.node]

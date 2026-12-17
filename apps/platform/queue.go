@@ -126,12 +126,12 @@ func forgeUnconfigured(err error) bool {
 // drain fills the cluster's room for runners from the forge's queue, then from
 // GitHub's failed deliveries, then — when github is set — from GitHub's queue
 // counted against its runners, and answers whether it reconciled GitHub's queue.
-// A full cluster reads none, and while it is full no org's wait lapses (stall):
-// nothing it waits for has been offered. Every pass first hears the waits other
-// processes marked (heard). free counts runners of the baseline size
-// (view.room); each launch is still admitted on its own size. A runner stranded
-// on a node that takes no pod (view.stranded) is deleted first, so its job is
-// placed again.
+// A full cluster reads none, says why — each node's reason and each quota's —
+// and while it is full no org's wait lapses (stall): nothing it waits for has
+// been offered. Every pass first hears the waits other processes marked
+// (heard). free counts runners of the least size (view.room); each launch is
+// still admitted on its own size. A runner stranded on a node that takes no pod
+// (view.stranded) is deleted first, so its job is placed again.
 func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
 	k := s.State.k8s
 	ns, err := ownNamespace()
@@ -145,9 +145,10 @@ func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
 	}
 	reapStranded(s, ctx, ns, v)
 	heard(s, ctx)
-	free := v.room(runnerPolicy(ctx))
+	free, why := v.room(runnerPolicy(ctx))
 	if free <= 0 {
 		s.State.demand.stall(time.Now())
+		s.Log.Info("runner queue: no room for a runner; queued jobs wait", "why", why)
 		return false
 	}
 	if now := time.Now(); now.UnixNano() < forgeAbsentUntil.Load() {

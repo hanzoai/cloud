@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -121,6 +122,41 @@ func ownerToken(r *http.Request) (string, bool) {
 	return strings.CutSuffix(rest, "/actions/runners/registration-token")
 }
 
+// A pass that finds no room for a runner of the least size reads no queue and
+// makes no Job, and says why: each node's reason and each quota's.
+func TestAFullClusterSaysWhyItsJobsWait(t *testing.T) {
+	t.Setenv(runnerRuntimeEnv, "")
+	objs := measuredLAN()
+	for _, o := range objs {
+		u := o.(*unstructured.Unstructured)
+		switch {
+		case u.GetName() == "dgx":
+			_ = unstructured.SetNestedSlice(u.Object, []any{map[string]any{"type": "Ready", "status": "True"},
+				map[string]any{"type": "MemoryPressure", "status": "True"}}, "status", "conditions")
+		case u.GetKind() == "ResourceQuota":
+			_ = unstructured.SetNestedStringMap(u.Object, map[string]string{"limits.memory": "509Gi"}, "status", "used")
+		}
+	}
+	s := clusterService(t, nil, objs...)
+	var buf bytes.Buffer
+	s.Log = luxlog.New("test").Output(&buf)
+	dial := forgeDial
+	t.Cleanup(func() { forgeDial = dial })
+	forgeDial = func(context.Context) (*forge.Client, error) {
+		t.Error("a full cluster read the forge's queue")
+		return nil, errors.New("not dialed")
+	}
+	ctx := context.Background()
+	drain(s, ctx, true)
+	want := `"why":"dgx: MemoryPressure; quota hanzo-ci-quota limits.memory: 14Gi asked, 3Gi free"`
+	if logs := buf.String(); !strings.Contains(logs, "runner queue: no room for a runner; queued jobs wait") || !strings.Contains(logs, want) {
+		t.Fatalf("a full pass logged:\n%s\nwant %s", logs, want)
+	}
+	if jobs, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(ctx, metav1.ListOptions{}); err != nil || len(jobs.Items) != 0 {
+		t.Fatalf("a full pass made Jobs: %v, %v", jobs, err)
+	}
+}
+
 // A full arm64 node does not end the pass. The older arm64 job waits, and so
 // does the one behind it in its lane, while the newer amd64 job starts: the
 // queue is oldest first, so ending the pass at the first refusal left every
@@ -128,11 +164,11 @@ func ownerToken(r *http.Request) (string, bool) {
 func TestAFullArm64NodeDoesNotHoldBackAnAmd64Job(t *testing.T) {
 	s := jobService(t)
 	ctx := context.Background()
-	// dgx: 117.7Gi, 80% of it for runners, a 24Gi microVM a runner.
-	for id := int64(1); id <= 3; id++ {
+	// dgx: 117.7Gi, 80% of it for runners, a 16Gi microVM a runner.
+	for id := int64(1); id <= 5; id++ {
 		if _, err := launch(s, ctx, cloud.JobEvent{Org: "acme", Provider: "github", Repo: "acme/gui", ID: id,
 			Labels: []string{"linux-arm64"}, Token: "jit"}); err != nil {
-			t.Fatalf("arm64 runner %d of 3: %v", id, err)
+			t.Fatalf("arm64 runner %d of 5: %v", id, err)
 		}
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

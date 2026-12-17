@@ -168,22 +168,27 @@ context of its own (`cleanupTimeout`).
 
 - **Size** (`size`). A workload is a pool, `<provider>/<owner>/<labels, sorted>` per architecture:
   a runner registers under its job's owner (forge owner, GitHub org) with its job's labels, and
-  takes that owner's oldest queued job its labels cover, from any repository. With no
-  history a runner asks 1.5 cores / 1.5Gi and may burst to 6 cores / 24Gi. With history it asks the
-  p90 of its runs' mean CPU and peak memory, plus headroom. Its limit has a floor: 6 cores, and the
-  larger of 24Gi and the largest memory peak in the window plus headroom — one key mixes heavy and
-  light jobs, so neither the newest run nor a percentile sets it. Its CPU limit is the largest of the
-  floor, 4x the request and the p90 of its CPU peaks plus headroom; its memory limit the larger of the
-  floor and 2x the request. Limits are held to the LimitRange max and the node's allocatable, then to
-  what each quota's limits have left (logged as `limit_clamped_by`); a limit that would fall below
-  its floor or its request is refused, never shrunk. Under a LimitRange `maxLimitRequestRatio` the
-  request is raised to what the floor needs, never the limit lowered. A request is held to the
-  node's room and to half of each quota's requests. The microVM boots at its memory limit.
+  takes that owner's oldest queued job its labels cover, from any repository. CPU: with no
+  history a runner asks 1.5 cores and may burst to 6; with history it asks the p90 of its runs' mean
+  CPU plus headroom, and its CPU limit is the largest of 6 cores, 4x the request and the p90 of its
+  CPU peaks plus headroom. Memory is one figure, request = limit (Guaranteed for memory): the
+  microVM boots at its limit and keeps what its guest touched, so the scheduler, the quota and
+  placement all charge the pod's whole `memory.max` (limit + RuntimeClass overhead). With no history
+  it is `baselineMem`, 16Gi (the heaviest runner measured, cloud's gate at 12144Mi, plus 25%); with
+  history the largest memory peak in the window plus headroom, never below `floorMem`, 8Gi (every
+  other runner's whole sandbox measured at most 5.5Gi of host memory) — one key mixes heavy and
+  light jobs, so neither the newest run nor a percentile sets it. Memory is held to the LimitRange
+  min/max and the node's room for a request; the CPU limit to the LimitRange max and the node's
+  allocatable, then to what each quota's limits have left (logged as `limit_clamped_by`). A limit
+  that would fall below its floor — any memory, or CPU below its floor or request — is refused,
+  never shrunk. Under a LimitRange `maxLimitRequestRatio` the CPU request is raised to what the
+  floor needs, never the limit lowered. A request is held to the node's room and to half of each
+  quota's requests.
 - **History** (`usage.go`). The leader samples runner pods' metrics every 15 s, each reading held to
   the pod's limits; when a pod ends it writes one row to `platform_runner_usage` (org, pod, workload,
   arch, mean CPU, peak CPU, peak memory) and keeps the newest 200 per workload. A container the
-  kubelet terminated `OOMKilled` records its memory peak as its pod's memory limit (limits plus
-  overhead), also when it was killed before its first reading. Exit 137 alone is not read as memory:
+  kubelet terminated `OOMKilled` records its memory peak as its containers' memory limit (not the
+  RuntimeClass overhead), also when it was killed before its first reading. Exit 137 alone is not read as memory:
   preemption and the deadline send it too. A microVM's guest kernel can kill for memory before the
   pod's cgroup limit and the kubelet then reports exit 137, so such a run is recorded at its sampled
   peak; that case is not detected. A replica that takes the lease records no run that started before
@@ -195,8 +200,8 @@ context of its own (`cleanupTimeout`).
   in use. The memory limits of the microVMs on the node — runners bound or pinned, and every other
   pod of the microVM RuntimeClass, a build's too — plus this one's and the overhead, must fit in
   allocatable less the reservation less what other pods hold (their requests, or the node's use less
-  the microVMs' when metrics say more): each microVM boots at its limit, so live evo and dgx hold
-  three baseline runners apiece. A runner pod is matched to its Job by controller uid, never name. The highest score wins: the smaller of CPU and memory share left (requested or used,
+  the microVMs' when metrics say more): each microVM boots at its limit. On the LAN as measured
+  (6Gi overhead, a 10Gi serving pod on van) van holds two 8Gi runners or one 16Gi one. A runner pod is matched to its Job by controller uid, never name. The highest score wins: the smaller of CPU and memory share left (requested or used,
   whichever is more), plus 0.1 for the accelerator a `cuda`/`rocm`/`gpu` label asks for
   (`hanzo.ai/gpu=nvidia|amd`, or `nvidia.com/gpu` / `amd.com/gpu` allocatable), less 0.1 for one a
   plain job would leave idle and 0.1 for a PreferNoSchedule taint; a tie goes to the first name. The
@@ -233,14 +238,17 @@ context of its own (`cleanupTimeout`).
   but only the refused share in that lane — that org's jobs, or the deploy runners' — for an
   org-half or deploy-half refusal (`errShare`), so another org's job in the lane still takes the
   room and the org's job in another lane is still asked. It logs
-  why once per refusal, and asks providers for `view.room` runners: the baseline count the nodes and
-  the quotas' pods, requests and limits all hold.
+  why once per refusal, each node's reason and each quota's with what was asked and what is free
+  (`van: no room for memory: 14Gi asked, 5885Mi free`), and asks providers for `view.room`
+  runners: how many of the least size (1.5 cores, `floorMem`) the nodes and the quotas' pods,
+  requests and limits all hold. A pass with room for none reads no queue and logs `runner queue: no
+  room for a runner; queued jobs wait` with the same reasons.
 - **Deploy priority.** `hanzo-deploy` goes only to the `admin` org's jobs whose labels say deploy;
   every other job is `hanzo-ci`, whatever its labels. A deploy runner is held to the quota that holds
   `hanzo-ci` whether or not its scope names `hanzo-deploy` (`quota.counts`).
 - **Stranded runners.** Each queue pass deletes a runner whose pod has waited unbound on its pinned
   node for 5 minutes — the node gone, not Ready, under pressure, cordoned, tainted, or without room —
-  or whose Job has had no pod, or whose pod waits in `CreateContainerConfigError` (its Secret gone),
+  or unbound and pinned to no node (a runner made without admission), or whose Job has had no pod, or whose pod waits in `CreateContainerConfigError` (its Secret gone),
   for 5 minutes — counted from the later of the Job, the pod and the kubelet taking the pod
   (`status.startTime`), since the error starts no sooner — so its job is placed again rather than holding the quota until the 3-hour
   deadline. A Job whose pod ran and ended (its status a moment behind) had a pod: runner pods are
