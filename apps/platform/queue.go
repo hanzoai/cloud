@@ -158,9 +158,10 @@ func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
 	free, why := v.room(runnerPolicy(ctx))
 	if free <= 0 {
 		now := time.Now()
-		s.State.demand.stall(now)
-		s.State.rivals.stall(now)
-		renew(s, ctx)
+		for _, l := range []ledger{orgs(s), rivals(s)} {
+			l.d.stall(now)
+			l.renew(s, ctx)
+		}
 		s.Log.Info("runner queue: no room for a runner; queued jobs wait", "why", why)
 		return false
 	}
@@ -182,6 +183,13 @@ func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
 		free -= queued(s, ctx, fc.Machine())
 	}
 	if free <= 0 {
+		// The forge's runners took the room before GitHub's queue was asked: to
+		// another provider's waits the pass offered none, so they keep their age
+		// here and for the next lease holder, and the forge stays at its half while
+		// they wait to be asked again.
+		rivals(s).d.stall(time.Now())
+		rivals(s).renew(s, ctx)
+		s.Log.Info("runner queue: the forge's runners took the room; GitHub's queue waits for a pass with room left")
 		return false
 	}
 	hc, base, err := githubApp()

@@ -1445,10 +1445,9 @@ const demandWindow = 2 * githubEvery * queueInterval
 const (
 	demandMarks = "platform:waiting"
 	servedMarks = "platform:served"
-	// rivalMarks and rivalServed are demandMarks and servedMarks for the
-	// providers other than the forge, "<arch>/<provider>".
-	rivalMarks  = "platform:rivals"
-	rivalServed = "platform:rivals-served"
+	// rivalMarks is demandMarks for the providers other than the forge,
+	// "<arch>/<provider>".
+	rivalMarks = "platform:rivals"
 )
 
 // enter counts a launch of org in flight until the answer it returns is called.
@@ -1596,22 +1595,47 @@ func shared(s *cloud.Service[state]) *coord.Coord {
 // waits records that org has a runner waiting now for room on nodes of arch,
 // here and in the deployment's KV.
 func waits(s *cloud.Service[state], ctx context.Context, org, arch string) {
-	mark(s, ctx, &s.State.demand, demandMarks, org, arch)
+	orgs(s).mark(s, ctx, org, arch)
 }
 
 // contends records that a runner of provider, which is not the forge, waits now
 // for room on nodes of arch, here and in the deployment's KV: while it does, the
-// forge holds no more than half of a quota (view.share).
+// forge holds no more than half of a quota (view.share). The wait ends only by
+// age: while a runner of the provider runs, it holds the quota itself, and a
+// runner admitted says nothing of the provider's other jobs still waiting.
 func contends(s *cloud.Service[state], ctx context.Context, provider, arch string) {
-	mark(s, ctx, &s.State.rivals, rivalMarks, provider, arch)
+	rivals(s).mark(s, ctx, provider, arch)
 }
 
-// mark records in d, and in the KV set marks, that who waits now for room on
-// nodes of arch.
-func mark(s *cloud.Service[state], ctx context.Context, d *demand, marks, who, arch string) {
-	d.wait(who, arch, time.Now())
+// ledger is one kind of wait a process keeps and the KV set every process marks
+// it in: the orgs' (state.demand) or the other providers' (state.rivals).
+type ledger struct {
+	d     *demand
+	marks string
+}
+
+func orgs(s *cloud.Service[state]) ledger   { return ledger{&s.State.demand, demandMarks} }
+func rivals(s *cloud.Service[state]) ledger { return ledger{&s.State.rivals, rivalMarks} }
+
+// mark records, here and in the KV, that who waits now for room on nodes of arch.
+func (l ledger) mark(s *cloud.Service[state], ctx context.Context, who, arch string) {
+	l.d.wait(who, arch, time.Now())
 	if c := shared(s); c != nil {
-		c.Mark(ctx, marks, arch+"/"+who, demandWindow)
+		c.Mark(ctx, l.marks, arch+"/"+who, demandWindow)
+	}
+}
+
+// renew marks again, in the deployment's KV, every wait of l this process
+// holds, as a pass that offered them no room finds them: such a pass stops a
+// wait's age here (stall), and the next lease holder reads a mark's age from the
+// KV, where a mark lapses by the clock.
+func (l ledger) renew(s *cloud.Service[state], ctx context.Context) {
+	c := shared(s)
+	if c == nil {
+		return
+	}
+	for w := range l.d.waiting(time.Now()) {
+		c.Mark(ctx, l.marks, w.arch+"/"+w.org, demandWindow)
 	}
 }
 
@@ -1623,67 +1647,37 @@ func mark(s *cloud.Service[state], ctx context.Context, d *demand, marks, who, a
 // past the end of ctx, the admission's: a lease that ends between the Job and
 // this call is exactly when the next holder reads them.
 func serves(s *cloud.Service[state], ctx context.Context, org, arch string) {
-	meet(s, ctx, &s.State.demand, servedMarks, org, arch)
-}
-
-// outruns records that a runner of provider, which is not the forge, was
-// admitted now on nodes of arch, as serves does for an org: the runner holds the
-// quota itself while it runs (view.share), and its wait ends.
-func outruns(s *cloud.Service[state], ctx context.Context, provider, arch string) {
-	meet(s, ctx, &s.State.rivals, rivalServed, provider, arch)
-}
-
-// meet ends who's wait in d on nodes of arch and on any, here and in the KV set
-// served.
-func meet(s *cloud.Service[state], ctx context.Context, d *demand, served, who, arch string) {
 	var skew time.Duration
 	if c := shared(s); c != nil {
 		for _, a := range []string{arch, ""} {
-			c.Mark(context.WithoutCancel(ctx), served, a+"/"+who, 2*demandWindow)
+			c.Mark(context.WithoutCancel(ctx), servedMarks, a+"/"+org, 2*demandWindow)
 		}
 		skew = c.Skew()
 	}
 	now := time.Now()
 	for _, a := range []string{arch, ""} {
-		d.end(waiter{who, a}, now, skew)
+		s.State.demand.end(waiter{org, a}, now, skew)
 	}
 }
 
 // heard adds every wait the deployment's processes marked to this one's demand
-// and rivals, less those a process has marked served since.
+// and rivals, less the orgs' a process has marked served since.
 func heard(s *cloud.Service[state], ctx context.Context) {
 	c := shared(s)
 	if c == nil {
 		return
 	}
-	for _, b := range []struct {
-		d             *demand
-		marks, served string
-	}{{&s.State.demand, demandMarks, servedMarks}, {&s.State.rivals, rivalMarks, rivalServed}} {
-		for id, at := range c.Marked(ctx, b.served, 2*demandWindow) {
-			if arch, who, ok := strings.Cut(id, "/"); ok && who != "" {
-				b.d.end(waiter{who, arch}, at, c.Skew())
-			}
-		}
-		for id, at := range c.Marked(ctx, b.marks, demandWindow) {
-			if arch, who, ok := strings.Cut(id, "/"); ok && who != "" {
-				b.d.hear(who, arch, at)
-			}
+	for id, at := range c.Marked(ctx, servedMarks, 2*demandWindow) {
+		if arch, org, ok := strings.Cut(id, "/"); ok && org != "" {
+			s.State.demand.end(waiter{org, arch}, at, c.Skew())
 		}
 	}
-}
-
-// renew marks again, in the deployment's KV, every provider's wait this process
-// holds, as each full pass finds them: a full cluster stops a wait's age here
-// (stall), and the next lease holder reads a mark's age from the KV, where a mark
-// lapses by the clock.
-func renew(s *cloud.Service[state], ctx context.Context) {
-	c := shared(s)
-	if c == nil {
-		return
-	}
-	for w := range s.State.rivals.waiting(time.Now()) {
-		c.Mark(ctx, rivalMarks, w.arch+"/"+w.org, demandWindow)
+	for _, l := range []ledger{orgs(s), rivals(s)} {
+		for id, at := range c.Marked(ctx, l.marks, demandWindow) {
+			if arch, who, ok := strings.Cut(id, "/"); ok && who != "" {
+				l.d.hear(who, arch, at)
+			}
+		}
 	}
 }
 

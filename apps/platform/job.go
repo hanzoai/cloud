@@ -556,9 +556,6 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 		if !deploy {
 			serves(s, ctx, ev.Org, pick.arch)
 		}
-		if !forgeProvider(ev.Provider) {
-			outruns(s, ctx, ev.Provider, pick.arch)
-		}
 		// The runner takes the oldest job of its pool its labels cover, which may
 		// be another repository's than the one that queued it.
 		s.Log.Info("runner launched", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "name", name,

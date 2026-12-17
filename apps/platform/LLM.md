@@ -297,10 +297,12 @@ context of its own (`cleanupTimeout`).
   every architecture) while a runner of another provider holds that quota or waits for room on
   this runner's architecture or any (`state.rivals`, a second `demand` keyed by provider: a GitHub
   launch refused for room — never for its org's share or the lease — waits on `waitsOn`'s
-  architecture, `contends`, KV sets `platform:rivals` and `platform:rivals-served`; its runner
-  admitted ends that wait, `outruns`; each full pass marks the live ones again, `renew`, so a wait
-  the full cluster stopped outlives the lease moving; with no other provider the forge takes what
-  the quota and the nodes hold), or when one org's runners with this one would hold more than half of any
+  architecture, `contends`, KV set `platform:rivals`; a wait ends only by age, since a runner of
+  the provider admitted says nothing of its other jobs and holds the quota itself while it runs; a
+  full pass, and a pass whose forge runners took the room before GitHub's queue was asked, stop
+  the waits' age and mark them again, `ledger.renew`, so a wait outlives the lease moving; full
+  passes renew the orgs' waits the same way; with no other provider the forge takes what the quota
+  and the nodes hold), or when one org's runners with this one would hold more than half of any
   quota's pods, requests or limits, or of the memory the nodes have for microVMs (`vmRoom`), or
   when deploy runners with this one would hold more than half of any quota. Fairness between orgs
   is a contention rule, not a cap: the org half applies only while another org holds a runner or
@@ -337,7 +339,11 @@ context of its own (`cleanupTimeout`).
   that org's jobs, or the deploy runners' — for an org-half or deploy-half refusal (`errShare`), so
   another org's job in the lane still takes the room and the org's job in another lane is still
   asked. A pass reads the cluster once for its launches and again only after a Job is made
-  (`readView`, `state.made`): a refusal changes nothing, and what else changes only frees room. It logs
+  (`readView`, `state.made`): a refusal changes nothing; a pod a build or deploy places within the
+  pass can strand a runner placed on that read, which `reapStranded` deletes to place again. After
+  a lane hold gathers room, the forge may hand the runner an older job of the same owner its labels
+  cover (its pool's, or a job asking no labels), so the held job's count restarts: the wait is
+  bounded by the forge's oldest-first order, not starved. It logs
   why once per refusal, each node's reason and each quota's with what was asked and what is free
   (`van: no room for memory: 14Gi asked, 5885Mi free`), and asks providers for `view.room`
   runners: how many of the least size (1.5 cores, `floorMem`) the nodes and the quotas' pods,
