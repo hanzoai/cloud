@@ -458,13 +458,12 @@ type ReportAccepted struct {
 }
 
 func init() {
-	const desc = "Stores what a linked machine reports about its providers: per-day tokens and cost by model, and the latest limit windows, credits and status per provider. " +
+	const desc = "Stores what a linked device reports about its providers: per-day tokens and cost by model, and the latest limit windows, credits and status per provider. " +
 		"The body is the Dev usage model (@hanzodev/usage UsageReport: version 1, deviceId, from, to, cost, snapshots) and nothing else; a payload that breaks a rule is refused whole with 400, never trimmed. " +
-		"`account` must be absent and `error` a short code. The `x-hanzo-sig` header is the machine's ed25519 device-key signature, unpadded base64url, over " +
+		"`account` must be absent and `error` a short code. The `x-hanzo-sig` header is the device's ed25519 device-key signature, unpadded base64url, over " +
 		"`hanzo-source-usage/1\\n<id>\\n<lowercase hex sha256 of the body>\\n`; a bad one is 401. A resend replaces the same day, provider and model and the same provider snapshot, so it never double counts. " +
-		"At most one report per machine per 10 seconds and 1 MiB. A revoked machine is 410; another person's machine is 404. Answers `{\"accepted\": n}`."
-	spec.Describe("/v1/machines/{id}/usage", http.MethodPost, "Report a machine's usage", desc)
-	spec.Describe("/v1/sources/{id}/usage", http.MethodPost, "Report a source's usage", desc)
+		"At most one report per device per 10 seconds and 1 MiB. A revoked device is 410; another person's device is 404; an application token is 403. Answers `{\"accepted\": n}`."
+	spec.Describe("/v1/devices/{id}/usage", http.MethodPost, "Report a device's usage", desc)
 }
 
 // usage is the raw handler: the signature covers the exact body bytes and rides in

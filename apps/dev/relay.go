@@ -72,9 +72,9 @@ func refusal(call rpc.Call, status uint32, msg string) []byte {
 
 // owned is the registry's ownership rule; a test replaces it.
 var owned = func(ctx context.Context, org, subject, id string) error {
-	// The registry is the sources app's, served by its own binary: ask it on the plane.
+	// The registry is the devices app's, served by its own binary: ask it on the plane.
 	out, err := cloud.Ask[client.SourceOwnsIn, client.SourceOwned](
-		zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}), "sources", client.SourcesOwns,
+		zip.WithCaller(ctx, zip.Caller{Org: org, User: subject}), "devices", client.SourcesOwns,
 		&client.SourceOwnsIn{ID: id, Subject: subject})
 	if err != nil {
 		return err

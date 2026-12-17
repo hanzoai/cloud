@@ -47,7 +47,7 @@ func owns(ctx context.Context, in *client.SourceOwnsIn) (*client.SourceOwned, er
 	return &client.SourceOwned{Owned: Owns(ctx, org, subject, id) == nil}, nil
 }
 
-// dispatchRPC runs the same dispatch policy, leasing and audit as POST /v1/sources/:id/dispatch.
+// dispatchRPC runs the same dispatch policy, leasing and audit as POST /v1/devices/:id/dispatch.
 func dispatchRPC(ctx context.Context, in *client.SourceDispatchIn) (*client.SourceRouteOut, error) {
 	org := strings.TrimSpace(cloud.Who(ctx).Org)
 	if org == "" {
@@ -57,8 +57,8 @@ func dispatchRPC(ctx context.Context, in *client.SourceDispatchIn) (*client.Sour
 	if id == "" || subject == "" {
 		return nil, zip.ErrBadRequest("dispatch: id and subject are required")
 	}
-	if strings.HasPrefix(subject, appSubject) {
-		return nil, zip.ErrForbidden("sources belong to a person: a machine token cannot dispatch one")
+	if fleet(subject) {
+		return nil, personOnly()
 	}
 	if mounted == nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "source: not mounted")
@@ -95,8 +95,8 @@ func releaseRPC(ctx context.Context, in *client.SourceLeaseIn) (*client.SourceRe
 	if id == "" || subject == "" || lease == "" {
 		return nil, zip.ErrBadRequest("release: id, subject and lease are required")
 	}
-	if strings.HasPrefix(subject, appSubject) {
-		return nil, zip.ErrForbidden("sources belong to a person: a machine token cannot release one")
+	if fleet(subject) {
+		return nil, personOnly()
 	}
 	if mounted == nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "source: not mounted")

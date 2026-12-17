@@ -1114,9 +1114,6 @@ const (
 	SourcesDispatch = "sources_dispatch"
 	// SourcesRelease drops a lease taken by SourcesDispatch.
 	SourcesRelease = "sources_release"
-	// ComputeListMachines returns the caller org's cloud compute & BYO fleet machines
-	// so /v1/machines can present linked desktops and cloud compute in one unified inventory.
-	ComputeListMachines = "compute_list_machines"
 	// FlagsValue resolves one flag's value for the caller's org.
 	FlagsValue = "flags_value"
 	// FlagsBoard is the operator switchboard: every declared flag with the value
@@ -2174,29 +2171,6 @@ type SourceLeaseIn struct {
 type SourceReleasedOut struct {
 	Lease    string `json:"lease"`
 	Released bool   `json:"released"`
-}
-
-// ComputeMachine is one cloud-compute or BYO fleet machine returned by ComputeListMachines.
-type ComputeMachine struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Provider    string `json:"provider,omitempty"`
-	Region      string `json:"region,omitempty"`
-	Type        string `json:"type,omitempty"`
-	Status      string `json:"status,omitempty"`
-	PublicIP    string `json:"public_ip,omitempty"`
-	PrivateIP   string `json:"private_ip,omitempty"`
-	OS          string `json:"os,omitempty"`
-	GPU         string `json:"gpu,omitempty"`
-	Mem         string `json:"mem,omitempty"`
-	Vcpu        *int   `json:"vcpu,omitempty"`
-	Agent       string `json:"agent,omitempty"`
-	CreatedTime string `json:"created_time,omitempty"`
-}
-
-// ComputeMachinesOut is the answer to ComputeListMachines.
-type ComputeMachinesOut struct {
-	Machines []ComputeMachine `json:"machines"`
 }
 
 type FlagIn struct {

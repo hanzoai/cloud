@@ -206,7 +206,7 @@ type Account struct {
 	OwnerLabel string `json:"owner_label,omitempty"`
 }
 
-// AccountQuery optionally filters GET /v1/machines/accounts and GET /v1/sources/accounts.
+// AccountQuery optionally filters GET /v1/devices/accounts.
 type AccountQuery struct {
 	// Scope selects visibility: empty or `mine` returns only the caller's own accounts; `team` or `all` also includes org-shared accounts (`share_scope` in `team`, `org`).
 	Scope string `json:"-" url:"scope"`
@@ -305,7 +305,7 @@ func (o ops) accounts(ctx context.Context, in *AccountQuery) (*AccountList, erro
 		if err != nil {
 			return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
 		}
-		srcs, err = sto.ListTeam(ctx, subject)
+		srcs, err = sto.ListOrg(ctx, subject)
 		if err != nil {
 			return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
 		}

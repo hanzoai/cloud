@@ -7,32 +7,36 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
 	"zap-proto.io/zip"
 )
 
-// isValidDeviceKind reports whether kind names a supported personal device class.
+// isValidDeviceKind reports whether kind names a supported device class: a
+// person's desktop app, phone, tablet, browser extension or CLI, or a headless
+// node (hanzod).
 func isValidDeviceKind(kind string) bool {
 	switch kind {
-	case "desktop", "mobile", "tablet", "browser", "cli":
+	case "desktop", "mobile", "tablet", "browser", "cli", "node":
 		return true
 	default:
 		return false
 	}
 }
 
-// Device is one linked personal device belonging to the signed-in person
-// (desktop, mobile phone, tablet, browser extension, or CLI), served at
-// /v1/devices. Cloud compute machines live on /v1/machines and provider keys
-// live on /v1/machines/accounts or /v1/provider.
+// Device is one linked endpoint holding an Ed25519 key, served at /v1/devices: a
+// person's desktop, phone, tablet, browser extension or CLI, or a headless node.
+// A person's token links a personal device; the org's application identity links
+// a fleet device the org owns.
 type Device struct {
 	// ID is the device's identifier (`dev_...` for devices linked on /v1/devices,
 	// or `src_...` for previously linked installs).
 	ID string `json:"id"`
-	// Kind classifies the device: `desktop`, `mobile`, `tablet`, `browser`, or `cli`.
+	// Kind classifies the device: `desktop`, `mobile`, `tablet`, `browser`, `cli`, or `node`.
 	Kind string `json:"kind"`
 	// Name is the human-readable label for this device (e.g. "MacBook Pro", "iPhone Z").
 	Name string `json:"name"`
@@ -58,6 +62,8 @@ type Device struct {
 	Owned bool `json:"owned"`
 	// OwnerLabel is a safe non-secret display handle identifying the teammate who owns a shared device.
 	OwnerLabel string `json:"owner_label,omitempty"`
+	// Fleet is true for a device the org's application identity linked: the org owns it, not a person.
+	Fleet bool `json:"fleet,omitempty"`
 	// ExecutionClasses lists supported hardware/workload execution classes (e.g. `cpu`, `cuda`, `rocm`, `metal`, `vulkan`, `inference`, `train`).
 	ExecutionClasses []string `json:"execution_classes,omitempty"`
 	// Accelerator names the primary hardware accelerator (e.g. "NVIDIA GB10", "AMD Strix Halo", "Apple M3 Ultra").
@@ -68,13 +74,10 @@ type Device struct {
 	Providers []SourceProvider `json:"providers,omitempty"`
 }
 
-// DeviceHeartbeat is the signed device heartbeat payload accepted by POST /v1/devices/{id}/heartbeat.
-type DeviceHeartbeat = SourceBeat
-
-// DeviceLink registers a personal device for the signed-in person, or refreshes
-// the existing device holding the same ed25519 device key.
+// DeviceLink registers a device for the caller, or refreshes the existing device
+// holding the same ed25519 device key.
 type DeviceLink struct {
-	// Kind is `desktop`, `mobile`, `tablet`, `browser`, or `cli`. Fixed once linked.
+	// Kind is `desktop`, `mobile`, `tablet`, `browser`, `cli`, or `node`. Fixed once linked. An application links only `node`.
 	Kind string `json:"kind"`
 	// Name is the label to show for this device, up to 128 characters. Required.
 	Name string `json:"name"`
@@ -108,11 +111,11 @@ type DeviceLinked struct {
 
 // DeviceQuery optionally filters GET /v1/devices.
 type DeviceQuery struct {
-	// Kind filters by device class: `desktop`, `mobile`, `tablet`, `browser`, `cli`, or empty for all.
+	// Kind filters by device class: `desktop`, `mobile`, `tablet`, `browser`, `cli`, `node`, or empty for all.
 	Kind string `json:"-" url:"kind"`
 	// State filters by availability: `online`, `offline`, or empty for all active devices.
 	State string `json:"-" url:"state"`
-	// Scope selects visibility: empty or `mine` returns only the caller's own devices; `team` or `all` also includes active org-shared devices (`share_scope` in `team`, `org`).
+	// Scope selects visibility: empty or `mine` returns only the caller's own devices; `team` or `all` also includes active org-shared devices (`share_scope` in `team`, `org`) and the org's fleet devices. An application sees only the devices it linked.
 	Scope string `json:"-" url:"scope"`
 	// ExecutionClass filters by declared execution class (`cpu`, `cuda`, `rocm`, `metal`, `vulkan`, `inference`, `train`).
 	ExecutionClass string `json:"-" url:"execution_class"`
@@ -126,7 +129,7 @@ type DeviceShare struct {
 	ShareScope string `json:"share_scope"`
 }
 
-// DeviceList is the caller's linked personal devices.
+// DeviceList is the caller's linked devices.
 type DeviceList struct {
 	// Devices is every active linked device of the caller, newest heartbeat first.
 	Devices []Device `json:"devices"`
@@ -150,9 +153,8 @@ type DeviceRevoked struct {
 	Revoked bool `json:"revoked"`
 }
 
-// Use mounts /v1/devices — the canonical registry of a person's linked
-// devices (desktops, phones, tablets, browser extensions, and CLIs), separated
-// cleanly from org cloud compute (/v1/machines) and provider accounts.
+// Use mounts /v1/devices, the one registry of linked devices: a person's devices
+// and the org's fleet devices.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	if app == nil {
 		return errors.New("device.Use: nil app")
@@ -168,16 +170,20 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	return nil
 }
 
-// UseDevices is an alias for Use.
-func UseDevices(app cloud.Router, deps cloud.Deps) error {
-	return Use(app, deps)
-}
-
 func deviceRoutes(app cloud.Router, s *service) {
 	o := ops{s: s}
 
 	d := app.Group("/v1/devices")
 	d.Use(cloud.Bridge())
+	// Provider accounts: keys sealed into KMS and the logins devices report. Declared
+	// ahead of /:id so `accounts` is never read as an id.
+	a := app.Group("/v1/devices/accounts")
+	a.Use(cloud.Bridge())
+	a.Get("", o.accounts)
+	a.Post("", o.createAccount, zip.WithStatus(http.StatusCreated))
+	a.Patch("/:id/share", o.shareAccount)
+	a.Delete("/:id", o.deleteAccount)
+
 	d.Post("", o.linkDevice)
 	d.Get("", o.listDevices)
 	d.Get("/usage", o.usage)
@@ -187,52 +193,65 @@ func deviceRoutes(app cloud.Router, s *service) {
 	d.Post("/:id/heartbeat", o.heartbeat)
 	d.Post("/:id/dispatch", o.dispatch)
 	d.Delete("/:id/dispatch/:lease", o.release)
+	// The usage report is raw: its signature covers the exact body bytes and rides
+	// in a header, which a typed op cannot see.
 	d.Raw(http.MethodPost, "/:id/usage", o.report)
 	d.Raw(http.MethodGet, "/:id/zap", o.zapWS)
 }
 
+// deviceView projects a stored row for callerSubject. A caller that does not own
+// the device sees only its team-shared providers, never an unshared login.
 func (o ops) deviceView(r row, callerSubject string) Device {
-	s := o.viewFor(r, callerSubject)
 	owned := r.Subject == callerSubject
-	ownerLbl := ""
+	d := Device{
+		ID: r.ID, Kind: r.Kind, Name: r.Name, OS: r.OS, Arch: r.Arch, Version: r.Version,
+		LastSeen: stamp(r.LastSeen), LinkedAt: stamp(r.LinkedAt), Zap: r.Zap,
+		ShareScope: normalizeShareScope(r.ShareScope), Owned: owned, Fleet: fleet(r.Subject),
+		ExecutionClasses: slices.Clone(r.ExecutionClasses), Accelerator: r.Accelerator, MemoryGB: r.MemoryGB,
+		Providers: []SourceProvider{}, State: "offline",
+	}
 	if !owned {
-		ownerLbl = ownerLabel(r.Subject)
+		d.OwnerLabel = ownerLabel(r.Subject)
 	}
-	return Device{
-		ID:               s.ID,
-		Kind:             s.Kind,
-		Name:             s.Name,
-		OS:               s.OS,
-		Arch:             s.Arch,
-		Version:          s.Version,
-		State:            s.State,
-		Routable:         s.State == "online" && strings.TrimSpace(s.Zap) != "",
-		LastSeen:         s.LastSeen,
-		LinkedAt:         s.LinkedAt,
-		Zap:              s.Zap,
-		ShareScope:       normalizeShareScope(r.ShareScope),
-		Owned:            owned,
-		OwnerLabel:       ownerLbl,
-		ExecutionClasses: s.ExecutionClasses,
-		Accelerator:      s.Accelerator,
-		MemoryGB:         s.MemoryGB,
-		Providers:        s.Providers,
+	switch {
+	case r.RevokedAt != 0:
+		d.State = "revoked"
+	case r.LastSeen != 0 && o.s.State.now().Sub(time.Unix(r.LastSeen, 0)) <= online:
+		d.State = "online"
 	}
+	d.Routable = d.State == "online" && strings.TrimSpace(d.Zap) != ""
+	for _, p := range r.Providers {
+		if !owned && !isProviderTeamShared(r.ShareScope, p) {
+			continue
+		}
+		d.Providers = append(d.Providers, SourceProvider{
+			Provider: p.Provider, Instance: p.Instance, Kind: p.Kind, State: p.State, Plan: p.Plan,
+			Shared: p.Shared, Models: slices.Clone(p.Models), ShareScope: p.ShareScope,
+		})
+	}
+	return d
 }
 
-// LinkDevice links a personal device (desktop, mobile, tablet, browser, or cli)
-// to the signed-in person, or refreshes the device that already holds the same
-// ed25519 device key and answers with its existing id.
+// LinkDevice links a device to the caller, or refreshes the device that already
+// holds the same ed25519 device key and answers with its existing id. A person's
+// token links a personal device (desktop, mobile, tablet, browser, cli, or node);
+// the org's application identity links a fleet node the org owns, and links only
+// kind `node`. Identity comes from the validated token, never the body. A person
+// holds at most 25 active devices and links 10 new ones an hour; the org's fleet
+// holds at most 1024 and links 128 an hour.
 //
 // Example: {"kind": "mobile", "name": "iPhone Z", "os": "ios", "arch": "arm64", "version": "1.2.0", "key": "dGhpcyBpcyBhIDMyIGJ5dGUgZGV2aWNlIGtleSEhISE"}
 func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, error) {
-	sto, org, subject, err := o.store(ctx)
+	sto, org, subject, err := o.registry(ctx)
 	if err != nil {
 		return nil, err
 	}
 	kind := strings.ToLower(strings.TrimSpace(in.Kind))
 	if !isValidDeviceKind(kind) {
-		return nil, zip.ErrBadRequest("kind must be one of desktop, mobile, tablet, browser, cli")
+		return nil, zip.ErrBadRequest("kind must be one of desktop, mobile, tablet, browser, cli, node")
+	}
+	if fleet(subject) && kind != "node" {
+		return nil, zip.ErrBadRequest("an application links only kind node")
 	}
 	for _, f := range []struct {
 		n, v string
@@ -268,9 +287,11 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 	case errors.Is(err, errKind):
 		return nil, zip.Errorf(http.StatusConflict, "this key is already linked as another device kind")
 	case errors.Is(err, errCap):
-		return nil, zip.Errorf(http.StatusConflict, "at most %d devices can be linked: revoke one first", maxActive)
+		active, _ := limits(subject)
+		return nil, zip.Errorf(http.StatusConflict, "at most %d devices can be linked: revoke one first", active)
 	case errors.Is(err, errLinkRate):
-		return nil, zip.Errorf(http.StatusTooManyRequests, "at most %d devices can be linked an hour", maxLinksPerHour)
+		_, hourly := limits(subject)
+		return nil, zip.Errorf(http.StatusTooManyRequests, "at most %d devices can be linked an hour", hourly)
 	case err != nil:
 		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
 	}
@@ -281,13 +302,13 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 	return &DeviceLinked{ID: r.ID, Interval: interval, Level: level}, nil
 }
 
-// ListDevices returns active linked personal devices for the signed-in person
-// (desktops, phones, tablets, browsers, and CLIs), newest heartbeat first.
-// With `scope=team` or `scope=all`, it also includes non-revoked devices in the
-// same org whose `share_scope` is `team` or `org` (filtering out unshared
-// providers). Does not include cloud compute VMs or provider API keys.
+// ListDevices returns the caller's active linked devices, newest heartbeat first.
+// For a person, `scope=team` or `scope=all` also includes non-revoked devices in
+// the same org whose `share_scope` is `team` or `org`, and the org's fleet devices
+// (filtering out unshared providers). An application lists only the devices it
+// linked. Does not include cloud compute VMs or provider API keys.
 func (o ops) listDevices(ctx context.Context, in *DeviceQuery) (*DeviceList, error) {
-	sto, _, subject, err := o.store(ctx)
+	sto, _, subject, err := o.registry(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -305,12 +326,14 @@ func (o ops) listDevices(ctx context.Context, in *DeviceQuery) (*DeviceList, err
 
 	var rows []row
 	switch scopeFilter {
-	case "", "mine":
-		rows, err = sto.List(ctx, subject)
-	case "team", "all":
-		rows, err = sto.ListTeam(ctx, subject)
+	case "", "mine", "team", "all":
 	default:
 		return nil, zip.ErrBadRequest("scope must be mine, team, or all")
+	}
+	if (scopeFilter == "team" || scopeFilter == "all") && !fleet(subject) {
+		rows, err = sto.ListOrg(ctx, subject)
+	} else {
+		rows, err = sto.List(ctx, subject)
 	}
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "devices: %v", err)
@@ -337,18 +360,19 @@ func (o ops) listDevices(ctx context.Context, in *DeviceQuery) (*DeviceList, err
 	return out, nil
 }
 
-// GetDevice returns one of the signed-in person's own linked devices (including
-// a revoked one whose state reads `revoked`), or an active same-org device that
-// its owner shared with the team/org. Another person's private or revoked device
-// and an unknown id answer the same 404.
+// GetDevice returns one of the caller's own linked devices (including a revoked
+// one whose state reads `revoked`). A person may also read an active same-org
+// device its owner shared with the team/org, and an active fleet device of the
+// org. Another person's private or revoked device and an unknown id answer the
+// same 404.
 func (o ops) getDevice(ctx context.Context, in *DeviceRef) (*Device, error) {
-	sto, _, subject, err := o.store(ctx)
+	sto, _, subject, err := o.registry(ctx)
 	if err != nil {
 		return nil, err
 	}
 	r, err := sto.Get(ctx, subject, in.ID)
-	if errors.Is(err, errNotFound) {
-		r, err = sto.GetTeamShared(ctx, in.ID)
+	if errors.Is(err, errNotFound) && !fleet(subject) {
+		r, err = sto.GetOrg(ctx, in.ID)
 	}
 	if errors.Is(err, errNotFound) {
 		return nil, zip.ErrNotFound("device not found")
@@ -388,10 +412,11 @@ func (o ops) shareDevice(ctx context.Context, in *DeviceShare) (*Device, error) 
 	return &dev, nil
 }
 
-// RevokeDevice unlinks one of the signed-in person's own devices and drops its
-// active routing state so nothing dispatches to it.
+// RevokeDevice unlinks one of the caller's own devices and drops its active
+// routing state so nothing dispatches to it. An application revokes the fleet
+// devices it linked.
 func (o ops) revokeDevice(ctx context.Context, in *DeviceRef) (*DeviceRevoked, error) {
-	sto, _, subject, err := o.store(ctx)
+	sto, _, subject, err := o.registry(ctx)
 	if err != nil {
 		return nil, err
 	}

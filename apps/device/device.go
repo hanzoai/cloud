@@ -13,10 +13,8 @@ import (
 	"time"
 	"unicode"
 
-	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
-	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/rendezvous"
 	"hanzo.ai/cloud/sdk/secret"
@@ -34,11 +32,11 @@ const (
 	// skew is how far a heartbeat's signed `at` may sit from the server clock.
 	skew = 5 * time.Minute
 
-	maxName      = 128
-	maxText      = 64
-	maxZap       = 512
-	maxProv      = 32
-	maxPlan      = 64
+	maxName             = 128
+	maxText             = 64
+	maxZap              = 512
+	maxProv             = 32
+	maxPlan             = 64
 	maxModels           = 128
 	maxModelName        = 128
 	maxAccelerator      = 128
@@ -48,11 +46,10 @@ const (
 )
 
 type state struct {
-	stores  *cloud.OrgStore[*Store]
-	audit   *audit.Recorder
-	kms     secret.Store
-	now     func() time.Time
-	compute func(ctx context.Context, org, subject string) ([]client.ComputeMachine, error)
+	stores *cloud.OrgStore[*Store]
+	audit  *audit.Recorder
+	kms    secret.Store
+	now    func() time.Time
 }
 
 type service = cloud.Service[state]
@@ -64,45 +61,11 @@ func newService(deps cloud.Deps) *service {
 	liveDevices.Close()
 	liveDevices = rendezvous.New(b.Coord, "device", "device offline")
 	return &service{Base: b, State: state{
-		stores:  cloud.NewOrgStore[*Store](b, "sources", openStore),
-		audit:   deps.Audit,
-		kms:     deps.KMS,
-		now:     time.Now,
-		compute: defaultFetchCompute,
+		stores: cloud.NewOrgStore[*Store](b, "sources", openStore),
+		audit:  deps.Audit,
+		kms:    deps.KMS,
+		now:    time.Now,
 	}}
-}
-
-// UseSources mounts /v1/sources (deprecated alias for linked devices).
-func UseSources(app cloud.Router, deps cloud.Deps) error {
-	if app == nil {
-		return errors.New("device.UseSources: nil app")
-	}
-	if cloud.DataDir() == "" {
-		return errors.New("device.UseSources: empty DataDir")
-	}
-	s := newService(deps)
-	mounted = s
-	sourceRoutes(app, s)
-	exposeOwns()
-	s.Base.Log.Info("sources mounted", "prefixes", []string{"/v1/sources"})
-	return nil
-}
-
-// UseMachines mounts /v1/machines (canonical unified surface: linked personal
-// devices + cloud compute VMs/GPUs).
-func UseMachines(app cloud.Router, deps cloud.Deps) error {
-	if app == nil {
-		return errors.New("device.UseMachines: nil app")
-	}
-	if cloud.DataDir() == "" {
-		return errors.New("device.UseMachines: empty DataDir")
-	}
-	s := newService(deps)
-	mounted = s
-	machineRoutes(app, s)
-	exposeOwns()
-	s.Base.Log.Info("machines mounted", "prefixes", []string{"/v1/machines"})
-	return nil
 }
 
 // Shutdown closes every org's store. Idempotent.
@@ -115,10 +78,14 @@ func Shutdown(_ context.Context) error {
 	return err
 }
 
-// Owns is nil when subject, in org, owns the source id and it is not revoked. It is the
-// ownership rule the registry itself applies, for a caller that serves a source's
-// session: another person's source and an absent one are the same answer.
+// Owns is nil when subject, in org, owns the device id and it is not revoked. It is the
+// ownership rule the registry itself applies, for a caller that serves a device's
+// session: another person's device and an absent one are the same answer. A fleet
+// subject owns no session.
 func Owns(ctx context.Context, org, subject, id string) error {
+	if fleet(subject) {
+		return errors.New("a fleet device holds no session")
+	}
 	if mounted == nil {
 		return errors.New("source: not mounted")
 	}
@@ -141,88 +108,58 @@ func Owns(ctx context.Context, org, subject, id string) error {
 //
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 
-func routes(app cloud.Router, s *service) {
-	deviceRoutes(app, s)
-	machineRoutes(app, s)
-	sourceRoutes(app, s)
-}
-
-func machineRoutes(app cloud.Router, s *service) {
-	// Bridge parks the validated org and subject on the context a typed op gets,
-	// ahead of every leaf.
-	o := ops{s: s}
-
-	// Canonical unified surface: /v1/machines (linked personal machines + cloud compute).
-	m := app.Group("/v1/machines")
-	m.Use(cloud.Bridge())
-	ma := app.Group("/v1/machines/accounts")
-	ma.Use(cloud.Bridge())
-	ma.Get("", o.accounts)
-	ma.Post("", o.createAccount, zip.WithStatus(http.StatusCreated))
-	ma.Patch("/:id/share", o.shareAccount)
-	ma.Delete("/:id", o.deleteAccount)
-
-	m.Post("", o.link)
-	m.Get("", o.listMachines)
-	m.Get("/usage", o.usage)
-	m.Get("/:id", o.getMachine)
-	m.Patch("/:id/share", o.shareDevice)
-	m.Delete("/:id", o.revoke)
-	m.Post("/:id/heartbeat", o.heartbeat)
-	m.Post("/:id/dispatch", o.dispatch)
-	m.Delete("/:id/dispatch/:lease", o.release)
-	m.Raw(http.MethodPost, "/:id/usage", o.report)
-}
-
-func sourceRoutes(app cloud.Router, s *service) {
-	o := ops{s: s}
-
-	// Backward-compatible alias: /v1/sources.
-	g := app.Group("/v1/sources")
-	g.Use(cloud.Bridge())
-	// Provider accounts: keys sealed into KMS and the logins sources report. Declared
-	// ahead of /:id so `accounts` is never read as an id.
-	a := app.Group("/v1/sources/accounts")
-	a.Use(cloud.Bridge())
-	a.Get("", o.accounts)
-	a.Post("", o.createAccount, zip.WithStatus(http.StatusCreated))
-	a.Patch("/:id/share", o.shareAccount)
-	a.Delete("/:id", o.deleteAccount)
-
-	g.Post("", o.link)
-	g.Get("", o.list)
-	g.Get("/usage", o.usage)
-	g.Get("/:id", o.get)
-	g.Patch("/:id/share", o.shareDevice)
-	g.Delete("/:id", o.revoke)
-	g.Post("/:id/heartbeat", o.heartbeat)
-	g.Post("/:id/dispatch", o.dispatch)
-	g.Delete("/:id/dispatch/:lease", o.release)
-	// The usage report is raw: its signature covers the exact body bytes and rides
-	// in a header, which a typed op cannot see.
-	g.Raw(http.MethodPost, "/:id/usage", o.report)
-	g.Raw(http.MethodGet, "/:id/zap", o.zapWS)
-}
-
 // ops is the receiver the source.v1 ops hang off.
 type ops struct{ s *service }
 
-// who is the validated org and person behind the call, from the token only. A
-// machine token (an application, or any credential naming no stable person) has
-// no sources to own and is refused.
-func who(ctx context.Context) (org, subject string, err error) {
+// fleet reports that subject is an application principal: the org's own machine
+// identity (a client_credentials token), which the identity boundary marks `app:`
+// (sdk/auth_identity.go userID). A device it links is a fleet device the org owns.
+// Every other subject is a person.
+func fleet(subject string) bool { return strings.HasPrefix(subject, appSubject) }
+
+// caller is the validated org and principal behind the call, from the token only:
+// a person, or the org's application identity. Link, heartbeat, list, get and
+// revoke take it.
+func caller(ctx context.Context) (org, subject string, err error) {
 	org, err = principal.Acting(ctx)
 	if err != nil {
 		return "", "", err
 	}
 	subject, ok := principal.SubjectFrom(ctx)
 	subject = strings.TrimSpace(subject)
-	if !ok || subject == "" || strings.HasPrefix(subject, appSubject) {
-		return "", "", zip.ErrForbidden("sources belong to a person: a machine token cannot link or read one")
+	if !ok || subject == "" {
+		return "", "", zip.ErrForbidden("a device belongs to a person or to the org's application identity")
 	}
 	return org, subject, nil
 }
 
+// who is caller restricted to a person. Sharing, dispatch, provider accounts, usage
+// and the zap relay act for a person and reach their logins and files, so an
+// application is refused.
+func who(ctx context.Context) (org, subject string, err error) {
+	org, subject, err = caller(ctx)
+	if err == nil && fleet(subject) {
+		return "", "", personOnly()
+	}
+	return org, subject, err
+}
+
+// personOnly refuses an application on an op that acts for a person.
+func personOnly() error {
+	return zip.ErrForbidden("this acts for a person: an application token is refused")
+}
+
+// registry is the caller's org store, for a person or the org's application.
+func (o ops) registry(ctx context.Context) (*Store, string, string, error) {
+	org, subject, err := caller(ctx)
+	if err != nil {
+		return nil, "", "", err
+	}
+	sto, err := o.open(org)
+	return sto, org, subject, err
+}
+
+// store is the caller's org store, for a person only (who).
 func (o ops) store(ctx context.Context) (*Store, string, string, error) {
 	org, subject, err := who(ctx)
 	if err != nil {
@@ -253,8 +190,8 @@ func whoReq(c *zip.Ctx) (org, subject string, err error) {
 		subject, ok = strings.TrimSpace(c.User()), true
 	}
 	subject = strings.TrimSpace(subject)
-	if !ok || subject == "" || strings.HasPrefix(subject, appSubject) {
-		return "", "", zip.ErrForbidden("sources belong to a person: a machine token cannot link or read one")
+	if !ok || subject == "" || fleet(subject) {
+		return "", "", personOnly()
 	}
 	return org, subject, nil
 }
@@ -281,41 +218,6 @@ type SourceProvider struct {
 	ShareScope string `json:"share_scope,omitempty"`
 }
 
-// Source is one linked Hanzo Dev install.
-type Source struct {
-	// ID is the source's id, `src_` and 32 hex digits.
-	ID string `json:"id"`
-	// Kind is `desktop` (an installed Dev app) or `browser` (the Hanzo extension).
-	Kind string `json:"kind"`
-	// Name is the label the person gave this install.
-	Name string `json:"name"`
-	// OS is the operating system the install reported.
-	OS string `json:"os"`
-	// Arch is the CPU architecture the install reported.
-	Arch string `json:"arch"`
-	// Version is the Dev app version, as of the last link or heartbeat.
-	Version string `json:"version"`
-	// State is `online` (a heartbeat within 90 seconds), `offline`, or `revoked`.
-	State string `json:"state"`
-	// LastSeen is the last accepted heartbeat, RFC 3339 UTC. Absent before the first.
-	LastSeen string `json:"last_seen,omitempty"`
-	// LinkedAt is when the source was linked, RFC 3339 UTC.
-	LinkedAt string `json:"linked_at"`
-	// Zap is the source's reachable ZAP endpoint. Absent when it has none, in
-	// which case it is registered and not routable.
-	Zap string `json:"zap,omitempty"`
-	// ShareScope controls opt-in sharing visibility (`private`, `devices`, `team`, `org`). Omitted when `private`.
-	ShareScope string `json:"share_scope,omitempty"`
-	// ExecutionClasses lists supported hardware/workload execution classes (e.g. `cpu`, `cuda`, `rocm`, `metal`, `vulkan`, `inference`, `train`).
-	ExecutionClasses []string `json:"execution_classes,omitempty"`
-	// Accelerator names the primary hardware accelerator (e.g. "NVIDIA GB10", "AMD Strix Halo", "Apple M3 Ultra").
-	Accelerator string `json:"accelerator,omitempty"`
-	// MemoryGB is the device's unified or accelerator memory capacity in GiB, when reported.
-	MemoryGB int `json:"memory_gb,omitempty"`
-	// Providers is the provider state from the last heartbeat.
-	Providers []SourceProvider `json:"providers"`
-}
-
 func namespaceOf(org string) namespace.Namespace {
 	ns, err := principal.OrgNamespace(org, "")
 	if err != nil {
@@ -329,57 +231,6 @@ func stamp(unix int64) string {
 		return ""
 	}
 	return time.Unix(unix, 0).UTC().Format(time.RFC3339)
-}
-
-func (o ops) view(r row) Source {
-	return o.viewFor(r, r.Subject)
-}
-
-// viewFor projects a stored source row for callerSubject. When callerSubject is
-// not the owner, only team-shared providers are exposed (never unshared logins).
-func (o ops) viewFor(r row, callerSubject string) Source {
-	owned := r.Subject == callerSubject
-	scope := normalizeShareScope(r.ShareScope)
-	wireScope := ""
-	if scope != sharePrivate {
-		wireScope = scope
-	}
-	var execClasses []string
-	if len(r.ExecutionClasses) > 0 {
-		execClasses = append([]string(nil), r.ExecutionClasses...)
-	}
-	d := Source{
-		ID: r.ID, Kind: r.Kind, Name: r.Name, OS: r.OS, Arch: r.Arch, Version: r.Version,
-		LastSeen: stamp(r.LastSeen), LinkedAt: stamp(r.LinkedAt), Zap: r.Zap,
-		ShareScope: wireScope, ExecutionClasses: execClasses, Accelerator: r.Accelerator, MemoryGB: r.MemoryGB,
-		Providers: []SourceProvider{}, State: "offline",
-	}
-	switch {
-	case r.RevokedAt != 0:
-		d.State = "revoked"
-	case r.LastSeen != 0 && o.s.State.now().Sub(time.Unix(r.LastSeen, 0)) <= online:
-		d.State = "online"
-	}
-	for _, p := range r.Providers {
-		if !owned && !isProviderTeamShared(r.ShareScope, p) {
-			continue
-		}
-		var models []string
-		if len(p.Models) > 0 {
-			models = append([]string(nil), p.Models...)
-		}
-		d.Providers = append(d.Providers, SourceProvider{
-			Provider:   p.Provider,
-			Instance:   p.Instance,
-			Kind:       p.Kind,
-			State:      p.State,
-			Plan:       p.Plan,
-			Shared:     p.Shared,
-			Models:     models,
-			ShareScope: p.ShareScope,
-		})
-	}
-	return d
 }
 
 // record appends one audit row for a privileged act on a source.
@@ -412,57 +263,6 @@ func (o ops) recordWith(ctx context.Context, action, id, result, reason string, 
 	if _, err := o.s.State.audit.Append(ctx, rec); err != nil {
 		o.s.Log.Warn("source: audit not recorded", "action", action, "source", id, "err", err)
 	}
-}
-
-// SourceLink is a request to link this install to the signed-in person.
-type SourceLink struct {
-	// Kind is `desktop` or `browser`. Required, and fixed once linked: relinking the
-	// same key with another kind is a 409.
-	Kind string `json:"kind"`
-	// Name is the label to show for this install, up to 128 characters. Required.
-	Name string `json:"name"`
-	// OS is the operating system, for example `darwin`. Required, up to 64 characters.
-	OS string `json:"os"`
-	// Arch is the CPU architecture, for example `arm64`. Required, up to 64 characters.
-	Arch string `json:"arch"`
-	// Version is the Dev app version. Required, up to 64 characters.
-	Version string `json:"version"`
-	// Key is the install's own ed25519 public device key, 32 bytes as unpadded
-	// base64url. Heartbeats are signed with its private half. Required.
-	Key string `json:"key"`
-	// Zap is the install's reachable ZAP endpoint, an https or wss URL up to 512
-	// characters. Optional: without it the source is registered and not routable.
-	Zap string `json:"zap"`
-}
-
-// SourceLinked is the answer to a link.
-type SourceLinked struct {
-	// ID is the source's id. Relinking the same device key returns the same id.
-	ID string `json:"id"`
-	// Interval is the heartbeat period in seconds.
-	Interval int `json:"interval"`
-	// Level is the usage level the person chose: `metadata`.
-	Level string `json:"level"`
-}
-
-// SourceList is the caller's sources.
-type SourceList struct {
-	// Sources is every active source of the caller, newest heartbeat first.
-	Sources []Source `json:"sources"`
-}
-
-// SourceRef addresses one source.
-type SourceRef struct {
-	// ID is the source, from the path.
-	ID string `json:"id"`
-}
-
-// SourceRevoked acknowledges a revoke.
-type SourceRevoked struct {
-	// ID is the source that was revoked.
-	ID string `json:"id"`
-	// Revoked is true.
-	Revoked bool `json:"revoked"`
 }
 
 // SourceBeat is one heartbeat.
@@ -585,118 +385,6 @@ func validateMemoryGB(v int) error {
 	return nil
 }
 
-// Link links this install to the signed-in person, or refreshes the install that
-// already holds the same device key and answers with its existing id. The person
-// and org come from the validated token and never from the body; a machine token
-// is refused. A person holds at most 25 active sources and may link 10 new ones
-// an hour.
-//
-// Example: {"kind": "desktop", "name": "Zach's MacBook", "os": "darwin", "arch": "arm64", "version": "1.8.4", "key": "dGhpcyBpcyBhIDMyIGJ5dGUgZGV2aWNlIGtleSEhISE", "zap": "https://source.example/zap"}
-func (o ops) link(ctx context.Context, in *SourceLink) (*SourceLinked, error) {
-	sto, org, subject, err := o.store(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !isValidDeviceKind(in.Kind) {
-		return nil, zip.ErrBadRequest("kind must be desktop, mobile, tablet, browser, or cli")
-	}
-	for _, f := range []struct {
-		n, v string
-		max  int
-	}{{"name", in.Name, maxName}, {"os", in.OS, maxText}, {"arch", in.Arch, maxText}, {"version", in.Version, maxText}} {
-		if err := text(f.n, f.v, f.max, true); err != nil {
-			return nil, err
-		}
-	}
-	if _, ok := b64(in.Key, ed25519.PublicKeySize); !ok {
-		return nil, zip.ErrBadRequest("key must be a 32 byte ed25519 public key, base64url")
-	}
-	if err := zapURL(in.Zap); err != nil {
-		return nil, err
-	}
-	r, created, err := sto.Link(ctx, org, row{
-		Subject: subject, Kind: in.Kind, Name: strings.TrimSpace(in.Name), OS: strings.TrimSpace(in.OS),
-		Arch: strings.TrimSpace(in.Arch), Version: strings.TrimSpace(in.Version), Key: in.Key, Zap: in.Zap,
-	}, mint.ID("src"), o.s.State.now())
-	switch {
-	case errors.Is(err, errKind):
-		return nil, zip.Errorf(http.StatusConflict, "this key is already linked as another kind")
-	case errors.Is(err, errCap):
-		return nil, zip.Errorf(http.StatusConflict, "at most %d sources can be linked: revoke one first", maxActive)
-	case errors.Is(err, errLinkRate):
-		return nil, zip.Errorf(http.StatusTooManyRequests, "at most %d sources can be linked an hour", maxLinksPerHour)
-	case err != nil:
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
-	}
-	if created {
-		cloud.Created(ctx)
-		o.record(ctx, "source.link", r.ID)
-	}
-	return &SourceLinked{ID: r.ID, Interval: interval, Level: level}, nil
-}
-
-// ListSources returns the signed-in person's own active sources, newest
-// heartbeat first, each with its online state and provider state. There is no
-// read of another person's sources: not for an org admin, not for a SuperAdmin.
-func (o ops) list(ctx context.Context, _ *cloud.Unit) (*SourceList, error) {
-	sto, _, subject, err := o.store(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := sto.List(ctx, subject)
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
-	}
-	out := &SourceList{Sources: []Source{}}
-	for _, r := range rows {
-		out.Sources = append(out.Sources, o.view(r))
-	}
-	return out, nil
-}
-
-// GetSource returns one of the signed-in person's own sources, including a
-// revoked one, whose state reads `revoked`. Another person's id and an unknown id
-// answer the same 404.
-//
-// Example: {"id": "src_0123456789abcdef0123456789abcdef"}
-func (o ops) get(ctx context.Context, in *SourceRef) (*Source, error) {
-	sto, _, subject, err := o.store(ctx)
-	if err != nil {
-		return nil, err
-	}
-	r, err := sto.Get(ctx, subject, in.ID)
-	if errors.Is(err, errNotFound) {
-		return nil, zip.ErrNotFound("source not found")
-	}
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
-	}
-	d := o.view(r)
-	return &d, nil
-}
-
-// RevokeSource unlinks one of the signed-in person's own sources and drops its
-// provider state, so nothing routes through it. The act is audited. The source's
-// next heartbeat answers 410 and it forgets the link. Revoking twice is the same
-// answer as once.
-//
-// Example: {"id": "src_0123456789abcdef0123456789abcdef"}
-func (o ops) revoke(ctx context.Context, in *SourceRef) (*SourceRevoked, error) {
-	sto, _, subject, err := o.store(ctx)
-	if err != nil {
-		return nil, err
-	}
-	r, err := sto.Revoke(ctx, subject, in.ID, o.s.State.now())
-	if errors.Is(err, errNotFound) {
-		return nil, zip.ErrNotFound("source not found")
-	}
-	if err != nil {
-		return nil, zip.Errorf(http.StatusInternalServerError, "source: %v", err)
-	}
-	o.record(ctx, "source.revoke", r.ID)
-	return &SourceRevoked{ID: r.ID, Revoked: true}, nil
-}
-
 // beatMessage is the exact byte string a heartbeat's signature covers.
 func beatMessage(id string, b *SourceBeat) []byte {
 	var m strings.Builder
@@ -782,7 +470,7 @@ func providerState(ps []SourceProvider) ([]prov, error) {
 //
 // Example: {"id": "src_0123456789abcdef0123456789abcdef", "at": "2026-11-20T10:00:00Z", "version": "1.8.4", "zap": "", "providers": [{"provider": "claude", "instance": "claude-1", "kind": "login", "state": "ready", "plan": "max"}], "busy": 0, "sig": "c2lnbmF0dXJl"}
 func (o ops) heartbeat(ctx context.Context, in *SourceBeat) (*SourceBeatReply, error) {
-	sto, _, subject, err := o.store(ctx)
+	sto, _, subject, err := o.registry(ctx)
 	if err != nil {
 		return nil, err
 	}

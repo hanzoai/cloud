@@ -17,9 +17,11 @@ import (
 // `source_providers` holds the state of each provider instance the source
 // reaches. A provider login or key never reaches either.
 //
-// Every statement is predicated on `subject`, the validated person. The file is
-// the org boundary and the subject is the person boundary inside it; there is no
-// statement that reads by org alone, so there is no org-admin or SuperAdmin read.
+// Every statement is predicated on `subject`, the validated principal: a person,
+// or the org's application identity for a fleet device. The file is the org
+// boundary and the subject is the owner boundary inside it. The only reads past
+// the subject are a member's reads of what the org shares with them (ListOrg,
+// GetOrg, GetTeamShared); there is no org-admin or SuperAdmin read.
 type Store struct {
 	db *sql.DB
 	d  dialect.Dialect
@@ -36,29 +38,45 @@ var (
 )
 
 const (
-	// maxActive is the cap on a person's non-revoked sources.
+	// maxActive is the cap on a person's non-revoked devices.
 	maxActive = 25
 	// maxLinksPerHour bounds new links per person; relinking the same install is
 	// not a new link.
 	maxLinksPerHour = 10
+	// maxFleet and maxFleetLinksPerHour are the same two bounds for the org's
+	// application identity, whose one subject holds every node of the fleet.
+	maxFleet             = 1024
+	maxFleetLinksPerHour = 128
 	// minBeat is the least gap between two heartbeats of one source.
 	minBeat = 10 * time.Second
 )
 
+// fleetRow is the SQL predicate for a row the org's application identity owns: its
+// subject carries the `app:` mark (fleet).
+const fleetRow = `substr(subject, 1, 4) = 'app:'`
+
+// limits are the active and hourly link bounds for subject.
+func limits(subject string) (active, hourly int) {
+	if fleet(subject) {
+		return maxFleet, maxFleetLinksPerHour
+	}
+	return maxActive, maxLinksPerHour
+}
+
 // row is one linked install. Key is its public device key.
 type row struct {
-	ID         string
-	Kind       string // desktop | mobile | tablet | browser | cli; fixed at link
-	Subject    string
-	Name       string
-	OS         string
-	Arch       string
-	Version    string
-	Key        string
-	Zap        string
-	LastSeen   int64 // unix seconds of the last accepted heartbeat; 0 = never
-	BeatAt     int64 // the `at` of the last accepted heartbeat, unix seconds
-	LinkedAt   int64
+	ID               string
+	Kind             string // desktop | mobile | tablet | browser | cli | node; fixed at link
+	Subject          string
+	Name             string
+	OS               string
+	Arch             string
+	Version          string
+	Key              string
+	Zap              string
+	LastSeen         int64 // unix seconds of the last accepted heartbeat; 0 = never
+	BeatAt           int64 // the `at` of the last accepted heartbeat, unix seconds
+	LinkedAt         int64
 	RevokedAt        int64  // 0 = active
 	ShareScope       string // private | devices | team | org; default private
 	ExecutionClasses []string
@@ -331,12 +349,13 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 		return row{}, false, fmt.Errorf("lookup: %w", err)
 	}
 
+	capActive, capHourly := limits(d.Subject)
 	var active, recent int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM sources WHERE subject=$1 AND revoked_at=0`, d.Subject).Scan(&active); err != nil {
 		return row{}, false, fmt.Errorf("count: %w", err)
 	}
-	if active >= maxActive {
+	if active >= capActive {
 		return row{}, false, errCap
 	}
 	if err := tx.QueryRowContext(ctx,
@@ -344,7 +363,7 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 		d.Subject, now.Add(-time.Hour).Unix()).Scan(&recent); err != nil {
 		return row{}, false, fmt.Errorf("count: %w", err)
 	}
-	if recent >= maxLinksPerHour {
+	if recent >= capHourly {
 		return row{}, false, errLinkRate
 	}
 	d.ID, d.LinkedAt = id, now.Unix()
@@ -371,13 +390,14 @@ func (s *Store) List(ctx context.Context, subject string) ([]row, error) {
 	return s.readRows(ctx, rows)
 }
 
-// ListTeam returns the subject's own active sources PLUS non-revoked sources in
-// this org store whose share_scope is 'team' or 'org', newest heartbeat first.
-func (s *Store) ListTeam(ctx context.Context, subject string) ([]row, error) {
+// ListOrg returns the subject's own active devices PLUS the non-revoked devices in
+// this org store a member may read: those whose share_scope is 'team' or 'org',
+// and the org's fleet devices. Newest heartbeat first.
+func (s *Store) ListOrg(ctx context.Context, subject string) ([]row, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+cols+` FROM sources WHERE revoked_at=0 AND (subject=$1 OR share_scope IN ('team', 'org')) ORDER BY last_seen DESC, linked_at DESC, id`, subject)
+		`SELECT `+cols+` FROM sources WHERE revoked_at=0 AND (subject=$1 OR share_scope IN ('team', 'org') OR `+fleetRow+`) ORDER BY last_seen DESC, linked_at DESC, id`, subject)
 	if err != nil {
-		return nil, fmt.Errorf("list team: %w", err)
+		return nil, fmt.Errorf("list org: %w", err)
 	}
 	return s.readRows(ctx, rows)
 }
@@ -433,6 +453,24 @@ func (s *Store) GetTeamShared(ctx context.Context, id string) (row, error) {
 	}
 	if err != nil {
 		return row{}, fmt.Errorf("get team: %w", err)
+	}
+	if err := providers(ctx, s.db, &d); err != nil {
+		return row{}, err
+	}
+	return d, nil
+}
+
+// GetOrg returns a non-revoked device in this org store that a member may read:
+// one shared with the team or org, or a fleet device. It reads and never
+// dispatches; dispatch takes GetTeamShared, which a fleet device never meets.
+func (s *Store) GetOrg(ctx context.Context, id string) (row, error) {
+	d, err := scan(s.db.QueryRowContext(ctx,
+		`SELECT `+cols+` FROM sources WHERE id=$1 AND revoked_at=0 AND (share_scope IN ('team', 'org') OR `+fleetRow+`)`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return row{}, errNotFound
+	}
+	if err != nil {
+		return row{}, fmt.Errorf("get org: %w", err)
 	}
 	if err := providers(ctx, s.db, &d); err != nil {
 		return row{}, err

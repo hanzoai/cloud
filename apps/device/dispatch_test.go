@@ -42,7 +42,7 @@ func newReady(t *testing.T) *ready {
 	r := mount(t)
 	d := newDevice(t)
 	id := r.link("alice", "acme", d)
-	x := &ready{r: r, d: d, id: id, pth: "/v1/sources/" + id}
+	x := &ready{r: r, d: d, id: id, pth: "/v1/devices/" + id}
 	x.beat(t, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Plan: "max", Shared: true}})
 	return x
 }
@@ -174,14 +174,14 @@ func TestDispatchRefusals(t *testing.T) {
 		d2 := newDevice(t)
 		m := d2.link("bare")
 		m["zap"] = ""
-		_, body := x.r.as("POST", "/v1/sources", "alice", "acme", m)
-		var l SourceLinked
+		_, body := x.r.as("POST", "/v1/devices", "alice", "acme", m)
+		var l DeviceLinked
 		_ = json.Unmarshal([]byte(body), &l)
 		b := d2.beat(l.ID, x.r.now, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Shared: true}})
 		b.Zap = ""
 		b.Sig = base64.RawURLEncoding.EncodeToString(ed25519.Sign(d2.priv, beatMessage(l.ID, b)))
-		x.r.as("POST", "/v1/sources/"+l.ID+"/heartbeat", "alice", "acme", b)
-		code, body := x.r.as("POST", "/v1/sources/"+l.ID+"/dispatch", "alice", "acme", map[string]string{"provider": "claude", "instance": "claude-1"})
+		x.r.as("POST", "/v1/devices/"+l.ID+"/heartbeat", "alice", "acme", b)
+		code, body := x.r.as("POST", "/v1/devices/"+l.ID+"/dispatch", "alice", "acme", map[string]string{"provider": "claude", "instance": "claude-1"})
 		if code != 409 || codeOf(body) != "no_endpoint" {
 			t.Errorf("no endpoint: %d %s", code, body)
 		}
@@ -190,15 +190,15 @@ func TestDispatchRefusals(t *testing.T) {
 		bd := newDevice(t)
 		bm := bd.link("Chrome")
 		bm["kind"] = "browser"
-		_, body = x.r.as("POST", "/v1/sources", "alice", "acme", bm)
-		var bl SourceLinked
+		_, body = x.r.as("POST", "/v1/devices", "alice", "acme", bm)
+		var bl DeviceLinked
 		_ = json.Unmarshal([]byte(body), &bl)
-		x.r.as("POST", "/v1/sources/"+bl.ID+"/heartbeat", "alice", "acme", bd.beat(bl.ID, x.r.now, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Shared: true}}))
-		code, body = x.r.as("POST", "/v1/sources/"+bl.ID+"/dispatch", "alice", "acme", map[string]string{"provider": "claude", "instance": "claude-1"})
+		x.r.as("POST", "/v1/devices/"+bl.ID+"/heartbeat", "alice", "acme", bd.beat(bl.ID, x.r.now, []SourceProvider{{Provider: "claude", Instance: "claude-1", Kind: "login", State: "ready", Shared: true}}))
+		code, body = x.r.as("POST", "/v1/devices/"+bl.ID+"/dispatch", "alice", "acme", map[string]string{"provider": "claude", "instance": "claude-1"})
 		if code != 403 || codeOf(body) != "class" {
 			t.Errorf("browser: %d %s", code, body)
 		}
-		_, list := x.r.as("GET", "/v1/sources/accounts", "alice", "acme", nil)
+		_, list := x.r.as("GET", "/v1/devices/accounts", "alice", "acme", nil)
 		if !strings.Contains(list, `"sourceId":"`+bl.ID+`","instance":"claude-1","state":"ready","plan":"","shared":true`) && !strings.Contains(list, `"classes":["local"],"sourceId":"`+bl.ID) {
 			t.Errorf("a browser login lists as local only: %s", list)
 		}
@@ -232,7 +232,7 @@ func TestDispatchOfAMachineTargetNamesTheRightOperation(t *testing.T) {
 	sqlite(t, func(t *testing.T) {
 		x := newReady(t)
 		post := func(id string) (int, string) {
-			return x.r.as("POST", "/v1/sources/"+id+"/dispatch", "alice", "acme", map[string]string{"provider": "claude", "instance": "claude-1"})
+			return x.r.as("POST", "/v1/devices/"+id+"/dispatch", "alice", "acme", map[string]string{"provider": "claude", "instance": "claude-1"})
 		}
 		code, body := post("tgt_0123456789abcdef")
 		if code != 404 {

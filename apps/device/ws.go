@@ -68,8 +68,8 @@ type relayPush = rendezvous.Push
 // newService replaces it with one on the deployment's coord.
 var liveDevices = rendezvous.New(nil, "device", "device offline")
 
-// zapWS upgrades GET /v1/devices/:id/zap (and /v1/sources/:id/zap) to a binary
-// WebSocket carrying ZAP RPC envelopes.
+// zapWS upgrades GET /v1/devices/:id/zap to a binary WebSocket carrying ZAP RPC
+// envelopes.
 func (o ops) zapWS(c *zip.Ctx) error {
 	return o.serveZapWS(c, defaultDeviceWSValidator(), liveDevices)
 }
