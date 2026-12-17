@@ -97,7 +97,11 @@ func hardenedContainerSecurityContext(uid, gid int64) map[string]any {
 //     at exec.
 //   - seccomp and AppArmor Unconfined: rootlesskit unshares user and mount
 //     namespaces and mounts, which the runtime default profiles refuse a process
-//     without CAP_SYS_ADMIN.
+//     without CAP_SYS_ADMIN. Inside kata-clh neither is enforced today, so every
+//     RuntimeDefault in these pods is inert: the shim runs
+//     disable_guest_seccomp=true (Seccomp: 0 in a RuntimeDefault companion,
+//     probed) until universe's kata-seccomp.toml reaches dgx and van, and the
+//     guest kernel has no AppArmor to enforce.
 //
 // It stays non-root (uid/gid 1000) and unprivileged.
 func rootlessContext() map[string]any {
@@ -114,12 +118,21 @@ func rootlessContext() map[string]any {
 }
 
 // processSandboxOff is buildkitd's flag to run RUN steps in its own PID
-// namespace instead of a fresh one. The fresh one needs a new procfs mount, which
-// the kernel refuses under the container's masked /proc; unmasking it takes
-// procMount Unmasked, which the API admits only with hostUsers false, and these
-// pods leave hostUsers at its default, true. So a RUN step can reach the solve's
-// processes, which is why only an estate build, whose Dockerfile is the fabric's
-// own, runs with it (buildJobSpec).
+// namespace instead of a fresh one. A fresh one needs a new procfs mount, which
+// the kernel refuses under the container's masked /proc. Unmasking takes procMount
+// Unmasked, which the API admits only with hostUsers false, and the kubelet
+// refuses hostUsers false on kata-clh: containerd advertises user namespaces for
+// its runc handlers only (node status runtimeHandlers: kata-clh userNamespaces
+// false on dgx and van; "RuntimeClass handler kata-clh does not support user
+// namespaces", probed). So the sandbox stays off.
+//
+// What a RUN step reaches with it off: not buildkitd or anything outside
+// rootlesskit, whose capabilities it lacks or whose user namespace it is not in
+// (EPERM on their /proc/<pid>/environ and root, probed). It does share the PID
+// namespace, user and capabilities of every other RUN step of the solve, so it
+// can read their /proc/<pid>/environ and /proc/<pid>/root (a sibling's
+// --mount=type=secret under /run/secrets) and kill them. Only an estate build,
+// whose Dockerfile is the fabric's own, runs with it (buildJobSpec).
 const processSandboxOff = "--oci-worker-no-process-sandbox"
 
 // microVMClasses are the RuntimeClasses whose handler is a Kata one, by name. A
@@ -140,15 +153,14 @@ var rootlessCaps = map[string]bool{"SETUID": true, "SETGID": true}
 //
 //   - On every runtime, never: a privileged container, a host namespace (PID,
 //     network, IPC), a hostPath volume, root (uid or gid 0, runAsNonRoot
-//     false), a Localhost seccomp or AppArmor profile, a pod-level profile other
-//     than RuntimeDefault, a container that does not drop ALL capabilities or
-//     leaves allowPrivilegeEscalation unset, or an added capability other than
-//     SETUID and SETGID.
+//     false), a Localhost seccomp or AppArmor profile, a procMount other than
+//     Default, a pod-level profile other than RuntimeDefault, a container that
+//     does not drop ALL capabilities or leaves allowPrivilegeEscalation unset,
+//     or an added capability other than SETUID and SETGID.
 //   - Off a Kata class, every container keeps what
 //     hardenedContainerSecurityContext sets.
 //   - In one, a container may also run seccomp and AppArmor Unconfined, allow
-//     privilege escalation, add SETUID and SETGID, and unmask /proc when the pod
-//     has its own user namespace (hostUsers false). Nothing more.
+//     privilege escalation, and add SETUID and SETGID. Nothing more.
 //
 // The microVM is where the guest kernel answers the relaxed syscalls. It is no
 // licence for host reach, so the first list holds inside it too: a privileged
@@ -175,13 +187,12 @@ func microVMOnly(pod map[string]any) error {
 		}
 	}
 	class, _ := pod["runtimeClassName"].(string)
-	userns := pod["hostUsers"] == false
 	for _, field := range []string{"initContainers", "containers", "ephemeralContainers"} {
 		cs, _ := pod[field].([]any)
 		for _, raw := range cs {
 			c, _ := raw.(map[string]any)
 			sc, _ := c["securityContext"].(map[string]any)
-			never, inVM := relaxes(sc, userns)
+			never, inVM := relaxes(sc)
 			switch {
 			case never != "":
 				return fmt.Errorf("container %v %s, which no runtime may run", c["name"], never)
@@ -196,7 +207,7 @@ func microVMOnly(pod map[string]any) error {
 
 // relaxes reports what a container's securityContext relaxes: never is refused on
 // every runtime, inVM everywhere but a Kata class. Empty means fully confined.
-func relaxes(sc map[string]any, userns bool) (never, inVM string) {
+func relaxes(sc map[string]any) (never, inVM string) {
 	if sc == nil {
 		return "sets no securityContext", ""
 	}
@@ -220,14 +231,7 @@ func relaxes(sc map[string]any, userns bool) (never, inVM string) {
 			return "sets " + f + " " + t, ""
 		}
 	}
-	switch pm, _ := sc["procMount"].(string); pm {
-	case "", "Default":
-	case "Unmasked":
-		if !userns {
-			return "unmasks /proc in the host's user namespace", ""
-		}
-		note("unmasks /proc")
-	default:
+	if pm, _ := sc["procMount"].(string); pm != "" && pm != "Default" {
 		return "sets procMount " + pm, ""
 	}
 	caps, _ := sc["capabilities"].(map[string]any)

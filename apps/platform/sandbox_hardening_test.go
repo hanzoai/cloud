@@ -510,9 +510,9 @@ func TestRootlessBuildkitOnlyInsideKata(t *testing.T) {
 			"pod-level Unconfined": func(pod, _ map[string]any) {
 				pod["securityContext"].(map[string]any)["seccompProfile"] = map[string]any{"type": "Unconfined"}
 			},
-			"hostNetwork":              func(pod, _ map[string]any) { pod["hostNetwork"] = true },
-			"hostIPC":                  func(pod, _ map[string]any) { pod["hostIPC"] = true },
-			"unmasked /proc, host ids": func(_, sc map[string]any) { sc["procMount"] = "Unmasked" },
+			"hostNetwork":    func(pod, _ map[string]any) { pod["hostNetwork"] = true },
+			"hostIPC":        func(pod, _ map[string]any) { pod["hostIPC"] = true },
+			"unmasked /proc": func(_, sc map[string]any) { sc["procMount"] = "Unmasked" },
 			"hostPath": func(pod, _ map[string]any) {
 				pod["volumes"] = append(pod["volumes"].([]any), map[string]any{"name": "host", "hostPath": map[string]any{"path": "/"}})
 			},
@@ -524,20 +524,6 @@ func TestRootlessBuildkitOnlyInsideKata(t *testing.T) {
 			if err := microVMOnly(pod); err == nil {
 				t.Errorf("%s under kata-clh: microVMOnly admitted it", name)
 			}
-		}
-	})
-
-	t.Run("an unmasked /proc needs its own user namespace and the microVM", func(t *testing.T) {
-		job := specs["estate"].DeepCopy()
-		pod := podSpec(job.Object)
-		pod["hostUsers"] = false
-		pod["containers"].([]any)[0].(map[string]any)["securityContext"].(map[string]any)["procMount"] = "Unmasked"
-		if err := microVMOnly(pod); err != nil {
-			t.Errorf("Unmasked with hostUsers false under kata-clh: microVMOnly = %v", err)
-		}
-		pod["runtimeClassName"] = "runc"
-		if err := microVMOnly(pod); err == nil {
-			t.Error("Unmasked with hostUsers false on runc: microVMOnly admitted it")
 		}
 	})
 
