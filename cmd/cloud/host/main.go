@@ -282,7 +282,7 @@ func run(addr, zapAddr string) (runErr error) {
 	// priming, coordinator watching, and signal waiting). halt cancels it first
 	// so teardown never races with new child starts or leaks background tickers.
 	hostCtx, stopHost := context.WithCancel(context.Background())
-	if err := startSession(hostCtx, app); err != nil {
+	if err := startSession(hostCtx, app, co); err != nil {
 		stopHost()
 		return err
 	}
