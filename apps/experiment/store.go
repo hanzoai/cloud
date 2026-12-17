@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"time"
 
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 )
 
@@ -56,7 +57,7 @@ CREATE TABLE IF NOT EXISTS experiment (
   decided_at     TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (project, id)
 );`
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(cloud.AsSystem(context.Background(), "migrate"), time.Minute)
 	defer cancel()
 	if err := dialect.Of(s.db).Migrate(ctx, s.db, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, ddl)
