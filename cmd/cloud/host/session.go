@@ -10,8 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/datastore"
 	"hanzo.ai/cloud/internal/driver/postgres"
 	"hanzo.ai/cloud/internal/driver/relay"
+	"hanzo.ai/cloud/internal/driver/warehouse"
 	"hanzo.ai/cloud/internal/session"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/coord"
@@ -50,6 +52,7 @@ func startSession(ctx context.Context, app *zip.App, co *coord.Coord) error {
 		MaxStreams: childStreams,
 	})
 	postgres.Serve(srv)
+	warehouse.New(datastore.Store(), manifest.WarehouseSystem).Serve(srv)
 	if b, bus := co.Backing(); b != nil {
 		relay.New(b, bus, co.Prefix(), manifest.KVSpaces).Serve(srv)
 	}

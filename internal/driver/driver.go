@@ -18,11 +18,11 @@
 package driver
 
 import (
-	_ "hanzo.ai/cloud/internal/driver/datastore"
-	_ "hanzo.ai/cloud/internal/driver/relay/child"
 	_ "hanzo.ai/cloud/internal/driver/ledger"
 	_ "hanzo.ai/cloud/internal/driver/postgres"
 	_ "hanzo.ai/cloud/internal/driver/pubsub"
 	_ "hanzo.ai/cloud/internal/driver/pubsub/stream"
+	_ "hanzo.ai/cloud/internal/driver/relay/child"
 	_ "hanzo.ai/cloud/internal/driver/s3"
+	_ "hanzo.ai/cloud/internal/driver/warehouse/child"
 )
