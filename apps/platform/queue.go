@@ -106,6 +106,8 @@ var (
 	// forgeAbsentUntil is when, in Unix nanoseconds, a drain next asks KMS for the
 	// forge token after finding none.
 	forgeAbsentUntil atomic.Int64
+	// outgrownLog says why each outgrown forge job waits once an hour.
+	outgrownLog = cloud.NewLogLimiter(time.Hour)
 )
 
 // forgeAbsentRecheck is how long the queue leaves the forge alone after this
@@ -351,6 +353,12 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		case errors.Is(err, errTooManyRunners), errors.Is(err, errNoNode):
 			full[lane] = err
 			s.Log.Info("runner queue: lane waits", "lane", lane, "repo", repo, "job", j.ID, "err", err)
+		case errors.Is(err, errOutgrown):
+			// Asked every pass, in case a node's room grew; said once an hour.
+			if ok, _ := outgrownLog.Allow(repo + "#" + strconv.FormatInt(j.ID, 10)); ok {
+				s.Log.Warn("runner queue: job outgrows every node of its architecture and stays queued; give a node more room for runners (fewer other pods, more memory, a higher LimitRange max), or its peak governs until it ages out",
+					"repo", repo, "job", j.ID, "ages_out_after", historyAge.String(), "err", err)
+			}
 		case apierrors.IsAlreadyExists(err):
 			// The job has its runner — unless that runner is SPENT. An ephemeral
 			// runner takes whatever task the forge hands it, so the Job named for

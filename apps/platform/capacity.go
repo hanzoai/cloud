@@ -79,6 +79,11 @@ const (
 	// floorCPU is the least CPU a runner with history asks, so a workload that
 	// idled once is not placed with nothing.
 	floorCPU = 250
+	// historyAge is how long a finished run sizes its workload. A peak older than
+	// a week, one recorded at a limit the kernel killed it at too, stops
+	// governing: a workload no node could size above its peak (errOutgrown) is
+	// run again, from what its newer runs say or from the baseline.
+	historyAge = 7 * 24 * time.Hour
 	// runnerDisk is every runner's disk request and runnerDiskLimit its ceiling.
 	// A runner with no ephemeral-storage request is best-effort for disk: the
 	// scheduler places it on a node that is already full and the kubelet evicts it
@@ -113,9 +118,11 @@ const (
 var errNoNode = fmt.Errorf("runner: no node in this cluster can run the job: %w", cloud.ErrRunnerCapacity)
 
 // errOutgrown is a job whose workload peaked at or above the most memory any
-// node of its architecture gives one runner — its room, the LimitRange's max,
-// a quota's half — so no room that frees would admit it. The job stays queued,
-// and holds no lane: the jobs behind it are admitted on their own sizes.
+// node of its architecture gives one runner — its room less what its other pods
+// hold, the LimitRange's max, a quota's half — so no runner finishing would
+// admit it. The job stays queued, and holds no lane: the jobs behind it are
+// admitted on their own sizes. Its peak governs until it ages out of the
+// history (historyAge).
 var errOutgrown = fmt.Errorf("runner: no node can size the job's runner above its largest peak: %w", cloud.ErrRunnerCapacity)
 
 // Each refusal for room is errTooManyRunners, and says what held it back, which
@@ -692,6 +699,11 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		return v, fmt.Errorf("pods: %w", err)
 	}
 	vms := map[string]int64{} // the memory.max of every microVM, by node
+	type held struct {
+		node string
+		mem  int64
+	}
+	others := map[string]held{} // the memory every other pod requests, by namespace/name
 	born, bound, unready := map[types.UID]bool{}, map[types.UID]bool{}, map[types.UID]bool{}
 	waiting, started := map[types.UID]time.Time{}, map[types.UID]time.Time{}
 	for i := range pods.Items {
@@ -715,6 +727,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 				vms[on] += podLimit(spec).mem
 			} else {
 				v.nodes[j].other += req.mem
+				others[p.GetNamespace()+"/"+p.GetName()] = held{on, req.mem}
 			}
 		}
 		// Which runner Jobs have a pod, finished ones too: a Job whose pod ran and
@@ -771,10 +784,27 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 				v.nodes[j].used = read(usage, 0)
 			}
 		}
-		// What the pods that are not microVMs use is the node's use less the
-		// microVMs' memory.max, which limits already holds: a microVM's pod metrics
-		// read its guest's container alone, not the memory its sandbox holds on the
-		// host.
+		// A pod that is no microVM holds what it requests or what it uses,
+		// whichever is more: its pod metrics read its own memory on the host. A
+		// microVM's read only its guest's container, not what its sandbox holds, so
+		// a microVM is counted at its memory.max (limits). Together the other pods
+		// hold no less than the node's use less every microVM's memory.max.
+		if pm, err := k.dyn.Resource(k8s.PodMetrics).List(ctx, metav1.ListOptions{}); err == nil {
+			for i := range pm.Items {
+				o, ok := others[pm.Items[i].GetNamespace()+"/"+pm.Items[i].GetName()]
+				if !ok {
+					continue
+				}
+				var use int64
+				containers, _, _ := unstructured.NestedSlice(pm.Items[i].Object, "containers")
+				for _, c := range containers {
+					m, _ := c.(map[string]any)
+					u, _, _ := unstructured.NestedMap(m, "usage")
+					use += read(u, 0).mem
+				}
+				v.nodes[at[o.node]].other += max(0, use-o.mem)
+			}
+		}
 		for j := range v.nodes {
 			v.nodes[j].other = max(v.nodes[j].other, v.nodes[j].used.mem-vms[v.nodes[j].name])
 		}
@@ -980,7 +1010,7 @@ func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
 		want.mem = max(mib(up(slices.Max(mem))), above, floorMem)
 		burst.cpu = max(floor.cpu, 4*want.cpu, up(p90(peak)))
 	}
-	want.mem = min(max(want.mem, b.min.mem), b.max.mem, top.lim.mem, top.req.mem)
+	want.mem = min(max(want.mem, b.min.mem), b.max.mem, top.lim.mem, top.req.mem) &^ (mi - 1)
 	floor.mem, burst.mem = want.mem, want.mem
 	// A maxLimitRequestRatio holds the limit to a multiple of the request, so the
 	// request is raised to what the floor needs under it, never the floor lowered.
@@ -1074,9 +1104,12 @@ func (pl placement) limitRoom(n node) int64 { return pl.room(n).mem - n.other }
 // each quota's requests, so a runner the halves (view.share) leave room for
 // always fits, and no request waits for more than the quota can ever give it. A
 // limit is held to what each quota's limits have left, down to the floor; fits
-// refuses one held below it.
+// refuses one held below it. Memory is held to what the node's room leaves
+// beside its other pods (limitRoom), which runners finishing never free: a
+// workload whose headroom does not fit there is sized toward its peak instead.
 func (pl placement) size(n node) (shape, amount, string, int) {
 	top := shape{req: pl.room(n).sub(pl.overhead), lim: n.alloc.min(pl.bounds.pod.sub(pl.overhead))}
+	top.req.mem = max(0, pl.limitRoom(n)-pl.overhead.mem)
 	top.req = top.req.min(top.lim)
 	for _, q := range pl.quotas {
 		half := q.hard.req.sub(amount{q.hard.req.cpu / 2, q.hard.req.mem / 2, q.hard.req.disk / 2})
@@ -1203,7 +1236,7 @@ func (pl placement) place(nodes []node) (choice, error) {
 		}
 		sh, floor, clamped, runs := pl.size(n)
 		if sh.req.mem < floor.mem {
-			why = append(why, fmt.Sprintf("%s: no room above its largest peak: %v needed, %v at most", n.name, binary(floor.mem), binary(sh.req.mem/mi*mi)))
+			why = append(why, fmt.Sprintf("%s: no room above its largest peak: %v needed, %v at most", n.name, binary(floor.mem), binary(sh.req.mem)))
 			continue
 		}
 		if r, q := pl.fits(n, sh, floor); r != "" {
@@ -1772,7 +1805,7 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 		if _, ok := runs[arch]; ok || !nd.accepts(n) {
 			continue
 		}
-		if runs[arch], err = s.State.store.runs(ctx, ev.Org, work, arch, p.window); err != nil {
+		if runs[arch], err = s.State.store.runs(ctx, ev.Org, work, arch, p.window, time.Now().Add(-historyAge)); err != nil {
 			// The history sizes the runner and is not a gate: without it the runner
 			// asks the baseline, inside the same ceilings.
 			s.Log.Warn("runner: usage history unreadable; sizing by the baseline", "workload", work, "arch", arch, "err", err)
@@ -1819,6 +1852,7 @@ func runnerGrants(ns string) []grant {
 		{"batch", "jobs", "delete", ns, stuck},
 		{k8s.NodeMetrics.Group, "nodes", "list", "", degraded},
 		{k8s.PodMetrics.Group, "pods", "list", ns, unsized},
+		{k8s.PodMetrics.Group, "pods", "list", "", "placement counts a pod that is no microVM at its request, whatever it uses"},
 	}
 }
 

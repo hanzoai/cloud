@@ -225,11 +225,11 @@ func TestAnOutgrownJobDoesNotHoldBackItsLane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// van, the one amd64 node of the microVM runtime, gives a runner 38653Mi at
-	// most: 80% of its 54.68Gi less the 6Gi overhead.
+	// van, the one amd64 node of the microVM runtime, gives a runner 28413Mi at
+	// most: 80% of its 54.68Gi, less its 10Gi serving pod, less the 6Gi overhead.
 	labels := []string{"linux-amd64"}
 	if err := s.State.store.recordRun(ctx, record{org: org, workload: workload("forge", "hanzo-inc/big", labels), arch: "amd64", pod: "b0",
-		cpu: 1000, cpuPeak: 2000, mem: 38 * gi, samples: 40}, time.Unix(1000, 0)); err != nil {
+		cpu: 1000, cpuPeak: 2000, mem: 38 * gi, samples: 40}, recent(0)); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -259,7 +259,7 @@ func TestAnOutgrownJobDoesNotHoldBackItsLane(t *testing.T) {
 	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, "runner-factory-big-4", metav1.GetOptions{}); err == nil {
 		t.Fatal("job 4 got a runner below its 38Gi peak")
 	}
-	if want := "van: no room above its largest peak: 38913Mi needed, 38653Mi at most"; !strings.Contains(buf.String(), want) {
+	if want := "van: no room above its largest peak: 38913Mi needed, 28413Mi at most"; !strings.Contains(buf.String(), want) {
 		t.Fatalf("the pass logged:\n%s\nwant %s", buf.String(), want)
 	}
 }

@@ -165,7 +165,8 @@ func TestPlace(t *testing.T) {
 		}(), []node{big}, "quota q pods", errTooManyRunners},
 		{"a tie goes to the first by name", base(need{}), []node{with(big, func(n *node) { n.name = "z" }), with(big, func(n *node) { n.name = "m" })}, "m", nil},
 		{"microVM memory limits already on a node", base(need{}), []node{small, with(big, func(n *node) { n.limits = 90 * gi })}, "a", nil},
-		{"other pods' memory leaves no room for a microVM", base(need{}), []node{with(big, func(n *node) { n.other = 90 * gi })}, "b: no room for memory limits: 16Gi asked, 12697Mi free", errTooManyRunners},
+		{"other pods' memory sizes the microVM to what they leave", base(need{}), []node{with(big, func(n *node) { n.other = 90 * gi })}, "b", nil},
+		{"other pods leave less than the least runner", base(need{}), []node{with(big, func(n *node) { n.other = 96 * gi })}, "b: too small for a runner", errTooManyRunners},
 		{"the request is the whole microVM: room for a small request is no room", base(need{}), []node{with(small, func(n *node) { n.held.mem = 40 * gi })}, "a: no room for memory: 16Gi asked, 11468Mi free", errTooManyRunners},
 		{"a GPU node's taint is not tolerated", base(need{accel: "nvidia"}), []node{small, with(machine("b", "amd64", "nvidia", 32, 128), func(n *node) { n.taints = []taint{{"nvidia.com/gpu", "", "NoSchedule"}} })}, "a", nil},
 	} {
@@ -827,7 +828,8 @@ func TestKilledAt(t *testing.T) {
 }
 
 // The table keeps one row per pod, answers a workload's newest runs on one
-// architecture first, and keeps only the newest usageKept of them.
+// architecture first, none that ended before the time asked, and keeps only the
+// newest usageKept of them.
 func TestRunnerUsageStore(t *testing.T) {
 	st := newTestStore(t)
 	ctx := context.Background()
@@ -842,22 +844,25 @@ func TestRunnerUsageStore(t *testing.T) {
 	}
 	rec("p204", "amd64", 999999, 999999) // the same pod again changes nothing
 	rec("arm", "arm64", 7, 5000)
-	runs, err := st.runs(ctx, "hanzo", "w", "amd64", 3)
+	runs, err := st.runs(ctx, "hanzo", "w", "amd64", 3, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(runs) != 3 || runs[0] != (run{usageKept + 5, usageKept + 5, (usageKept + 5) * mi}) || runs[2].cpu != usageKept+3 {
 		t.Fatalf("newest three: %+v", runs)
 	}
-	all, err := st.runs(ctx, "hanzo", "w", "amd64", 1000)
+	all, err := st.runs(ctx, "hanzo", "w", "amd64", 1000, time.Time{})
 	if err != nil || len(all) != usageKept || all[len(all)-1].cpu != 6 {
 		t.Fatalf("kept %d (oldest %+v), %v; want the newest %d", len(all), all[len(all)-1], err, usageKept)
 	}
-	if other, err := st.runs(ctx, "acme", "w", "amd64", 10); err != nil || len(other) != 0 {
+	if other, err := st.runs(ctx, "acme", "w", "amd64", 10, time.Time{}); err != nil || len(other) != 0 {
 		t.Fatalf("another org read %d runs, %v", len(other), err)
 	}
-	if arm, err := st.runs(ctx, "hanzo", "w", "arm64", 10); err != nil || len(arm) != 1 || arm[0].cpu != 7 {
+	if arm, err := st.runs(ctx, "hanzo", "w", "arm64", 10, time.Time{}); err != nil || len(arm) != 1 || arm[0].cpu != 7 {
 		t.Fatalf("arm64: %+v, %v", arm, err)
+	}
+	if recent, err := st.runs(ctx, "hanzo", "w", "amd64", 1000, time.Unix(1000+usageKept+3, 0)); err != nil || len(recent) != 2 || recent[1].cpu != usageKept+4 {
+		t.Fatalf("runs that ended at or after the last two: %+v, %v", recent, err)
 	}
 }
 

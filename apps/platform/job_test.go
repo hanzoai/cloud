@@ -440,7 +440,7 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		work := workload("forge", "hanzo-inc/cloud", c.labels)
 		for j, r := range c.runs {
 			if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: work, arch: "amd64", pod: fmt.Sprint(work, j),
-				cpu: r.cpu, cpuPeak: r.peak, mem: r.mem, samples: 40}, time.Unix(int64(1000+j), 0)); err != nil {
+				cpu: r.cpu, cpuPeak: r.peak, mem: r.mem, samples: 40}, recent(j)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -802,7 +802,7 @@ func TestHistorySizedRunnersUnderTheLiveQuota(t *testing.T) {
 	work := workload("github", "hanzoai/cloud", release)
 	for i := range 3 {
 		if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: work, arch: "amd64", pod: fmt.Sprint(work, i),
-			cpu: 16000, cpuPeak: 32000, mem: 30 << 30, samples: 40}, time.Unix(int64(1000+i), 0)); err != nil {
+			cpu: 16000, cpuPeak: 32000, mem: 30 << 30, samples: 40}, recent(i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -885,7 +885,7 @@ func TestTheForgeHalfCountsTheRunnerItAdds(t *testing.T) {
 	}{{"hanzo-inc/a", "linux-arm64", "arm64", 8720}, {"hanzo-inc/b", "linux-amd64", "amd64", 20000}} {
 		work := workload("forge", c.repo, []string{c.label})
 		if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: work, arch: c.arch, pod: work,
-			cpu: c.cpu, cpuPeak: 2 * c.cpu, mem: gi, samples: 40}, time.Unix(int64(1000+i), 0)); err != nil {
+			cpu: c.cpu, cpuPeak: 2 * c.cpu, mem: gi, samples: 40}, recent(i)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -902,6 +902,12 @@ func TestTheForgeHalfCountsTheRunnerItAdds(t *testing.T) {
 			t.Fatalf("github %s beside the forge's half: %v", l, err)
 		}
 	}
+}
+
+// recent is when the i-th of a test's runs ended: within the history's age,
+// later for a larger i.
+func recent(i int) time.Time {
+	return time.Now().Add(-time.Hour).Add(time.Duration(i) * time.Second)
 }
 
 // measuredLAN is the LAN cluster's nodes as they report themselves — van
@@ -984,7 +990,7 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 	light := []string{"linux-amd64"}
 	work := workload("github", "hanzoai/universe", light)
 	if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: work, arch: "amd64", pod: "u0",
-		cpu: 1000, cpuPeak: 2000, mem: 2119 * mi, samples: 40}, time.Unix(1000, 0)); err != nil {
+		cpu: 1000, cpuPeak: 2000, mem: 2119 * mi, samples: 40}, recent(0)); err != nil {
 		t.Fatal(err)
 	}
 	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/universe", Token: "jit", Labels: light}

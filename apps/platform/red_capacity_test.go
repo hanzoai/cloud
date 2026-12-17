@@ -102,7 +102,7 @@ func TestAMicroVMsHostMemoryIsCountedOnce(t *testing.T) {
 	light := []string{"linux-amd64"}
 	work := workload("github", "hanzoai/universe", light)
 	if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: work, arch: "amd64", pod: "u0",
-		cpu: 1000, cpuPeak: 2000, mem: 2119 * mi, samples: 40}, time.Unix(1000, 0)); err != nil {
+		cpu: 1000, cpuPeak: 2000, mem: 2119 * mi, samples: 40}, recent(0)); err != nil {
 		t.Fatal(err)
 	}
 	ev := cloud.JobEvent{Provider: "github", Org: "hanzo", Repo: "hanzoai/universe", Token: "jit", Labels: light, ID: 1}
