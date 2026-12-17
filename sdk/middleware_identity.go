@@ -38,6 +38,7 @@ package cloud
 // that is never sent.
 
 import (
+	"fmt"
 	"cmp"
 	"context"
 	"errors"
@@ -425,11 +426,21 @@ func IdentityMiddleware(cfg *Config) zip.Handler {
 // issuer its own document names), and panics on a configuration that names none: a
 // binary with no one to trust must not start as one that trusts anyone.
 func BoundaryOf(cfg *Config) *Boundary {
-	b, err := newBoundary(discoveryURLs(cfg), cfg.DiscoveryClient, 0)
+	b, err := NewBoundary(cfg)
 	if err != nil {
 		panic(err)
 	}
 	return b
+}
+
+// NewBoundary is BoundaryOf for a caller that can refuse to start: a configuration
+// that names no provider to trust is returned as an error, not a panic.
+func NewBoundary(cfg *Config) (*Boundary, error) {
+	b, err := newBoundary(discoveryURLs(cfg), cfg.DiscoveryClient, 0)
+	if err != nil {
+		return nil, fmt.Errorf("identity: no IAM issuer to trust: %w", err)
+	}
+	return b, nil
 }
 
 // discoveryURLs are the providers cfg trusts: the one it names, and each registered
