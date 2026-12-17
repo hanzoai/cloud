@@ -69,14 +69,14 @@ func TestSize(t *testing.T) {
 			shape{amount{floorCPU, floorMem, 10 * gi}, amount{6000, floorMem, 80 * gi}}, amount{6000, floorMem, 80 * gi}},
 		{"a heavy workload takes its peak with headroom, above the baseline", []run{{4000, 8000, 20 * gi}}, top, open,
 			shape{amount{5000, 25 * gi, 10 * gi}, amount{20000, 25 * gi, 80 * gi}}, amount{6000, 25 * gi, 80 * gi}},
-		{"the LimitRange's max caps request and limit; the memory floor stays above the peak", []run{{20000, 30000, 40 * gi}}, top, bounds{max: amount{8000, 32 * gi, unbounded}, pod: boundless, ratio: boundless},
-			shape{amount{8000, 32 * gi, 10 * gi}, amount{8000, 32 * gi, 80 * gi}}, amount{8000, 40*gi + mi, 80 * gi}},
+		{"the LimitRange's max caps request and limit; the memory floor is the peak with half the headroom", []run{{20000, 30000, 40 * gi}}, top, bounds{max: amount{8000, 32 * gi, unbounded}, pod: boundless, ratio: boundless},
+			shape{amount{8000, 32 * gi, 10 * gi}, amount{8000, 32 * gi, 80 * gi}}, amount{8000, 45 * gi, 80 * gi}},
 		{"the node's room caps the CPU request, not the CPU limit", []run{{20000, 20000, 4 * gi}}, shape{req: amount{6000, 100 * gi, 300 * gi}, lim: top.lim}, open,
 			shape{amount{6000, 8 * gi, 10 * gi}, amount{20000, 8 * gi, 80 * gi}}, amount{6000, 8 * gi, 80 * gi}},
 		{"the node's room caps the memory, request and limit alike", nil, shape{req: amount{16000, 12 * gi, 300 * gi}, lim: top.lim}, open,
 			shape{amount{1500, 12 * gi, 10 * gi}, amount{6000, 12 * gi, 80 * gi}}, amount{6000, 12 * gi, 80 * gi}},
-		{"a node's room below the peak caps the memory, not its floor", []run{{1000, 1000, 20 * gi}}, shape{req: amount{16000, 12 * gi, 300 * gi}, lim: top.lim}, open,
-			shape{amount{1250, 12 * gi, 10 * gi}, amount{6000, 12 * gi, 80 * gi}}, amount{6000, 20*gi + mi, 80 * gi}},
+		{"a node's room below the peak caps the memory, not its floor: the peak with half the headroom", []run{{1000, 1000, 20 * gi}}, shape{req: amount{16000, 12 * gi, 300 * gi}, lim: top.lim}, open,
+			shape{amount{1250, 12 * gi, 10 * gi}, amount{6000, 12 * gi, 80 * gi}}, amount{6000, 23040 * mi, 80 * gi}},
 		{"the LimitRange's min raises it", nil, top, bounds{min: amount{2000, 20 * gi, 0}, max: boundless, pod: boundless, ratio: boundless},
 			shape{amount{2000, 20 * gi, 10 * gi}, amount{6000, 20 * gi, 80 * gi}}, amount{6000, 20 * gi, 80 * gi}},
 		{"the LimitRange's ratio raises the CPU request to hold the floor; memory meets any ratio", nil, top, bounds{max: boundless, pod: boundless, ratio: amount{2000, 1000, unbounded}},
@@ -647,7 +647,8 @@ func TestMissingGrants(t *testing.T) {
 	k.dyn.(*dynamicfake.FakeDynamicClient).PrependReactor("create", "selfsubjectaccessreviews", func(a clienttesting.Action) (bool, runtime.Object, error) {
 		obj := a.(clienttesting.CreateAction).GetObject().(*unstructured.Unstructured).DeepCopy()
 		attrs, _, _ := unstructured.NestedStringMap(obj.Object, "spec", "resourceAttributes")
-		denied := attrs["resource"] == "limitranges" || attrs["group"] == "metrics.k8s.io" && attrs["resource"] == "nodes"
+		denied := attrs["resource"] == "limitranges" || attrs["group"] == "metrics.k8s.io" && attrs["resource"] == "nodes" ||
+			attrs["group"] == "metrics.k8s.io" && attrs["resource"] == "pods" && attrs["namespace"] == ""
 		_ = unstructured.SetNestedField(obj.Object, !denied, "status", "allowed")
 		return true, obj, nil
 	})
@@ -659,7 +660,9 @@ func TestMissingGrants(t *testing.T) {
 	for _, g := range missing {
 		got = append(got, g.String())
 	}
-	if want := []string{"list limitranges.core in hanzo", "list nodes.metrics.k8s.io in every namespace"}; !slices.Equal(got, want) {
+	// The pod metrics of every namespace are asked apart from the runner
+	// namespace's: placement counts each other pod at its own use.
+	if want := []string{"list limitranges.core in hanzo", "list nodes.metrics.k8s.io in every namespace", "list pods.metrics.k8s.io in every namespace"}; !slices.Equal(got, want) {
 		t.Fatalf("missing %v, want %v", got, want)
 	}
 	// Every call a runner's life takes is asked too: its Job and Secret made, the
@@ -669,7 +672,7 @@ func TestMissingGrants(t *testing.T) {
 	for _, g := range runnerGrants("hanzo") {
 		asked[g.verb+" "+g.resource] = true
 	}
-	for _, w := range []string{"create jobs", "get jobs", "delete jobs", "create secrets"} {
+	for _, w := range []string{"create jobs", "get jobs", "delete jobs", "create secrets", "list runtimeclasses"} {
 		if !asked[w] {
 			t.Errorf("the grant check does not ask %s", w)
 		}

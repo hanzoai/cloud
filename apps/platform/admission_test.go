@@ -166,7 +166,7 @@ func TestAnOrgHoldsHalfTheMicroVMRoom(t *testing.T) {
 		for i := range 20 {
 			mem := int64(gi)
 			if i == 0 {
-				mem = 50 * gi
+				mem = 48 * gi
 			}
 			if err := s.State.store.recordRun(ctx, record{org: "hog", workload: work, arch: c.arch, pod: fmt.Sprint(work, i),
 				cpu: 1000, cpuPeak: 2000, mem: mem, samples: 40}, recent(i)); err != nil {
@@ -551,7 +551,7 @@ func TestAnOrgHoldingNoRunnerIsNotRefusedByItsShare(t *testing.T) {
 		for i := range 20 {
 			mem := gi
 			if i == 0 {
-				mem = 50 * gi // its p90 limit: 56Gi with headroom, past half of what dgx holds for microVMs
+				mem = 48 * gi // 60Gi with headroom, held to the LimitRange's 56Gi: past half of what dgx holds for microVMs
 			}
 			if err := s.State.store.recordRun(ctx, record{org: org, workload: work, arch: "arm64", pod: fmt.Sprint(work, i),
 				cpu: 1000, cpuPeak: 2000, mem: mem, samples: 40}, recent(i)); err != nil {

@@ -46,6 +46,7 @@ import (
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/secret"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const (
@@ -289,6 +290,18 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		s.Log.Warn("runner queue: forge queue", "err", err)
 		return 0
 	}
+	// A job whose runner Job is made and not finished has its runner, booting or
+	// registering, and the forge lists it until it registers: asked again, it
+	// would count that runner against its own room and hold its lane. A finished
+	// one is asked again, so a spent runner is reclaimed (IsAlreadyExists).
+	made := map[string]bool{}
+	if ns, err := ownNamespace(); err == nil {
+		if list, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace(ns).List(ctx, metav1.ListOptions{LabelSelector: "hanzo.ai/managed-by=platform,hanzo.ai/runner"}); err == nil {
+			for i := range list.Items {
+				made[list.Items[i].GetName()] = !jobFinished(&list.Items[i])
+			}
+		}
+	}
 	started := 0
 	full := map[string]error{}    // each lane held this pass, by the refusal that holds it
 	spent := map[string]bool{}    // each share refused this pass, by lane
@@ -304,6 +317,9 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		arch, err := runnerNode(j.Labels)
 		if err != nil {
 			continue // a macOS or Windows job, which a host takes and a pod cannot
+		}
+		if made[cloud.RunnerName("forge", j.Repo, j.ID, 0)] {
+			continue
 		}
 		lane := runnerLane(need{arch: arch, accel: runnerAccel(j.Labels)})
 		priority := runnerPriority(org, j.Labels)

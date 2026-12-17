@@ -259,7 +259,7 @@ func TestAnOutgrownJobDoesNotHoldBackItsLane(t *testing.T) {
 	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, "runner-factory-big-4", metav1.GetOptions{}); err == nil {
 		t.Fatal("job 4 got a runner below its 38Gi peak")
 	}
-	if want := "van: no room above its largest peak: 38913Mi needed, 28413Mi at most"; !strings.Contains(buf.String(), want) {
+	if want := "van: no room above its largest peak: 43776Mi needed, 28413Mi at most"; !strings.Contains(buf.String(), want) {
 		t.Fatalf("the pass logged:\n%s\nwant %s", buf.String(), want)
 	}
 }

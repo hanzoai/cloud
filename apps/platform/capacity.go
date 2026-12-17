@@ -671,9 +671,24 @@ type view struct {
 // may not serve: without it placement goes by requests alone.
 func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	var v view
-	rc, err := k.dyn.Resource(k8s.RuntimeClasses).Get(ctx, microVMRuntime, metav1.GetOptions{})
+	// Every RuntimeClass whose handler is a Kata one boots a microVM at its pod's
+	// limit: the runners' and any other, a sandbox's kata-fc too.
+	classes, err := k.dyn.Resource(k8s.RuntimeClasses).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return v, fmt.Errorf("runtime class %s: %w", microVMRuntime, err)
+		return v, fmt.Errorf("runtime classes: %w", err)
+	}
+	var rc *unstructured.Unstructured
+	vm := map[string]bool{}
+	for i := range classes.Items {
+		c := &classes.Items[i]
+		handler, _ := c.Object["handler"].(string)
+		vm[c.GetName()] = strings.HasPrefix(handler, "kata")
+		if c.GetName() == microVMRuntime {
+			rc = c
+		}
+	}
+	if rc == nil {
+		return v, fmt.Errorf("runtime class %s: not found", microVMRuntime)
 	}
 	overhead, _, _ := unstructured.NestedMap(rc.Object, "overhead", "podFixed")
 	selector, _, _ := unstructured.NestedStringMap(rc.Object, "scheduling", "nodeSelector")
@@ -719,10 +734,10 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		if j, ok := at[on]; ok && !ran {
 			req := podRequest(spec)
 			v.nodes[j].held = v.nodes[j].held.add(req)
-			// A microVM — a runner's, a build's — boots at its limit and keeps what
-			// its guest touches, so it holds its memory.max of the node whatever it
-			// uses.
-			if isRunner || spec["runtimeClassName"] == microVMRuntime {
+			// A microVM — a runner's, a build's, a sandbox's — boots at its limit and
+			// keeps what its guest touches, so it holds its memory.max of the node
+			// whatever it uses.
+			if class, _ := spec["runtimeClassName"].(string); isRunner || vm[class] {
 				v.nodes[j].limits += podLimit(spec).mem
 				vms[on] += podLimit(spec).mem
 			} else {
@@ -989,24 +1004,28 @@ func (sh shape) resources() map[string]any {
 // no less than floorMem: a workload whose label is shared by heavy and light jobs
 // takes what its heaviest job took. It is held to the LimitRange's min and max
 // and to the node's room for a request, and it is its own floor: a quota short of
-// limits refuses the runner rather than boot it smaller. Its floor is also above
-// the largest peak, so a node that cannot give it that refuses it (place): a
-// runner killed for memory is recorded at its limit (killedAt), and the next is
-// sized above it or not at all.
+// limits refuses the runner rather than boot it smaller. Its floor is the
+// largest peak with half the headroom, and above the peak at none, so a node
+// that cannot give it that refuses it (place). A peak is sampled every 15 s, and
+// a microVM's guest kernel kills at the limit with an exit 137 the kubelet does
+// not call OOMKilled, so such a run is recorded at its sampled peak, which may
+// sit just under the limit it died at: half the headroom above that peak is more
+// than that limit, and the next runner is sized past it or not at all. A runner
+// the kubelet reports OOMKilled is recorded at its limit (killedAt).
 func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
 	up := func(v int64) int64 { return v * (100 + headroom) / 100 }
 	mib := func(v int64) int64 { return (v + 1<<20 - 1) &^ (1<<20 - 1) }
 	want := amount{baselineCPU, baselineMem, runnerDisk}
 	floor := amount{baselineCPULimit, 0, runnerDiskLimit}
 	burst := floor
-	above := int64(0) // the least memory above the largest peak, to the MiB
+	above := int64(0) // the least memory a node must give: the largest peak with half the headroom, to the MiB
 	if len(runs) > 0 {
 		cpu, peak, mem := make([]int64, len(runs)), make([]int64, len(runs)), make([]int64, len(runs))
 		for i, r := range runs {
 			cpu[i], peak[i], mem[i] = r.cpu, r.peak, r.mem
 		}
 		want.cpu = max(up(p90(cpu)), floorCPU)
-		above = mib(slices.Max(mem) + 1)
+		above = mib(max(slices.Max(mem)*(200+headroom)/200, slices.Max(mem)+1))
 		want.mem = max(mib(up(slices.Max(mem))), above, floorMem)
 		burst.cpu = max(floor.cpu, 4*want.cpu, up(p90(peak)))
 	}
@@ -1841,6 +1860,7 @@ func runnerGrants(ns string) []grant {
 	)
 	return []grant{
 		{"node.k8s.io", "runtimeclasses", "get", "", refused},
+		{"node.k8s.io", "runtimeclasses", "list", "", refused},
 		{"", "nodes", "list", "", refused},
 		{"", "pods", "list", "", refused},
 		{"batch", "jobs", "list", ns, refused},

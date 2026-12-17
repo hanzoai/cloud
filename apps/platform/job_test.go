@@ -935,11 +935,15 @@ func measuredLAN() []runtime.Object {
 			"tolerations":  []any{map[string]any{"key": "dedicated", "operator": "Equal", "value": "code-exec", "effect": "NoSchedule"}},
 		},
 	}}
+	// kata-fc, the sandbox's microVM, as universe declares it beside kata-clh.
+	fc := rc.DeepCopy()
+	fc.SetName("kata-fc")
+	fc.Object["handler"] = "kata-fc"
 	quota := runnerQuota(map[string]any{"pods": "26", "requests.cpu": "80", "requests.memory": "192Gi", "limits.cpu": "192", "limits.memory": "512Gi"})
 	return []runtime.Object{
 		testNode("van", "amd64", "54500m", "57341064Ki", kvm),
 		testNode("dgx", "arm64", "20", "123404088Ki", kvm),
-		evo, serving, rc, quota, liveLimits(),
+		evo, serving, rc, fc, quota, liveLimits(),
 	}
 }
 

@@ -137,11 +137,12 @@ func TestAMicroVMsHostMemoryIsCountedOnce(t *testing.T) {
 	}
 }
 
-// A runner's memory is sized above the largest peak its workload reached, or
-// it is not launched: a node whose room for a runner is 34Gi refuses a workload
-// that peaked at 36Gi, boots one that peaked at 30Gi at 34Gi, and, once that
-// runner is killed for memory and recorded at its limit, refuses the next rather
-// than boot it at the same size. With every node of its kind too small the job
+// A runner's memory is the largest peak its workload reached with at least half
+// its headroom, or it is not launched: a node whose room for a runner is 34Gi
+// refuses a workload that peaked at 36Gi (40.5Gi needed), boots one that peaked
+// at 30Gi (33.75Gi needed) at 34Gi, and, once that runner is killed for memory
+// and recorded at its limit, refuses the next rather than boot it at the same
+// size. With every node of its kind too small the job
 // is errOutgrown, which holds no lane; with another node only full, it waits for
 // that node's room.
 func TestARunnerIsSizedAboveItsLargestPeak(t *testing.T) {
@@ -152,7 +153,7 @@ func TestARunnerIsSizedAboveItsLargestPeak(t *testing.T) {
 		runs: map[string][]run{"amd64": {{cpu: 1000, peak: 2000, mem: 36 * gi}}}, policy: policy{reserve: 20, headroom: 25, window: 20}}
 	if c, err := pl.place([]node{n}); err == nil {
 		t.Errorf("admitted at %dMi with a known 36Gi peak (clamped=%q): boots below its peak", c.shape.lim.mem/mi, c.clamped)
-	} else if want := "big: no room above its largest peak: 36865Mi needed, 34Gi at most"; !strings.Contains(err.Error(), want) || !errors.Is(err, errOutgrown) || errors.Is(err, errTooManyRunners) {
+	} else if want := "big: no room above its largest peak: 41472Mi needed, 34Gi at most"; !strings.Contains(err.Error(), want) || !errors.Is(err, errOutgrown) || errors.Is(err, errTooManyRunners) {
 		t.Errorf("refusal %q, want errOutgrown naming %q", err, want)
 	}
 	full := node{name: "huge", labels: n.labels, alloc: amount{32000, 100 * gi, 400 * gi}, held: amount{mem: 80 * gi}}
@@ -167,7 +168,7 @@ func TestARunnerIsSizedAboveItsLargestPeak(t *testing.T) {
 	pl.runs["amd64"] = []run{{cpu: 1000, peak: 2000, mem: c.shape.lim.mem}} // killed for memory: recorded at its limit
 	if c2, err := pl.place([]node{n}); err == nil {
 		t.Errorf("after an OOM at %dMi the next runner is %dMi: the ratchet cannot grow", c.shape.lim.mem/mi, c2.shape.lim.mem/mi)
-	} else if want := "big: no room above its largest peak: 34817Mi needed, 34Gi at most"; !strings.Contains(err.Error(), want) {
+	} else if want := "big: no room above its largest peak: 39168Mi needed, 34Gi at most"; !strings.Contains(err.Error(), want) {
 		t.Errorf("refusal %q, want %q", err, want)
 	}
 }

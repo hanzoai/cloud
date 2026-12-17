@@ -24,17 +24,18 @@ import (
 
 // van gives one runner 28413Mi at most beside its 10Gi serving pod, which no
 // runner finishing frees: 80% of its 54.68Gi, less the serving pod, less the 6Gi
-// overhead. A workload that peaked at 25Gi, whose headroom (31.25Gi) does not
-// fit there, is sized toward its peak and starts. One that peaked at 30Gi
-// outgrows van: it holds no lane, the job behind it starts, and why it waits is
-// said once an hour, not every pass.
+// overhead. A workload that peaked at 24Gi, whose headroom (30Gi) does not fit
+// there but half of it (27Gi) does, is sized toward its peak and starts. One that
+// peaked at 30Gi (33.75Gi with half its headroom) outgrows van: it holds no lane,
+// the job behind it starts, and why it waits is said once an hour, not every
+// pass.
 func TestAJobTooBigForVanBesideItsServingPodHoldsNoLane(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		peak int64
 		run  string // the Job made on the first pass
 	}{
-		{"a 25Gi peak is sized toward it", 25 * gi, "runner-factory-wide-7"},
+		{"a 24Gi peak is sized toward it", 24 * gi, "runner-factory-wide-7"},
 		{"a 30Gi peak outgrows van", 30 * gi, "runner-factory-cloud-8"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -77,11 +78,11 @@ func TestAJobTooBigForVanBesideItsServingPodHoldsNoLane(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s not made: %v\n%s", c.run, err, buf.String())
 			}
-			if c.peak == 25*gi {
+			if c.peak == 24*gi {
 				containers, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 				lim, _, _ := unstructured.NestedString(containers[0].(map[string]any), "resources", "limits", "memory")
 				if lim != "28413Mi" {
-					t.Errorf("a 25Gi peak beside van's serving pod has a %s limit, want 28413Mi: above the peak, within what van gives", lim)
+					t.Errorf("a 24Gi peak beside van's serving pod has a %s limit, want 28413Mi: above the peak, within what van gives", lim)
 				}
 				return
 			}
@@ -90,7 +91,7 @@ func TestAJobTooBigForVanBesideItsServingPodHoldsNoLane(t *testing.T) {
 			if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, "runner-factory-wide-7", metav1.GetOptions{}); err == nil {
 				t.Fatal("job 7 got a runner below its 30Gi peak")
 			}
-			want := "van: no room above its largest peak: 30721Mi needed, 28413Mi at most"
+			want := "van: no room above its largest peak: 34560Mi needed, 28413Mi at most"
 			if logs := buf.String(); strings.Count(logs, "job outgrows every node") != 1 || !strings.Contains(logs, want) || !strings.Contains(logs, `"ages_out_after":"168h0m0s"`) {
 				t.Fatalf("two passes logged:\n%s\nwant one outgrown line naming %q", logs, want)
 			}
