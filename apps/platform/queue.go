@@ -269,11 +269,13 @@ func fairOrder(jobs []forge.Job) []forge.Job {
 // (fairOrder), and answers how many it started. The runner takes its pool's
 // oldest job, which need not be the one it was started for.
 //
-// A job refused for room, for no node of its architecture, or for the forge's
-// half, holds its lane — the architecture and accelerator it needs — for the
-// rest of the pass: the jobs behind it in that lane wait with it, so a smaller
-// one does not take the room it is waiting for, while a job of another lane,
-// whose nodes may have room, still starts. A job refused for its share (errShare)
+// A job refused for room — its nodes', a quota's or the forge's half — holds its
+// pool for the rest of the pass: the pool's jobs are sized alike (workload), so
+// each would be refused alike, while a job of another pool, sized on its own
+// history, is still asked, and a smaller one takes the room a larger one cannot.
+// A refusal no runner's size changes — no node of the job's architecture
+// (errNoNode), or another process admitting (errElsewhere) — holds its lane, the
+// architecture and accelerator it needs. A job refused for its share (errShare)
 // holds back only the jobs of that share in its lane — its org's, or the deploy
 // runners' — so another org's job in the same lane still takes the room, and the
 // org's job in another lane, where no one may contend, is still asked. Each
@@ -302,6 +304,7 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 	}
 	started := 0
 	full := map[string]error{}    // each lane held this pass, by the refusal that holds it
+	held := map[string]error{}    // each pool held this pass, by the refusal for room that holds it
 	spent := map[string]bool{}    // each share refused this pass, by lane
 	tokens := map[string]string{} // each owner's registration, asked once a pass; "" when refused
 	refused := map[string]error{} // why the forge gave an owner none
@@ -320,15 +323,20 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 			continue
 		}
 		lane := runnerLane(need{arch: arch, accel: runnerAccel(j.Labels)})
+		pool := workload("forge", j.Owner+"/"+j.Repo, j.Labels)
 		priority := runnerPriority(org, j.Labels)
 		share := org
 		if priority == deployPriorityClass {
 			share = deployPriorityClass
 		}
-		if why := full[lane]; why != nil || spent[share+" "+lane] {
+		why := full[lane]
+		if why == nil {
+			why = held[pool]
+		}
+		if why != nil || spent[share+" "+lane] {
 			if w := (waiter{org, waitsOn(why, arch)}); errors.Is(why, errTooManyRunners) && priority != deployPriorityClass && !waited[w] {
 				waited[w] = true
-				waits(s, ctx, w.org, w.arch) // it waits for room behind its lane's refusal
+				waits(s, ctx, w.org, w.arch) // it waits for room behind its lane's or pool's refusal
 			}
 			continue
 		}
@@ -364,9 +372,12 @@ func queued(s *cloud.Service[state], ctx context.Context, fc *forge.Client) int 
 		case errors.Is(err, errShare):
 			spent[share+" "+lane] = true
 			s.Log.Info("runner queue: share waits", "share", share, "lane", lane, "repo", repo, "job", j.ID, "err", err)
-		case errors.Is(err, errTooManyRunners), errors.Is(err, errNoNode):
+		case errors.Is(err, errNoNode), errors.Is(err, errElsewhere):
 			full[lane] = err
 			s.Log.Info("runner queue: lane waits", "lane", lane, "repo", repo, "job", j.ID, "err", err)
+		case errors.Is(err, errTooManyRunners):
+			held[pool] = err
+			s.Log.Info("runner queue: pool waits", "pool", pool, "lane", lane, "repo", repo, "job", j.ID, "err", err)
 		case errors.Is(err, errOutgrown):
 			// Asked every pass, in case a node's room grew; said once an hour.
 			if ok, _ := outgrownLog.Allow(repo + "#" + strconv.FormatInt(j.ID, 10)); ok {

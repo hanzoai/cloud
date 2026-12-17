@@ -663,6 +663,7 @@ type view struct {
 	runners []runner
 	metrics bool            // metrics.k8s.io answered, so nodes carry live usage
 	waiting map[waiter]bool // the orgs with a runner waiting for room, by architecture (demand)
+	rivaled bool            // a provider other than the forge has a runner waiting for room (demand)
 }
 
 // readCluster reads what placing a runner in ns depends on. A read the cluster
@@ -1304,17 +1305,20 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 // share refuses a runner of org's job, by provider, at this priority, placed on
 // a node of arch and charging c, that would hold more than its share, saying
 // why; nil when it would not. Every share counts the runner being admitted. The
-// forge's half is errTooManyRunners, which holds back every forge job of its lane
+// forge's half is errTooManyRunners, which holds back the forge jobs of its pool
 // with it (queued); an org's half and the deploy runners' are errShare, which
 // hold back only the jobs of that share.
 //
-// The forge's runners together may hold half of a quota — its pods, requests or
-// limits — across every architecture and accelerator: halves held per lane
-// would add up to the whole quota. The forge loses nothing when refused: it
-// keeps the job queued and the queue loop starts it on a later tick. A refused
-// GitHub job is delivered again only a few times, and GitHub fails it after a
-// day. cloud's own train keeps forge jobs queued most of the day, so a forge
-// drained first held every slot and no GitHub workflow ran. Deploy runners,
+// The forge's half is a rule for contention between providers, not a cap: while
+// a runner of another provider holds a quota, or waits for room (demand), the
+// forge's runners together may hold half of it — its pods, requests or limits —
+// across every architecture and accelerator: halves held per lane would add up
+// to the whole quota. The forge loses nothing when refused: it keeps the job
+// queued and the queue loop starts it on a later tick. A refused GitHub job is
+// delivered again only a few times, and GitHub fails it after a day. cloud's own
+// train keeps forge jobs queued most of the day, so a forge drained first held
+// every slot and no GitHub workflow ran. With no other provider holding or
+// waiting, the forge takes what the quota and the nodes hold. Deploy runners,
 // which preempt every other, together hold half of a quota the same way.
 //
 // An org's share is a rule for contention, not a cap: while another org holds a
@@ -1347,12 +1351,15 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 			continue
 		}
 		var forge, deploys, mine charge
+		rivaled := v.rivaled
 		for _, r := range v.runners {
 			if !q.counts(r.priority) {
 				continue
 			}
 			if forgeProvider(r.provider) {
 				forge = forge.add(r.charge(v.runtime.overhead))
+			} else {
+				rivaled = true
 			}
 			if r.priority == deployPriorityClass {
 				deploys = deploys.add(r.charge(v.runtime.overhead))
@@ -1361,7 +1368,7 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 				mine = mine.add(r.charge(v.runtime.overhead))
 			}
 		}
-		if forgeProvider(provider) {
+		if forgeProvider(provider) && rivaled {
 			if r := q.half(forge, c); r != "" {
 				return fmt.Errorf("%w: the forge would hold more than half of quota %s %s", errTooManyRunners, q.name, r)
 			}
@@ -1393,8 +1400,9 @@ func (v view) share(org, provider, priority, arch string, c charge, p policy) er
 
 // demand is which orgs have a runner waiting for room, and on which
 // architecture: a launch in flight, one refused and not served since, or a forge
-// job the queue loop last saw held behind its lane. It is what makes an org's
-// share apply (view.share). Every process keeps its own and marks each wait in
+// job the queue loop last saw held behind its lane or its pool; and which
+// providers other than the forge have one refused (contends). It is what makes
+// an org's share and the forge's half apply (view.share). Every process keeps its own and marks each wait in
 // the deployment's KV (waits); the queue lease holder, where every runner is
 // admitted (admitting), adds the others' to its own (heard), so a refusal on any
 // replica is demand where it counts.
@@ -1412,6 +1420,7 @@ type demand struct {
 	flight map[string]int       // launches of each org not yet decided
 	seen   map[waiter]time.Time // when each wait was last seen
 	ended  map[waiter]time.Time // each wait that ended: a mark no later than this is not heard
+	rivals map[string]time.Time // when each provider other than the forge last had a runner waiting
 	full   []span               // when the cluster was full, in order and apart
 }
 
@@ -1432,6 +1441,9 @@ const demandWindow = 2 * githubEvery * queueInterval
 const (
 	demandMarks = "platform:waiting"
 	servedMarks = "platform:served"
+	// rivalMarks is the KV set every process marks a provider other than the
+	// forge in, by name, when a runner of it waits for room.
+	rivalMarks = "platform:rivals"
 )
 
 // enter counts a launch of org in flight until the answer it returns is called.
@@ -1459,6 +1471,31 @@ func (d *demand) wait(org, arch string, at time.Time) {
 		d.seen = map[waiter]time.Time{}
 	}
 	d.seen[waiter{org, arch}] = at
+}
+
+// rival records that a runner of provider, which is not the forge, waited at at
+// for room. It ages as a wait does and ends only so: a runner of it admitted
+// holds the quota itself (view.share).
+func (d *demand) rival(provider string, at time.Time) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.rivals == nil {
+		d.rivals = map[string]time.Time{}
+	}
+	d.rivals[provider] = later(d.rivals[provider], at)
+}
+
+// rivaled reports whether a provider other than the forge has a runner waiting
+// at now.
+func (d *demand) rivaled(now time.Time) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, at := range d.rivals {
+		if d.age(at, now) < demandWindow {
+			return true
+		}
+	}
+	return false
 }
 
 // hear records a wait another process marked at at, unless this one saw it
@@ -1544,6 +1581,13 @@ func (d *demand) waiting(now time.Time) map[waiter]bool {
 			d.ended[w] = later(d.ended[w], at)
 		}
 	}
+	for p, at := range d.rivals {
+		if d.age(at, now) < demandWindow {
+			keep = earlier(keep, at)
+		} else {
+			delete(d.rivals, p)
+		}
+	}
 	for w, at := range d.ended {
 		if at.Before(now.Add(-2 * demandWindow)) {
 			delete(d.ended, w)
@@ -1585,6 +1629,16 @@ func waits(s *cloud.Service[state], ctx context.Context, org, arch string) {
 	}
 }
 
+// contends records that a runner of provider, which is not the forge, waits now
+// for room, here and in the deployment's KV: while it does, the forge holds no
+// more than half of a quota (view.share).
+func contends(s *cloud.Service[state], ctx context.Context, provider string) {
+	s.State.demand.rival(provider, time.Now())
+	if c := shared(s); c != nil {
+		c.Mark(ctx, rivalMarks, provider, demandWindow)
+	}
+}
+
 // serves records that org's runner was admitted now on nodes of arch, which
 // meets its wait there and its wait for any architecture, here and in the
 // deployment's KV: the process that admits next, wherever the lease goes, does
@@ -1607,7 +1661,8 @@ func serves(s *cloud.Service[state], ctx context.Context, org, arch string) {
 }
 
 // heard adds every wait the deployment's processes marked to this one's demand,
-// less those a process has marked served since.
+// less those a process has marked served since, and every provider they marked
+// contending.
 func heard(s *cloud.Service[state], ctx context.Context) {
 	c := shared(s)
 	if c == nil {
@@ -1622,6 +1677,9 @@ func heard(s *cloud.Service[state], ctx context.Context) {
 		if arch, org, ok := strings.Cut(id, "/"); ok && org != "" {
 			s.State.demand.hear(org, arch, at)
 		}
+	}
+	for provider, at := range c.Marked(ctx, rivalMarks, demandWindow) {
+		s.State.demand.rival(provider, at)
 	}
 }
 
@@ -1816,7 +1874,8 @@ func admitRunner(s *cloud.Service[state], ctx context.Context, ns string, ev clo
 		return choice{}, v, fmt.Errorf("runner: read cluster capacity: %w", err)
 	}
 	heard(s, ctx)
-	v.waiting = s.State.demand.waiting(time.Now())
+	now := time.Now()
+	v.waiting, v.rivaled = s.State.demand.waiting(now), s.State.demand.rivaled(now)
 	p := runnerPolicy(ctx)
 	runs := map[string][]run{}
 	for _, n := range v.nodes {

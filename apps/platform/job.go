@@ -571,6 +571,9 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 			if !deploy {
 				waits(s, ctx, ev.Org, waitsOn(err, arch))
 			}
+			if !forgeProvider(ev.Provider) {
+				contends(s, ctx, ev.Provider)
+			}
 			s.Log.Info("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "err", err)
 		}
 		return "", err

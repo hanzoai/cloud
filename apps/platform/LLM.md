@@ -294,12 +294,14 @@ context of its own (`cleanupTimeout`).
 - **Admit** (`admitRunner`). A launch is refused with `errTooManyRunners` (the queue retries) when no
   node has room, when a quota would overflow (overhead and unbound Jobs counted), when the forge's
   runners with this one would hold more than half of any quota's pods, requests or limits (across
-  every architecture), or when one org's runners with this one would hold more than half of any
+  every architecture) while a runner of another provider holds that quota or waits for room
+  (`contends`: a GitHub launch refused, marked in the KV set `platform:rivals` and aged as a wait
+  is; with no other provider the forge takes what the quota and the nodes hold), or when one org's runners with this one would hold more than half of any
   quota's pods, requests or limits, or of the memory the nodes have for microVMs (`vmRoom`), or
   when deploy runners with this one would hold more than half of any quota. Fairness between orgs
   is a contention rule, not a cap: the org half applies only while another org holds a runner or
   waits for room on nodes of this runner's architecture (`demand`: a launch in flight, a refusal
-  not served since, a forge job held behind its lane), and only to an org that holds a runner, so
+  not served since, a forge job held behind its lane or pool), and only to an org that holds a runner, so
   an org alone takes what the quota and the nodes hold and an org's first runner is never refused
   by its share (`quota.half` likewise never refuses a group's first: forge, deploy, org). A wait
   is per architecture: one refused only for its nodes' room (`errLane`) or by a replica without
@@ -322,10 +324,13 @@ context of its own (`cleanupTimeout`).
   stays queued, and the queue says why once an hour per job with what an operator can change. All
   three are `cloud.ErrRunnerCapacity`, which the job op answers 429. A forge job whose runner Job is
   made and not finished is not asked again while it registers, so its own runner holds no lane. The
-  queue holds back the refused (arch, accelerator) lane for a room, no-node or forge-half refusal,
-  but only the refused share in that lane — that org's jobs, or the deploy runners' — for an
-  org-half or deploy-half refusal (`errShare`), so another org's job in the lane still takes the
-  room and the org's job in another lane is still asked. It logs
+  queue holds back the refused pool (`workload`: owner and labels, whose jobs are sized alike) for a
+  room, quota or forge-half refusal, so a heavy job at the head of a lane holds back only its own
+  pool and a smaller job behind it still takes the room; the refused (arch, accelerator) lane for a
+  refusal no size changes (`errNoNode`, `errElsewhere`); and only the refused share in that lane —
+  that org's jobs, or the deploy runners' — for an org-half or deploy-half refusal (`errShare`), so
+  another org's job in the lane still takes the room and the org's job in another lane is still
+  asked. It logs
   why once per refusal, each node's reason and each quota's with what was asked and what is free
   (`van: no room for memory: 14Gi asked, 5885Mi free`), and asks providers for `view.room`
   runners: how many of the least size (1.5 cores, `floorMem`) the nodes and the quotas' pods,
@@ -365,7 +370,11 @@ Knobs are platform switches on admin.hanzo.ai's board (`flagsplane`); a value ou
 
 Ceilings are not knobs. hanzo-inc/universe `infra/k8s/priority/runner-quota.yaml` (the LimitRange and
 ResourceQuota of the runner namespace) is the single policy source, read on every launch, never
-assumed. `CLOUD_PLATFORM_MAX_CONCURRENT_RUNNERS` is gone; the quota's `pods` is the count. A
+assumed. `CLOUD_PLATFORM_MAX_CONCURRENT_RUNNERS` is gone; the quota's `pods` is the count. universe's
+`deploy/k3s-cloud/cloud-k3s.yaml` still sets it to 4, and `runner-quota.yaml` says the two must agree;
+this code never reads it, and they do not agree: the declared quota (5 pods, 18 cores of limits)
+holds two regular runners (8Gi asked, 7 cores of limits each with the overhead), and limits.cpu,
+not pods, is what binds. A
 runner namespace no quota holds runners in is warned once at start (`checkRunnerGrants`): only the
 nodes bound them then.
 
