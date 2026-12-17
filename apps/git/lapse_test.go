@@ -104,13 +104,15 @@ func (f *lapseForge) state(login string) (string, bool) {
 // sub is the i'th IAM subject of a test.
 func sub(i int) string { return fmt.Sprintf("0b9f5e2c-6a1d-4c3e-9f7a-%012d", i) }
 
-// iamAt answers IAM's one-subject read: gone holds the subjects IAM no longer
-// holds or forbids, and broken the ones it cannot answer for.
+// iamAt answers IAM's one-subject read: gone holds the subjects IAM holds no
+// record of, forbidden the ones it forbids, and broken the ones it cannot
+// answer for.
 type iamAt struct {
-	mu     sync.Mutex
-	gone   map[string]bool
-	broken map[string]bool
-	asked  []string
+	mu        sync.Mutex
+	gone      map[string]bool
+	forbidden map[string]bool
+	broken    map[string]bool
+	asked     []string
 }
 
 func (i *iamAt) subject(_ context.Context, in *client.SubjectIn) (*client.Lapse, error) {
@@ -120,7 +122,7 @@ func (i *iamAt) subject(_ context.Context, in *client.SubjectIn) (*client.Lapse,
 	if i.broken[in.Subject] {
 		return nil, errors.New("iam unreachable")
 	}
-	return &client.Lapse{Held: !i.gone[in.Subject]}, nil
+	return &client.Lapse{Held: !i.gone[in.Subject], Forbidden: i.forbidden[in.Subject]}, nil
 }
 
 // lapseWith points lapse at a forge holding n signing-in accounts (p00..,
@@ -170,7 +172,7 @@ func logins(ss []forge.Signer) []string {
 func TestALapsedSubjectsAccountIsBarred(t *testing.T) {
 	dir := holding(0, 6, 1)
 	dir.Users = slices.Delete(dir.Users, 2, 3) // sub(2) deleted
-	at := &iamAt{gone: map[string]bool{sub(1): true, sub(2): true}}
+	at := &iamAt{gone: map[string]bool{sub(2): true}, forbidden: map[string]bool{sub(1): true}}
 	f := lapseWith(t, 6, dir, nil, at)
 	p, err := lapse(context.Background())
 	if err != nil || p.Refused != "" {
@@ -229,23 +231,54 @@ func TestAFailedDirectoryBarsNobody(t *testing.T) {
 	}
 }
 
-// ONE PASS BARS AT MOST ITS CAP AND REFUSES THE REST: twenty of seventy confirmed
-// gone are barred a tenth of those still signing in a pass (at least five),
-// each pass saying how many wait, until none do.
-func TestOnePassBarsAtMostItsCap(t *testing.T) {
-	at := &iamAt{gone: map[string]bool{}}
-	for i := 50; i < 70; i++ {
+// MORE ABSENT SUBJECTS THAN A PASS BELIEVES BAR NONE OF THEM, EVER, WHILE IT
+// LASTS: a store that holds none of sixty signers (the wrong store, a restore, a
+// re-keyed migration) bars nobody over twelve passes and refuses each one, while
+// subjects IAM forbids are barred whatever the count.
+func TestAWrongStoreBarsNobody(t *testing.T) {
+	at := &iamAt{gone: map[string]bool{}, forbidden: map[string]bool{}}
+	for i := range 60 {
 		at.gone[sub(i)] = true
 	}
-	lapseWith(t, 70, holding(0, 50), nil, at)
-	for _, want := range []struct {
-		barred int
-		waits  string
-	}{{7, "13 wait"}, {6, "7 wait"}, {5, "2 wait"}, {2, ""}} {
+	for i := 60; i < 70; i++ {
+		at.forbidden[sub(i)] = true
+	}
+	// The directory is someone else's: none of the signers, forbidden or not, is
+	// live in it.
+	f := lapseWith(t, 70, holding(100, 160), nil, at)
+	for pass := range 12 {
 		p, err := lapse(context.Background())
-		if len(p.Barred) != want.barred || (want.waits == "") != (p.Refused == "") || !strings.Contains(p.Refused, want.waits) {
-			t.Fatalf("pass = %d barred, %q, %v; want %d barred, %q", len(p.Barred), p.Refused, err, want.barred, want.waits)
+		if err != nil {
+			t.Fatalf("pass %d: %v", pass, err)
 		}
+		if !strings.Contains(p.Refused, "record of 60 of") {
+			t.Fatalf("pass %d refused %q; want the 60 absent subjects held", pass, p.Refused)
+		}
+		if pass == 0 && len(p.Barred) != 10 {
+			t.Fatalf("pass 0 barred %v; want the ten forbidden subjects", logins(p.Barred))
+		}
+	}
+	for i := range 60 {
+		if _, barred := f.state(fmt.Sprintf("p%02d", i)); barred {
+			t.Fatalf("p%02d was barred on absence past the cap", i)
+		}
+	}
+}
+
+// ABSENT SUBJECTS WITHIN A PASS'S CAP ARE BARRED, AND THE CAP IS ON ABSENCE
+// ALONE: seven absent of seventy are barred with nine forbidden beside them.
+func TestAbsenceWithinTheCapIsBarred(t *testing.T) {
+	at := &iamAt{gone: map[string]bool{}, forbidden: map[string]bool{}}
+	for i := 50; i < 57; i++ {
+		at.gone[sub(i)] = true
+	}
+	for i := 57; i < 66; i++ {
+		at.forbidden[sub(i)] = true
+	}
+	lapseWith(t, 70, holding(0, 50), nil, at)
+	p, err := lapse(context.Background())
+	if err != nil || p.Refused != "" || len(p.Barred) != 16 {
+		t.Fatalf("pass = %d barred, %q, %v; want 16 barred and no refusal", len(p.Barred), p.Refused, err)
 	}
 }
 
