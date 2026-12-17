@@ -76,6 +76,7 @@ type state struct {
 	deployGate  inflightGate       // per-org in-flight synchronous-deploy cap (deploy.go, RED LOW L1)
 	resolver    fqdn.Resolver      // custom-domain ownership verification (domains.go); nil ⇒ system resolver
 	tip         tipFunc            // a branch's head commit (tip.go); nil ⇒ the build keeps the branch name
+	demand      demand             // the orgs with a runner waiting for room (capacity.go)
 }
 
 // mounted is the active service so Shutdown can release the store.
@@ -206,7 +207,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		go runQueue(s, ctx)
 		go runUsage(s, ctx)
 		// Say once, at start, which cluster reads a runner launch needs and this
-		// process is not granted (capacity.go).
+		// process is not granted, and whether a quota bounds runners (capacity.go).
 		go checkRunnerGrants(s, ctx)
 		// Meter running deployments' compute onto their org's ledger every interval —
 		// the last wire in the OSS compute-royalty loop (computemeter.go). Same cancel

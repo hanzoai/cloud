@@ -1,6 +1,6 @@
 {
-  "paths": 2288,
-  "operations": 3167,
+  "paths": 2291,
+  "operations": 3170,
   "products": {
     "account": 11,
     "ad": 7,
@@ -33,7 +33,7 @@
     "content": 6,
     "crawl": 4,
     "cyber": 26,
-    "dataroom": 31,
+    "dataroom": 32,
     "dataset": 7,
     "deploy": 22,
     "destination": 5,
@@ -45,7 +45,7 @@
     "engine": 6,
     "entitlement": 3,
     "environment": 6,
-    "esign": 15,
+    "esign": 16,
     "eval": 16,
     "event": 17,
     "exec": 4,

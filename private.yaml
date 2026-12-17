@@ -26221,6 +26221,68 @@ components:
             number or a numeric string is accepted, and anything that is not a number
             leaves the document unordered, which sorts it last.
       type: object
+    dataroom.dataroomAuditEvent:
+      properties:
+        action:
+          description: |-
+            Action is what happened, as a dotted verb: document.create, dataroom.create,
+            dataroom.add, link.create, link.archive, drive.link, drive.sync, trust.center,
+            trust.publish, trust.amend, trust.grant, trust.refuse, trust.ask for the
+            owner's side, and view.authenticate, view.page, view.file for a visitor's.
+          type: string
+        actor:
+          description: |-
+            Actor is who did it. For an owner's action it is the validated user the
+            identity boundary attested; for a visitor it is the address they stated,
+            UNVERIFIED, or "anonymous" when they gave none; "system" marks an in-process
+            act with no request behind it.
+          type: string
+        at:
+          description: At is when it happened, in unix milliseconds.
+          format: int64
+          type: integer
+        detail:
+          description: |-
+            Detail is a short phrase: why a refusal happened ("wrong password", "link
+            expired", "address on the deny list"), what a read covered ("page 3",
+            "download"), or what was named. It never carries a secret.
+          type: string
+        id:
+          description: |-
+            ID is the event's id. Ids sort by time, and the last id of a page is the
+            cursor of the next.
+          type: string
+        kind:
+          description: |-
+            Kind is owner for the org's own actions and visitor for anything done
+            through a link or by an outsider.
+          type: string
+        link:
+          description: Link is the share link the act went through, when it went through
+            one.
+          type: string
+        outcome:
+          description: Outcome is ok for an act that happened and denied for one that
+            was refused.
+          type: string
+        subject:
+          description: |-
+            Subject is the id acted on: the document, room, link, viewing session or
+            request.
+          type: string
+      type: object
+    dataroom.dataroomAuditPage:
+      properties:
+        events:
+          description: Events is up to `limit` events, newest first.
+          items:
+            $ref: '#/components/schemas/dataroom.dataroomAuditEvent'
+          type: array
+        next:
+          description: Next is the cursor of the following, older page; empty on the
+            last page.
+          type: string
+      type: object
     dataroom.dataroomCreate:
       properties:
         description:
@@ -31071,7 +31133,8 @@ components:
             Type is what happened: DOCUMENT_CREATED, RECIPIENT_CREATED, FIELD_CREATED,
             DOCUMENT_SENT, DOCUMENT_VOIDED, DOCUMENT_OPENED, DOCUMENT_FIELD_INSERTED,
             DOCUMENT_RECIPIENT_COMPLETED, DOCUMENT_RECIPIENT_REJECTED,
-            DOCUMENT_COMPLETED or DOCUMENT_SEALED.
+            DOCUMENT_COMPLETED or DOCUMENT_SEALED. A draft's layout also records
+            FIELD_DELETED.
           type: string
         userAgent:
           description: |-
@@ -31359,10 +31422,23 @@ components:
             added without one. A PARALLEL document ignores it.
           format: double
           type: number
+        signingPath:
+          description: |-
+            SigningPath is the signer's API path, the one send answers. It is set only on
+            a read of a single document that is PENDING, and only for a SIGNER or
+            APPROVER; null on a listing, on every other status, for every other role, and
+            for a support session. It holds the signer's token, so treat it as a secret.
+          type: string
         signingStatus:
           description: |-
             SigningStatus is NOT_SIGNED, SIGNED or REJECTED. A CC recipient is SIGNED
             from the moment they are added, because they are never asked.
+          type: string
+        signingUrl:
+          description: |-
+            SigningURL is the address of the signer's signing page, the link send mails,
+            under the same conditions as signingPath and also null when the deployment has
+            no signing page. It holds the signer's token, so treat it as a secret.
           type: string
       type: object
     esign.esignRecipientIn:
@@ -31404,6 +31480,16 @@ components:
             Status is REJECTED — one declining signer ends the document for everyone, and
             there is no route back.
           type: string
+      type: object
+    esign.esignRemoval:
+      properties:
+        fieldId:
+          description: FieldID is the field that was removed.
+          type: string
+        removed:
+          description: 'Removed is true: the field is gone and the document''s layout
+            no longer has it.'
+          type: boolean
       type: object
     esign.esignSession:
       properties:
@@ -134420,6 +134506,80 @@ paths:
       x-app: dataroom
       x-public: true
       x-tool: true
+  /v1/dataroom/audit:
+    get:
+      description: |-
+        Reads the caller org's audit trail, newest first: every action the
+        owner took (rooms, documents, share links, Drive links and syncs, trust-centre
+        decisions) and everything done through a share link — each session opened, each
+        page read, each document opened or downloaded, and each refusal on the way, with
+        the reason: an archived or expired link, an address the lists turned away, a
+        wrong password, a document asked for through a link that does not reach it.
+
+        Each event carries who did it and when. An owner's actor is the validated user;
+        a visitor's is the address they stated, which is unverified. A password that was
+        tried is never recorded, only that it was wrong.
+
+        Read it a page at a time: `next` is the cursor of the following, older page and
+        is empty on the last. `link` narrows it to one share link, which is how to see
+        everyone who tried one. Events are only ever added: no route changes or removes
+        one, and a retired link's events stay. The trail begins when the org's store
+        first served this version — earlier sessions are counted by the analytics but
+        were not logged here.
+
+        The trail is read in the caller's own tenant store only, so another org's events
+        are unreachable. Only a SuperAdmin or an admin of the org may call it; a member
+        who is neither is refused 403.
+      operationId: get_dataroom_audit
+      parameters:
+      - description: Cursor is the `next` of the previous page; omit it for the newest
+          events.
+        in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - description: |-
+          Limit is the page size: 50 by default, 200 at most. A negative number is
+          refused 400.
+        in: query
+        name: limit
+        required: false
+        schema:
+          format: int64
+          type: integer
+      - description: Link narrows the trail to the events that went through one share
+          link.
+        in: query
+        name: link
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/dataroom.dataroomAuditPage'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Reads the caller org''s audit trail, newest first: every action the
+        owner took (rooms, documents, share links, Drive links and syncs, trust-centre
+        decisions) and everything done through a share link — each session opened,
+        each page read, each document opened or downloaded, and each refusal on the
+        way, with the reason: an archived or expired link, an address the lists turned
+        away, a wrong password, a document asked for through a link that does not
+        reach it.'
+      tags:
+      - dataroom
+      x-app: dataroom
+      x-public: true
+      x-tool: true
   /v1/dataroom/datarooms:
     get:
       description: |-
@@ -135303,8 +135463,8 @@ paths:
         The link is NEVER a public URL. It carries the asker's address on its allow list,
         so forwarding it to somebody else does not open it, and it expires. What the
         party then does with it — which document, which page, for how long — is recorded
-        by the data room's own view tracking, which is where the access record for this
-        release lives; there is no second log.
+        by the data room's own view tracking and audit trail, which is where the access
+        record for this release lives; the trust centre keeps no log of its own.
 
         A request that was already answered is refused rather than answered twice, so a
         second click cannot mint a second link. Only an admin of the org may call it, and
@@ -135423,6 +135583,8 @@ paths:
         No principal: the visitor is whoever holds the link id, and the org is resolved from it. The gates run in a fixed order and each is a flat refusal, never a hint. An archived or unknown link is 404 and an expired one 403. An address that is given but is not an address is 400. A missing address on a link that asks for one — `emailProtected`, or any link that names an address in a list — is 401. An address on the deny list is 403, checked BEFORE the allow list so deny always wins. An address the allow list does not admit is 403 — an EMPTY allow list admits everyone, so a link with no list enforces the email gate alone. A wrong or absent password is 401, decided against the stored bcrypt hash, and last: an address the lists turn away is refused before the password is looked at.
 
         The address is taken as stated and recorded UNVERIFIED: it names a viewer for analytics and repeat visits from it reuse one viewer record, but it proves nothing about who is on the other end. A link gated only by email is openable by anyone the link reaches.
+
+        Every attempt is written to the org's audit trail (GET /v1/dataroom/audit) with the address as stated and, for a refusal, the reason — never the password tried.
       operationId: post_dataroom_view_by_linkid_authenticate
       parameters:
       - in: path
@@ -135444,7 +135606,7 @@ paths:
 
         `?download=1` additionally requires the link's `allowDownload` and is 403 when the owner did not permit it, and when it is allowed the file comes as an attachment named for the document. Read that flag precisely: it gates the DOWNLOAD intent, not access to the bytes — without the parameter an authorised visitor is served the file for in-place viewing whether or not downloads are allowed.
 
-        The stream is range-safe, which is what a PDF viewer needs: every answer says `Accept-Ranges: bytes`, a single `Range: bytes=…` is answered 206 with its `Content-Range`, a range that starts past the end is 416, and a malformed or multi-part range is ignored and the whole file is sent.
+        The stream is range-safe, which is what a PDF viewer needs: every answer says `Accept-Ranges: bytes`, a single `Range: bytes=…` is answered 206 with its `Content-Range`, a range that starts past the end is 416, and a malformed or multi-part range is ignored and the whole file is sent. Reading a file is written to the audit trail once, when a read starts at byte 0; the ranges fetched after it are the same read.
       operationId: get_dataroom_view_by_linkid_document_by_documentid_file
       parameters:
       - in: path
@@ -139956,7 +140118,12 @@ paths:
 
         It answers the document, its recipients with each one's read and signing status,
         and every field with its type, page and position — the view a sender's UI
-        renders, and where the field ids come from. The id is resolved in the caller's
+        renders, and where the field ids come from. While the document is PENDING each
+        SIGNER and APPROVER also carries their signing link (signingPath, signingUrl, the
+        same two addresses send answers), so a page that reloads can show them again
+        without re-sending, and so without mailing anyone twice. In every other status,
+        and on the listing, there are none. A support session reads the document without
+        them. Reading records nothing on the audit trail. The id is resolved in the caller's
         OWN tenant store, so another org's document id is a 404 rather than a refusal
         that would confirm it exists.
 
@@ -140138,6 +140305,51 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Places a field on the page for one recipient to fill.
+      tags:
+      - esign
+      x-app: esign
+      x-public: true
+      x-tool: true
+  /v1/esign/documents/{id}/fields/{fieldId}:
+    delete:
+      description: |-
+        Takes a field off a draft.
+
+        It removes one field from a document that has not been sent, so a layout can be
+        corrected without starting over, and answers the field's id with removed true. It
+        is refused with 409 once the document is out for signature — the layout was fixed
+        when it was sent, and signers are filling these fields — and with 404 for a field
+        the document does not have or a document the caller's org does not. The removal is
+        recorded on the audit trail.
+
+        Only a SuperAdmin or an admin of the org may call it; a member who is neither is
+        refused 403.
+      operationId: delete_esign_documents_by_id_fields_by_fieldid
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: fieldId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/esign.esignRemoval'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Takes a field off a draft.
       tags:
       - esign
       x-app: esign
