@@ -1211,6 +1211,7 @@ func capabilities(app *zip.App, composed []string) {
 		absent, _ := census(app)
 		return absent
 	})
+	probeApp(app)
 }
 
 // index is the surface's HYPERMEDIA layer: GET /v1 lists what this deployment
