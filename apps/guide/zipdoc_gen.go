@@ -194,7 +194,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/guide GET /v1/guide/portfolio", zip.Doc{
-		Description: "Returns the studio's portfolio operations rollup: stage, status,\nchecklist progress, decisions waiting on people, latest evidence, failed runs,\nand spend for every venture operated by the studio organization.",
+		Description: "Returns the studio's portfolio operations rollup: stage, status,\nchecklist progress, decisions waiting on people, latest evidence, failed runs,\nand spend for every venture in the studio the caller holds a seat on.",
 		Fields: map[string]string{
 			"Page.body":                           "Body is the reusable prompt or snippet itself. It may carry {placeholder}\ntokens for the client-specific bits — {client_name}, {domain}, {product} —\nwhich are substituted where the template is used, not here.",
 			"Page.enabled":                        "Enabled is the admin lever. Absent reads as ON; an explicit false withdraws\nthe template from org-facing reads.",
@@ -239,7 +239,7 @@ func init() {
 			"portfolioView.studioOrg":             "StudioOrg is the studio organization whose portfolio is summarized.",
 			"portfolioView.totalBudgetMicroUSD":   "TotalBudgetMicroUSD is the sum of initial budgets allocated across all ventures in integer micro-USD.",
 			"portfolioView.totalSpendMicroUSD":    "TotalSpendMicroUSD is the cumulative spend across all ventures in integer micro-USD.",
-			"portfolioView.totalVentures":         "TotalVentures is the total number of ventures registered in the studio portfolio.",
+			"portfolioView.totalVentures":         "TotalVentures is how many ventures in the studio portfolio the caller holds a seat on.",
 			"portfolioView.ventures":              "Ventures is the per-venture operational rollup ordered by creation time.",
 			"progressView.done":                   "Done counts steps that are FINISHED — done and skipped alike, since a step\nthe org deliberately passed over is not still owed. It therefore rises when\nsomebody skips, which is the intended reading of a checklist.",
 			"progressView.next":                   "Next is the id of the step to do next: the first available, unfinished step\nin authoring order. Empty when the journey is complete, and also empty when\nevery remaining step is blocked by a dependency.",
@@ -584,7 +584,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/guide POST /v1/guide/ventures", zip.Doc{
-		Description: "Creates or imports a venture under the caller studio's portfolio,\ncaptures its thesis, sponsor, owner, initial budget and seed evidence, and\nenrolls its isolated venture organization in a versioned Guide playbook\n(defaulting to venture). Repeated or interrupted calls with the same slug\nresume idempotently without duplicating the venture, its team checkpoint, or\nits initial budget.",
+		Description: "Creates or imports a venture under the caller studio's portfolio,\ncaptures its thesis, sponsor, owner, initial budget and seed evidence, and\nenrolls its isolated venture organization in a versioned Guide playbook\n(defaulting to venture). Repeated or interrupted calls with the same slug\nresume idempotently without duplicating the venture, its team checkpoint, or\nits initial budget; resuming takes a seat on the venture, else 403.",
 		Fields: map[string]string{
 			"Page.body":                             "Body is the reusable prompt or snippet itself. It may carry {placeholder}\ntokens for the client-specific bits — {client_name}, {domain}, {product} —\nwhich are substituted where the template is used, not here.",
 			"Page.enabled":                          "Enabled is the admin lever. Absent reads as ON; an explicit false withdraws\nthe template from org-facing reads.",
@@ -639,7 +639,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/guide POST /v1/guide/ventures/:slug/lifecycle", zip.Doc{
-		Description: "Executes a portfolio lifecycle operation on a venture\n(pause, resume, advance, form, export, sync, offboard, assign_member, or\nrevoke_member) and updates its operational telemetry (spend, pending\ndecisions, failed runs, latest evidence, or company formation ID).",
+		Description: "Executes a portfolio lifecycle operation on a venture\nthe caller holds a seat on (pause, resume, advance, form, export, sync,\noffboard, assign_member, or revoke_member) and updates its operational\ntelemetry (spend, pending decisions, failed runs, latest evidence, or company\nformation ID). A caller without a seat gets 403.",
 		Fields: map[string]string{
 			"ActionRecord.args":                   "Args is the JSON the tool was called with, recorded as TEXT exactly as sent —\nincluding whatever the AI drafted into it — so a run can be read back and\nreproduced. It is a string, not an object.",
 			"ActionRecord.createdAt":              "CreatedAt is when the run was recorded, as Unix seconds. The ledger is read\nnewest-first on this column.",

@@ -412,3 +412,53 @@ func TestForgetKeepsWhatChangedSinceTheCopy(t *testing.T) {
 		t.Fatalf("old ledger %+v err=%v, want only the late action", acts, err)
 	}
 }
+
+// A studio member without a seat on a venture neither exports it, changes its
+// members or status, resumes it, nor sees it in the portfolio; a seat-holder
+// does all of that on their own venture.
+func TestAnUnseatedMemberReachesNoVenture(t *testing.T) {
+	app := newApp(t)
+	ctx := t.Context()
+	for _, slug := range []string{"mine", "theirs"} {
+		if r := req(t, app, http.MethodPost, "/v1/guide/ventures", "acme", map[string]any{"slug": slug, "sponsor": "acme/lead"}); r.Code != http.StatusOK {
+			t.Fatalf("create %s: %d (%s)", slug, r.Code, r.Body)
+		}
+	}
+	if r := req(t, app, http.MethodPost, "/v1/guide/ventures/mine/lifecycle", "acme", map[string]any{"action": "assign_member", "member": "acme/seat"}); r.Code != http.StatusOK {
+		t.Fatalf("assign seat to mine: %d (%s)", r.Code, r.Body)
+	}
+	seat := map[string]string{"X-Org-Id": "acme", "X-User-Id": "seat", "Content-Type": "application/json"}
+	as := func(method, path, body string) httpResult {
+		return reqRaw(t, app, method, path, seat, []byte(body))
+	}
+
+	for _, c := range []struct{ name, method, path, body string }{
+		{"export", http.MethodPost, "/v1/guide/ventures/theirs/lifecycle", `{"action":"export"}`},
+		{"assign", http.MethodPost, "/v1/guide/ventures/theirs/lifecycle", `{"action":"assign_member","member":"acme/seat"}`},
+		{"revoke", http.MethodPost, "/v1/guide/ventures/theirs/lifecycle", `{"action":"revoke_member","member":"acme/lead"}`},
+		{"pause", http.MethodPost, "/v1/guide/ventures/theirs/lifecycle", `{"action":"pause"}`},
+		{"resume", http.MethodPost, "/v1/guide/ventures", `{"slug":"theirs","title":"renamed"}`},
+	} {
+		if r := as(c.method, c.path, c.body); r.Code != http.StatusForbidden {
+			t.Errorf("%s on theirs: %d (%s), want 403", c.name, r.Code, r.Body)
+		}
+	}
+	acme, err := storeFor(mounted.State.stores, "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _, err := acme.GetVenture(ctx, "theirs"); err != nil || len(v.Setup.Members) != 0 || v.Status != "active" || v.Title != "theirs" {
+		t.Fatalf("theirs changed: %+v err=%v", v, err)
+	}
+
+	folio := decode[portfolioView](t, as(http.MethodGet, "/v1/guide/portfolio", "").Body)
+	if folio.TotalVentures != 1 || len(folio.Ventures) != 1 || folio.Ventures[0].Slug != "mine" {
+		t.Fatalf("seat's portfolio = %d %+v, want only mine", folio.TotalVentures, folio.Ventures)
+	}
+	if r := as(http.MethodPost, "/v1/guide/ventures/mine/lifecycle", `{"action":"export"}`); r.Code != http.StatusOK {
+		t.Fatalf("seat exports mine: %d (%s)", r.Code, r.Body)
+	}
+	if r := as(http.MethodPost, "/v1/guide/ventures", `{"slug":"mine"}`); r.Code != http.StatusOK {
+		t.Fatalf("seat resumes mine: %d (%s)", r.Code, r.Body)
+	}
+}

@@ -186,7 +186,7 @@ type ventureLifecycleOut struct {
 type portfolioView struct {
 	// StudioOrg is the studio organization whose portfolio is summarized.
 	StudioOrg string `json:"studioOrg"`
-	// TotalVentures is the total number of ventures registered in the studio portfolio.
+	// TotalVentures is how many ventures in the studio portfolio the caller holds a seat on.
 	TotalVentures int `json:"totalVentures"`
 	// ActiveVentures is how many ventures are currently in active execution.
 	ActiveVentures int `json:"activeVentures"`
@@ -213,7 +213,7 @@ type portfolioView struct {
 // enrolls its isolated venture organization in a versioned Guide playbook
 // (defaulting to venture). Repeated or interrupted calls with the same slug
 // resume idempotently without duplicating the venture, its team checkpoint, or
-// its initial budget.
+// its initial budget; resuming takes a seat on the venture, else 403.
 func (o ops) createVenture(ctx context.Context, in *createVentureIn) (*VentureRecord, error) {
 	studioOrg, err := principal.Acting(ctx)
 	if err != nil {
@@ -234,6 +234,11 @@ func (o ops) createVenture(ctx context.Context, in *createVentureIn) (*VentureRe
 	existing, exists, err := studioStore.GetVenture(ctx, slug)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "guide get venture: %v", err)
+	}
+	if exists {
+		if err := seated(ctx, studioOrg, studioStore, existing); err != nil {
+			return nil, err
+		}
 	}
 
 	bp, rawPlaybook, err := resolvePlaybookChoice(in.Playbook)
@@ -386,9 +391,8 @@ func (o ops) getVenture(ctx context.Context, in *ventureRef) (*VentureRecord, er
 	if !ok {
 		return nil, zip.ErrNotFound("venture not found")
 	}
-	allRows, _ := studioStore.ListVentures(ctx)
-	if !callerCanAccessVenture(ctx, studioOrg, allRows, rec) {
-		return nil, zip.ErrForbidden("caller is not assigned to this venture")
+	if err := seated(ctx, studioOrg, studioStore, rec); err != nil {
+		return nil, err
 	}
 	st, err := o.ventureStore(ctx, studioStore, studioOrg, &rec)
 	if err != nil {
@@ -401,9 +405,10 @@ func (o ops) getVenture(ctx context.Context, in *ventureRef) (*VentureRecord, er
 }
 
 // UpdateVentureLifecycle executes a portfolio lifecycle operation on a venture
-// (pause, resume, advance, form, export, sync, offboard, assign_member, or
-// revoke_member) and updates its operational telemetry (spend, pending
-// decisions, failed runs, latest evidence, or company formation ID).
+// the caller holds a seat on (pause, resume, advance, form, export, sync,
+// offboard, assign_member, or revoke_member) and updates its operational
+// telemetry (spend, pending decisions, failed runs, latest evidence, or company
+// formation ID). A caller without a seat gets 403.
 func (o ops) updateVentureLifecycle(ctx context.Context, in *ventureLifecycleIn) (*ventureLifecycleOut, error) {
 	studioOrg, err := principal.Acting(ctx)
 	if err != nil {
@@ -420,6 +425,9 @@ func (o ops) updateVentureLifecycle(ctx context.Context, in *ventureLifecycleIn)
 	}
 	if !ok {
 		return nil, zip.ErrNotFound("venture not found")
+	}
+	if err := seated(ctx, studioOrg, studioStore, rec); err != nil {
+		return nil, err
 	}
 	st, err := o.ventureStore(ctx, studioStore, studioOrg, &rec)
 	if err != nil {
@@ -511,7 +519,7 @@ func (o ops) updateVentureLifecycle(ctx context.Context, in *ventureLifecycleIn)
 
 // Portfolio returns the studio's portfolio operations rollup: stage, status,
 // checklist progress, decisions waiting on people, latest evidence, failed runs,
-// and spend for every venture operated by the studio organization.
+// and spend for every venture in the studio the caller holds a seat on.
 func (o ops) portfolio(ctx context.Context, _ *cloud.Unit) (*portfolioView, error) {
 	studioOrg, err := principal.Acting(ctx)
 	if err != nil {
@@ -525,10 +533,16 @@ func (o ops) portfolio(ctx context.Context, _ *cloud.Unit) (*portfolioView, erro
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "guide list ventures: %v", err)
 	}
+	visible := make([]VentureRecord, 0, len(rows))
+	for _, v := range rows {
+		if callerCanAccessVenture(ctx, studioOrg, rows, v) {
+			visible = append(visible, v)
+		}
+	}
 	out := &portfolioView{
 		StudioOrg:     studioOrg,
-		TotalVentures: len(rows),
-		Ventures:      rows,
+		TotalVentures: len(visible),
+		Ventures:      visible,
 	}
 	for i := range out.Ventures {
 		if st, err := o.ventureStore(ctx, studioStore, studioOrg, &out.Ventures[i]); err == nil {
@@ -798,6 +812,19 @@ func sameMemberSubject(a, b string) bool {
 		return true
 	}
 	return false
+}
+
+// seated is nil when the caller holds a seat on v in studio's portfolio, and
+// 403 when they do not. A portfolio it cannot read is an error, never a seat.
+func seated(ctx context.Context, studioOrg string, studio *Store, v VentureRecord) error {
+	all, err := studio.ListVentures(ctx)
+	if err != nil {
+		return zip.Errorf(http.StatusInternalServerError, "guide list ventures: %v", err)
+	}
+	if !callerCanAccessVenture(ctx, studioOrg, all, v) {
+		return zip.ErrForbidden("caller is not assigned to this venture")
+	}
+	return nil
 }
 
 func callerCanAccessVenture(ctx context.Context, studioOrg string, allVentures []VentureRecord, v VentureRecord) bool {
