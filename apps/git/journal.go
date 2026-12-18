@@ -447,13 +447,19 @@ func drain(s *cloud.Service[state], ctx context.Context, org string) {
 func drainStore(s *cloud.Service[state], ctx context.Context, org string, st *Store, owned func() bool) (empty bool) {
 	lctx, lcancel := context.WithTimeout(ctx, recordBudget)
 	owed, err := st.Owed(lctx, drainLimit)
+	if err == nil && len(owed) == 0 {
+		// Owed filters by retry_at. Settle removes this org from future
+		// sweeps, so first check for work still waiting on its deadline.
+		err = st.db.QueryRowContext(lctx,
+			`SELECT NOT EXISTS (SELECT 1 FROM journal WHERE taken_at=0)`).Scan(&empty)
+	}
 	lcancel()
 	if err != nil {
 		s.Log.Warn("git: drain read", "org", org, "err", err)
 		return false
 	}
 	if len(owed) == 0 {
-		return true
+		return empty
 	}
 	began := time.Now()
 	for _, e := range owed {

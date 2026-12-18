@@ -91,3 +91,48 @@ func TestEndingLifeEndsTheDeliveryInFlight(t *testing.T) {
 		}
 	})
 }
+
+// Only a journal with no outstanding notes can leave the sweep. A quiet org
+// must get its next attempt even if no request arrives during backoff.
+func TestDelayedNoteKeepsJournalInSweep(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		mountApp(t)
+		s := service(t)
+		st, err := storeFor(s, "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := t.Context()
+		empty := func() bool {
+			return drainStore(s, ctx, "acme", st, func() bool { return true })
+		}
+		if !empty() {
+			t.Fatal("a new journal should settle")
+		}
+		e := Note{ID: "delayed", Org: "acme", Repo: "widgets", Ref: "refs/heads/main", Commit: "abc"}
+		if err := st.Owe(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(retryCeiling).Unix()
+		if _, err := st.db.ExecContext(ctx, "UPDATE journal SET retry_at=$1 WHERE id=$2", deadline, e.ID); err != nil {
+			t.Fatal(err)
+		}
+		if empty() {
+			t.Fatal("a delayed note would be dropped from future sweeps")
+		}
+		before, err := st.owedAt(ctx, 1, deadline-1)
+		if err != nil || len(before) != 0 {
+			t.Fatalf("early delivery: %+v, %v", before, err)
+		}
+		due, err := st.owedAt(ctx, 1, deadline)
+		if err != nil || len(due) != 1 || due[0].ID != e.ID || due[0].Attempts != 0 {
+			t.Fatalf("note at deadline: %+v, %v", due, err)
+		}
+		if err := st.Took(ctx, e.ID); err != nil {
+			t.Fatal(err)
+		}
+		if !empty() {
+			t.Fatal("an acknowledged note kept the journal in the sweep")
+		}
+	})
+}
