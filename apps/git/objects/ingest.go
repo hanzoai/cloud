@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/format/packfile"
@@ -131,7 +132,9 @@ func (s *Store) Ingest(ctx context.Context, id string, r io.Reader) (*Incoming, 
 // discard deletes a pack this process uploaded and nobody has been told of. It does not
 // depend on the request's context, which may be what ended.
 func (s *Store) discard(key string) {
-	_ = s.blobs.Delete(context.WithoutCancel(context.Background()), key)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_ = s.blobs.Delete(ctx, key)
 }
 
 // upload is a pack on its way to the blob store from a writer.
@@ -144,15 +147,12 @@ func (s *Store) startUpload(ctx context.Context, key string) *upload {
 	pr, pw := io.Pipe()
 	u := &upload{pw: pw, done: make(chan error, 1)}
 	go func() {
+		// Canceling an HTTP request cannot wake a Put blocked reading the pipe.
+		stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(ctx.Err()) })
+		defer stop()
 		err := s.blobs.Put(ctx, key, pr, -1)
-		if err == nil {
-			err = io.EOF
-		}
-		// A Put that ends early must not leave the writer blocked.
-		pr.CloseWithError(err)
-		if err == io.EOF {
-			err = nil
-		}
+		// Unblock the writer on early return and preserve any storage error.
+		_ = pr.CloseWithError(err)
 		u.done <- err
 	}()
 	return u
@@ -166,7 +166,9 @@ func (u *upload) finish() error {
 
 // abort ends the stream in failure, which makes the multipart upload abort.
 func (u *upload) abort(cause error) {
-	_ = u.pw.CloseWithError(cause)
+	// The multipart reader accepts bare EOF and ErrUnexpectedEOF as a final
+	// part. Wrap producer failures so a truncated pack cannot be committed.
+	_ = u.pw.CloseWithError(fmt.Errorf("objects: incomplete pack upload: %w", cause))
 	<-u.done
 }
 
