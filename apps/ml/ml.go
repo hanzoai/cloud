@@ -570,6 +570,14 @@ func bind(s *cloud.Service[state], ctx context.Context, sc mlScope) (string, err
 		if h, err = cachedHolder(s, ctx, sc.legacy); err != nil {
 			return "", err
 		}
+		// A legacy name this scope does not derive itself can pass to the org
+		// it spells (a migration deletes it, that org recreates it), so it is
+		// served only once the cluster confirms the holder.
+		if h == want && sc.legacy != sc.ns {
+			if h, err = holder(s, ctx, sc.legacy); err != nil {
+				return "", err
+			}
+		}
 		if h == want {
 			return sc.legacy, nil
 		}
@@ -600,11 +608,12 @@ type nsHolders struct {
 	m  map[string]held
 }
 
-// cachedHolder is holder answered from nsHolders, so a request reads no
-// namespace of its own off the API server. A namespace made since the last List
-// reads as absent, which grants nothing: a legacy name serves only the scope it
-// is held by, a derived name is the asking scope's own because the map is
-// injective, and ensureNamespace reads the holder live again before it writes.
+// cachedHolder is holder answered from nsHolders, so a request on a name its
+// scope derives reads no namespace of its own off the API server. A namespace
+// made since the last List reads as absent, which grants nothing: a derived
+// name is the asking scope's own because the map is injective, bind confirms a
+// legacy name live before serving it, and ensureNamespace reads the holder live
+// again before it writes.
 // The lock spans the List, so concurrent callers wait for one List rather than
 // each sending their own.
 func cachedHolder(s *cloud.Service[state], ctx context.Context, ns string) (held, error) {
