@@ -764,9 +764,9 @@ func (s *Store) repackDue(ctx context.Context, id string) (int, error) {
 			delay := repackDelay(time.Duration(previous) * time.Second)
 			_, saveErr := s.db.ExecContext(ctx,
 				`INSERT INTO repack_retry (repo, delay_s, retry_at)
-				 SELECT repo, $2, $3 FROM repos WHERE repo = $1
+				 SELECT repo, $1, $2 FROM repos WHERE repo = $3
 				 ON CONFLICT (repo) DO UPDATE SET delay_s = excluded.delay_s, retry_at = excluded.retry_at`,
-				id, int64(delay/time.Second), s.now().Add(delay).Unix())
+				int64(delay/time.Second), s.now().Add(delay).Unix(), id)
 			if saveErr != nil {
 				return merged, errors.Join(err, fmt.Errorf("objects: save repack delay: %w", saveErr))
 			}

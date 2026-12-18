@@ -66,6 +66,13 @@ func TestRepackRetryAcrossOwners(t *testing.T) {
 		if !errors.Is(err, failure.cause) || n != 0 || gc != 1 || failure.calls.Load() != 1 {
 			t.Fatalf("failure pass: merges=%d gc=%d attempts=%d error=%v", n, gc, failure.calls.Load(), err)
 		}
+		var delay, retry int64
+		if err := s.db.QueryRowContext(ctx, "SELECT delay_s, retry_at FROM repack_retry WHERE repo = $1", "a").Scan(&delay, &retry); err != nil {
+			t.Fatal(err)
+		}
+		if delay != 1800 || retry != now.Add(30*time.Minute).Unix() {
+			t.Fatalf("first retry persisted with delay=%d deadline=%d", delay, retry)
+		}
 		// Another owner only has the org database and bucket, not the previous
 		// scheduler's process memory. Simulate an already-selected candidate.
 		other := *s
