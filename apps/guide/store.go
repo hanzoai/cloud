@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"hanzo.ai/cloud/sdk/dialect"
@@ -314,6 +315,85 @@ func (s *Store) SetCurriculum(ctx context.Context, doc []byte, now int64) error 
 func (s *Store) ClearCurriculum(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM guide_curriculum WHERE id=1`); err != nil {
 		return fmt.Errorf("clear curriculum: %w", err)
+	}
+	return nil
+}
+
+// adopt moves from's progress, action ledger and curriculum into s. One
+// transaction writes them, keeping any row s already holds, so a repeated or
+// concurrent adopt adds nothing twice; then from is emptied of them. A note is
+// opened under from's key and sealed under s's.
+func (s *Store) adopt(ctx context.Context, from *Store) error {
+	rows, err := from.States(ctx)
+	if err != nil {
+		return err
+	}
+	acts, err := from.ListActions(ctx, math.MaxInt32)
+	if err != nil {
+		return err
+	}
+	doc, custom, err := from.GetCurriculum(ctx)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("adopt: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for id, r := range rows {
+		row := s.fields.Row("guide_progress", id)
+		note := row.Seal("note", r.Note)
+		if err := row.Err(); err != nil {
+			return fmt.Errorf("adopt progress %s: %w", id, err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO guide_progress (step_id, state, source, note, updated_at) VALUES ($1,$2,$3,$4,$5)
+			 ON CONFLICT(step_id) DO NOTHING`,
+			id, string(r.State), r.Source, note, r.UpdatedAt); err != nil {
+			return fmt.Errorf("adopt progress %s: %w", id, err)
+		}
+	}
+	for _, a := range acts {
+		ok := 0
+		if a.OK {
+			ok = 1
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO guide_actions (id, step_id, tool, args, result, ok, err, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			 ON CONFLICT(id) DO NOTHING`,
+			a.ID, a.StepID, a.Tool, a.Args, a.Result, ok, a.Err, a.CreatedAt); err != nil {
+			return fmt.Errorf("adopt action %s: %w", a.ID, err)
+		}
+	}
+	if custom {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO guide_curriculum (id, doc, updated_at) VALUES (1,$1,$2) ON CONFLICT(id) DO NOTHING`,
+			string(doc), time.Now().Unix()); err != nil {
+			return fmt.Errorf("adopt curriculum: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("adopt: %w", err)
+	}
+	return from.empty(ctx)
+}
+
+// empty deletes s's progress, action ledger and curriculum. Any ventures s
+// holds as a studio stay.
+func (s *Store) empty(ctx context.Context) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("empty: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, table := range []string{"guide_progress", "guide_actions", "guide_curriculum"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table); err != nil {
+			return fmt.Errorf("empty %s: %w", table, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("empty: %w", err)
 	}
 	return nil
 }
