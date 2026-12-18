@@ -462,8 +462,10 @@ func drainStore(s *cloud.Service[state], ctx context.Context, org string, st *St
 		}
 		dctx, cancel := context.WithTimeout(ctx, deliverBudget)
 		err := deliverOwned(dctx, cancel, owned, func(ctx context.Context) error { return deliver(s, ctx, st, e) })
-		if ctx.Err() != nil && err != nil {
-			return false // the process is ending: not a fault of the note's
+		if err != nil && (ctx.Err() != nil || errors.Is(err, errNotOwner)) {
+			// The process is ending, or the org is another replica's now: neither is
+			// a fault of the note's, and a replica that lost the org writes nothing.
+			return false
 		}
 		rctx, done := context.WithTimeout(context.WithoutCancel(ctx), recordBudget)
 		if err != nil {
@@ -484,12 +486,18 @@ func drainStore(s *cloud.Service[state], ctx context.Context, org string, st *St
 // the org. On hanzo-sql the answer renews the lease, which otherwise lapses during a
 // delivery longer than its term; a no ends the delivery, so a peer that took the org
 // is not delivering the same note beside it.
-const ownedEvery = 10 * time.Second
+var ownedEvery = 10 * time.Second
 
-// deliverOwned runs fn under ctx while owned keeps answering yes, asking every
-// ownedEvery, and cancels it when the answer is no or fn returns.
+// errNotOwner is why a delivery ended when the org became another replica's.
+var errNotOwner = errors.New("git: the org is owned by another replica")
+
+// deliverOwned runs fn under a child of ctx while owned keeps answering yes, asking
+// every ownedEvery, and ends it when the answer is no, answering errNotOwner. The
+// caller's cancel releases the parent when fn returns.
 func deliverOwned(ctx context.Context, cancel context.CancelFunc, owned func() bool, fn func(context.Context) error) error {
 	defer cancel()
+	octx, end := context.WithCancelCause(ctx)
+	defer end(nil)
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -499,17 +507,21 @@ func deliverOwned(ctx context.Context, cancel context.CancelFunc, owned func() b
 			select {
 			case <-stop:
 				return
-			case <-ctx.Done():
+			case <-octx.Done():
 				return
 			case <-t.C:
 				if !owned() {
-					cancel()
+					end(errNotOwner)
 					return
 				}
 			}
 		}
 	}()
-	return fn(ctx)
+	err := fn(octx)
+	if err != nil && errors.Is(context.Cause(octx), errNotOwner) {
+		return errNotOwner
+	}
+	return err
 }
 
 // sweepEvery is how often every org's journal is re-read. A push kicks its own

@@ -1,7 +1,9 @@
 package git
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -331,5 +333,27 @@ func TestRetryAfterDoublesToTheCeiling(t *testing.T) {
 		if got := retryAfter(c.n); got != c.want {
 			t.Errorf("retryAfter(%d) = %s, want %s", c.n, got, c.want)
 		}
+	}
+}
+
+// TestADeliveryEndsWhenTheOrgIsLost: a delivery in flight ends when this replica
+// stops owning the org, and what it answers is errNotOwner, which drainStore
+// records on no row: the note is the new owner's to deliver.
+func TestADeliveryEndsWhenTheOrgIsLost(t *testing.T) {
+	was := ownedEvery
+	ownedEvery = 5 * time.Millisecond
+	t.Cleanup(func() { ownedEvery = was })
+	var asked int
+	owned := func() bool { asked++; return asked < 3 }
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	err := deliverOwned(ctx, cancel, owned, func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	if !errors.Is(err, errNotOwner) {
+		t.Fatalf("a delivery whose org was lost answered %v, want errNotOwner", err)
+	}
+	if ctx.Err() == nil {
+		t.Fatal("the delivery's context was left open after it returned")
 	}
 }
