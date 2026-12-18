@@ -290,6 +290,9 @@ func (s *Store) DeclarePool(ctx context.Context, org, name string, labels []stri
 	if err != nil {
 		return Pool{}, "", fmt.Errorf("declare pool: %w", err)
 	}
+	if err := s.Wake(ctx, org); err != nil {
+		return Pool{}, "", fmt.Errorf("declare pool: %w", err)
+	}
 	return p, join(org, name, clear), nil
 }
 
