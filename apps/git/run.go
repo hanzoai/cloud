@@ -290,9 +290,6 @@ func (s *Store) DeclarePool(ctx context.Context, org, name string, labels []stri
 	if err != nil {
 		return Pool{}, "", fmt.Errorf("declare pool: %w", err)
 	}
-	if err := s.Wake(ctx, org); err != nil {
-		return Pool{}, "", fmt.Errorf("declare pool: %w", err)
-	}
 	return p, join(org, name, clear), nil
 }
 
@@ -868,6 +865,11 @@ func (o ops) declarePool(ctx context.Context, in *poolDeclare) (*poolDeclared, e
 	p, secret, err := st.DeclarePool(ctx, t.org, name, in.Labels)
 	if err != nil {
 		return nil, internalErr(err)
+	}
+	// The pool is declared and its secret minted; the notes waiting on capacity are
+	// woken after, and a wake that fails leaves them to their own retry.
+	if err := st.Wake(ctx, t.org); err != nil {
+		o.s.Log.Warn("git: wake journal", "org", t.org, "err", err)
 	}
 	return &poolDeclared{Pool: poolView{Name: p.Name, Labels: p.Labels, CreatedAt: p.CreatedAt}, Secret: secret}, nil
 }

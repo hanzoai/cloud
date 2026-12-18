@@ -18,6 +18,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/namespace"
 )
 
@@ -39,16 +40,17 @@ import (
 //
 // Delivery is retried until it is acknowledged. An entry that names labels no
 // declared pool carries stays pending with the reason on the row — visible, and
-// delivered within the hour of somebody declaring the pool. That is the
+// delivered on the sweep after somebody declares the pool (Wake). That is the
 // acceptance rule stated as code: capacity is declared state, and work waits for
 // a declaration rather than falling back to whatever daemon happens to be up.
 //
 // Each failed attempt pushes the next one out, doubling from one sweep to an
 // hour (retryAfter). A fault that will not clear on its own — a commit the
-// repository no longer has, a pool nobody declares — is then tried hourly, not
-// every sweep. Delivering a linked repository's entry first brings its copy up to
-// date from its host, a fetch of many packs for a large repository, so one
-// delivery has its own budget (deliverBudget) and is not cut off by the sweep.
+// repository no longer has — is then tried hourly, not every sweep. Delivering a
+// linked repository's entry first brings its copy up to date from its host, a
+// fetch of many packs for a large repository, so one delivery has a budget of its
+// own (deliverBudget), one org takes at most that much of one sweep (the rest
+// waits for the next), and the org's owner is re-checked before each entry.
 
 const journalDDL = `
 CREATE TABLE IF NOT EXISTS journal (
@@ -154,16 +156,24 @@ func retryAfter(n int64) time.Duration {
 	return min(d, retryCeiling)
 }
 
-// Wake makes every note org owes due now. Capacity being declared is what a note
-// faulted for want of a pool has been waiting on, so the declaration ends its wait.
+// noPoolFault is how a fault names capacity nobody has declared; Wake reads it back.
+const noPoolFault = "no pool declares it"
+
+// Wake makes the notes org owes for want of a pool due now. Capacity being declared
+// is what they have been waiting on, so the declaration ends their wait; a note
+// faulted for another reason keeps its own.
 func (s *Store) Wake(ctx context.Context, org string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE journal SET retry_at=0 WHERE taken_at=0 AND org=$1`, org)
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE journal SET retry_at=0 WHERE taken_at=0 AND org=$1 AND fault LIKE $2`, org, "%"+noPoolFault)
 	return err
 }
 
 // Faulted records why note e is still owed, that another attempt was made, and when
 // the next one is due (retryAfter).
 func (s *Store) Faulted(ctx context.Context, e Note, why string) error {
+	// The reason is whatever the failure said, a workflow's own words included; it
+	// is made text the store takes so the attempt is recorded whatever it said.
+	why = strings.ToValidUTF8(strings.ReplaceAll(why, "\x00", ""), "\uFFFD")
 	if err := dialect.Text(why); err != nil {
 		return fmt.Errorf("record fault: %w", err)
 	}
@@ -337,7 +347,7 @@ func assign(doc []byte, pools []Pool) ([]Job, error) {
 		want := labels(d.Jobs[name].RunsOn)
 		p, ok := carries(pools, want)
 		if !ok {
-			return nil, fmt.Errorf("job %q asks for %s and no pool declares it",
+			return nil, fmt.Errorf("job %q asks for %s and "+noPoolFault,
 				name, strings.Join(want, "+"))
 		}
 		out = append(out, Job{Name: name, Pool: p.Name})
@@ -403,7 +413,8 @@ const drainLimit = 128
 
 // deliverBudget bounds one delivery. A linked repository is brought up to date from
 // its host before its workflows are read, which for a large repository is a fetch of
-// many packs; this is the time that takes, not the time between sweeps.
+// many packs; this is the time that takes, not the time between sweeps. It is also
+// the most of one sweep that one org takes: what is left is due on the next.
 const deliverBudget = 10 * time.Minute
 
 // recordBudget bounds the write that records a delivery's outcome. It is taken on a
@@ -414,17 +425,26 @@ const recordBudget = 10 * time.Second
 // drain delivers what one org owes. Every entry is independent: one that cannot
 // be delivered records its reason and the pass moves on.
 func drain(s *cloud.Service[state], ctx context.Context, org string) {
-	st, err := storeFor(s, org)
+	ns, err := principal.OrgNamespace(org, "")
 	if err != nil {
 		s.Log.Warn("git: drain store", "org", org, "err", err)
 		return
 	}
-	drainStore(s, ctx, org, st)
+	st, err := s.State.stores.For(ns)
+	if err != nil {
+		s.Log.Warn("git: drain store", "org", org, "err", err)
+		return
+	}
+	drainStore(s, ctx, org, st, func() bool { return s.State.stores.Owned(ns) })
 }
 
 // drainStore delivers what one org's journal owes, through a handle the caller
-// already holds, and reports whether the journal was empty to begin with.
-func drainStore(s *cloud.Service[state], ctx context.Context, org string, st *Store) (empty bool) {
+// already holds, while owned answers that this replica is the org's writer, and
+// reports whether the journal was empty to begin with. A delivery runs under ctx
+// (the process's life: ending it ends the delivery) for at most deliverBudget; the
+// write recording its outcome does not depend on ctx, so an attempt that ran out
+// of time is still on the row.
+func drainStore(s *cloud.Service[state], ctx context.Context, org string, st *Store, owned func() bool) (empty bool) {
 	lctx, lcancel := context.WithTimeout(ctx, recordBudget)
 	owed, err := st.Owed(lctx, drainLimit)
 	lcancel()
@@ -435,13 +455,17 @@ func drainStore(s *cloud.Service[state], ctx context.Context, org string, st *St
 	if len(owed) == 0 {
 		return true
 	}
+	began := time.Now()
 	for _, e := range owed {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || time.Since(began) > deliverBudget || !owned() {
 			return false
 		}
-		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deliverBudget)
+		dctx, cancel := context.WithTimeout(ctx, deliverBudget)
 		err := deliver(s, dctx, st, e)
 		cancel()
+		if ctx.Err() != nil && err != nil {
+			return false // the process is ending: not a fault of the note's
+		}
 		rctx, done := context.WithTimeout(context.WithoutCancel(ctx), recordBudget)
 		if err != nil {
 			if ferr := st.Faulted(rctx, e, err.Error()); ferr != nil {
@@ -474,7 +498,7 @@ var dispatcher struct {
 func dispatch(s *cloud.Service[state]) {
 	dispatcher.once.Do(func() {
 		dispatcher.stop = make(chan struct{})
-		go func() {
+		s.State.vault.sweeping.Go(func() {
 			t := time.NewTicker(sweepEvery)
 			defer t.Stop()
 			for {
@@ -482,15 +506,17 @@ func dispatch(s *cloud.Service[state]) {
 				select {
 				case <-dispatcher.stop:
 					return
+				case <-s.State.life.Done():
+					return
 				case <-t.C:
 				}
 			}
-		}()
+		})
 	})
 }
 
 // sweep drains every org that has a git store on this host. It runs for as long as
-// the deliveries it makes take (deliverBudget each); the ticker that calls it waits.
+// the deliveries it makes take (at most deliverBudget an org); the ticker waits.
 func sweep(s *cloud.Service[state]) {
 	ctx := s.State.life
 	err := s.State.stores.Sweep(ctx, func(ns namespace.Namespace, st *Store, err error) {
@@ -500,7 +526,7 @@ func sweep(s *cloud.Service[state]) {
 			return
 		}
 		since := time.Now()
-		if drainStore(s, ctx, ns.ID(), st) {
+		if drainStore(s, ctx, ns.ID(), st, func() bool { return s.State.stores.Owned(ns) }) {
 			s.State.stores.Settle(ns, since)
 		}
 	})
