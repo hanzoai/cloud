@@ -94,6 +94,7 @@ func TestAuditedEagerSetMatchesJustifiedSubsystems(t *testing.T) {
 		"o11y",
 		"platform",
 		"pubsub",
+		"reward",
 		"s3",
 		"webhook",
 	}
@@ -107,7 +108,7 @@ func TestAuditedEagerSetMatchesJustifiedSubsystems(t *testing.T) {
 	if !slices.Equal(gotEager, wantEager) {
 		t.Fatalf("Eager apps = %v, want audited set %v", gotEager, wantEager)
 	}
-	for _, demoted := range []string{"project", "sync", "auto", "studio", "reward", "triage"} {
+	for _, demoted := range []string{"project", "sync", "auto", "studio", "triage"} {
 		a, ok := Named(demoted)
 		if !ok {
 			t.Fatalf("expected app %q in manifest", demoted)

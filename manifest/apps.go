@@ -707,8 +707,8 @@ var Apps = []App{
 	{Name: "library", Prefixes: []string{"/v1/library"}},
 	// Lazy: HTTP-initiated studio workflows pin the process via active durable job tracking until completion.
 	{Name: "studio", Prefixes: []string{"/v1/studio"}},
-	// Lazy: periodic reward sweeps are non-critical on idle hosts and activate on demand or via durable tasks.
-	{Name: "reward", Prefixes: []string{"/v1/admin/reward", "/v1/reward"}, Embedded: true},
+	// Eager: owns background reward feeder workers (usage, milestone, and post sweep loops in apps/reward/reward.go).
+	{Name: "reward", Prefixes: []string{"/v1/admin/reward", "/v1/reward"}, Eager: true, Embedded: true},
 	// Lazy: admin-only fault triage loop; durable JetStream stream retains unacked events until activated on demand.
 	{Name: "triage", Prefixes: []string{"/v1/admin/triage"}, Embedded: true},
 	// ai owns the /v1 REMAINDER: the OpenAI-compatible surface
