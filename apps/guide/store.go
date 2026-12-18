@@ -319,42 +319,87 @@ func (s *Store) ClearCurriculum(ctx context.Context) error {
 	return nil
 }
 
-// adopt moves from's progress, action ledger and curriculum into s. One
-// transaction writes them, keeping any row s already holds, so a repeated or
-// concurrent adopt adds nothing twice; then from is emptied of them. A note is
-// opened under from's key and sealed under s's.
+// adopt moves from's progress, action ledger and curriculum into s: copy, then
+// from forgets exactly what was copied.
 func (s *Store) adopt(ctx context.Context, from *Store) error {
-	rows, err := from.States(ctx)
+	c, err := s.copyFrom(ctx, from)
 	if err != nil {
 		return err
 	}
-	acts, err := from.ListActions(ctx, math.MaxInt32)
+	return from.forget(ctx, c)
+}
+
+// copied is what copyFrom read out of a store, as that store held it.
+type copied struct {
+	steps  []copiedStep
+	acts   []ActionRecord
+	doc    string
+	docAt  int64
+	custom bool
+}
+
+// copiedStep is one progress row with its note still sealed, so forget can
+// match the row exactly.
+type copiedStep struct {
+	id, state, source, sealed string
+	at                        int64
+}
+
+// copyFrom writes from's progress, action ledger and curriculum into s in one
+// transaction. from's row replaces any s holds for the same step or curriculum
+// (s gained those only while the move waited), and an action s already holds is
+// not added twice, so a repeated copy changes nothing. A note is opened under
+// from's key and sealed under s's.
+func (s *Store) copyFrom(ctx context.Context, from *Store) (copied, error) {
+	var c copied
+	rows, err := from.db.QueryContext(ctx, `SELECT step_id, state, source, note, updated_at FROM guide_progress`)
 	if err != nil {
-		return err
+		return c, fmt.Errorf("copy progress: %w", err)
 	}
-	doc, custom, err := from.GetCurriculum(ctx)
-	if err != nil {
-		return err
+	for rows.Next() {
+		var r copiedStep
+		if err := rows.Scan(&r.id, &r.state, &r.source, &r.sealed, &r.at); err != nil {
+			_ = rows.Close()
+			return c, fmt.Errorf("copy progress: %w", err)
+		}
+		c.steps = append(c.steps, r)
 	}
+	if err := rows.Close(); err != nil {
+		return c, fmt.Errorf("copy progress: %w", err)
+	}
+	if c.acts, err = from.ListActions(ctx, math.MaxInt32); err != nil {
+		return c, err
+	}
+	err = from.db.QueryRowContext(ctx, `SELECT doc, updated_at FROM guide_curriculum WHERE id=1`).Scan(&c.doc, &c.docAt)
+	c.custom = err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return c, fmt.Errorf("copy curriculum: %w", err)
+	}
+
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("adopt: %w", err)
+		return c, fmt.Errorf("copy: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	for id, r := range rows {
-		row := s.fields.Row("guide_progress", id)
-		note := row.Seal("note", r.Note)
+	for _, r := range c.steps {
+		opened := from.fields.Row("guide_progress", r.id)
+		note := opened.Open("note", r.sealed)
+		if err := opened.Err(); err != nil {
+			return c, fmt.Errorf("copy progress %s: %w", r.id, err)
+		}
+		row := s.fields.Row("guide_progress", r.id)
+		resealed := row.Seal("note", note)
 		if err := row.Err(); err != nil {
-			return fmt.Errorf("adopt progress %s: %w", id, err)
+			return c, fmt.Errorf("copy progress %s: %w", r.id, err)
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO guide_progress (step_id, state, source, note, updated_at) VALUES ($1,$2,$3,$4,$5)
-			 ON CONFLICT(step_id) DO NOTHING`,
-			id, string(r.State), r.Source, note, r.UpdatedAt); err != nil {
-			return fmt.Errorf("adopt progress %s: %w", id, err)
+			 ON CONFLICT(step_id) DO UPDATE SET state=excluded.state, source=excluded.source, note=excluded.note, updated_at=excluded.updated_at`,
+			r.id, r.state, r.source, resealed, r.at); err != nil {
+			return c, fmt.Errorf("copy progress %s: %w", r.id, err)
 		}
 	}
-	for _, a := range acts {
+	for _, a := range c.acts {
 		ok := 0
 		if a.OK {
 			ok = 1
@@ -363,37 +408,52 @@ func (s *Store) adopt(ctx context.Context, from *Store) error {
 			`INSERT INTO guide_actions (id, step_id, tool, args, result, ok, err, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 			 ON CONFLICT(id) DO NOTHING`,
 			a.ID, a.StepID, a.Tool, a.Args, a.Result, ok, a.Err, a.CreatedAt); err != nil {
-			return fmt.Errorf("adopt action %s: %w", a.ID, err)
+			return c, fmt.Errorf("copy action %s: %w", a.ID, err)
 		}
 	}
-	if custom {
+	if c.custom {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO guide_curriculum (id, doc, updated_at) VALUES (1,$1,$2) ON CONFLICT(id) DO NOTHING`,
-			string(doc), time.Now().Unix()); err != nil {
-			return fmt.Errorf("adopt curriculum: %w", err)
+			`INSERT INTO guide_curriculum (id, doc, updated_at) VALUES (1,$1,$2)
+			 ON CONFLICT(id) DO UPDATE SET doc=excluded.doc, updated_at=excluded.updated_at`,
+			c.doc, c.docAt); err != nil {
+			return c, fmt.Errorf("copy curriculum: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("adopt: %w", err)
+		return c, fmt.Errorf("copy: %w", err)
 	}
-	return from.empty(ctx)
+	return c, nil
 }
 
-// empty deletes s's progress, action ledger and curriculum. Any ventures s
-// holds as a studio stay.
-func (s *Store) empty(ctx context.Context) error {
+// forget deletes from s exactly the rows c copied out of it, in one
+// transaction. A progress row or curriculum written since differs from the copy
+// (a note is sealed afresh on every write) and stays; an action is append-only,
+// so its id is the row.
+func (s *Store) forget(ctx context.Context, c copied) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("empty: %w", err)
+		return fmt.Errorf("forget: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, table := range []string{"guide_progress", "guide_actions", "guide_curriculum"} {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table); err != nil {
-			return fmt.Errorf("empty %s: %w", table, err)
+	for _, r := range c.steps {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM guide_progress WHERE step_id=$1 AND state=$2 AND source=$3 AND note=$4 AND updated_at=$5`,
+			r.id, r.state, r.source, r.sealed, r.at); err != nil {
+			return fmt.Errorf("forget progress %s: %w", r.id, err)
+		}
+	}
+	for _, a := range c.acts {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM guide_actions WHERE id=$1`, a.ID); err != nil {
+			return fmt.Errorf("forget action %s: %w", a.ID, err)
+		}
+	}
+	if c.custom {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM guide_curriculum WHERE id=1 AND doc=$1 AND updated_at=$2`, c.doc, c.docAt); err != nil {
+			return fmt.Errorf("forget curriculum: %w", err)
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("empty: %w", err)
+		return fmt.Errorf("forget: %w", err)
 	}
 	return nil
 }

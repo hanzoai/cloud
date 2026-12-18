@@ -11,6 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/authz"
+	"hanzo.ai/cloud/client"
+	iampeer "hanzo.ai/cloud/client/iam"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/kube"
@@ -554,9 +557,10 @@ func (o ops) portfolio(ctx context.Context, _ *cloud.Unit) (*portfolioView, erro
 // its checklist, documents and actions in: studioOrg's namespace with rec.Slug in
 // the project slot. An org's own guide store has no project slot, so no org
 // reaches a venture's store through its own guide. A venture made before this
-// layout kept its store under the org <studio>--<slug>; the first open moves it
-// here, and a record naming any other org is served from here without reading
-// that org's store.
+// layout names its old org store in rec.VentureOrg; moveVenture moves it here on
+// first open and only then is the record marked moved. A store left in place is
+// logged for an operator, its record keeps naming it, and the venture is served
+// from its own store meanwhile.
 func (o ops) ventureStore(ctx context.Context, studio *Store, studioOrg string, rec *VentureRecord) (*Store, error) {
 	ns, err := principal.OrgNamespace(studioOrg, rec.Slug)
 	if err != nil {
@@ -569,14 +573,14 @@ func (o ops) ventureStore(ctx context.Context, studio *Store, studioOrg string, 
 	if rec.VentureOrg == "" {
 		return st, nil
 	}
-	if legacy := legacyVentureOrg(studioOrg, rec.Slug); legacy != "" && rec.VentureOrg == legacy {
-		from, err := storeFor(o.s.State.stores, legacy)
-		if err != nil {
-			return nil, err
-		}
-		if err := st.adopt(ctx, from); err != nil {
-			return nil, err
-		}
+	why, err := o.moveVenture(ctx, studioOrg, rec, st)
+	if err != nil {
+		return nil, err
+	}
+	if why != "" {
+		o.s.Log.Warn("guide: venture store left in place for an operator",
+			"studio", studioOrg, "venture", rec.Slug, "store", rec.VentureOrg, "why", why)
+		return st, nil
 	}
 	if err := studio.movedVenture(ctx, rec.Slug); err != nil {
 		return nil, err
@@ -585,14 +589,79 @@ func (o ops) ventureStore(ctx context.Context, studio *Store, studioOrg string, 
 	return st, nil
 }
 
-// legacyVentureOrg is the org store a venture was kept under before ventureStore:
-// <studio>--<slug>. It is "" when studio or slug holds kube.Delimiter, since that
-// name then also spells another studio's venture.
-func legacyVentureOrg(studio, slug string) string {
-	if strings.Contains(studio, kube.Delimiter) || strings.Contains(slug, kube.Delimiter) {
-		return ""
+// moveVenture moves the org store rec names into st. It moves nothing and says
+// why when the record names a store other than <studio>--<slug>, when another
+// studio's venture names the same store (the name splits both ways), when IAM
+// holds an org by that name, whose own guide the store is, or when IAM cannot
+// say; the next open asks again.
+func (o ops) moveVenture(ctx context.Context, studioOrg string, rec *VentureRecord, st *Store) (string, error) {
+	from := rec.VentureOrg
+	if from != studioOrg+kube.Delimiter+rec.Slug {
+		return "the record names a store other than <studio>--<slug>", nil
 	}
-	return studio + kube.Delimiter + slug
+	other, err := o.ventureNaming(ctx, studioOrg, from)
+	if err != nil {
+		return "", err
+	}
+	if other != "" {
+		return "studio " + other + "'s venture names the same store", nil
+	}
+	held, err := orgHeld(ctx, from)
+	if err != nil {
+		return "IAM could not say whether an org by that name exists: " + err.Error(), nil
+	}
+	if held {
+		return "IAM holds an org by that name, whose own guide the store is", nil
+	}
+	old, err := storeFor(o.s.State.stores, from)
+	if err != nil {
+		return "", err
+	}
+	return "", st.adopt(ctx, old)
+}
+
+// ventureNaming is a studio other than studioOrg whose venture's record names
+// store, splitting it as <other>--<slug> at another delimiter; "" when none
+// does. Only a studio whose guide store already exists is read.
+func (o ops) ventureNaming(ctx context.Context, studioOrg, store string) (string, error) {
+	for i := 0; ; {
+		j := strings.Index(store[i:], kube.Delimiter)
+		if j < 0 {
+			return "", nil
+		}
+		at := i + j
+		i = at + 1
+		other, slug := store[:at], store[at+len(kube.Delimiter):]
+		if other == studioOrg || other == "" || !ventureSlugRE.MatchString(slug) {
+			continue
+		}
+		ns, err := principal.OrgNamespace(other, "")
+		if err != nil || !o.s.State.stores.Has(ns) {
+			continue
+		}
+		st, err := o.s.State.stores.For(ns)
+		if err != nil {
+			return "", err
+		}
+		rec, ok, err := st.GetVenture(ctx, slug)
+		if err != nil {
+			return "", err
+		}
+		if ok && rec.VentureOrg == store {
+			return other, nil
+		}
+	}
+}
+
+// orgHeld reports whether IAM holds a live org named exactly name. It asks as
+// the platform, the one caller IAM answers it for. A variable so a test can
+// answer it.
+var orgHeld = func(ctx context.Context, name string) (bool, error) {
+	out, err := iampeer.IAMOrg(cloud.For(ctx, authz.AdminOrg), &client.OrgIn{Name: name})
+	if err != nil {
+		return false, err
+	}
+	return out.Held, nil
 }
 
 // ventureSignals are the signals auto-detect reads for a venture: only "acted",
