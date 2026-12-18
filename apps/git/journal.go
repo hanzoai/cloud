@@ -461,8 +461,7 @@ func drainStore(s *cloud.Service[state], ctx context.Context, org string, st *St
 			return false
 		}
 		dctx, cancel := context.WithTimeout(ctx, deliverBudget)
-		err := deliver(s, dctx, st, e)
-		cancel()
+		err := deliverOwned(dctx, cancel, owned, func(ctx context.Context) error { return deliver(s, ctx, st, e) })
 		if ctx.Err() != nil && err != nil {
 			return false // the process is ending: not a fault of the note's
 		}
@@ -479,6 +478,38 @@ func drainStore(s *cloud.Service[state], ctx context.Context, org string, st *St
 		done()
 	}
 	return false
+}
+
+// ownedEvery is how often a delivery in flight asks whether this replica still owns
+// the org. On hanzo-sql the answer renews the lease, which otherwise lapses during a
+// delivery longer than its term; a no ends the delivery, so a peer that took the org
+// is not delivering the same note beside it.
+const ownedEvery = 10 * time.Second
+
+// deliverOwned runs fn under ctx while owned keeps answering yes, asking every
+// ownedEvery, and cancels it when the answer is no or fn returns.
+func deliverOwned(ctx context.Context, cancel context.CancelFunc, owned func() bool, fn func(context.Context) error) error {
+	defer cancel()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		t := time.NewTicker(ownedEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if !owned() {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return fn(ctx)
 }
 
 // sweepEvery is how often every org's journal is re-read. A push kicks its own
