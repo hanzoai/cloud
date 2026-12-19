@@ -56,15 +56,32 @@ func checkedFleetRequests(next http.Handler, check reservationCheck) http.Handle
 		}
 		raw, err := io.ReadAll(io.LimitReader(r.Body, maxInput+1))
 		_ = r.Body.Close()
+		if len(raw) > maxInput {
+			http.Error(w, "fleet request too large", 413)
+			return
+		}
 		if err != nil || !json.Valid(raw) {
 			http.Error(w, "invalid fleet request", http.StatusBadRequest)
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(raw))
 
+		var poll struct{ TaskQueue, Identity string }
+		if json.Unmarshal(raw, &poll) != nil || strings.Contains(poll.TaskQueue, "@") {
+			http.Error(w, "invalid fleet queue", 400)
+			return
+		}
 		in := buildReservationCheckIn(r, raw, isClaim)
-		if isClaim && in.Target == "" {
-			http.Error(w, "worker identity required", http.StatusBadRequest)
+		requested := in.ReservationID
+		if isClaim {
+			if normalizeNodeName(poll.Identity) == "" || strings.TrimSpace(poll.TaskQueue) == "" {
+				http.Error(w, "worker identity and queue required", 400)
+				return
+			}
+			// Always resolve the active lease from compute, never trust a poller's ID.
+			in.ReservationID = ""
+		} else if requested != "" && in.Target == "" {
+			http.Error(w, "reservation requires a target", 400)
 			return
 		}
 		if in.Target == "" && !in.WhenIdleOnly {
@@ -78,25 +95,41 @@ func checkedFleetRequests(next http.Handler, check reservationCheck) http.Handle
 			http.Error(w, "fleet reservation check unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if isClaim && !out.Reserved {
-			// A worker can also poll an alternate queue. Check both identities.
-			var poll struct {
-				Identity  string
-				TaskQueue string
-			}
-			if json.Unmarshal(raw, &poll) != nil || normalizeNodeName(poll.Identity) == "" {
-				http.Error(w, "worker identity required", 400)
-				return
-			}
-			if identity := normalizeNodeName(poll.Identity); identity != in.Target {
+		if isClaim {
+			identity := normalizeNodeName(poll.Identity)
+			if identity != in.Target {
+				if out.Reserved {
+					w.WriteHeader(204)
+					return
+				}
 				out, err = check(cloud.For(r.Context(), org), &client.FleetReservationCheckIn{Target: identity, CallerUser: in.CallerUser})
 				if err != nil || out == nil {
 					http.Error(w, "fleet reservation check unavailable", 503)
 					return
 				}
+				if out.Reserved {
+					w.WriteHeader(204)
+					return
+				}
 			}
+			if requested != "" && (!out.Reserved || len(out.BlockingIDs) != 1 || out.BlockingIDs[0] != requested) {
+				w.WriteHeader(204)
+				return
+			}
+			// Route the worker's normal pinned poll to the lease-specific queue.
+			// Older pinned jobs remain queued until release. Shared polls stay idle.
+			if out.Reserved && len(out.BlockingIDs) == 1 && poll.TaskQueue == "gpu:"+identity {
+				setLeaseQueue(r, raw, identity, out.BlockingIDs[0])
+				next.ServeHTTP(w, r)
+				return
+			}
+		} else if !out.Reserved && requested != "" {
+			setLeaseQueue(r, raw, in.Target, requested)
 		}
 		if !out.Reserved {
+			if isClaim {
+				setLeaseQueue(r, raw, "", "")
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -209,4 +242,26 @@ func normalizeNodeName(raw string) string {
 		return ""
 	}
 	return s
+}
+
+func setLeaseQueue(r *http.Request, raw []byte, target, id string) {
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &fields)
+	if id != "" {
+		for key := range fields {
+			if strings.EqualFold(key, "taskQueue") {
+				delete(fields, key)
+			}
+		}
+		fields["taskQueue"], _ = json.Marshal("gpu:" + target + "@" + id)
+	}
+	// Do not hold a lease decision across a long poll.
+	for key := range fields {
+		if strings.EqualFold(key, "waitSeconds") {
+			delete(fields, key)
+		}
+	}
+	data, _ := json.Marshal(fields)
+	r.Body = io.NopCloser(bytes.NewReader(data))
+	r.ContentLength = int64(len(data))
 }

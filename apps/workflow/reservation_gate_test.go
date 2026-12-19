@@ -118,6 +118,9 @@ func TestReservationGateBlocksWorkerClaimAndDirectEnqueue(t *testing.T) {
 	if code != http.StatusNoContent {
 		t.Fatalf("dgx claim without reservation_id = %d, want 204", code)
 	}
+	if _, err := srv.View(tasks.Org("acme")).StartActivity("gpu-jobs", "held", "held", tasks.TypeRef{Name: "research.bench"}, "gpu:dgx@"+activeLeaseID, json.RawMessage(`{}`), &tasks.RetryPolicy{MaximumAttempts: 1}, "", "1h", "10m", "2m", "u-alice", "held"); err != nil {
+		t.Fatal(err)
+	}
 	code, body = req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme", map[string]any{
 		"taskQueue":      "gpu:dgx",
 		"identity":       "dgx",
@@ -160,20 +163,37 @@ func TestFleetClaimDecisions(t *testing.T) {
 		{"shared", "gpu-jobs", "dgx", "res-active", 204},
 		{"alternate", "gpu:evo", "dgx", "", 204},
 		{"host", "hanzod:dgx", "evo", "", 204},
-		{"pinned", "gpu:dgx", "dgx", "", 204},
+		{"pinned", "gpu:dgx", "dgx", "", 200},
+		{"stale", "gpu:dgx", "dgx", "res-old", 204},
+		{"internal", "gpu:dgx@res-active", "dgx", "", 400},
 		{"authorized", "gpu:dgx", "dgx", "res-active", 200},
 		{"available", "gpu:evo", "evo", "", 200},
 		{"unavailable", "gpu:offline", "offline", "", 503},
 		{"empty", "gpu-jobs", "", "", 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h := checkedFleetRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }), func(ctx context.Context, in *client.FleetReservationCheckIn) (*client.FleetReservationCheckOut, error) {
+			h := checkedFleetRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var got struct {
+					TaskQueue   string
+					WaitSeconds int
+				}
+				if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+					t.Fatal(err)
+				}
+				if got.WaitSeconds != 0 {
+					t.Fatal("claim retained long poll across lease change")
+				}
+				if tc.worker == "dgx" && got.TaskQueue != "gpu:dgx@res-active" {
+					t.Fatalf("unsafe claim on %s", got.TaskQueue)
+				}
+				w.WriteHeader(200)
+			}), func(ctx context.Context, in *client.FleetReservationCheckIn) (*client.FleetReservationCheckOut, error) {
 				if in.Target == "offline" {
 					return nil, context.DeadlineExceeded
 				}
-				return &client.FleetReservationCheckOut{Reserved: in.Target == "dgx" && in.ReservationID != "res-active"}, nil
+				return &client.FleetReservationCheckOut{Reserved: in.Target == "dgx", BlockingIDs: []string{"res-active"}}, nil
 			})
-			b, _ := json.Marshal(map[string]string{"taskQueue": tc.queue, "identity": tc.worker, "reservation_id": tc.lease})
+			b, _ := json.Marshal(map[string]any{"waitSeconds": 30, "taskQueue": tc.queue, "identity": tc.worker, "reservation_id": tc.lease})
 			req := httptest.NewRequest("POST", gpuJobsClaimPath, strings.NewReader(string(b)))
 			req = req.WithContext(tasksauth.WithIdentity(req.Context(), "acme", "", "user", ""))
 			w := httptest.NewRecorder()

@@ -489,7 +489,8 @@ type gpuJob struct {
 // the shared lane (or any non-prefixed queue) → "".
 func gpuTarget(taskQueue string) string {
 	if id, ok := strings.CutPrefix(taskQueue, gpuQueuePrefix); ok {
-		return id
+		node, _, _ := strings.Cut(id, "@")
+		return node
 	}
 	return ""
 }
@@ -936,6 +937,10 @@ func (o ops) submitFleetJob(ctx context.Context, in *jobSubmit) (*jobSubmitted, 
 			}
 			return nil, err
 		}
+		if resID != "" {
+			queue += "@" + resID
+		}
+
 	}
 	act, err := workflow.WorkflowEnqueue(cloud.For(ctx, org), &client.EnqueueIn{
 		Namespace: jobsNamespace,

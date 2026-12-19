@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -379,6 +380,9 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	var enqueued atomic.Int32
 	peer := zip.New(zip.Config{Logger: luxlog.New("test")})
 	peer.Post("/workflow/enqueue", func(ctx context.Context, in *client.EnqueueIn) (*client.Activity, error) {
+		if strings.HasPrefix(in.Queue, "gpu:dgx@") && !strings.HasPrefix(in.Queue, "gpu:dgx@res-") {
+			t.Errorf("bad lease queue %s", in.Queue)
+		}
 		enqueued.Add(1)
 		raw, _ := json.Marshal(tasks.StandaloneActivity{
 			Execution: tasks.ExecutionRef{WorkflowId: in.ID, RunId: in.ID},
@@ -435,6 +439,10 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 		t.Fatalf("bob using alice's reservation_id = %d, want 409", code)
 	}
 
+	code, _, _ = doAs(t, app, http.MethodPost, "/v1/fleet/jobs", "acme", "u-alice", "", false, nil, map[string]any{"gpu": "spark", "reservation_id": lease.ID})
+	if code != 409 {
+		t.Fatalf("lease outside target set: got %d", code)
+	}
 	// 4. Job targeting unreserved machine spark is admitted immediately.
 	code, _, raw = doAs(t, app, http.MethodPost, "/v1/fleet/jobs",
 		"acme", "u-bob", "", false, nil,

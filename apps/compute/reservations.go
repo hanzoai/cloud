@@ -508,6 +508,14 @@ func (s *reservationStore) checkJobAdmission(ctx context.Context, target, reserv
 	if err != nil {
 		return err
 	}
+	if reservationID != "" {
+		for _, r := range active {
+			if r.id == reservationID && target != "" && r.targets.Contains(target) && (r.holderUser == callerUser || isSuper) {
+				return nil
+			}
+		}
+		return zip.ErrConflict("reservation is not active for this holder and target")
+	}
 	if len(active) == 0 {
 		return nil
 	}
@@ -518,9 +526,6 @@ func (s *reservationStore) checkJobAdmission(ctx context.Context, target, reserv
 		for _, r := range active {
 			if !r.targets.Contains(target) {
 				continue
-			}
-			if reservationID != "" && r.id == reservationID && (r.holderUser == callerUser || isSuper) {
-				return nil
 			}
 			blockers = append(blockers, r)
 		}
@@ -536,9 +541,6 @@ func (s *reservationStore) checkJobAdmission(ctx context.Context, target, reserv
 	var allTargets []string
 	var blockers []reservationRow
 	for _, r := range active {
-		if reservationID != "" && r.id == reservationID && (r.holderUser == callerUser || isSuper) {
-			continue
-		}
 		blockers = append(blockers, r)
 		allTargets = append(allTargets, r.targets.nodes...)
 	}
