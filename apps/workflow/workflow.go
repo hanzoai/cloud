@@ -271,14 +271,16 @@ func (s *surface) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 //     is gated: a request without a validated principal is refused, exactly as the
 //     rest of the cloud data plane (clients/principal.Org) and tasksd's
 //     RequireIdentity(require=true) refuse it.
-func httpMux(srv *tasks.Embedded) http.Handler {
+func httpMux(srv *tasks.Embedded) http.Handler { return fleetMux(srv, reservationGate) }
+
+func fleetMux(srv *tasks.Embedded, admission func(http.Handler) http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/workflow/settings", rebased(srv.HTTPHandler()))
 	mux.Handle("/v1/workflow/cluster", rebased(srv.ClusterHandler()))
 	mux.Handle("/v1/workflow/cluster/health", rebased(srv.ClusterHandler()))
 	mux.Handle("/v1/workflow/mcp", gate(rebased(srv.MCPHandler())))
 	mux.Handle("/v1/workflow/events", gate(rebased(srv.EventsHandler())))
-	mux.Handle(subtree, gate(rebasedForOrg(srv, srv.HTTPHandler())))
+	mux.Handle(subtree, gate(admission(rebasedForOrg(srv, srv.HTTPHandler()))))
 	return mux
 }
 

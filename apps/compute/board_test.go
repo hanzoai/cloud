@@ -11,9 +11,9 @@ import (
 	"hanzo.ai/cloud/samples"
 )
 
-// board_test.go proves the /v1/compute/fleet contract: it is tenant-gated, it unions the
+// board_test.go proves the /v1/fleet contract: it is tenant-gated, it unions the
 // sources it can reach, it NEVER fails because one of them is broken, and it does
-// not disturb /v1/compute/fleet/workers.
+// not disturb /v1/fleet/workers.
 //
 // The agents subsystem is not mounted in these tests, so agentUnits is exercised
 // on its fail-soft path (an unmounted source contributes nothing) — which is
@@ -25,10 +25,10 @@ import (
 // A validated tenant is required; nothing below it is reachable without one.
 func TestFleetBoardRequiresTenant(t *testing.T) {
 	app := mountApp(t, &fakeVisor{})
-	if code, _ := do(t, app, http.MethodGet, "/v1/compute/fleet", "", nil); code != http.StatusUnauthorized {
+	if code, _ := do(t, app, http.MethodGet, "/v1/fleet", "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("no-org board want 401, got %d", code)
 	}
-	if code, _ := do(t, app, http.MethodGet, "/v1/compute/fleet/samples", "", nil); code != http.StatusUnauthorized {
+	if code, _ := do(t, app, http.MethodGet, "/v1/fleet/samples", "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("no-org samples want 401, got %d", code)
 	}
 }
@@ -45,7 +45,7 @@ func TestFleetBoardRendersWithSourcesErroring(t *testing.T) {
 	}}
 	app := mountApp(t, f)
 
-	code, body := do(t, app, http.MethodGet, "/v1/compute/fleet", "acme", nil)
+	code, body := do(t, app, http.MethodGet, "/v1/fleet", "acme", nil)
 	if code != http.StatusOK {
 		t.Fatalf("board want 200 despite unreachable sources, got %d (%s)", code, body)
 	}
@@ -78,7 +78,7 @@ func TestFleetBoardRendersWithSourcesErroring(t *testing.T) {
 func TestFleetBoardSurvivesVisorDown(t *testing.T) {
 	app := mountApp(t, &fakeVisor{}) // no machines for anyone
 	t.Setenv("COMPUTE_URL", "http://127.0.0.1:1")
-	code, body := do(t, app, http.MethodGet, "/v1/compute/fleet", "acme", nil)
+	code, body := do(t, app, http.MethodGet, "/v1/fleet", "acme", nil)
 	if code != http.StatusOK {
 		t.Fatalf("board want 200 with visor down, got %d (%s)", code, body)
 	}
@@ -100,7 +100,7 @@ func TestFleetBoardIsTenantScoped(t *testing.T) {
 	}}
 	app := mountApp(t, f)
 
-	code, body := do(t, app, http.MethodGet, "/v1/compute/fleet", "other", nil)
+	code, body := do(t, app, http.MethodGet, "/v1/fleet", "other", nil)
 	if code != http.StatusOK {
 		t.Fatalf("want 200, got %d (%s)", code, body)
 	}
@@ -118,12 +118,12 @@ func TestFleetBoardIsTenantScoped(t *testing.T) {
 	}
 }
 
-// ---- /v1/compute/fleet/samples ----
+// ---- /v1/fleet/samples ----
 
 // With no warehouse the series is an honest empty list, not a 500 and not zeros.
 func TestFleetSamplesHonestEmptyWithoutDatastore(t *testing.T) {
 	app := mountApp(t, &fakeVisor{})
-	code, body := do(t, app, http.MethodGet, "/v1/compute/fleet/samples?range=24h", "acme", nil)
+	code, body := do(t, app, http.MethodGet, "/v1/fleet/samples?range=24h", "acme", nil)
 	if code != http.StatusOK {
 		t.Fatalf("want 200, got %d (%s)", code, body)
 	}
@@ -146,7 +146,7 @@ func TestFleetSamplesHonestEmptyWithoutDatastore(t *testing.T) {
 // about our internals.
 func TestFleetSamplesRejectsUnknownSource(t *testing.T) {
 	app := mountApp(t, &fakeVisor{})
-	code, body := do(t, app, http.MethodGet, "/v1/compute/fleet/samples?source=evil", "acme", nil)
+	code, body := do(t, app, http.MethodGet, "/v1/fleet/samples?source=evil", "acme", nil)
 	if code != http.StatusBadRequest {
 		t.Fatalf("unknown source want 400, got %d (%s)", code, body)
 	}
@@ -157,7 +157,7 @@ func TestFleetSamplesRejectsUnknownSource(t *testing.T) {
 	if strings.Contains(string(body), "compute_samples") || strings.Contains(string(body), "hanzo.") {
 		t.Fatalf("the 400 leaked our internals: %s", body)
 	}
-	code, _ = do(t, app, http.MethodGet, "/v1/compute/fleet/samples?source=agent", "acme", nil)
+	code, _ = do(t, app, http.MethodGet, "/v1/fleet/samples?source=agent", "acme", nil)
 	if code != http.StatusOK {
 		t.Fatalf("an allowlisted source want 200, got %d", code)
 	}
@@ -167,7 +167,7 @@ func TestFleetSamplesRejectsUnknownSource(t *testing.T) {
 // truncated onto some other unit's series.
 func TestFleetSamplesRejectsOversizedUnit(t *testing.T) {
 	app := mountApp(t, &fakeVisor{})
-	code, _ := do(t, app, http.MethodGet, "/v1/compute/fleet/samples?unit="+strings.Repeat("u", 400), "acme", nil)
+	code, _ := do(t, app, http.MethodGet, "/v1/fleet/samples?unit="+strings.Repeat("u", 400), "acme", nil)
 	if code != http.StatusBadRequest {
 		t.Fatalf("an over-long unit want 400, got %d", code)
 	}
@@ -178,22 +178,22 @@ func TestFleetSamplesRejectsOversizedUnit(t *testing.T) {
 func TestFleetSamplesToleratesHostileRange(t *testing.T) {
 	app := mountApp(t, &fakeVisor{})
 	code, _ := do(t, app, http.MethodGet,
-		"/v1/compute/fleet/samples?range=1h%3B+DROP+TABLE+hanzo.compute_samples", "acme", nil)
+		"/v1/fleet/samples?range=1h%3B+DROP+TABLE+hanzo.compute_samples", "acme", nil)
 	if code != http.StatusOK {
 		t.Fatalf("a hostile range must fall back to the default, got %d", code)
 	}
 }
 
-// ---- (f) /v1/compute/fleet/workers is unchanged ----
+// ---- (f) /v1/fleet/workers is unchanged ----
 
 // The new routes must not shadow or alter the existing BYO inventory face: it
 // answers on its own path with its own shape.
 func TestFleetWorkersUnchanged(t *testing.T) {
 	app := mountApp(t, &fakeVisor{})
-	if code, _ := do(t, app, http.MethodGet, "/v1/compute/fleet/workers", "", nil); code != http.StatusUnauthorized {
+	if code, _ := do(t, app, http.MethodGet, "/v1/fleet/workers", "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("no-org workers want 401 (unchanged), got %d", code)
 	}
-	code, body := do(t, app, http.MethodGet, "/v1/compute/fleet/workers", "acme", nil)
+	code, body := do(t, app, http.MethodGet, "/v1/fleet/workers", "acme", nil)
 	if code != http.StatusOK {
 		t.Fatalf("workers want 200 (unchanged), got %d (%s)", code, body)
 	}

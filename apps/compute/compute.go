@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	luxlog "lux.network/log"
 
@@ -28,8 +29,10 @@ type state struct {
 	// fleet is the shared per-org BYO-cluster registry (KMS-sealed kubeconfigs);
 	// bill meters the nominal management fee. BYO clusters are MERGED into the
 	// managed clusters on /v1/compute/clusters — one fleet surface, two sources.
-	fleet *fleet.Registry
-	bill  *cloud.Meter
+	fleet        *fleet.Registry
+	bill         *cloud.Meter
+	reservations *cloud.OrgStore[*reservationStore]
+	clock        func() time.Time
 }
 
 // ops carries the mounted Service into a TYPED op. zip fixes a typed handler's
@@ -82,12 +85,14 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	if app == nil {
 		return errors.New("compute: nil app")
 	}
+	b := cloud.NewBase(deps, "visor")
 	s := &cloud.Service[state]{
-		Base: cloud.NewBase(deps, "visor"),
+		Base: b,
 		State: state{
-			cl:    newClient(),
-			fleet: fleet.New(deps.KMS, luxlog.Default().New("subsystem", "fleet")),
-			bill:  cloud.NewMeter(deps, "compute"),
+			cl:           newClient(),
+			fleet:        fleet.New(deps.KMS, luxlog.Default().New("subsystem", "fleet")),
+			bill:         cloud.NewMeter(deps, "compute"),
+			reservations: cloud.NewOrgStore[*reservationStore](b, "compute", openReservationStore),
 		},
 	}
 	o := ops{s}
@@ -115,29 +120,40 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// `hanzo link`. Raw list here; the same workers are folded into
 	// /v1/compute/machines and /v1/compute/gpus above (provider="byo") so the
 	// console's existing pages show them alongside Visor-provisioned compute.
-	g.Get("/fleet/workers", o.listFleetWorkers,
+	fg := app.Group("/v1")
+	fg.Get("/fleet/workers", o.listFleetWorkers,
 		zip.WithOperationID("listFleetWorkers"), zip.WithTags("fleet"))
 	// The org's gpu-jobs fleet queue: list, submit (research.bench / studio.render / fn.run),
 	// inspect one job + its result, or cancel a queued/running job. Deeper literals
-	// register before bare /v1/compute/fleet so neither shadows the other.
-	g.Get("/fleet/jobs", o.listFleetJobs,
+	// register before bare /v1/fleet so neither shadows the other.
+	fg.Get("/fleet/jobs", o.listFleetJobs,
 		zip.WithOperationID("listFleetJobs"), zip.WithTags("fleet"))
-	g.Post("/fleet/jobs", o.submitFleetJob,
+	fg.Post("/fleet/jobs", o.submitFleetJob,
 		zip.WithOperationID("submitFleetJob"), zip.WithTags("fleet"))
-	g.Get("/fleet/jobs/:id", o.getFleetJob,
+	fg.Get("/fleet/jobs/:id", o.getFleetJob,
 		zip.WithOperationID("getFleetJob"), zip.WithTags("fleet"))
-	g.Post("/fleet/jobs/:id/cancel", o.cancelFleetJob,
+	fg.Post("/fleet/jobs/:id/cancel", o.cancelFleetJob,
 		zip.WithOperationID("cancelFleetJob"), zip.WithTags("fleet"))
+	// Atomic multi-node exclusive fleet machine reservations (flat canonical alias:
+	// /v1/fleet/reservations). Enforced by submitFleetJob above.
+	fg.Get("/fleet/reservations", o.listFleetReservations,
+		zip.WithOperationID("listFleetReservations"), zip.WithTags("fleet"))
+	fg.Post("/fleet/reservations", o.createFleetReservation,
+		zip.WithStatus(http.StatusCreated),
+		zip.WithOperationID("createFleetReservation"), zip.WithTags("fleet"))
+	fg.Delete("/fleet/reservations/:id", o.deleteFleetReservation,
+		zip.WithOperationID("deleteFleetReservation"), zip.WithTags("fleet"))
+	exposeReservationCheck(s.State.reservations)
 	// BYO workers self-report GPU utilization here (POST); the GET on the same path
 	// (listFleetSamples, below) reads the org's series back.
-	g.Post("/fleet/samples", o.ingestSample,
+	fg.Post("/fleet/samples", o.ingestSample,
 		zip.WithOperationID("recordFleetSample"), zip.WithTags("fleet"))
 	// The unified board: every compute source the org has, each with its latest
 	// utilization, plus the series behind it (board.go). The deeper literals
-	// register before the bare /v1/compute/fleet so neither can shadow the other.
-	g.Get("/fleet/samples", o.listFleetSamples,
+	// register before the bare /v1/fleet so neither can shadow the other.
+	fg.Get("/fleet/samples", o.listFleetSamples,
 		zip.WithOperationID("listFleetSamples"), zip.WithTags("fleet"))
-	g.Get("/fleet", o.listFleet,
+	fg.Get("/fleet", o.listFleet,
 		zip.WithOperationID("listFleet"), zip.WithTags("fleet"))
 
 	g.Get("/clusters", o.listClusters,

@@ -367,7 +367,7 @@ func TestCLIStatusRoutesCanonicalAndRelocated(t *testing.T) {
 		}
 	}
 
-	for _, path := range []string{"/v1/compute/fleet/workers", "/v1/fleet/workers"} {
+	for _, path := range []string{"/v1/fleet/workers", "/v1/fleet/workers"} {
 		if code, _ := reqK8s(t, app, http.MethodGet, path, "", false, nil); code != http.StatusUnauthorized {
 			t.Fatalf("GET %s without org want 401, got %d", path, code)
 		}

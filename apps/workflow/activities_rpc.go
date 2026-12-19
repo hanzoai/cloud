@@ -25,7 +25,7 @@ import (
 // visor renders the fleet from its OWN engine — where nothing ever wrote. The
 // result was silent and total: spark heartbeating every 30s, its presence row
 // sitting in this app's `fleet` namespace, and /v1/compute/machines,
-// /v1/compute/gpus, /v1/compute/fleet/workers and studio's node badges all
+// /v1/compute/gpus, /v1/fleet/workers and studio's node badges all
 // answering "no GPUs" — so a
 // connected renderer could not be seen, targeted, or reasoned about.
 //

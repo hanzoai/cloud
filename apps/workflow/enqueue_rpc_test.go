@@ -61,7 +61,7 @@ func TestEnqueuedJobIsTheOneTheFleetClaims(t *testing.T) {
 	}
 
 	// The fleet claims it through the HTTP surface, as the org it belongs to.
-	mux := httpMux(srv)
+	mux := unreservedMux(srv)
 	code, body := req(t, mux, http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
 		map[string]any{"taskQueue": "gpu:dgx", "identity": "dgx", "leaseSeconds": 120})
 	if code != http.StatusOK {
@@ -117,7 +117,7 @@ func TestCancelAQueuedJob(t *testing.T) {
 		t.Fatalf("cancelled job reads %s", got)
 	}
 	// Nothing claims a cancelled job.
-	code, _ := req(t, httpMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
+	code, _ := req(t, unreservedMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
 		map[string]any{"taskQueue": "gpu-jobs", "identity": "dgx", "leaseSeconds": 120})
 	if code != http.StatusNoContent {
 		t.Fatalf("claim after cancel = %d, want 204", code)
@@ -262,7 +262,7 @@ func TestEnqueueNeverResetsAJob(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("16 concurrent enqueues of one id left %d jobs (%v)", len(rows), err)
 	}
-	code, body := req(t, httpMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
+	code, body := req(t, unreservedMux(srv), http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities/claim", "acme",
 		map[string]any{"taskQueue": "gpu:dgx", "identity": "dgx", "leaseSeconds": 120})
 	if code != http.StatusOK {
 		t.Fatalf("claim = %d %s", code, body)
