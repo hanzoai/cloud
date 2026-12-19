@@ -15,6 +15,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"hanzo.ai/cloud/apps/git/objects"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/namespace"
@@ -373,6 +374,12 @@ const maintainEvery = 10 * time.Minute
 // each other's work, and one that dies is taken over). Compaction is safe to run
 // anywhere at any time; the lease only saves the work.
 func (v *vault) maintain(s *cloud.Service[state]) {
+	paused, parseErr := repackPaused(env.Or("GIT_REPACK_PAUSED", "false"))
+	if parseErr != nil {
+		s.Log.Warn("git.objects invalid GIT_REPACK_PAUSED, pausing scheduled repacks")
+	} else if paused {
+		s.Log.Info("git.objects scheduled repacks paused")
+	}
 	timer := time.NewTimer(2 * time.Minute)
 	defer timer.Stop()
 	for {
@@ -386,7 +393,7 @@ func (v *vault) maintain(s *cloud.Service[state]) {
 			if err != nil || ctx.Err() != nil || !s.State.objects.Owned(ns) {
 				return
 			}
-			compacted, collected, err := st.Maintain(ctx)
+			compacted, collected, err := runObjectMaintenance(ctx, st, paused)
 			if err != nil {
 				s.Log.Warn("git.objects maintenance failed", "ns", ns.ID(), "err", err)
 				return

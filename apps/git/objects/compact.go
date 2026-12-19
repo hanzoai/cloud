@@ -103,7 +103,7 @@ func (s *Store) lease(ctx context.Context, name string) (context.Context, func()
 	return lctx, release, true, nil
 }
 
-// swept is when the named job last ran, 0 if it never has.
+// mark records when the named job last ran.
 func (s *Store) mark(ctx context.Context, name string) {
 	_, _ = s.db.ExecContext(ctx,
 		`INSERT INTO sweeps (name, at) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET at = excluded.at`, name, s.now().Unix())
@@ -136,6 +136,11 @@ func (s *Store) Compact(ctx context.Context, id string) (bool, error) {
 		return false, err
 	}
 	defer release()
+	return s.compactLeased(ctx, id)
+}
+
+// compactLeased makes one merge while the caller holds the repository lease.
+func (s *Store) compactLeased(ctx context.Context, id string) (bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT pack, bytes FROM packs WHERE repo = $1 ORDER BY bytes, pack`, id)
 	if err != nil {
 		return false, fmt.Errorf("objects: compact %s: %w", id, err)
@@ -667,8 +672,8 @@ const (
 
 // due is the names, from a query of repository ids, whose job of kind last ran before the
 // cutoff, oldest first.
-func (s *Store) due(ctx context.Context, query string, since time.Duration, limit int) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, query, s.now().Add(-since).Unix(), int64(limit))
+func (s *Store) due(ctx context.Context, query string, args ...any) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("objects: maintain: %w", err)
 	}
@@ -691,42 +696,111 @@ func (s *Store) due(ctx context.Context, query string, since time.Duration, limi
 // whose grace is over are deleted. Each piece is a bounded amount of work and takes a
 // lease, so any number of replicas may call it on any schedule and divide the work.
 func (s *Store) Maintain(ctx context.Context) (compacted, collected int, err error) {
+	now := s.now()
 	ids, err := s.due(ctx,
 		`SELECT p.repo FROM packs p LEFT JOIN sweeps w ON w.name = 'repack:' || p.repo
-		 WHERE COALESCE(w.at, 0) < $1 GROUP BY p.repo, w.at HAVING COUNT(*) >= 2
-		 ORDER BY COALESCE(w.at, 0), p.repo LIMIT $2`, repackEvery, repackBatch)
+		 LEFT JOIN repack_retry f ON f.repo = p.repo
+		 WHERE COALESCE(w.at, 0) < $1 AND COALESCE(f.retry_at, 0) <= $2
+		 GROUP BY p.repo, w.at HAVING COUNT(*) >= 2
+		 ORDER BY COALESCE(w.at, 0), p.repo LIMIT $3`, now.Add(-repackEvery).Unix(), now.Unix(), int64(repackBatch))
 	if err != nil {
 		return 0, 0, err
 	}
 	for _, id := range ids {
 		if ctx.Err() != nil {
-			return compacted, collected, ctx.Err()
+			return compacted, 0, ctx.Err()
 		}
-		s.mark(ctx, "repack:"+id)
-		for range rounds {
-			ok, err := s.Compact(ctx, id)
-			if err != nil {
-				return compacted, collected, err
-			}
-			if !ok {
-				break
-			}
-			compacted++
+		var n int
+		n, err = s.repackDue(ctx, id)
+		compacted += n
+		if err != nil {
+			// Stop uploads on the first error. A sick bucket must not get a
+			// failed multipart upload for every repository in this pass.
+			break
 		}
 	}
-	ids, err = s.due(ctx,
-		`SELECT r.repo FROM repos r LEFT JOIN sweeps w ON w.name = 'gc:' || r.repo
-		 WHERE COALESCE(w.at, 0) < $1 ORDER BY COALESCE(w.at, 0), r.repo LIMIT $2`, gcEvery, gcBatch)
+	if ctx.Err() != nil {
+		return compacted, 0, errors.Join(err, ctx.Err())
+	}
+	collected, collectErr := s.CollectDue(ctx)
+	return compacted, collected, errors.Join(err, collectErr)
+}
+
+func repackDelay(previous time.Duration) time.Duration {
+	return min(6*time.Hour, max(30*time.Minute, previous*2))
+}
+
+// repackDue rechecks both clocks under the same lease as Compact. A stale
+// candidate list on a new owner must not override a previous owner's backoff.
+func (s *Store) repackDue(ctx context.Context, id string) (int, error) {
+	name := "repack:" + id
+	ctx, release, ok, err := s.lease(ctx, name)
+	if err != nil || !ok {
+		return 0, err
+	}
+	defer release()
+	now := s.now()
+	var previous int64
+	err = s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(f.delay_s, 0) FROM repos r
+		 LEFT JOIN sweeps w ON w.name = 'repack:' || r.repo
+		 LEFT JOIN repack_retry f ON f.repo = r.repo
+		 WHERE r.repo = $1 AND COALESCE(w.at, 0) < $2 AND COALESCE(f.retry_at, 0) <= $3`,
+		id, now.Add(-repackEvery).Unix(), now.Unix()).Scan(&previous)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
 	if err != nil {
-		return compacted, collected, err
+		return 0, fmt.Errorf("objects: repack schedule: %w", err)
+	}
+	s.mark(ctx, name)
+	merged := 0
+	for range rounds {
+		ok, err := s.compactLeased(ctx, id)
+		if err != nil {
+			if ctx.Err() != nil {
+				return merged, err
+			}
+			delay := repackDelay(time.Duration(previous) * time.Second)
+			_, saveErr := s.db.ExecContext(ctx,
+				`INSERT INTO repack_retry (repo, delay_s, retry_at)
+				 SELECT repo, $1, $2 FROM repos WHERE repo = $3
+				 ON CONFLICT (repo) DO UPDATE SET delay_s = excluded.delay_s, retry_at = excluded.retry_at`,
+				int64(delay/time.Second), s.now().Add(delay).Unix(), id)
+			if saveErr != nil {
+				return merged, errors.Join(err, fmt.Errorf("objects: save repack delay: %w", saveErr))
+			}
+			return merged, fmt.Errorf("objects: repack retry delayed %s: %w", delay, err)
+		}
+		if !ok {
+			break
+		}
+		merged++
+	}
+	if previous > 0 {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM repack_retry WHERE repo = $1`, id); err != nil {
+			return merged, fmt.Errorf("objects: clear repack delay: %w", err)
+		}
+	}
+	return merged, nil
+}
+
+// CollectDue performs the normal scheduled collection without starting any
+// repacks. It retains the same repo and shard limits, leases and grace period.
+func (s *Store) CollectDue(ctx context.Context) (collected int, err error) {
+	ids, err := s.due(ctx,
+		`SELECT r.repo FROM repos r LEFT JOIN sweeps w ON w.name = 'gc:' || r.repo
+		 WHERE COALESCE(w.at, 0) < $1 ORDER BY COALESCE(w.at, 0), r.repo LIMIT $2`, s.now().Add(-gcEvery).Unix(), int64(gcBatch))
+	if err != nil {
+		return 0, err
 	}
 	for _, id := range ids {
 		if ctx.Err() != nil {
-			return compacted, collected, ctx.Err()
+			return collected, ctx.Err()
 		}
 		lctx, release, ok, err := s.lease(ctx, "gc:"+id)
 		if err != nil {
-			return compacted, collected, err
+			return collected, err
 		}
 		if !ok {
 			continue
@@ -735,7 +809,7 @@ func (s *Store) Maintain(ctx context.Context) (compacted, collected int, err err
 		release()
 		collected += n
 		if err != nil {
-			return compacted, collected, err
+			return collected, err
 		}
 		s.mark(ctx, "gc:"+id)
 	}
@@ -751,14 +825,14 @@ func (s *Store) Maintain(ctx context.Context) (compacted, collected int, err err
 		var at int64
 		err := s.db.QueryRowContext(ctx, `SELECT at FROM sweeps WHERE name = $1`, name).Scan(&at)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return compacted, collected, fmt.Errorf("objects: maintain: %w", err)
+			return collected, fmt.Errorf("objects: maintain: %w", err)
 		}
 		if at >= s.now().Add(-shardEvery).Unix() {
 			continue
 		}
 		lctx, release, ok, err := s.lease(ctx, name)
 		if err != nil {
-			return compacted, collected, err
+			return collected, err
 		}
 		if !ok {
 			continue
@@ -767,7 +841,7 @@ func (s *Store) Maintain(ctx context.Context) (compacted, collected int, err err
 		release()
 		collected += n
 		if err != nil {
-			return compacted, collected, err
+			return collected, err
 		}
 		s.mark(ctx, name)
 		ran++
@@ -777,5 +851,5 @@ func (s *Store) Maintain(ctx context.Context) (compacted, collected int, err err
 	if collected > 0 {
 		s.cache.locs.purge(s.tag + "|")
 	}
-	return compacted, collected, err
+	return collected, err
 }

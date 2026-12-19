@@ -137,6 +137,11 @@ CREATE TABLE IF NOT EXISTS sweeps (
   name TEXT PRIMARY KEY,
   at   BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS repack_retry (
+  repo     TEXT PRIMARY KEY,
+  delay_s  BIGINT NOT NULL,
+  retry_at BIGINT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS moves (
   job     TEXT NOT NULL,
   oid     ` + blob + ` NOT NULL,
@@ -244,6 +249,7 @@ func (s *Store) Remove(ctx context.Context, id string) error {
 		}
 	}
 	for _, stmt := range []string{
+		`DELETE FROM repack_retry WHERE repo = $1`,
 		`DELETE FROM entries WHERE repo = $1`,
 		`DELETE FROM packs WHERE repo = $1`,
 		`DELETE FROM refs WHERE repo = $1`,
