@@ -117,13 +117,12 @@ func parseLeaseDuration(seconds int) (LeaseDuration, error) {
 	if seconds == 0 {
 		return LeaseDuration{d: DefaultLeaseDuration}, nil
 	}
-	d := time.Duration(seconds) * time.Second
-	if d < MinLeaseDuration || d > MaxLeaseDuration {
+	if seconds < int(MinLeaseDuration/time.Second) || seconds > int(MaxLeaseDuration/time.Second) {
 		return LeaseDuration{}, zip.ErrBadRequest(
 			fmt.Sprintf("duration_seconds must be between %d and %d", int(MinLeaseDuration.Seconds()), int(MaxLeaseDuration.Seconds())),
 		)
 	}
-	return LeaseDuration{d: d}, nil
+	return LeaseDuration{d: time.Duration(seconds) * time.Second}, nil
 }
 
 // ReservationConflictError is the typed refusal returned when one or more requested

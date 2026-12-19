@@ -9,7 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
-	"strings"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -116,6 +116,11 @@ func TestReservationValueTypes(t *testing.T) {
 	for _, bad := range []int{-1, 1, 59, 3601, 7200} {
 		if _, err := parseLeaseDuration(bad); err == nil {
 			t.Errorf("parseLeaseDuration(%d) succeeded, want error", bad)
+		}
+	}
+	if n, err := strconv.Atoi("36028797018964868"); err == nil {
+		if _, err := parseLeaseDuration(n); err == nil {
+			t.Fatal("overflowing duration accepted")
 		}
 	}
 	for _, good := range []int{60, 900, 3600} {
@@ -378,11 +383,10 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 	app := mountReservationApp(t, func() time.Time { return now })
 
 	var enqueued atomic.Int32
+	var lastQueue atomic.Value
 	peer := zip.New(zip.Config{Logger: luxlog.New("test")})
 	peer.Post("/workflow/enqueue", func(ctx context.Context, in *client.EnqueueIn) (*client.Activity, error) {
-		if strings.HasPrefix(in.Queue, "gpu:dgx@") && !strings.HasPrefix(in.Queue, "gpu:dgx@res-") {
-			t.Errorf("bad lease queue %s", in.Queue)
-		}
+		lastQueue.Store(in.Queue)
 		enqueued.Add(1)
 		raw, _ := json.Marshal(tasks.StandaloneActivity{
 			Execution: tasks.ExecutionRef{WorkflowId: in.ID, RunId: in.ID},
@@ -457,6 +461,9 @@ func TestFleetJobAdmissionGate(t *testing.T) {
 		map[string]any{"gpu": "dgx", "reservation_id": lease.ID})
 	if code != http.StatusOK {
 		t.Fatalf("alice job with matching reservation_id = %d (%s), want 200", code, string(raw))
+	}
+	if got := lastQueue.Load(); got != "gpu:dgx@"+lease.ID {
+		t.Fatalf("wrong reserved queue %v", got)
 	}
 	if enqueued.Load() != 2 {
 		t.Fatalf("enqueued = %d, want 2", enqueued.Load())
