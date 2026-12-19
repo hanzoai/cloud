@@ -228,6 +228,12 @@ func TestUntypedRoutesKeepTheirWire(t *testing.T) {
 			rq := httptest.NewRequest(method, path, r)
 			rq.Header.Set("X-Org-Id", "acme")
 			rq.Header.Set("X-User-Id", "u_acme")
+			if method == http.MethodGet {
+				rq.Header.Set("X-User-IsAdmin", "true") // the trail is a platform administrator's
+			} else {
+				rq.Header.Set("X-User-IsApp", "true") // the alert manager's own application
+				rq.Header.Set("X-User-Owner", "admin")
+			}
 			resp, err := app.Test(rq, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
 			if err != nil {
 				t.Fatalf("Test %s %s: %v", method, path, err)
