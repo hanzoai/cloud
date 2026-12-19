@@ -710,6 +710,9 @@ func filterGPUJobs(jobs []gpuJob, gpu, status string) []gpuJob {
 	// Node ids are lower-case (sanitized hostnames), so match the filter
 	// case-insensitively — ?gpu=Spark must find spark, like ?status= is normalized.
 	gpu = strings.ToLower(strings.TrimSpace(gpu))
+	if node, ok := strings.CutPrefix(gpu, gpuQueuePrefix); ok && node != "" {
+		gpu = node
+	}
 	status = strings.ToLower(strings.TrimSpace(status))
 	sharedOnly := gpu == "shared" || gpu == jobsNamespace
 	out := make([]gpuJob, 0, len(jobs))
@@ -803,21 +806,23 @@ const (
 )
 
 var (
-	fleetNodeRE = regexp.MustCompile(`[^a-z0-9-]+`)
+	fleetNodeRE = regexp.MustCompile(`^[a-z0-9]+(-+[a-z0-9]+)*$`)
 	fleetJobRE  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 )
 
-// sanitizeFleetNode normalizes a target GPU node name to the [a-z0-9-] alphabet
-// `hanzo link` registers under. Empty, "shared", or "gpu-jobs" selects the shared lane.
-func sanitizeFleetNode(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	s = strings.TrimPrefix(s, gpuQueuePrefix)
-	s = fleetNodeRE.ReplaceAllString(s, "-")
-	s = strings.Trim(s, "-")
-	if s == "" || s == "shared" || s == jobsNamespace {
-		return ""
+// fleetTarget accepts linked node IDs and explicit shared-lane aliases.
+// Never turn a malformed pin into a different node or a shared job.
+func fleetTarget(raw string) (string, error) {
+	node := strings.ToLower(strings.TrimSpace(raw))
+	switch node {
+	case "", "shared", jobsNamespace:
+		return "", nil
 	}
-	return s
+	node = strings.TrimPrefix(node, gpuQueuePrefix)
+	if node == "shared" || node == jobsNamespace || !fleetNodeRE.MatchString(node) {
+		return "", zip.ErrBadRequest("invalid gpu: use a linked node ID or shared")
+	}
+	return node, nil
 }
 
 func mintFleetJobID() string {
@@ -880,7 +885,10 @@ func (o ops) submitFleetJob(ctx context.Context, in *jobSubmit) (*jobSubmitted, 
 		return nil, zip.ErrBadRequest("invalid job id")
 	}
 	jobType := cmp.Or(strings.TrimSpace(in.Type), "research.bench")
-	target := sanitizeFleetNode(in.GPU)
+	target, err := fleetTarget(in.GPU)
+	if err != nil {
+		return nil, err
+	}
 	queue := jobsNamespace
 	if target != "" {
 		queue = gpuQueuePrefix + target
@@ -931,6 +939,13 @@ func (o ops) submitFleetJob(ctx context.Context, in *jobSubmit) (*jobSubmitted, 
 	if act != nil && len(act.Row) > 0 {
 		var row tasks.StandaloneActivity
 		if json.Unmarshal(act.Row, &row) == nil {
+			// Idempotent retries can return a job created with a different target or type.
+			if row.TaskQueue != "" {
+				target = gpuTarget(row.TaskQueue)
+			}
+			if row.Type.Name != "" {
+				jobType = row.Type.Name
+			}
 			if row.Execution.RunId != "" {
 				runID = row.Execution.RunId
 			}
