@@ -280,6 +280,13 @@ func (p ghPullSync) isFork(owner, repo string) bool {
 	return p.HeadRepo == "" || !strings.EqualFold(p.HeadRepo, owner+"/"+repo)
 }
 
+// A push reports a new head. Its PR snapshot may predate a title, body or
+// label edit on the other side. Use it to discover missing counterparts, but
+// leave metadata on an existing pair to explicit PR events.
+func pullHeadOnly(action string) bool {
+	return action == "synchronize" || action == "synchronized"
+}
+
 // syncGitHubPullToFactory propagates a GitHub pull_request event to Factory:
 //   - closed/merged: closes ALL matching open Factory PRs (by link table,
 //     sync marker, legacy "GitHub #N:" title, or head branch across all pages)
@@ -353,6 +360,9 @@ func syncGitHubPullToFactory(ctx context.Context, s *cloud.Service[state], owner
 
 	factoryTitle := fmt.Sprintf("GitHub #%d: %s", p.Number, canonicalSyncTitle(p.Title))
 	if found && existing.Number > 0 {
+		if pullHeadOnly(p.Action) {
+			return nil
+		}
 		// If the Factory PR was previously opened as a native Factory PR (not
 		// prefixed), keep its clean title instead of prepending "GitHub #N:".
 		if !strings.HasPrefix(existing.Title, fmt.Sprintf("GitHub #%d:", p.Number)) {
@@ -1029,6 +1039,9 @@ func syncFactoryPullToGitHub(ctx context.Context, s *cloud.Service[state], owner
 
 	repoBase := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo)
 	if ghNum > 0 {
+		if pullHeadOnly(ev.Action) {
+			return nil
+		}
 		stamped := stampSyncMarker(pr.Body, syncMarker{
 			Origin: syncOriginFactory, Repo: owner + "/" + repo, Kind: syncKindPR,
 			GH: ghNum, Factory: pr.Number, Hash: hash,
