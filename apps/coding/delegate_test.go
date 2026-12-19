@@ -519,8 +519,18 @@ func TestScienceScopesAvoidsFalsePositives(t *testing.T) {
 		{"hanzoai/ml https", RunRequest{Remote: "https://github.com/hanzoai/ml.git"}, true},
 		{"hanzo-inc/kai ssh", RunRequest{Remote: "git@git.hanzo.ai:hanzo-inc/kai.git"}, true},
 		{"zenlm repo", RunRequest{Remote: "https://github.com/zenlm/zen-reranker"}, true},
+		{"hanzoai/zen7 slug", RunRequest{Remote: "hanzoai/zen7"}, true},
+		{"hanzo-inc/zen7 slug", RunRequest{Remote: "hanzo-inc/zen7"}, true},
+		{"hanzo/zen7 slug", RunRequest{Remote: "hanzo/zen7"}, true},
+		{"hanzoai/zen7 github https", RunRequest{Remote: "https://github.com/hanzoai/zen7.git"}, true},
+		{"hanzoai/zen7 git.hanzo.ai https", RunRequest{Remote: "https://git.hanzo.ai/hanzoai/zen7.git"}, true},
+		{"hanzoai/zen7 ssh.hanzo.ai ssh", RunRequest{Remote: "git@ssh.hanzo.ai:hanzoai/zen7.git"}, true},
 		{"explicit @sci directive", RunRequest{Remote: "https://github.com/hanzoai/bot.git", DeveloperInstructions: "Act as @sci on this run."}, true},
 		{"explicit research.bench directive", RunRequest{DeveloperInstructions: "Dispatch research.bench on fleet."}, true},
+		{"otherorg/zen7 rejected", RunRequest{Remote: "otherorg/zen7"}, false},
+		{"otherorg/zen7 https rejected", RunRequest{Remote: "https://github.com/otherorg/zen7.git"}, false},
+		{"hanzoai/zen7-unrelated rejected", RunRequest{Remote: "https://github.com/hanzoai/zen7-unrelated.git"}, false},
+		{"plain non-science repo", RunRequest{Remote: "https://github.com/hanzoai/cloud.git"}, false},
 		{"unrelated html repo", RunRequest{Remote: "https://github.com/hanzoai/html.git"}, false},
 		{"unrelated yaml repo", RunRequest{Remote: "https://github.com/hanzoai/yaml.git"}, false},
 		{"unrelated kaizen repo", RunRequest{Remote: "https://github.com/hanzoai/kaizen.git"}, false},
@@ -532,9 +542,13 @@ func TestScienceScopesAvoidsFalsePositives(t *testing.T) {
 			Prompt: "Edit index.html, config.yaml, kaizen, zenith, /v1/research/runs and research.bench docs",
 		}, false},
 	} {
-		got := len(scienceScopes(tc.req)) > 0
+		scopes := scienceScopes(tc.req)
+		got := len(scopes) > 0
 		if got != tc.want {
-			t.Errorf("%s: scienceScopes(%+v) = %v, want %v", tc.name, tc.req, scienceScopes(tc.req), tc.want)
+			t.Errorf("%s: scienceScopes(%+v) = %v, want %v", tc.name, tc.req, scopes, tc.want)
+		}
+		if tc.want && !slices.Equal(scopes, []string{"research", "workflow:gpu"}) {
+			t.Errorf("%s: scienceScopes = %v, want [research workflow:gpu]", tc.name, scopes)
 		}
 	}
 }

@@ -879,9 +879,11 @@ func modelPath(session string) string {
 // put writes $k to the file $f, readable by its user alone, atomically.
 const put = `( umask 077; mkdir -p "$(dirname "$f")" && printf '%s' "$k" > "$f.$$" ) && mv -f "$f.$$" "$f"`
 
-// readKey is dev's credential command for a run, given the file as $1: the file, else dev's
-// own answer.
-const readKey = `if [ -s "$1" ]; then cat "$1"; else exec dev token; fi`
+// readKey is dev's credential command for a run, given the file as $1: the file,
+// failing closed whenever HANZO_API_KEY_FILE is set and the file is missing or
+// empty (never falling back to stale HANZO_API_KEY or personal credentials), or
+// dev's own answer only when no credential file env var is configured.
+const readKey = `k=$(cat "$1" 2>/dev/null | tr -d ' \t\r\n'); if [ -n "$k" ]; then printf '%s' "$k"; elif [ -n "${HANZO_API_KEY_FILE:-}" ]; then echo "coding: credential file is missing or empty" >&2; exit 1; else exec dev token; fi`
 
 // planted is keyed for dev: the same two stdin lines, the credential also written to the run's
 // file (put) whatever is there, before the wrapper executes dev. It is a flight's first turn's.
@@ -902,19 +904,22 @@ func placing(file string, argv []string, ifAbsent bool) []string {
 	sh := `IFS= read -r HANZO_API_KEY; IFS= read -r HANZO_RUN; f=$1; shift; ` +
 		`if [ -n "$HANZO_API_KEY" ]; then ` +
 		`if ` + absent + `true; then k=$HANZO_API_KEY; ` + put +
-		` || { echo "could not place the model credential" >&2; exit 1; }; fi; export HANZO_API_KEY; HANZO_API_KEY_FILE="$f"; export HANZO_API_KEY_FILE; else unset HANZO_API_KEY HANZO_API_KEY_FILE; fi; ` +
+		` || { echo "could not place the model credential" >&2; exit 1; }; fi; export HANZO_API_KEY; HANZO_API_KEY_FILE="$f"; export HANZO_API_KEY_FILE; else rm -f -- "$f"; unset HANZO_API_KEY HANZO_API_KEY_FILE; fi; ` +
 		`if [ -n "$HANZO_RUN" ]; then export HANZO_RUN; else unset HANZO_RUN; fi; exec "$@"`
 	return append([]string{"sh", "-c", sh, "sh", file}, argv...)
 }
 
 // refreshing is dev's argv with its credential command pointed at that file, asked
-// every askEvery, placed where the other `-c` overrides go: ahead of the task.
+// every askEvery, and HANZO_API_KEY_FILE propagated to hanzo-mcp (without forwarding
+// a stale HANZO_API_KEY snapshot), placed where the other `-c` overrides go: ahead of the task.
 func refreshing(file string, argv []string) []string {
 	flags := []string{
 		"-c", `model_providers.hanzo.auth.command="sh"`,
 		"-c", `model_providers.hanzo.auth.args=["-c",` + quoted(readKey) + `,"sh",` + quoted(file) + `]`,
 		"-c", "model_providers.hanzo.auth.refresh_interval_ms=" + strconv.Itoa(int(askEvery/time.Millisecond)),
 		"-c", "model_providers.hanzo.auth.timeout_ms=" + strconv.Itoa(int(authTimeout/time.Millisecond)),
+		"-c", `mcp_servers.hanzo.env_vars=["HANZO_API_KEY_FILE"]`,
+		"-c", `mcp_servers.hanzo.env.HANZO_API_KEY_FILE=` + quoted(file),
 	}
 	at := slices.Index(argv, "resume")
 	if at < 0 {

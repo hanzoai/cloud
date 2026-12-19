@@ -117,6 +117,12 @@ func confinedAllowed(scope, path, method string) error {
 		return nil
 	}
 	readOrPost := method == http.MethodGet || method == http.MethodHead || method == http.MethodPost
+	if UnderPrefix(path, "/v1/research/dispatch") {
+		if hasConfinedSubscope(scope, researchScope) && hasConfinedSubscope(scope, workflowGPUScope) && readOrPost {
+			return nil
+		}
+		return zip.Errorf(http.StatusForbidden, "this token was delegated without research and workflow:gpu scopes; it may not reach %s %s", method, path)
+	}
 	if hasConfinedSubscope(scope, researchScope) && strings.HasPrefix(path, "/v1/research/") && readOrPost {
 		if !UnderPrefix(path, "/v1/research/grants") &&
 			!(strings.HasPrefix(path, "/v1/research/actions/") && strings.HasSuffix(path, "/authorize")) {
