@@ -134,12 +134,12 @@ type machineView struct {
 	// Vcpu is logical cores — the provider's own cpuSize when that is a clean
 	// integer, else the count read out of the size slug (4 from "s-4vcpu-8gb").
 	// ABSENT, never 0, when neither says. A BYO machine leaves it absent here; its
-	// real core count is on GET /v1/compute/fleet/workers.
+	// real core count is on GET /v1/fleet/workers.
 	Vcpu *int `json:"vcpu,omitempty"`
 	// Mem is system RAM rendered for a human ("8 GB"), not a number to compute
 	// with. Empty when the provider's figure is ambiguous, or when the only figure
 	// available is a GPU slug's gb — that is VRAM, and reporting it as system RAM
-	// would be a fabrication. A BYO machine's RAM is on /v1/compute/fleet/workers.
+	// would be a fabrication. A BYO machine's RAM is on /v1/fleet/workers.
 	Mem string `json:"mem,omitempty"`
 	// GPU names the accelerators this machine holds ("H100", or "2× NVIDIA GB10"
 	// for a BYO machine reporting a matched pair). Empty means the machine is not

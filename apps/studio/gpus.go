@@ -4,7 +4,7 @@ package studio
 //
 // The fleet is the workflow app's: every machine `hanzo link` registered writes a
 // presence record (namespace fleet, one per machine) and heartbeats it while it
-// runs — the same records the compute fleet board (/v1/compute/fleet) reads. A GPU
+// runs — the same records the compute fleet board (/v1/fleet) reads. A GPU
 // is online while its machine's record is live and fresh, and it can take a
 // studio.render step only while it advertises that capability.
 

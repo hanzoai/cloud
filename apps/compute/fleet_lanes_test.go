@@ -1,7 +1,7 @@
 package compute
 
 // fleet_lanes_test.go — the Studio lanes a node advertises survive the round-trip
-// from the CLI's presence Input (fleetRegistration) to GET /v1/compute/fleet/workers
+// from the CLI's presence Input (fleetRegistration) to GET /v1/fleet/workers
 // (byoWorker), which is where the studio engine reads them to decide which GPU cards
 // a page may offer.
 

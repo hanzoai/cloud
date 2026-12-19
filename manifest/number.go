@@ -203,11 +203,11 @@ var retired = map[string]string{
 // to its canonical path under that capability's declared prefix. Unlike `retired`,
 // which replaces one capability name with another (/v1/integrations -> /v1/provider),
 // a relocated subtree keeps its own noun segment under the parent capability
-// (/v1/k8s/* -> /v1/compute/k8s/*, /v1/fleet/* -> /v1/compute/fleet/*) so released
+// (/v1/k8s/* -> /v1/compute/k8s/*, /v1/compute/fleet/* -> /v1/fleet/*) so released
 // CLIs (`hanzo status` in 8.5.x) reach the compute app instead of 404ing.
 var relocated = map[string]string{
-	"/v1/k8s":   "/v1/compute/k8s",
-	"/v1/fleet": "/v1/compute/fleet",
+	"/v1/k8s":           "/v1/compute/k8s",
+	"/v1/compute/fleet": "/v1/fleet",
 }
 
 func computeAliases() map[string]string {

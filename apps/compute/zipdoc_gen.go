@@ -24,6 +24,23 @@ func init() {
 		},
 		Response: json.RawMessage(`{"detached":"lab"}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/fleet/reservations/:id", zip.Doc{
+		Description: "Immediately releases an active fleet machine reservation.\n\nOnly the authenticated holder who acquired the reservation or a platform SuperAdmin\nmay release it; other callers receive 403 Forbidden. Releasing an already-released\nor expired reservation is idempotent.",
+		Fields: map[string]string{
+			"FleetReservation.created_at":  "CreatedAt is the RFC3339 UTC timestamp when the lease was created.",
+			"FleetReservation.exclusive":   "Exclusive is true when this lease blocks contending exclusive leases and unheld jobs on these targets.",
+			"FleetReservation.expires_at":  "ExpiresAt is the RFC3339 UTC timestamp when the lease automatically expires.",
+			"FleetReservation.holder":      "Holder is the authenticated IAM caller (email or user id) holding this lease.",
+			"FleetReservation.id":          "ID is the unique reservation identifier (res-...).",
+			"FleetReservation.org":         "Org is the owning IAM organization slug.",
+			"FleetReservation.reason":      "Reason is the optional caller-supplied purpose for the reservation.",
+			"FleetReservation.released_at": "ReleasedAt is the RFC3339 UTC timestamp when the lease was released early, omitted otherwise.",
+			"FleetReservation.status":      "Status is the current lifecycle state of the lease: active, released, or expired.",
+			"FleetReservation.targets":     "Targets is the canonically sorted unique list of reserved fleet machine names.",
+			"reservationRef.id":            "ID is the reservation identifier bound from the URL path.",
+		},
+		Response: json.RawMessage(`{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dgx","evo"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:15:00Z","released_at":"2026-12-19T09:04:00Z","status":"released"}`),
+	})
 	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/k8s/clusters/:id", zip.Doc{
 		Description: "Destroys a DOKS cluster by id and answers 204. ADMIN-GATED, like\ncreate. Visor scopes the delete to the org (refuses a foreign id), so this can\nonly ever remove the caller org's own cluster.",
 		Fields: map[string]string{
@@ -71,7 +88,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"clusters":[{"doksClusterId":"cl-1","name":"prod","status":"running","nodePools":[{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":2}],"nodeSize":"gpu-h100x8-640gb","nodeCount":2,"kind":"managed"}]}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/fleet", zip.Doc{
 		Description: "Returns every compute unit the caller's org has, from every source, each\ncarrying its latest utilization: agent run-targets, the BYO machines that dialed\nin, attached BYO clusters and Visor-provisioned machines.\n\nA unit with a live snapshot of its own keeps it; the rest are overlaid from the\nutilization series, and only when the sample agrees about the SOURCE — two planes\ncould mint the same unit id, and a board must never show one machine's load on\nanother's row. BYO GPU units also carry their gpu-jobs queue depth. Every source\nis folded in independently: a broken one costs its own rows and nothing else.",
 		Fields: map[string]string{
 			"fleetBoard.units":     "Units is the union across sources — agent run-targets, BYO workers, BYO\nclusters and Visor machines — each row naming the source it came from.",
@@ -93,14 +110,14 @@ func init() {
 			"fleetUnit.queued":     "Queued is how many renders are waiting on THIS GPU's own lane in the org's\ngpu-jobs queue. BYO units only — an agent run-target dispatches, it does not\nqueue — and omitted when nothing is waiting.",
 			"fleetUnit.running":    "Running is what the unit is executing right now: agent sessions in flight for\na run-target, claimed renders for a BYO GPU.",
 			"fleetUnit.sessions":   "Sessions is how many agent sessions are open on this unit. Always present,\nand 0 for a source that cannot host agent sessions at all — a fact about that\nplane, not a gap in the reading.",
-			"fleetUnit.source":     "Source is the plane this row came from: \"agent\" (a linked run-target), \"byo\"\n(a worker or cluster the org dialed in) or \"visor\" (a machine Hanzo\nprovisioned). It is half the row's identity, and it says which face owns the\nunit — /v1/agent/targets, /v1/compute/fleet/workers, /v1/compute/machines.",
+			"fleetUnit.source":     "Source is the plane this row came from: \"agent\" (a linked run-target), \"byo\"\n(a worker or cluster the org dialed in) or \"visor\" (a machine Hanzo\nprovisioned). It is half the row's identity, and it says which face owns the\nunit — /v1/agent/targets, /v1/fleet/workers, /v1/compute/machines.",
 			"fleetUnit.spec":       "Spec is the unit's static capability. Absent when the source reported none —\nunknown capability, never a zeroed one.",
 			"fleetUnit.status":     "Status is liveness in the SOURCE's own vocabulary, because each plane decides\nit differently: a run-target's is derived from its heartbeat, a BYO worker's\nis online/offline on the 90s window, a BYO cluster's is \"attached\", and a\nVisor machine's is the provider's word for its lifecycle state.",
 			"fleetUnit.unit":       "Unit is the SOURCE's own id for this unit — a run-target id, a BYO worker id,\na Visor machine name — so a row links straight back to the face that owns it.\nIt is unique within a source, not across them: two planes may mint the same\nid, which is why (source, unit) together is the identity.",
 		},
 		Response: json.RawMessage(`{"units":[{"source":"byo","unit":"spark","kind":"worker","label":"spark","host":"spark","status":"online","spec":{"os":"linux","arch":"arm64","cpus":20,"gpus":1,"gpuModel":"NVIDIA GB10"},"metrics":{"gpuUtil":0.42,"at":"2026-07-27T09:00:00Z"},"sessions":0,"running":1,"queued":2}]}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/fleet/jobs", zip.Doc{
 		Description: "Returns the caller org's gpu-jobs render queue, each row tagged with\nthe GPU it targets (empty = the shared any-GPU lane) and the node claiming it,\noptionally narrowed to one GPU's queue and/or one status.\n\nA job whose worker died — STARTED with an elapsed lease and not yet reclaimed —\nreads \"stalled\", not \"running\". Fail-soft: an unavailable tasks engine yields an\nempty queue rather than an error.",
 		Fields: map[string]string{
 			"gpuJob.attempt":       "Attempt is which try this is, counting from 1. Above 1 means the job was\nretried after a failed or abandoned run.",
@@ -111,7 +128,7 @@ func init() {
 			"gpuJob.label":         "Label is the cheap human name for the render — the output filename prefix\nlifted out of the submitted graph. Empty when the graph carried none. The\ngraph itself is never in this list; the tasks describe endpoint serves it.",
 			"gpuJob.lastHeartbeat": "LastHeartbeat is the claiming worker's most recent beat on this job, RFC 3339\n— the evidence a long render is still alive rather than wedged.",
 			"gpuJob.leaseExpiry":   "LeaseExpiry is when the worker's claim lapses, RFC 3339. Past it with the job\nstill STARTED, the claimant is presumed dead and Status reads \"stalled\".",
-			"gpuJob.result":        "Result is the claiming worker's terminal JSON output once the job reaches\n\"completed\", populated on GET /v1/compute/fleet/jobs/:id and omitted on the\nqueue summary list so polling one job returns its full benchmark or render payload.",
+			"gpuJob.result":        "Result is the claiming worker's terminal JSON output once the job reaches\n\"completed\", populated on GET /v1/fleet/jobs/:id and omitted on the\nqueue summary list so polling one job returns its full benchmark or render payload.",
 			"gpuJob.runId":         "RunID identifies this execution of the job. It equals ID for a job the\ndispatcher submitted, which is why a cancel that omits it still works.",
 			"gpuJob.startTime":     "StartTime is when a worker began executing the job, RFC 3339. Empty while it\nis still queued.",
 			"gpuJob.status":        "Status is the job's lifecycle state: queued, running, completed, failed or\ncanceled — plus \"stalled\", which is this surface's own reading of a job that\nis STARTED whose worker died: its lease has elapsed and no reaper has taken\nit back yet. Without it such a job reads \"running\" forever. An engine state\nthis surface does not recognize passes through lower-cased rather than being\ncoerced into one of these.",
@@ -123,7 +140,7 @@ func init() {
 		},
 		Response: json.RawMessage(`{"jobs":[{"id":"job-1","runId":"job-1","type":"studio.render","status":"running","gpu":"spark","worker":"spark","label":"hero","attempt":1}]}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet/jobs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/fleet/jobs/:id", zip.Doc{
 		Description: "Returns one job from the caller org's `gpu-jobs` queue by id,\nincluding its normalized status, claiming worker, `failureCause` when failed,\nand `result` JSON once completed — the poll companion to `submitFleetJob`.",
 		Fields: map[string]string{
 			"gpuJob.attempt":       "Attempt is which try this is, counting from 1. Above 1 means the job was\nretried after a failed or abandoned run.",
@@ -134,7 +151,7 @@ func init() {
 			"gpuJob.label":         "Label is the cheap human name for the render — the output filename prefix\nlifted out of the submitted graph. Empty when the graph carried none. The\ngraph itself is never in this list; the tasks describe endpoint serves it.",
 			"gpuJob.lastHeartbeat": "LastHeartbeat is the claiming worker's most recent beat on this job, RFC 3339\n— the evidence a long render is still alive rather than wedged.",
 			"gpuJob.leaseExpiry":   "LeaseExpiry is when the worker's claim lapses, RFC 3339. Past it with the job\nstill STARTED, the claimant is presumed dead and Status reads \"stalled\".",
-			"gpuJob.result":        "Result is the claiming worker's terminal JSON output once the job reaches\n\"completed\", populated on GET /v1/compute/fleet/jobs/:id and omitted on the\nqueue summary list so polling one job returns its full benchmark or render payload.",
+			"gpuJob.result":        "Result is the claiming worker's terminal JSON output once the job reaches\n\"completed\", populated on GET /v1/fleet/jobs/:id and omitted on the\nqueue summary list so polling one job returns its full benchmark or render payload.",
 			"gpuJob.runId":         "RunID identifies this execution of the job. It equals ID for a job the\ndispatcher submitted, which is why a cancel that omits it still works.",
 			"gpuJob.startTime":     "StartTime is when a worker began executing the job, RFC 3339. Empty while it\nis still queued.",
 			"gpuJob.status":        "Status is the job's lifecycle state: queued, running, completed, failed or\ncanceled — plus \"stalled\", which is this surface's own reading of a job that\nis STARTED whose worker died: its lease has elapsed and no reaper has taken\nit back yet. Without it such a job reads \"running\" forever. An engine state\nthis surface does not recognize passes through lower-cased rather than being\ncoerced into one of these.",
@@ -144,7 +161,32 @@ func init() {
 		},
 		Response: json.RawMessage(`{"id":"job-1","runId":"job-1","type":"research.bench","status":"completed","gpu":"dgx","worker":"dgx","attempt":1,"result":{"exitCode":0}}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet/samples", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/fleet/reservations", zip.Doc{
+		Description: "Returns the caller org's active fleet machine reservations\n(or full history when include_expired=true) alongside computed per-target\navailability and next_free_at timestamps.",
+		Fields: map[string]string{
+			"FleetReservation.created_at":                "CreatedAt is the RFC3339 UTC timestamp when the lease was created.",
+			"FleetReservation.exclusive":                 "Exclusive is true when this lease blocks contending exclusive leases and unheld jobs on these targets.",
+			"FleetReservation.expires_at":                "ExpiresAt is the RFC3339 UTC timestamp when the lease automatically expires.",
+			"FleetReservation.holder":                    "Holder is the authenticated IAM caller (email or user id) holding this lease.",
+			"FleetReservation.id":                        "ID is the unique reservation identifier (res-...).",
+			"FleetReservation.org":                       "Org is the owning IAM organization slug.",
+			"FleetReservation.reason":                    "Reason is the optional caller-supplied purpose for the reservation.",
+			"FleetReservation.released_at":               "ReleasedAt is the RFC3339 UTC timestamp when the lease was released early, omitted otherwise.",
+			"FleetReservation.status":                    "Status is the current lifecycle state of the lease: active, released, or expired.",
+			"FleetReservation.targets":                   "Targets is the canonically sorted unique list of reserved fleet machine names.",
+			"TargetAvailability.available_now":           "AvailableNow is true when no active exclusive reservation currently holds this machine.",
+			"TargetAvailability.blocking_reservation_id": "BlockingReservationID is the active exclusive reservation holding this machine; omitted when available now.",
+			"TargetAvailability.next_free_at":            "NextFreeAt is the RFC3339 UTC timestamp when the active exclusive lease expires; omitted when available now.",
+			"TargetAvailability.target":                  "Target is the normalized fleet machine name.",
+			"listReservationsIn.include_expired":         "IncludeExpired includes released and expired reservations alongside active ones when true.",
+			"listReservationsIn.target":                  "Target narrows results and availability to one sanitized fleet machine name.",
+			"reservationList.availability":               "Availability reports per-target availability computed from active exclusive leases.",
+			"reservationList.reservations":               "Reservations lists matching fleet leases ordered newest-first.",
+			"reservationList.total":                      "Total is the number of reservations returned.",
+		},
+		Response: json.RawMessage(`{"reservations":[{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dgx","evo"],"exclusive":true,"created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:15:00Z","status":"active"}],"availability":[{"target":"dgx","available_now":false,"next_free_at":"2026-12-19T09:15:00Z","blocking_reservation_id":"res-a1b2c3d4e5f60708"}],"total":1}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/fleet/samples", zip.Doc{
 		Description: "Returns the caller org's utilization series, oldest first.\n\nA rejected narrower is a 400 carrying its own reason (the vocabulary is ours and\nsafe to echo); a warehouse failure is logged and answered 503 \"unavailable\",\nbecause a chart that silently reads \"no load\" when the truth is \"we cannot tell\"\nis worse than one that says so. An ABSENT warehouse is different again: it returns\nan empty series, which renders honestly as \"no samples yet\".",
 		Fields: map[string]string{
 			"sampleList.samples":       "Samples are the readings, OLDEST first — the order a chart plots.",
@@ -190,14 +232,14 @@ func init() {
 		},
 		Response: json.RawMessage(`{"samples":[{"source":"byo","unit":"spark","kind":"worker","host":"spark","at":"2026-07-27T09:00:00Z","gpuUtil":0.42,"gpus":1,"gpuModel":"GB10"}]}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/fleet/workers", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/fleet/workers", zip.Doc{
 		Description: "Returns the caller org's BYO machines — the ones that dialed in\nvia `hanzo link` — with everything each host reported about itself. The Machines\nand GPUs pages fold the same data into their normalized shapes; this is the\ncanonical raw list a fleet view (or the CLI's `status`) reads.",
 		Fields: map[string]string{
 			"byoGPU.arch":                "Arch is the card's native compile target (\"gfx1151\"), which is what a kernel\nhas to be built for. AMD reports one; NVIDIA cards leave it empty.",
 			"byoGPU.memoryTotal":         "MemoryTotal is the card's VRAM in the units the host reported it in\n(\"122880 MiB\") — a display string, not a byte count. On a unified part it is\nthe shared CPU/GPU pool, so it is not memory reserved for the GPU.",
 			"byoGPU.name":                "Name is the card's model exactly as its own tooling named it (\"NVIDIA\nGB10\"), never normalized — an operator matches what they see here against\nwhat nvidia-smi tells them on the box.",
 			"byoGPU.unified":             "Unified reports that CPU and GPU share one memory pool (an APU or SoC), so\nMemoryTotal is not private to the GPU and the host competes for it.",
-			"byoWorker.arch":             "Arch/CPUs/Memory are the connecting host's static CPU spec, mirrored from the\nregistration: Arch is runtime.GOARCH (amd64 | arm64), Memory is total RAM in\nBYTES — the same fields a code-linked run-target carries, so the /v1/compute/fleet\nboard renders a linked node's arch + cores + RAM like any other unit.",
+			"byoWorker.arch":             "Arch/CPUs/Memory are the connecting host's static CPU spec, mirrored from the\nregistration: Arch is runtime.GOARCH (amd64 | arm64), Memory is total RAM in\nBYTES — the same fields a code-linked run-target carries, so the /v1/fleet\nboard renders a linked node's arch + cores + RAM like any other unit.",
 			"byoWorker.busy":             "Busy reports whether this linked machine is currently occupied (for example\nholding a local research GPU lock or running above its GPU utilization\nceiling) and will defer idle-only work until free.",
 			"byoWorker.busyReason":       "BusyReason names why Busy is true (e.g. \"local_gpu_lock_held\" or\n\"gpu_utilization_high\"); omitted when the node is idle.",
 			"byoWorker.capabilities":     "Capabilities is what this worker offers the org: \"studio.render\" when the\nnode can render, \"engine.serve\" when it serves a model endpoint. A node\nadvertises one only once it can honour it, so an absent list means a node\nthat has dialed in but is not ready to serve any of them yet.",
@@ -320,7 +362,7 @@ func init() {
 			"machineView.gpu":           "GPU names the accelerators this machine holds (\"H100\", or \"2× NVIDIA GB10\"\nfor a BYO machine reporting a matched pair). Empty means the machine is not\na GPU machine — the size slug does not parse as one, or nvidia-smi found\nnothing.",
 			"machineView.id":            "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped NAME Visor keys a machine by, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
 			"machineView.image":         "Image is the OS image the machine booted from, as the provider names it.",
-			"machineView.mem":           "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/compute/fleet/workers.",
+			"machineView.mem":           "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/fleet/workers.",
 			"machineView.name":          "Name is the label to show a human — Visor's displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
 			"machineView.os":            "Os is the operating system on the machine — Visor's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
 			"machineView.privateIp":     "PrivateIp is the address on the provider's own network, reachable from the\norg's other machines in the same region. Empty on the same terms as PublicIp.",
@@ -329,7 +371,7 @@ func init() {
 			"machineView.region":        "Region is the provider region slug (\"sfo3\"), or the zone when the provider\nreports only that. \"on-prem\" for a BYO machine, which has no cloud region.",
 			"machineView.status":        "Status is the lifecycle state in the PROVIDER's own words (\"active\",\n\"running\", \"off\"), passed through rather than mapped onto a vocabulary of\nours. A BYO machine's is \"online\" or \"offline\", decided by whether its last\nheartbeat is within 90s.",
 			"machineView.type":          "Type is the provider SIZE SLUG the machine runs at (\"s-2vcpu-4gb\",\n\"gpu-h100x8-640gb\") — the value a launch asks for, and what Vcpu/Mem/GPU are\nread out of when the provider states them no other way. \"byo-gpu\" for a\ndialed-in machine, which was never bought from a size catalog.",
-			"machineView.vcpu":          "Vcpu is logical cores — the provider's own cpuSize when that is a clean\ninteger, else the count read out of the size slug (4 from \"s-4vcpu-8gb\").\nABSENT, never 0, when neither says. A BYO machine leaves it absent here; its\nreal core count is on GET /v1/compute/fleet/workers.",
+			"machineView.vcpu":          "Vcpu is logical cores — the provider's own cpuSize when that is a clean\ninteger, else the count read out of the size slug (4 from \"s-4vcpu-8gb\").\nABSENT, never 0, when neither says. A BYO machine leaves it absent here; its\nreal core count is on GET /v1/fleet/workers.",
 			"nodePoolView.autoScale":    "AutoScale reports whether the provider's cluster autoscaler owns this pool's\nsize, moving Count between MinNodes and MaxNodes as workloads demand. False\nmeans Count changes only when someone scales the pool.",
 			"nodePoolView.count":        "Count is how many nodes the pool has right now. Always present, so 0 means a\npool that is genuinely empty rather than a figure the provider withheld.",
 			"nodePoolView.maxNodes":     "MaxNodes is the ceiling the autoscaler will not grow the pool past, and so\nthe bound on what this pool can cost. Read it only with AutoScale set.",
@@ -361,7 +403,7 @@ func init() {
 			"machineView.gpu":          "GPU names the accelerators this machine holds (\"H100\", or \"2× NVIDIA GB10\"\nfor a BYO machine reporting a matched pair). Empty means the machine is not\na GPU machine — the size slug does not parse as one, or nvidia-smi found\nnothing.",
 			"machineView.id":           "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped NAME Visor keys a machine by, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
 			"machineView.image":        "Image is the OS image the machine booted from, as the provider names it.",
-			"machineView.mem":          "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/compute/fleet/workers.",
+			"machineView.mem":          "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/fleet/workers.",
 			"machineView.name":         "Name is the label to show a human — Visor's displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
 			"machineView.os":           "Os is the operating system on the machine — Visor's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
 			"machineView.privateIp":    "PrivateIp is the address on the provider's own network, reachable from the\norg's other machines in the same region. Empty on the same terms as PublicIp.",
@@ -370,7 +412,7 @@ func init() {
 			"machineView.region":       "Region is the provider region slug (\"sfo3\"), or the zone when the provider\nreports only that. \"on-prem\" for a BYO machine, which has no cloud region.",
 			"machineView.status":       "Status is the lifecycle state in the PROVIDER's own words (\"active\",\n\"running\", \"off\"), passed through rather than mapped onto a vocabulary of\nours. A BYO machine's is \"online\" or \"offline\", decided by whether its last\nheartbeat is within 90s.",
 			"machineView.type":         "Type is the provider SIZE SLUG the machine runs at (\"s-2vcpu-4gb\",\n\"gpu-h100x8-640gb\") — the value a launch asks for, and what Vcpu/Mem/GPU are\nread out of when the provider states them no other way. \"byo-gpu\" for a\ndialed-in machine, which was never bought from a size catalog.",
-			"machineView.vcpu":         "Vcpu is logical cores — the provider's own cpuSize when that is a clean\ninteger, else the count read out of the size slug (4 from \"s-4vcpu-8gb\").\nABSENT, never 0, when neither says. A BYO machine leaves it absent here; its\nreal core count is on GET /v1/compute/fleet/workers.",
+			"machineView.vcpu":         "Vcpu is logical cores — the provider's own cpuSize when that is a clean\ninteger, else the count read out of the size slug (4 from \"s-4vcpu-8gb\").\nABSENT, never 0, when neither says. A BYO machine leaves it absent here; its\nreal core count is on GET /v1/fleet/workers.",
 			"nodeList.nodes":           "Nodes is one row per worker node, in the SAME machineView shape the machines\nsurface emits — a node IS a machine.",
 		},
 		Response: json.RawMessage(`{"nodes":[{"id":"node-1","name":"node-1","region":"nyc3","type":"s-4vcpu-8gb","status":"active","vcpu":4}]}`),
@@ -397,7 +439,7 @@ func init() {
 			"machineView.gpu":          "GPU names the accelerators this machine holds (\"H100\", or \"2× NVIDIA GB10\"\nfor a BYO machine reporting a matched pair). Empty means the machine is not\na GPU machine — the size slug does not parse as one, or nvidia-smi found\nnothing.",
 			"machineView.id":           "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped NAME Visor keys a machine by, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
 			"machineView.image":        "Image is the OS image the machine booted from, as the provider names it.",
-			"machineView.mem":          "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/compute/fleet/workers.",
+			"machineView.mem":          "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/fleet/workers.",
 			"machineView.name":         "Name is the label to show a human — Visor's displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
 			"machineView.os":           "Os is the operating system on the machine — Visor's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
 			"machineView.privateIp":    "PrivateIp is the address on the provider's own network, reachable from the\norg's other machines in the same region. Empty on the same terms as PublicIp.",
@@ -406,7 +448,7 @@ func init() {
 			"machineView.region":       "Region is the provider region slug (\"sfo3\"), or the zone when the provider\nreports only that. \"on-prem\" for a BYO machine, which has no cloud region.",
 			"machineView.status":       "Status is the lifecycle state in the PROVIDER's own words (\"active\",\n\"running\", \"off\"), passed through rather than mapped onto a vocabulary of\nours. A BYO machine's is \"online\" or \"offline\", decided by whether its last\nheartbeat is within 90s.",
 			"machineView.type":         "Type is the provider SIZE SLUG the machine runs at (\"s-2vcpu-4gb\",\n\"gpu-h100x8-640gb\") — the value a launch asks for, and what Vcpu/Mem/GPU are\nread out of when the provider states them no other way. \"byo-gpu\" for a\ndialed-in machine, which was never bought from a size catalog.",
-			"machineView.vcpu":         "Vcpu is logical cores — the provider's own cpuSize when that is a clean\ninteger, else the count read out of the size slug (4 from \"s-4vcpu-8gb\").\nABSENT, never 0, when neither says. A BYO machine leaves it absent here; its\nreal core count is on GET /v1/compute/fleet/workers.",
+			"machineView.vcpu":         "Vcpu is logical cores — the provider's own cpuSize when that is a clean\ninteger, else the count read out of the size slug (4 from \"s-4vcpu-8gb\").\nABSENT, never 0, when neither says. A BYO machine leaves it absent here; its\nreal core count is on GET /v1/fleet/workers.",
 		},
 		Response: json.RawMessage(`{"machines":[{"id":"web-1","name":"Web 1","region":"sfo3","type":"s-2vcpu-4gb","status":"running","provider":"digitalocean","publicIp":"1.2.3.4","vcpu":2,"mem":"4 GB"}]}`),
 	})
@@ -432,7 +474,7 @@ func init() {
 			"machineView.gpu":          "GPU names the accelerators this machine holds (\"H100\", or \"2× NVIDIA GB10\"\nfor a BYO machine reporting a matched pair). Empty means the machine is not\na GPU machine — the size slug does not parse as one, or nvidia-smi found\nnothing.",
 			"machineView.id":           "ID addresses this machine on the /v1/compute/machines/:id routes: the\norg-scoped NAME Visor keys a machine by, falling back to the provider id for\na machine that has no name. A BYO machine's is the id it dialed in under.",
 			"machineView.image":        "Image is the OS image the machine booted from, as the provider names it.",
-			"machineView.mem":          "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/compute/fleet/workers.",
+			"machineView.mem":          "Mem is system RAM rendered for a human (\"8 GB\"), not a number to compute\nwith. Empty when the provider's figure is ambiguous, or when the only figure\navailable is a GPU slug's gb — that is VRAM, and reporting it as system RAM\nwould be a fabrication. A BYO machine's RAM is on /v1/fleet/workers.",
 			"machineView.name":         "Name is the label to show a human — Visor's displayName, or the machine name\nwhen it carries none. A BYO machine's is its hostname. It is not an address:\nID is what the routes take.",
 			"machineView.os":           "Os is the operating system on the machine — Visor's record for a provisioned\none, the host's own report (linux, darwin, windows) for a BYO one.",
 			"machineView.privateIp":    "PrivateIp is the address on the provider's own network, reachable from the\norg's other machines in the same region. Empty on the same terms as PublicIp.",
@@ -441,7 +483,7 @@ func init() {
 			"machineView.region":       "Region is the provider region slug (\"sfo3\"), or the zone when the provider\nreports only that. \"on-prem\" for a BYO machine, which has no cloud region.",
 			"machineView.status":       "Status is the lifecycle state in the PROVIDER's own words (\"active\",\n\"running\", \"off\"), passed through rather than mapped onto a vocabulary of\nours. A BYO machine's is \"online\" or \"offline\", decided by whether its last\nheartbeat is within 90s.",
 			"machineView.type":         "Type is the provider SIZE SLUG the machine runs at (\"s-2vcpu-4gb\",\n\"gpu-h100x8-640gb\") — the value a launch asks for, and what Vcpu/Mem/GPU are\nread out of when the provider states them no other way. \"byo-gpu\" for a\ndialed-in machine, which was never bought from a size catalog.",
-			"machineView.vcpu":         "Vcpu is logical cores — the provider's own cpuSize when that is a clean\ninteger, else the count read out of the size slug (4 from \"s-4vcpu-8gb\").\nABSENT, never 0, when neither says. A BYO machine leaves it absent here; its\nreal core count is on GET /v1/compute/fleet/workers.",
+			"machineView.vcpu":         "Vcpu is logical cores — the provider's own cpuSize when that is a clean\ninteger, else the count read out of the size slug (4 from \"s-4vcpu-8gb\").\nABSENT, never 0, when neither says. A BYO machine leaves it absent here; its\nreal core count is on GET /v1/fleet/workers.",
 		},
 		Response: json.RawMessage(`{"id":"web-1","name":"Web 1","region":"sfo3","type":"s-2vcpu-4gb","status":"running","publicIp":"1.2.3.4","vcpu":2}`),
 	})
@@ -488,6 +530,21 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute GET /v1/compute/sizes", zip.Doc{
 		Description: "Lists the machine sizes available to launch, with their specifications.\n\nGlobal and org-gated, exactly as the region catalog is, and for the same reasons.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /compute/reservation-check", zip.Doc{
+		Description: "Answers whether a fleet machine (or shared lane under\nwhen_idle_only) is currently held by an active exclusive reservation in the\ncaller's org. It uses the same checkJobAdmission predicate as submitFleetJob so\njob submission and worker claim never disagree.",
+		Fields: map[string]string{
+			"FleetReservationCheckIn.caller_user":               "CallerUser is the authenticated caller's user id for holder verification.",
+			"FleetReservationCheckIn.is_super":                  "IsSuper reports whether the caller holds platform SuperAdmin privileges.",
+			"FleetReservationCheckIn.reservation_id":            "ReservationID is an optional reservation id supplied by the caller or worker.",
+			"FleetReservationCheckIn.target":                    "Target is the normalized machine name, or empty for shared-lane checks.",
+			"FleetReservationCheckIn.when_idle_only":            "WhenIdleOnly reports whether the workload defers whenever any exclusive reservation is active.",
+			"FleetReservationCheckOut.blocking_reservation_ids": "BlockingIDs lists the active exclusive reservation ids blocking this request.",
+			"FleetReservationCheckOut.conflicting_targets":      "Targets lists the conflicting reserved machine names.",
+			"FleetReservationCheckOut.earliest_available_at":    "EarliestAvailableAt is the RFC3339 UTC timestamp when conflicting leases expire.",
+			"FleetReservationCheckOut.reserved":                 "Reserved is true when an active exclusive reservation blocks this request.",
+			"FleetReservationCheckOut.retry_after_seconds":      "RetryAfterSeconds is the minimum seconds until the earliest available slot.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/clusters", zip.Doc{
 		Description: "Attaches a BYO cluster to the caller's org — the kubeconfig is\nvalidated, KMS-sealed and added to the fleet — and answers 201 with the cluster\nas it now appears on GET /v1/compute/clusters. Billed the nominal management fee: the\ncustomer brings the compute, Hanzo meters the management plane.",
@@ -559,15 +616,17 @@ func init() {
 		Example:  json.RawMessage(`{"provider":"digitalocean","count":4}`),
 		Response: json.RawMessage(`{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":4}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/fleet/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/fleet/jobs", zip.Doc{
 		Description: "Enqueues a job onto the caller org's `gpu-jobs` fleet queue —\ntargeting a specific linked node (`gpu: \"dgx\"` → queue `gpu:dgx`) or broadcasting\non `gpu-jobs` when `gpu` is omitted. `type` defaults to `research.bench` when\nomitted. Idempotent on `id`: re-submitting an existing job id returns that job\nwithout duplicating or resetting an active claim.",
 		Fields: map[string]string{
 			"jobSubmit.attempts":       "Attempts is the maximum number of claim attempts before permanent failure (default 1, max 10).",
 			"jobSubmit.gpu":            "GPU targets one linked BYO node by its sanitized hostname (routing to \"gpu:<node>\").\nOmit or pass \"shared\" to broadcast on the shared \"gpu-jobs\" lane.",
 			"jobSubmit.id":             "ID is an optional caller-chosen job id for idempotent submission; re-submitting\nan existing id returns the existing job unchanged. Generated when omitted.",
 			"jobSubmit.input":          "Input is the handler-specific JSON payload handed verbatim to the claiming worker\n(at most 1 MiB; defaults to {} when empty).",
+			"jobSubmit.reservation_id": "ReservationID authorizes this job to run on a machine held under an active exclusive\nfleet reservation owned by the caller.",
 			"jobSubmit.timeoutSeconds": "TimeoutSeconds bounds one execution attempt in seconds (default 3600, max 14400).",
 			"jobSubmit.type":           "Type is the worker handler to invoke: \"research.bench\", \"studio.render\",\n\"fn.run\", or \"echo\". Defaults to \"research.bench\" when omitted.",
+			"jobSubmit.when_idle_only": "WhenIdleOnly refuses or defers submission with 409 Conflict when the target machine\n(or any machine on the shared lane) currently has an active exclusive reservation.",
 			"jobSubmitted.gpu":         "GPU is the targeted node id when pinned to \"gpu:<node>\", or omitted for the shared lane.",
 			"jobSubmitted.id":          "ID is the job's activity id on the gpu-jobs namespace, used to poll or cancel it.",
 			"jobSubmitted.runId":       "RunID identifies this execution of the job in the durable engine.",
@@ -577,7 +636,7 @@ func init() {
 		Example:  json.RawMessage(`{"gpu":"dgx","type":"research.bench","input":{"name":"gb10-probe","command":["nvidia-smi"]}}`),
 		Response: json.RawMessage(`{"id":"job-1","runId":"job-1","type":"research.bench","status":"queued","gpu":"dgx"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/fleet/jobs/:id/cancel", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/fleet/jobs/:id/cancel", zip.Doc{
 		Description: "Cancels a queued or running render in the caller's org. The engine\ncancel is org-scoped, so a tenant can only ever cancel its OWN job: a job in\nanother tenant's shard is 404, exactly like one that never existed. An\nalready-finished job is 409.",
 		Fields: map[string]string{
 			"jobCancel.id":         "ID is the job (activity) id, from the URL path.",
@@ -589,7 +648,29 @@ func init() {
 		Example:  json.RawMessage(`{"reason":"superseded"}`),
 		Response: json.RawMessage(`{"canceled":"job-1","run":"job-1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/fleet/samples", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/fleet/reservations", zip.Doc{
+		Description: "Atomically acquires a timeboxed reservation across 1 to 16\nfleet machines in the caller's org.\n\nTargets are normalized and sorted canonically before lock acquisition inside a\nsingle serialized transaction, so contending multi-node requests (e.g. [\"dgx\",\"evo\"]\nvs [\"evo\",\"dgx\"]) never deadlock: one receives 201 Created and the other receives\n409 Conflict carrying blocking_reservation_ids, conflicting_targets,\nearliest_available_at, and retry_after_seconds. Expired leases auto-evict on access.",
+		Fields: map[string]string{
+			"FleetReservation.created_at":          "CreatedAt is the RFC3339 UTC timestamp when the lease was created.",
+			"FleetReservation.exclusive":           "Exclusive is true when this lease blocks contending exclusive leases and unheld jobs on these targets.",
+			"FleetReservation.expires_at":          "ExpiresAt is the RFC3339 UTC timestamp when the lease automatically expires.",
+			"FleetReservation.holder":              "Holder is the authenticated IAM caller (email or user id) holding this lease.",
+			"FleetReservation.id":                  "ID is the unique reservation identifier (res-...).",
+			"FleetReservation.org":                 "Org is the owning IAM organization slug.",
+			"FleetReservation.reason":              "Reason is the optional caller-supplied purpose for the reservation.",
+			"FleetReservation.released_at":         "ReleasedAt is the RFC3339 UTC timestamp when the lease was released early, omitted otherwise.",
+			"FleetReservation.status":              "Status is the current lifecycle state of the lease: active, released, or expired.",
+			"FleetReservation.targets":             "Targets is the canonically sorted unique list of reserved fleet machine names.",
+			"createReservationIn.duration_seconds": "DurationSeconds bounds the lease window in seconds (default 900, min 60, max 3600).",
+			"createReservationIn.exclusive":        "Exclusive requests exclusive machine access when true (default true).",
+			"createReservationIn.idempotency_key":  "IdempotencyKey makes duplicate acquire requests by the same caller return the existing active lease instead of 409.",
+			"createReservationIn.reason":           "Reason is an optional human-readable note explaining why the machines are reserved.",
+			"createReservationIn.targets":          "Targets lists 1 to 16 fleet machine names to lock atomically (normalized and sorted canonically).",
+		},
+		Example:  json.RawMessage(`{"targets":["dgx","evo"],"duration_seconds":900,"exclusive":true,"reason":"15m benchmark window"}`),
+		Response: json.RawMessage(`{"id":"res-a1b2c3d4e5f60708","org":"hanzo","holder":"z@hanzo.ai","targets":["dgx","evo"],"exclusive":true,"reason":"15m benchmark window","created_at":"2026-12-19T09:00:00Z","expires_at":"2026-12-19T09:15:00Z","status":"active"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/fleet/samples", zip.Doc{
 		Description: "Records a BYO worker's live GPU utilization into the SAME series the\nfleet board overlays. The org is the validated principal and source/kind are fixed\nserver-side, so a worker names only its own metrics — never another tenant or\nanother source. Answers 202: the warehouse write is DETACHED (its own bounded\ncontext, never in the response path), so a slow or absent warehouse cannot stall a\nheartbeat.",
 		Fields: map[string]string{
 			"sampleAccepted.recorded": "Recorded is always true: the response is an acknowledgement, and the\nwarehouse write is detached, so it reports acceptance, not durability.",

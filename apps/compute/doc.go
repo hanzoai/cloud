@@ -21,7 +21,7 @@
 // ONE declaration projected into REST, /.well-known/openapi.json, the /mcp tool
 // list and the CLI. There is deliberately no route table in this comment: a
 // hand-kept list is a second copy, and the one that used to live here had already
-// drifted — it was missing the whole /v1/compute/fleet and /v1/compute/k8s
+// drifted — it was missing the whole /v1/fleet and /v1/compute/k8s
 // surface. Read Mount, or ask the running deployment.
 //
 // Five routes stay raw, each because it has no shape to state rather than because
