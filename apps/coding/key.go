@@ -151,7 +151,7 @@ var delegateWaits = []time.Duration{time.Second, 3 * time.Second}
 // fresh, complete delegation, so a token minted for an answer that was lost is
 // simply never used and ends at its own deadline.
 func delegateForLoan(ctx context.Context, actor oauth2.TokenSource, d cloud.Delegation) (cloud.Delegated, error) {
-	got, err := delegateOnce(ctx, actor, d)
+	got, err := cloud.Delegate(ctx, actor, d)
 	for _, wait := range delegateWaits {
 		if err == nil || !unreached(err) || ctx.Err() != nil {
 			break
@@ -165,7 +165,7 @@ func delegateForLoan(ctx context.Context, actor oauth2.TokenSource, d cloud.Dele
 			return got, err
 		case <-t.C:
 		}
-		got, err = delegateOnce(ctx, actor, d)
+		got, err = cloud.Delegate(ctx, actor, d)
 	}
 	return got, err
 }
@@ -181,25 +181,8 @@ func unreached(err error) bool {
 	return errors.As(err, &transport)
 }
 
-func delegateOnce(ctx context.Context, actor oauth2.TokenSource, d cloud.Delegation) (cloud.Delegated, error) {
-	first := d
-	if len(d.Scopes) > 0 {
-		first.Scopes = slices.Clone(d.Scopes)
-	}
-	got, err := cloud.Delegate(ctx, actor, first)
-	if err != nil && len(d.Scopes) > 0 {
-		var refused *cloud.Refused
-		if errors.As(err, &refused) && refused.Code == "invalid_scope" {
-			fallback := d
-			fallback.Scopes = nil
-			return cloud.Delegate(ctx, actor, fallback)
-		}
-	}
-	return got, err
-}
-
 // key returns the run's credential — the person's delegated token for org — or nil
-// when this deployment holds no machine identity to delegate with. An error is
+// when an ordinary run has no machine identity to delegate with. An error is
 // returned when an identity IS configured and IAM did not delegate, because that is
 // a broken deployment or a person who may not run here, and the run must stop rather
 // than spend as anyone else; or when no audit trail takes the mint, because a
@@ -207,6 +190,9 @@ func delegateOnce(ctx context.Context, actor oauth2.TokenSource, d cloud.Delegat
 func key(ctx context.Context, l loan) (*bearer, error) {
 	actor := source()
 	if actor == nil {
+		if len(l.scopes) > 0 {
+			return nil, errors.New("coding: science run requires an IAM delegation identity")
+		}
 		return nil, nil
 	}
 	renews := l.plant != nil

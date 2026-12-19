@@ -182,18 +182,27 @@ func confinedRefusal(err error) error {
 // deciding a refusal. A forger who writes the scope into a payload buys a 401 for
 // a request that would otherwise have gone on as nobody, and nothing else.
 func presentsConfined(tok string) bool {
+	return confinedScope(presentedScope(tok))
+}
+
+// presentedScope reads an unverified claim only to refuse a credential. The
+// identity boundary still verifies signature, audience, actor and liveness.
+func presentedScope(tok string) string {
 	parts := strings.Split(tok, ".")
 	if len(parts) != 3 {
-		return false
+		return ""
 	}
 	b, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return false
+		return ""
 	}
 	var p struct {
 		Scope string `json:"scope"`
 	}
-	return json.Unmarshal(b, &p) == nil && confinedScope(p.Scope)
+	if json.Unmarshal(b, &p) != nil {
+		return ""
+	}
+	return p.Scope
 }
 
 // warden is the identity validator this process's boundary runs

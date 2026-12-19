@@ -644,6 +644,7 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		{http.MethodGet, "/v1/research/standard"},
 		{http.MethodPost, "/v1/research/experiments"},
 		{http.MethodGet, "/v1/research/runs"},
+		{http.MethodPost, "/v1/research/runs"},
 		{http.MethodPost, "/v1/research/hypotheses"},
 		{http.MethodPost, "/v1/research/claims"},
 		{http.MethodPost, "/v1/research/grants"},
@@ -665,6 +666,8 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 	plain := k.delegated(t, delegatedFor("acme", "member", time.Now().Add(time.Hour)))
 	for _, a := range [][2]string{
 		{http.MethodGet, "/v1/research/standard"},
+		{http.MethodPost, "/v1/research/runs"},
+		{http.MethodPost, "/v1/research/experiments"},
 		{http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities"},
 		{http.MethodGet, "/v1/compute/fleet"},
 	} {
@@ -684,6 +687,7 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 		{http.MethodGet, "/v1/research/standard"},
 		{http.MethodPost, "/v1/research/experiments"},
 		{http.MethodGet, "/v1/research/runs"},
+		{http.MethodPost, "/v1/research/runs"},
 		{http.MethodPost, "/v1/research/hypotheses"},
 		{http.MethodPost, "/v1/research/claims"},
 		{http.MethodPost, "/v1/workflow/namespaces/gpu-jobs/activities"},

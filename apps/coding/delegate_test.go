@@ -446,7 +446,7 @@ func TestARunWithNoBranchTheModelAPIRefusesForMoneyFails(t *testing.T) {
 	}
 }
 
-func TestScienceRunRequestsConfinedScienceScopesAndFallsBackOnLegacyIAM(t *testing.T) {
+func TestScienceRunRequestsConfinedScienceScopesAndRefusesLegacyIAM(t *testing.T) {
 	iam := &fakeIAM{
 		token: func(n int) string {
 			if n == 1 {
@@ -469,7 +469,9 @@ func TestScienceRunRequestsConfinedScienceScopesAndFallsBackOnLegacyIAM(t *testi
 		t.Fatalf("IAM asks = %v, want scope 'ai:inference research workflow:gpu'", asks)
 	}
 
-	// Against an older IAM that refuses the sub-scopes with invalid_scope, key() falls back to ai:inference.
+	// Legacy IAM is a deployment incompatibility, not permission to silently downgrade.
+	var asked []string
+	var mu sync.Mutex
 	prevSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		if r.URL.Path == "/v1/iam/oauth/revoke" {
@@ -477,6 +479,9 @@ func TestScienceRunRequestsConfinedScienceScopesAndFallsBackOnLegacyIAM(t *testi
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		asked = append(asked, r.PostForm.Get("scope"))
+		mu.Unlock()
 		if r.PostForm.Get("scope") != "ai:inference" {
 			w.WriteHeader(http.StatusBadRequest)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_scope", "error_description": "legacy iam"})
@@ -492,8 +497,16 @@ func TestScienceRunRequestsConfinedScienceScopesAndFallsBackOnLegacyIAM(t *testi
 
 	p2 := headPod()
 	servePod(t, p2)
-	if _, err := (sandboxRunner{}).Run(context.Background(), "hanzo", "hanzo/sci", run, nil); err != nil {
-		t.Fatalf("legacy IAM fallback run: %v", err)
+	if _, err := (sandboxRunner{}).Run(context.Background(), "hanzo", "hanzo/sci", run, nil); err == nil || !strings.Contains(err.Error(), "invalid_scope") {
+		t.Fatalf("legacy IAM science run: %v, want invalid_scope", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(asked) != 1 || asked[0] != "ai:inference research workflow:gpu" {
+		t.Fatalf("legacy IAM asks = %v, want one science grant and no downgrade", asked)
+	}
+	if _, _, ok := agentRan(p2); ok {
+		t.Fatal("science harness ran without a science grant")
 	}
 }
 
