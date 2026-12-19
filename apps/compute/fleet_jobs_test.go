@@ -143,7 +143,7 @@ func TestSampleIngestBuild(t *testing.T) {
 // ---- route tenancy + fail-soft (no engine wired in unit tests) ----
 
 func TestFleetJobsRequiresTenant(t *testing.T) {
-	app := mountApp(t, &fakeVisor{})
+	app := mountAt(t, "http://unused.invalid")
 	if code, _ := do(t, app, http.MethodGet, "/v1/compute/fleet/jobs", "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("no-org /v1/fleet/jobs want 401, got %d", code)
 	}
@@ -164,7 +164,7 @@ func TestFleetJobsRequiresTenant(t *testing.T) {
 // With a validated tenant but no tasks engine wired, the queue reads empty (never a
 // 500) and cancel reports the engine is not ready — the fail-soft contract.
 func TestFleetJobsFailSoftAndIngest(t *testing.T) {
-	app := mountApp(t, &fakeVisor{})
+	app := mountAt(t, "http://unused.invalid")
 
 	code, body := do(t, app, http.MethodGet, "/v1/compute/fleet/jobs", "acme", nil)
 	if code != http.StatusOK {
@@ -264,7 +264,7 @@ func TestSubmitAndGetFleetJobRoundTrip(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	app := mountApp(t, &fakeVisor{})
+	app := mountAt(t, "http://unused.invalid")
 
 	// Submit omitting type: defaults to research.bench and routes gpu="DGX" -> "gpu:dgx".
 	code, body := do(t, app, http.MethodPost, "/v1/compute/fleet/jobs", "acme", map[string]any{
