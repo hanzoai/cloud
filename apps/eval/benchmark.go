@@ -236,6 +236,9 @@ func (s *service) startBenchmark(ctx context.Context, in *runRequest) (*runSumma
 	if err != nil {
 		return nil, err
 	}
+	if run == nil || strings.TrimSpace(run.Eval) == "" || run.Benchmark != req.Benchmark || run.Status == "" {
+		return nil, zip.Errorf(http.StatusBadGateway, "invalid benchmark start receipt, reconcile before retry")
+	}
 	return &runSummary{
 		Dataset: run.Benchmark, Model: req.Model, JudgeModel: "", RunName: run.Eval, Items: run.Items,
 		Eval: run.Eval, Status: run.Status,
@@ -261,5 +264,18 @@ func (s *service) getBenchmarkRun(ctx context.Context, in *benchmarkRef) (*Bench
 	if err != nil {
 		return nil, err
 	}
-	return b.Get(ctx, strings.TrimSpace(in.ID))
+	id := strings.TrimSpace(in.ID)
+	run, err := b.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if run == nil || id == "" || run.Eval != id {
+		return nil, zip.Errorf(http.StatusBadGateway, "invalid benchmark receipt identity")
+	}
+	switch run.Status {
+	case "queued", "running", "done", "partial", "failed":
+		return run, nil
+	default:
+		return nil, zip.Errorf(http.StatusBadGateway, "invalid benchmark receipt status")
+	}
 }
