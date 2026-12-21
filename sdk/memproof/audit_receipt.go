@@ -37,16 +37,26 @@ func (c ChangeType) Valid() bool {
 
 // MemoryCommit is one immutable content-addressed version node in a memory's DAG.
 type MemoryCommit struct {
-	CommitHash string     `json:"commit_hash"`
-	ParentHash string     `json:"parent_hash,omitempty"`
-	MemoryID   string     `json:"memory_id"`
-	Version    int64      `json:"version"`
+	// CommitHash is the immutable SHA-256 content address SHA256(memory_id|version|content|metadata|ts).
+	CommitHash string `json:"commit_hash"`
+	// ParentHash is the commit_hash of the immediately preceding version, empty for version 1.
+	ParentHash string `json:"parent_hash,omitempty"`
+	// MemoryID uniquely identifies the memory document within the tenant.
+	MemoryID string `json:"memory_id"`
+	// Version is the strictly monotonic 1-based revision number of this memory.
+	Version int64 `json:"version"`
+	// ChangeType classifies the mutation: create, update, delete, revert, or compile.
 	ChangeType ChangeType `json:"change_type"`
-	Title      string     `json:"title,omitempty"`
-	Content    string     `json:"content"`
-	Metadata   string     `json:"metadata,omitempty"`
-	Actor      string     `json:"actor,omitempty"`
-	Timestamp  string     `json:"timestamp"`
+	// Title is the short human-readable title of the memory at this commit.
+	Title string `json:"title,omitempty"`
+	// Content is the immutable memory body recorded at this commit.
+	Content string `json:"content"`
+	// Metadata is the canonical JSON metadata payload recorded at this commit.
+	Metadata string `json:"metadata,omitempty"`
+	// Actor is the validated principal that authored this commit.
+	Actor string `json:"actor,omitempty"`
+	// Timestamp is the RFC3339Nano UTC creation time included in commit_hash.
+	Timestamp string `json:"timestamp"`
 }
 
 // ComputeCommitHash computes the immutable content address:
@@ -76,24 +86,38 @@ func VerifyCommitHash(c MemoryCommit) error {
 
 // DiffLine is one line-level diff operation between two memory commits.
 type DiffLine struct {
-	Op   string `json:"op"` // "equal" | "add" | "del"
+	// Op is the diff operation: equal, add, or del.
+	Op string `json:"op"` // "equal" | "add" | "del"
+	// Line is the text of this line.
 	Line string `json:"line"`
 }
 
 // CommitDiff describes the structured difference between two commits of a memory.
 type CommitDiff struct {
-	MemoryID        string     `json:"memory_id"`
-	FromHash        string     `json:"from_hash"`
-	ToHash          string     `json:"to_hash"`
-	FromVersion     int64      `json:"from_version"`
-	ToVersion       int64      `json:"to_version"`
-	TitleChanged    bool       `json:"title_changed"`
-	OldTitle        string     `json:"old_title,omitempty"`
-	NewTitle        string     `json:"new_title,omitempty"`
-	MetadataChanged bool       `json:"metadata_changed"`
-	OldMetadata     string     `json:"old_metadata,omitempty"`
-	NewMetadata     string     `json:"new_metadata,omitempty"`
-	Lines           []DiffLine `json:"lines"`
+	// MemoryID identifies the memory being diffed.
+	MemoryID string `json:"memory_id"`
+	// FromHash is the base commit_hash.
+	FromHash string `json:"from_hash"`
+	// ToHash is the target commit_hash.
+	ToHash string `json:"to_hash"`
+	// FromVersion is the revision number of the base commit.
+	FromVersion int64 `json:"from_version"`
+	// ToVersion is the revision number of the target commit.
+	ToVersion int64 `json:"to_version"`
+	// TitleChanged reports whether the title changed between FromHash and ToHash.
+	TitleChanged bool `json:"title_changed"`
+	// OldTitle is the title at FromHash when TitleChanged is true.
+	OldTitle string `json:"old_title,omitempty"`
+	// NewTitle is the title at ToHash when TitleChanged is true.
+	NewTitle string `json:"new_title,omitempty"`
+	// MetadataChanged reports whether the metadata JSON changed between commits.
+	MetadataChanged bool `json:"metadata_changed"`
+	// OldMetadata is the metadata JSON at FromHash when MetadataChanged is true.
+	OldMetadata string `json:"old_metadata,omitempty"`
+	// NewMetadata is the metadata JSON at ToHash when MetadataChanged is true.
+	NewMetadata string `json:"new_metadata,omitempty"`
+	// Lines holds the ordered line-level diff operations between the two contents.
+	Lines []DiffLine `json:"lines"`
 }
 
 // DiffCommits computes a deterministic line diff between two commits (LCS).
@@ -180,20 +204,34 @@ func diffLines(a, b []string) []DiffLine {
 
 // AuditEntry is one link in a per-memory hash-chained, ML-DSA-65 signed audit log.
 type AuditEntry struct {
-	ID            string `json:"id"`
-	MemoryID      string `json:"memory_id"`
-	Seq           int64  `json:"seq"`
-	Operation     string `json:"operation"`
-	CommitHash    string `json:"commit_hash"`
-	Actor         string `json:"actor,omitempty"`
-	Timestamp     string `json:"timestamp"`
-	PayloadHash   string `json:"payload_hash"`
+	// ID uniquely identifies this audit entry.
+	ID string `json:"id"`
+	// MemoryID identifies the memory whose hash chain owns this entry.
+	MemoryID string `json:"memory_id"`
+	// Seq is the strictly increasing 1-based sequence number within MemoryID's chain.
+	Seq int64 `json:"seq"`
+	// Operation names the audited mutation (create, update, delete, revert, compile, verify, publish).
+	Operation string `json:"operation"`
+	// CommitHash is the immutable memory commit or content hash associated with this operation.
+	CommitHash string `json:"commit_hash"`
+	// Actor is the validated principal that initiated the operation.
+	Actor string `json:"actor,omitempty"`
+	// Timestamp is the RFC3339Nano UTC time this entry was recorded.
+	Timestamp string `json:"timestamp"`
+	// PayloadHash is the SHA-256 hex digest of the canonical operation payload.
+	PayloadHash string `json:"payload_hash"`
+	// PrevEntryHash is the previous entry's EntryHash, or 64 zeroes for seq 1.
 	PrevEntryHash string `json:"prev_entry_hash"`
-	EntryHash     string `json:"entry_hash"`
-	SignatureAlg  string `json:"signature_alg"`
-	KeyID         string `json:"key_id"`
-	PublicKey     string `json:"public_key"`
-	Signature     string `json:"signature"`
+	// EntryHash is SHA256(prev_entry_hash || "\n" || canonical_payload).
+	EntryHash string `json:"entry_hash"`
+	// SignatureAlg is the FIPS 204 algorithm name ("ML-DSA-65").
+	SignatureAlg string `json:"signature_alg"`
+	// KeyID is the mldsa65:<fingerprint> identifier of the signing key.
+	KeyID string `json:"key_id"`
+	// PublicKey is the standard base64-encoded ML-DSA-65 public key.
+	PublicKey string `json:"public_key"`
+	// Signature is the base64-encoded deterministic ML-DSA-65 signature over EntryHash.
+	Signature string `json:"signature"`
 }
 
 type canonicalAuditPayload struct {
@@ -291,26 +329,41 @@ func VerifyAuditChain(entries []AuditEntry) error {
 
 // RecallHit is one ranked memory commit included in a Signed Recall Receipt.
 type RecallHit struct {
-	MemoryID   string  `json:"memory_id"`
-	CommitHash string  `json:"commit_hash"`
-	Rank       int     `json:"rank"`
-	Score      float64 `json:"score"`
+	// MemoryID identifies the recalled memory document.
+	MemoryID string `json:"memory_id"`
+	// CommitHash is the exact immutable commit_hash (or content digest) returned at recall time.
+	CommitHash string `json:"commit_hash"`
+	// Rank is the 1-based position of this hit in the returned recall order.
+	Rank int `json:"rank"`
+	// Score is the relevance score assigned to this hit during retrieval.
+	Score float64 `json:"score"`
 }
 
 // RecallReceipt cryptographically binds a query, exact returned memory commit
 // list & order, timestamp, tenant, and session under a FIPS 204 ML-DSA-65 signature.
 type RecallReceipt struct {
-	ReceiptID    string      `json:"receipt_id"`
-	Tenant       string      `json:"tenant"`
-	SessionID    string      `json:"session_id,omitempty"`
-	QueryHash    string      `json:"query_hash"`
-	Hits         []RecallHit `json:"hits"`
-	Timestamp    string      `json:"timestamp"`
-	Digest       string      `json:"digest"`
-	SignatureAlg string      `json:"signature_alg"`
-	KeyID        string      `json:"key_id"`
-	PublicKey    string      `json:"public_key"`
-	Signature    string      `json:"signature"`
+	// ReceiptID uniquely identifies this signed recall receipt.
+	ReceiptID string `json:"receipt_id"`
+	// Tenant is the validated org slug that executed the recall.
+	Tenant string `json:"tenant"`
+	// SessionID optionally identifies the agent or user session receiving the recalled memories.
+	SessionID string `json:"session_id,omitempty"`
+	// QueryHash is the SHA-256 hex digest of the normalized recall query.
+	QueryHash string `json:"query_hash"`
+	// Hits is the exact ordered list of recalled (memory_id, commit_hash, rank, score) entries.
+	Hits []RecallHit `json:"hits"`
+	// Timestamp is the RFC3339Nano UTC timestamp when the recall occurred.
+	Timestamp string `json:"timestamp"`
+	// Digest is the canonical SHA-256 hex digest over (query_hash, hits, timestamp, tenant, session_id).
+	Digest string `json:"digest"`
+	// SignatureAlg is the FIPS 204 algorithm name ("ML-DSA-65").
+	SignatureAlg string `json:"signature_alg"`
+	// KeyID is the mldsa65:<fingerprint> identifier of the signing key.
+	KeyID string `json:"key_id"`
+	// PublicKey is the standard base64-encoded ML-DSA-65 public key.
+	PublicKey string `json:"public_key"`
+	// Signature is the base64-encoded deterministic ML-DSA-65 signature over Digest.
+	Signature string `json:"signature"`
 }
 
 type canonicalRecallHit struct {

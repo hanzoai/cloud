@@ -52,53 +52,82 @@ func (r EdgeRelation) Valid() bool {
 // CompiledClaim grounds one statement in a verbatim byte-exact substring quote
 // from a cited source memory in the compilation input set.
 type CompiledClaim struct {
-	Statement      string `json:"statement"`
+	// Statement is the synthesized factual claim derived from the cited memory.
+	Statement string `json:"statement"`
+	// SourceMemoryID names the source memory in the compilation input set supporting this claim.
 	SourceMemoryID string `json:"source_memory_id"`
-	SourceCommit   string `json:"source_commit,omitempty"`
-	Quote          string `json:"quote"`
-	StartOffset    int    `json:"start_offset,omitempty"`
-	EndOffset      int    `json:"end_offset,omitempty"`
+	// SourceCommit optionally pins the immutable commit_hash of the cited source memory.
+	SourceCommit string `json:"source_commit,omitempty"`
+	// Quote must be a byte-exact substring of the cited source memory's content.
+	Quote string `json:"quote"`
+	// StartOffset is the optional inclusive byte start offset of Quote inside the source content.
+	StartOffset int `json:"start_offset,omitempty"`
+	// EndOffset is the optional exclusive byte end offset of Quote inside the source content.
+	EndOffset int `json:"end_offset,omitempty"`
 }
 
 // CompiledEdge is an explicit outgoing semantic edge authored on a compiled record.
 type CompiledEdge struct {
-	Relation   EdgeRelation `json:"relation"`
-	TargetID   string       `json:"target_id"`
-	TargetType string       `json:"target_type,omitempty"` // "compiled" | "memory"
+	// Relation classifies the directed edge: links_to, cites, or supersedes.
+	Relation EdgeRelation `json:"relation"`
+	// TargetID identifies the target compiled record or memory.
+	TargetID string `json:"target_id"`
+	// TargetType classifies TargetID ("compiled" or "memory").
+	TargetType string `json:"target_type,omitempty"` // "compiled" | "memory"
 }
 
 // Backlink is a query-time derived incoming edge pointing to a target record.
 type Backlink struct {
-	SourceID   string       `json:"source_id"`
-	SourceType string       `json:"source_type"`
-	Relation   EdgeRelation `json:"relation"`
-	TargetID   string       `json:"target_id"`
+	// SourceID identifies the record that links to, cites, or supersedes TargetID.
+	SourceID string `json:"source_id"`
+	// SourceType classifies SourceID (e.g. "compiled").
+	SourceType string `json:"source_type"`
+	// Relation is the semantic edge type: links_to, cites, or supersedes.
+	Relation EdgeRelation `json:"relation"`
+	// TargetID is the target record whose incoming backlinks were queried.
+	TargetID string `json:"target_id"`
 }
 
 // CompiledRecord is a synthesized knowledge artifact with verbatim-span grounding,
 // optimistic content_hash locking, and draft->verified->published lifecycle.
 type CompiledRecord struct {
-	ID              string          `json:"id"`
-	Title           string          `json:"title"`
-	Body            string          `json:"body"`
-	Claims          []CompiledClaim `json:"claims"`
-	Edges           []CompiledEdge  `json:"edges,omitempty"`
-	Status          CompiledStatus  `json:"status"`
-	ContentHash     string          `json:"content_hash"`
-	Version         int64           `json:"version"`
-	SourceMemoryIDs []string        `json:"source_memory_ids"`
-	CreatedBy       string          `json:"created_by,omitempty"`
-	UpdatedBy       string          `json:"updated_by,omitempty"`
-	CreatedAt       string          `json:"created_at,omitempty"`
-	UpdatedAt       string          `json:"updated_at,omitempty"`
+	// ID uniquely identifies this compiled knowledge record.
+	ID string `json:"id"`
+	// Title is the human-readable heading for the compiled record.
+	Title string `json:"title"`
+	// Body is the synthesized markdown or prose summary.
+	Body string `json:"body"`
+	// Claims holds every verbatim-span grounded claim backed by a cited source memory.
+	Claims []CompiledClaim `json:"claims"`
+	// Edges holds explicit outgoing links_to, cites, or supersedes semantic edges.
+	Edges []CompiledEdge `json:"edges,omitempty"`
+	// Status tracks the lifecycle state: draft, verified, or published.
+	Status CompiledStatus `json:"status"`
+	// ContentHash is the SHA-256 optimistic concurrency lock digest over title, body, claims, and edges.
+	ContentHash string `json:"content_hash"`
+	// Version is the strictly monotonic revision counter incremented on every edit or state transition.
+	Version int64 `json:"version"`
+	// SourceMemoryIDs lists the sorted deduplicated source memory IDs cited by Claims.
+	SourceMemoryIDs []string `json:"source_memory_ids"`
+	// CreatedBy is the validated principal that created this compiled record.
+	CreatedBy string `json:"created_by,omitempty"`
+	// UpdatedBy is the validated principal that last modified or transitioned this record.
+	UpdatedBy string `json:"updated_by,omitempty"`
+	// CreatedAt is the RFC3339Nano UTC creation timestamp.
+	CreatedAt string `json:"created_at,omitempty"`
+	// UpdatedAt is the RFC3339Nano UTC last update timestamp.
+	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
 // SourceMemory supplies the authoritative byte content of one input memory
 // against which ValidateCompiledDrafts checks verbatim quote spans.
 type SourceMemory struct {
-	MemoryID   string `json:"memory_id"`
+	// MemoryID uniquely identifies the source memory.
+	MemoryID string `json:"memory_id"`
+	// CommitHash is the immutable commit_hash of the source memory snapshot.
 	CommitHash string `json:"commit_hash,omitempty"`
-	Content    string `json:"content"`
+	// Content is the exact byte content against which quotes are validated.
+	Content string `json:"content"`
 }
 
 var (
@@ -257,24 +286,37 @@ const (
 
 // MIFEdge is a JSON-LD directed semantic edge in a MIF 1.0 bundle.
 type MIFEdge struct {
-	Type     string       `json:"@type"`
-	From     string       `json:"from"`
-	To       string       `json:"to"`
+	// Type is the JSON-LD node type ("MIFEdge").
+	Type string `json:"@type"`
+	// From is the source record or memory identifier.
+	From string `json:"from"`
+	// To is the target record or memory identifier.
+	To string `json:"to"`
+	// Relation is the semantic edge relation: links_to, cites, or supersedes.
 	Relation EdgeRelation `json:"relation"`
 }
 
 // MIFBundle is a MIF 1.0 JSON-LD portable memory bank archive for interop with
 // NCZ MNEMOS and zoo.network memory banks.
 type MIFBundle struct {
-	Context    string           `json:"@context"`
-	Type       string           `json:"@type"`
-	Version    string           `json:"version"`
-	Tenant     string           `json:"tenant"`
-	ExportedAt string           `json:"exported_at"`
-	Memories   []MemoryCommit   `json:"memories"`
-	Compiled   []CompiledRecord `json:"compiled,omitempty"`
-	Edges      []MIFEdge        `json:"edges,omitempty"`
-	Receipts   []RecallReceipt  `json:"receipts,omitempty"`
+	// Context is the MIF 1.0 JSON-LD @context URI ("https://hanzo.ai/ns/mif/1.0").
+	Context string `json:"@context"`
+	// Type is the JSON-LD bundle type ("MIFMemoryBank").
+	Type string `json:"@type"`
+	// Version is the MIF specification version ("1.0").
+	Version string `json:"version"`
+	// Tenant is the originating organization slug.
+	Tenant string `json:"tenant"`
+	// ExportedAt is the RFC3339Nano UTC timestamp when this bundle was exported.
+	ExportedAt string `json:"exported_at"`
+	// Memories holds the content-addressed memory commits included in the bank.
+	Memories []MemoryCommit `json:"memories"`
+	// Compiled holds the verbatim-grounded compiled knowledge records.
+	Compiled []CompiledRecord `json:"compiled,omitempty"`
+	// Edges holds the derived links_to, cites, and supersedes semantic edges.
+	Edges []MIFEdge `json:"edges,omitempty"`
+	// Receipts holds optional Pure-PQ ML-DSA-65 signed recall receipts.
+	Receipts []RecallReceipt `json:"receipts,omitempty"`
 }
 
 // ExportMIF serializes memory commits, compiled records, derived semantic edges,
