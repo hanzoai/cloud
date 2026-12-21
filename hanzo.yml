@@ -96,6 +96,28 @@ test:
     run: |
       set -euo pipefail
       GOWORK=off go test ./openapi
+  - name: queue-and-receipt-contracts
+    run: |
+      set -euo pipefail
+      (
+        log=$(mktemp)
+        trap 'rm -f "$log"' EXIT
+        GOWORK=off go test -count=1 -v ./apps/flow ./apps/workflow ./apps/eval | tee "$log"
+        for test_name in \
+          TestUnifiedFlowRunsRoundTripAndGuards \
+          TestFlowRunListRequiresCompleteSnapshot \
+          TestActivitiesRefusesACallWithNoOrg \
+          TestActivitiesWithNoEngineIsAnErrorNotAnEmptyPage \
+          TestABenchmarkRunIsStartedAndReadBackByItsOrgAlone \
+          TestBenchmarkReadRejectsMismatchedRegistryReceipt
+        do
+          if ! grep -Eq "^--- PASS: ${test_name} [(]" "$log" ||
+             grep -Eq "^[[:space:]]*--- SKIP: ${test_name}[/ ]" "$log"; then
+            echo "::error::Missing or skipped regression test $test_name"
+            exit 1
+          fi
+        done
+      )
   - name: oss-qualification-race
     run: |
       set -euo pipefail
