@@ -36,9 +36,11 @@ import (
 // linked-subject attribution and the billing that hang off it are identical
 // whichever way the call arrived.
 func exposeRunOnBehalf() {
-	cloud.Plane().Post("/agents/run-on-behalf", planeRunOnBehalf,
-		zip.WithOperationID(client.AgentsRunOnBehalf),
-		zip.WithSummary("Run one agent turn as a linked user, for a chat bridge in another process"))
+	cloud.PlaneOnce("agents/onbehalf", func(p *zip.App) {
+		p.Post("/agents/run-on-behalf", planeRunOnBehalf,
+			zip.WithOperationID(client.AgentsRunOnBehalf),
+			zip.WithSummary("Run one agent turn as a linked user, for a chat bridge in another process"))
+	})
 }
 
 // planeRunOnBehalf answers a bridge's turn.

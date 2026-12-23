@@ -35,9 +35,11 @@ import (
 // membership projection in ANOTHER PROCESS can read it. Mount calls it, beside
 // the in-process client.
 func exposeRoster() {
-	cloud.Plane().Post("/agents/roster", planeRoster,
-		zip.WithOperationID(client.AgentsRoster),
-		zip.WithSummary("The agents of the caller's org, as a membership projection reads them"))
+	cloud.PlaneOnce("agents/roster", func(p *zip.App) {
+		p.Post("/agents/roster", planeRoster,
+			zip.WithOperationID(client.AgentsRoster),
+			zip.WithSummary("The agents of the caller's org, as a membership projection reads them"))
+	})
 }
 
 // planeRoster answers the caller's own agents.
@@ -81,9 +83,11 @@ func rosterOf(a Agent) iam.AgentBrief {
 // process that attests which principal an agent answers to (/v1/principal). Mount
 // calls it.
 func exposeLineage() {
-	cloud.Plane().Post("/agents/lineage", planeLineage,
-		zip.WithOperationID(client.AgentsLineage),
-		zip.WithSummary("One of the caller's agents and the agents that spawned it"))
+	cloud.PlaneOnce("agents/lineage", func(p *zip.App) {
+		p.Post("/agents/lineage", planeLineage,
+			zip.WithOperationID(client.AgentsLineage),
+			zip.WithSummary("One of the caller's agents and the agents that spawned it"))
+	})
 }
 
 // planeLineage answers one of the caller's agents and every agent above it,

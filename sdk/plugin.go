@@ -191,12 +191,12 @@ func UseAll(app *zip.App, specs []Plugin, cfg *Config, deps Deps) error {
 			app.Use(def)
 		default:
 			prefixes := UsePrefixes(spec.Name, spec.Prefixes)
-			def, err, compositionErr := tryMountWithDeadline(spec, deps, prefixes, PluginInitTimeout)
+			def, pending, err, compositionErr := tryMountWithDeadlineAttempt(spec, deps, prefixes, PluginInitTimeout)
 			if compositionErr != nil {
 				return fmt.Errorf("mount %s: %w", spec.Name, compositionErr)
 			}
 			if err != nil {
-				installDegradedSlot(app, spec, deps, prefixes, err, logger)
+				installDegradedSlotWithPending(app, spec, deps, prefixes, err, pending, logger)
 				continue
 			}
 			app.Use(def)

@@ -171,7 +171,8 @@ func reply(c *zip.Ctx, f *zapmcp.Frame) error {
 
 var planeApp struct {
 	sync.Mutex
-	app *zip.App
+	app  *zip.App
+	once map[string]bool
 }
 
 // Plane is the app internal ops register on. Every app in this process shares
@@ -204,9 +205,7 @@ func TrackJob(ctx context.Context, app string) func() {
 	return plane.TrackJob(ctx, app)
 }
 
-func Plane() *zip.App {
-	planeApp.Lock()
-	defer planeApp.Unlock()
+func ensurePlaneLocked() *zip.App {
 	if planeApp.app == nil {
 		BindRuntimeDir()
 		planeApp.app = zip.New(zip.Config{
@@ -219,6 +218,31 @@ func Plane() *zip.App {
 		planeApp.app.Use(planeIdentityMiddleware())
 	}
 	return planeApp.app
+}
+
+func Plane() *zip.App {
+	planeApp.Lock()
+	defer planeApp.Unlock()
+	return ensurePlaneLocked()
+}
+
+// PlaneOnce runs register exactly once per key on the current plane app
+// instance so retrying a partially failed subsystem mount never registers the
+// same internal op twice. ResetPlane clears the key map alongside the app.
+// Callers must register on the passed *zip.App (never call Plane/PlaneOnce
+// recursively inside register).
+func PlaneOnce(key string, register func(app *zip.App)) {
+	planeApp.Lock()
+	defer planeApp.Unlock()
+	app := ensurePlaneLocked()
+	if planeApp.once == nil {
+		planeApp.once = make(map[string]bool)
+	}
+	if planeApp.once[key] {
+		return
+	}
+	register(app)
+	planeApp.once[key] = true
 }
 
 // ResetPlane drops the process's plane app and every op declared on it.
@@ -238,6 +262,7 @@ func ResetPlane() {
 		_ = planeApp.app.Shutdown()
 	}
 	planeApp.app = nil
+	planeApp.once = nil
 }
 
 // ServePlane binds the canonical socket for one app name and serves every op

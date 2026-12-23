@@ -48,6 +48,11 @@ func cleanupMountApp(def *zip.App) {
 	_ = def.ShutdownWithContext(ctx)
 }
 
+type mountAttempt struct {
+	ch        chan mountOutcome
+	abandoned atomic.Bool
+}
+
 // tryMountWithDeadline executes spec.Use and prefix confinement check within
 // deadline. Composition violations (held) return compositionErr so programmer
 // mistakes still fail closed; runtime/dependency failures and timeouts return err
@@ -55,11 +60,27 @@ func cleanupMountApp(def *zip.App) {
 // via def.OnShutdown are always torn down on error, composition refusal, or late
 // return after deadline expiry.
 func tryMountWithDeadline(spec Plugin, deps Deps, prefixes []string, deadline time.Duration) (*zip.App, error, error) {
+	def, pending, err, compErr := tryMountWithDeadlineAttempt(spec, deps, prefixes, deadline)
+	if pending != nil {
+		pending.abandoned.Store(true)
+		select {
+		case out := <-pending.ch:
+			cleanupMountApp(out.def)
+		default:
+		}
+	}
+	return def, err, compErr
+}
+
+// tryMountWithDeadlineAttempt matches tryMountWithDeadline except that when
+// deadline expires while spec.Use is still running, it returns the live attempt
+// instead of abandoning it so a degradedSlot supervisor can wait for or adopt
+// the in-flight mount without spawning a second concurrent spec.Use.
+func tryMountWithDeadlineAttempt(spec Plugin, deps Deps, prefixes []string, deadline time.Duration) (*zip.App, *mountAttempt, error, error) {
 	if deadline <= 0 {
 		deadline = 15 * time.Second
 	}
-	ch := make(chan mountOutcome, 1)
-	var abandoned atomic.Bool
+	attempt := &mountAttempt{ch: make(chan mountOutcome, 1)}
 	go func() {
 		def := zip.New(zip.Config{
 			AppName:               spec.Name,
@@ -70,34 +91,28 @@ func tryMountWithDeadline(spec Plugin, deps Deps, prefixes []string, deadline ti
 		})
 		if err := spec.Use(def, deps); err != nil {
 			cleanupMountApp(def)
-			ch <- mountOutcome{err: err}
+			attempt.ch <- mountOutcome{err: err}
 			return
 		}
 		if err := held(def, prefixes); err != nil {
 			cleanupMountApp(def)
-			ch <- mountOutcome{compositionErr: err}
+			attempt.ch <- mountOutcome{compositionErr: err}
 			return
 		}
-		if abandoned.Load() {
+		if attempt.abandoned.Load() {
 			cleanupMountApp(def)
 			return
 		}
-		ch <- mountOutcome{def: def}
+		attempt.ch <- mountOutcome{def: def}
 	}()
 
 	timer := time.NewTimer(deadline)
 	defer timer.Stop()
 	select {
-	case out := <-ch:
-		return out.def, out.err, out.compositionErr
+	case out := <-attempt.ch:
+		return out.def, nil, out.err, out.compositionErr
 	case <-timer.C:
-		abandoned.Store(true)
-		select {
-		case out := <-ch:
-			cleanupMountApp(out.def)
-		default:
-		}
-		return nil, fmt.Errorf("init deadline exceeded (%s)", deadline), nil
+		return nil, attempt, fmt.Errorf("init deadline exceeded (%s)", deadline), nil
 	}
 }
 
@@ -116,11 +131,16 @@ type degradedSlot struct {
 
 	mu       sync.Mutex
 	shutdown ShutdownFunc
+	pending  *mountAttempt
 	cancel   context.CancelFunc
 	done     chan struct{}
 }
 
 func installDegradedSlot(app *zip.App, spec Plugin, deps Deps, prefixes []string, initErr error, logger luxlog.Logger) {
+	installDegradedSlotWithPending(app, spec, deps, prefixes, initErr, nil, logger)
+}
+
+func installDegradedSlotWithPending(app *zip.App, spec Plugin, deps Deps, prefixes []string, initErr error, pending *mountAttempt, logger luxlog.Logger) {
 	readiness.Degraded(spec.Name, initErr)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -147,8 +167,9 @@ func installDegradedSlot(app *zip.App, spec Plugin, deps Deps, prefixes []string
 			MaxCooldown:  maxBackoff,
 			JitterRatio:  0.25,
 		}),
-		cancel: cancel,
-		done:   make(chan struct{}),
+		pending: pending,
+		cancel:  cancel,
+		done:    make(chan struct{}),
 	}
 	msg := readiness.SanitizeError(initErr)
 	if msg == "" {
@@ -246,6 +267,43 @@ func (s *degradedSlot) serve(c *zip.Ctx) error {
 
 // supervise runs a circuit-broken (closed -> open -> half-open) reconnect loop
 // backed by the canonical cloud.Breaker until the plugin recovers or ctx cancels.
+func (s *degradedSlot) adopt(def *zip.App) bool {
+	if buildErr := def.Build(); buildErr != nil {
+		cleanupMountApp(def)
+		s.breaker.RecordFailure()
+		msg := readiness.SanitizeError(fmt.Errorf("build recovered app: %w", buildErr))
+		if msg == "" {
+			msg = "unavailable"
+		}
+		s.lastErr.Store(&msg)
+		s.logger.Warn("degraded subsystem build failed; backing off",
+			"name", s.spec.Name, "err", msg, "breaker", s.breakerState())
+		return false
+	}
+	s.mu.Lock()
+	if s.spec.Shutdown != nil {
+		s.shutdown = s.spec.Shutdown
+	}
+	s.mu.Unlock()
+	s.live.Store(def)
+	s.breaker.RecordSuccess()
+	readiness.Clear(s.spec.Name)
+	s.logger.Info("degraded subsystem recovered and hot-mounted", "name", s.spec.Name)
+	return true
+}
+
+func (s *degradedSlot) recordFailure(err error, wait time.Duration) {
+	s.breaker.RecordFailure()
+	msg := readiness.SanitizeError(err)
+	if msg == "" {
+		msg = "unavailable"
+	}
+	s.lastErr.Store(&msg)
+	s.logger.Warn("degraded subsystem reconnect failed; backing off",
+		"name", s.spec.Name, "err", msg, "breaker", s.breakerState(),
+		"consecutive_failures", s.breaker.Failures(), "next_backoff", wait)
+}
+
 func (s *degradedSlot) supervise(ctx context.Context) {
 	defer close(s.done)
 
@@ -266,6 +324,33 @@ func (s *degradedSlot) supervise(ctx context.Context) {
 	})
 
 	for {
+		if s.pending != nil {
+			p := s.pending
+			select {
+			case out := <-p.ch:
+				s.pending = nil
+				err := out.err
+				if out.compositionErr != nil {
+					err = out.compositionErr
+				}
+				if err == nil {
+					if s.adopt(out.def) {
+						return
+					}
+					continue
+				}
+				s.recordFailure(err, step.Next())
+			case <-ctx.Done():
+				p.abandoned.Store(true)
+				select {
+				case out := <-p.ch:
+					cleanupMountApp(out.def)
+				default:
+				}
+				return
+			}
+		}
+
 		wait := step.Next()
 		if ok, bw := s.breaker.Allow(); !ok && bw > wait {
 			wait = bw
@@ -277,40 +362,22 @@ func (s *degradedSlot) supervise(ctx context.Context) {
 		_, _ = s.breaker.Allow()
 
 		s.attempts.Add(1)
-		def, err, compErr := tryMountWithDeadline(s.spec, s.deps, s.prefixes, PluginInitTimeout)
+		def, pending, err, compErr := tryMountWithDeadlineAttempt(s.spec, s.deps, s.prefixes, PluginInitTimeout)
+		if pending != nil {
+			s.pending = pending
+			s.recordFailure(err, wait)
+			continue
+		}
 		if compErr != nil {
 			err = compErr
 		}
-		if err == nil {
-			if buildErr := def.Build(); buildErr != nil {
-				cleanupMountApp(def)
-				err = fmt.Errorf("build recovered app: %w", buildErr)
-			}
-		}
 		if err != nil {
-			s.breaker.RecordFailure()
-			msg := readiness.SanitizeError(err)
-			if msg == "" {
-				msg = "unavailable"
-			}
-			s.lastErr.Store(&msg)
-			s.logger.Warn("degraded subsystem reconnect failed; backing off",
-				"name", s.spec.Name, "err", msg, "breaker", s.breakerState(),
-				"consecutive_failures", s.breaker.Failures(), "next_backoff", wait)
+			s.recordFailure(err, wait)
 			continue
 		}
-
-		s.mu.Lock()
-		if s.spec.Shutdown != nil {
-			s.shutdown = s.spec.Shutdown
+		if s.adopt(def) {
+			return
 		}
-		s.mu.Unlock()
-
-		s.live.Store(def)
-		s.breaker.RecordSuccess()
-		readiness.Clear(s.spec.Name)
-		s.logger.Info("degraded subsystem recovered and hot-mounted", "name", s.spec.Name)
-		return
 	}
 }
 

@@ -103,8 +103,6 @@ func mountAgents(app cloud.Router, deps cloud.Deps) error {
 	if err := agentsMount(app, deps); err != nil {
 		return err
 	}
-	exposeCoding()
-	codingEndpoint(app)
 	agents.ResumeCoding = resumeCoding
 	// A parked run that is stopped is not tried again: its park goes with it.
 	agents.Stopped = coding.Released
@@ -117,6 +115,8 @@ func mountAgents(app cloud.Router, deps cloud.Deps) error {
 		return err
 	}
 	stopKeeping = keep
+	exposeCoding()
+	codingEndpoint(app)
 	// The runs this pod flies answer the other pods' words to them (a redirect, more
 	// time): a person's request lands on any pod.
 	stopServing = coding.Serve(coord.Default(), routeLog)
@@ -328,21 +328,23 @@ func codingEndpoint(app *zip.App) {
 	// The run's MCP address for each of its org's servers (relay.go). Raw for the
 	// same reason: one address answering JSON-RPC, its body decided by the method.
 	g.Raw(http.MethodPost, "/mcp/:server", relayServer)
-	cloud.Plane().Post("/agents/coding/steer", steerCoding,
-		zip.WithOperationID(client.AgentsCodingSteer),
-		zip.WithSummary("Give a coding run a new instruction, or continue a paused one, as its person"))
-	// The SAME handler on the plane, for a surface that is not a request: an issue
-	// handed to the agent from the board, or labelled for it on GitHub. One
-	// handler, so a run cannot differ by the door it came through.
-	cloud.Plane().Post("/agents/coding/start", startCoding,
-		zip.WithOperationID(client.AgentsCodingStart),
-		zip.WithSummary("Start one coding run as the caller"))
-	// A project's site built from its repository in a sandbox, for the project
-	// app (a template just taken) and the platform (the builder's Publish). The
-	// sandbox runner is in this process.
-	cloud.Plane().Post("/agents/coding/publish", publishCoding,
-		zip.WithOperationID(client.AgentsCodingPublish),
-		zip.WithSummary("Build one of the caller's projects from its repository in a sandbox and publish it"))
+	cloud.PlaneOnce("agents/compose/coding", func(p *zip.App) {
+		p.Post("/agents/coding/steer", steerCoding,
+			zip.WithOperationID(client.AgentsCodingSteer),
+			zip.WithSummary("Give a coding run a new instruction, or continue a paused one, as its person"))
+		// The SAME handler on the plane, for a surface that is not a request: an issue
+		// handed to the agent from the board, or labelled for it on GitHub. One
+		// handler, so a run cannot differ by the door it came through.
+		p.Post("/agents/coding/start", startCoding,
+			zip.WithOperationID(client.AgentsCodingStart),
+			zip.WithSummary("Start one coding run as the caller"))
+		// A project's site built from its repository in a sandbox, for the project
+		// app (a template just taken) and the platform (the builder's Publish). The
+		// sandbox runner is in this process.
+		p.Post("/agents/coding/publish", publishCoding,
+			zip.WithOperationID(client.AgentsCodingPublish),
+			zip.WithSummary("Build one of the caller's projects from its repository in a sandbox and publish it"))
+	})
 }
 
 // publishCoding builds one of the caller's projects from its repository in a

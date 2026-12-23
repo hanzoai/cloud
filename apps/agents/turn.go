@@ -47,12 +47,14 @@ const turnCeiling = toolRunBudget + followWait + 5*time.Minute
 const turnWait = 20 * time.Second
 
 func exposeTurns() {
-	cloud.Plane().Post("/agents/turns/start", planeTurnStart,
-		zip.WithOperationID(client.AgentsTurnStart),
-		zip.WithSummary("Start a chat turn as a live session"))
-	cloud.Plane().Post("/agents/turns/events", planeTurnEvents,
-		zip.WithOperationID(client.AgentsTurnEvents),
-		zip.WithSummary("Read what a turn has said since a sequence number"))
+	cloud.PlaneOnce("agents/turns", func(p *zip.App) {
+		p.Post("/agents/turns/start", planeTurnStart,
+			zip.WithOperationID(client.AgentsTurnStart),
+			zip.WithSummary("Start a chat turn as a live session"))
+		p.Post("/agents/turns/events", planeTurnEvents,
+			zip.WithOperationID(client.AgentsTurnEvents),
+			zip.WithSummary("Read what a turn has said since a sequence number"))
+	})
 }
 
 // planeTurnStart starts a bridge's turn and answers with its session.

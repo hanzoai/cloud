@@ -26,21 +26,23 @@ import (
 // exposeSessions publishes the teardown and its count on the internal plane.
 // Mount calls it, beside the in-process client.
 func exposeSessions() {
-	cloud.Plane().Post("/agents/sessions/stop", planeStopSessions,
-		zip.WithOperationID(client.AgentsSessionsStop),
-		zip.WithSummary("Stop the live sessions a credential revoke tears down"))
+	cloud.PlaneOnce("agents/sessions", func(p *zip.App) {
+		p.Post("/agents/sessions/stop", planeStopSessions,
+			zip.WithOperationID(client.AgentsSessionsStop),
+			zip.WithSummary("Stop the live sessions a credential revoke tears down"))
 
-	cloud.Plane().Post("/agents/sessions/count", planeCountSessions,
-		zip.WithOperationID(client.AgentsSessionsCount),
-		zip.WithSummary("Count the live sessions a match selects"))
+		p.Post("/agents/sessions/count", planeCountSessions,
+			zip.WithOperationID(client.AgentsSessionsCount),
+			zip.WithSummary("Count the live sessions a match selects"))
 
-	cloud.Plane().Post("/agents/sessions/control", planeSessionControl,
-		zip.WithOperationID(client.AgentsSessionControl),
-		zip.WithSummary("Stop, pause, resume or say something to one session, as the person it belongs to"))
+		p.Post("/agents/sessions/control", planeSessionControl,
+			zip.WithOperationID(client.AgentsSessionControl),
+			zip.WithSummary("Stop, pause, resume or say something to one session, as the person it belongs to"))
 
-	cloud.Plane().Post("/agents/questions/answer", planeQuestionAnswer,
-		zip.WithOperationID(client.AgentsQuestionAnswer),
-		zip.WithSummary("Answer a question a run asked, as the person it asked"))
+		p.Post("/agents/questions/answer", planeQuestionAnswer,
+			zip.WithOperationID(client.AgentsQuestionAnswer),
+			zip.WithSummary("Answer a question a run asked, as the person it asked"))
+	})
 }
 
 // planeStopSessions tears down every live session of the CALLER's org matching

@@ -5,6 +5,7 @@ package cloud
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -139,4 +140,103 @@ func TestDegradedSlotTearsDownHotMountedAppAndRedactsSecrets(t *testing.T) {
 	if got := appClosed.Load(); got != 2 {
 		t.Fatalf("total OnShutdown count after host shutdown = %d, want 2 (1 failed retry + 1 live app)", got)
 	}
+}
+
+func TestDegradedSlotAdoptsLateMountWithoutDuplicatePlaneOps(t *testing.T) {
+	ResetPlane()
+	t.Cleanup(ResetPlane)
+
+	origInit, origMax, origTimeout := PluginRetryInitial, PluginRetryMax, PluginInitTimeout
+	PluginRetryInitial = 10 * time.Millisecond
+	PluginRetryMax = 50 * time.Millisecond
+	PluginInitTimeout = 30 * time.Millisecond
+	t.Cleanup(func() {
+		PluginRetryInitial = origInit
+		PluginRetryMax = origMax
+		PluginInitTimeout = origTimeout
+		readiness.Clear("lateplane")
+	})
+
+	release := make(chan struct{})
+	var mountCalls atomic.Int32
+	spec := Plugin{
+		Name: "lateplane",
+		Use: func(app Router, _ Deps) error {
+			mountCalls.Add(1)
+			<-release
+			Plane().Post("/agents/session/event", func(context.Context, *struct{}) (*struct{}, error) {
+				return &struct{}{}, nil
+			}, zip.WithOperationID("lateplane_event"))
+			app.Group("/v1/lateplane").Raw(http.MethodGet, "/ok", func(c *zip.Ctx) error {
+				return c.JSON(http.StatusOK, map[string]string{"ok": "yes"})
+			})
+			return nil
+		},
+	}
+
+	_, pending, err, compErr := tryMountWithDeadlineAttempt(spec, Deps{}, []string{"/v1/lateplane"}, PluginInitTimeout)
+	if compErr != nil || err == nil || pending == nil {
+		t.Fatalf("expected timeout with live pending attempt, got err=%v compErr=%v pending=%v", err, compErr, pending)
+	}
+
+	hostApp := zip.New(zip.Config{ReadBufferSize: 16 << 10, AppName: "test-host", Logger: luxlog.Default(), DisableStartupMessage: true})
+	installDegradedSlotWithPending(hostApp, spec, Deps{}, []string{"/v1/lateplane"}, err, pending, luxlog.Default())
+
+	close(release)
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, degraded := readiness.Degradations()["lateplane"]; !degraded {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, degraded := readiness.Degradations()["lateplane"]; degraded {
+		t.Fatal("lateplane was not adopted after completing late")
+	}
+	if got := mountCalls.Load(); got != 1 {
+		t.Fatalf("spec.Use ran %d times, want 1 (must adopt late attempt without retrying concurrently)", got)
+	}
+	if ops := Plane().Registry(); len(ops) != 1 {
+		t.Fatalf("Plane().Registry() = %d ops, want 1", len(ops))
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := hostApp.ShutdownWithContext(ctx); err != nil {
+		t.Fatalf("hostApp.ShutdownWithContext: %v", err)
+	}
+}
+
+func TestPlaneOnceIdempotentAndPreservesCrossOwnerConflict(t *testing.T) {
+	ResetPlane()
+	t.Cleanup(ResetPlane)
+
+	handler := func(context.Context, *struct{}) (*struct{}, error) {
+		return &struct{}{}, nil
+	}
+	register := func(p *zip.App) {
+		p.Post("/agents/session/event", handler, zip.WithOperationID("agents_session_event"))
+	}
+
+	PlaneOnce("agents/compose/clients", register)
+	PlaneOnce("agents/compose/clients", register)
+	if ops := Plane().Registry(); len(ops) != 1 {
+		t.Fatalf("after duplicate PlaneOnce key: got %d ops, want 1", len(ops))
+	}
+
+	ResetPlane()
+	PlaneOnce("agents/compose/clients", register)
+	if ops := Plane().Registry(); len(ops) != 1 {
+		t.Fatalf("after ResetPlane + PlaneOnce: got %d ops, want 1", len(ops))
+	}
+
+	PlaneOnce("other/owner", register)
+	defer func() {
+		r := recover()
+		if r == nil || !strings.Contains(fmt.Sprint(r), "declared by") {
+			t.Fatalf("expected duplicate-route panic for distinct PlaneOnce owners, got %v", r)
+		}
+	}()
+	_ = Plane().Registry()
 }

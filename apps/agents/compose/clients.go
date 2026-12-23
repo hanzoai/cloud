@@ -42,33 +42,35 @@ import (
 // program that mounts more than once — a test does — has to be able to start the
 // plane over (cloud.ResetPlane) and get every op back from the mount that owns it.
 func exposeCoding() {
-	cloud.Plane().Post("/agents/session/open", planeSessionOpen,
-		zip.WithOperationID(client.AgentsSessionOpen),
-		zip.WithSummary("Open the live session a coding run streams into"))
+	cloud.PlaneOnce("agents/compose/clients", func(p *zip.App) {
+		p.Post("/agents/session/open", planeSessionOpen,
+			zip.WithOperationID(client.AgentsSessionOpen),
+			zip.WithSummary("Open the live session a coding run streams into"))
 
-	cloud.Plane().Post("/agents/session/event", planeSessionEvent,
-		zip.WithOperationID(client.AgentsSessionEvent),
-		zip.WithSummary("Append one event to a live session"))
+		p.Post("/agents/session/event", planeSessionEvent,
+			zip.WithOperationID(client.AgentsSessionEvent),
+			zip.WithSummary("Append one event to a live session"))
 
-	cloud.Plane().Post("/agents/session/close", planeSessionClose,
-		zip.WithOperationID(client.AgentsSessionClose),
-		zip.WithSummary("Transition a live session to its terminal status"))
+		p.Post("/agents/session/close", planeSessionClose,
+			zip.WithOperationID(client.AgentsSessionClose),
+			zip.WithSummary("Transition a live session to its terminal status"))
 
-	cloud.Plane().Post("/agents/session/tag", planeSessionTag,
-		zip.WithOperationID(client.AgentsSessionTag),
-		zip.WithSummary("Record what run a live session is the view of"))
+		p.Post("/agents/session/tag", planeSessionTag,
+			zip.WithOperationID(client.AgentsSessionTag),
+			zip.WithSummary("Record what run a live session is the view of"))
 
-	cloud.Plane().Post("/agents/resolve-target", planeResolveTarget,
-		zip.WithOperationID(client.AgentsResolveTarget),
-		zip.WithSummary("Resolve an `on <machine>` reference to one of the org's targets"))
+		p.Post("/agents/resolve-target", planeResolveTarget,
+			zip.WithOperationID(client.AgentsResolveTarget),
+			zip.WithSummary("Resolve an `on <machine>` reference to one of the org's targets"))
 
-	cloud.Plane().Post("/agents/target-gate", planeTargetGate,
-		zip.WithOperationID(client.AgentsTargetGate),
-		zip.WithSummary("Whether a run may be dispatched to a machine right now"))
+		p.Post("/agents/target-gate", planeTargetGate,
+			zip.WithOperationID(client.AgentsTargetGate),
+			zip.WithSummary("Whether a run may be dispatched to a machine right now"))
 
-	cloud.Plane().Post("/agents/route-run", planeRouteRun,
-		zip.WithOperationID(client.AgentsRouteRun),
-		zip.WithSummary("Enqueue a routed coding run on the durable engine"))
+		p.Post("/agents/route-run", planeRouteRun,
+			zip.WithOperationID(client.AgentsRouteRun),
+			zip.WithSummary("Enqueue a routed coding run on the durable engine"))
+	})
 }
 
 // planeSessionOpen opens the session. Target is a VALUE of the request, not a
