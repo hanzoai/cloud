@@ -3,12 +3,14 @@ package flow
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 	tasks "hanzo.ai/tasks/pkg/tasks"
 	"zap-proto.io/zip"
 )
@@ -226,6 +228,24 @@ func TestUnifiedFlowRunsRoundTripAndGuards(t *testing.T) {
 		t.Fatalf("filtered list = %d %s", code, body)
 	}
 
+	// Continue an unchanged list without dropping the second visible row.
+	code, body = do(t, app, http.MethodGet, "/v1/flows/runs?limit=1", "u1", "acme", "")
+	var first struct {
+		Total      int
+		NextCursor string
+	}
+	if code != http.StatusOK || json.Unmarshal([]byte(body), &first) != nil || first.Total != 2 || first.NextCursor == "" {
+		t.Fatalf("first page = %d %s", code, body)
+	}
+	code, body = do(t, app, http.MethodGet, "/v1/flows/runs?limit=1&cursor="+first.NextCursor, "u1", "acme", "")
+	if code != http.StatusOK || !strings.Contains(body, "run-b") || strings.Contains(body, "run-a") {
+		t.Fatalf("second page = %d %s", code, body)
+	}
+	code, _ = do(t, app, http.MethodGet, "/v1/flows/runs?cursor=1.stale", "u1", "acme", "")
+	if code != http.StatusConflict {
+		t.Fatalf("stale cursor = %d", code)
+	}
+
 	// 5. GET /v1/flows/runs/:id returns result for normal runs and redacts result for sealed eval.* runs.
 	code, body = do(t, app, http.MethodGet, "/v1/flows/runs/run-a", "u1", "acme", "")
 	if code != http.StatusOK || !strings.Contains(body, `"exit_code":0`) {
@@ -240,5 +260,65 @@ func TestUnifiedFlowRunsRoundTripAndGuards(t *testing.T) {
 	code, body = do(t, app, http.MethodPost, "/v1/flows/runs/run-a/cancel", "u1", "acme", `{"reason":"superseded"}`)
 	if code != http.StatusOK || !strings.Contains(body, `"status":"canceled"`) || lastCancel == nil || lastCancel.ID != "run-a" || lastCancel.Reason != "superseded" {
 		t.Fatalf("cancel run = %d %s cancel=%+v", code, body, lastCancel)
+	}
+}
+
+func TestFlowRunListRequiresCompleteSnapshot(t *testing.T) {
+	app := harness(t)
+	original := flowRunListActivities
+	t.Cleanup(func() { flowRunListActivities = original })
+	const path = "/v1/flows/runs"
+	for _, tc := range []struct {
+		mode string
+		want int
+	}{
+		{"offline", 503}, {"late outage", 503}, {"nil", 502}, {"missing", 502},
+		{"null", 502}, {"malformed", 502}, {"bad row", 502}, {"cycle", 502},
+		{"overflow", 503}, {"empty", 200}, {"filtered first page", 200},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			calls := 0
+			flowRunListActivities = func(_ context.Context, _ string, in *client.ActivitiesIn) (*client.Activities, error) {
+				calls++
+				page := &client.Activities{Rows: json.RawMessage("[]")}
+				switch tc.mode {
+				case "offline":
+					return nil, fmt.Errorf("workflow: %w", cloud.ErrNoPeer)
+				case "late outage":
+					if calls > 1 {
+						return nil, cloud.ErrNoPeer
+					}
+					page.Next = "another"
+				case "nil":
+					return nil, nil
+				case "missing":
+					page.Rows = nil
+				case "null":
+					page.Rows = json.RawMessage("null")
+				case "malformed":
+					page.Rows = json.RawMessage("{")
+				case "bad row":
+					page.Rows = json.RawMessage("[{}]")
+				case "cycle":
+					page.Next = "again"
+				case "overflow":
+					page.Next = fmt.Sprint(calls)
+				case "filtered first page":
+					if in.Cursor == "" {
+						page.Next = "second"
+					} else {
+						page.Rows, _ = json.Marshal([]tasks.StandaloneActivity{{
+							Execution: tasks.ExecutionRef{WorkflowId: "later", RunId: "r2"},
+							Status:    "ACTIVITY_TASK_STATE_RUNNING",
+						}})
+					}
+				}
+				return page, nil
+			}
+			code, body := do(t, app, http.MethodGet, path, "u1", "acme", "")
+			if code != tc.want || (tc.mode == "filtered first page" && !strings.Contains(body, "later")) {
+				t.Fatalf("list = %d %s, want %d", code, body, tc.want)
+			}
+		})
 	}
 }
