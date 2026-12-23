@@ -122,7 +122,7 @@ Moved here so far: `blueprint`, `template`, `x402`. The private build deletes it
 | commerce | PRIVATE | M: checkout, subscriptions and invoices |
 | company | OSS | incorporation end to end; partner accounts and payment are seams |
 | compliance | OSS | KYC/KYB records and accreditation; the vendor adapter is a seam |
-| compute | OSS | machines, GPUs and clusters through a configured Visor |
+| compute | OSS | machines, GPUs and clusters via native drivers or legacy HTTP |
 | content | OSS | marketing content from draft to published |
 | crawl | OSS | a web page as clean markdown |
 | crm | OSS | sales and hiring model |

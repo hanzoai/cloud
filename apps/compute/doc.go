@@ -1,36 +1,17 @@
-// Package compute is the compute you rent from Hanzo: machines, GPUs and clusters
-// — launch one, resize it, tear it down.
+// Package compute exposes tenant-scoped machines, GPUs and Kubernetes clusters
+// under /v1/compute in Hanzo Cloud. Use registers the operations.
 //
-// It serves the tenant's machines, GPUs and DOKS clusters as clean REST off the
-// unified cloud binary, fronting Visor (the cloud OS at visor.hanzo.svc that
-// OWNS compute). It exists so
-// the console's Machines / GPUs / Clusters pages read real per-org compute from
-// ONE place (api.hanzo.ai/v1/*) instead of the god-mode /paas admin proxy that
-// 501s until a service token is wired.
+// The native backend uses Cloud's per-organization store and a provider driver.
+// Its current driver manages DigitalOcean droplets and DOKS clusters. The
+// provider registry stores account metadata and KMS references. Registering an
+// account alone does not enable its driver.
 //
-// This subsystem OWNS no compute state — Visor does. It is a thin, tenant-scoped
-// translator: it maps Visor's verb-style + resell endpoints to the clean REST the
-// console already speaks, and re-shapes Visor's objects into the exact JSON the
-// console normalizers consume (see types.go). It never fabricates: a GPU row is a
-// real GPU machine's accelerator, a cluster is real node pools, and telemetry
-// Visor does not carry is honestly omitted (renders "—"), not invented.
+// The legacy HTTP backend supports rollback. COMPUTE_BACKEND=native selects
+// the in-process implementation even when COMPUTE_URL or VISOR_URL is set.
+// The value visor selects the legacy backend. With no explicit selection,
+// a configured legacy URL enables HTTP, otherwise the backend is native.
 //
-// THE SURFACE DESCRIBES ITSELF. Every route with a request/response shape is a
-// TYPED op (zip.Get/Post/Delete[In, Out]) registered in Mount, so the route, its
-// In/Out schema, the prose on its handler and the doc comment on every field are
-// ONE declaration projected into REST, /.well-known/openapi.json, the /mcp tool
-// list and the CLI. There is deliberately no route table in this comment: a
-// hand-kept list is a second copy, and the one that used to live here had already
-// drifted — it was missing the whole /v1/compute/fleet and /v1/compute/k8s
-// surface. Read Mount, or ask the running deployment.
-//
-// Five routes stay raw, each because it has no shape to state rather than because
-// nobody got to it: the two launches are polymorphic on the wire (a dryRun quote
-// or a created resource), the two catalog reads pass Visor's payload through
-// verbatim, and the bot action verb streams the agent's answer back untouched.
-// Each carries a note at its registration.
-//
-// The tenant (principal.Org) is passed to Visor as ?owner=<org>, so a caller
-// can only ever read or mutate their OWN tenant's compute; the org is taken from
-// the validated IAM owner claim, never a client field.
+// Fleet combines managed resources with workers and clusters attached by the
+// tenant. The sandbox runtime used by a workload is independent of its cloud
+// provider. Legacy source labels and JSON field names remain part of the v1 API.
 package compute

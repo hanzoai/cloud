@@ -82,7 +82,7 @@ func TestEveryPublishedFieldIsDescribed(t *testing.T) {
 	if len(bare) > 0 {
 		t.Errorf("%d published schema propert(ies) with no description: %s\n"+
 			"Write the field's OWN doc comment — a header above a group of fields is lifted onto "+
-			"the first of them alone — then run: make -C apps/visor describe",
+			"the first of them alone — then run: make -C apps/compute describe",
 			len(bare), strings.Join(bare, ", "))
 	}
 	if len(stale) > 0 {

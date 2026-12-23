@@ -185,7 +185,7 @@ func nowRFC3339() string { return time.Now().UTC().Format(time.RFC3339) }
 
 // ---- machines ----
 
-func (s *computeStore) listMachines(ctx context.Context, owner string) ([]visorMachine, error) {
+func (s *computeStore) listMachines(ctx context.Context, owner string) ([]machineRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT owner, name, id, provider, display_name, region, zone, type, size, state,
        image, os, public_ip, private_ip, cpu_size, mem_size, tag, created_time
@@ -194,9 +194,9 @@ FROM compute_machine WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var out []visorMachine
+	var out []machineRecord
 	for rows.Next() {
-		var m visorMachine
+		var m machineRecord
 		if err := rows.Scan(&m.Owner, &m.Name, &m.Id, &m.Provider, &m.DisplayName,
 			&m.Region, &m.Zone, &m.Type, &m.Size, &m.State, &m.Image, &m.Os,
 			&m.PublicIp, &m.PrivateIp, &m.CpuSize, &m.MemSize, &m.Tag, &m.CreatedTime); err != nil {
@@ -207,8 +207,8 @@ FROM compute_machine WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner
 	return out, rows.Err()
 }
 
-func (s *computeStore) getMachine(ctx context.Context, owner, name string) (visorMachine, bool, error) {
-	var m visorMachine
+func (s *computeStore) getMachine(ctx context.Context, owner, name string) (machineRecord, bool, error) {
+	var m machineRecord
 	err := s.db.QueryRowContext(ctx, `
 SELECT owner, name, id, provider, display_name, region, zone, type, size, state,
        image, os, public_ip, private_ip, cpu_size, mem_size, tag, created_time
@@ -217,15 +217,15 @@ FROM compute_machine WHERE owner=$1 AND (name=$2 OR id=$2) LIMIT 1`, owner, name
 			&m.Region, &m.Zone, &m.Type, &m.Size, &m.State, &m.Image, &m.Os,
 			&m.PublicIp, &m.PrivateIp, &m.CpuSize, &m.MemSize, &m.Tag, &m.CreatedTime)
 	if errors.Is(err, sql.ErrNoRows) {
-		return visorMachine{}, false, nil
+		return machineRecord{}, false, nil
 	}
 	if err != nil {
-		return visorMachine{}, false, err
+		return machineRecord{}, false, err
 	}
 	return m, true, nil
 }
 
-func (s *computeStore) upsertMachine(ctx context.Context, m visorMachine) error {
+func (s *computeStore) upsertMachine(ctx context.Context, m machineRecord) error {
 	if err := dialect.Text(m.Owner, m.Name, m.Id, m.Provider, m.DisplayName, m.Region, m.Zone, m.Type, m.Size, m.State, m.Image, m.Os, m.PublicIp, m.PrivateIp, m.CpuSize, m.MemSize, m.Tag, m.CreatedTime); err != nil {
 		return zip.ErrBadRequest(err.Error())
 	}
@@ -354,7 +354,7 @@ func (s *computeStore) deleteProvider(ctx context.Context, owner, name string) (
 type storedNodePool struct {
 	Owner    string
 	Provider string
-	visorNodePool
+	nodePoolRecord
 }
 
 func (s *computeStore) listNodePools(ctx context.Context, owner string) ([]storedNodePool, error) {
@@ -450,7 +450,7 @@ func (s *computeStore) deleteNodePool(ctx context.Context, owner, poolKey string
 
 // ---- managed clusters ----
 
-func (s *computeStore) listClusters(ctx context.Context, owner string) ([]visorKubernetesCluster, error) {
+func (s *computeStore) listClusters(ctx context.Context, owner string) ([]clusterRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT id, name, region_slug, status, tags_json
 FROM compute_cluster WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner)
@@ -458,9 +458,9 @@ FROM compute_cluster WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var out []visorKubernetesCluster
+	var out []clusterRecord
 	for rows.Next() {
-		var c visorKubernetesCluster
+		var c clusterRecord
 		var tagsJSON string
 		if err := rows.Scan(&c.ID, &c.Name, &c.RegionSlug, &c.Status, &tagsJSON); err != nil {
 			return nil, err
@@ -471,24 +471,24 @@ FROM compute_cluster WHERE owner=$1 ORDER BY created_time DESC, name ASC`, owner
 	return out, rows.Err()
 }
 
-func (s *computeStore) getCluster(ctx context.Context, owner, id string) (visorKubernetesCluster, bool, error) {
-	var c visorKubernetesCluster
+func (s *computeStore) getCluster(ctx context.Context, owner, id string) (clusterRecord, bool, error) {
+	var c clusterRecord
 	var tagsJSON string
 	err := s.db.QueryRowContext(ctx, `
 SELECT id, name, region_slug, status, tags_json
 FROM compute_cluster WHERE owner=$1 AND (id=$2 OR name=$2) LIMIT 1`, owner, id).
 		Scan(&c.ID, &c.Name, &c.RegionSlug, &c.Status, &tagsJSON)
 	if errors.Is(err, sql.ErrNoRows) {
-		return visorKubernetesCluster{}, false, nil
+		return clusterRecord{}, false, nil
 	}
 	if err != nil {
-		return visorKubernetesCluster{}, false, err
+		return clusterRecord{}, false, err
 	}
 	_ = json.Unmarshal([]byte(tagsJSON), &c.Tags)
 	return c, true, nil
 }
 
-func (s *computeStore) upsertCluster(ctx context.Context, owner, provider, version string, c visorKubernetesCluster) error {
+func (s *computeStore) upsertCluster(ctx context.Context, owner, provider, version string, c clusterRecord) error {
 	if err := dialect.Text(owner, c.ID, c.Name, provider, c.RegionSlug, version, c.Status); err != nil {
 		return zip.ErrBadRequest(err.Error())
 	}

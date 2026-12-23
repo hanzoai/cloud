@@ -40,7 +40,7 @@ type upstream struct {
 // launchOutcome is the result of launching or quoting (dryRun) a machine.
 type launchOutcome struct {
 	Quote   any
-	Machine visorMachine
+	Machine machineRecord
 }
 
 // computeBackend is the ONE compute execution surface every handler calls.
@@ -48,24 +48,24 @@ type computeBackend interface {
 	Mode() string
 	Target() string
 
-	ListMachines(ctx context.Context, c *zip.Ctx, org string) ([]visorMachine, error)
-	GetMachine(ctx context.Context, c *zip.Ctx, org, name string) (visorMachine, bool, error)
+	ListMachines(ctx context.Context, c *zip.Ctx, org string) ([]machineRecord, error)
+	GetMachine(ctx context.Context, c *zip.Ctx, org, name string) (machineRecord, bool, error)
 	LaunchMachine(ctx context.Context, c *zip.Ctx, org string, req launchReq) (launchOutcome, error)
 	DeleteMachine(ctx context.Context, c *zip.Ctx, org, name string) error
 
 	ListRegions(ctx context.Context, c *zip.Ctx) (catalogList, error)
 	ListSizes(ctx context.Context, c *zip.Ctx) (catalogList, error)
 
-	ListNodePools(ctx context.Context, c *zip.Ctx, org string) ([]visorNodePool, error)
-	CreateNodePool(ctx context.Context, c *zip.Ctx, org string, in *poolCreate) (visorNodePool, error)
-	ScaleNodePool(ctx context.Context, c *zip.Ctx, org string, in *poolScale) (visorNodePool, error)
+	ListNodePools(ctx context.Context, c *zip.Ctx, org string) ([]nodePoolRecord, error)
+	CreateNodePool(ctx context.Context, c *zip.Ctx, org string, in *poolCreate) (nodePoolRecord, error)
+	ScaleNodePool(ctx context.Context, c *zip.Ctx, org string, in *poolScale) (nodePoolRecord, error)
 	DeleteNodePool(ctx context.Context, c *zip.Ctx, org string, in *poolRef) error
 
-	ListK8sClusters(ctx context.Context, c *zip.Ctx, org string) ([]visorKubernetesCluster, error)
-	GetK8sCluster(ctx context.Context, c *zip.Ctx, org, id string) (visorKubernetesClusterDetail, bool, error)
-	CreateK8sCluster(ctx context.Context, c *zip.Ctx, org string, req createClusterReq) (visorKubernetesCluster, error)
+	ListK8sClusters(ctx context.Context, c *zip.Ctx, org string) ([]clusterRecord, error)
+	GetK8sCluster(ctx context.Context, c *zip.Ctx, org, id string) (clusterDetail, bool, error)
+	CreateK8sCluster(ctx context.Context, c *zip.Ctx, org string, req createClusterReq) (clusterRecord, error)
 	DeleteK8sCluster(ctx context.Context, c *zip.Ctx, org, id string) error
-	ListK8sNodes(ctx context.Context, c *zip.Ctx, org string) ([]visorMachine, bool, error)
+	ListK8sNodes(ctx context.Context, c *zip.Ctx, org string) ([]machineRecord, bool, error)
 
 	ListAgents(ctx context.Context, c *zip.Ctx, org string) ([]agentBinding, error)
 	BindAgent(ctx context.Context, c *zip.Ctx, org, machineID, agentName, botVersion string) (agentBinding, error)
@@ -124,7 +124,7 @@ func (n *nativeBackend) storeFor(org string) (*computeStore, error) {
 	return n.stores.For(ns)
 }
 
-func (n *nativeBackend) ListMachines(ctx context.Context, _ *zip.Ctx, org string) ([]visorMachine, error) {
+func (n *nativeBackend) ListMachines(ctx context.Context, _ *zip.Ctx, org string) ([]machineRecord, error) {
 	st, err := n.storeFor(org)
 	if err != nil {
 		return nil, err
@@ -140,7 +140,7 @@ func (n *nativeBackend) ListMachines(ctx context.Context, _ *zip.Ctx, org string
 	if err != nil {
 		return registry, nil
 	}
-	out := make([]visorMachine, 0, len(registry)+len(live))
+	out := make([]machineRecord, 0, len(registry)+len(live))
 	seen := make(map[string]struct{}, 2*(len(registry)+len(live)))
 	for _, m := range registry {
 		out = append(out, m)
@@ -167,14 +167,14 @@ func (n *nativeBackend) ListMachines(ctx context.Context, _ *zip.Ctx, org string
 	return out, nil
 }
 
-func (n *nativeBackend) GetMachine(ctx context.Context, _ *zip.Ctx, org, name string) (visorMachine, bool, error) {
+func (n *nativeBackend) GetMachine(ctx context.Context, _ *zip.Ctx, org, name string) (machineRecord, bool, error) {
 	st, err := n.storeFor(org)
 	if err != nil {
-		return visorMachine{}, false, err
+		return machineRecord{}, false, err
 	}
 	m, ok, err := st.getMachine(ctx, org, name)
 	if err != nil {
-		return visorMachine{}, false, err
+		return machineRecord{}, false, err
 	}
 	if ok {
 		return m, true, nil
@@ -189,7 +189,7 @@ func (n *nativeBackend) GetMachine(ctx context.Context, _ *zip.Ctx, org, name st
 			}
 		}
 	}
-	return visorMachine{}, false, nil
+	return machineRecord{}, false, nil
 }
 
 func (n *nativeBackend) LaunchMachine(ctx context.Context, _ *zip.Ctx, org string, req launchReq) (launchOutcome, error) {
@@ -295,7 +295,7 @@ func (n *nativeBackend) ListSizes(ctx context.Context, _ *zip.Ctx) (catalogList,
 	return catalogList(b), nil
 }
 
-func (n *nativeBackend) ListNodePools(ctx context.Context, _ *zip.Ctx, org string) ([]visorNodePool, error) {
+func (n *nativeBackend) ListNodePools(ctx context.Context, _ *zip.Ctx, org string) ([]nodePoolRecord, error) {
 	st, err := n.storeFor(org)
 	if err != nil {
 		return nil, err
@@ -304,26 +304,26 @@ func (n *nativeBackend) ListNodePools(ctx context.Context, _ *zip.Ctx, org strin
 	if err != nil {
 		return nil, err
 	}
-	out := make([]visorNodePool, 0, len(rows))
+	out := make([]nodePoolRecord, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, r.visorNodePool)
+		out = append(out, r.nodePoolRecord)
 	}
 	return out, nil
 }
 
-func (n *nativeBackend) CreateNodePool(ctx context.Context, _ *zip.Ctx, org string, in *poolCreate) (visorNodePool, error) {
+func (n *nativeBackend) CreateNodePool(ctx context.Context, _ *zip.Ctx, org string, in *poolCreate) (nodePoolRecord, error) {
 	clusterID := strings.TrimSpace(in.ClusterID)
 	provider := strings.TrimSpace(in.Provider)
-	var created visorNodePool
+	var created nodePoolRecord
 	if n.driver != nil && n.driver.Configured() && strings.EqualFold(provider, "digitalocean") {
 		var err error
 		created, err = n.driver.CreateNodePool(ctx, org, clusterID, in)
 		if err != nil {
-			return visorNodePool{}, zip.Errorf(http.StatusBadGateway, "compute: create node pool: %v", err)
+			return nodePoolRecord{}, zip.Errorf(http.StatusBadGateway, "compute: create node pool: %v", err)
 		}
 	} else {
 		name := cmp.Or(strings.TrimSpace(in.Name), "pool")
-		created = visorNodePool{
+		created = nodePoolRecord{
 			Name:        name,
 			CreatedTime: nowRFC3339(),
 			ClusterID:   clusterID,
@@ -338,33 +338,33 @@ func (n *nativeBackend) CreateNodePool(ctx context.Context, _ *zip.Ctx, org stri
 	}
 	st, err := n.storeFor(org)
 	if err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	}
-	if err := st.upsertNodePool(ctx, storedNodePool{Owner: org, Provider: provider, visorNodePool: created}); err != nil {
-		return visorNodePool{}, err
+	if err := st.upsertNodePool(ctx, storedNodePool{Owner: org, Provider: provider, nodePoolRecord: created}); err != nil {
+		return nodePoolRecord{}, err
 	}
 	return created, nil
 }
 
-func (n *nativeBackend) ScaleNodePool(ctx context.Context, _ *zip.Ctx, org string, in *poolScale) (visorNodePool, error) {
+func (n *nativeBackend) ScaleNodePool(ctx context.Context, _ *zip.Ctx, org string, in *poolScale) (nodePoolRecord, error) {
 	st, err := n.storeFor(org)
 	if err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	}
 	poolKey := strings.TrimSpace(in.PoolID)
 	row, ok, err := st.getNodePool(ctx, org, poolKey)
 	if err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	}
 	if !ok {
-		return visorNodePool{}, zip.ErrNotFound("node pool not found")
+		return nodePoolRecord{}, zip.ErrNotFound("node pool not found")
 	}
 	clusterID := cmp.Or(row.ClusterID, strings.TrimSpace(in.ClusterID))
 	provider := cmp.Or(row.Provider, strings.TrimSpace(in.Provider))
 	if n.driver != nil && n.driver.Configured() && strings.EqualFold(provider, "digitalocean") && clusterID != "" {
 		scaled, err := n.driver.ScaleNodePool(ctx, org, clusterID, cmp.Or(row.PoolID, row.Name), in.Count)
 		if err != nil {
-			return visorNodePool{}, zip.Errorf(http.StatusBadGateway, "compute: scale node pool: %v", err)
+			return nodePoolRecord{}, zip.Errorf(http.StatusBadGateway, "compute: scale node pool: %v", err)
 		}
 		row.Count = scaled.Count
 		row.State = cmp.Or(scaled.State, row.State)
@@ -372,9 +372,9 @@ func (n *nativeBackend) ScaleNodePool(ctx context.Context, _ *zip.Ctx, org strin
 		row.Count = in.Count
 	}
 	if err := st.upsertNodePool(ctx, row); err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	}
-	return row.visorNodePool, nil
+	return row.nodePoolRecord, nil
 }
 
 func (n *nativeBackend) DeleteNodePool(ctx context.Context, _ *zip.Ctx, org string, in *poolRef) error {
@@ -396,7 +396,7 @@ func (n *nativeBackend) DeleteNodePool(ctx context.Context, _ *zip.Ctx, org stri
 	return err
 }
 
-func (n *nativeBackend) ListK8sClusters(ctx context.Context, _ *zip.Ctx, org string) ([]visorKubernetesCluster, error) {
+func (n *nativeBackend) ListK8sClusters(ctx context.Context, _ *zip.Ctx, org string) ([]clusterRecord, error) {
 	st, err := n.storeFor(org)
 	if err != nil {
 		return nil, err
@@ -412,7 +412,7 @@ func (n *nativeBackend) ListK8sClusters(ctx context.Context, _ *zip.Ctx, org str
 	if err != nil {
 		return stored, err
 	}
-	out := make([]visorKubernetesCluster, 0, len(stored)+len(live))
+	out := make([]clusterRecord, 0, len(stored)+len(live))
 	seen := make(map[string]struct{}, len(stored)+len(live))
 	for _, c := range live {
 		out = append(out, c)
@@ -427,11 +427,11 @@ func (n *nativeBackend) ListK8sClusters(ctx context.Context, _ *zip.Ctx, org str
 	return out, nil
 }
 
-func (n *nativeBackend) GetK8sCluster(ctx context.Context, _ *zip.Ctx, org, id string) (visorKubernetesClusterDetail, bool, error) {
+func (n *nativeBackend) GetK8sCluster(ctx context.Context, _ *zip.Ctx, org, id string) (clusterDetail, bool, error) {
 	if n.driver != nil && n.driver.Configured() {
 		d, ok, err := n.driver.GetClusterDetail(ctx, org, id)
 		if err != nil {
-			return visorKubernetesClusterDetail{}, false, zip.Errorf(http.StatusBadGateway, "compute: get cluster: %v", err)
+			return clusterDetail{}, false, zip.Errorf(http.StatusBadGateway, "compute: get cluster: %v", err)
 		}
 		if ok {
 			return d, true, nil
@@ -439,17 +439,17 @@ func (n *nativeBackend) GetK8sCluster(ctx context.Context, _ *zip.Ctx, org, id s
 	}
 	st, err := n.storeFor(org)
 	if err != nil {
-		return visorKubernetesClusterDetail{}, false, err
+		return clusterDetail{}, false, err
 	}
 	kc, ok, err := st.getCluster(ctx, org, id)
 	if err != nil || !ok {
-		return visorKubernetesClusterDetail{}, ok, err
+		return clusterDetail{}, ok, err
 	}
 	pools, _ := st.listNodePools(ctx, org)
-	detail := visorKubernetesClusterDetail{visorKubernetesCluster: kc}
+	detail := clusterDetail{clusterRecord: kc}
 	for _, p := range pools {
 		if p.ClusterID == kc.ID || p.ClusterID == kc.Name {
-			detail.NodePools = append(detail.NodePools, visorK8sNodePool{
+			detail.NodePools = append(detail.NodePools, clusterPool{
 				ID:        cmp.Or(p.PoolID, p.Name),
 				Name:      p.Name,
 				Size:      p.Size,
@@ -463,21 +463,21 @@ func (n *nativeBackend) GetK8sCluster(ctx context.Context, _ *zip.Ctx, org, id s
 	return detail, true, nil
 }
 
-func (n *nativeBackend) CreateK8sCluster(ctx context.Context, _ *zip.Ctx, org string, req createClusterReq) (visorKubernetesCluster, error) {
+func (n *nativeBackend) CreateK8sCluster(ctx context.Context, _ *zip.Ctx, org string, req createClusterReq) (clusterRecord, error) {
 	if n.driver == nil || !n.driver.Configured() {
-		return visorKubernetesCluster{}, zip.Errorf(http.StatusServiceUnavailable,
+		return clusterRecord{}, zip.Errorf(http.StatusServiceUnavailable,
 			"compute: no cloud provider configured for managed Kubernetes provisioning")
 	}
 	kc, err := n.driver.CreateCluster(ctx, org, req)
 	if err != nil {
-		return visorKubernetesCluster{}, zip.Errorf(http.StatusBadGateway, "compute: create cluster: %v", err)
+		return clusterRecord{}, zip.Errorf(http.StatusBadGateway, "compute: create cluster: %v", err)
 	}
 	st, err := n.storeFor(org)
 	if err != nil {
-		return visorKubernetesCluster{}, err
+		return clusterRecord{}, err
 	}
 	if err := st.upsertCluster(ctx, org, "digitalocean", req.Version, kc); err != nil {
-		return visorKubernetesCluster{}, err
+		return clusterRecord{}, err
 	}
 	return kc, nil
 }
@@ -496,16 +496,16 @@ func (n *nativeBackend) DeleteK8sCluster(ctx context.Context, _ *zip.Ctx, org, i
 	return err
 }
 
-func (n *nativeBackend) ListK8sNodes(ctx context.Context, _ *zip.Ctx, org string) ([]visorMachine, bool, error) {
+func (n *nativeBackend) ListK8sNodes(ctx context.Context, _ *zip.Ctx, org string) ([]machineRecord, bool, error) {
 	if n.driver == nil || !n.driver.Configured() {
-		return []visorMachine{}, true, nil
+		return []machineRecord{}, true, nil
 	}
 	nodes, err := n.driver.ListClusterNodes(ctx, org)
 	if err != nil {
 		return nil, false, zip.Errorf(http.StatusBadGateway, "compute: list k8s nodes: %v", err)
 	}
 	if nodes == nil {
-		nodes = []visorMachine{}
+		nodes = []machineRecord{}
 	}
 	return nodes, true, nil
 }

@@ -228,7 +228,7 @@ func TestK8sNodesTenantScoped(t *testing.T) {
 //
 // This is the deploy-skew case, and it is the one this endpoint has actually been
 // in: an un-upgraded Visor sends {status,msg,data} where the typed op's Out is
-// expected. Decoding that into visorNodes succeeds — every key is simply unknown
+// expected. Decoding that into legacyNodesResponse succeeds — every key is simply unknown
 // — and leaves Nodes nil, so without the arrived-or-not check an operator running
 // eight clusters is told, with a 200, that they have no worker nodes.
 func TestK8sNodesRefusesTheOldEnvelope(t *testing.T) {
