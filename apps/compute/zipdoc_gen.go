@@ -10,7 +10,7 @@ import (
 
 func init() {
 	zip.Describe("hanzo.ai/cloud/apps/compute DELETE /v1/compute/clusters/:clusterId/pools/:poolId", zip.Doc{
-		Description: "Removes the specified pool from the caller's organization and returns 204.",
+		Description: "Removes the specified pool from the caller's organization and returns 204.\nRequires an organization administrator or platform super administrator.",
 		Fields: map[string]string{
 			"poolRef.clusterId": "ClusterID and PoolID address the pool, from the URL path.",
 			"poolRef.provider":  "Provider optionally confirms the native pool binding via ?provider=.",
@@ -791,7 +791,7 @@ func init() {
 		Response: json.RawMessage(`{"name":"lab","region":"on-prem","status":"attached","nodePools":[],"nodeCount":3,"kind":"byo","nvidiaGpu":2}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/clusters/:clusterId/pools", zip.Doc{
-		Description: "Adds a node pool to a managed cluster and returns the provider response.",
+		Description: "Adds a node pool to a managed cluster and returns the provider response.\nRequires an organization administrator or platform super administrator.",
 		Fields: map[string]string{
 			"nodePoolView.autoScale": "AutoScale reports whether the provider's cluster autoscaler owns this pool's\nsize, moving Count between MinNodes and MaxNodes as workloads demand. False\nmeans Count changes only when someone scales the pool.",
 			"nodePoolView.count":     "Count is how many nodes the pool has right now. Always present, so 0 means a\npool that is genuinely empty rather than a figure the provider withheld.",
@@ -813,7 +813,7 @@ func init() {
 		Response: json.RawMessage(`{"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":2}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/compute POST /v1/compute/clusters/:clusterId/pools/:poolId/scale", zip.Doc{
-		Description: "Sets the requested node count. Health and availability require a separate read.",
+		Description: "Sets the requested node count. Health and availability require a separate read.\nRequires an organization administrator or platform super administrator.",
 		Fields: map[string]string{
 			"nodePoolView.autoScale": "AutoScale reports whether the provider's cluster autoscaler owns this pool's\nsize, moving Count between MinNodes and MaxNodes as workloads demand. False\nmeans Count changes only when someone scales the pool.",
 			"nodePoolView.count":     "Count is how many nodes the pool has right now. Always present, so 0 means a\npool that is genuinely empty rather than a figure the provider withheld.",

@@ -704,12 +704,16 @@ type poolCreate struct {
 }
 
 // createPool adds a node pool to a managed cluster and returns the provider response.
+// Requires an organization administrator or platform super administrator.
 //
 // Example: {"provider":"digitalocean","name":"gpu","size":"gpu-h100x8-640gb","count":2,"autoScale":false}
 // Response: {"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":2}
 func (o ops) createPool(ctx context.Context, in *poolCreate) (*nodePoolView, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireClusterAdmin(c); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(in.Provider) == "" {
@@ -739,12 +743,16 @@ type poolScale struct {
 }
 
 // scalePool sets the requested node count. Health and availability require a separate read.
+// Requires an organization administrator or platform super administrator.
 //
 // Example: {"provider":"digitalocean","count":4}
 // Response: {"poolId":"p-1","name":"gpu","size":"gpu-h100x8-640gb","count":4}
 func (o ops) scalePool(ctx context.Context, in *poolScale) (*nodePoolView, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireClusterAdmin(c); err != nil {
 		return nil, err
 	}
 	poolID := strings.TrimSpace(in.PoolID)
@@ -772,9 +780,13 @@ type poolRef struct {
 }
 
 // deletePool removes the specified pool from the caller's organization and returns 204.
+// Requires an organization administrator or platform super administrator.
 func (o ops) deletePool(ctx context.Context, in *poolRef) (*cloud.Unit, error) {
 	c, org, err := scope(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireClusterAdmin(c); err != nil {
 		return nil, err
 	}
 	poolID := strings.TrimSpace(in.PoolID)

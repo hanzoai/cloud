@@ -70,7 +70,7 @@ func (d *doDriver) Configured() bool {
 func (d *doDriver) client(ctx context.Context) (*godo.Client, error) {
 	tok := strings.TrimSpace(d.tokenFn())
 	if tok == "" {
-		return nil, fmt.Errorf("compute provider not configured: set DIGITALOCEAN_TOKEN (or register a BYOC provider)")
+		return nil, fmt.Errorf("compute: native DigitalOcean driver is not configured")
 	}
 	base := egress.Client(30 * time.Second)
 	oc := oauth2.NewClient(context.WithValue(ctx, oauth2.HTTPClient, base), oauth2.StaticTokenSource(&oauth2.Token{AccessToken: tok}))
@@ -435,9 +435,6 @@ func (d *doDriver) CreateCluster(ctx context.Context, org string, req createClus
 }
 
 func (d *doDriver) DeleteCluster(ctx context.Context, org, id string) error {
-	if !d.Configured() {
-		return nil
-	}
 	cl, err := d.client(ctx)
 	if err != nil {
 		return err
@@ -499,7 +496,7 @@ func (d *doDriver) CreateNodePool(ctx context.Context, org, clusterID string, in
 		MinNodes:    np.MinNodes,
 		MaxNodes:    np.MaxNodes,
 		AutoScale:   np.AutoScale,
-		State:       "running",
+		State:       "unknown", // The write response does not establish node readiness.
 	}, nil
 }
 
@@ -528,14 +525,11 @@ func (d *doDriver) ScaleNodePool(ctx context.Context, org, clusterID, poolID str
 		MinNodes:  np.MinNodes,
 		MaxNodes:  np.MaxNodes,
 		AutoScale: np.AutoScale,
-		State:     "running",
+		State:     "unknown", // Confirm readiness separately.
 	}, nil
 }
 
 func (d *doDriver) DeleteNodePool(ctx context.Context, org, clusterID, poolID string) error {
-	if !d.Configured() {
-		return nil
-	}
 	cl, err := d.client(ctx)
 	if err != nil {
 		return err
@@ -543,7 +537,7 @@ func (d *doDriver) DeleteNodePool(ctx context.Context, org, clusterID, poolID st
 	if _, ok, err := d.GetClusterDetail(ctx, org, clusterID); err != nil {
 		return err
 	} else if !ok {
-		return nil
+		return fmt.Errorf("cluster not available to this organization")
 	}
 	resp, err := cl.Kubernetes.DeleteNodePool(ctx, clusterID, poolID)
 	if err != nil && (resp == nil || resp.StatusCode != http.StatusNotFound) {
