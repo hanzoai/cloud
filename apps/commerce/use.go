@@ -462,23 +462,8 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// than replacing, so an operator's edit is never overwritten by an import.
 	rateapi.AdminRoute(commerceV1)
 
-	// Reconcile the plan authority to the catalog this binary ships, the way the
-	// standalone does at its own boot. GET /v1/billing/plans reads the authority
-	// and falls back to the embed only when the authority is empty, so without
-	// this a repriced catalog ships in the binary and never reaches a customer —
-	// the rows keep serving whatever a past seed wrote.
-	//
-	// Safe on every boot by construction: seeded values ARE the embed, so it
-	// moves no charge; rows an admin edited stay authoritative; a slug the
-	// catalog stopped publishing is archived, not deleted, so renewals and
-	// invoices still price from it. Failure is logged and not fatal — a plan
-	// authority that could not be reconciled is a stale price list, which is
-	// worse to serve than to refuse booting the whole API for.
-	if created, corrected, err := commercebilling.SeedPlans(context.Background()); err != nil {
-		lg.Error("plan authority not reconciled to the shipped catalog", "err", err)
-	} else if created > 0 || corrected > 0 {
-		lg.Info("plan authority reconciled", "created", created, "corrected", corrected)
-	}
+	// Plan authority rows are managed dynamically via admin.hanzo.ai APIs or
+	// explicit CLI migrate/seed commands, never mutated or scanned on pod boot.
 
 	// THE MERCHANT RESOURCES, at the endpoint every Hanzo surface is told to
 	// use: api.hanzo.ai/v1/commerce/<kind> — products, variants, collections,
