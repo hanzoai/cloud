@@ -3,13 +3,10 @@
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 
-// k8s.go is the UNIFIED /v1/compute/k8s surface — the ONE Kubernetes noun on api.hanzo.ai:
-// list clusters, one cluster's detail (node pools + worker nodes), DEPLOY (create)
-// and delete DOKS clusters, and the fleet-wide worker NODES. Every route is a thin,
-// tenant-scoped proxy to Visor (which OWNS the DigitalOcean lifecycle); this client
-// fabricates nothing — a cluster row is a real DOKS cluster, its nodes are real
-// droplets, and an honestly-absent field is omitted, never invented.
+// k8s.go serves managed Kubernetes operations and attached cluster reads.
+// Lifecycle operations use the configured compute backend.
 //
+// Compatibility routes retain their existing paths and response shapes.
 // Surface (org taken verbatim from the validated IAM owner claim, never a client
 // field, so a caller only ever sees or mutates its OWN tenant's clusters):
 //
@@ -37,10 +34,8 @@ import (
 	"zap-proto.io/zip"
 )
 
-// ---- Visor wire structs (service.KubernetesCluster / KubernetesClusterDetail) ----
-
-// visorKubernetesCluster mirrors visor/service.KubernetesCluster.
-type visorKubernetesCluster struct {
+// clusterRecord identifies a managed cluster in its provider account.
+type clusterRecord struct {
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`
 	RegionSlug string   `json:"regionSlug"`
@@ -48,10 +43,8 @@ type visorKubernetesCluster struct {
 	Tags       []string `json:"tags"`
 }
 
-// visorK8sNodePool mirrors visor/service.NodePool (the cluster-detail subset). Its
-// pool id arrives as `id` (not the `poolId` a pool read emits), so it
-// is a distinct wire type mapped explicitly to nodePoolView.
-type visorK8sNodePool struct {
+// clusterPool uses the cluster API's id field. A nodePoolRecord uses poolId.
+type clusterPool struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Size      string `json:"size"`
@@ -61,12 +54,11 @@ type visorK8sNodePool struct {
 	AutoScale bool   `json:"autoScale"`
 }
 
-// visorKubernetesClusterDetail mirrors visor/service.KubernetesClusterDetail: the
-// cluster flattened, plus its node pools and worker nodes (as machines).
-type visorKubernetesClusterDetail struct {
-	visorKubernetesCluster
-	NodePools []visorK8sNodePool `json:"nodePools"`
-	Nodes     []visorMachine     `json:"nodes"`
+// clusterDetail includes the provider's pools and worker inventory.
+type clusterDetail struct {
+	clusterRecord
+	NodePools []clusterPool   `json:"nodePools"`
+	Nodes     []machineRecord `json:"nodes"`
 }
 
 // clusterDetailView is the GET .../clusters/:id shape: the cluster (with its pools)
@@ -79,10 +71,10 @@ type clusterDetailView struct {
 	Nodes []machineView `json:"nodes"`
 }
 
-// k8sClusterView maps a Visor cluster to the console clusterView. Kind is "managed"
+// k8sClusterView maps a managed cluster to the console clusterView. Kind is "managed"
 // (DOKS-provisioned); pool detail is carried by the DETAIL endpoint, so the list row
 // leaves NodePools empty (honest — the list is lightweight, not a fabricated 0-pool).
-func k8sClusterView(kc visorKubernetesCluster) clusterView {
+func k8sClusterView(kc clusterRecord) clusterView {
 	return clusterView{
 		DoksClusterID: kc.ID,
 		DoClusterID:   kc.ID,
@@ -107,14 +99,13 @@ func requireClusterAdmin(c *zip.Ctx) error {
 
 // k8sClusterRef addresses ONE DOKS cluster.
 type k8sClusterRef struct {
-	// ID is the provider's DOKS cluster id. Visor scopes the lookup to the caller's
+	// ID is the provider's DOKS cluster id. Compute scopes the lookup to the caller's
 	// org, so another tenant's id resolves to not-found rather than their cluster.
 	ID string `json:"id"`
 }
 
-// listK8sClusters lists the org's DOKS clusters (Visor, house account) folded with
-// the org's BYO clusters — ONE fleet cluster view under the unified k8s noun. A Visor
-// outage is logged and skipped so a down optional provider never hides the BYO list.
+// listK8sClusters lists managed DOKS clusters and clusters attached to this project.
+// A managed inventory error is reported in degraded.
 //
 // Response: {"clusters":[{"doksClusterId":"cl-1","doClusterId":"cl-1","name":"prod","region":"nyc3","status":"running","nodePools":[],"nodeCount":0,"kind":"managed"}]}
 func (o ops) listK8sClusters(ctx context.Context, _ *cloud.Unit) (*clusterList, error) {
@@ -126,7 +117,7 @@ func (o ops) listK8sClusters(ctx context.Context, _ *cloud.Unit) (*clusterList, 
 	var down []sourceFailure
 	if err != nil {
 		o.Log.Warn("compute k8s clusters failed; returning BYO-only cluster list", "org", org, "err", err)
-		clusters, down = nil, visorDown(err)
+		clusters, down = nil, managedSourceFailure(err)
 	}
 	out := make([]clusterView, 0, len(clusters))
 	for _, kc := range clusters {
@@ -136,7 +127,7 @@ func (o ops) listK8sClusters(ctx context.Context, _ *cloud.Unit) (*clusterList, 
 	return &clusterList{Clusters: out, Degraded: down}, nil
 }
 
-// getK8sCluster returns one cluster's detail: node pools + worker nodes. Visor scopes
+// getK8sCluster returns one cluster's detail: node pools + worker nodes. Compute scopes
 // the lookup to the org (a foreign or missing id resolves to not-found), so a tenant
 // can never read another tenant's cluster by guessing an id.
 //
@@ -157,7 +148,7 @@ func (o ops) getK8sCluster(ctx context.Context, in *k8sClusterRef) (*clusterDeta
 	if !ok || (d.ID == "" && d.Name == "") {
 		return nil, zip.ErrNotFound("cluster not found")
 	}
-	view := clusterDetailView{clusterView: k8sClusterView(d.visorKubernetesCluster)}
+	view := clusterDetailView{clusterView: k8sClusterView(d.clusterRecord)}
 	view.NodePools = make([]nodePoolView, 0, len(d.NodePools))
 	for _, p := range d.NodePools {
 		view.NodePools = append(view.NodePools, nodePoolView{
@@ -176,8 +167,7 @@ func (o ops) getK8sCluster(ctx context.Context, in *k8sClusterRef) (*clusterDeta
 	return &view, nil
 }
 
-// createClusterReq is the provision body: identity, placement, version and ONE seed
-// node pool. It IS Visor's CreateClusterSpec shape, so it forwards without re-mapping.
+// createClusterReq specifies placement, version and one initial node pool.
 type createClusterReq struct {
 	// Name is the cluster's name. Required.
 	Name string `json:"name"`
@@ -198,11 +188,8 @@ type createClusterReq struct {
 	} `json:"nodePool"`
 }
 
-// createK8sCluster provisions a DOKS cluster for the caller's org and answers 201.
-// ADMIN-GATED — a SuperAdmin, or an OrgAdmin of the caller's own org — because
-// provisioning spends real infrastructure on the house account. The request is
-// validated at this boundary, then Visor owns provisioning and the hanzo-org
-// ownership tag.
+// createK8sCluster provisions a managed DOKS cluster and returns 201.
+// Requires an organization administrator or platform super administrator.
 //
 // Example: {"name":"prod","region":"nyc3","nodePool":{"name":"gpu","size":"gpu-h100x8-640gb","count":2}}
 // Response: {"doksClusterId":"cl-1","doClusterId":"cl-1","name":"prod","region":"nyc3","status":"provisioning","nodePools":[],"nodeCount":0,"kind":"managed"}
@@ -240,7 +227,7 @@ func (o ops) createK8sCluster(ctx context.Context, in *createClusterReq) (*clust
 }
 
 // deleteK8sCluster destroys a DOKS cluster by id and answers 204. ADMIN-GATED, like
-// create. Visor scopes the delete to the org (refuses a foreign id), so this can
+// create. Compute scopes the delete to the org (refuses a foreign id), so this can
 // only ever remove the caller org's own cluster.
 func (o ops) deleteK8sCluster(ctx context.Context, in *k8sClusterRef) (*cloud.Unit, error) {
 	c, org, err := scope(ctx)
@@ -267,9 +254,7 @@ type nodeList struct {
 	Nodes []machineView `json:"nodes"`
 }
 
-// listK8sNodes returns every DOKS worker node in the org's clusters as a machine —
-// the SAME set the fleet folds in (managedMachines), exposed directly under the k8s
-// noun. House account (hanzo-org cluster tag) + BYOC, deduped by Visor.
+// listK8sNodes returns the organization's managed Kubernetes workers as machines.
 //
 // Response: {"nodes":[{"id":"node-1","name":"node-1","region":"nyc3","type":"s-4vcpu-8gb","status":"active","vcpu":4}]}
 func (o ops) listK8sNodes(ctx context.Context, _ *cloud.Unit) (*nodeList, error) {

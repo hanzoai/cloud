@@ -2,66 +2,36 @@
 
 Guidance for apps/compute. Moved from the root LLM.md; cross-cutting rules stay in the root.
 
-## A degraded dependency is reported, never served as an empty success
+## Ownership and runtime
 
-Surfaces that fold two sources (Visor + the org's BYO registry) keep folding — a
-page that 502s on an optional provider is worse than one that shows what it can —
-but they now say what they could not reach. `clusterList.degraded` (`apps/visor/
-degraded.go`) is additive and `omitempty`, so a healthy response is byte-identical
-and an empty list means "you have none" **iff** `degraded` is absent.
+Cloud mounts Compute in process. The native backend owns tenant records and
+uses the DigitalOcean driver for live resources. The provider registry stores
+org-scoped account metadata and KMS references. Check the configured backend
+and the operation's driver before promising support for an account.
 
-This is a shipped defect, not a hypothetical: production Visor sits at
-`v1.108.12`, four tags behind the commit that introduced `/v1/k8s/clusters`
-(`v1.108.13`), so every call 404s and `GET /v1/k8s/clusters` answered
-`{"clusters":[]}` to an operator running eight of them. **No Visor image exists past
-`v1.108.12`** — `ghcr.io/hanzoai/visor:v1.108.13` is `not found` — so those routes
-exist in git and in no running binary; `/v1/k8s/nodes` needs a Visor *release*, not
-a cloud change. `terse()` keeps the upstream's HTML error page out of the response
-and the logs.
+The legacy HTTP adapter and SQLite importer refer to a former service named
+Visor. They are unrelated to the gVisor-derived container runtime. Preserve
+`COMPUTE_BACKEND=visor`, the legacy URL fallback and v1 source labels until
+their readers migrate. The helper in `fleet/managed.go` can mint credentials over HTTP.
+Verify its callers separately before removing the legacy settings.
 
-The machines/GPU fold (`managedMachines`) has the same shape and is **not** covered
-yet — it feeds three surfaces through a different type.
+## Inventory
 
-### `/v1/k8s/nodes` is Visor's first TYPED op, and the wire moved with it
+Keep tenant scope on every query. Managed and attached clusters share a
+display, but detaching a cluster and destroying one have different effects.
+Expose failed dependencies in `degraded`. An empty result from an unavailable
+source cannot establish that no machines exist.
 
-Upstream it is now `zip.Get[controllers.Scope, controllers.Nodes]`
-(`visor/routers/router.go`), so it is in the registry the OpenAPI document, the MCP
-tool list, the CLI and every SDK are generated from — where the rest of Visor's `/v1`
-surface still is not. A typed op answers its **Out directly**: `{"nodes":[…]}`, no
-`{status,msg,data}` around it.
+The legacy nodes endpoint returns a bare object containing `nodes`. Decoding
+an old envelope into `legacyNodesResponse` leaves a nil slice. Preserve the
+distinction from a valid empty array. See `TestK8sNodesRefusesTheOldEnvelope`
+and `TestMachinesDropDOKSNodesOnSkew`.
 
-**The trap this closes.** Decoding an envelope into `visorNodes` does not fail: the
-keys are simply unknown, `Nodes` stays nil, and an operator running eight clusters is
-told *with a 200* that they have no workers. So the op always writes the key, and a
-nil list means "this Visor does not serve this op" — `listK8sNodes` answers 502 and
-`managedMachines` drops that one source and logs why. `TestK8sNodesRefusesTheOldEnvelope`
-and `TestMachinesDropDOKSNodesOnSkew` pin both halves.
+## Machine relay
 
-**Deploy order.** Visor first, then cloud — but the window is not dangerous either
-way, because both directions of the skew now report instead of under-reporting, and
-the route 404s in production today regardless (see the release note above).
-
-## Machine computer relay: Cloud side is done, Visor side does not exist
-
-`POST /v1/compute/machines/:id/computer` (the `computer` verb on the existing
-machine-action dispatch) lets a bound cloud agent drive the machine's GUI through
-the machine's local **hanzod v0.5.2**. Cloud validates and relays; it does not
-invent a transport. There is **no** path from a Visor machine id to a local
-hanzod in this repository — `computeClient` (client.go) reaches Visor only, and
-the machine-agent commands here are bindings plus an agent RUN, neither of which
-dials the machine. The node plane's WebSocket invoke addresses a *node id* and
-is a different noun. So this needs a Visor/compute endpoint, specified exactly:
-
-```
-POST /v1/machines/{owner}/{name}/computer
-Authorization: service Basic (COMPUTE_CLIENT_*) or the caller's forwarded bearer
-X-Org-Id, X-User-Id, X-User-Email, X-Project-Id, X-App-Id: forwarded as on every
-                                              machine route (never a body field)
-X-Hanzo-Approve: true                        only when approval was granted
-Body: {"action":"screenshot|click|type|…","args":{…},"approval":true}
-```
-
-Visor must:
+Native ComputerAction currently returns 503. The rollback adapter translates
+the old HTTP service's 404/405 to 503. A future relay must validate the tenant,
+machine binding and approval before contacting hanzod.
 
 1. Resolve the machine by `(owner, name)` from the validated principal's org;
    an id owned by another tenant is the same 404 as a missing machine. Refuse
@@ -77,15 +47,6 @@ Visor must:
 4. Keep the read/act vocabulary in step with hanzod v0.5.2. Cloud's copy is
    `computerReadActions` in computer.go; everything not in that set — including
    an unknown action — requires approval evidence.
-
-Cloud's behaviour while that endpoint is missing: all validation gates still
-hold, and a Visor 404/405 is translated to a clear 503 ("the machine computer
-relay is not deployed") instead of leaking an upstream HTML error page. Tests
-use a fake Visor that serves the specified address, so the validation, approval
-forwarding and byte/status passthrough are proven now; they become live when
-Visor ships this endpoint. The exact follow-up for the thin `hanzo-inc/cloud`
-repo is a module version bump to `github.com/hanzoai/cloud` after this lands —
-it imports this module and does not copy these files.
 
 ## Fleet reservations hold a device, by its id
 

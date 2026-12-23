@@ -365,7 +365,7 @@ func machineUnits(s *cloud.Service[state], c *zip.Ctx, org string) []fleetUnit {
 	machines := managedMachines(s, c, org)
 	out := make([]fleetUnit, 0, len(machines))
 	for _, m := range machines {
-		// Reuse the ONE visorMachine normalizer (size → GPU model, cpuSize → vcpu)
+		// Reuse the ONE machineRecord normalizer (size → GPU model, cpuSize → vcpu)
 		// so the board and the Machines page can never disagree about a machine.
 		v := toMachineView(m)
 		u := fleetUnit{

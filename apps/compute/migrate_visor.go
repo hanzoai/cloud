@@ -173,7 +173,7 @@ FROM machine`)
 			&img, &osName, &pub, &priv, &cpu, &mem, &tag, &ct); err != nil {
 			return count, err
 		}
-		m := visorMachine{
+		m := machineRecord{
 			Owner:       cmp.Or(ns(owner), fallbackOrg),
 			Name:        ns(name),
 			Id:          ns(id),
@@ -280,7 +280,7 @@ FROM node_pool`)
 		if err := dst.upsertNodePool(ctx, storedNodePool{
 			Owner:    cmp.Or(ns(owner), fallbackOrg),
 			Provider: ns(prov),
-			visorNodePool: visorNodePool{
+			nodePoolRecord: nodePoolRecord{
 				Name:        pName,
 				CreatedTime: ns(ct),
 				ClusterID:   ns(cid),

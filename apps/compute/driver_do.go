@@ -46,66 +46,6 @@ func hanzoResalePrice(wholesaleUSD float64) float64 {
 
 func doOrgTag(org string) string { return doOrgTagKey + ":" + strings.ToLower(strings.TrimSpace(org)) }
 
-// CatalogRegion is one resellable compute region.
-type CatalogRegion struct {
-	Slug      string   `json:"slug"`
-	Name      string   `json:"name"`
-	Available bool     `json:"available"`
-	Features  []string `json:"features"`
-	Sizes     []string `json:"sizes"`
-}
-
-// CatalogGPU describes GPU hardware attached to a compute size.
-type CatalogGPU struct {
-	Count    int    `json:"count"`
-	Model    string `json:"model"`
-	Vram     int    `json:"vram"`
-	VramUnit string `json:"vramUnit"`
-}
-
-// CatalogSize is one resellable compute size with Hanzo's resale pricing.
-type CatalogSize struct {
-	Slug         string      `json:"slug"`
-	Vcpus        int         `json:"vcpus"`
-	MemoryMB     int         `json:"memoryMb"`
-	DiskGB       int         `json:"diskGb"`
-	Available    bool        `json:"available"`
-	Regions      []string    `json:"regions"`
-	GPU          *CatalogGPU `json:"gpu,omitempty"`
-	Currency     string      `json:"currency"`
-	PriceHourly  float64     `json:"priceHourly"`
-	PriceMonthly float64     `json:"priceMonthly"`
-}
-
-// PriceQuote is the dryRun launch price response.
-type PriceQuote struct {
-	Size         string  `json:"size"`
-	Region       string  `json:"region"`
-	PriceHourly  float64 `json:"priceHourly"`
-	PriceMonthly float64 `json:"priceMonthly"`
-	Currency     string  `json:"currency"`
-}
-
-// cloudDriver abstracts live provider I/O (DigitalOcean droplets + DOKS +
-// catalog) so nativeBackend can run cleanly against real credentials or a
-// deterministic mock in unit tests.
-type cloudDriver interface {
-	Configured() bool
-	ListOrgMachines(ctx context.Context, org string) ([]visorMachine, error)
-	LaunchMachine(ctx context.Context, org string, req launchReq) (visorMachine, error)
-	DeleteOrgMachine(ctx context.Context, org, nameOrID string) error
-	ListRegions(ctx context.Context) ([]CatalogRegion, error)
-	ListSizes(ctx context.Context) ([]CatalogSize, error)
-	ListClusters(ctx context.Context, org string) ([]visorKubernetesCluster, error)
-	GetClusterDetail(ctx context.Context, org, id string) (visorKubernetesClusterDetail, bool, error)
-	CreateCluster(ctx context.Context, org string, req createClusterReq) (visorKubernetesCluster, error)
-	DeleteCluster(ctx context.Context, org, id string) error
-	ListClusterNodes(ctx context.Context, org string) ([]visorMachine, error)
-	CreateNodePool(ctx context.Context, org, clusterID string, in *poolCreate) (visorNodePool, error)
-	ScaleNodePool(ctx context.Context, org, clusterID, poolID string, count int) (visorNodePool, error)
-	DeleteNodePool(ctx context.Context, org, clusterID, poolID string) error
-}
-
 type doDriver struct {
 	tokenFn func() string
 
@@ -130,14 +70,14 @@ func (d *doDriver) Configured() bool {
 func (d *doDriver) client(ctx context.Context) (*godo.Client, error) {
 	tok := strings.TrimSpace(d.tokenFn())
 	if tok == "" {
-		return nil, fmt.Errorf("compute provider not configured: set DIGITALOCEAN_TOKEN (or register a BYOC provider)")
+		return nil, fmt.Errorf("compute: native DigitalOcean driver is not configured")
 	}
 	base := egress.Client(30 * time.Second)
 	oc := oauth2.NewClient(context.WithValue(ctx, oauth2.HTTPClient, base), oauth2.StaticTokenSource(&oauth2.Token{AccessToken: tok}))
 	return godo.NewClient(oc), nil
 }
 
-func dropletToMachine(org string, dr godo.Droplet) visorMachine {
+func dropletToMachine(org string, dr godo.Droplet) machineRecord {
 	pubIP, _ := dr.PublicIPv4()
 	privIP, _ := dr.PrivateIPv4()
 	region := ""
@@ -150,7 +90,7 @@ func dropletToMachine(org string, dr godo.Droplet) visorMachine {
 		image = cmp.Or(dr.Image.Slug, dr.Image.Name)
 		osName = dr.Image.Distribution
 	}
-	return visorMachine{
+	return machineRecord{
 		Owner:       org,
 		Name:        dr.Name,
 		Id:          strconv.Itoa(dr.ID),
@@ -171,7 +111,7 @@ func dropletToMachine(org string, dr godo.Droplet) visorMachine {
 	}
 }
 
-func (d *doDriver) ListOrgMachines(ctx context.Context, org string) ([]visorMachine, error) {
+func (d *doDriver) ListOrgMachines(ctx context.Context, org string) ([]machineRecord, error) {
 	if !d.Configured() {
 		return nil, nil
 	}
@@ -181,7 +121,7 @@ func (d *doDriver) ListOrgMachines(ctx context.Context, org string) ([]visorMach
 	}
 	tag := doOrgTag(org)
 	opt := &godo.ListOptions{Page: 1, PerPage: 200}
-	var out []visorMachine
+	var out []machineRecord
 	for {
 		droplets, resp, err := cl.Droplets.ListByTag(ctx, tag, opt)
 		if err != nil {
@@ -198,10 +138,10 @@ func (d *doDriver) ListOrgMachines(ctx context.Context, org string) ([]visorMach
 	return out, nil
 }
 
-func (d *doDriver) LaunchMachine(ctx context.Context, org string, req launchReq) (visorMachine, error) {
+func (d *doDriver) LaunchMachine(ctx context.Context, org string, req launchReq) (machineRecord, error) {
 	cl, err := d.client(ctx)
 	if err != nil {
-		return visorMachine{}, err
+		return machineRecord{}, err
 	}
 	size := cmp.Or(strings.TrimSpace(req.Size), strings.TrimSpace(req.InstanceType))
 	region := cmp.Or(strings.TrimSpace(req.Region), "nyc3")
@@ -218,7 +158,7 @@ func (d *doDriver) LaunchMachine(ctx context.Context, org string, req launchReq)
 		Tags:   tags,
 	})
 	if err != nil {
-		return visorMachine{}, fmt.Errorf("digitalocean create droplet: %w", err)
+		return machineRecord{}, fmt.Errorf("digitalocean create droplet: %w", err)
 	}
 	return dropletToMachine(org, *dr), nil
 }
@@ -351,12 +291,12 @@ func clusterOwnedBy(tags []string, org string) bool {
 	return false
 }
 
-func k8sClusterFromGodo(kc *godo.KubernetesCluster) visorKubernetesCluster {
+func k8sClusterFromGodo(kc *godo.KubernetesCluster) clusterRecord {
 	status := ""
 	if kc.Status != nil {
 		status = string(kc.Status.State)
 	}
-	return visorKubernetesCluster{
+	return clusterRecord{
 		ID:         kc.ID,
 		Name:       kc.Name,
 		RegionSlug: kc.RegionSlug,
@@ -365,8 +305,8 @@ func k8sClusterFromGodo(kc *godo.KubernetesCluster) visorKubernetesCluster {
 	}
 }
 
-func k8sNodesFromCluster(org string, kc *godo.KubernetesCluster) []visorMachine {
-	var out []visorMachine
+func k8sNodesFromCluster(org string, kc *godo.KubernetesCluster) []machineRecord {
+	var out []machineRecord
 	for _, np := range kc.NodePools {
 		for _, n := range np.Nodes {
 			state := ""
@@ -377,7 +317,7 @@ func k8sNodesFromCluster(org string, kc *godo.KubernetesCluster) []visorMachine 
 			if !n.CreatedAt.IsZero() {
 				created = n.CreatedAt.UTC().Format(time.RFC3339)
 			}
-			out = append(out, visorMachine{
+			out = append(out, machineRecord{
 				Owner:       org,
 				Name:        n.Name,
 				Id:          cmp.Or(n.DropletID, n.ID),
@@ -423,42 +363,42 @@ func (d *doDriver) listRawClusters(ctx context.Context, org string) ([]*godo.Kub
 	return out, nil
 }
 
-func (d *doDriver) ListClusters(ctx context.Context, org string) ([]visorKubernetesCluster, error) {
+func (d *doDriver) ListClusters(ctx context.Context, org string) ([]clusterRecord, error) {
 	raw, err := d.listRawClusters(ctx, org)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]visorKubernetesCluster, 0, len(raw))
+	out := make([]clusterRecord, 0, len(raw))
 	for _, kc := range raw {
 		out = append(out, k8sClusterFromGodo(kc))
 	}
 	return out, nil
 }
 
-func (d *doDriver) GetClusterDetail(ctx context.Context, org, id string) (visorKubernetesClusterDetail, bool, error) {
+func (d *doDriver) GetClusterDetail(ctx context.Context, org, id string) (clusterDetail, bool, error) {
 	if !d.Configured() {
-		return visorKubernetesClusterDetail{}, false, nil
+		return clusterDetail{}, false, nil
 	}
 	cl, err := d.client(ctx)
 	if err != nil {
-		return visorKubernetesClusterDetail{}, false, err
+		return clusterDetail{}, false, err
 	}
 	kc, resp, err := cl.Kubernetes.Get(ctx, id)
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusNotFound {
-			return visorKubernetesClusterDetail{}, false, nil
+			return clusterDetail{}, false, nil
 		}
-		return visorKubernetesClusterDetail{}, false, fmt.Errorf("digitalocean get k8s cluster %s: %w", id, err)
+		return clusterDetail{}, false, fmt.Errorf("digitalocean get k8s cluster %s: %w", id, err)
 	}
 	if !clusterOwnedBy(kc.Tags, org) {
-		return visorKubernetesClusterDetail{}, false, nil
+		return clusterDetail{}, false, nil
 	}
-	detail := visorKubernetesClusterDetail{
-		visorKubernetesCluster: k8sClusterFromGodo(kc),
-		Nodes:                  k8sNodesFromCluster(org, kc),
+	detail := clusterDetail{
+		clusterRecord: k8sClusterFromGodo(kc),
+		Nodes:         k8sNodesFromCluster(org, kc),
 	}
 	for _, np := range kc.NodePools {
-		detail.NodePools = append(detail.NodePools, visorK8sNodePool{
+		detail.NodePools = append(detail.NodePools, clusterPool{
 			ID:        np.ID,
 			Name:      np.Name,
 			Size:      np.Size,
@@ -471,10 +411,10 @@ func (d *doDriver) GetClusterDetail(ctx context.Context, org, id string) (visorK
 	return detail, true, nil
 }
 
-func (d *doDriver) CreateCluster(ctx context.Context, org string, req createClusterReq) (visorKubernetesCluster, error) {
+func (d *doDriver) CreateCluster(ctx context.Context, org string, req createClusterReq) (clusterRecord, error) {
 	cl, err := d.client(ctx)
 	if err != nil {
-		return visorKubernetesCluster{}, err
+		return clusterRecord{}, err
 	}
 	poolName := cmp.Or(strings.TrimSpace(req.NodePool.Name), "default")
 	kc, _, err := cl.Kubernetes.Create(ctx, &godo.KubernetesClusterCreateRequest{
@@ -489,15 +429,12 @@ func (d *doDriver) CreateCluster(ctx context.Context, org string, req createClus
 		}},
 	})
 	if err != nil {
-		return visorKubernetesCluster{}, fmt.Errorf("digitalocean create k8s cluster: %w", err)
+		return clusterRecord{}, fmt.Errorf("digitalocean create k8s cluster: %w", err)
 	}
 	return k8sClusterFromGodo(kc), nil
 }
 
 func (d *doDriver) DeleteCluster(ctx context.Context, org, id string) error {
-	if !d.Configured() {
-		return nil
-	}
 	cl, err := d.client(ctx)
 	if err != nil {
 		return err
@@ -516,27 +453,27 @@ func (d *doDriver) DeleteCluster(ctx context.Context, org, id string) error {
 	return err
 }
 
-func (d *doDriver) ListClusterNodes(ctx context.Context, org string) ([]visorMachine, error) {
+func (d *doDriver) ListClusterNodes(ctx context.Context, org string) ([]machineRecord, error) {
 	raw, err := d.listRawClusters(ctx, org)
 	if err != nil {
 		return nil, err
 	}
-	var out []visorMachine
+	var out []machineRecord
 	for _, kc := range raw {
 		out = append(out, k8sNodesFromCluster(org, kc)...)
 	}
 	return out, nil
 }
 
-func (d *doDriver) CreateNodePool(ctx context.Context, org, clusterID string, in *poolCreate) (visorNodePool, error) {
+func (d *doDriver) CreateNodePool(ctx context.Context, org, clusterID string, in *poolCreate) (nodePoolRecord, error) {
 	cl, err := d.client(ctx)
 	if err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	}
 	if _, ok, err := d.GetClusterDetail(ctx, org, clusterID); err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	} else if !ok {
-		return visorNodePool{}, fmt.Errorf("cluster %s not found in org %s", clusterID, org)
+		return nodePoolRecord{}, fmt.Errorf("cluster %s not found in org %s", clusterID, org)
 	}
 	np, _, err := cl.Kubernetes.CreateNodePool(ctx, clusterID, &godo.KubernetesNodePoolCreateRequest{
 		Name:      strings.TrimSpace(in.Name),
@@ -547,9 +484,9 @@ func (d *doDriver) CreateNodePool(ctx context.Context, org, clusterID string, in
 		AutoScale: in.AutoScale,
 	})
 	if err != nil {
-		return visorNodePool{}, fmt.Errorf("digitalocean create node pool: %w", err)
+		return nodePoolRecord{}, fmt.Errorf("digitalocean create node pool: %w", err)
 	}
-	return visorNodePool{
+	return nodePoolRecord{
 		Name:        np.Name,
 		CreatedTime: nowRFC3339(),
 		ClusterID:   clusterID,
@@ -559,27 +496,27 @@ func (d *doDriver) CreateNodePool(ctx context.Context, org, clusterID string, in
 		MinNodes:    np.MinNodes,
 		MaxNodes:    np.MaxNodes,
 		AutoScale:   np.AutoScale,
-		State:       "running",
+		State:       "unknown", // The write response does not establish node readiness.
 	}, nil
 }
 
-func (d *doDriver) ScaleNodePool(ctx context.Context, org, clusterID, poolID string, count int) (visorNodePool, error) {
+func (d *doDriver) ScaleNodePool(ctx context.Context, org, clusterID, poolID string, count int) (nodePoolRecord, error) {
 	cl, err := d.client(ctx)
 	if err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	}
 	if _, ok, err := d.GetClusterDetail(ctx, org, clusterID); err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	} else if !ok {
-		return visorNodePool{}, fmt.Errorf("cluster %s not found in org %s", clusterID, org)
+		return nodePoolRecord{}, fmt.Errorf("cluster %s not found in org %s", clusterID, org)
 	}
 	np, _, err := cl.Kubernetes.UpdateNodePool(ctx, clusterID, poolID, &godo.KubernetesNodePoolUpdateRequest{
 		Count: &count,
 	})
 	if err != nil {
-		return visorNodePool{}, fmt.Errorf("digitalocean scale node pool %s: %w", poolID, err)
+		return nodePoolRecord{}, fmt.Errorf("digitalocean scale node pool %s: %w", poolID, err)
 	}
-	return visorNodePool{
+	return nodePoolRecord{
 		Name:      np.Name,
 		ClusterID: clusterID,
 		PoolID:    np.ID,
@@ -588,14 +525,11 @@ func (d *doDriver) ScaleNodePool(ctx context.Context, org, clusterID, poolID str
 		MinNodes:  np.MinNodes,
 		MaxNodes:  np.MaxNodes,
 		AutoScale: np.AutoScale,
-		State:     "running",
+		State:     "unknown", // Confirm readiness separately.
 	}, nil
 }
 
 func (d *doDriver) DeleteNodePool(ctx context.Context, org, clusterID, poolID string) error {
-	if !d.Configured() {
-		return nil
-	}
 	cl, err := d.client(ctx)
 	if err != nil {
 		return err
@@ -603,7 +537,7 @@ func (d *doDriver) DeleteNodePool(ctx context.Context, org, clusterID, poolID st
 	if _, ok, err := d.GetClusterDetail(ctx, org, clusterID); err != nil {
 		return err
 	} else if !ok {
-		return nil
+		return fmt.Errorf("cluster not available to this organization")
 	}
 	resp, err := cl.Kubernetes.DeleteNodePool(ctx, clusterID, poolID)
 	if err != nil && (resp == nil || resp.StatusCode != http.StatusNotFound) {

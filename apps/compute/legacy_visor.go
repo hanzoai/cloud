@@ -39,6 +39,21 @@ const (
 func serviceClientID() string     { return env.Or("COMPUTE_CLIENT_ID", "") }
 func serviceClientSecret() string { return env.Or("COMPUTE_CLIENT_SECRET", "") }
 
+// legacyNodesResponse decodes the bare HTTP response. A nil slice denotes
+// a missing field, while an explicit empty array means no nodes.
+type legacyNodesResponse struct {
+	Nodes []machineRecord `json:"nodes"`
+}
+
+// The legacy service keys items by owner and name. Escape each path segment.
+func legacyMachinePath(org, name string) string {
+	return "/v1/machines/" + url.PathEscape(org) + "/" + url.PathEscape(name)
+}
+
+func legacyPoolPath(org, name string) string {
+	return "/v1/pools/" + url.PathEscape(org) + "/" + url.PathEscape(name)
+}
+
 type legacyVisorBackend struct {
 	target string
 	cc     *http.Client
@@ -194,24 +209,24 @@ func snippet(b []byte) string { return text.Cut(strings.TrimSpace(string(b)), 20
 
 // ---- computeBackend implementation ----
 
-func (cl *legacyVisorBackend) ListMachines(_ context.Context, c *zip.Ctx, org string) ([]visorMachine, error) {
-	var out []visorMachine
+func (cl *legacyVisorBackend) ListMachines(_ context.Context, c *zip.Ctx, org string) ([]machineRecord, error) {
+	var out []machineRecord
 	if err := cl.call(c, http.MethodGet, "/v1/machines", q("owner", org), nil, &out); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (cl *legacyVisorBackend) GetMachine(_ context.Context, c *zip.Ctx, org, name string) (visorMachine, bool, error) {
-	var m visorMachine
-	if err := cl.call(c, http.MethodGet, machine(org, name), "", nil, &m); err != nil {
+func (cl *legacyVisorBackend) GetMachine(_ context.Context, c *zip.Ctx, org, name string) (machineRecord, bool, error) {
+	var m machineRecord
+	if err := cl.call(c, http.MethodGet, legacyMachinePath(org, name), "", nil, &m); err != nil {
 		if notFound(err) {
-			return visorMachine{}, false, nil
+			return machineRecord{}, false, nil
 		}
-		return visorMachine{}, false, err
+		return machineRecord{}, false, err
 	}
 	if strings.TrimSpace(m.Name) == "" && strings.TrimSpace(m.Id) == "" {
-		return visorMachine{}, false, nil
+		return machineRecord{}, false, nil
 	}
 	return m, true, nil
 }
@@ -239,7 +254,7 @@ func (cl *legacyVisorBackend) LaunchMachine(_ context.Context, c *zip.Ctx, org s
 		return launchOutcome{Quote: quote}, nil
 	}
 	var wrap struct {
-		Machine visorMachine `json:"machine"`
+		Machine machineRecord `json:"machine"`
 	}
 	_ = json.Unmarshal(data, &wrap)
 	if wrap.Machine.Name == "" && wrap.Machine.Id == "" {
@@ -249,7 +264,7 @@ func (cl *legacyVisorBackend) LaunchMachine(_ context.Context, c *zip.Ctx, org s
 }
 
 func (cl *legacyVisorBackend) DeleteMachine(_ context.Context, c *zip.Ctx, org, name string) error {
-	return cl.call(c, http.MethodDelete, machine(org, name), "", nil, nil)
+	return cl.call(c, http.MethodDelete, legacyMachinePath(org, name), "", nil, nil)
 }
 
 func (cl *legacyVisorBackend) ListRegions(_ context.Context, c *zip.Ctx) (catalogList, error) {
@@ -268,67 +283,67 @@ func (cl *legacyVisorBackend) ListSizes(_ context.Context, c *zip.Ctx) (catalogL
 	return data, nil
 }
 
-func (cl *legacyVisorBackend) ListNodePools(_ context.Context, c *zip.Ctx, org string) ([]visorNodePool, error) {
-	var pools []visorNodePool
+func (cl *legacyVisorBackend) ListNodePools(_ context.Context, c *zip.Ctx, org string) ([]nodePoolRecord, error) {
+	var pools []nodePoolRecord
 	if err := cl.call(c, http.MethodGet, "/v1/pools", q("owner", org), nil, &pools); err != nil {
 		return nil, err
 	}
 	return pools, nil
 }
 
-func (cl *legacyVisorBackend) CreateNodePool(_ context.Context, c *zip.Ctx, org string, in *poolCreate) (visorNodePool, error) {
+func (cl *legacyVisorBackend) CreateNodePool(_ context.Context, c *zip.Ctx, org string, in *poolCreate) (nodePoolRecord, error) {
 	spec := map[string]any{
 		"name": strings.TrimSpace(in.Name), "size": strings.TrimSpace(in.Size), "count": in.Count,
 		"minNodes": in.MinNodes, "maxNodes": in.MaxNodes, "autoScale": in.AutoScale,
 	}
-	var created visorNodePool
+	var created nodePoolRecord
 	if err := cl.call(c, http.MethodPost, "/v1/pools",
 		q("owner", org, "provider", strings.TrimSpace(in.Provider), "clusterId", strings.TrimSpace(in.ClusterID)),
 		spec, &created); err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	}
 	return created, nil
 }
 
-func (cl *legacyVisorBackend) ScaleNodePool(_ context.Context, c *zip.Ctx, org string, in *poolScale) (visorNodePool, error) {
-	var scaled visorNodePool
-	if err := cl.call(c, http.MethodPut, pool(org, strings.TrimSpace(in.PoolID))+"/size",
+func (cl *legacyVisorBackend) ScaleNodePool(_ context.Context, c *zip.Ctx, org string, in *poolScale) (nodePoolRecord, error) {
+	var scaled nodePoolRecord
+	if err := cl.call(c, http.MethodPut, legacyPoolPath(org, strings.TrimSpace(in.PoolID))+"/size",
 		q("count", strconv.Itoa(in.Count)), nil, &scaled); err != nil {
-		return visorNodePool{}, err
+		return nodePoolRecord{}, err
 	}
 	return scaled, nil
 }
 
 func (cl *legacyVisorBackend) DeleteNodePool(_ context.Context, c *zip.Ctx, org string, in *poolRef) error {
-	return cl.call(c, http.MethodDelete, pool(org, strings.TrimSpace(in.PoolID)), "", nil, nil)
+	return cl.call(c, http.MethodDelete, legacyPoolPath(org, strings.TrimSpace(in.PoolID)), "", nil, nil)
 }
 
-func (cl *legacyVisorBackend) ListK8sClusters(_ context.Context, c *zip.Ctx, org string) ([]visorKubernetesCluster, error) {
-	var clusters []visorKubernetesCluster
+func (cl *legacyVisorBackend) ListK8sClusters(_ context.Context, c *zip.Ctx, org string) ([]clusterRecord, error) {
+	var clusters []clusterRecord
 	if err := cl.call(c, http.MethodGet, "/v1/k8s/clusters", q("owner", org), nil, &clusters); err != nil {
 		return nil, err
 	}
 	return clusters, nil
 }
 
-func (cl *legacyVisorBackend) GetK8sCluster(_ context.Context, c *zip.Ctx, org, id string) (visorKubernetesClusterDetail, bool, error) {
-	var d visorKubernetesClusterDetail
+func (cl *legacyVisorBackend) GetK8sCluster(_ context.Context, c *zip.Ctx, org, id string) (clusterDetail, bool, error) {
+	var d clusterDetail
 	if err := cl.call(c, http.MethodGet, "/v1/k8s/clusters/"+id, q("owner", org), nil, &d); err != nil {
 		if notFound(err) {
-			return visorKubernetesClusterDetail{}, false, nil
+			return clusterDetail{}, false, nil
 		}
-		return visorKubernetesClusterDetail{}, false, err
+		return clusterDetail{}, false, err
 	}
 	if d.ID == "" && d.Name == "" {
-		return visorKubernetesClusterDetail{}, false, nil
+		return clusterDetail{}, false, nil
 	}
 	return d, true, nil
 }
 
-func (cl *legacyVisorBackend) CreateK8sCluster(_ context.Context, c *zip.Ctx, org string, req createClusterReq) (visorKubernetesCluster, error) {
-	var kc visorKubernetesCluster
+func (cl *legacyVisorBackend) CreateK8sCluster(_ context.Context, c *zip.Ctx, org string, req createClusterReq) (clusterRecord, error) {
+	var kc clusterRecord
 	if err := cl.call(c, http.MethodPost, "/v1/k8s/clusters", q("owner", org), req, &kc); err != nil {
-		return visorKubernetesCluster{}, err
+		return clusterRecord{}, err
 	}
 	return kc, nil
 }
@@ -337,8 +352,8 @@ func (cl *legacyVisorBackend) DeleteK8sCluster(_ context.Context, c *zip.Ctx, or
 	return cl.call(c, http.MethodDelete, "/v1/k8s/clusters/"+id, q("owner", org), nil, nil)
 }
 
-func (cl *legacyVisorBackend) ListK8sNodes(_ context.Context, c *zip.Ctx, org string) ([]visorMachine, bool, error) {
-	var res visorNodes
+func (cl *legacyVisorBackend) ListK8sNodes(_ context.Context, c *zip.Ctx, org string) ([]machineRecord, bool, error) {
+	var res legacyNodesResponse
 	if err := cl.op(c, http.MethodGet, "/v1/k8s/nodes", q("owner", org), nil, &res); err != nil {
 		return nil, false, err
 	}
@@ -361,7 +376,7 @@ func (cl *legacyVisorBackend) ListAgents(_ context.Context, c *zip.Ctx, org stri
 
 func (cl *legacyVisorBackend) BindAgent(_ context.Context, c *zip.Ctx, org, machineID, agentName, botVersion string) (agentBinding, error) {
 	var binding agentBinding
-	if err := cl.op(c, http.MethodPut, machine(org, machineID)+"/agent", "",
+	if err := cl.op(c, http.MethodPut, legacyMachinePath(org, machineID)+"/agent", "",
 		map[string]any{"agentName": agentName, "botVersion": botVersion}, &binding); err != nil {
 		return agentBinding{}, err
 	}
@@ -370,7 +385,7 @@ func (cl *legacyVisorBackend) BindAgent(_ context.Context, c *zip.Ctx, org, mach
 
 func (cl *legacyVisorBackend) GetAgent(_ context.Context, c *zip.Ctx, org, machineID string) (agentBinding, bool, error) {
 	var binding agentBinding
-	if err := cl.op(c, http.MethodGet, machine(org, machineID)+"/agent", "", nil, &binding); err != nil {
+	if err := cl.op(c, http.MethodGet, legacyMachinePath(org, machineID)+"/agent", "", nil, &binding); err != nil {
 		if notFound(err) {
 			return agentBinding{}, false, nil
 		}
@@ -383,9 +398,9 @@ func (cl *legacyVisorBackend) GetAgent(_ context.Context, c *zip.Ctx, org, machi
 }
 
 func (cl *legacyVisorBackend) UnbindAgent(_ context.Context, c *zip.Ctx, org, machineID string) error {
-	return cl.op(c, http.MethodDelete, machine(org, machineID)+"/agent", "", nil, nil)
+	return cl.op(c, http.MethodDelete, legacyMachinePath(org, machineID)+"/agent", "", nil, nil)
 }
 
 func (cl *legacyVisorBackend) ComputerAction(_ context.Context, c *zip.Ctx, org, machineID string, payload any, extra map[string]string) (*upstream, error) {
-	return cl.issue(c, http.MethodPost, machine(org, machineID)+"/computer", "", payload, extra)
+	return cl.issue(c, http.MethodPost, legacyMachinePath(org, machineID)+"/computer", "", payload, extra)
 }

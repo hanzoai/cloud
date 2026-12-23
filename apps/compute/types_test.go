@@ -55,7 +55,7 @@ func TestNormalizeMem(t *testing.T) {
 
 func TestToMachineViewMemAndVcpu(t *testing.T) {
 	// DO CPU droplet: no explicit CpuSize/MemSize, both recovered from the slug.
-	v := toMachineView(visorMachine{Name: "n1", Size: "s-4vcpu-8gb"})
+	v := toMachineView(machineRecord{Name: "n1", Size: "s-4vcpu-8gb"})
 	if v.Vcpu == nil || *v.Vcpu != 4 {
 		t.Errorf("slug vcpu: got %v, want 4", v.Vcpu)
 	}
@@ -64,13 +64,13 @@ func TestToMachineViewMemAndVcpu(t *testing.T) {
 	}
 
 	// Explicit integer CpuSize wins over the slug's vcpu.
-	v = toMachineView(visorMachine{Name: "n2", CpuSize: "16", Size: "s-4vcpu-8gb"})
+	v = toMachineView(machineRecord{Name: "n2", CpuSize: "16", Size: "s-4vcpu-8gb"})
 	if v.Vcpu == nil || *v.Vcpu != 16 {
 		t.Errorf("explicit cpuSize: got %v, want 16", v.Vcpu)
 	}
 
 	// Explicit MemSize wins over the slug's gb figure.
-	v = toMachineView(visorMachine{Name: "n3", MemSize: "16gb", Size: "s-4vcpu-8gb"})
+	v = toMachineView(machineRecord{Name: "n3", MemSize: "16gb", Size: "s-4vcpu-8gb"})
 	if v.Mem != "16 GB" {
 		t.Errorf("explicit memSize: got %q, want %q", v.Mem, "16 GB")
 	}
@@ -80,7 +80,7 @@ func TestToMachineViewMemAndVcpu(t *testing.T) {
 
 	// GPU slug: its gb is VRAM (gpu-h100x8-640gb -> 640 = VRAM), NEVER system RAM.
 	// With no explicit MemSize, mem stays empty rather than surfacing the VRAM figure.
-	v = toMachineView(visorMachine{Name: "g1", Size: "gpu-h100x8-640gb"})
+	v = toMachineView(machineRecord{Name: "g1", Size: "gpu-h100x8-640gb"})
 	if v.Mem != "" {
 		t.Errorf("gpu slug mem: got %q, want empty (640gb is VRAM, not system RAM)", v.Mem)
 	}
@@ -89,13 +89,13 @@ func TestToMachineViewMemAndVcpu(t *testing.T) {
 	}
 
 	// A GPU node with a real MemSize still reports its true system RAM.
-	v = toMachineView(visorMachine{Name: "g2", Size: "gpu-h100x8-640gb", MemSize: "1920gb"})
+	v = toMachineView(machineRecord{Name: "g2", Size: "gpu-h100x8-640gb", MemSize: "1920gb"})
 	if v.Mem != "1920 GB" {
 		t.Errorf("gpu slug + real memSize: got %q, want %q", v.Mem, "1920 GB")
 	}
 
 	// Neither a numeric CpuSize nor a slug figure -> honest omission, no fabrication.
-	v = toMachineView(visorMachine{Name: "n4", Type: "custom-node"})
+	v = toMachineView(machineRecord{Name: "n4", Type: "custom-node"})
 	if v.Vcpu != nil {
 		t.Errorf("no vcpu source: got %v, want nil", v.Vcpu)
 	}
