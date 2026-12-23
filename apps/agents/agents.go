@@ -21,6 +21,7 @@ import (
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/text"
 
 	luxlog "lux.network/log"
@@ -546,12 +547,14 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		},
 	}
 	s.State.stores = cloud.NewOrgStore[*Store](b, "agents", s.State.openStore)
-	// Split a pre-existing fleet-wide agents database into per-org files BEFORE a
-	// route exists to read them, and fail the mount if it cannot be done: an empty
-	// registry served over live rows is the one outcome worse than not booting.
-	if err := fanOutLegacy(context.Background(), cloud.DataDir(), &s.State); err != nil {
-		_ = s.State.stores.CloseAll()
-		return fmt.Errorf("agents.Use:  %w", err)
+	// Split a pre-existing fleet-wide agents SQLite file into per-org files
+	// before serving; skip on hanzo-sql (stateless replicas) or when boot
+	// migrations are disabled.
+	if locus.DSN() == "" && !locus.BootMigrateDisabled() {
+		if err := fanOutLegacy(context.Background(), cloud.DataDir(), &s.State); err != nil {
+			_ = s.State.stores.CloseAll()
+			return fmt.Errorf("agents.Use:  %w", err)
+		}
 	}
 	mounted = s
 	// This pod answers the others about the runs it executes (runs.go).

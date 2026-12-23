@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	iamserver "hanzo.ai/iam/server"
 	luxlog "lux.network/log"
@@ -59,6 +60,15 @@ const reachWait = 5 * time.Second
 //	                                   method instead would hide it forever
 //	nil        here and listening    → bind
 func bindDelivery(log luxlog.Logger) {
+	// Fast path when notify is co-resident in this embedded process: avoid
+	// blocking boot on a plane.Reach/host_start round-trip before sockets bind.
+	for _, sub := range cloud.Subsystems() {
+		if sub.Name == notifyApp && sub.Enabled {
+			iamserver.BindSender(sender{})
+			return
+		}
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), reachWait)
 	defer cancel()
 

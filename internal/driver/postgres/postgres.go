@@ -364,6 +364,20 @@ func (s *server) prove(where string) error {
 	if super {
 		return fmt.Errorf("%s connects as a superuser: every store runs as this role, so it must be one that may create schemas in its database and nothing more", Env)
 	}
+	// Stateless read-only fast path: if the deployment binding and registry tables
+	// are already present on hanzo-sql, verify deployment ownership without taking
+	// the cluster-wide advisory lock or issuing DDL/DELETE mutations on boot.
+	me := deployment()
+	var owner string
+	if err := s.admin.QueryRowContext(ctx, `SELECT identity FROM `+bound+` WHERE singleton = true`).Scan(&owner); err == nil {
+		if owner != me {
+			return fmt.Errorf("this hanzo-sql belongs to deployment %q and this process is %q: refusing to open another deployment's stores (to move the database deliberately, DELETE FROM %s)", owner, me, bound)
+		}
+		var n int
+		if err := s.admin.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname IN ('cloud_schemas', 'cloud_leases', 'cloud_deployment') AND c.relkind IN ('r', 'p')`).Scan(&n); err == nil && n == 3 {
+			return nil
+		}
+	}
 	return s.locked(ctx, lockProvision, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS `+registry+` (
   schema    TEXT PRIMARY KEY,

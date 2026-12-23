@@ -32,6 +32,7 @@ import (
 	"hanzo.ai/cek"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/locus"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 	iamstore "hanzo.ai/iam/pkg/store"
 	iamserver "hanzo.ai/iam/server"
@@ -239,12 +240,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	bootCtx, bootCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer bootCancel()
 
-	// The file store's field indexes (index.go). A store without them still answers,
-	// only slower, so a failure here is reported and not fatal.
-	if conn != nil {
+	// The file store's field indexes (index.go). Skip DDL on stateless serving
+	// replicas when CLOUD_SKIP_BOOT_MIGRATE is set; `/cloud migrate` builds them.
+	if conn != nil && !locus.BootMigrateDisabled() {
 		if took, err := ensureIndexes(bootCtx, conn); err != nil {
 			log.Warn("iam store indexes not built; lookups scan", "err", err, "took", took)
-		} else {
+		} else if took > 0 {
 			log.Info("iam store indexes ready", "took", took)
 		}
 	}
@@ -284,13 +285,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	bindLedger()
 	iamserver.SetIdentifierAdmit(admitIdentifier)
 
-	// Seed is NON-FATAL: new-only + idempotent config bootstrap (orgs/apps/providers/
-	// certs) from the SAME init_data.json the standalone iam seeds from. A missing or
-	// partial file leaves iam mounted-but-unseeded (honest degrade) rather than blocking
-	// the identity plane; an already-seeded store simply skips everything.
-	// Seeding reaches the database, so it is the one step here a nil store cannot
-	// take — and skipping it is not a degrade: there is nothing to write to.
-	if db != nil {
+	// Seed is skipped when CLOUD_SKIP_BOOT_MIGRATE is set (stateless serving
+	// replicas perform zero boot mutations; `/cloud migrate` handles seeding).
+	if db != nil && !locus.BootMigrateDisabled() {
 		if sum, serr := iamserver.Seed(bootCtx, db, initDataPath); serr != nil {
 			log.Warn("iam seed skipped (non-fatal)", "err", serr, "init_data", initDataPath)
 		} else if sum != nil {

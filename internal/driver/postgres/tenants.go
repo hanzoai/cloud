@@ -41,11 +41,37 @@ func (engine) Tenants(ctx context.Context, t locus.Tenancy) (*tenant.DB, func() 
 		}
 		return nil, nil, false, nil
 	}
-	dsn, err := provision(ctx, admin, t.Name)
+	dsn, err := tenantDSN(admin, t.Name)
 	if err != nil {
 		return nil, nil, false, err
 	}
+	// Stateless fast path: derive the tenant login DSN directly in memory (HKDF)
+	// and connect to the already-provisioned database without opening a superuser
+	// connection or mutating pg_authid (ALTER ROLE) on every replica boot.
 	mp, err := openTenantPool(dsn, t.Name)
+	if err == nil {
+		pingCtx, cancel := context.WithTimeout(ctx, dialBound())
+		perr := mp.DB().PingContext(pingCtx)
+		cancel()
+		if perr == nil {
+			st, oerr := tenant.Open(ctx, tenant.Config{Driver: "pgx", DB: mp.DB(), Schema: t.Name, Tables: t.Tables, Tenant: t.Tenant, Audit: t.Audit})
+			if oerr == nil {
+				return st, func() error { return nil }, true, nil
+			}
+			// If migration failed because boot migrations are disabled, surface directly.
+			if locus.BootMigrateDisabled() {
+				return nil, nil, false, fmt.Errorf("%s: open store (run `/cloud migrate` first): %w", t.Name, oerr)
+			}
+		}
+	}
+	if locus.BootMigrateDisabled() {
+		return nil, nil, false, fmt.Errorf("%s: tenant store not provisioned while %s is set; run `/cloud migrate` first", t.Name, locus.SkipBootMigrateEnv)
+	}
+	dsn, err = provision(ctx, admin, t.Name)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	mp, err = openTenantPool(dsn, t.Name)
 	if err != nil {
 		return nil, nil, false, fmt.Errorf("%s: open the store: %w", t.Name, err)
 	}
@@ -56,6 +82,33 @@ func (engine) Tenants(ctx context.Context, t locus.Tenancy) (*tenant.DB, func() 
 	// The underlying *sql.DB is owned by poolRegistry() and shared across callers
 	// of this app's DSN, so individual shutdown hooks do not close the shared pool.
 	return st, func() error { return nil }, true, nil
+}
+
+// tenantDSN derives the per-app PostgreSQL DSN in memory using HKDF without
+// connecting as the cluster administrator or issuing DDL/ALTER ROLE statements.
+func tenantDSN(admin, name string) (string, error) {
+	u, ok := adminURL(admin)
+	if !ok {
+		return "", fmt.Errorf("%s: %s is not a postgres URL", name, AdminEnv)
+	}
+	secret, err := password(name)
+	if err != nil {
+		return "", err
+	}
+	u.User = url.UserPassword(name, secret)
+	u.Path = "/" + name
+	return u.String(), nil
+}
+
+// ProvisionTenant explicitly provisions the role, password, and database for a
+// shared tenant store using AdminEnv (called by `/cloud migrate`).
+func ProvisionTenant(ctx context.Context, name string) error {
+	admin := strings.TrimSpace(env.Or(AdminEnv, ""))
+	if admin == "" {
+		return nil
+	}
+	_, err := provision(ctx, admin, name)
+	return err
 }
 
 // adminURL reads the administrator's DSN as the URL pgx dials. The estate keeps

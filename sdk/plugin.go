@@ -3,6 +3,9 @@ package cloud
 import (
 	"context"
 	"fmt"
+	"runtime"
+	"sync"
+	"time"
 
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
@@ -94,6 +97,11 @@ type Plugin struct {
 	// middleware must cover every route. Set Use or Root, never both.
 	Root func(*zip.App, Deps) error
 
+	// Barrier forces UseAll to complete all earlier waves before mounting this
+	// plugin and finish mounting this plugin before starting subsequent waves.
+	// Root plugins are always implicit wave barriers.
+	Barrier bool
+
 	// Offer is this subsystem's PER-CALLER contribution to the MCP server: the tools
 	// that exist because of who is asking, which the build-time projection cannot
 	// hold. Nil — every subsystem but one — leaves the MCP server exactly the typed
@@ -146,6 +154,31 @@ func Offer(plugins []Plugin) (zip.Source, error) {
 // its dependents is torn down after them) with no subsystem torn down while a
 // request still uses it. Only ENABLED specs mount, so only they register a hook;
 // teardown needs no separate enablement gate.
+// slowMountThreshold logs a warning whenever a single subsystem takes longer
+// than this duration to mount, making boot regressions immediately visible.
+const slowMountThreshold = 250 * time.Millisecond
+
+// isWaveBarrier reports whether spec must run synchronously as a wave boundary:
+// Root specs mutate the shared host *zip.App directly, Barrier specs explicitly
+// request ordering isolation, and pubsub registers the in-process NATS server
+// consumed by sibling messaging/KV subsystems.
+func isWaveBarrier(spec Plugin) bool {
+	return spec.Root != nil || spec.Barrier || spec.Name == "pubsub"
+}
+
+type waveResult struct {
+	spec           Plugin
+	prefixes       []string
+	def            *zip.App
+	pending        *mountAttempt
+	err            error
+	compositionErr error
+	took           time.Duration
+}
+
+// UseAll mounts every ENABLED subsystem in specs, preserving exact slice order
+// for route composition and LIFO shutdown hooks while executing independent
+// non-Root subsystems concurrently in waves.
 func UseAll(app *zip.App, specs []Plugin, cfg *Config, deps Deps) error {
 	logger := luxlog.Default()
 	// Declare the composition root BEFORE anything mounts: TracingMiddleware resolves
@@ -153,6 +186,9 @@ func UseAll(app *zip.App, specs []Plugin, cfg *Config, deps Deps) error {
 	// it, and the inventory (including what is switched OFF) is what
 	// /v1/admin/subsystems reports. Built once, read lock-free per request.
 	Declare(specs, cfg)
+
+	// Filter enabled specs and validate contract upfront in deterministic order.
+	enabled := make([]Plugin, 0, len(specs))
 	for _, spec := range specs {
 		if !cfg.Enabled(spec.Name) {
 			logger.Debug("subsystem disabled", "name", spec.Name)
@@ -164,50 +200,162 @@ func UseAll(app *zip.App, specs []Plugin, cfg *Config, deps Deps) error {
 		if spec.Use != nil && spec.Root != nil {
 			return fmt.Errorf("use %s: set Use or Root, not both", spec.Name)
 		}
-		// The grant decides WHICH Router, never which signature. Global is handed
-		// the host as well as its group; everyone else gets the group alone, and
-		// that is the confinement — zip composes a chain over the definition it
-		// was declared on, so what a subsystem installs reaches the routes it
-		// registered and nothing else. One call, one shape, either way.
-		switch {
-		case spec.Root != nil:
-			if err := spec.Root(app, deps); err != nil {
-				return fmt.Errorf("mount %s: %w", spec.Name, err)
+		enabled = append(enabled, spec)
+	}
+
+	logMount := func(name string, took time.Duration) {
+		ms := took.Milliseconds()
+		if took > slowMountThreshold {
+			logger.Warn("composed subsystem (slow mount)", "name", name, "took_ms", ms)
+		} else {
+			logger.Info("composed subsystem", "name", name, "took_ms", ms)
+		}
+	}
+
+	workers := max(8, min(32, runtime.GOMAXPROCS(0)*2))
+
+	for i := 0; i < len(enabled); {
+		if isWaveBarrier(enabled[i]) {
+			spec := enabled[i]
+			i++
+			start := time.Now()
+			switch {
+			case spec.Root != nil:
+				if err := spec.Root(app, deps); err != nil {
+					return fmt.Errorf("mount %s: %w", spec.Name, err)
+				}
+			case spec.Required:
+				def := zip.New(zip.Config{
+					AppName:               spec.Name,
+					Logger:                luxlog.Default(),
+					DisableStartupMessage: true,
+					MCP:                   zip.MCPConfig{Disabled: true},
+					OpenAPI:               zip.OpenAPIConfig{Disabled: true},
+				})
+				if err := spec.Use(def, deps); err != nil {
+					cleanupMountApp(def)
+					return fmt.Errorf("mount %s: %w", spec.Name, err)
+				}
+				if err := held(def, UsePrefixes(spec.Name, spec.Prefixes)); err != nil {
+					cleanupMountApp(def)
+					return fmt.Errorf("mount %s: %w", spec.Name, err)
+				}
+				app.Use(def)
+			default:
+				prefixes := UsePrefixes(spec.Name, spec.Prefixes)
+				def, pending, err, compositionErr := tryMountWithDeadlineAttempt(spec, deps, prefixes, PluginInitTimeout)
+				if compositionErr != nil {
+					return fmt.Errorf("mount %s: %w", spec.Name, compositionErr)
+				}
+				if err != nil {
+					installDegradedSlotWithPending(app, spec, deps, prefixes, err, pending, logger)
+					continue
+				}
+				app.Use(def)
 			}
-		case spec.Required:
-			def := zip.New(zip.Config{
-				AppName:               spec.Name,
-				Logger:                luxlog.Default(),
-				DisableStartupMessage: true,
-				MCP:                   zip.MCPConfig{Disabled: true},
-				OpenAPI:               zip.OpenAPIConfig{Disabled: true},
-			})
-			if err := spec.Use(def, deps); err != nil {
-				return fmt.Errorf("mount %s: %w", spec.Name, err)
+			if spec.Shutdown != nil {
+				app.OnShutdown(spec.Shutdown)
 			}
-			if err := held(def, UsePrefixes(spec.Name, spec.Prefixes)); err != nil {
-				return fmt.Errorf("mount %s: %w", spec.Name, err)
+			logMount(spec.Name, time.Since(start))
+			continue
+		}
+
+		// Collect the contiguous slice of independent non-barrier plugins and
+		// build their isolated *zip.App definitions concurrently.
+		j := i
+		for j < len(enabled) && !isWaveBarrier(enabled[j]) {
+			j++
+		}
+		wave := enabled[i:j]
+		i = j
+
+		results := make([]waveResult, len(wave))
+		sem := make(chan struct{}, min(workers, len(wave)))
+		var wg sync.WaitGroup
+		for idx, spec := range wave {
+			wg.Add(1)
+			go func(idx int, spec Plugin) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+
+				start := time.Now()
+				prefixes := UsePrefixes(spec.Name, spec.Prefixes)
+				if spec.Required {
+					def := zip.New(zip.Config{
+						AppName:               spec.Name,
+						Logger:                luxlog.Default(),
+						DisableStartupMessage: true,
+						MCP:                   zip.MCPConfig{Disabled: true},
+					OpenAPI:               zip.OpenAPIConfig{Disabled: true},
+					})
+					if err := spec.Use(def, deps); err != nil {
+						cleanupMountApp(def)
+						results[idx] = waveResult{spec: spec, prefixes: prefixes, err: err, took: time.Since(start)}
+						return
+					}
+					if err := held(def, prefixes); err != nil {
+						cleanupMountApp(def)
+						results[idx] = waveResult{spec: spec, prefixes: prefixes, compositionErr: err, took: time.Since(start)}
+						return
+					}
+					results[idx] = waveResult{spec: spec, prefixes: prefixes, def: def, took: time.Since(start)}
+					return
+				}
+				def, pending, err, compErr := tryMountWithDeadlineAttempt(spec, deps, prefixes, PluginInitTimeout)
+				results[idx] = waveResult{
+					spec:           spec,
+					prefixes:       prefixes,
+					def:            def,
+					pending:        pending,
+					err:            err,
+					compositionErr: compErr,
+					took:           time.Since(start),
+				}
+			}(idx, spec)
+		}
+		wg.Wait()
+
+		// Check deterministic first fatal error before mutating app, cleaning up
+		// all built definitions and pending attempts in this wave if we abort.
+		var fatalErr error
+		for _, r := range results {
+			if r.compositionErr != nil {
+				fatalErr = fmt.Errorf("mount %s: %w", r.spec.Name, r.compositionErr)
+				break
 			}
-			app.Use(def)
-		default:
-			prefixes := UsePrefixes(spec.Name, spec.Prefixes)
-			def, pending, err, compositionErr := tryMountWithDeadlineAttempt(spec, deps, prefixes, PluginInitTimeout)
-			if compositionErr != nil {
-				return fmt.Errorf("mount %s: %w", spec.Name, compositionErr)
+			if r.spec.Required && r.err != nil {
+				fatalErr = fmt.Errorf("mount %s: %w", r.spec.Name, r.err)
+				break
 			}
-			if err != nil {
-				installDegradedSlotWithPending(app, spec, deps, prefixes, err, pending, logger)
+		}
+		if fatalErr != nil {
+			for _, r := range results {
+				cleanupMountApp(r.def)
+				if r.pending != nil {
+					r.pending.abandoned.Store(true)
+					select {
+					case out := <-r.pending.ch:
+						cleanupMountApp(out.def)
+					default:
+					}
+				}
+			}
+			return fatalErr
+		}
+
+		// Commit routes and shutdown hooks onto app in exact original slice order.
+		for _, r := range results {
+			if r.err != nil {
+				installDegradedSlotWithPending(app, r.spec, deps, r.prefixes, r.err, r.pending, logger)
 				continue
 			}
-			app.Use(def)
+			app.Use(r.def)
+			if r.spec.Shutdown != nil {
+				app.OnShutdown(r.spec.Shutdown)
+			}
+			logMount(r.spec.Name, r.took)
 		}
-		// Register teardown as a zip shutdown hook. zip runs hooks LIFO after the
-		// drain (zip.App.Shutdown), so this reproduces the reverse-mount order the
-		// hand-rolled reverse-loop gave — without the teardown-before-drain race.
-		if spec.Shutdown != nil {
-			app.OnShutdown(spec.Shutdown)
-		}
-		logger.Info("composed subsystem", "name", spec.Name)
 	}
 	return nil
 }

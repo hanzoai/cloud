@@ -302,10 +302,18 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 	}
 	errs := make(chan error, 1)
 	go func() { errs <- app.Listen(paths...) }()
+	waitErrs := make([]error, len(names))
+	var wg sync.WaitGroup
+	for i := range names {
+		wg.Go(func() {
+			waitErrs[i] = awaitSocket(paths[i], errs, planeBindWait)
+		})
+	}
+	wg.Wait()
 	for i, name := range names {
-		if err := awaitSocket(paths[i], errs, planeBindWait); err != nil {
+		if waitErrs[i] != nil {
 			_ = app.Shutdown()
-			return nil, fmt.Errorf("plane %s: %w", name, err)
+			return nil, fmt.Errorf("plane %s: %w", name, waitErrs[i])
 		}
 		// This process was asked to serve this plane, so from here on its socket
 		// going quiet is a FAULT rather than an absence. Recording it at the moment

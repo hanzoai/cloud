@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hanzo.ai/cloud/sdk/secret"
 	"net/http"
+	"strings"
 	"time"
 
 	"zap-proto.io/zip"
@@ -55,6 +56,9 @@ func (k KMSPeer) call(ctx context.Context, op KMSOp, ref string, value []byte) (
 // callers treat empty as "not configured" and fail closed on it, so returning
 // empty for a transport failure would read as a deliberate absence.
 func (k KMSPeer) GetSecret(ctx context.Context, ref string) ([]byte, error) {
+	if strings.TrimSpace(ref) == "" {
+		return nil, fmt.Errorf("kms %s: %w", KMSGet, secret.ErrNone)
+	}
 	return k.call(ctx, KMSGet, ref, nil)
 }
 

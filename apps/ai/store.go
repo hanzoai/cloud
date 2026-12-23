@@ -46,23 +46,32 @@ var (
 // or the encrypted file. A file ai kept before the host owned it is carried into the
 // seam first, so a move finds it.
 func openStore(ctx context.Context, dir string) (*aiStore, error) {
-	if err := carry(dir); err != nil {
-		return nil, err
+	if locus.DSN() == "" && !locus.BootMigrateDisabled() {
+		if err := carry(dir); err != nil {
+			return nil, err
+		}
 	}
 	return locus.Use(ctx, nil, namespace.System(), storeSubsystem, dir, func(sdb *sql.DB) (*aiStore, error) {
-		pg := dialect.Of(sdb).Postgres()
+		d := dialect.Of(sdb)
+		pg := d.Postgres()
 		driver := "sqlite"
 		if pg {
 			driver = "pgx"
 		}
 		db := dbx.NewFromDB(sdb, driver)
-		// This is the store's own open: the tables are made on the file and on the schema
-		// a move fills, so the move finds the same ones on both sides. A table that fails
-		// on the server fails the open (and so the move); on the file it is logged by the
-		// module as it always was, because the file is what served before and one model
-		// that never synced there must not take the whole API down.
-		if err := aiobject.SyncSchema(db); err != nil && pg {
-			return nil, fmt.Errorf("ai: store schema: %w", err)
+		// Stateless serving replicas skip full SyncSchema DDL mutations on boot
+		// when CLOUD_SKIP_BOOT_MIGRATE is set or core AI tables already exist on
+		// PostgreSQL; `/cloud migrate` runs SyncSchema explicitly pre-upgrade.
+		skipSync := pg && locus.BootMigrateDisabled()
+		if !skipSync && pg {
+			if ok, err := d.HasAllTables(ctx, sdb, "users", "tokens", "channels", "providers"); err == nil && ok {
+				skipSync = true
+			}
+		}
+		if !skipSync {
+			if err := aiobject.SyncSchema(db); err != nil && pg {
+				return nil, fmt.Errorf("ai: store schema: %w", err)
+			}
 		}
 		return &aiStore{db: db, sql: sdb}, nil
 	})

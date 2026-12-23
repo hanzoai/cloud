@@ -72,6 +72,7 @@ type subsystem struct {
 	platform        *baseapp.Base
 	platformHandler zip.Handler
 	platformErr     error
+	platformReady   chan struct{}
 	platformDone    chan struct{}
 }
 
@@ -193,29 +194,39 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// The "sweep" policy moves the Bases still files in the background.
 	go p.sweep(busCtx)
 
-	s := &subsystem{pool: p, stopBus: stopBus}
+	s := &subsystem{
+		pool:          p,
+		stopBus:       stopBus,
+		platformReady: make(chan struct{}),
+		platformDone:  make(chan struct{}),
+	}
 
-	// LANE 1 — platform waitlist app (public /v1/waitlist/*). Raw because it
-	// relays the embedded Base engine's own bytes verbatim — the routes, shapes
-	// and refusals are that program's, not this package's to declare.
-	//
-	// If S3/storage is temporarily unreachable at boot (e.g. connection reset or
-	// 503 during bucket Ensure), degrade gracefully instead of crashing the host
-	// binary so independent APIs (/v1/models, /v1/iam, /v1/billing/plans, /healthz)
-	// remain available while the platform waitlist retries in the background with
-	// exponential backoff.
+	// LANE 1 — platform waitlist app (public /v1/waitlist/*). Initialize
+	// asynchronously off the synchronous boot critical path so base.Use() returns
+	// in milliseconds; any request arriving before init completes awaits
+	// platformReady cleanly (preserving exact degrade/retry semantics).
 	platformDir := filepath.Join(root, platformSeg)
-	if platformApp, h, err := newPlatformApp(platformDir); err != nil {
-		s.platformErr = err
-		s.platformDone = make(chan struct{})
-		readiness.Degraded("base/waitlist", err)
-		log.Warn("platform waitlist app degraded at boot; retrying in background", "err", err)
-		go s.retryPlatform(busCtx, platformDir, log)
-	} else {
-		readiness.Clear("base/waitlist")
+	go func() {
+		platformApp, h, err := newPlatformApp(platformDir)
+		if err != nil {
+			s.platformMu.Lock()
+			s.platformErr = err
+			s.platformMu.Unlock()
+			readiness.Degraded("base/waitlist", err)
+			log.Warn("platform waitlist app degraded at boot; retrying in background", "err", err)
+			close(s.platformReady)
+			s.retryPlatform(busCtx, platformDir, log)
+			return
+		}
+		s.platformMu.Lock()
 		s.platform = platformApp
 		s.platformHandler = h
-	}
+		s.platformErr = nil
+		s.platformMu.Unlock()
+		readiness.Clear("base/waitlist")
+		close(s.platformReady)
+		close(s.platformDone)
+	}()
 	// The second prefix this app holds, opened here rather than beside the hosting
 	// group: with the embed off there are no routes beneath it, and a group that
 	// declares middleware over nothing refuses to compose.
@@ -315,9 +326,11 @@ func newPlatformApp(dir string) (*baseapp.Base, zip.Handler, error) {
 		_ = closeBaseApp(bapp)
 		return nil, nil, fmt.Errorf("bootstrap: %w", err)
 	}
-	if err := bapp.RunAllMigrations(); err != nil {
-		_ = closeBaseApp(bapp)
-		return nil, nil, fmt.Errorf("migrations: %w", err)
+	if !locus.BootMigrateDisabled() {
+		if err := bapp.RunAllMigrations(); err != nil {
+			_ = closeBaseApp(bapp)
+			return nil, nil, fmt.Errorf("migrations: %w", err)
+		}
 	}
 	h, _, err := handler(bapp)
 	if err != nil {
@@ -379,6 +392,13 @@ func handler(app core.App) (zip.Handler, http.Handler, error) {
 }
 
 func (s *subsystem) serveWaitlist(c *zip.Ctx) error {
+	if s.platformReady != nil {
+		select {
+		case <-s.platformReady:
+		case <-c.Context().Done():
+			return c.Context().Err()
+		}
+	}
 	s.platformMu.RLock()
 	h := s.platformHandler
 	err := s.platformErr

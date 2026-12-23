@@ -430,6 +430,14 @@ func mountProbes(deps cloud.Deps, instruments metric.Registerer) error {
 	wake := make(chan struct{}, 1)
 	coord.Wake(wake)
 	go coord.RunAsLeader(ctx, nil, "o11y:probes", wake, interval, func(lctx context.Context) {
+		// Brief startup grace so local HTTP listeners bind before the first probe sweep.
+		t := time.NewTimer(5 * time.Second)
+		defer t.Stop()
+		select {
+		case <-lctx.Done():
+			return
+		case <-t.C:
+		}
 		p.Start(lctx)
 		<-lctx.Done()
 		p.Stop()

@@ -45,6 +45,7 @@ import (
 	"hanzo.ai/cloud/money"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/principal"
@@ -162,7 +163,8 @@ type state struct {
 	store *store
 	cfg   Config
 	audit *audit.Recorder
-	drain *drainer // states every settled payment on the event plane (economic.go)
+	drain           *drainer           // states every settled payment on the event plane (economic.go)
+	reconcileCancel context.CancelFunc // cancels background startup settlement reconcile
 	// settling serializes the work on one settlement id, on every replica that reaches
 	// the store: a draw that is refused withdraws the claim (finish), and a void gives
 	// the authorization up, and neither may fall between another replica's claim and
@@ -195,14 +197,29 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	live = s
 	routes(app, s)
 	expose(s)
-	// Finish anything the last process left in doubt. A settlement claimed but not
-	// completed is money owed in one direction or the other, and a restart is the
-	// one moment we know no request is still holding it.
-	if n, err := Reconcile(context.Background(), 0); err != nil {
-		s.Log.Error("x402: startup reconcile failed", "err", err)
-	} else if n > 0 {
-		s.Log.Info("x402: startup reconcile completed settlements", "count", n)
-	}
+	rctx, rcancel := context.WithCancel(context.Background())
+	s.State.reconcileCancel = rcancel
+	// Run orphaned settlement reconciliation asynchronously on the leader after
+	// boot so serving pods never block Use() or mutate settlements on boot.
+	go func() {
+		t := time.NewTimer(10 * time.Second)
+		defer t.Stop()
+		select {
+		case <-rctx.Done():
+			return
+		case <-t.C:
+		}
+		wake := make(chan struct{}, 1)
+		coord.Wake(wake)
+		coord.RunAsLeader(rctx, s.Coord, "x402:reconcile", wake, 5*time.Minute, func(lctx context.Context) {
+			if n, err := Reconcile(lctx, 0); err != nil {
+				s.Log.Error("x402: startup reconcile failed", "err", err)
+			} else if n > 0 {
+				s.Log.Info("x402: startup reconcile completed settlements", "count", n)
+			}
+			<-lctx.Done()
+		})
+	}()
 	// And state every settled payment the event plane has not landed, from now on.
 	s.State.drain = drain(s)
 	s.Log.Info("x402 live", "network", s.State.cfg.Network,
@@ -1196,6 +1213,9 @@ func mustJSON(v any) json.RawMessage {
 func Shutdown() error {
 	if live == nil || live.State.store == nil {
 		return nil
+	}
+	if live.State.reconcileCancel != nil {
+		live.State.reconcileCancel()
 	}
 	live.State.drain.close()
 	err := live.State.store.Close()

@@ -127,6 +127,57 @@ func pgHasTable(ctx context.Context, q Querier, table string) (bool, error) {
 	return n > 0, nil
 }
 
+// HasAllTables reports whether every named table already exists in the active
+// schema using a single lock-free read-only catalog query (no advisory lock, no
+// DDL). Returns (false, nil) on SQLite so local/ephemeral files run their normal
+// CREATE TABLE IF NOT EXISTS path.
+func (d Dialect) HasAllTables(ctx context.Context, db *sql.DB, tables ...string) (bool, error) {
+	if !d.postgres || len(tables) == 0 {
+		return false, nil
+	}
+	var args Args
+	marks := make([]string, len(tables))
+	for i, t := range tables {
+		marks[i] = args.Mark(t)
+	}
+	var n int
+	q := `SELECT COUNT(DISTINCT c.relname) FROM pg_catalog.pg_class c
+		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p')
+		  AND c.relname IN (` + strings.Join(marks, ",") + `)`
+	if err := db.QueryRowContext(ctx, q, args.Values()...).Scan(&n); err != nil {
+		return false, err
+	}
+	return n == len(tables), nil
+}
+
+// HasAllColumns reports whether table and every named column already exist in
+// the active schema using a single lock-free read-only catalog query (no advisory
+// lock, no DDL). Returns (false, nil) on SQLite.
+func (d Dialect) HasAllColumns(ctx context.Context, db *sql.DB, table string, cols ...string) (bool, error) {
+	if !d.postgres || table == "" || len(cols) == 0 {
+		return false, nil
+	}
+	var args Args
+	tMark := args.Mark(table)
+	marks := make([]string, len(cols))
+	for i, c := range cols {
+		marks[i] = args.Mark(c)
+	}
+	var n int
+	q := `SELECT COUNT(DISTINCT a.attname) FROM pg_catalog.pg_attribute a
+		JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+		JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p')
+		  AND c.relname = ` + tMark + `
+		  AND a.attnum > 0 AND NOT a.attisdropped
+		  AND a.attname IN (` + strings.Join(marks, ",") + `)`
+	if err := db.QueryRowContext(ctx, q, args.Values()...).Scan(&n); err != nil {
+		return false, err
+	}
+	return n == len(cols), nil
+}
+
 type tableCol struct {
 	table, col string
 }

@@ -41,7 +41,13 @@ func TestEmbeddedBaseTerminationBeforeReset(t *testing.T) {
 		}
 	}
 
-	checkPlatform := watch("platform", mounted.platform)
+	if mounted.platformReady != nil {
+		<-mounted.platformReady
+	}
+	mounted.platformMu.RLock()
+	plat := mounted.platform
+	mounted.platformMu.RUnlock()
+	checkPlatform := watch("platform", plat)
 	first, err := p.appFor("first")
 	if err != nil {
 		t.Fatal(err)

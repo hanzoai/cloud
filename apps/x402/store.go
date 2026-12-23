@@ -97,6 +97,16 @@ func openStore(dir string) (*store, error) {
 		s := &store{db: db, d: dialect.Of(db)}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
+		// Fast lock-free read-only probe on PostgreSQL: skip advisory lock + DDL
+		// when settlements and holds already carry every expected column.
+		okS, errS := s.d.HasAllColumns(ctx, db, "settlements", "payee_subj", "network", "tx_hash", "settled", "agent", "stated", "tries", "due", "category", "payer_subj")
+		okH, errH := s.d.HasAllColumns(ctx, db, "holds", "payer_org", "payer_subj")
+		if errS == nil && errH == nil && okS && okH {
+			return s, nil
+		}
+		if locus.BootMigrateDisabled() && s.d.Postgres() {
+			return nil, fmt.Errorf("x402: schema missing while %s is set; run `/cloud migrate` first", locus.SkipBootMigrateEnv)
+		}
 		if err := s.d.Migrate(ctx, db, func(tx *sql.Tx) error { return s.migrate(ctx, tx) }); err != nil {
 			return nil, err
 		}

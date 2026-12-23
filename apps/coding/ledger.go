@@ -151,6 +151,14 @@ func openLedger(db *sql.DB) (*ledger, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	// Fast lock-free read-only probe on PostgreSQL: skip advisory lock + DDL
+	// when all 4 ledger tables are already present.
+	if ok, err := l.d.HasAllTables(ctx, db, "requests", "steers", "parks", "chains"); err == nil && ok {
+		return l, nil
+	}
+	if locus.BootMigrateDisabled() && l.d.Postgres() {
+		return nil, fmt.Errorf("coding: requests schema missing while %s is set; run `/cloud migrate` first", locus.SkipBootMigrateEnv)
+	}
 	if err := l.d.Migrate(ctx, db, func(tx *sql.Tx) error { return l.migrate(ctx, tx) }); err != nil {
 		return nil, fmt.Errorf("coding: requests: migrate: %w", err)
 	}

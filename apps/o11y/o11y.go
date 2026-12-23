@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"hanzo.ai/cloud/sdk/env"
 
@@ -365,57 +367,77 @@ func orgOf(r *http.Request) string { return strings.TrimSpace(r.Header.Get("X-Or
 // via module.SetHandler. It is pinned here so the flat builder-query routes (query.go)
 // can delegate to it directly. Set by mountRuntime; read PER-REQUEST (never at
 // registration), so it is always in place by the time the first request lands.
-var runtimeHandler http.Handler
+var (
+	runtimeHandler    http.Handler
+	runtimeInitMu     sync.Mutex
+	runtimeInitCancel context.CancelFunc
+	runtimeInitDone   chan struct{}
+)
 
 // mountRuntime installs the runtime handler the order-70 wildcard delegates to.
-//
-// TWO BACKINGS, AND THEY ARE NOT THE SAME THING. With a datastore DSN this binary
-// IS o11y: it builds the runtime in-process (embed.go) and, because it holds the
-// store connection, also carries the three things only a runtime can — metrics
-// ingest, this process's own metrics push, and the Sentinel consumer that files
-// event.error into issues. Without one it RELAYS to the standalone o11y
-// Deployment, which answers queries and carries none of those three.
-//
-// So the fallback is not a slower embed; it is a smaller surface, and choosing it
-// is a deployment's decision rather than an accident. It also absorbs a datastore
-// that is late at boot, which is why the embed failing logs and degrades instead of
-// failing the mount of an Eager app.
-//
-// Ordering is not strictly required (the handler is resolved per-request); it runs
-// inside the one order-69 mount, before Listen, so the handler is in place before
-// the first request.
+// When O11Y_DATASTORE_DSN is configured, the in-process runtime initializes
+// asynchronously off the synchronous boot critical path so o11y.Use() returns
+// in milliseconds while routes immediately answer health probes and swap in
+// the full runtime handler atomically once ready.
 func mountRuntime(deps cloud.Deps) error {
 	log := luxlog.Default().New("subsystem", "o11y-runtime")
 	datastore.Connect()
 
-	if h, err := buildEmbeddedHandler(deps); err != nil {
-		// ERROR, not Warn. The fallback below reverse-proxies a Deployment this
-		// design expects to RETIRE, so when the embed does not start the usual
-		// outcome is not a slower o11y — it is no o11y, and no issue filing
-		// either. This line is the only statement of the root cause; everything
-		// downstream can say no more than "unreachable".
-		log.Error("embedded o11y init failed; falling back to reverse proxy — telemetry and issue filing depend on that upstream still existing", "err", err)
-	} else if h != nil {
-		gh := gate(h)
+	if embeddedDSN() != "" {
+		var live atomic.Pointer[http.Handler]
+		swappable := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if p := live.Load(); p != nil {
+				(*p).ServeHTTP(w, r)
+				return
+			}
+			switch r.URL.Path {
+			case "/v1/o11y/health", "/v1/o11y/healthz", "/v1/o11y/livez":
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"service":"o11y","status":"initializing","mode":"embedded"}`))
+			default:
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write([]byte(`{"detail":"o11y runtime is initializing","status":503,"title":"Service Unavailable","type":"about:blank"}`))
+			}
+		})
+		gh := gate(swappable)
 		runtimeHandler = gh
-		// The embedded runtime is one router that matches the request's own path,
-		// so every declared address reaches the same handler: module.Whole, which is
-		// what SetHandler meant before a runtime could resolve per address.
 		module.SetRuntime(module.Whole(gh))
-		// Runtime (and its ONE datastore connection) is live; start native
-		// metrics ingest — opt-in, fail-soft (metrics.go).
-		startNativeMetricsIngest(embeddedRuntime.TelemetryStore, log)
-		// …and start carrying THIS process's own measurements to the same
-		// store. The line above receives other processes' metrics; this one
-		// sends ours. Without it cloud is the only service in the fleet whose
-		// metrics exist nowhere, because its single exit was a Prometheus
-		// scrape and Prometheus is gone (metricspush.go).
-		startNativeMetricsPush(embeddedRuntime.TelemetryStore, log)
-		// File event.error into Sentinel's issues — a durable on the bus
-		// (errorsink.go). Requires the in-process runtime's Modules.Sentry, so
-		// it starts only on this embed-up branch.
-		installErrorSink(log)
-		log.Info("o11y runtime handler installed (in-process runtime)")
+
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		runtimeInitMu.Lock()
+		prevCancel := runtimeInitCancel
+		runtimeInitCancel = cancel
+		runtimeInitDone = done
+		runtimeInitMu.Unlock()
+		if prevCancel != nil {
+			prevCancel()
+		}
+
+		go func() {
+			defer close(done)
+			h, err := buildEmbeddedHandlerCtx(ctx, deps)
+			if err != nil {
+				log.Error("embedded o11y init failed; falling back to reverse proxy — telemetry and issue filing depend on that upstream still existing", "err", err)
+				if fb, ferr := newHandler(upstream()); ferr == nil {
+					live.Store(&fb)
+				}
+				return
+			}
+			if h == nil || ctx.Err() != nil {
+				return
+			}
+			live.Store(&h)
+			if embeddedRuntime != nil {
+				startNativeMetricsIngest(embeddedRuntime.TelemetryStore, log)
+				startNativeMetricsPush(embeddedRuntime.TelemetryStore, log)
+				installErrorSink(log)
+			}
+			log.Info("o11y runtime handler installed (in-process runtime, async)")
+		}()
+		log.Info("o11y runtime handler mounted (initializing in background)")
 		return nil
 	}
 
@@ -613,6 +635,22 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // Best-effort: the first error is returned but every teardown still runs.
 // Idempotent and nil-safe.
 func ShutdownO11y(ctx context.Context) error {
+	runtimeInitMu.Lock()
+	rcancel := runtimeInitCancel
+	rdone := runtimeInitDone
+	runtimeInitCancel = nil
+	runtimeInitDone = nil
+	runtimeInitMu.Unlock()
+	if rcancel != nil {
+		rcancel()
+	}
+	if rdone != nil {
+		select {
+		case <-rdone:
+		case <-ctx.Done():
+		}
+	}
+	stopEmbeddedRuntime()
 	stopProbes()
 	stopAlertToken()
 	stopNativeMetricsPush()

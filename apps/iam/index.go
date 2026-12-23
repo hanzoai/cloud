@@ -37,16 +37,34 @@ var storeIndexes = []struct{ name, cols string }{
 	{"idx_entities_user", "kind, json_extract(data, '$.user')"},
 }
 
-// ensureIndexes creates any of storeIndexes the store lacks. It is idempotent and
-// additive: an existing index is left as it is, and no row changes. The first
-// open of a store without them builds them, once, before IAM serves.
+// ensureIndexes creates any of storeIndexes the store lacks. It first performs
+// a single read-only catalog query so already-indexed stores execute zero DDL
+// statements on boot.
 func ensureIndexes(ctx context.Context, conn *sql.DB) (time.Duration, error) {
 	start := time.Now()
+	existing := map[string]bool{}
+	if rows, err := conn.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = '_entities'`); err == nil {
+		for rows.Next() {
+			var name string
+			if rows.Scan(&name) == nil {
+				existing[name] = true
+			}
+		}
+		_ = rows.Close()
+	}
+	created := false
 	for _, ix := range storeIndexes {
+		if existing[ix.name] {
+			continue
+		}
 		stmt := fmt.Sprintf("CREATE INDEX IF NOT EXISTS %s ON _entities(%s)", ix.name, ix.cols)
 		if _, err := conn.ExecContext(ctx, stmt); err != nil {
 			return time.Since(start), fmt.Errorf("iam: index %s: %w", ix.name, err)
 		}
+		created = true
+	}
+	if !created {
+		return 0, nil
 	}
 	return time.Since(start), nil
 }

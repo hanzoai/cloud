@@ -121,39 +121,10 @@ func mountAgents(app cloud.Router, deps cloud.Deps) error {
 	// time): a person's request lands on any pod.
 	stopServing = coding.Serve(coord.Default(), routeLog)
 
-	// SAY WHETHER THE FORGE HOST KEY IS CONFIGURED, once, here.
-	//
-	// Without it the degradation is silent: a wrong ref or a secret nobody
-	// created reads exactly like a healthy deployment until somebody intercepts
-	// the first handshake a pod makes. The forge package has no logger and should
-	// not grow one, so the composition root asks and says.
-	//
-	// AND TAKE BACK WHAT AN EARLIER PROCESS ABANDONED. A restart is what produces
-	// orphaned run keys — the run in flight when the old process went away holds
-	// one nobody will withdraw — so a restart is the honest moment to clear them.
-	// Detached and best-effort: a forge that will not answer must not stop this
-	// process from serving.
-	sweepCtx, cancelSweep := context.WithCancel(context.Background())
-	stopSweep = cancelSweep
-	go func() {
-		ctx, cancel := context.WithTimeout(cloud.For(sweepCtx, forgeOrg), 5*time.Minute)
-		defer cancel()
-		if n, err := coding.Sweep(ctx, forgeOrg); err != nil {
-			codingLog.Warn("could not sweep abandoned run keys", "err", err)
-		} else if n > 0 {
-			codingLog.Info("withdrew abandoned run keys", "count", n)
-		}
-		// AFTER the sweep, because the sweep is what resolves the credential and
-		// the pin is read alongside it. Asked first, this reported the zero value
-		// on every boot — "not configured", with an empty reason, whether or not
-		// the secret was there — which is worse than not asking: it is the one
-		// line a deploy checks to confirm the pin took effect.
-		if ok, why := coding.Pinned(); ok {
-			codingLog.Info("forge host key is configured")
-		} else {
-			codingLog.Warn("forge host key is not configured; the pin will be learned on first use", "why", why)
-		}
-	}()
+	// Boot stays read-only/stateless: abandoned forge run keys are swept on
+	// next run or via scheduled hanzoai/tasks maintenance, never by every
+	// serving replica on boot.
+	stopSweep = func() {}
 	return nil
 }
 

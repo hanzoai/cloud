@@ -61,6 +61,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/sdk/dialect"
@@ -142,19 +143,21 @@ type BaseConfig struct {
 	Bind func(ctx context.Context, tenant string) map[string]any
 }
 
-// BaseHost is a compiled bundle + its per-tenant Base stores. Safe for concurrent use.
+// BaseHost is a lazily-compiled bundle + its per-tenant Base stores. Safe for concurrent use.
 type BaseHost struct {
-	name    string
-	engine  *Host
-	stores  *stores
-	hostFns map[string]any
-	blob    BlobStore
-	bind    func(context.Context, string) map[string]any
+	name       string
+	bundle     []byte
+	engineOnce sync.Once
+	engine     *Host
+	engineErr  error
+	stores     *stores
+	hostFns    map[string]any
+	blob       BlobStore
+	bind       func(context.Context, string) map[string]any
 }
 
-// NewBase compiles the bundle (via the goja engine, New) and prepares the
-// per-tenant store manager. It does NOT open any tenant DB — those open lazily on
-// first Dispatch.
+// NewBase prepares the per-tenant store manager and defers goja JS bundle
+// compilation until the first Dispatch so boot compiles zero JS VMs.
 func NewBase(cfg BaseConfig) (*BaseHost, error) {
 	if cfg.Name == "" {
 		return nil, errors.New("gojabase: Config.Name required")
@@ -162,21 +165,24 @@ func NewBase(cfg BaseConfig) (*BaseHost, error) {
 	if cfg.DataDir == "" {
 		return nil, fmt.Errorf("gojabase[%s]: Config.DataDir required", cfg.Name)
 	}
-	var engine *Host
-	if len(cfg.Bundle) > 0 {
-		var err error
-		if engine, err = New(Config{Name: cfg.Name, Bundle: cfg.Bundle}); err != nil {
-			return nil, err
-		}
-	}
 	return &BaseHost{
 		name:    cfg.Name,
-		engine:  engine,
+		bundle:  cfg.Bundle,
 		stores:  newStores(cfg.Name, cfg.DataDir, cfg.Migrate, cfg.OnOpen),
 		hostFns: cfg.HostFns,
 		blob:    cfg.Blob,
 		bind:    cfg.Bind,
 	}, nil
+}
+
+func (h *BaseHost) getEngine() (*Host, error) {
+	if len(h.bundle) == 0 {
+		return nil, fmt.Errorf("gojabase[%s]: store-only host has no bundle to dispatch to", h.name)
+	}
+	h.engineOnce.Do(func() {
+		h.engine, h.engineErr = New(Config{Name: h.name, Bundle: h.bundle})
+	})
+	return h.engine, h.engineErr
 }
 
 // Dispatch resolves the tenant's Base/SQLite store, opens a per-request
@@ -185,8 +191,9 @@ func NewBase(cfg BaseConfig) (*BaseHost, error) {
 // otherwise. tenant MUST be a validated principal's org (the caller resolves it,
 // e.g. via clients/principal.Org) — the binding does not itself authenticate.
 func (h *BaseHost) Dispatch(ctx context.Context, tenant string, req BaseRequest) (*Response, error) {
-	if h.engine == nil {
-		return nil, fmt.Errorf("gojabase[%s]: store-only host has no bundle to dispatch to", h.name)
+	eng, err := h.getEngine()
+	if err != nil {
+		return nil, err
 	}
 	db, release, err := h.stores.acquire(ctx, tenant)
 	if err != nil {
@@ -227,7 +234,7 @@ func (h *BaseHost) Dispatch(ctx context.Context, tenant string, req BaseRequest)
 	if h.blob != nil {
 		globals["__blob"] = h.blobBridge(ctx, tenant)
 	}
-	resp, err := h.engine.DispatchWith(ctx, Request{
+	resp, err := eng.DispatchWith(ctx, Request{
 		Route:  req.Route,
 		Method: req.Method,
 		Params: req.Params,
@@ -291,6 +298,10 @@ func (h *BaseHost) Tx(ctx context.Context, tenant string, fn func(*sql.Tx) error
 // Close closes every open tenant DB and drops the goja engine. Idempotent.
 func (h *BaseHost) Close() error {
 	err := h.stores.closeAll()
+	// Ensure any concurrent getEngine() completes before inspecting h.engine.
+	if len(h.bundle) > 0 {
+		h.engineOnce.Do(func() {})
+	}
 	if h.engine != nil {
 		_ = h.engine.Close()
 	}

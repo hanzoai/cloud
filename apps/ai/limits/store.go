@@ -63,6 +63,14 @@ func (s *limitStore) migrate() error {
 	d := dialect.Of(s.db)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	// Fast lock-free read-only probe on PostgreSQL: when all limit tables already
+	// exist, skip advisory lock, DDL, DROP TABLEs, and full-table UPDATE mutations.
+	if ok, err := d.HasAllTables(ctx, s.db, "request", "session", "spend", "share", "known", "cap", "free_reset", "rate", "keyspend"); err == nil && ok {
+		return nil
+	}
+	if locus.BootMigrateDisabled() && d.Postgres() {
+		return fmt.Errorf("limits: schema missing while %s is set; run `/cloud migrate` first", locus.SkipBootMigrateEnv)
+	}
 	return d.Migrate(ctx, s.db, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 CREATE TABLE IF NOT EXISTS request (

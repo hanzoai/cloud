@@ -58,6 +58,13 @@ func Main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if err := runMigrate(context.Background(), os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "cloud migrate:", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	listen := flag.String("listen", env.Or("CLOUD_LISTEN", ":8080"), "HTTP listen address")
 	// LOOPBACK, for the reason config.go states at ZAPListenAddr: this listener

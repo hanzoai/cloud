@@ -16,9 +16,11 @@ import (
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/fqdn"
 	"hanzo.ai/cloud/sdk/infer"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 	"hanzo.ai/cloud/sdk/text"
@@ -422,25 +424,30 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// ranges, loaded now and daily in this process.
 	event.WatchClouds(b.Log)
 
-	// The site edge must hand the browser the bytes we published, unedited: a
-	// An edge with a document rewriter on breaks every hydrating app the
-	// plane serves (see sites.rewriters). Assert it off-thread so a slow or
-	// unreachable edge cannot delay the mount, and fail-soft — it only ever
-	// logs.
-	go s.State.edge.EnsureVerbatim(context.Background())
-
-	// Nothing a publisher took private — and nothing a deleted project left
-	// behind — may be readable because this process was away when it happened
-	// (visibility.go). Off-thread and read-only in the steady state, so a forge
-	// that is down delays no mount and changes nothing; it keeps trying until it
-	// lands, because boot is the least reliable moment to ask the forge anything
-	// and this is the only thing that recovers a close that never landed.
+	// Background maintenance loops are leader-elected and never run synchronous
+	// or per-org Factory mutations on replica boot. Per-org abandoned run-key
+	// sweeps (reclaim) belong in hanzoai/tasks schedules rather than every pod boot.
 	audited, stop := context.WithCancel(context.Background())
 	s.State.stop, s.State.life = stop, audited
-	go audit(s, audited)
-	// Run keys a killed process left in the made workspaces this store records
-	// are withdrawn once, off-thread, on the same lifetime (workspace.go).
-	go reclaim(s, audited)
+	go func() {
+		// On shared Postgres deployments delay initial leader-elected checks past
+		// boot so replicas finish binding :8000 and IAM/edge stabilize first.
+		if locus.DSN() != "" {
+			t := time.NewTimer(30 * time.Second)
+			defer t.Stop()
+			select {
+			case <-audited.Done():
+				return
+			case <-t.C:
+			}
+		}
+		wake := make(chan struct{}, 1)
+		coord.Wake(wake)
+		coord.RunAsLeader(audited, b.Coord, "projects:audit", wake, period, func(lctx context.Context) {
+			s.State.edge.EnsureVerbatim(lctx)
+			audit(s, lctx)
+		})
+	}()
 	// A sandbox build whose publisher went away is ended rather than left
 	// building, on the same lifetime (build.go).
 	go watchBuilds(s, audited)

@@ -57,6 +57,7 @@ import (
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
 	"hanzo.ai/cloud/internal/host"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/bus"
 	"hanzo.ai/cloud/sdk/bus/pubsub"
 	luxlog "lux.network/log"
 )
@@ -478,7 +479,7 @@ func (s *drain) run(ctx context.Context) {
 			MaxReconnects:   -1,
 		})
 		if err != nil {
-			s.log.Warn("event sink: bus connect failed — retrying", "url", busURL(), "err", err)
+			s.log.Warn("event sink: bus connect failed — retrying", "url", bus.Display(), "err", err)
 			sleep(ctx, 5*time.Second)
 			continue
 		}

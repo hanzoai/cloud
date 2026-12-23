@@ -288,6 +288,15 @@ func migrate(db *sql.DB) error {
 	d := dialect.Of(db)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	// Fast lock-free read-only probe on PostgreSQL: when audit_log and all
+	// additive columns already exist, skip pg_advisory_xact_lock and DDL so
+	// serving replicas never block behind active appenders on boot.
+	if ok, err := d.HasAllColumns(ctx, db, "audit_log", "actor_home", "act_sub", "act_owner", "act_name", "actor_agent"); err == nil && ok {
+		return nil
+	}
+	if locus.BootMigrateDisabled() && d.Postgres() {
+		return fmt.Errorf("audit: schema missing or behind while %s is set; run `/cloud migrate` first", locus.SkipBootMigrateEnv)
+	}
 	ddl := `
 CREATE TABLE audit_log (
   seq        BIGINT PRIMARY KEY NOT NULL, -- chain position; gapless, assigned under the chain lock
