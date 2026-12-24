@@ -116,3 +116,22 @@ func TestPlanePageIsThePlatformsAndSaysWhetherItLanded(t *testing.T) {
 		t.Fatalf("no egress: %+v, %v; want undelivered", got, err)
 	}
 }
+
+func TestExposeFiringIsIdempotentOnMountRetry(t *testing.T) {
+	exposeFiring()
+	exposeFiring()
+	exposeFiring()
+	reg := cloud.Plane().Registry()
+	var alerts, page int
+	for _, op := range reg {
+		switch op.Path {
+		case "/o11y/alerts":
+			alerts++
+		case "/o11y/page":
+			page++
+		}
+	}
+	if alerts != 1 || page != 1 {
+		t.Fatalf("expected exactly 1 /o11y/alerts and 1 /o11y/page after repeated exposeFiring(), got alerts=%d page=%d", alerts, page)
+	}
+}

@@ -535,7 +535,6 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	startAlertToken(luxlog.Default().New("subsystem", "o11y-alerts"))
 	mountAlerts(a)     // POST /v1/o11y/alerts/:receiver + GET /v1/o11y/alerts/last + GET /v1/o11y/alerts/heartbeat
 	mountPoAIIngest(a) // POST /v1/o11y/poai/ingest -> poaireceipt.IngestHandler (ML-DSA-65 verified)
-	exposeFiring()     // plane: the platform's firing alerts, for the admin console
 	// The sign-in failure route, before the wildcard like every other specific
 	// route: the module redirects a failed callback to a SAME-ORIGIN /v1/o11y/login
 	// and this deployment serves its console elsewhere, so without this the redirect
@@ -558,6 +557,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	if err := mountProbes(deps, a.Metrics()); err != nil { // fleet health probes -> hanzo_service_up
 		return err
 	}
+	exposeFiring() // plane: the platform's firing alerts, for the admin console (after fallible mounts)
 	// The gauge leaves this process by being PUSHED to the telemetry store
 	// (metricspush.go, started with the runtime above), not by being collected.
 	// There was a Prometheus exposition on :9464 here until Prometheus was

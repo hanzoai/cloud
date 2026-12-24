@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	amalert "github.com/prometheus/alertmanager/api/v2/restapi/operations/alert"
@@ -32,15 +33,20 @@ import (
 	"hanzo.ai/cloud/sdk/env"
 )
 
+var exposeFiringOnce sync.Once
+
 // exposeFiring publishes the platform's firing alerts on the internal plane. Use calls
-// it.
+// it. Guarded with sync.Once so transient mount retries never register duplicate
+// routes on the shared process plane (which panics ServePlanes/Registry).
 func exposeFiring() {
-	cloud.Plane().Post("/o11y/alerts", planeAlerts,
-		zip.WithOperationID(client.O11yAlerts),
-		zip.WithSummary("The platform's firing alerts"))
-	cloud.Plane().Post("/o11y/page", planePage,
-		zip.WithOperationID(client.O11yPage),
-		zip.WithSummary("Carry one line to the on-call"))
+	exposeFiringOnce.Do(func() {
+		cloud.Plane().Post("/o11y/alerts", planeAlerts,
+			zip.WithOperationID(client.O11yAlerts),
+			zip.WithSummary("The platform's firing alerts"))
+		cloud.Plane().Post("/o11y/page", planePage,
+			zip.WithOperationID(client.O11yPage),
+			zip.WithSummary("Carry one line to the on-call"))
+	})
 }
 
 // planePage carries in.Text to the on-call on the chain an alert takes
