@@ -15,12 +15,15 @@
 package node
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -518,4 +521,280 @@ func TestSiAtHomeRelayBoundedMemoryAndConcurrency(t *testing.T) {
 		t.Fatalf("bounded caps exceeded: bindings=%d receipts=%d contributions=%d",
 			len(relay.bindings), len(relay.receipts), len(relay.contributions))
 	}
+}
+
+func TestSiAtHomeRelayExactFIFOEvictionOrder(t *testing.T) {
+	const capSize = 3
+	relay := newSiAtHomeRelayWithCaps(capSize, capSize, capSize)
+	now := time.Now().UTC()
+
+	// Bindings: insert n0, n1, n2; update n0 (must not evict); insert n3 (evicts n0); insert n4 (evicts n1).
+	relay.recordBinding("n0", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", now)
+	relay.recordBinding("n1", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", now)
+	relay.recordBinding("n2", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", now)
+	relay.recordBinding("n0", "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", now)
+	if len(relay.bindings) != 3 {
+		t.Fatalf("update existing binding changed len: got %d, want 3", len(relay.bindings))
+	}
+	relay.recordBinding("n3", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", now)
+	if _, ok := relay.bindings["n0"]; ok {
+		t.Fatal("expected oldest binding n0 to be evicted")
+	}
+	for _, id := range []string{"n1", "n2", "n3"} {
+		if _, ok := relay.bindings[id]; !ok {
+			t.Fatalf("expected binding %s to remain present", id)
+		}
+	}
+	relay.recordBinding("n4", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", now)
+	if _, ok := relay.bindings["n1"]; ok {
+		t.Fatal("expected second-oldest binding n1 to be evicted after wrap-around")
+	}
+
+	// Receipts & contributions: insert 0..7 across multiple ring wraps and verify exact FIFO window [5,6,7].
+	makeDigest := func(v byte) [32]byte {
+		var d [32]byte
+		d[0] = v
+		return d
+	}
+	for i := byte(0); i < 8; i++ {
+		if !relay.recordReceipt(makeDigest(i), 100) {
+			t.Fatalf("receipt %d unexpectedly rejected", i)
+		}
+		if !relay.recordContribution(makeDigest(i)) {
+			t.Fatalf("contribution %d unexpectedly rejected", i)
+		}
+	}
+	// Duplicates within the active FIFO window [5,6,7] must still be rejected.
+	for i := byte(5); i < 8; i++ {
+		if relay.recordReceipt(makeDigest(i), 100) {
+			t.Fatalf("active receipt %d should be rejected as duplicate", i)
+		}
+		if relay.recordContribution(makeDigest(i)) {
+			t.Fatalf("active contribution %d should be rejected as duplicate", i)
+		}
+	}
+	// Evicted oldest digest 0 must be accepted again (and evicts 5).
+	if !relay.recordReceipt(makeDigest(0), 100) {
+		t.Fatal("evicted receipt 0 should be accepted again")
+	}
+	if _, ok := relay.receipts[makeDigest(5)]; ok {
+		t.Fatal("expected receipt 5 to be evicted next in FIFO order")
+	}
+	if !relay.recordContribution(makeDigest(0)) {
+		t.Fatal("evicted contribution 0 should be accepted again")
+	}
+	if _, ok := relay.contributions[makeDigest(5)]; ok {
+		t.Fatal("expected contribution 5 to be evicted next in FIFO order")
+	}
+	bn, sr, ec, tr := relay.snapshot()
+	if bn != 3 || sr != 9 || ec != 9 || tr != 900 {
+		t.Fatalf("unexpected snapshot after FIFO evictions: bound=%d settled=%d evo=%d reward=%d", bn, sr, ec, tr)
+	}
+}
+
+func TestSiAtHomeDigestOversizedHeapFallbackParity(t *testing.T) {
+	longNodeID := strings.Repeat("n", MaxSiAtHomeNodeIDLen+64)
+	longWallet := "hanzo1" + strings.Repeat("q", 160)
+
+	poui := PouiReceiptPayload{
+		NodeID:                 longNodeID,
+		WalletAddress:          longWallet,
+		WorkClass:              WorkClassNullspaceDeltaStep,
+		ModelSHA256:            repeatBytes32(0x11),
+		InputDigest:            repeatBytes32(0x22),
+		OutputDigest:           repeatBytes32(0x33),
+		VerifiedTokens:         99_999,
+		VerifiedRolloutsPassed: 7,
+		SpotCheckSeed:          repeatBytes32(0x44),
+		SpotCheckPassed:        false,
+	}
+	gotPoui, err := ComputePouiReceiptDigest(poui)
+	if err != nil {
+		t.Fatalf("ComputePouiReceiptDigest oversized: %v", err)
+	}
+	h := sha256.New()
+	writeLP := func(b []byte) {
+		var lb [4]byte
+		binary.BigEndian.PutUint32(lb[:], uint32(len(b)))
+		h.Write(lb[:])
+		h.Write(b)
+	}
+	h.Write([]byte(PouiReceiptDomain))
+	writeLP([]byte(poui.NodeID))
+	writeLP([]byte(poui.WalletAddress))
+	writeLP([]byte("nullspace_delta_step"))
+	writeLP([]byte(hex.EncodeToString(poui.ModelSHA256[:])))
+	writeLP([]byte(hex.EncodeToString(poui.InputDigest[:])))
+	writeLP([]byte(hex.EncodeToString(poui.OutputDigest[:])))
+	var u64 [8]byte
+	binary.BigEndian.PutUint64(u64[:], poui.VerifiedTokens)
+	h.Write(u64[:])
+	var u32 [4]byte
+	binary.BigEndian.PutUint32(u32[:], poui.VerifiedRolloutsPassed)
+	h.Write(u32[:])
+	writeLP([]byte(hex.EncodeToString(poui.SpotCheckSeed[:])))
+	h.Write([]byte{0})
+	var wantPoui [32]byte
+	h.Sum(wantPoui[:0])
+	if gotPoui != wantPoui {
+		t.Fatalf("oversized PoUI digest mismatch:\ngot:  %x\nwant: %x", gotPoui, wantPoui)
+	}
+
+	evo := EvoContributionPayload{
+		NodeID:              longNodeID,
+		Recipient:           mustEVM20(t, "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"),
+		ParentEpochID:       42,
+		BaseBackboneSHA256:  repeatBytes32(0x11),
+		ParentDeltaSHA256:   repeatBytes32(0x22),
+		DeltaSHA256:         repeatBytes32(0x33),
+		ExpertDiffCount:     0,
+		L2NormMicro:         500_000,
+		CosineTrustBPS:      -1234,
+		OrthoLeakPPM:        9,
+		VerifierReceiptHash: repeatBytes32(0x44),
+		PQAttestationHash:   repeatBytes32(0x55),
+	}
+	gotEvo := ComputeEvoContributionDigest(evo)
+	var raw []byte
+	raw = append(raw, EvoContributionDomain...)
+	raw = binary.BigEndian.AppendUint32(raw, uint32(len(evo.NodeID)))
+	raw = append(raw, evo.NodeID...)
+	raw = append(raw, evo.Recipient[:]...)
+	raw = binary.BigEndian.AppendUint64(raw, evo.ParentEpochID)
+	raw = append(raw, evo.BaseBackboneSHA256[:]...)
+	raw = append(raw, evo.ParentDeltaSHA256[:]...)
+	raw = append(raw, evo.DeltaSHA256[:]...)
+	raw = binary.BigEndian.AppendUint32(raw, evo.ExpertDiffCount)
+	raw = binary.BigEndian.AppendUint32(raw, evo.L2NormMicro)
+	raw = binary.BigEndian.AppendUint16(raw, uint16(evo.CosineTrustBPS))
+	raw = binary.BigEndian.AppendUint32(raw, evo.OrthoLeakPPM)
+	raw = append(raw, evo.VerifierReceiptHash[:]...)
+	raw = append(raw, evo.PQAttestationHash[:]...)
+	wantEvo := sha256.Sum256(raw)
+	if gotEvo != wantEvo {
+		t.Fatalf("oversized Evo digest mismatch:\ngot:  %x\nwant: %x", gotEvo, wantEvo)
+	}
+}
+
+var (
+	benchSinkDigest [32]byte
+	benchSinkU64    uint64
+)
+
+func BenchmarkSiAtHomePouiDigest(b *testing.B) {
+	payload := PouiReceiptPayload{
+		NodeID:                 "bc250-home-01",
+		WalletAddress:          "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+		WorkClass:              WorkClassOpenInference,
+		ModelSHA256:            repeatBytes32(0x11),
+		InputDigest:            repeatBytes32(0x22),
+		OutputDigest:           repeatBytes32(0x33),
+		VerifiedTokens:         12_500,
+		VerifiedRolloutsPassed: 0,
+		SpotCheckSeed:          repeatBytes32(0x44),
+		SpotCheckPassed:        true,
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	var d [32]byte
+	for i := 0; i < b.N; i++ {
+		var err error
+		d, err = ComputePouiReceiptDigest(payload)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	benchSinkDigest = d
+}
+
+func BenchmarkSiAtHomeEvoDigest(b *testing.B) {
+	rec, err := parseEVMAddress("0x70997970C51812dc3A010C7d01b50e0d17dc79C8")
+	if err != nil {
+		b.Fatal(err)
+	}
+	payload := EvoContributionPayload{
+		NodeID:              "bc250-home-01",
+		Recipient:           rec,
+		ParentEpochID:       7,
+		BaseBackboneSHA256:  repeatBytes32(0x11),
+		ParentDeltaSHA256:   repeatBytes32(0xaa),
+		DeltaSHA256:         repeatBytes32(0x22),
+		ExpertDiffCount:     0,
+		L2NormMicro:         125_000,
+		CosineTrustBPS:      8420,
+		OrthoLeakPPM:        3,
+		VerifierReceiptHash: repeatBytes32(0x33),
+		PQAttestationHash:   repeatBytes32(0x44),
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	var d [32]byte
+	for i := 0; i < b.N; i++ {
+		d = ComputeEvoContributionDigest(payload)
+	}
+	benchSinkDigest = d
+}
+
+func BenchmarkSiAtHomeRelayRecordReceiptEvict(b *testing.B) {
+	const capSize = 1024
+	relay := newSiAtHomeRelayWithCaps(capSize, capSize, capSize)
+	for i := uint64(0); i < capSize; i++ {
+		var d [32]byte
+		binary.LittleEndian.PutUint64(d[:8], i)
+		relay.recordReceipt(d, 25_000)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	var accepted uint64
+	for i := 0; i < b.N; i++ {
+		var d [32]byte
+		binary.LittleEndian.PutUint64(d[:8], capSize+uint64(i))
+		if relay.recordReceipt(d, 25_000) {
+			accepted++
+		}
+	}
+	atomic.AddUint64(&benchSinkU64, accepted)
+}
+
+func BenchmarkSiAtHomeRelayRecordContributionEvict(b *testing.B) {
+	const capSize = 1024
+	relay := newSiAtHomeRelayWithCaps(capSize, capSize, capSize)
+	for i := uint64(0); i < capSize; i++ {
+		var d [32]byte
+		binary.LittleEndian.PutUint64(d[:8], i)
+		relay.recordContribution(d)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	var accepted uint64
+	for i := 0; i < b.N; i++ {
+		var d [32]byte
+		binary.LittleEndian.PutUint64(d[:8], capSize+uint64(i))
+		if relay.recordContribution(d) {
+			accepted++
+		}
+	}
+	atomic.AddUint64(&benchSinkU64, accepted)
+}
+
+func BenchmarkSiAtHomeRelaySnapshotParallel(b *testing.B) {
+	relay := NewSiAtHomeRelay()
+	now := time.Now().UTC()
+	for i := 0; i < 64; i++ {
+		relay.recordBinding(fmt.Sprintf("node-%d", i), "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", now)
+		var d [32]byte
+		binary.LittleEndian.PutUint64(d[:8], uint64(i))
+		relay.recordReceipt(d, 25_000)
+		relay.recordContribution(d)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		var sum uint64
+		for pb.Next() {
+			bn, sr, ec, tr := relay.snapshot()
+			sum += bn + sr + ec + tr
+		}
+		atomic.AddUint64(&benchSinkU64, sum)
+	})
 }

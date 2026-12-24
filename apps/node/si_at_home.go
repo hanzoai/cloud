@@ -25,8 +25,10 @@ import (
 	"math/bits"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"hanzo.ai/cloud/sdk/principal"
@@ -122,6 +124,52 @@ type nodeWalletBinding struct {
 	BoundAt       time.Time
 }
 
+// fifoRing is a bounded O(1) FIFO ring buffer that grows lazily up to limit
+// and overwrites in place once full, avoiding slice-shift backing-array leaks.
+type fifoRing[T any] struct {
+	ring  []T
+	head  int
+	count int
+}
+
+func (q *fifoRing[T]) push(v T, limit int) (evicted T, didEvict bool) {
+	if limit <= 0 {
+		return evicted, false
+	}
+	if q.count < limit {
+		if len(q.ring) < limit {
+			if q.count == cap(q.ring) {
+				newCap := cap(q.ring) * 2
+				if newCap < 16 {
+					newCap = 16
+				}
+				if newCap > limit {
+					newCap = limit
+				}
+				grown := make([]T, q.count, newCap)
+				copy(grown, q.ring)
+				q.ring = grown
+			}
+			q.ring = append(q.ring, v)
+		} else {
+			idx := q.head + q.count
+			if idx >= len(q.ring) {
+				idx -= len(q.ring)
+			}
+			q.ring[idx] = v
+		}
+		q.count++
+		return evicted, false
+	}
+	evicted = q.ring[q.head]
+	q.ring[q.head] = v
+	q.head++
+	if q.head == len(q.ring) {
+		q.head = 0
+	}
+	return evicted, true
+}
+
 // SiAtHomeRelay holds bounded, thread-safe in-memory state for the HIP-0310 / ZIP-0095 relay.
 type SiAtHomeRelay struct {
 	mu sync.RWMutex
@@ -131,15 +179,19 @@ type SiAtHomeRelay struct {
 	maxContributions int
 
 	bindings      map[string]nodeWalletBinding
-	bindingOrder  []string
+	bindingRing   fifoRing[string]
 	receipts      map[[32]byte]uint64
-	receiptOrder  [][32]byte
+	receiptRing   fifoRing[[32]byte]
 	contributions map[[32]byte]struct{}
-	contribOrder  [][32]byte
+	contribRing   fifoRing[[32]byte]
 
-	settledReceipts       uint64
-	evoContributions      uint64
-	totalRewardMicroUnits uint64
+	// Atomic seqlock counters for lock-free, linearizable snapshot() reads.
+	// Writers always hold mu.Lock() and bracket updates with snapSeq increments.
+	snapSeq               atomic.Uint64
+	boundNodes            atomic.Uint64
+	settledReceipts       atomic.Uint64
+	evoContributions      atomic.Uint64
+	totalRewardMicroUnits atomic.Uint64
 }
 
 // NewSiAtHomeRelay creates a new bounded in-memory SI @ Home relay store.
@@ -160,60 +212,74 @@ func newSiAtHomeRelayWithCaps(maxBindings, maxReceipts, maxContributions int) *S
 
 func (r *SiAtHomeRelay) recordBinding(nodeID, wallet string, now time.Time) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if _, exists := r.bindings[nodeID]; !exists {
-		if r.maxBindings > 0 && len(r.bindings) >= r.maxBindings && len(r.bindingOrder) > 0 {
-			oldest := r.bindingOrder[0]
-			r.bindingOrder = r.bindingOrder[1:]
+		if oldest, evicted := r.bindingRing.push(nodeID, r.maxBindings); evicted {
 			delete(r.bindings, oldest)
 		}
-		r.bindingOrder = append(r.bindingOrder, nodeID)
 	}
 	r.bindings[nodeID] = nodeWalletBinding{
 		WalletAddress: wallet,
 		BoundAt:       now,
 	}
+	newBound := uint64(len(r.bindings))
+	if r.boundNodes.Load() != newBound {
+		r.snapSeq.Add(1)
+		r.boundNodes.Store(newBound)
+		r.snapSeq.Add(1)
+	}
+	r.mu.Unlock()
 }
 
 func (r *SiAtHomeRelay) recordReceipt(digest [32]byte, rewardMicro uint64) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if _, exists := r.receipts[digest]; exists {
+		r.mu.Unlock()
 		return false
 	}
-	if r.maxReceipts > 0 && len(r.receipts) >= r.maxReceipts && len(r.receiptOrder) > 0 {
-		oldest := r.receiptOrder[0]
-		r.receiptOrder = r.receiptOrder[1:]
+	if oldest, evicted := r.receiptRing.push(digest, r.maxReceipts); evicted {
 		delete(r.receipts, oldest)
 	}
 	r.receipts[digest] = rewardMicro
-	r.receiptOrder = append(r.receiptOrder, digest)
-	r.settledReceipts++
-	r.totalRewardMicroUnits += rewardMicro
+	r.snapSeq.Add(1)
+	r.settledReceipts.Add(1)
+	r.totalRewardMicroUnits.Add(rewardMicro)
+	r.snapSeq.Add(1)
+	r.mu.Unlock()
 	return true
 }
 
 func (r *SiAtHomeRelay) recordContribution(digest [32]byte) bool {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if _, exists := r.contributions[digest]; exists {
+		r.mu.Unlock()
 		return false
 	}
-	if r.maxContributions > 0 && len(r.contributions) >= r.maxContributions && len(r.contribOrder) > 0 {
-		oldest := r.contribOrder[0]
-		r.contribOrder = r.contribOrder[1:]
+	if oldest, evicted := r.contribRing.push(digest, r.maxContributions); evicted {
 		delete(r.contributions, oldest)
 	}
 	r.contributions[digest] = struct{}{}
-	r.contribOrder = append(r.contribOrder, digest)
-	r.evoContributions++
+	r.snapSeq.Add(1)
+	r.evoContributions.Add(1)
+	r.snapSeq.Add(1)
+	r.mu.Unlock()
 	return true
 }
 
 func (r *SiAtHomeRelay) snapshot() (boundNodes, settledReceipts, evoContributions, totalReward uint64) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return uint64(len(r.bindings)), r.settledReceipts, r.evoContributions, r.totalRewardMicroUnits
+	for {
+		s1 := r.snapSeq.Load()
+		if s1&1 != 0 {
+			runtime.Gosched()
+			continue
+		}
+		boundNodes = r.boundNodes.Load()
+		settledReceipts = r.settledReceipts.Load()
+		evoContributions = r.evoContributions.Load()
+		totalReward = r.totalRewardMicroUnits.Load()
+		if r.snapSeq.Load() == s1 {
+			return boundNodes, settledReceipts, evoContributions, totalReward
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -350,12 +416,16 @@ func parseBytes32Hex(s, field string, allowZero, allowEmpty bool) ([32]byte, err
 	return out, nil
 }
 
-func writeLenPrefixed(h interface{ Write([]byte) (int, error) }, b []byte) {
-	var lenBuf [4]byte
-	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(b)))
-	_, _ = h.Write(lenBuf[:])
-	_, _ = h.Write(b)
-}
+const (
+	// pouiDigestFixedLen is the fixed byte length of a PoUI receipt digest preimage
+	// excluding NodeID, WalletAddress, and work-class tag bytes:
+	// domain(33) + 3*len(12) + 4*(4+64)(272) + tokens(8) + rollouts(4) + passed(1) = 330.
+	pouiDigestFixedLen = len(PouiReceiptDomain) + 3*4 + 4*(4+64) + 8 + 4 + 1
+
+	// evoDigestFixedLen is the fixed 241-byte portion of an Evo contribution preimage
+	// excluding NodeID bytes.
+	evoDigestFixedLen = 241
+)
 
 // ComputePouiReceiptDigest computes the exact SHA-256 receipt digest matching
 // PouiSettlement.sol::computeReceiptDigest and si_at_home.rs::PouiWorkReceipt::compute_digest.
@@ -364,40 +434,59 @@ func ComputePouiReceiptDigest(p PouiReceiptPayload) ([32]byte, error) {
 	if !ok {
 		return [32]byte{}, errors.New("work_class must be 0..=3")
 	}
-	h := sha256.New()
-	_, _ = h.Write([]byte(PouiReceiptDomain))
-	writeLenPrefixed(h, []byte(p.NodeID))
-	writeLenPrefixed(h, []byte(p.WalletAddress))
-	writeLenPrefixed(h, []byte(tag))
 
-	var hexBuf [64]byte
-	hex.Encode(hexBuf[:], p.ModelSHA256[:])
-	writeLenPrefixed(h, hexBuf[:])
-	hex.Encode(hexBuf[:], p.InputDigest[:])
-	writeLenPrefixed(h, hexBuf[:])
-	hex.Encode(hexBuf[:], p.OutputDigest[:])
-	writeLenPrefixed(h, hexBuf[:])
-
-	var u64Buf [8]byte
-	binary.BigEndian.PutUint64(u64Buf[:], p.VerifiedTokens)
-	_, _ = h.Write(u64Buf[:])
-
-	var u32Buf [4]byte
-	binary.BigEndian.PutUint32(u32Buf[:], p.VerifiedRolloutsPassed)
-	_, _ = h.Write(u32Buf[:])
-
-	hex.Encode(hexBuf[:], p.SpotCheckSeed[:])
-	writeLenPrefixed(h, hexBuf[:])
-
-	var flag [1]byte
-	if p.SpotCheckPassed {
-		flag[0] = 1
+	totalLen := pouiDigestFixedLen + len(p.NodeID) + len(p.WalletAddress) + len(tag)
+	var stackBuf [512]byte
+	var buf []byte
+	if len(p.NodeID) <= MaxSiAtHomeNodeIDLen && totalLen <= len(stackBuf) {
+		buf = stackBuf[:totalLen]
+	} else {
+		buf = make([]byte, totalLen)
 	}
-	_, _ = h.Write(flag[:])
 
-	var digest [32]byte
-	h.Sum(digest[:0])
-	return digest, nil
+	pos := copy(buf, PouiReceiptDomain)
+	binary.BigEndian.PutUint32(buf[pos:], uint32(len(p.NodeID)))
+	pos += 4
+	pos += copy(buf[pos:], p.NodeID)
+	binary.BigEndian.PutUint32(buf[pos:], uint32(len(p.WalletAddress)))
+	pos += 4
+	pos += copy(buf[pos:], p.WalletAddress)
+	binary.BigEndian.PutUint32(buf[pos:], uint32(len(tag)))
+	pos += 4
+	pos += copy(buf[pos:], tag)
+
+	binary.BigEndian.PutUint32(buf[pos:], 64)
+	pos += 4
+	hex.Encode(buf[pos:pos+64], p.ModelSHA256[:])
+	pos += 64
+
+	binary.BigEndian.PutUint32(buf[pos:], 64)
+	pos += 4
+	hex.Encode(buf[pos:pos+64], p.InputDigest[:])
+	pos += 64
+
+	binary.BigEndian.PutUint32(buf[pos:], 64)
+	pos += 4
+	hex.Encode(buf[pos:pos+64], p.OutputDigest[:])
+	pos += 64
+
+	binary.BigEndian.PutUint64(buf[pos:], p.VerifiedTokens)
+	pos += 8
+	binary.BigEndian.PutUint32(buf[pos:], p.VerifiedRolloutsPassed)
+	pos += 4
+
+	binary.BigEndian.PutUint32(buf[pos:], 64)
+	pos += 4
+	hex.Encode(buf[pos:pos+64], p.SpotCheckSeed[:])
+	pos += 64
+
+	if p.SpotCheckPassed {
+		buf[pos] = 1
+	} else {
+		buf[pos] = 0
+	}
+
+	return sha256.Sum256(buf), nil
 }
 
 func satMul(a, b uint64) uint64 {
@@ -467,21 +556,35 @@ func ComputePouiRewardMicroUnits(p PouiReceiptPayload) uint64 {
 // ComputeEvoContributionDigest computes the exact 241+len(nodeId) byte SHA-256 digest
 // matching EvoEpochRegistry.sol::computeContributionDigest and hanzod byte-for-byte.
 func ComputeEvoContributionDigest(c EvoContributionPayload) [32]byte {
-	buf := make([]byte, 0, 241+len(c.NodeID))
-	buf = append(buf, EvoContributionDomain...)
-	buf = binary.BigEndian.AppendUint32(buf, uint32(len(c.NodeID)))
-	buf = append(buf, c.NodeID...)
-	buf = append(buf, c.Recipient[:]...)
-	buf = binary.BigEndian.AppendUint64(buf, c.ParentEpochID)
-	buf = append(buf, c.BaseBackboneSHA256[:]...)
-	buf = append(buf, c.ParentDeltaSHA256[:]...)
-	buf = append(buf, c.DeltaSHA256[:]...)
-	buf = binary.BigEndian.AppendUint32(buf, c.ExpertDiffCount)
-	buf = binary.BigEndian.AppendUint32(buf, c.L2NormMicro)
-	buf = binary.BigEndian.AppendUint16(buf, uint16(c.CosineTrustBPS))
-	buf = binary.BigEndian.AppendUint32(buf, c.OrthoLeakPPM)
-	buf = append(buf, c.VerifierReceiptHash[:]...)
-	buf = append(buf, c.PQAttestationHash[:]...)
+	totalLen := evoDigestFixedLen + len(c.NodeID)
+	var stackBuf [512]byte
+	var buf []byte
+	if len(c.NodeID) <= MaxSiAtHomeNodeIDLen && totalLen <= len(stackBuf) {
+		buf = stackBuf[:totalLen]
+	} else {
+		buf = make([]byte, totalLen)
+	}
+
+	pos := copy(buf, EvoContributionDomain)
+	binary.BigEndian.PutUint32(buf[pos:], uint32(len(c.NodeID)))
+	pos += 4
+	pos += copy(buf[pos:], c.NodeID)
+	pos += copy(buf[pos:], c.Recipient[:])
+	binary.BigEndian.PutUint64(buf[pos:], c.ParentEpochID)
+	pos += 8
+	pos += copy(buf[pos:], c.BaseBackboneSHA256[:])
+	pos += copy(buf[pos:], c.ParentDeltaSHA256[:])
+	pos += copy(buf[pos:], c.DeltaSHA256[:])
+	binary.BigEndian.PutUint32(buf[pos:], c.ExpertDiffCount)
+	pos += 4
+	binary.BigEndian.PutUint32(buf[pos:], c.L2NormMicro)
+	pos += 4
+	binary.BigEndian.PutUint16(buf[pos:], uint16(c.CosineTrustBPS))
+	pos += 2
+	binary.BigEndian.PutUint32(buf[pos:], c.OrthoLeakPPM)
+	pos += 4
+	pos += copy(buf[pos:], c.VerifierReceiptHash[:])
+	copy(buf[pos:], c.PQAttestationHash[:])
 	return sha256.Sum256(buf)
 }
 
