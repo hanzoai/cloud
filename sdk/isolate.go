@@ -82,6 +82,8 @@ func tryMountWithDeadlineAttempt(spec Plugin, deps Deps, prefixes []string, dead
 	}
 	attempt := &mountAttempt{ch: make(chan mountOutcome, 1)}
 	go func() {
+		planeMountEnter()
+		defer planeMountLeave()
 		def := zip.New(zip.Config{
 			AppName:               spec.Name,
 			Logger:                luxlog.Default(),
@@ -292,6 +294,7 @@ func (s *degradedSlot) adopt(def *zip.App) bool {
 	}
 	s.mu.Unlock()
 	s.live.Store(def)
+	flushPlaneStages()
 	s.breaker.RecordSuccess()
 	readiness.Clear(s.spec.Name)
 	s.logger.Info("degraded subsystem recovered and hot-mounted", "name", s.spec.Name)

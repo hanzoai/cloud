@@ -43,21 +43,23 @@ import (
 
 // expose publishes the index's whole plane surface. Mount calls it.
 func expose() {
-	cloud.Plane().Post("/index/query", planeQuery,
-		zip.WithOperationID(client.IndexQuery),
-		zip.WithSummary("Search one index in the caller's org"))
-	cloud.Plane().Post("/index/reconcile", planeReconcile,
-		zip.WithOperationID(client.IndexReconcile),
-		zip.WithSummary("Replace one index's whole corpus in the caller's org"))
-	cloud.Plane().Post("/index/put", planePut,
-		zip.WithOperationID(client.IndexPut),
-		zip.WithSummary("Write one document into one index in the caller's org"))
-	cloud.Plane().Post("/index/put_all", planePutAll,
-		zip.WithOperationID(client.IndexPutAll),
-		zip.WithSummary("Write a batch of documents into one index in the caller's org, in one transaction"))
-	cloud.Plane().Post("/index/remove", planeRemove,
-		zip.WithOperationID(client.IndexRemove),
-		zip.WithSummary("Remove documents from one index in the caller's org"))
+	cloud.PlaneOnce("index", func(p *zip.App) {
+		p.Post("/index/query", planeQuery,
+			zip.WithOperationID(client.IndexQuery),
+			zip.WithSummary("Search one index in the caller's org"))
+		p.Post("/index/reconcile", planeReconcile,
+			zip.WithOperationID(client.IndexReconcile),
+			zip.WithSummary("Replace one index's whole corpus in the caller's org"))
+		p.Post("/index/put", planePut,
+			zip.WithOperationID(client.IndexPut),
+			zip.WithSummary("Write one document into one index in the caller's org"))
+		p.Post("/index/put_all", planePutAll,
+			zip.WithOperationID(client.IndexPutAll),
+			zip.WithSummary("Write a batch of documents into one index in the caller's org, in one transaction"))
+		p.Post("/index/remove", planeRemove,
+			zip.WithOperationID(client.IndexRemove),
+			zip.WithSummary("Remove documents from one index in the caller's org"))
+	})
 }
 
 // planeQuery reads out of the index THIS process owns, so an app that has no

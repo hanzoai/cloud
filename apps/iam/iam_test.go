@@ -156,7 +156,7 @@ func TestPaths(t *testing.T) {
 // SAME project rows through — the whole reason Layer 3 (clients/platform, clients/deploy)
 // can drop iam-v1's in-process object store.
 func TestDBLifecycleAndStore(t *testing.T) {
-	embeddedDB = nil // assert the pre-Mount nil-guard contract from a known state
+	setEmbeddedDB(nil) // assert the pre-Mount nil-guard contract from a known state
 	if DB() != nil {
 		t.Fatal("DB() must be nil before Mount")
 	}

@@ -232,10 +232,12 @@ func Open(dir string, master []byte, k escrow.KMS) (*Store, error) {
 			}
 		}
 		s := &Store{db: db, d: d, fields: fields, esc: escrow.New(k, "marketplace")}
-		move, stop := context.WithTimeout(context.Background(), time.Minute)
-		defer stop()
-		if err := s.moveToKMS(move); err != nil {
-			return nil, err
+		if !(d.Postgres() && locus.BootMigrateDisabled()) {
+			move, stop := context.WithTimeout(context.Background(), time.Minute)
+			defer stop()
+			if err := s.moveToKMS(move); err != nil {
+				return nil, err
+			}
 		}
 		return s, nil
 	})

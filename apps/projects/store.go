@@ -285,6 +285,9 @@ func (s *Store) migrate() error {
 	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error { return s.migrateIn(ctx, d, tx) }); err != nil {
 		return err
 	}
+	if d.Postgres() && locus.BootMigrateDisabled() {
+		return nil
+	}
 	return s.moveToKMS(ctx)
 }
 

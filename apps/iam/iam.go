@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"hanzo.ai/cloud/sdk/env"
@@ -70,14 +71,29 @@ var Prefixes = []string{
 }
 
 // embeddedDB is the orm.DB Mount opens for the embedded IAM store, published to
-// sibling subsystems via DB(). nil until a successful Mount — the same lifecycle the
-// retired iam-v1 object store's package-global ormer had, so in-process readers guard
-// a nil DB the way they used to guard a nil ormer.
+// sibling subsystems via DB(). nil until a successful Mount (or background
+// recovery) — the same lifecycle the retired iam-v1 object store's package-global
+// ormer had, so in-process readers guard a nil DB the way they used to guard a
+// nil ormer.
 var (
-	embeddedDB     orm.DB
-	embeddedConn   *sql.DB
-	embeddedErrMu  sync.RWMutex
+	liveDB        swappableDB
+	embeddedMu    sync.Mutex
+	embeddedConn  *sql.DB
+	pendingDB     orm.DB
+	pendingConn   *sql.DB
+	embeddedErrMu sync.RWMutex
 	embeddedErrMsg string
+
+	recoveryMu      sync.Mutex
+	recoveryCancel  context.CancelFunc
+	recoveryDone    chan struct{}
+	recoveryWake    chan struct{}
+	recoveryInitial = time.Second
+	recoveryMax     = 15 * time.Second
+
+	// signingVerify is the boot signing verification hook; tests may wrap it to
+	// simulate transient timeouts and verify automatic self-healing.
+	signingVerify = verifySigningFast
 )
 
 // iamHealthOut is the live readiness payload of GET /v1/iam/health.
@@ -111,6 +127,8 @@ func setDegradedReason(err error) {
 	embeddedErrMu.Unlock()
 	if err != nil {
 		readiness.Degraded("iam", err)
+	} else {
+		readiness.Clear("iam")
 	}
 }
 
@@ -165,7 +183,55 @@ func probeIAMStore(ctx context.Context, db orm.DB) error {
 // github.com/hanzoai/iam/pkg/store. It is nil until Mount has run (IAM not enabled, or
 // a boot failure that fail-closed the subsystem); callers MUST nil-guard and degrade to
 // 503 rather than dereference it.
-func DB() orm.DB { return embeddedDB }
+func DB() orm.DB { return liveDB.load() }
+
+func setEmbeddedDB(db orm.DB) { liveDB.store(db) }
+
+func stopRecovery() {
+	recoveryMu.Lock()
+	cancel := recoveryCancel
+	done := recoveryDone
+	recoveryCancel = nil
+	recoveryDone = nil
+	recoveryWake = nil
+	recoveryMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		<-done
+	}
+}
+
+func triggerRecovery() {
+	recoveryMu.Lock()
+	wake := recoveryWake
+	recoveryMu.Unlock()
+	if wake != nil {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func iamGateMiddleware(dyn *swappableDB) zip.Handler {
+	return func(c *zip.Ctx) error {
+		if p := c.Path(); p == "/v1/iam/health" || p == setupPath {
+			return c.Continue()
+		}
+		if dyn.load() != nil {
+			return c.Continue()
+		}
+		triggerRecovery()
+		c.SetHeader("Retry-After", "5")
+		return c.JSON(http.StatusServiceUnavailable, map[string]any{
+			"status": http.StatusServiceUnavailable,
+			"code":   "iam_no_store",
+			"error":  "iam has no identity store open, so no identity request can be answered",
+		})
+	}
+}
 
 // Shutdown releases the embedded IAM store. Idempotent.
 //
@@ -175,16 +241,36 @@ func DB() orm.DB { return embeddedDB }
 // which on a keyed store is how a WAL is left behind unmerged. On a server backend there
 // is no connection here at all and the ORM owns the pool, so the orm.DB closes it.
 func Shutdown() error {
+	stopRecovery()
 	readiness.UnregisterVitalProbe("iam")
-	db, conn := embeddedDB, embeddedConn
-	embeddedDB, embeddedConn = nil, nil
-	if conn != nil {
-		return conn.Close()
+	embeddedMu.Lock()
+	db := liveDB.load()
+	liveDB.store(nil)
+	conn := embeddedConn
+	embeddedConn = nil
+	pDB, pConn := pendingDB, pendingConn
+	pendingDB, pendingConn = nil, nil
+	embeddedMu.Unlock()
+
+	var firstErr error
+	closePair := func(d orm.DB, c *sql.DB) {
+		if c != nil {
+			if err := c.Close(); err != nil && firstErr == nil {
+				firstErr = err
+			}
+			return
+		}
+		if d != nil {
+			if err := d.Close(); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
 	}
-	if db == nil {
-		return nil
+	closePair(db, conn)
+	if pDB != db || pConn != conn {
+		closePair(pDB, pConn)
 	}
-	return db.Close()
+	return firstErr
 }
 
 // Mount opens IAM's embedded store, seeds config from the same init_data.json the
@@ -230,52 +316,17 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// so the addresses this process serves are the ones IAM declares either way —
 	// which is what keeps the published document, the MCP tool list, the SDKs and the
 	// CLI from depending on whether a volume happened to be mounted.
+	stopRecovery()
 	setDegradedReason(nil)
 	readiness.UnregisterVitalProbe("iam")
-	db, conn, err := openStore(dir)
-	if err != nil {
-		log.Error("iam store unavailable — every identity op answers 503 (cloud stays up)", "err", err, "dir", dir)
-		setDegradedReason(err)
-	}
-	bootCtx, bootCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer bootCancel()
-
-	// The file store's field indexes (index.go). Skip DDL on stateless serving
-	// replicas when CLOUD_SKIP_BOOT_MIGRATE is set; `/cloud migrate` builds them.
-	if conn != nil && !locus.BootMigrateDisabled() {
-		if took, err := ensureIndexes(bootCtx, conn); err != nil {
-			log.Warn("iam store indexes not built; lookups scan", "err", err, "took", took)
-		} else if took > 0 {
-			log.Info("iam store indexes ready", "took", took)
-		}
-	}
-	// Published for in-process readers (DB()) — nil while there is no store, so a
-	// reader can tell. Wrapped with the directory change tracker so every IAM
-	// org/user/membership mutation emits a durable credential-free delta event
-	// and wakes any embedded projector immediately.
-	if db != nil {
-		db = WrapDirectoryTracker(db)
-	}
-	embeddedDB, embeddedConn = db, conn
+	liveDB.store(nil)
+	embeddedMu.Lock()
+	embeddedConn = nil
+	pendingDB = nil
+	pendingConn = nil
+	embeddedMu.Unlock()
 
 	// Bind the transport that carries a verification code to a person (sender.go).
-	// Binding is an ASSERTION: it tells IAM that a code handed over will reach
-	// someone, and email/SMS sign-in plus both delivered second factors turn on
-	// together because of it. So the only question here is whether this deployment
-	// has a notify to reach at all.
-	//
-	// plane.Reach settles it with the ROUTER, which owns the app list — and starts a
-	// cold notify while it is there, so the first person to ask for a code does not
-	// pay for its boot. Nothing observable at this instant could have answered:
-	// notify's socket is bound after Mount runs, and in the fleet it belongs to a
-	// sibling child the router may not have started yet.
-	//
-	// ErrNoPeer is the ONLY answer that may hide the method — it means no such app is
-	// deployed here, and saying so is honest. EVERY OTHER failure is an outage and
-	// delivery is bound anyway: a send will then report the real fault, where reading
-	// it as an absence would hide the method permanently. That distinction is not
-	// pedantry — a stale socket read as "up" once left commerce unwoken for three days
-	// and refused every prepaid-balance read behind it.
 	bindDelivery(log)
 	// The beta site gate: bind the flag source IAM cannot import. With no flags
 	// app reachable the gate still answers, and IAM takes the error as a refusal.
@@ -285,90 +336,90 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	bindLedger()
 	iamserver.SetIdentifierAdmit(admitIdentifier)
 
-	// Seed is skipped when CLOUD_SKIP_BOOT_MIGRATE is set (stateless serving
-	// replicas perform zero boot mutations; `/cloud migrate` handles seeding).
-	if db != nil && !locus.BootMigrateDisabled() {
-		if sum, serr := iamserver.Seed(bootCtx, db, initDataPath); serr != nil {
-			log.Warn("iam seed skipped (non-fatal)", "err", serr, "init_data", initDataPath)
-		} else if sum != nil {
-			log.Info("iam seed applied", "created", sum.Created, "skipped", sum.Skipped, "init_data", initDataPath)
-		}
-	}
+	// Per-mount swappableDB gives each Use() its own orm.DB identity so
+	// hanzoai/iam's per-DB store cache never cross-contaminates across mounts
+	// while still supporting atomic promotion from degraded 503 to live 200.
+	dynDB := &swappableDB{}
 
-	// An EMPTY store is not a store that can serve, and openStore cannot see it:
-	// it refuses a file that is ABSENT, while one that exists and holds nothing
-	// opens cleanly and answers jwks with {"keys":[]} at 200. A relying party
-	// reads that as "this token does not verify", not as an outage, so every token
-	// in the fleet fails with nothing reporting a fault. Checked AFTER Seed, which
-	// is what fills a new store.
-	if db != nil {
-		certs, cerr := iamstore.ListCerts(bootCtx, db)
-		if cerr != nil || len(certs) == 0 {
-			log.Error("iam store carries no signing certificate — identity answers 503 rather than an empty keyset (cloud stays up)",
-				"err", cerr, "store", StorePath(dir))
-			if cerr != nil {
-				setDegradedReason(fmt.Errorf("list signing certs: %w", cerr))
-			} else {
-				setDegradedReason(errors.New("iam store carries no signing certificate"))
+	activate := func(ctx context.Context) error {
+		embeddedMu.Lock()
+		db, conn := pendingDB, pendingConn
+		embeddedMu.Unlock()
+
+		if db == nil {
+			var err error
+			db, conn, err = openStore(dir)
+			if err != nil {
+				return err
 			}
-			db = nil
-			embeddedDB = nil
+			if conn != nil && !locus.BootMigrateDisabled() {
+				if took, ierr := ensureIndexes(ctx, conn); ierr != nil {
+					log.Warn("iam store indexes not built; lookups scan", "err", ierr, "took", took)
+				} else if took > 0 {
+					log.Info("iam store indexes ready", "took", took)
+				}
+			}
+			db = WrapDirectoryTracker(db)
+			embeddedMu.Lock()
+			pendingDB, pendingConn = db, conn
+			embeddedMu.Unlock()
 		}
-	}
 
-	// A store full of certificates is still not a store that can SIGN, and the
-	// difference is invisible to the check above. A Cert ROW carries the key's
-	// identity — owner, name, algorithm, and the public certificate the JWKS
-	// publishes — while the private half is supplied by the deployment and held in
-	// memory. So the keyset can be complete, every kid can look right, and every
-	// mint still fail: the JWKS would advertise a `kid` that nothing here can
-	// produce a token for, which a relying party reads as a bad token rather than
-	// as a fault on this side.
-	//
-	// RequireSigning asks the question the endpoints ask, at boot instead of on
-	// someone's first sign-in: every published kid, and every cert a reserved-owner
-	// application names, must resolve to key material that matches the certificate
-	// being published. Its error names the certs it wants and where they are read
-	// from, so the answer is one line rather than a 500 to chase.
-	if db != nil {
-		if serr := iamserver.RequireSigning(bootCtx, db); serr != nil {
-			log.Error("iam holds no usable signing key — identity answers 503 rather than publishing a keyset it cannot sign for (cloud stays up)",
-				"err", serr)
-			setDegradedReason(serr)
-			db = nil
-			embeddedDB = nil
+		// Seed is skipped when CLOUD_SKIP_BOOT_MIGRATE is set (stateless serving
+		// replicas perform zero boot mutations; `/cloud migrate` handles seeding).
+		if !locus.BootMigrateDisabled() {
+			if sum, serr := iamserver.Seed(ctx, db, initDataPath); serr != nil {
+				log.Warn("iam seed skipped (non-fatal)", "err", serr, "init_data", initDataPath)
+			} else if sum != nil {
+				log.Info("iam seed applied", "created", sum.Created, "skipped", sum.Skipped, "init_data", initDataPath)
+			}
 		}
-	}
 
-	// The issuers, the other precondition IAM asserts before it serves. RequireIssuer
-	// installs them from IAM_ISSUER and IAM_ISSUER_MAP, and the sign-in origins from
-	// IAM_FEDERATION_ORIGIN_MAP; it is the only place IAM takes an issuer from, so a
-	// process that skipped it, or whose config it refused, mints under none. Refused,
-	// identity answers 503 as it does with no store, rather than serving discovery
-	// documents and sign-ins that each fail on an issuer nobody installed.
-	if ierr := iamserver.RequireIssuer(); ierr != nil {
-		log.Error("iam issuer config refused — identity answers 503 (cloud stays up)", "err", ierr)
-		setDegradedReason(ierr)
-		db = nil
-		embeddedDB = nil
-	}
-
-	if db != nil {
-		if err := ensureSetupToken(bootCtx, db, dir); err != nil {
+		// Verify signing certs and private key material in 2 parallel queries
+		// (1 RTT) instead of 50+ sequential store round-trips.
+		if serr := signingVerify(ctx, db); serr != nil {
+			return serr
+		}
+		if ierr := iamserver.RequireIssuer(); ierr != nil {
+			return ierr
+		}
+		if err := ensureSetupToken(ctx, db, dir); err != nil {
 			log.Warn("iam first-boot setup token check failed", "err", err)
 		}
+
+		embeddedMu.Lock()
+		embeddedConn = conn
+		pendingDB, pendingConn = nil, nil
+		dynDB.store(db)
+		liveDB.store(db)
+		embeddedMu.Unlock()
+
 		probeDB := db
-		readiness.RegisterVitalProbe("iam", readiness.DefaultVitalProbeTTL, func(ctx context.Context) error {
-			return probeIAMStore(ctx, probeDB)
+		readiness.RegisterVitalProbe("iam", readiness.DefaultVitalProbeTTL, func(pctx context.Context) error {
+			return probeIAMStore(pctx, probeDB)
 		})
+		setDegradedReason(nil)
+		return nil
+	}
+
+	bootCtx, bootCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	bootErr := activate(bootCtx)
+	bootCancel()
+	if bootErr != nil {
+		log.Error("iam degraded at boot — identity answers 503 and will self-heal in background (cloud stays up)",
+			"err", bootErr, "store", StorePath(dir))
+		setDegradedReason(bootErr)
+		startRecovery(log, activate)
 	}
 
 	// Real fail-closed health probe (OwnsHealth: true in plugin/iam/main.go).
 	app.Get("/v1/iam/health", iamHealthOp, zip.WithStatus(http.StatusOK, http.StatusServiceUnavailable))
 
-	// ONE registration. An App is a Component, so composing IAM is the same verb as
-	// adding middleware, and cloud's router learns IAM's route patterns and its op
-	// registry — every one of the typed operations a wildcard used to swallow.
+	// ONE registration. On a healthy boot, mount iamserver.NewApp(db) directly
+	// with zero wrapper overhead. On a degraded boot (e.g. transient signing-key
+	// or SQL timeout), mount behind iamGateMiddleware + swappableDB so IAM keeps
+	// its full typed route table, answers 503 while degraded, and self-heals to
+	// live 200 the instant background or on-demand recovery succeeds.
 	host := app
 	// An organization's signing keys are kept in KMS (vault.go); without it an
 	// organization's cert can be neither created nor used to sign.
@@ -376,10 +427,78 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	host.Use(web3Middleware())
 	exposeStats(host)
 	mountSetup(host, dir)
-	host.Use(iamserver.NewApp(db))
+	if live := dynDB.load(); live != nil {
+		host.Use(iamserver.NewApp(live))
+	} else {
+		host.Use(zip.H(iamGateMiddleware(dynDB)))
+		host.Use(iamserver.NewApp(dynDB))
+	}
 
 	log.Info("iam embedded in-process (clean iam-v2, zip-native + hanzoai/orm — iam-v1 retired)", "store", StorePath(dir), "prefixes", Prefixes)
 	return nil
+}
+
+// startRecovery retries IAM store/signing activation in the background (and on
+// demand via triggerRecovery) so a transient boot timeout never wedges a pod
+// permanently in 503 on /v1/iam/.well-known/jwks.
+func startRecovery(log luxlog.Logger, activate func(context.Context) error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	wake := make(chan struct{}, 1)
+	recoveryMu.Lock()
+	recoveryCancel = cancel
+	recoveryDone = done
+	recoveryWake = wake
+	recoveryMu.Unlock()
+
+	go func() {
+		defer close(done)
+		delay := recoveryInitial
+		if delay <= 0 {
+			delay = time.Second
+		}
+		maxDelay := recoveryMax
+		if maxDelay < delay {
+			maxDelay = delay
+		}
+		var lastAttempt atomic.Int64
+		lastAttempt.Store(time.Now().UnixNano())
+		for {
+			t := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-wake:
+				t.Stop()
+				// Rate-limit request-driven wakes so a burst of 503 traffic
+				// triggers at most one probe per recoveryInitial interval.
+				if since := time.Since(time.Unix(0, lastAttempt.Load())); since < delay {
+					rem := delay - since
+					rt := time.NewTimer(rem)
+					select {
+					case <-ctx.Done():
+						rt.Stop()
+						return
+					case <-rt.C:
+					}
+				}
+			case <-t.C:
+			}
+			lastAttempt.Store(time.Now().UnixNano())
+			attemptCtx, attemptCancel := context.WithTimeout(ctx, 15*time.Second)
+			err := activate(attemptCtx)
+			attemptCancel()
+			if err == nil {
+				log.Info("iam recovered — signing keys and identity store live")
+				return
+			}
+			setDegradedReason(err)
+			if delay < maxDelay {
+				delay = min(delay*2, maxDelay)
+			}
+		}
+	}()
 }
 
 // dbPath resolves the identity database within a data directory: {dir}/iam/iam.db.
@@ -588,7 +707,14 @@ func openSQLWithRetry(ctx context.Context, backend, addr string) (orm.DB, error)
 }
 
 // openSQL opens the shared identity store; a test stands in for the server.
-var openSQL = func(backend, addr string) (orm.DB, error) { return iamstore.Open(backend, "", addr) }
+// Stateless serving replicas with CLOUD_SKIP_BOOT_MIGRATE set connect directly
+// via iamstore.Connect without running DDL/nameKey Prepare scans on every boot.
+var openSQL = func(backend, addr string) (orm.DB, error) {
+	if locus.BootMigrateDisabled() {
+		return iamstore.Connect(backend, "", addr)
+	}
+	return iamstore.Open(backend, "", addr)
+}
 
 // errStayed is a move that did not happen: the file store still holds the
 // identities, and serves them.
@@ -715,14 +841,16 @@ func openFile(dir string) (orm.DB, *sql.DB, error) {
 	}
 	// Prepared before it serves, as iamstore.Open prepares the stores it opens: a
 	// row a case-insensitive lookup cannot see is a name that can be registered
-	// twice. One row it cannot read is skipped and logged there, never fatal here.
-	p, err := iamstore.Prepare(context.Background(), db)
-	if err != nil {
-		_ = conn.Close()
-		return nil, nil, fmt.Errorf("iam: prepare the identity store at %s: %w", path, err)
-	}
-	if p.Keyed > 0 || len(p.Skipped) > 0 {
-		luxlog.Default().Info("iam store prepared", "path", path, "keyed", p.Keyed, "skipped", len(p.Skipped))
+	// twice. Skip on stateless serving replicas with CLOUD_SKIP_BOOT_MIGRATE set.
+	if !locus.BootMigrateDisabled() {
+		p, err := iamstore.Prepare(context.Background(), db)
+		if err != nil {
+			_ = conn.Close()
+			return nil, nil, fmt.Errorf("iam: prepare the identity store at %s: %w", path, err)
+		}
+		if p.Keyed > 0 || len(p.Skipped) > 0 {
+			luxlog.Default().Info("iam store prepared", "path", path, "keyed", p.Keyed, "skipped", len(p.Skipped))
+		}
 	}
 	if devBootstrapAllowed() {
 		if rerr := repairDevStore(context.Background(), db, dir); rerr != nil {

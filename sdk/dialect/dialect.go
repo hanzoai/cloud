@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"hanzo.ai/cloud/internal/session"
+	"hanzo.ai/cloud/sdk/locus"
 	"reflect"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"weak"
 )
@@ -23,6 +25,41 @@ type Dialect struct{ postgres bool }
 // servers holds the driver types that speak to a PostgreSQL server. The SDK links
 // no server driver; the one that opens server handles names itself here, once.
 var servers sync.Map // reflect.Type -> struct{}
+
+type bootMigrateHooks struct {
+	isPopulated   func(*sql.DB) bool
+	markPopulated func(*sql.DB)
+}
+
+var bootHooks atomic.Pointer[bootMigrateHooks]
+
+// SetBootMigratedHooks registers driver hooks that identify already-populated
+// PostgreSQL schemas so Dialect.Migrate can skip redundant advisory-locked DDL
+// on stateless serving replicas (CLOUD_SKIP_BOOT_MIGRATE=1) while still
+// migrating brand-new per-tenant schemas created at runtime.
+func SetBootMigratedHooks(isPopulated func(*sql.DB) bool, markPopulated func(*sql.DB)) {
+	if isPopulated == nil && markPopulated == nil {
+		bootHooks.Store(nil)
+		return
+	}
+	bootHooks.Store(&bootMigrateHooks{
+		isPopulated:   isPopulated,
+		markPopulated: markPopulated,
+	})
+}
+
+func isBootMigrated(db *sql.DB) bool {
+	if h := bootHooks.Load(); h != nil && h.isPopulated != nil {
+		return h.isPopulated(db)
+	}
+	return false
+}
+
+func markBootMigrated(db *sql.DB) {
+	if h := bootHooks.Load(); h != nil && h.markPopulated != nil {
+		h.markPopulated(db)
+	}
+}
 
 // Server marks d's type as a PostgreSQL driver. Every handle on any other driver
 // is SQLite, the SDK's own engine.
@@ -440,6 +477,12 @@ func RegisterMigrationScope(db *sql.DB, pool any, schema string) {
 }
 
 func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
+	// Stateless serving replicas skip redundant advisory-locked DDL on schemas
+	// already populated by `/cloud migrate`, while brand-new tenant schemas
+	// created at runtime still run fn(tx) once and record themselves populated.
+	if d.postgres && locus.BootMigrateDisabled() && isBootMigrated(db) {
+		return nil
+	}
 	var cacheKey migrationCacheKey
 	var hasScope bool
 	if d.postgres && db != nil && fn != nil {
@@ -479,6 +522,9 @@ func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) er
 	}
 	if hasScope {
 		migratedSchemas.Store(cacheKey, struct{}{})
+	}
+	if d.postgres {
+		markBootMigrated(db)
 	}
 	return nil
 }

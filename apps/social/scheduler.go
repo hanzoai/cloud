@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
 
 	luxlog "lux.network/log"
 
@@ -103,6 +104,11 @@ func startScheduler(s *cloud.Service[state]) func() {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		defer close(stopped)
+		if locus.BootMigrateDisabled() {
+			if err := recoverStale(s); err != nil && ctx.Err() == nil {
+				s.Log.Warn("social: deferred stale-publish recovery failed", "err", err)
+			}
+		}
 		for {
 			nextAt, hasScheduled, err := s.State.store.NextScheduledAt(ctx)
 			if err != nil {

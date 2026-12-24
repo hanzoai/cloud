@@ -9,6 +9,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/text"
 	"zap-proto.io/zip"
 )
@@ -142,11 +143,15 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	b := cloud.NewBase(deps, "social")
 	s := &cloud.Service[state]{Base: b, State: state{store: store, pub: newPublisher(deps)}}
 	// Reset any post a process that is gone left mid-publish (→ failed, retryable)
-	// BEFORE the scheduler starts, so a stuck claim never wedges a scheduled post. Only
-	// a stale one: replicas that are publishing now are not this process's to fail.
-	if err := recoverStale(s); err != nil {
-		_ = store.Close()
-		return fmt.Errorf("social.Use:  recover: %w", err)
+	// BEFORE the scheduler starts, so a stuck claim never wedges a scheduled post.
+	// On stateless serving replicas (CLOUD_SKIP_BOOT_MIGRATE=1), startScheduler runs
+	// recoverStale asynchronously at the top of its goroutine before its first due
+	// sweep so cold boot never blocks on a write transaction.
+	if !locus.BootMigrateDisabled() {
+		if err := recoverStale(s); err != nil {
+			_ = store.Close()
+			return fmt.Errorf("social.Use:  recover: %w", err)
+		}
 	}
 	mounted = s
 	stopScheduler = startScheduler(s)

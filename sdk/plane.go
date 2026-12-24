@@ -171,9 +171,11 @@ func reply(c *zip.Ctx, f *zapmcp.Frame) error {
 
 var planeApp struct {
 	sync.Mutex
-	app  *zip.App
-	host *zip.Host
-	once map[string]bool
+	app      *zip.App
+	host     *zip.Host
+	once     map[string]bool
+	stages   []*zip.App
+	lateBusy int
 }
 
 // Plane is the app internal ops register on. Every app in this process shares
@@ -221,18 +223,35 @@ func ensurePlaneLocked() *zip.App {
 	return planeApp.app
 }
 
+func newPlaneStage() *zip.App {
+	return zip.New(zip.Config{
+		AppName:        "plane-stage",
+		SocketMode:     planeMode,
+		ReadBufferSize: edge.ReadBufferSize(),
+		OpenAPI:        zip.OpenAPIConfig{Disabled: true},
+		MCP:            zip.MCPConfig{Disabled: true},
+	})
+}
+
 func Plane() *zip.App {
 	planeApp.Lock()
 	defer planeApp.Unlock()
-	return ensurePlaneLocked()
+	app := ensurePlaneLocked()
+	if app.Frozen() && planeApp.lateBusy > 0 {
+		stage := newPlaneStage()
+		planeApp.stages = append(planeApp.stages, stage)
+		return stage
+	}
+	return app
 }
 
 // PlaneOnce runs register exactly once per key on the current plane app
 // instance so retrying a partially failed subsystem mount never registers the
 // same internal op twice. ResetPlane clears the key map alongside the app.
-// If the plane is already serving (frozen by ServePlanes), PlaneOnce builds a
-// child *zip.App and atomically publishes it via Host.Include instead of
-// mutating the frozen root app and panicking the process.
+// If the plane is already frozen/serving (e.g. a degraded subsystem recovering
+// after ServePlanes), ops are staged onto an unfrozen component and atomically
+// hot-included into the live *zip.Host via Host.Include without mutating the
+// frozen root app.
 // Callers must register on the passed *zip.App (never call Plane/PlaneOnce
 // recursively inside register).
 func PlaneOnce(key string, register func(app *zip.App)) {
@@ -245,28 +264,73 @@ func PlaneOnce(key string, register func(app *zip.App)) {
 	if planeApp.once[key] {
 		return
 	}
-	if app.Frozen() {
-		if planeApp.host == nil {
-			return
-		}
-		child := zip.New(zip.Config{
-			AppName:               key,
-			DisableStartupMessage: true,
-			MCP:                   zip.MCPConfig{Disabled: true},
-			OpenAPI:               zip.OpenAPIConfig{Disabled: true},
-		})
-		register(child)
-		if err := unpriced(child); err != nil {
-			panic(fmt.Errorf("plane %s: %w", key, err))
-		}
-		if err := planeApp.host.Include(child); err != nil {
-			panic(fmt.Errorf("plane %s: include on live plane: %w", key, err))
-		}
+	if !app.Frozen() {
+		register(app)
 		planeApp.once[key] = true
 		return
 	}
-	register(app)
+	stage := newPlaneStage()
+	register(stage)
 	planeApp.once[key] = true
+	if planeApp.host != nil {
+		if err := includePlaneStageLocked(stage); err != nil {
+			luxlog.Default().Warn("plane: deferred op include failed", "key", key, "err", err)
+		}
+	}
+}
+
+func includePlaneStageLocked(stage *zip.App) error {
+	if stage == nil || planeApp.host == nil {
+		return nil
+	}
+	if err := stage.Build(); err != nil {
+		return err
+	}
+	if len(stage.Registry()) == 0 {
+		return nil
+	}
+	if err := unpriced(stage); err != nil {
+		return err
+	}
+	return planeApp.host.Include(stage)
+}
+
+func planeMountEnter() {
+	planeApp.Lock()
+	planeApp.lateBusy++
+	planeApp.Unlock()
+}
+
+func planeMountLeave() {
+	planeApp.Lock()
+	if planeApp.lateBusy > 0 {
+		planeApp.lateBusy--
+	}
+	if planeApp.lateBusy == 0 {
+		flushPlaneStagesLocked()
+	}
+	planeApp.Unlock()
+}
+
+func flushPlaneStages() {
+	planeApp.Lock()
+	defer planeApp.Unlock()
+	if planeApp.lateBusy == 0 {
+		flushPlaneStagesLocked()
+	}
+}
+
+func flushPlaneStagesLocked() {
+	if planeApp.host == nil || len(planeApp.stages) == 0 {
+		return
+	}
+	stages := planeApp.stages
+	planeApp.stages = nil
+	for _, stage := range stages {
+		if err := includePlaneStageLocked(stage); err != nil {
+			luxlog.Default().Warn("plane: staged op include skipped", "err", err)
+		}
+	}
 }
 
 // ResetPlane drops the process's plane app and every op declared on it.
@@ -282,12 +346,16 @@ func PlaneOnce(key string, register func(app *zip.App)) {
 func ResetPlane() {
 	planeApp.Lock()
 	defer planeApp.Unlock()
-	if planeApp.app != nil {
+	if planeApp.host != nil {
+		_ = planeApp.host.Close()
+	} else if planeApp.app != nil {
 		_ = planeApp.app.Shutdown()
 	}
-	planeApp.app = nil
 	planeApp.host = nil
+	planeApp.app = nil
 	planeApp.once = nil
+	planeApp.stages = nil
+	planeApp.lateBusy = 0
 }
 
 // ServePlane binds the canonical socket for one app name and serves every op
@@ -323,6 +391,12 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 	}
 	planeApp.Lock()
 	app := ensurePlaneLocked()
+	if !app.Frozen() {
+		if err := app.Build(); err != nil {
+			planeApp.Unlock()
+			return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
+		}
+	}
 	if err := unpriced(app); err != nil {
 		planeApp.Unlock()
 		return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
@@ -333,6 +407,9 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 		return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
 	}
 	planeApp.host = host
+	if planeApp.lateBusy == 0 {
+		flushPlaneStagesLocked()
+	}
 	planeApp.Unlock()
 	errs := make(chan error, 1)
 	go func() { errs <- host.Wait() }()
@@ -351,7 +428,7 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 				planeApp.host = nil
 			}
 			planeApp.Unlock()
-			_ = app.Shutdown()
+			_ = host.Close()
 			return nil, fmt.Errorf("plane %s: %w", name, waitErrs[i])
 		}
 		// This process was asked to serve this plane, so from here on its socket
@@ -364,7 +441,7 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 		}
 	}
 	return func() error {
-		if err := app.Shutdown(); err != nil {
+		if err := host.Close(); err != nil {
 			return err
 		}
 		select {

@@ -48,39 +48,43 @@ func Placed(ctx context.Context, log luxlog.Logger, ns namespace.Namespace, subs
 	if err != nil {
 		return nil, err
 	}
-	state, _, err := s.state(ctx, schema)
-	if err != nil {
-		return nil, err
-	}
-	if state != stateMoved && legacy != "" && fileExists(legacy) {
-		mode, err := MoveMode()
+	if _, ok := s.moved.Load(schema); !ok {
+		state, _, err := s.state(ctx, schema)
 		if err != nil {
 			return nil, err
 		}
-		if mode == Never {
-			return nil, nil
-		}
-		if prepare != nil {
-			if err := prepare(); err != nil {
+		if state == stateMoved {
+			s.moved.Store(schema, struct{}{})
+		} else if legacy != "" && fileExists(legacy) {
+			mode, err := MoveMode()
+			if err != nil {
 				return nil, err
 			}
-		}
-		_, err = move(ctx, log, ns, subsystem, dir, legacy, func(db *sql.DB) (io.Closer, error) {
-			if !dialect.Of(db).Postgres() {
-				return nopCloser{}, nil // the file was brought up to date by prepare
+			if mode == Never {
+				return nil, nil
 			}
-			return open(s.host(schema))
-		}, nil, nil)
-		switch {
-		case err == nil:
-			log.Info("sql move: store moved to hanzo-sql", "subsystem", subsystem, "namespace", ns, "from", legacy)
-		case ctx.Err() != nil:
-			return nil, ctx.Err()
-		case errors.Is(err, ErrMoving):
-			return nil, err
-		default:
-			log.Warn("sql move: the store stays on its file", "subsystem", subsystem, "namespace", ns, "err", err)
-			return nil, nil
+			if prepare != nil {
+				if err := prepare(); err != nil {
+					return nil, err
+				}
+			}
+			_, err = move(ctx, log, ns, subsystem, dir, legacy, func(db *sql.DB) (io.Closer, error) {
+				if !dialect.Of(db).Postgres() {
+					return nopCloser{}, nil // the file was brought up to date by prepare
+				}
+				return open(s.host(schema))
+			}, nil, nil)
+			switch {
+			case err == nil:
+				log.Info("sql move: store moved to hanzo-sql", "subsystem", subsystem, "namespace", ns, "from", legacy)
+			case ctx.Err() != nil:
+				return nil, ctx.Err()
+			case errors.Is(err, ErrMoving):
+				return nil, err
+			default:
+				log.Warn("sql move: the store stays on its file", "subsystem", subsystem, "namespace", ns, "err", err)
+				return nil, nil
+			}
 		}
 	}
 	if err := s.ensure(schema, ns, subsystem); err != nil {

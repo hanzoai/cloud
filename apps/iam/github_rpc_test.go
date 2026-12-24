@@ -32,9 +32,9 @@ func TestGitHubPeopleNamesTheOldestLivePersonWhoLinkedAnAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prev := embeddedDB
-	embeddedDB = db
-	t.Cleanup(func() { embeddedDB = prev; _ = db.Close() })
+	prev := DB()
+	setEmbeddedDB(db)
+	t.Cleanup(func() { setEmbeddedDB(prev); _ = db.Close() })
 	seatGitHub(t, db, "sub-new", "other", "ann2", "1001", "2026-05-01T00:00:00Z", "normal-user", false)
 	seatGitHub(t, db, "sub-old", "acme", "ann", "1001", "2026-01-01T00:00:00Z", "normal-user", false)
 	seatGitHub(t, db, "sub-bar", "acme", "bar", "1002", "2026-01-01T00:00:00Z", "normal-user", true)

@@ -171,6 +171,9 @@ func (s *Store) migrate() error {
 	}); err != nil {
 		return err
 	}
+	if d.Postgres() && locus.BootMigrateDisabled() {
+		return nil
+	}
 	return s.moveToKMS(ctx)
 }
 

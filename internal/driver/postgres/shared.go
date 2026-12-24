@@ -501,7 +501,9 @@ func (c *schemaConnector) connectOnce(ctx context.Context) (driver.Conn, bool, e
 	}, false, nil
 }
 
-func (c *schemaConnector) Driver() driver.Driver { return stdlib.GetDefaultDriver() }
+func (c *schemaConnector) Driver() driver.Driver {
+	return schemaDriver{Driver: stdlib.GetDefaultDriver(), schema: c.schema}
+}
 
 // schemaConn wraps one checked-out physical *sql.Conn from server.shared scoped
 // to a single tenant schema. Because the per-schema *sql.DB sets MaxIdleConns(0)

@@ -39,9 +39,9 @@ func rolesStore(t *testing.T) orm.DB {
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
-	prev := embeddedDB
-	embeddedDB = db
-	t.Cleanup(func() { embeddedDB = prev; db.Close() })
+	prev := DB()
+	setEmbeddedDB(db)
+	t.Cleanup(func() { setEmbeddedDB(prev); db.Close() })
 
 	seatUser(t, db, joshSub, "agency", "josh", false, false)
 	seatUser(t, db, zSub, "hanzo", "z", true, false)
@@ -265,7 +265,7 @@ func (q flakyQuery) GetAll(context.Context, any) ([]orm.Key, error) {
 // is what turned their automations off.
 func TestRolesSayNothingWhenTheSetCannotBeRead(t *testing.T) {
 	db := rolesStore(t)
-	embeddedDB = flaky{DB: db, failed: new(atomic.Bool)}
+	setEmbeddedDB(flaky{DB: db, failed: new(atomic.Bool)})
 	if got, err := roles(zip.WithCaller(context.Background(), zip.Caller{User: joshSub, Org: "client"}), nil); err == nil {
 		t.Fatalf("a failed read answered %+v, want an error", got)
 	}

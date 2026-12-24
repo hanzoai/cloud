@@ -402,6 +402,9 @@ CREATE TABLE IF NOT EXISTS platform_settings (
 	}); err != nil {
 		return err
 	}
+	if d.Postgres() && locus.BootMigrateDisabled() {
+		return nil
+	}
 	return s.moveToKMS(ctx)
 }
 

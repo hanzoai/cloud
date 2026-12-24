@@ -14,6 +14,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
@@ -554,7 +555,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// imports the root package, root imports routers), so the root package holds the
 	// client and this is the one call that fills it.
 	host.SetSwitchReader(Bool)
-	c.carried(deps.Audit)
+	if !locus.BootMigrateDisabled() {
+		c.carried(deps.Audit)
+	}
 	svc := &cloud.Service[state]{Base: b, State: state{client: c, audit: deps.Audit}}
 	routes(app, svc)
 	exposeHold()

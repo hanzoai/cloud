@@ -198,8 +198,10 @@ CREATE TABLE IF NOT EXISTS mcp_servers (
 		}); err != nil {
 			return nil, fmt.Errorf("tools: mcp-server migrate: %w", err)
 		}
-		if err := s.moveToKMS(ctx); err != nil {
-			return nil, err
+		if !(d.Postgres() && locus.BootMigrateDisabled()) {
+			if err := s.moveToKMS(ctx); err != nil {
+				return nil, err
+			}
 		}
 		return s, nil
 	})

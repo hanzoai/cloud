@@ -537,22 +537,25 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 	// Mount are live by now — so zip.DialApp(app) resolving a socket always means
 	// "the app is up", and an up app answering 404 for an op means version skew:
 	// two different, diagnosable facts.
-	var planeStops []func() error
+	planeNames := make([]string, 0, len(plugins))
 	for _, p := range plugins {
-		if p.Name == "" {
-			continue
+		if p.Name != "" {
+			planeNames = append(planeNames, p.Name)
 		}
-		if stop, err := cloud.ServePlane(p.Name, luxlog.Default()); err != nil {
-			luxlog.Default().Warn("plane: socket not served", "app", p.Name, "err", err)
+	}
+	var planeStop func() error
+	if len(planeNames) > 0 {
+		if stop, err := cloud.ServePlanes(planeNames, luxlog.Default()); err != nil {
+			luxlog.Default().Warn("plane: sockets not served", "apps", planeNames, "err", err)
 		} else {
-			planeStops = append(planeStops, stop)
+			planeStop = stop
 		}
 	}
 	stopPlanes := func() {
-		for _, s := range planeStops {
-			_ = s()
+		if planeStop != nil {
+			_ = planeStop()
+			planeStop = nil
 		}
-		planeStops = nil
 	}
 	defer stopPlanes()
 

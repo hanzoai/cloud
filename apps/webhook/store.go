@@ -38,6 +38,7 @@ import (
 
 	"hanzo.ai/cloud/internal/escrow"
 	"hanzo.ai/cloud/sdk/dialect"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/tenure"
 )
@@ -181,6 +182,9 @@ CREATE INDEX IF NOT EXISTS delivery_endpoint ON delivery(endpoint_id, id DESC);`
 		return nil
 	}); err != nil {
 		return err
+	}
+	if d.Postgres() && locus.BootMigrateDisabled() {
+		return nil
 	}
 	return s.moveToKMS(ctx)
 }

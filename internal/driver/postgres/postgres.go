@@ -24,6 +24,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/base32"
 	"errors"
 	"fmt"
@@ -44,9 +45,49 @@ import (
 	ormpool "hanzo.ai/orm/pool"
 )
 
+// schemaDriver tags a multiplexed per-schema *sql.DB facade with its PostgreSQL
+// schema name so dialect.Migrate can identify already-populated schemas in O(1)
+// without maintaining a map of *sql.DB handles.
+type schemaDriver struct {
+	driver.Driver
+	schema string
+}
+
+func (d schemaDriver) Schema() string { return d.schema }
+func (schemaDriver) IsPostgres() bool { return true }
+
+// populatedSchemas caches PostgreSQL schema names known to already contain
+// migrated tables (preloaded in one catalog query during server.prove and
+// updated whenever a brand-new schema finishes Dialect.Migrate).
+var populatedSchemas sync.Map // schema string -> struct{}
+
+func isSchemaPopulated(db *sql.DB) bool {
+	if db == nil {
+		return false
+	}
+	if sd, ok := db.Driver().(interface{ Schema() string }); ok && sd.Schema() != "" {
+		_, populated := populatedSchemas.Load(sd.Schema())
+		return populated
+	}
+	return false
+}
+
+func markSchemaPopulated(db *sql.DB) {
+	if db == nil {
+		return
+	}
+	if sd, ok := db.Driver().(interface{ Schema() string }); ok && sd.Schema() != "" {
+		populatedSchemas.Store(sd.Schema(), struct{}{})
+	}
+}
+
 // The SDK's dialect tells the engines apart by driver, and links no server driver
 // of its own: this is the one that opens server handles, so it names itself.
-func init() { dialect.Server(stdlib.GetDefaultDriver()) }
+func init() {
+	dialect.Server(stdlib.GetDefaultDriver())
+	dialect.Server(schemaDriver{})
+	dialect.SetBootMigratedHooks(isSchemaPopulated, markSchemaPopulated)
+}
 
 // The shape of one store's pool: enough connections for concurrent readers and one
 // writer's transaction, one kept warm, and idle backends held for 5 minutes to avoid
@@ -375,10 +416,11 @@ func (s *server) prove(where string) error {
 		}
 		var n int
 		if err := s.admin.QueryRowContext(ctx, `SELECT COUNT(*) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname IN ('cloud_schemas', 'cloud_leases', 'cloud_deployment') AND c.relkind IN ('r', 'p')`).Scan(&n); err == nil && n == 3 {
+			s.preloadSchemas(ctx)
 			return nil
 		}
 	}
-	return s.locked(ctx, lockProvision, func(tx *sql.Tx) error {
+	if err := s.locked(ctx, lockProvision, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS `+registry+` (
   schema    TEXT PRIMARY KEY,
   namespace TEXT NOT NULL,
@@ -422,7 +464,43 @@ CREATE TABLE IF NOT EXISTS `+bound+` (
 			return fmt.Errorf("this hanzo-sql belongs to deployment %q and this process is %q: refusing to open another deployment's stores (to move the database deliberately, DELETE FROM %s)", owner, me, bound)
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	s.preloadSchemas(ctx)
+	return nil
+}
+
+// preloadSchemas loads every already-provisioned schema (and whether it already
+// holds tables) in ONE read-only catalog query, eliminating 60+ advisory-locked
+// CREATE SCHEMA / INSERT INTO cloud_schemas / Dialect.Migrate boot transactions
+// that previously contended on s.admin during parallel UseAll waves.
+func (s *server) preloadSchemas(ctx context.Context) {
+	rows, err := s.admin.QueryContext(ctx, `
+		SELECT cs.schema,
+		       EXISTS (
+		           SELECT 1 FROM pg_catalog.pg_class c
+		           WHERE c.relnamespace = n.oid AND c.relkind IN ('r', 'p')
+		       )
+		FROM `+registry+` cs
+		JOIN pg_catalog.pg_namespace n ON n.nspname = cs.schema
+		WHERE cs.state = 'moved'`)
+	if err != nil {
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var schema string
+		var hasTables bool
+		if err := rows.Scan(&schema, &hasTables); err != nil {
+			return
+		}
+		s.made.Store(schema, struct{}{})
+		s.moved.Store(schema, struct{}{})
+		if hasTables {
+			populatedSchemas.Store(schema, struct{}{})
+		}
+	}
 }
 
 // locked runs fn in a transaction holding the advisory lock named name.

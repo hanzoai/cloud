@@ -104,8 +104,8 @@ func TestDirectoryChangesIsPlatformOnly(t *testing.T) {
 func TestDirectoryChangesIncrementalSnapshotDeltaDeleteAndReset(t *testing.T) {
 	rawDB := rolesStore(t)
 	db := WrapDirectoryTracker(rawDB)
-	embeddedDB = db
-	t.Cleanup(func() { embeddedDB = rawDB })
+	setEmbeddedDB(db)
+	t.Cleanup(func() { setEmbeddedDB(rawDB) })
 
 	ctx := context.Background()
 	platform := zip.WithCaller(ctx, zip.Caller{Org: authz.AdminOrg})
@@ -228,8 +228,8 @@ func BenchmarkDirectoryChangesIdlePoll(b *testing.B) {
 	ctx := context.Background()
 	rawDB := rolesStore(&testing.T{})
 	db := WrapDirectoryTracker(rawDB)
-	embeddedDB = db
-	defer func() { embeddedDB = rawDB }()
+	setEmbeddedDB(db)
+	defer func() { setEmbeddedDB(rawDB) }()
 
 	for i := 0; i < 1000; i++ {
 		u := orm.New[iamschema.User](db)

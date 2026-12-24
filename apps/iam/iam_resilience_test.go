@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +16,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/readiness"
+	"hanzo.ai/iam/pkg/model"
 	"hanzo.ai/orm"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
@@ -200,5 +202,133 @@ func TestIAMVitalProbeRegistersAndDetectsStoreFailure(t *testing.T) {
 	}
 	if reason := readiness.CheckVitalProbe(context.Background(), "iam"); reason != "" {
 		t.Fatalf("probe still active after Shutdown: %q", reason)
+	}
+}
+
+type countingQueryDB struct {
+	orm.DB
+	queries atomic.Int64
+}
+
+func (c *countingQueryDB) Query(kind string) orm.Query {
+	c.queries.Add(1)
+	return c.DB.Query(kind)
+}
+
+func TestVerifySigningFastCollapsesSQLQueries(t *testing.T) {
+	dir := storeWithSigningCert(t, "cert-fast-verify")
+	mountSigningKey(t, "cert-fast-verify")
+
+	db, conn, err := openFile(dir)
+	if err != nil {
+		t.Fatalf("openFile: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	// Add 15 reserved-owner applications referencing the signing cert; uncached
+	// RequireSigning executes 35+ queries, while verifySigningFast must execute
+	// exactly 2 queries (1 certs + 1 admin applications).
+	ctx := context.Background()
+	for i := range 15 {
+		a := orm.New[model.Application](db)
+		a.Owner = "admin"
+		a.Name = fmt.Sprintf("fast-app-%d", i)
+		a.ClientId = fmt.Sprintf("fast-client-%d", i)
+		a.Cert = "cert-fast-verify"
+		a.SetId("admin/" + a.Name)
+		if err := a.CreateCtx(ctx); err != nil {
+			t.Fatalf("create app %d: %v", i, err)
+		}
+	}
+
+	counted := &countingQueryDB{DB: db}
+	if err := verifySigningFast(ctx, counted); err != nil {
+		t.Fatalf("verifySigningFast: %v", err)
+	}
+	if got := counted.queries.Load(); got != 2 {
+		t.Fatalf("verifySigningFast executed %d queries, want exactly 2", got)
+	}
+}
+
+func TestIAMSelfHealsAfterTransientSigningTimeout(t *testing.T) {
+	origVerify := signingVerify
+	origInitial := recoveryInitial
+	origMax := recoveryMax
+	recoveryInitial = 15 * time.Millisecond
+	recoveryMax = 30 * time.Millisecond
+	t.Cleanup(func() {
+		signingVerify = origVerify
+		recoveryInitial = origInitial
+		recoveryMax = origMax
+		_ = Shutdown()
+		readiness.UnregisterVitalProbe("iam")
+	})
+
+	var failBoot atomic.Bool
+	failBoot.Store(true)
+	signingVerify = func(ctx context.Context, db orm.DB) error {
+		if failBoot.Load() {
+			return fmt.Errorf("signing key: %w", context.DeadlineExceeded)
+		}
+		return verifySigningFast(ctx, db)
+	}
+
+	dir := storeWithSigningCert(t, "cert-self-heal")
+	mountSigningKey(t, "cert-self-heal")
+	t.Setenv("CLOUD_DATA_DIR", dir)
+	t.Setenv("initDataFile", filepath.Join(dir, "absent.json"))
+	t.Setenv("IAM_ISSUER", "https://hanzo.ai")
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+	if err := Use(app, cloud.Deps{}); err != nil {
+		t.Fatalf("Use: %v", err)
+	}
+
+	// Initially fails closed (503) on both JWKS and health.
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/.well-known/jwks", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("initial jwks: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("initial /v1/iam/.well-known/jwks = %d, want 503", resp.StatusCode)
+	}
+	if DB() != nil {
+		t.Fatal("DB() must be nil while IAM is degraded")
+	}
+
+	// Clear the transient timeout; background recovery must self-heal the pod
+	// without a restart.
+	failBoot.Store(false)
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if DB() != nil {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if DB() == nil {
+		t.Fatal("IAM did not self-heal after transient signing timeout cleared")
+	}
+
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/.well-known/jwks", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("recovered jwks: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("recovered /v1/iam/.well-known/jwks = %d, want 200", resp.StatusCode)
+	}
+
+	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/health", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("recovered health: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("recovered /v1/iam/health = %d, want 200", resp.StatusCode)
+	}
+	if d := readiness.Degradations()["iam"]; d != "" {
+		t.Fatalf("readiness.Degradations()[\"iam\"] = %q after self-heal, want empty", d)
 	}
 }

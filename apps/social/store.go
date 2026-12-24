@@ -96,8 +96,10 @@ func openStore(dir string, master []byte, k escrow.KMS) (*Store, error) {
 		if err := s.d.Migrate(ctx, db, func(tx *sql.Tx) error { return s.migrate(ctx, tx) }); err != nil {
 			return nil, err
 		}
-		if err := s.moveToKMS(ctx); err != nil {
-			return nil, err
+		if !(s.d.Postgres() && locus.BootMigrateDisabled()) {
+			if err := s.moveToKMS(ctx); err != nil {
+				return nil, err
+			}
 		}
 		return s, nil
 	})
