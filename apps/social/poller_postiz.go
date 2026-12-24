@@ -19,10 +19,11 @@ import (
 )
 
 const (
-	// postizPollerIntervalEnv overrides the poller cadence (Go duration; "0"/"off"/"false"
-	// disables). Default 2 minutes.
+	// postizPollerIntervalEnv enables the legacy Postiz poller only when explicitly
+	// set to a positive Go duration. Default 0 (disabled): Postiz events arrive via
+	// webhook (ingest_postiz.go), avoiding meaningless periodic polling.
 	postizPollerIntervalEnv = "CLOUD_SOCIAL_POSTIZ_POLL_INTERVAL"
-	defaultPostizInterval   = 2 * time.Minute
+	defaultPostizInterval   = time.Duration(0)
 
 	// postizPage bounds one poller page so a large account never blocks a tick.
 	postizPage = 100

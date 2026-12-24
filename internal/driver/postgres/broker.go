@@ -598,18 +598,37 @@ func (l *lease) backend(ctx context.Context) (*sql.Conn, error) {
 		return l.db.Conn(ctx)
 	}
 	for {
-		if st := l.db.Stats(); st.OpenConnections < brokerOpen() || st.Idle > 0 {
-			return l.db.Conn(ctx)
+		// Always resolve via rolePool so active schemas refresh their LRU timestamp
+		// and transparently recover if an idle pool was evicted by rolePoolsMax,
+		// preventing long-lived broker clients from getting stuck on sql: database is closed.
+		db, err := l.s.rolePool(l.schema)
+		if err != nil {
+			return nil, err
+		}
+		l.db = db
+		if st := db.Stats(); st.OpenConnections < brokerOpen() || st.Idle > 0 {
+			c, err := db.Conn(ctx)
+			if err != nil && strings.Contains(err.Error(), "database is closed") {
+				continue
+			}
+			return c, err
 		}
 		tctx, cancel := context.WithTimeout(ctx, 3*time.Millisecond)
-		c, err := l.db.Conn(tctx)
+		c, err := db.Conn(tctx)
 		waited := tctx.Err() != nil && ctx.Err() == nil
 		cancel()
+		if err != nil && strings.Contains(err.Error(), "database is closed") {
+			continue
+		}
 		if err == nil || !waited {
 			return c, err
 		}
 		if !l.s.evictWarm() {
-			return l.db.Conn(ctx)
+			c, err := db.Conn(ctx)
+			if err != nil && strings.Contains(err.Error(), "database is closed") {
+				continue
+			}
+			return c, err
 		}
 	}
 }

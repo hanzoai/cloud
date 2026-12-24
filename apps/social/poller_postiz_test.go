@@ -57,3 +57,10 @@ func TestPostizPoller_PrefersPublicAPIPrefixAndRejectsHTMLFallback(t *testing.T)
 		t.Fatalf("expected /api/public/v1 paths, saw %v", seen)
 	}
 }
+
+func TestPostizPoller_DisabledByDefault(t *testing.T) {
+	t.Setenv(postizPollerIntervalEnv, "")
+	if got := postizPollerInterval(nil); got != 0 {
+		t.Fatalf("postizPollerInterval default = %v, want 0 (disabled)", got)
+	}
+}

@@ -76,21 +76,11 @@ func seedOrg(t *testing.T, org string, l Sync) Sync {
 
 func TestReconcileIntervalEnv(t *testing.T) {
 	log := luxlog.New("test")
-	cases := map[string]time.Duration{
-		"":      0,
-		"0":     0,
-		"off":   0,
-		"OFF":   0,
-		"false": 0,
-		"nope":  0, // unparseable → disabled (fail-safe), never a surprise cadence
-		"-5m":   0, // non-positive → disabled
-		"10m":   10 * time.Minute,
-		"30s":   30 * time.Second,
-	}
-	for raw, want := range cases {
+	// Periodic GitHub polling is permanently disabled in favor of GitHub App webhooks.
+	for _, raw := range []string{"", "0", "off", "OFF", "false", "nope", "-5m", "10m", "30s"} {
 		t.Setenv(reconcileIntervalEnv, raw)
-		if got := reconcileInterval(log); got != want {
-			t.Fatalf("reconcileInterval(%q) = %v, want %v", raw, got, want)
+		if got := reconcileInterval(log); got != 0 {
+			t.Fatalf("reconcileInterval(%q) = %v, want 0 (polling retired)", raw, got)
 		}
 	}
 }
@@ -210,15 +200,10 @@ func storeForTest(t *testing.T, org string) *store {
 
 func TestSchedulerLifecycle(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		// Disabled ⇒ a no-op stop that is safe to call (idempotently).
-		t.Setenv(reconcileIntervalEnv, "off")
-		mountSync(t)
-		stop := startScheduler(mounted.Load())
-		stop()
-		stop() // idempotent
-
-		// Enabled at a tight cadence ⇒ the ticker fires a sweep; stop drains cleanly.
+		// Periodic polling is permanently retired: startScheduler returns an idempotent
+		// no-op stop and never fires background poll sweeps even when the legacy env is set.
 		t.Setenv(reconcileIntervalEnv, "20ms")
+		mountSync(t)
 		fp := &countingProvider{kind: "git"}
 		registerProvider(fp)
 		seedOrg(t, "acme", Sync{
@@ -226,14 +211,12 @@ func TestSchedulerLifecycle(t *testing.T) {
 			Source: Endpoint{Provider: provGitHub, Locator: "https://github.com/hanzoai/cloud.git"},
 			Target: Endpoint{Provider: provNative, Locator: "cloud"},
 		})
-		stop = startScheduler(mounted.Load())
-		deadline := time.Now().Add(2 * time.Second)
-		for fp.count() == 0 && time.Now().Before(deadline) {
-			time.Sleep(20 * time.Millisecond)
-		}
+		stop := startScheduler(mounted.Load())
+		time.Sleep(60 * time.Millisecond)
 		stop()
-		if fp.count() == 0 {
-			t.Fatal("enabled scheduler must have run at least one sweep within 2s")
+		stop() // idempotent
+		if fp.count() != 0 {
+			t.Fatalf("retired scheduler must not poll in background, got %d sweeps", fp.count())
 		}
 	})
 }

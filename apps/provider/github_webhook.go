@@ -123,7 +123,7 @@ func githubWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	case "installation":
 		return handleGitHubInstallationEvent(s, c, body)
 	case "installation_repositories":
-		return c.JSON(http.StatusOK, map[string]any{"forgot": "repository index"})
+		return handleGitHubInstallationReposEvent(s, c, body)
 	default:
 		return c.JSON(http.StatusOK, map[string]any{"ignored": "event"})
 	}
@@ -253,30 +253,105 @@ func refShort(ref string) string {
 	return ref
 }
 
-// handleGitHubInstallationEvent unbinds an installation GitHub reports deleted.
-// Uninstalling the App on GitHub is the customer's uninstall: the installation
-// is gone for every org that held it, shared or not, and a row left behind would
-// mint nothing and keep the account claimed. Suspension is not removal — a
-// suspended installation comes back — so only "deleted" releases.
+// handleGitHubInstallationEvent handles GitHub App installation lifecycle events:
+//   - "deleted": unbinds an installation GitHub reports removed. Uninstalling the
+//     App on GitHub is the customer's uninstall: the installation is gone for every
+//     org that held it, shared or not. Suspension is not removal — a suspended
+//     installation comes back — so only "deleted" releases.
+//   - "created": event-driven sync notification for every repository granted at
+//     install time (zero periodic GitHub polling required).
 func handleGitHubInstallationEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	var ev struct {
 		Action       string `json:"action"`
 		Installation struct {
 			ID int64 `json:"id"`
 		} `json:"installation"`
+		Repositories []struct {
+			Name     string `json:"name"`
+			FullName string `json:"full_name"`
+		} `json:"repositories"`
 	}
 	if err := json.Unmarshal(body, &ev); err != nil {
 		return zip.ErrBadRequest("invalid installation payload")
 	}
-	if ev.Action != "deleted" || ev.Installation.ID == 0 {
+	if ev.Installation.ID == 0 {
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "no installation"})
+	}
+	switch ev.Action {
+	case "deleted":
+		orgs, err := release(c.Context(), s, s.State.providers["github"], strconv.FormatInt(ev.Installation.ID, 10))
+		if err != nil {
+			return zip.Errorf(http.StatusServiceUnavailable, "installation removal not recorded")
+		}
+		s.Log.Info("github: installation removed", "installation", ev.Installation.ID, "orgs", orgs)
+		return c.JSON(http.StatusOK, map[string]any{"released": len(orgs)})
+	case "created":
+		org, ok := OrgForExternalID("github", strconv.FormatInt(ev.Installation.ID, 10))
+		if !ok {
+			return c.JSON(http.StatusOK, map[string]any{"ignored": "unknown installation"})
+		}
+		synced := notifyAddedRepos(s, c, org, ev.Repositories)
+		return c.JSON(http.StatusOK, map[string]any{"synced": synced})
+	default:
 		return c.JSON(http.StatusOK, map[string]any{"ignored": "installation " + ev.Action})
 	}
-	orgs, err := release(c.Context(), s, s.State.providers["github"], strconv.FormatInt(ev.Installation.ID, 10))
-	if err != nil {
-		return zip.Errorf(http.StatusServiceUnavailable, "installation removal not recorded")
+}
+
+// handleGitHubInstallationReposEvent handles repositories added to or removed from
+// an existing GitHub App installation. On "added", every newly-granted repository
+// is handed to cloud.Sync so account syncs declare and import it immediately via
+// webhook with zero GitHub polling.
+func handleGitHubInstallationReposEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
+	var ev struct {
+		Action       string `json:"action"`
+		Installation struct {
+			ID int64 `json:"id"`
+		} `json:"installation"`
+		RepositoriesAdded []struct {
+			Name     string `json:"name"`
+			FullName string `json:"full_name"`
+		} `json:"repositories_added"`
 	}
-	s.Log.Info("github: installation removed", "installation", ev.Installation.ID, "orgs", orgs)
-	return c.JSON(http.StatusOK, map[string]any{"released": len(orgs)})
+	if err := json.Unmarshal(body, &ev); err != nil {
+		return zip.ErrBadRequest("invalid installation_repositories payload")
+	}
+	if ev.Action != "added" || ev.Installation.ID == 0 || len(ev.RepositoriesAdded) == 0 {
+		return c.JSON(http.StatusOK, map[string]any{"forgot": "repository index"})
+	}
+	org, ok := OrgForExternalID("github", strconv.FormatInt(ev.Installation.ID, 10))
+	if !ok {
+		return c.JSON(http.StatusOK, map[string]any{"forgot": "repository index", "ignored": "unknown installation"})
+	}
+	synced := notifyAddedRepos(s, c, org, ev.RepositoriesAdded)
+	return c.JSON(http.StatusOK, map[string]any{"forgot": "repository index", "synced": synced})
+}
+
+func notifyAddedRepos(s *cloud.Service[state], c *zip.Ctx, org string, repos []struct {
+	Name     string `json:"name"`
+	FullName string `json:"full_name"`
+}) int {
+	synced := 0
+	for _, r := range repos {
+		full := strings.TrimSpace(r.FullName)
+		if full == "" {
+			continue
+		}
+		name := strings.TrimSpace(r.Name)
+		if name == "" {
+			if _, after, ok := strings.Cut(full, "/"); ok {
+				name = after
+			}
+		}
+		if _, err := cloud.Sync(c.Context(), cloud.SyncEvent{
+			Kind: "git", Provider: "github", Org: org,
+			Locator: "https://github.com/" + full + ".git", Repo: name,
+		}); err != nil {
+			s.Log.Warn("github installation_repositories: sync failed", "org", org, "repo", full, "err", err)
+			continue
+		}
+		synced++
+	}
+	return synced
 }
 
 // gitBudget bounds the one question a push asks of git.

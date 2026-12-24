@@ -486,3 +486,65 @@ func TestGitHubWebhookFiresTriggersForPullsIssuesAndComments(t *testing.T) {
 		}
 	}
 }
+
+func TestGitHubWebhookInstallationEventsSyncRepos(t *testing.T) {
+	const secret = "wh_secret_install_repos"
+	t.Setenv(githubWebhookSecretEnv, secret)
+	app := newApp(t, newKMS(t))
+	_ = mounted.State.store.Upsert(context.Background(), Connection{Org: "acme", Provider: "github", ExternalID: "333"})
+
+	var mu sync.Mutex
+	var events []cloud.SyncEvent
+	cloud.RegisterSync(func(_ context.Context, ev cloud.SyncEvent) (cloud.SyncResult, error) {
+		mu.Lock()
+		events = append(events, ev)
+		mu.Unlock()
+		return cloud.SyncResult{Ran: 1}, nil
+	})
+	t.Cleanup(func() { cloud.RegisterSync(nil) })
+
+	send := func(event string, body map[string]any) {
+		t.Helper()
+		raw, _ := json.Marshal(body)
+		rq := httptest.NewRequest(http.MethodPost, "/v1/provider/github/webhook", bytes.NewReader(raw))
+		rq.Header.Set("Content-Type", "application/json")
+		rq.Header.Set("X-GitHub-Event", event)
+		rq.Header.Set("X-Hub-Signature-256", ghSign(secret, raw))
+		resp, err := app.Test(rq, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("%s: %v", event, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", event, resp.StatusCode)
+		}
+	}
+
+	send("installation_repositories", map[string]any{
+		"action":       "added",
+		"installation": map[string]any{"id": 333},
+		"repositories_added": []map[string]any{
+			{"name": "alpha", "full_name": "hanzoai/alpha"},
+			{"name": "beta", "full_name": "hanzoai/beta"},
+		},
+	})
+	send("installation", map[string]any{
+		"action":       "created",
+		"installation": map[string]any{"id": 333},
+		"repositories": []map[string]any{
+			{"name": "gamma", "full_name": "hanzoai/gamma"},
+		},
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(events) != 3 {
+		t.Fatalf("got %d sync events, want 3: %+v", len(events), events)
+	}
+	wantRepos := []string{"alpha", "beta", "gamma"}
+	for i, w := range wantRepos {
+		if events[i].Org != "acme" || events[i].Provider != "github" || events[i].Repo != w {
+			t.Fatalf("events[%d] = %+v, want org=acme provider=github repo=%s", i, events[i], w)
+		}
+	}
+}

@@ -9,8 +9,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"hanzo.ai/cloud/sdk/env"
-
 	luxlog "lux.network/log"
 
 	"hanzo.ai/cloud/sdk"
@@ -68,21 +66,11 @@ const (
 	settle = 2 * time.Minute
 )
 
-// reconcileInterval resolves the sweep cadence from env. Empty / "0" / "off" / "false"
-// disables; an unparseable value disables (fail-safe — never silently pick a surprising
-// cadence, and never poll-storm a provider because of a typo).
-func reconcileInterval(log luxlog.Logger) time.Duration {
-	raw := env.Or(reconcileIntervalEnv, "")
-	switch strings.ToLower(raw) {
-	case "", "0", "off", "false":
-		return 0
-	}
-	d, err := time.ParseDuration(raw)
-	if err != nil || d <= 0 {
-		log.Warn("invalid "+reconcileIntervalEnv+" — sync reconcile scheduler disabled", "value", raw, "err", err)
-		return 0
-	}
-	return d
+// reconcileInterval is retired: git sync is 100% event-driven via GitHub App
+// webhooks (push, repository, installation, installation_repositories) and Hanzo
+// Git webhooks, plus explicit manual /run. Periodic polling is permanently off.
+func reconcileInterval(_ luxlog.Logger) time.Duration {
+	return 0
 }
 
 // startScheduler launches the periodic poll-sync sweep and returns its stop function
