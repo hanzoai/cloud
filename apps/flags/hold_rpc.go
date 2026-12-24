@@ -22,10 +22,12 @@ import (
 
 // exposeHold publishes the flag read. Mount calls it.
 func exposeHold() {
-	cloud.Plane().Post("/flags/hold",
-		hold,
-		zip.WithOperationID(client.FlagsHold),
-		zip.WithSummary("Whether the caller's org holds one flag"))
+	cloud.PlaneOnce("flags/hold", func(p *zip.App) {
+		p.Post("/flags/hold",
+			hold,
+			zip.WithOperationID(client.FlagsHold),
+			zip.WithSummary("Whether the caller's org holds one flag"))
+	})
 }
 
 // hold evaluates one flag FOR THE CALLER'S OWN ORG.
