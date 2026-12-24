@@ -44,6 +44,7 @@ import (
 	"github.com/hanzoai/pgx/v5"
 	"github.com/hanzoai/pgx/v5/stdlib"
 
+	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/namespace"
 	ormpool "hanzo.ai/orm/pool"
 )
@@ -362,6 +363,7 @@ func multiplexedPool(mp *ormpool.ManagedPool, schema string) *sql.DB {
 	})
 	db.SetMaxOpenConns(poolMax)
 	db.SetMaxIdleConns(0)
+	dialect.RegisterMigrationScope(db, mp, schema)
 	return db
 }
 

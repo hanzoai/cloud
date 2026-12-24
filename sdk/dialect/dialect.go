@@ -9,10 +9,12 @@ import (
 	"hanzo.ai/cloud/internal/session"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"weak"
 )
 
 // Dialect is one engine.
@@ -403,7 +405,55 @@ func Held(ctx context.Context, wait time.Duration, begin func(context.Context) (
 // the transaction's own (pg_advisory_xact_lock), released by commit or rollback with
 // nothing to forget; a caller waiting for it waits inside the transaction, holding
 // one slot, behind a holder that needs no more.
+// migrationScope identifies a PostgreSQL tenant schema on a specific pool so
+// repeated OrgStore reopens after LRU eviction skip redundant DDL transactions,
+// advisory locks, pg_catalog scans, and PostgreSQL relation-FD churn.
+type migrationScope struct {
+	pool   any
+	schema string
+}
+
+type migrationCacheKey struct {
+	pool   any
+	schema string
+	fnPC   uintptr
+}
+
+var (
+	dbMigrationScopes sync.Map // weak.Pointer[sql.DB] -> migrationScope
+	migratedSchemas   sync.Map // migrationCacheKey -> struct{}
+)
+
+// RegisterMigrationScope binds db to its immutable (pool, schema) identity so
+// Dialect.Migrate runs each migration closure at most once per (pool, schema)
+// in this process. Uses a weak key + runtime.AddCleanup so closed/evicted
+// *sql.DB facades are never retained in memory.
+func RegisterMigrationScope(db *sql.DB, pool any, schema string) {
+	if db == nil || pool == nil || schema == "" {
+		return
+	}
+	wp := weak.Make(db)
+	dbMigrationScopes.Store(wp, migrationScope{pool: pool, schema: schema})
+	runtime.AddCleanup(db, func(k weak.Pointer[sql.DB]) {
+		dbMigrationScopes.Delete(k)
+	}, wp)
+}
+
 func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
+	var cacheKey migrationCacheKey
+	var hasScope bool
+	if d.postgres && db != nil && fn != nil {
+		if v, ok := dbMigrationScopes.Load(weak.Make(db)); ok {
+			sc := v.(migrationScope)
+			if pc := reflect.ValueOf(fn).Pointer(); pc != 0 {
+				cacheKey = migrationCacheKey{pool: sc.pool, schema: sc.schema, fnPC: pc}
+				hasScope = true
+				if _, done := migratedSchemas.Load(cacheKey); done {
+					return nil
+				}
+			}
+		}
+	}
 	// A store's migration is the owner's own work, not a request's: unless a request
 	// or a grant already stands behind ctx, it runs under the "migrate" grant.
 	if session.RefOf(ctx) == "" && session.GrantOf(ctx) == "" {
@@ -424,7 +474,13 @@ func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) er
 	if err := fn(tx); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if hasScope {
+		migratedSchemas.Store(cacheKey, struct{}{})
+	}
+	return nil
 }
 
 // Unique reports whether err is an insert or update refused by a UNIQUE or PRIMARY KEY
