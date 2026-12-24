@@ -173,14 +173,23 @@ func here() nats.InProcessConnProvider {
 
 // useInProcess reports whether this process should connect directly to its
 // in-process embedded broker rather than dialing CLOUD_PUBSUB_URL over TCP.
-// Single-node boots (!bus.Remote()) always use in-process. Multi-pod embedded
-// clusters (CLOUD_PUBSUB_EMBED=true) default to in-process (authenticating with
-// credentials from CLOUD_PUBSUB_URL when present) unless CLOUD_PUBSUB_INPROCESS=false.
+// Explicit CLOUD_PUBSUB_EMBED=false or CLOUD_STATELESS=true (unless
+// CLOUD_PUBSUB_EMBED=true) always disable in-process routing. Single-node boots
+// (!bus.Remote()) default to in-process. Multi-pod embedded clusters
+// (CLOUD_PUBSUB_EMBED=true or CLOUD_PUBSUB_CONFIG) default to in-process
+// (authenticating with credentials from CLOUD_PUBSUB_URL when present) unless
+// CLOUD_PUBSUB_INPROCESS=false.
 func useInProcess() bool {
+	if strings.TrimSpace(os.Getenv("CLOUD_PUBSUB_EMBED")) != "" {
+		return env.Bool("CLOUD_PUBSUB_EMBED", false) && env.Bool("CLOUD_PUBSUB_INPROCESS", true)
+	}
+	if env.Stateless() {
+		return false
+	}
 	if !bus.Remote() {
 		return true
 	}
-	return (env.Bool("CLOUD_PUBSUB_EMBED", false) || strings.TrimSpace(env.Or("CLOUD_PUBSUB_CONFIG", "")) != "") &&
+	return strings.TrimSpace(env.Or("CLOUD_PUBSUB_CONFIG", "")) != "" &&
 		env.Bool("CLOUD_PUBSUB_INPROCESS", true)
 }
 

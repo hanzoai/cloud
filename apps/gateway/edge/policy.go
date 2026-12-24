@@ -239,7 +239,7 @@ type Store struct {
 // error, so the caller can wire the edge middleware with a working fallback regardless.
 func New(dataDir, adminOrg string, static Policy) (*Store, error) {
 	s := &Store{adminOrg: adminOrg, static: static, cache: ttl.New[string, Policy](4096, resolveTTL)}
-	if dataDir == "" {
+	if dataDir == "" && locus.DSN() == "" {
 		return s, fmt.Errorf("edge: empty dataDir; running static-only")
 	}
 	// The policy table is the DEPLOYMENT's, keyed by org rather than split per org,

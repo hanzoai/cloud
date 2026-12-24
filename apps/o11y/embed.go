@@ -8,6 +8,7 @@ package o11y
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -79,18 +80,23 @@ func buildEmbeddedHandler(deps cloud.Deps) (http.Handler, error) {
 		return nil, nil // disabled — proxy fallback
 	}
 
-	// o11y's sqlstore (sqlite, control-plane metadata) and Prometheus active-query
-	// tracker need a writable dir. Cloud's container is distroless (no /tmp), so pin
-	// both under cloud's data root and create it eagerly so o11y.New's migrations
-	// don't fail on a missing parent. The standalone pod used an emptyDir at
-	// /var/lib/o11y — this is the in-process equivalent, owned by cloud.
-	dataDir := filepath.Join(cmp.Or(cloud.DataDir(), "/var/lib/cloud"), "o11y")
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
-		return nil, err
-	}
-	applyEmbedEnvDefaults(dataDir)
-
 	ctx := context.Background()
+
+	// In CLOUD_STATELESS=true mode, never create /var/lib/cloud/o11y or open a
+	// local SQLite / Prometheus active-query tracker file: the control plane
+	// must live on hanzo-sql (CLOUD_SQL_DSN) and the disk query tracker stays off.
+	var dataDir string
+	if !env.Stateless() {
+		// o11y's sqlstore (sqlite, control-plane metadata) and Prometheus active-query
+		// tracker need a writable dir. Cloud's container is distroless (no /tmp), so pin
+		// both under cloud's data root and create it eagerly so o11y.New's migrations
+		// don't fail on a missing parent. The standalone pod used an emptyDir at
+		// /var/lib/o11y — this is the in-process equivalent, owned by cloud.
+		dataDir = filepath.Join(cmp.Or(cloud.DataDir(), "/var/lib/cloud"), "o11y")
+		if err := os.MkdirAll(dataDir, 0o755); err != nil {
+			return nil, err
+		}
+	}
 
 	// With hanzo-sql named, the control plane is a schema there and the process keeps no
 	// store on its disk; a file from before is carried across first.
@@ -100,6 +106,10 @@ func buildEmbeddedHandler(deps cloud.Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !onServer && env.Stateless() {
+		return nil, fmt.Errorf("o11y: %s=true requires CLOUD_SQL_DSN for the control-plane store", env.StatelessKey)
+	}
+	applyEmbedEnvDefaults(dataDir)
 	if onServer {
 		_ = os.Setenv("O11Y_SQLSTORE_PROVIDER", "postgres")
 	}
@@ -144,8 +154,14 @@ func buildEmbeddedHandler(deps cloud.Deps) (http.Handler, error) {
 //     never take cloud down on a :9090 clash. An operator can still re-enable it on
 //     a FREE port by setting the vars explicitly.
 func applyEmbedEnvDefaults(dataDir string) {
-	setenvDefault("O11Y_SQLSTORE_SQLITE_PATH", filepath.Join(dataDir, "o11y.db"))
-	setenvDefault("O11Y_PROMETHEUS_ACTIVE__QUERY__TRACKER_PATH", dataDir)
+	if dataDir == "" || env.Stateless() {
+		// Pure-stateless pods run on readOnlyRootFilesystem without /var/lib/cloud:
+		// disable Prometheus's mmap active-query tracker file and skip local SQLite paths.
+		setenvDefault("O11Y_PROMETHEUS_ACTIVE__QUERY__TRACKER_ENABLED", "false")
+	} else {
+		setenvDefault("O11Y_SQLSTORE_SQLITE_PATH", filepath.Join(dataDir, "o11y.db"))
+		setenvDefault("O11Y_PROMETHEUS_ACTIVE__QUERY__TRACKER_PATH", dataDir)
+	}
 	setenvDefault("O11Y_INSTRUMENTATION_METRICS_ENABLED", "false")
 	// Edge-trusted authorization: the gateway already validated the Hanzo IAM
 	// session and injected trusted identity headers, and o11y's sharder gates

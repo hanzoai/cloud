@@ -20,6 +20,12 @@ const (
 	// deployment that never heard of a lease.
 	Enable = "CLOUD_WRITER_LEASE"
 
+	// Stateless disables local-filesystem flock writer leases completely: in
+	// pure-stateless clustered mode, leadership lives in coord/Quasar/SQL rather
+	// than a per-pod emptyDir .writer.lock file, so readOnlyRootFilesystem pods
+	// never touch DataDir for a flock anchor.
+	Stateless = "CLOUD_STATELESS"
+
 	// Held is how the answer travels DOWN. The pod root writes its own PID here
 	// once it holds the lock, and zip spawns every child with
 	// append(os.Environ(), …) — so each child is born already knowing the volume
@@ -79,6 +85,9 @@ func Assess(getenv func(string) string) (Duty, string) { return assess(getenv, o
 
 // assess is the whole decision, pure: environment and parent PID in, duty out.
 func assess(getenv func(string) string, ppid func() int) (Duty, string) {
+	if truthy(getenv(Stateless)) {
+		return Off, "no writer lease: " + Stateless + "=true — cluster leadership lives in coord/Quasar/SQL, not a per-pod " + LockName
+	}
 	if !truthy(getenv(Enable)) {
 		return Off, "no writer lease: " + Enable + " unset — correct under strategy: Recreate, where Kubernetes never runs two pods on this volume"
 	}

@@ -26,6 +26,7 @@ import (
 	"hanzo.ai/cloud/internal/driver/datastore"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/plane"
 	luxlog "lux.network/log"
 )
@@ -110,11 +111,21 @@ func Recorder(cfg *cloud.Config, logger luxlog.Logger, proc string, holds bool) 
 		rec.Acting(cloud.ActOf)
 		return rec, nil
 	}
-	if cfg.DataDir == "" {
-		return nil, fmt.Errorf("empty DataDir — the audit trail is a compliance control and requires a persistent data dir (set CLOUD_DATA_DIR); refusing to boot with a non-persistent trail that would lose all prior records on restart (or set CLOUD_AUDIT_DISABLED=true to opt out explicitly)")
-	}
-	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
-		return nil, fmt.Errorf("data dir: %w", err)
+	auditDir := cfg.DataDir
+	if env.Stateless() {
+		if locus.DSN() == "" {
+			return nil, fmt.Errorf("%s=true requires CLOUD_SQL_DSN for the tamper-evident audit trail (or set CLOUD_AUDIT_DISABLED=true to opt out explicitly)", env.StatelessKey)
+		}
+		// Pure-stateless mode keeps the audit chain strictly on hanzo-sql and
+		// never touches or creates /var/lib/cloud on readOnlyRootFilesystem pods.
+		auditDir = ""
+	} else {
+		if auditDir == "" {
+			return nil, fmt.Errorf("empty DataDir — the audit trail is a compliance control and requires a persistent data dir (set CLOUD_DATA_DIR); refusing to boot with a non-persistent trail that would lose all prior records on restart (or set CLOUD_AUDIT_DISABLED=true to opt out explicitly)")
+		}
+		if err := os.MkdirAll(auditDir, 0o755); err != nil {
+			return nil, fmt.Errorf("data dir: %w", err)
+		}
 	}
 
 	// OLAP mirror is optional and best-effort. A mirror that cannot be reached at
@@ -134,7 +145,7 @@ func Recorder(cfg *cloud.Config, logger luxlog.Logger, proc string, holds bool) 
 	// record already in it stays where /v1/admin/audit reads. The chains other
 	// processes wrote before they appended here are history on disk, and
 	// Recorder.Trail still verifies each one.
-	rec, err := audit.Open(cfg.DataDir, audit.Name(proc), mirror)
+	rec, err := audit.Open(auditDir, audit.Name(proc), mirror)
 	if err != nil {
 		return nil, fmt.Errorf("open audit store: %w", err)
 	}

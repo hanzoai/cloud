@@ -12,6 +12,7 @@ import (
 	datastore "github.com/hanzo-ds/go"
 	"github.com/hanzo-ds/go/lib/driver"
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/o11y/pkg/alertmanager"
 	"hanzo.ai/o11y/pkg/analytics"
 	"hanzo.ai/o11y/pkg/auditor"
@@ -43,6 +44,7 @@ import (
 	"hanzo.ai/o11y/pkg/prometheus"
 	"hanzo.ai/o11y/pkg/querier"
 	"hanzo.ai/o11y/pkg/query-service/app"
+	"hanzo.ai/o11y/pkg/query-service/rules"
 	"hanzo.ai/o11y/pkg/queryparser"
 	"hanzo.ai/o11y/pkg/ruler"
 	"hanzo.ai/o11y/pkg/ruler/o11yruler"
@@ -57,13 +59,25 @@ import (
 )
 
 // buildEmbeddedServer delegates straight to community.NewServer for legacy
-// plaintext DSNs, and swaps in the PQ mTLS 1.3 TelemetryStore provider
-// whenever the DSN targets a secure Datastore endpoint (:9440, :8443,
-// https://, secure=true, tls_cert=...) so the in-process o11y runtime
-// authenticates via CN=o11y client certificates.
+// plaintext single-pod runs, and builds via o11yrt.New whenever:
+//   - the DSN targets a secure Datastore endpoint (swapping in the PQ mTLS 1.3
+//     TelemetryStore provider so o11y authenticates via CN=o11y), OR
+//   - ruler leader election is enabled (CLOUD_O11Y_RULER_LEADER=true or
+//     CLOUD_STATELESS=true), gating PromQL/threshold rule ticks behind the
+//     "o11y:ruler" coord lease so strictly one pod evaluates rules.
 func buildEmbeddedServer(ctx context.Context, cfg o11yrt.Config) (*app.Server, *o11yrt.O11y, error) {
-	if !dsdriver.NeedsTLS(cfg.TelemetryStore.Datastore.DSN, dsdriver.TLSOptions{Role: "o11y"}) {
+	needsTLS := dsdriver.NeedsTLS(cfg.TelemetryStore.Datastore.DSN, dsdriver.TLSOptions{Role: "o11y"})
+	leaderGated := rulerLeaderGated()
+	if !needsTLS && !leaderGated {
 		return community.NewServer(ctx, cfg)
+	}
+	telemetryStoreFactories := o11yrt.NewTelemetryStoreProviderFactories()
+	if needsTLS {
+		telemetryStoreFactories = newPQMTLSTelemetryStoreProviderFactories()
+	}
+	var prepareTaskFunc func(rules.PrepareTaskOptions) (rules.Task, error)
+	if leaderGated {
+		prepareTaskFunc = newLeaderPrepareTaskFunc(coord.Default().Lead(o11yRulerLeaseKey))
 	}
 	sn, err := o11yrt.New(
 		ctx,
@@ -79,7 +93,7 @@ func buildEmbeddedServer(ctx context.Context, cfg o11yrt.Config) (*app.Server, *
 		o11yrt.NewWebProviderFactories(cfg.Global),
 		community.SQLSchemaProviderFactories,
 		community.SQLStoreProviderFactories(),
-		newPQMTLSTelemetryStoreProviderFactories(),
+		telemetryStoreFactories,
 		func(_ context.Context, sqlstore sqlstore.SQLStore, config authz.Config, _ licensing.Licensing, _ []authz.OnBeforeRoleDelete) (factory.ProviderFactory[authz.AuthZ, authz.Config], error) {
 			if config.Provider == "local" {
 				return localauthz.NewProviderFactory(sqlstore), nil
@@ -108,7 +122,7 @@ func buildEmbeddedServer(ctx context.Context, cfg o11yrt.Config) (*app.Server, *
 			return implmetricreductionrule.NewModule()
 		},
 		func(c cache.Cache, am alertmanager.Alertmanager, ss sqlstore.SQLStore, ts telemetrystore.TelemetryStore, ms telemetrytypes.MetadataStore, p prometheus.Prometheus, og organization.Getter, rsh rulestatehistory.Module, q querier.Querier, qp queryparser.QueryParser) factory.NamedMap[factory.ProviderFactory[ruler.Ruler, ruler.Config]] {
-			return factory.MustNewNamedMap(o11yruler.NewFactory(c, am, ss, ts, ms, p, og, rsh, q, qp, nil, nil))
+			return factory.MustNewNamedMap(o11yruler.NewFactory(c, am, ss, ts, ms, p, og, rsh, q, qp, prepareTaskFunc, nil))
 		},
 	)
 	if err != nil {

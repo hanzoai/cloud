@@ -3,6 +3,7 @@
 package writerlease
 
 import (
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -50,6 +51,10 @@ func TestAssess(t *testing.T) {
 	}, {
 		name: "off wins over everything: no lease means no lease",
 		env:  map[string]string{Held: "4242", zipAddr: "/run/x.sock"},
+		want: Off,
+	}, {
+		name: "stateless skips local flock even when CLOUD_WRITER_LEASE is enabled",
+		env:  map[string]string{Enable: "1", Stateless: "true"},
 		want: Off,
 	}}
 
@@ -190,5 +195,37 @@ func TestReleaseIsIdempotent(t *testing.T) {
 	}
 	if got := getenvOrEmpty(Held); got != "" {
 		t.Fatalf("release left the stamp behind (%q) — anything spawned afterwards would believe a lease is held", got)
+	}
+}
+
+// TestHoldStatelessSkipsReadOnlyDataDir verifies that CLOUD_STATELESS=true never
+// calls MkdirAll or OpenFile on a read-only (0500) data directory even when
+// CLOUD_WRITER_LEASE=1 is set.
+func TestHoldStatelessSkipsReadOnlyDataDir(t *testing.T) {
+	roDir := t.TempDir()
+	if err := os.Chmod(roDir, 0o500); err != nil {
+		t.Fatalf("chmod 0500: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
+
+	t.Setenv(Enable, "1")
+	t.Setenv(Stateless, "true")
+	t.Setenv(Held, "")
+
+	release, err := Hold(roDir, time.Second, nil)
+	if err != nil {
+		t.Fatalf("Hold under CLOUD_STATELESS=true must not touch read-only dir: %v", err)
+	}
+	if release == nil {
+		t.Fatal("release must never be nil")
+	}
+	if lockExists(roDir) {
+		t.Fatal("Hold created .writer.lock under CLOUD_STATELESS=true")
+	}
+	if got := getenvOrEmpty(Held); got != "" {
+		t.Fatalf("Hold stamped %s=%q under CLOUD_STATELESS=true", Held, got)
+	}
+	if err := release(); err != nil {
+		t.Fatalf("release: %v", err)
 	}
 }

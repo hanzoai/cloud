@@ -23,6 +23,7 @@ import (
 	// sdk/tenure is the HA-durable substrate: ha election (WHO writes) + vfs
 	// FencedStore ship/hydrate (HOW it ships) + envelope Cipher (at rest). Every
 	// per-org file routes through it when the deployment has one.
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/tenure"
@@ -500,6 +501,9 @@ func (c *OrgStore[T]) pendingPath(ns namespace.Namespace) (string, error) {
 // touching the object store.
 func (c *OrgStore[T]) loadLocalPending() {
 	c.localPendingOnce.Do(func() {
+		if c.sql && (env.Stateless() || c.dataDir == "") {
+			return
+		}
 		root := filepath.Join(c.dataDir, orgsRoot)
 		seen := filepath.Join(root, "_pending", c.subsystem)
 		// A store on hanzo-sql visits no file, so with the DSN set the markers of the

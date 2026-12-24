@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/namespace"
@@ -203,19 +205,26 @@ func InstallDurableIngest(ctx context.Context, deps Deps, app string) {
 	// ON HANZO-SQL the directory is only where the engine's old files are, if it
 	// has any: the engine's state is a schema, and every replica is one engine (see
 	// durableDatabase). A pod then needs no volume for it.
-	dataDir := filepath.Join(cmp.Or(DataDir(), "/data"), "tasks", cmp.Or(app, "cloud"))
+	var dataDir string
+	if !env.Stateless() {
+		dataDir = filepath.Join(cmp.Or(DataDir(), "/data"), "tasks", cmp.Or(app, "cloud"))
+	}
 	db, err := durableDatabase(ctx, app, dataDir)
 	if err != nil {
 		luxlog.Default().Error("durable ingest: the engine's database is unavailable; ingest runs inline", "app", app, "err", err)
 		return
 	}
 	if db == nil {
+		if env.Stateless() {
+			luxlog.Default().Info("durable ingest: CLOUD_STATELESS=true without hanzo-sql schema; ingest runs inline", "app", app)
+			return
+		}
 		if err := os.MkdirAll(dataDir, 0o755); err != nil {
 			luxlog.Default().Warn("durable ingest: data dir unavailable; ingest runs inline", "err", err)
 			return
 		}
 	}
-	sock := zip.SocketPath("tasks-" + cmp.Or(app, "cloud"))
+	sock := durableSocketAddr(app)
 	var relay func(tasksengine.Event)
 	var hear func(*tasksengine.Embedded) func()
 	if db != nil {
@@ -375,6 +384,26 @@ func durableNode(app string) string {
 	return coord.Env().Self.ID + "-" + cmp.Or(app, "cloud")
 }
 
+// durableSocketAddr resolves the loopback listener address for the in-process
+// tasks engine. Normally this is the canonical unix socket under ZIP_RUNTIME_DIR;
+// in CLOUD_STATELESS=true mode on a readOnlyRootFilesystem with no writable
+// socket directory, it falls back to an ephemeral 127.0.0.1 TCP port.
+func durableSocketAddr(app string) string {
+	sock := zip.SocketPath("tasks-" + cmp.Or(app, "cloud"))
+	if !env.Stateless() {
+		return sock
+	}
+	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err == nil {
+		return sock
+	}
+	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
+		addr := ln.Addr().String()
+		_ = ln.Close()
+		return addr
+	}
+	return sock
+}
+
 // durableDatabase is where app's engine keeps its state: the hanzo-sql schema
 // "tasks-<app>" when the deployment has one (CLOUD_SQL_DSN) and the app is one that
 // runs an engine there (manifest.SQLStores), nil when the engine keeps shard files.
@@ -427,8 +456,8 @@ func durableDatabase(ctx context.Context, app, dataDir string) (*sql.DB, error) 
 	} else if moving {
 		return fail(fmt.Errorf("another process is moving %s's files to hanzo-sql, or one stopped halfway and will be tried again; this engine does not open beside it", app))
 	}
-	if !tasksengine.FilesIn(dataDir) {
-		return db, nil // born here
+	if dataDir == "" || !tasksengine.FilesIn(dataDir) {
+		return db, nil // born here (or stateless pod with no local shard tree)
 	}
 	if mode == locus.Never {
 		luxlog.Default().Warn("durable tasks: this engine's rows are still in files and stay there; set "+locus.MoveEnv+" to move them to hanzo-sql",

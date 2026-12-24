@@ -8,6 +8,8 @@ import (
 	"hanzo.ai/authz"
 	"hanzo.ai/cloud/apps/gateway/edge"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
 )
 
 // The edge's two shared handles, one of each per process: the runtime-mutable
@@ -30,15 +32,27 @@ var (
 func EdgePolicy(cfg *cloud.Config) *edge.Store {
 	edgeMu.Lock()
 	defer edgeMu.Unlock()
-	if s, ok := edgeStores[cfg.DataDir]; ok && cfg.DataDir != "" {
+	dir := cfg.DataDir
+	cacheKey := dir
+	if env.Stateless() {
+		// Never open a local SQLite policy file under /var/lib/cloud in stateless
+		// mode: use hanzo-sql when CLOUD_SQL_DSN is set, or degrade to static-only.
+		dir = ""
+		if locus.DSN() != "" {
+			cacheKey = "_stateless_sql"
+		} else {
+			cacheKey = ""
+		}
+	}
+	if s, ok := edgeStores[cacheKey]; ok && cacheKey != "" {
 		return s
 	}
-	s, err := edge.New(cfg.DataDir, authz.AdminOrg, staticEdgePolicy(cfg))
+	s, err := edge.New(dir, authz.AdminOrg, staticEdgePolicy(cfg))
 	if err != nil {
 		luxlog.Default().Warn("gateway policy store degraded to static-only", "err", err)
 	}
-	if cfg.DataDir != "" {
-		edgeStores[cfg.DataDir] = s
+	if cacheKey != "" {
+		edgeStores[cacheKey] = s
 	}
 	return s
 }

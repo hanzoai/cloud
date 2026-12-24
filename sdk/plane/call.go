@@ -411,17 +411,31 @@ func detach(v reflect.Value) {
 //
 // Idempotent, and an externally-set ZIP_RUNTIME_DIR always wins — the operator's
 // choice is not ours to overwrite, and both halves read the same one either way.
+// In CLOUD_STATELESS=true mode, runtime sockets stay under /run/hanzo (or
+// CLOUD_RUN_DIR / ZIP_RUNTIME_DIR) rather than deriving {CLOUD_DATA_DIR}/run, so
+// readOnlyRootFilesystem pods never touch /var/lib/cloud for runtime sockets.
 func BindRuntimeDir() string {
 	if cur := strings.TrimSpace(os.Getenv("ZIP_RUNTIME_DIR")); cur != "" {
 		return cur
 	}
 	dir := "/run/hanzo"
-	// CLOUD_RUN_DIR overrides where app sockets live; default {CLOUD_DATA_DIR}/run.
+	// CLOUD_RUN_DIR overrides where app sockets live; default {CLOUD_DATA_DIR}/run
+	// unless CLOUD_STATELESS=true decouples runtime sockets from DataDir.
 	if v := strings.TrimSpace(os.Getenv("CLOUD_RUN_DIR")); v != "" {
 		dir = v
-	} else if v := strings.TrimSpace(os.Getenv("CLOUD_DATA_DIR")); v != "" {
-		dir = filepath.Join(v, "run")
+	} else if !statelessEnv() {
+		if v := strings.TrimSpace(os.Getenv("CLOUD_DATA_DIR")); v != "" {
+			dir = filepath.Join(v, "run")
+		}
 	}
 	_ = os.Setenv("ZIP_RUNTIME_DIR", dir)
 	return dir
+}
+
+func statelessEnv() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CLOUD_STATELESS"))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }

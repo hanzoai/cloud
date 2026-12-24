@@ -42,6 +42,22 @@ func TestBindRuntimeDirIsIdempotentAndHonoursAnOverride(t *testing.T) {
 	}
 }
 
+func TestBindRuntimeDirStatelessDecouplesFromDataDir(t *testing.T) {
+	t.Setenv("ZIP_RUNTIME_DIR", "")
+	t.Setenv("CLOUD_RUN_DIR", "")
+	t.Setenv("CLOUD_DATA_DIR", "/var/lib/cloud")
+	t.Setenv("CLOUD_STATELESS", "true")
+	Unbind()
+	t.Cleanup(Unbind)
+
+	if got := BindRuntimeDir(); got != "/run/hanzo" {
+		t.Fatalf("BindRuntimeDir() under CLOUD_STATELESS=true = %q, want /run/hanzo", got)
+	}
+	if got := os.Getenv("ZIP_RUNTIME_DIR"); got != "/run/hanzo" {
+		t.Fatalf("ZIP_RUNTIME_DIR = %q, want /run/hanzo", got)
+	}
+}
+
 // Reach must resolve WHERE sockets live before looking for one.
 //
 // It was the only entry point in this file that did not Bind, so it answered about

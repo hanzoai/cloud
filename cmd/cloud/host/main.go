@@ -288,8 +288,12 @@ func run(addr, zapAddr string) (runErr error) {
 	refs := session.NewRefTable()
 	children := newChildRegistry(rt)
 	if err := startSession(hostCtx, app, co, refs, children); err != nil {
-		stopHost()
-		return err
+		if env.Stateless() && !hasChildPlugins(selectedApps, embeddedSet) {
+			app.Logger().Warn("session: runtime socket unavailable in pure-embedded stateless mode; continuing without child session listener", "err", err)
+		} else {
+			stopHost()
+			return err
+		}
 	}
 	defer stopHost()
 
@@ -665,6 +669,18 @@ func run(addr, zapAddr string) (runErr error) {
 	default:
 		return nil
 	}
+}
+
+// hasChildPlugins reports whether any non-coresident selected app will be
+// spawned as an out-of-process child plugin rather than mounted in-process.
+func hasChildPlugins(apps []manifest.App, embedded map[string]bool) bool {
+	for _, a := range apps {
+		if a.Coresident || embedded[a.Name] {
+			continue
+		}
+		return true
+	}
+	return false
 }
 
 // haltOnce returns an idempotent shutdown trigger that logs the FIRST

@@ -113,7 +113,7 @@ func (r *Recorder) moveOnline(ctx context.Context, log luxlog.Logger, on locus.O
 // CLOUD_SQL_DSN and CLOUD_SQL_MOVE say to: this chain first, online, then the history
 // chains. An attempt that does not finish is tried again every moveRetry. Close stops it.
 func (r *Recorder) StartMove(log luxlog.Logger) {
-	if r.db == nil || locus.DSN() == "" {
+	if r.db == nil || r.dir == "" || locus.DSN() == "" {
 		return
 	}
 	mode, err := locus.MoveMode()

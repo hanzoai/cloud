@@ -238,7 +238,11 @@ func (r *Recorder) family() ([]string, error) {
 	// A chain is a file, a schema, or both: the history chains move to hanzo-sql one
 	// at a time and a moved one leaves its file where it was, so with a server the
 	// family is the union of what the registry and the directory name.
-	names, err := chains(r.dir)
+	var names []string
+	var err error
+	if r.dir != "" {
+		names, err = chains(r.dir)
+	}
 	if locus.DSN() == "" {
 		if err != nil {
 			return nil, err

@@ -87,15 +87,24 @@ func (b *embeddedBroker) Shutdown() {
 }
 
 // shouldEmbed reports whether this cloud process must start an in-process
-// hanzoai/pubsub broker. Single-node / laptop boots (no CLOUD_PUBSUB_URL) always
-// embed; multi-pod deployments opt in explicitly via CLOUD_PUBSUB_EMBED=true or
-// CLOUD_PUBSUB_CONFIG so each cloud pod hosts the clustered broker natively while
-// child plugins still dial CLOUD_PUBSUB_URL.
+// hanzoai/pubsub broker.
+//
+// Precedence:
+//  1. Explicit CLOUD_PUBSUB_EMBED ("true"/"false") always wins — so
+//     CLOUD_PUBSUB_EMBED=false guarantees no local broker or JetStream store dir
+//     even if CLOUD_PUBSUB_CONFIG is present in the pod environment.
+//  2. CLOUD_STATELESS=true disables embedding by default (stateless pods ride
+//     the remote PubSub cluster and never touch /var/lib/cloud/pubsub).
+//  3. Single-node / laptop boots (no CLOUD_PUBSUB_URL) embed by default.
+//  4. Multi-pod deployments with CLOUD_PUBSUB_URL opt in via CLOUD_PUBSUB_CONFIG.
 func shouldEmbed() bool {
-	if !bus.Remote() {
-		return true
+	if strings.TrimSpace(os.Getenv("CLOUD_PUBSUB_EMBED")) != "" {
+		return env.Bool("CLOUD_PUBSUB_EMBED", false)
 	}
-	if env.Bool("CLOUD_PUBSUB_EMBED", false) {
+	if env.Stateless() {
+		return false
+	}
+	if !bus.Remote() {
 		return true
 	}
 	return strings.TrimSpace(env.Or("CLOUD_PUBSUB_CONFIG", "")) != ""

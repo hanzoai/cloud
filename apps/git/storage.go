@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"hanzo.ai/cloud/sdk/env"
+
 	billy "github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-billy/v5/osfs"
 	gogit "github.com/go-git/go-git/v5"
@@ -39,8 +41,13 @@ func newStorage(rootDir string) (*storage, error) {
 	if rootDir == "" {
 		return nil, fmt.Errorf("git storage: empty rootDir")
 	}
-	if err := os.MkdirAll(rootDir, 0o755); err != nil {
-		return nil, fmt.Errorf("git storage: mkdir %q: %w", rootDir, err)
+	// In CLOUD_STATELESS=true mode repositories live in the object store and
+	// readOnlyRootFilesystem pods have no writable /var/lib/cloud volume, so
+	// avoid eager MkdirAll at mount time.
+	if !env.Stateless() {
+		if err := os.MkdirAll(rootDir, 0o755); err != nil {
+			return nil, fmt.Errorf("git storage: mkdir %q: %w", rootDir, err)
+		}
 	}
 	return &storage{rootDir: rootDir, fs: osfs.New(rootDir)}, nil
 }

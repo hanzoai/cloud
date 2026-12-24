@@ -12,6 +12,7 @@ import (
 
 	s3driver "hanzo.ai/cloud/internal/driver/s3"
 	"hanzo.ai/cloud/sdk/egress"
+	"hanzo.ai/cloud/sdk/env"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -259,8 +260,10 @@ func (t *gzipFetchTransport) stagingDir() string {
 	if d := strings.TrimSpace(os.Getenv("CLOUD_PLUGIN_CACHE_DIR")); d != "" {
 		return d
 	}
-	if d := strings.TrimSpace(os.Getenv("CLOUD_DATA_DIR")); d != "" {
-		return filepath.Join(d, "plugins")
+	if !env.Stateless() {
+		if d := strings.TrimSpace(os.Getenv("CLOUD_DATA_DIR")); d != "" {
+			return filepath.Join(d, "plugins")
+		}
 	}
 	if d := strings.TrimSpace(os.Getenv("ZIP_RUNTIME_DIR")); d != "" {
 		return d

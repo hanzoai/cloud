@@ -46,8 +46,10 @@ func openControlStore(ctx context.Context, dataDir string) (bool, error) {
 		return false, nil
 	}
 	st, err := locus.Use(ctx, nil, namespace.System(), "o11y", dataDir, func(db *sql.DB) (*controlStore, error) {
-		if err := carryLegacy(ctx, db, filepath.Join(dataDir, legacyStore)); err != nil {
-			return nil, err
+		if dataDir != "" {
+			if err := carryLegacy(ctx, db, filepath.Join(dataDir, legacyStore)); err != nil {
+				return nil, err
+			}
 		}
 		return &controlStore{db}, nil
 	})

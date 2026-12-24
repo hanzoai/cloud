@@ -711,7 +711,7 @@ func (c *Config) Validate() error {
 	if c.Domain == "" {
 		return fmt.Errorf("domain is required")
 	}
-	if c.DataDir == "" {
+	if c.DataDir == "" && !env.Stateless() {
 		return fmt.Errorf("data-dir is required")
 	}
 	if _, err := c.Stores(); err != nil {
