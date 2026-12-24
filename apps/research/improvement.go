@@ -263,25 +263,39 @@ func (o ops) reviewImprovements(ctx context.Context, st *store, org, project str
 	if err != nil {
 		return err
 	}
+	var withImp []Study
+	for _, study := range studies {
+		if study.Improvement != nil {
+			withImp = append(withImp, study)
+		}
+	}
+	if len(withImp) == 0 {
+		return nil
+	}
 	runs, err := st.runs(ctx, runFilter{Project: project})
 	if err != nil {
 		return err
 	}
-	for _, study := range studies {
-		if study.Improvement == nil {
-			continue
-		}
+	type studyKey struct{ project, study string }
+	byStudy := make(map[studyKey][]Run, len(withImp))
+	for _, r := range runs {
+		k := studyKey{r.Project, r.Study}
+		byStudy[k] = append(byStudy[k], r)
+	}
+	var pending []actionRecord
+	for _, study := range withImp {
+		sRuns := byStudy[studyKey{study.Project, study.ID}]
 		var baseline Run
-		for _, r := range runs {
-			if r.Project == study.Project && r.Study == study.ID && r.ID == study.Improvement.Baseline {
+		for _, r := range sRuns {
+			if r.ID == study.Improvement.Baseline {
 				baseline = r
 			}
 		}
 		if baseline.ID == "" {
 			continue
 		} // evidence arriving in either order is supported
-		for _, run := range runs {
-			if run.Project != study.Project || run.Study != study.ID || run.ID == baseline.ID {
+		for _, run := range sRuns {
+			if run.ID == baseline.ID {
 				continue
 			}
 			review := reviewImprovement(study, baseline, run)
@@ -295,11 +309,15 @@ func (o ops) reviewImprovements(ctx context.Context, st *store, org, project str
 			if err := rec.sealed(); err != nil {
 				return err
 			}
-			if _, err := putAll(ctx, st, kindAction, []actionRecord{rec}, func(r *actionRecord, seq int64) { r.Seq = seq }); err != nil {
-				o.s.Log.Error("research improvement review failed", "org", org, "err", err)
-				return zip.Errorf(http.StatusServiceUnavailable, "research improvement review was not recorded; retry the upload")
-			}
+			pending = append(pending, rec)
 		}
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	if _, err := putAll(ctx, st, kindAction, pending, func(r *actionRecord, seq int64) { r.Seq = seq }); err != nil {
+		o.s.Log.Error("research improvement review failed", "org", org, "err", err)
+		return zip.Errorf(http.StatusServiceUnavailable, "research improvement review was not recorded; retry the upload")
 	}
 	return nil
 }

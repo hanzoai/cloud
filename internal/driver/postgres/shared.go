@@ -14,12 +14,16 @@ package postgres
 //
 //   2. Legacy unqualified-SQL stores (locus.Open / server.pool) receive a
 //      lightweight *sql.DB facade with MaxIdleConns(0) whose connector borrows
-//      a physical connection from server.shared, sets SET search_path = "<schema>"
-//      for the checkout, and resets SET search_path = '' (or discards the
-//      backend on abort/cancel/timeout) on immediate return. Because
-//      server.shared uses pgx.QueryExecModeExec (unnamed extended protocol, no
-//      statement OID cache) and defaults search_path = '', cross-tenant plan
-//      aliasing and search_path leakage are structurally impossible.
+//      a physical connection from server.shared, lazily sets SET search_path =
+//      "<schema>" only when the borrowed backend is not already bound to that
+//      schema, and returns the clean backend immediately without a per-query
+//      RESET round-trip (still discarding dirty/aborted/canceled backends and
+//      running DEALLOCATE ALL if prepared statements were used). Direct Shared()
+//      checkouts lazily reset SET search_path = '' in slotConn.ResetSession
+//      (failing closed with driver.ErrBadConn on error). Because server.shared
+//      uses pgx.QueryExecModeExec/DescribeExec (no server-side statement cache)
+//      and enforces empty search_path on every direct checkout, cross-tenant
+//      plan aliasing and search_path leakage are structurally impossible.
 
 import (
 	"context"
@@ -366,9 +370,42 @@ type errConnector struct{ err error }
 func (e errConnector) Connect(context.Context) (driver.Conn, error) { return nil, e.err }
 func (e errConnector) Driver() driver.Driver                        { return stdlib.GetDefaultDriver() }
 
-// schemaConnector checks out a physical connection from shared, pins its
-// search_path to quotedSchema for the duration of the checkout, and resets or
-// discards it on Close().
+type schemaCheckoutKey struct{}
+
+func withSchemaCheckout(ctx context.Context) context.Context {
+	return context.WithValue(ctx, schemaCheckoutKey{}, true)
+}
+
+func isSchemaCheckout(ctx context.Context) bool {
+	v, _ := ctx.Value(schemaCheckoutKey{}).(bool)
+	return v
+}
+
+// sharedBackend is the minimal driver.Conn surface used by schemaConnector and
+// schemaConn. Production connections are always *slotConn; tests may inject a
+// deterministic fake to verify search_path caching, fail-closed direct resets,
+// and benchmark checkout/close overhead without a live server.
+type sharedBackend interface {
+	driver.Conn
+	driver.ExecerContext
+	driver.QueryerContext
+	driver.ConnPrepareContext
+	driver.ConnBeginTx
+	driver.Pinger
+	driver.NamedValueChecker
+	driver.SessionResetter
+	isBackendHealthy() bool
+	execInternal(ctx context.Context, query string) error
+	currentSharedSchema() string
+	setSharedSchema(quoted string)
+}
+
+var _ sharedBackend = (*slotConn)(nil)
+
+// schemaConnector checks out a physical connection from shared, ensures its
+// search_path is pinned to quotedSchema for the duration of the checkout
+// (skipping SET search_path when the backend is already bound to quotedSchema),
+// and returns or discards it on Close().
 type schemaConnector struct {
 	shared       *ormpool.ManagedPool
 	schema       string
@@ -410,29 +447,40 @@ func (c *schemaConnector) connectOnce(ctx context.Context) (driver.Conn, bool, e
 	if err != nil {
 		return nil, false, err
 	}
-	conn, err := c.shared.DB().Conn(ctx)
+	conn, err := c.shared.DB().Conn(withSchemaCheckout(ctx))
 	if err != nil {
 		lease.Release()
 		return nil, false, err
 	}
 
-	var rawSlot *slotConn
+	var backend sharedBackend
 	var pgxConn *pgx.Conn
 	var stale bool
 	err = conn.Raw(func(driverConn any) error {
-		sc, ok := driverConn.(*slotConn)
+		b, ok := driverConn.(sharedBackend)
 		if !ok {
 			return fmt.Errorf("postgres: shared pool conn has unexpected type %T", driverConn)
 		}
-		rawSlot = sc
-		pgxConn = sc.Conn.Conn()
-		// Run directly on *pgx.Conn so sqltest's application SQL observer does
-		// not see driver-internal search_path plumbing.
-		if _, err := pgxConn.Exec(ctx, "SET search_path = "+c.quotedSchema); err != nil {
-			_ = sc.Close()
+		backend = b
+		if sc, ok := b.(*slotConn); ok {
+			pgxConn = sc.Conn.Conn()
+		}
+		if !b.isBackendHealthy() {
+			_ = b.Close()
+			stale = true
+			return driver.ErrBadConn
+		}
+		if b.currentSharedSchema() == c.quotedSchema {
+			return nil
+		}
+		// Run directly on the underlying backend so sqltest's application SQL
+		// observer does not see driver-internal search_path plumbing.
+		if err := b.execInternal(ctx, "SET search_path = "+c.quotedSchema); err != nil {
+			_ = b.Close()
 			stale = true
 			return err
 		}
+		b.setSharedSchema(c.quotedSchema)
 		return nil
 	})
 	if err != nil {
@@ -443,7 +491,7 @@ func (c *schemaConnector) connectOnce(ctx context.Context) (driver.Conn, bool, e
 
 	return &schemaConn{
 		conn:         conn,
-		slot:         rawSlot,
+		backend:      backend,
 		pgx:          pgxConn,
 		lease:        lease,
 		schema:       c.schema,
@@ -454,13 +502,14 @@ func (c *schemaConnector) connectOnce(ctx context.Context) (driver.Conn, bool, e
 func (c *schemaConnector) Driver() driver.Driver { return stdlib.GetDefaultDriver() }
 
 // schemaConn wraps one checked-out physical *sql.Conn from server.shared scoped
-// to a single tenant schema. Because the per-schema *sql.DB sets MaxIdleConns(0),
-// database/sql calls Close() immediately after each statement or transaction,
-// resetting search_path = ” and returning the physical connection to the shared
-// bounded pool (or discarding the backend if dirty/aborted/canceled).
+// to a single tenant schema. Because the per-schema *sql.DB sets MaxIdleConns(0)
+// and IsValid returns false, database/sql calls Close() immediately after each
+// statement or transaction, returning the clean warm physical connection to the
+// shared bounded pool (preserving its cached search_path for LIFO reuse, or
+// discarding the backend if dirty/aborted/canceled).
 type schemaConn struct {
 	conn         *sql.Conn
-	slot         *slotConn
+	backend      sharedBackend
 	pgx          *pgx.Conn
 	lease        *ormpool.Lease
 	schema       string
@@ -477,7 +526,7 @@ type schemaConn struct {
 // hanzo.ai/tasks's dedicated PG LISTEN/NOTIFY listener can extract ConnConfig
 // through Seam's multiplexed schemaConn wrapper without unwrapping credentials.
 func (c *schemaConn) PgxConn() *pgx.Conn  { return c.pgx }
-func (c *schemaConn) Unwrap() driver.Conn { return c.slot }
+func (c *schemaConn) Unwrap() driver.Conn { return c.backend }
 
 func (c *schemaConn) markDirtyIfBad(ctx context.Context, err error) {
 	if err == nil {
@@ -494,19 +543,19 @@ func (c *schemaConn) Prepare(query string) (driver.Stmt, error) {
 
 func (c *schemaConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
 	c.prepared.Store(true)
-	st, err := c.slot.PrepareContext(ctx, query)
+	st, err := c.backend.PrepareContext(ctx, query)
 	c.markDirtyIfBad(ctx, err)
 	return st, err
 }
 
 func (c *schemaConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	res, err := c.slot.ExecContext(ctx, query, args)
+	res, err := c.backend.ExecContext(ctx, query, args)
 	c.markDirtyIfBad(ctx, err)
 	return res, err
 }
 
 func (c *schemaConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	rows, err := c.slot.QueryContext(ctx, query, args)
+	rows, err := c.backend.QueryContext(ctx, query, args)
 	c.markDirtyIfBad(ctx, err)
 	return rows, err
 }
@@ -516,7 +565,7 @@ func (c *schemaConn) Begin() (driver.Tx, error) {
 }
 
 func (c *schemaConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	tx, err := c.slot.BeginTx(ctx, opts)
+	tx, err := c.backend.BeginTx(ctx, opts)
 	if err != nil {
 		c.markDirtyIfBad(ctx, err)
 		return nil, err
@@ -526,58 +575,58 @@ func (c *schemaConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver
 }
 
 func (c *schemaConn) Ping(ctx context.Context) error {
-	err := c.slot.Ping(ctx)
+	err := c.backend.Ping(ctx)
 	c.markDirtyIfBad(ctx, err)
 	return err
 }
 
 func (c *schemaConn) CheckNamedValue(nv *driver.NamedValue) error {
-	return c.slot.CheckNamedValue(nv)
+	return c.backend.CheckNamedValue(nv)
 }
 
 // IsValid always returns false so database/sql never caches a schemaConn in a
 // per-schema facade's freeConn list—even when a downstream engine (such as
 // hanzo.ai/base or hanzo.ai/commerce) calls SetMaxIdleConns(N > 0) on the
 // facade. database/sql invokes IsValid exclusively in putConn; returning false
-// causes putConn to call Close() immediately, resetting search_path = ” and
-// returning the warm, clean physical *sql.Conn and ormpool.Lease to server.shared.
+// causes putConn to call Close() immediately, returning the warm physical
+// *sql.Conn and ormpool.Lease to server.shared.
 func (c *schemaConn) IsValid() bool {
 	return false
 }
 
 func (c *schemaConn) ResetSession(ctx context.Context) error {
-	if c.closed.Load() || c.dirty.Load() || c.inTx.Load() || c.pgx.IsClosed() || c.pgx.PgConn().TxStatus() != 'I' {
+	if c.closed.Load() || c.dirty.Load() || c.inTx.Load() || !c.backend.isBackendHealthy() {
 		return driver.ErrBadConn
 	}
-	return c.slot.ResetSession(ctx)
+	return c.backend.ResetSession(ctx)
 }
 
-// Close resets session state (or discards a dirty/aborted physical connection)
-// and returns the physical connection to server.shared without closing the
-// underlying TCP connection when clean.
+// Close returns the clean physical connection to server.shared without issuing a
+// redundant SET search_path = '' round-trip (discarding dirty/aborted/non-idle
+// backends and running DEALLOCATE ALL if prepared statements were used). Direct
+// Shared() checkouts lazily reset search_path = '' in slotConn.ResetSession.
 func (c *schemaConn) Close() error {
 	var closeErr error
 	c.closeOnce.Do(func() {
 		c.closed.Store(true)
 		defer c.lease.Release()
 
-		discard := c.dirty.Load() || c.inTx.Load() || c.pgx.IsClosed() || c.pgx.PgConn().TxStatus() != 'I'
-		_ = c.conn.Raw(func(any) error {
-			if discard {
-				_ = c.slot.Close()
+		discard := c.dirty.Load() || c.inTx.Load() || !c.backend.isBackendHealthy()
+		if discard {
+			_ = c.conn.Raw(func(any) error {
+				_ = c.backend.Close()
 				return nil
-			}
-			rctx, cancel := context.WithTimeout(context.Background(), resetTimeout)
-			defer cancel()
-			resetSQL := "SET search_path = ''"
-			if c.prepared.Load() {
-				resetSQL = "DEALLOCATE ALL; SET search_path = ''"
-			}
-			if _, err := c.pgx.Exec(rctx, resetSQL); err != nil || c.pgx.PgConn().TxStatus() != 'I' {
-				_ = c.slot.Close()
-			}
-			return nil
-		})
+			})
+		} else if c.prepared.Load() {
+			_ = c.conn.Raw(func(any) error {
+				rctx, cancel := context.WithTimeout(context.Background(), resetTimeout)
+				defer cancel()
+				if err := c.backend.execInternal(rctx, "DEALLOCATE ALL"); err != nil || !c.backend.isBackendHealthy() {
+					_ = c.backend.Close()
+				}
+				return nil
+			})
+		}
 		closeErr = c.conn.Close()
 	})
 	return closeErr

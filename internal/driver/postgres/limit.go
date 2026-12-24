@@ -266,6 +266,11 @@ type slotConn struct {
 	// path is the search_path the host last set on this backend for a child's lease,
 	// or empty when none was set. Only the broker reads it.
 	path string
+
+	// sharedSchema is the quoted search_path currently active on this backend
+	// from a multiplexed schemaConn checkout, or "" when search_path is empty
+	// (fail-closed). Protected by mu.
+	sharedSchema string
 }
 
 // IsValid is asked by database/sql each time it takes the connection back from a
@@ -283,6 +288,12 @@ func (c *slotConn) IsValid() bool {
 // ResetSession is asked by database/sql before it hands an idle connection out again.
 // One the limiter has closed answers bad connection, and database/sql discards it and
 // dials, without the caller seeing anything.
+//
+// When a multiplexed schemaConn returned this backend to the shared pool with a
+// cached search_path, a direct Shared() checkout (without schemaCheckoutKey in ctx)
+// lazily resets SET search_path = '' here — failing closed with driver.ErrBadConn if
+// the reset fails or the backend is not idle — while a subsequent schemaConnector
+// checkout skips the reset and reuses or switches search_path directly.
 func (c *slotConn) ResetSession(ctx context.Context) error {
 	c.mu.Lock()
 	if c.dead {
@@ -290,8 +301,57 @@ func (c *slotConn) ResetSession(ctx context.Context) error {
 		return driver.ErrBadConn
 	}
 	c.since = time.Time{}
+	needResetSchema := c.sharedSchema != "" && !isSchemaCheckout(ctx)
 	c.mu.Unlock()
-	return c.Conn.ResetSession(ctx)
+	if err := c.Conn.ResetSession(ctx); err != nil {
+		return err
+	}
+	if needResetSchema {
+		if err := c.resetSharedSchema(ctx); err != nil {
+			return driver.ErrBadConn
+		}
+	}
+	return nil
+}
+
+func (c *slotConn) isBackendHealthy() bool {
+	pgxConn := c.Conn.Conn()
+	return !pgxConn.IsClosed() && pgxConn.PgConn().TxStatus() == 'I'
+}
+
+func (c *slotConn) execInternal(ctx context.Context, query string) error {
+	_, err := c.Conn.Conn().Exec(ctx, query)
+	return err
+}
+
+func (c *slotConn) currentSharedSchema() string {
+	c.mu.Lock()
+	s := c.sharedSchema
+	c.mu.Unlock()
+	return s
+}
+
+func (c *slotConn) setSharedSchema(quoted string) {
+	c.mu.Lock()
+	c.sharedSchema = quoted
+	c.mu.Unlock()
+}
+
+func (c *slotConn) resetSharedSchema(ctx context.Context) error {
+	if !c.isBackendHealthy() {
+		return driver.ErrBadConn
+	}
+	rctx := ctx
+	var cancel context.CancelFunc
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		rctx, cancel = context.WithTimeout(ctx, resetTimeout)
+		defer cancel()
+	}
+	if err := c.execInternal(rctx, "SET search_path = ''"); err != nil || !c.isBackendHealthy() {
+		return driver.ErrBadConn
+	}
+	c.setSharedSchema("")
+	return nil
 }
 
 func (c *slotConn) idleSince() (time.Time, bool) {

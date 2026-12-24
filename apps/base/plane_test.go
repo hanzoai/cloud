@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/internal/sqltest"
+	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )
@@ -350,5 +352,39 @@ func TestPlaneOpeningReturns503(t *testing.T) {
 	_, err := planeList(ctx, &client.BaseListIn{Collection: "people"})
 	if got := statusOf(err); got != http.StatusServiceUnavailable {
 		t.Fatalf("planeList while Base is opening: status=%d err=%v, want 503", got, err)
+	}
+}
+
+func TestExposePlaneIsIdempotentOnMountRetry(t *testing.T) {
+	// Sequential and concurrent calls mirror degraded MountEmbedded retries;
+	// none may panic or register duplicate /base/* routes on cloud.Plane().
+	exposePlane()
+	exposePlane()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			exposePlane()
+		}()
+	}
+	wg.Wait()
+
+	counts := map[string]int{
+		"/base/import": 0,
+		"/base/upsert": 0,
+		"/base/get":    0,
+		"/base/list":   0,
+		"/base/delete": 0,
+	}
+	for _, op := range cloud.Plane().Registry() {
+		if _, tracked := counts[op.Path]; tracked {
+			counts[op.Path]++
+		}
+	}
+	for path, n := range counts {
+		if n != 1 {
+			t.Fatalf("expected exactly 1 registration for %s after repeated exposePlane(), got %d", path, n)
+		}
 	}
 }

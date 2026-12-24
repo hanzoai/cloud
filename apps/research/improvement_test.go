@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/internal/sqltest"
+	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
 
@@ -173,5 +176,104 @@ func TestImprovementPolicyIsVersionedAndValidated(t *testing.T) {
 			t.Fatal(err)
 		}
 
+	})
+}
+
+func TestReviewImprovementsSkipsRunsWhenNoPolicyAndBatchesActions(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		st, ctx := newStore(t)
+		o := ops{}
+
+		// Seed studies without improvement policies plus runs; reviewImprovements
+		// must return nil without scanning runs or creating actions.
+		if _, err := st.putStudies(ctx, proj, []Study{{Project: proj, ID: "plain-study", Question: "no policy"}}); err != nil {
+			t.Fatal(err)
+		}
+		s, base, cand := improvementFixture()
+		if _, err := st.putRuns(ctx, proj, []Run{base, cand}); err != nil {
+			t.Fatal(err)
+		}
+		if err := o.reviewImprovements(ctx, st, "acme", proj); err != nil {
+			t.Fatalf("no-policy reviewImprovements: %v", err)
+		}
+		actions, err := latest[actionRecord](ctx, st, kindAction)
+		if err != nil || len(actions) != 0 {
+			t.Fatalf("expected 0 actions without policy, got %d (err=%v)", len(actions), err)
+		}
+
+		// Now add an improvement study and multiple candidate runs; all candidate
+		// reviews must be recorded in one batched putAll call and remain idempotent.
+		cand2 := cand
+		cand2.ID = "candidate-2"
+		cand2.Commit = "candidate-2-rev"
+		cand2.Measures = []Measure{{Category: "all", Metric: "accuracy", Value: 78}, {Category: "all", Metric: "latency_ms", Value: 88}}
+		if _, err := st.putStudies(ctx, proj, []Study{s}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.putRuns(ctx, proj, []Run{cand2}); err != nil {
+			t.Fatal(err)
+		}
+		if err := o.reviewImprovements(ctx, st, "acme", proj); err != nil {
+			t.Fatalf("batched reviewImprovements: %v", err)
+		}
+		actions, err = latest[actionRecord](ctx, st, kindAction)
+		if err != nil || len(actions) != 2 {
+			t.Fatalf("expected 2 batched improvement actions, got %d (err=%v)", len(actions), err)
+		}
+		// Second call is idempotent (no duplicates).
+		if err := o.reviewImprovements(ctx, st, "acme", proj); err != nil {
+			t.Fatalf("idempotent reviewImprovements: %v", err)
+		}
+		actions, err = latest[actionRecord](ctx, st, kindAction)
+		if err != nil || len(actions) != 2 {
+			t.Fatalf("expected still 2 actions on retry, got %d (err=%v)", len(actions), err)
+		}
+	})
+}
+
+func BenchmarkReviewImprovementsNoPolicy(b *testing.B) {
+	stores := cloud.NewOrgStore(cloud.Base{DataDir: b.TempDir()}, "research", openStore)
+	st, err := stores.For(principal.MustOrgNamespace("acme", ""))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = stores.CloseAll() })
+	ctx := context.Background()
+
+	if _, err := st.putStudies(ctx, proj, []Study{{Project: proj, ID: "plain", Question: "bench"}}); err != nil {
+		b.Fatal(err)
+	}
+	_, base, _ := improvementFixture()
+	runs := make([]Run, 0, 100)
+	for i := range 100 {
+		r := base
+		r.ID = fmt.Sprintf("run-%03d", i)
+		r.Commit = fmt.Sprintf("commit-%03d", i)
+		runs = append(runs, r)
+	}
+	if _, err := st.putRuns(ctx, proj, runs); err != nil {
+		b.Fatal(err)
+	}
+	o := ops{}
+
+	b.Run("fast_path_skip_runs", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			if err := o.reviewImprovements(ctx, st, "acme", proj); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("unconditional_runs_scan_baseline", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			if _, err := st.studies(ctx, proj, ""); err != nil {
+				b.Fatal(err)
+			}
+			if _, err := st.runs(ctx, runFilter{Project: proj}); err != nil {
+				b.Fatal(err)
+			}
+		}
 	})
 }
