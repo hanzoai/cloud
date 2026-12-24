@@ -19,10 +19,15 @@ const (
 
 	// Share scopes (HIP-1350 2026-12-04 opt-in team intelligence sharing).
 	// Default is always "private" (fail-closed, owner only).
+	// shareNetwork ("network") is valid ONLY on devices to opt a device into
+	// the sandboxed typed community compute pool; it is NEVER valid on
+	// provider_accounts or source_providers and NEVER grants team visibility,
+	// provider login access, or arbitrary shell execution.
 	sharePrivate = "private"
 	shareDevices = "devices"
 	shareTeam    = "team"
 	shareOrg     = "org"
+	shareNetwork = "network"
 )
 
 // loginClasses are the subscription logins whose provider ships remote control of
@@ -85,6 +90,10 @@ func has(cs []string, c string) bool {
 	return false
 }
 
+// isValidShareScope validates scopes allowed on provider accounts and source
+// providers (`private | devices | team | org`). It intentionally excludes
+// `network` so personal provider logins and API keys can never be shared with
+// the public community pool.
 func isValidShareScope(s string) bool {
 	switch s {
 	case sharePrivate, shareDevices, shareTeam, shareOrg:
@@ -92,6 +101,17 @@ func isValidShareScope(s string) bool {
 	default:
 		return false
 	}
+}
+
+// isValidDeviceShareScope validates scopes allowed on devices, adding `network`
+// for opt-in community compute pool participation while preserving strict
+// tenant isolation.
+func isValidDeviceShareScope(s string) bool {
+	return isValidShareScope(s) || s == shareNetwork
+}
+
+func isNetworkShareScope(s string) bool {
+	return s == shareNetwork
 }
 
 func isTeamShareScope(s string) bool {
@@ -113,10 +133,15 @@ func ownerLabel(subject string) string {
 
 // effectiveProviderShareScope resolves a provider's share scope, inheriting from
 // its device's share_scope when the provider has no explicit override.
+// A device opted into `network` NEVER propagates `network` to its providers:
+// providers without an explicit scope fail closed to `private`.
 func effectiveProviderShareScope(deviceScope string, p prov) string {
 	deviceScope = normalizeShareScope(deviceScope)
 	if p.ShareScope != "" {
 		return normalizeShareScope(p.ShareScope)
+	}
+	if isNetworkShareScope(deviceScope) {
+		return sharePrivate
 	}
 	if isTeamShareScope(deviceScope) {
 		if p.Kind == "local_ai" || p.Shared {

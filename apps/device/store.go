@@ -385,7 +385,7 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 	if err != nil {
 		return row{}, false, err
 	}
-	if err := dialect.Text(d.Subject, d.Kind, d.Name, d.OS, d.Arch, d.Version, d.Key, d.Zap, execClassesJSON, d.Accelerator, gpusJSON); err != nil {
+	if err := dialect.Text(d.Subject, d.Kind, d.Name, d.OS, d.Arch, d.Version, d.Key, d.Zap, d.ShareScope, execClassesJSON, d.Accelerator, gpusJSON); err != nil {
 		return row{}, false, fmt.Errorf("source: %w", err)
 	}
 	tx, err := s.d.BeginWrite(ctx, s.db)
@@ -428,9 +428,13 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 		if err != nil {
 			return row{}, false, err
 		}
+		shareScope := got.ShareScope
+		if d.ShareScope != "" {
+			shareScope = d.ShareScope
+		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE sources SET name=$1, os=$2, arch=$3, version=$4, zap=$5, execution_classes_json=$6, accelerator=$7, memory_gb=$8, gpus_json=$9 WHERE id=$10 AND subject=$11`,
-			d.Name, d.OS, d.Arch, d.Version, d.Zap, ecsJSON, accel, memGB, relinkGPUsJSON, got.ID, d.Subject); err != nil {
+			`UPDATE sources SET name=$1, os=$2, arch=$3, version=$4, zap=$5, share_scope=$6, execution_classes_json=$7, accelerator=$8, memory_gb=$9, gpus_json=$10 WHERE id=$11 AND subject=$12`,
+			d.Name, d.OS, d.Arch, d.Version, d.Zap, shareScope, ecsJSON, accel, memGB, relinkGPUsJSON, got.ID, d.Subject); err != nil {
 			return row{}, false, fmt.Errorf("relink: %w", err)
 		}
 		if err := providers(ctx, tx, &got); err != nil {
@@ -440,6 +444,7 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 			return row{}, false, fmt.Errorf("commit: %w", err)
 		}
 		got.Name, got.OS, got.Arch, got.Version, got.Zap = d.Name, d.OS, d.Arch, d.Version, d.Zap
+		got.ShareScope = shareScope
 		got.ExecutionClasses, got.Accelerator, got.MemoryGB, got.GPUs = ecs, accel, memGB, gpus
 		return got, false, nil
 	case !errors.Is(err, sql.ErrNoRows):

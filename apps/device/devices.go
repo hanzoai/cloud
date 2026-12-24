@@ -71,7 +71,7 @@ type Device struct {
 	LinkedAt string `json:"linked_at"`
 	// Zap is the device's reachable ZAP endpoint, when routable over Hanzo ZAP.
 	Zap string `json:"zap,omitempty"`
-	// ShareScope controls opt-in visibility and dispatch sharing: `private` (default, owner only), `devices`, `team`, or `org`.
+	// ShareScope controls opt-in visibility and sharing: `private` (default, owner only), `devices`, `team`, `org`, or `network` (sandboxed community compute pool opt-in; never exposes personal providers or shell access).
 	ShareScope string `json:"share_scope,omitempty"`
 	// RunJobs is true when the owner lets teammates' jobs run on this device. Off at
 	// link, separate from share_scope, and shown to the owner only.
@@ -119,6 +119,8 @@ type DeviceLink struct {
 	MemoryGB int `json:"memory_gb,omitempty"`
 	// GPUs optionally reports each physical accelerator on a multi-GPU device (index 0..N-1).
 	GPUs []DeviceGPU `json:"gpus,omitempty"`
+	// ShareScope optionally sets the device's sharing scope at registration (`private` default, `devices`, `team`, `org`, or `network` for community compute pool opt-in).
+	ShareScope string `json:"share_scope,omitempty"`
 }
 
 // DeviceLinked acknowledges linking a personal device.
@@ -147,7 +149,7 @@ type DeviceQuery struct {
 type DeviceShare struct {
 	// ID is the device identifier, from the path.
 	ID string `json:"id"`
-	// ShareScope is the new sharing scope: `private`, `devices`, `team`, or `org`.
+	// ShareScope is the new sharing scope: `private`, `devices`, `team`, `org`, or `network`.
 	ShareScope string `json:"share_scope"`
 }
 
@@ -255,7 +257,7 @@ func (o ops) deviceView(r row, callerSubject string) Device {
 		LastSeen: stamp(r.LastSeen), LinkedAt: stamp(r.LinkedAt), Zap: r.Zap,
 		ShareScope: normalizeShareScope(r.ShareScope), RunJobs: owned && opened(r), Owned: owned, Fleet: fleet(r.Subject),
 		ExecutionClasses: slices.Clone(r.ExecutionClasses), Accelerator: r.Accelerator, MemoryGB: r.MemoryGB,
-		GPUs: slices.Clone(r.GPUs),
+		GPUs:      slices.Clone(r.GPUs),
 		Providers: []SourceProvider{}, State: "offline",
 	}
 	if !owned {
@@ -333,10 +335,19 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 	if err != nil {
 		return nil, err
 	}
+	shareScope := strings.ToLower(strings.TrimSpace(in.ShareScope))
+	if shareScope != "" {
+		if !isValidDeviceShareScope(shareScope) {
+			return nil, zip.ErrBadRequest("share_scope must be private, devices, team, org, or network")
+		}
+		if fleet(subject) && shareScope != sharePrivate {
+			return nil, zip.ErrForbidden("a fleet device cannot set a non-private share_scope")
+		}
+	}
 	r, created, err := sto.Link(ctx, org, row{
 		Subject: subject, Kind: kind, Name: strings.TrimSpace(in.Name), OS: strings.TrimSpace(in.OS),
 		Arch: strings.TrimSpace(in.Arch), Version: strings.TrimSpace(in.Version), Key: in.Key, Zap: in.Zap,
-		ExecutionClasses: ecs, Accelerator: accel, MemoryGB: in.MemoryGB, GPUs: gpus,
+		ShareScope: shareScope, ExecutionClasses: ecs, Accelerator: accel, MemoryGB: in.MemoryGB, GPUs: gpus,
 	}, mint.ID("dev"), o.s.State.now())
 	switch {
 	case errors.Is(err, errKind):
@@ -441,9 +452,11 @@ func (o ops) getDevice(ctx context.Context, in *DeviceRef) (*Device, error) {
 	return &dev, nil
 }
 
-// ShareDevice sets the opt-in sharing scope (`private`, `devices`, `team`, or `org`)
-// of one of the signed-in person's own active devices. Strictly owner-only: another
-// person's device answers 404. Audited.
+// ShareDevice sets the opt-in sharing scope (`private`, `devices`, `team`, `org`,
+// or `network`) of one of the signed-in person's own active devices. Strictly
+// owner-only: another person's device answers 404. Setting `network` opts only
+// the device's public compute capability into the sandboxed community pool and
+// never exposes personal provider accounts or shell execution. Audited.
 //
 // Example: {"id": "dev_0123456789abcdef0123456789abcdef", "share_scope": "team"}
 func (o ops) shareDevice(ctx context.Context, in *DeviceShare) (*Device, error) {
@@ -452,8 +465,8 @@ func (o ops) shareDevice(ctx context.Context, in *DeviceShare) (*Device, error) 
 		return nil, err
 	}
 	scope := strings.ToLower(strings.TrimSpace(in.ShareScope))
-	if !isValidShareScope(scope) {
-		return nil, zip.ErrBadRequest("share_scope must be private, devices, team, or org")
+	if !isValidDeviceShareScope(scope) {
+		return nil, zip.ErrBadRequest("share_scope must be private, devices, team, org, or network")
 	}
 	r, err := sto.SetShareScope(ctx, subject, in.ID, scope)
 	switch {

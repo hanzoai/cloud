@@ -389,6 +389,8 @@ var validExecutionClasses = map[string]bool{
 	"cuda":      true,
 	"rocm":      true,
 	"metal":     true,
+	"ios-metal": true,
+	"wgpu":      true,
 	"vulkan":    true,
 	"inference": true,
 	"train":     true,
@@ -406,7 +408,7 @@ func normalizeExecutionClasses(in []string) ([]string, error) {
 	for _, raw := range in {
 		tok := strings.ToLower(strings.TrimSpace(raw))
 		if !validExecutionClasses[tok] {
-			return nil, zip.ErrBadRequest("execution_classes must be from: cpu, cuda, rocm, metal, vulkan, inference, train")
+			return nil, zip.ErrBadRequest("execution_classes must be from: cpu, cuda, rocm, metal, ios-metal, wgpu, vulkan, inference, train")
 		}
 		if _, dup := seen[tok]; dup {
 			continue
@@ -436,10 +438,12 @@ func validateMemoryGB(v int) error {
 }
 
 var validGPUBackends = map[string]bool{
-	"cuda":   true,
-	"rocm":   true,
-	"metal":  true,
-	"vulkan": true,
+	"cuda":      true,
+	"rocm":      true,
+	"metal":     true,
+	"ios-metal": true,
+	"wgpu":      true,
+	"vulkan":    true,
 }
 
 func normalizeDeviceGPUs(in []DeviceGPU) ([]DeviceGPU, error) {
@@ -473,7 +477,7 @@ func normalizeDeviceGPUs(in []DeviceGPU) ([]DeviceGPU, error) {
 		}
 		backend := strings.ToLower(strings.TrimSpace(g.Backend))
 		if backend != "" && !validGPUBackends[backend] {
-			return nil, zip.ErrBadRequest("gpu backend must be from: cuda, rocm, metal, vulkan")
+			return nil, zip.ErrBadRequest("gpu backend must be from: cuda, rocm, metal, ios-metal, wgpu, vulkan")
 		}
 		if err := validateMemoryGB(g.MemoryGB); err != nil {
 			return nil, err
