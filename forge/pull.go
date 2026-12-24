@@ -82,9 +82,17 @@ func (c *Client) OpenPull(ctx context.Context, owner, repo, base, head, title, b
 		out:  &made,
 	})
 	if err == nil {
-		return made.pull(), nil
+		if p := made.pull(); p.URL != "" {
+			return p, nil
+		}
+		// A 2xx THAT NAMES NO PULL REQUEST IS NOT A PROPOSAL (#126). send reads an
+		// empty body as success, so a create answered without the pull request it
+		// made came back as a pull request with no address, and the run that asked
+		// for one recorded none. Read the branch's open pull request back instead,
+		// and when there is none to read, say so rather than answer an empty one.
+		err = fmt.Errorf("%w: POST %s/%s pulls answered no pull request address", ErrUnanswered, owner, repo)
 	}
-	if open, found, ferr := c.openPull(ctx, owner, repo, head); ferr == nil && found {
+	if open, found, ferr := c.openPull(ctx, owner, repo, head); ferr == nil && found && open.URL != "" {
 		return open, nil
 	}
 	return Pull{}, fmt.Errorf("forge: propose %s into %s on %s/%s: %w", head, base, owner, repo, err)
