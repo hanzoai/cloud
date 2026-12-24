@@ -21,6 +21,7 @@ import (
 	"hanzo.ai/cloud/apps/flags"
 	"hanzo.ai/cloud/apps/flow"
 	"hanzo.ai/cloud/apps/git"
+	"hanzo.ai/cloud/apps/grants"
 	"hanzo.ai/cloud/apps/notify"
 	"hanzo.ai/cloud/apps/pref"
 	"hanzo.ai/cloud/apps/prompt"
@@ -226,6 +227,12 @@ var plugins = []cloud.Plugin{
 		Price:    cloud.Metered,
 		Prefixes: manifest.PrefixesFor("crawl"),
 		Use:      crawl.Use,
+	},
+	{
+		Name:     "grants",
+		Price:    cloud.Free,
+		Use:      grants.Use,
+		Shutdown: grants.Shutdown,
 	},
 	{
 		Name:     "research",

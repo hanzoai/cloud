@@ -81,9 +81,13 @@ func init() {
 // binary pins an iam that predates it, so the word is stated here; it is the
 // issuer's word, and confinedScope below is the one reading of it here.
 const (
-	inferenceScope   = "ai:inference"
-	researchScope    = "research"
-	workflowGPUScope = "workflow:gpu"
+	inferenceScope             = "ai:inference"
+	researchScope              = "research"
+	researchReadScope          = "research:read"
+	researchWriteScope         = "research:write"
+	workflowGPUScope           = "workflow:gpu"
+	workflowGPUJobsReadScope   = "workflow:gpu-jobs:read"
+	workflowGPUJobsSubmitScope = "workflow:gpu-jobs:submit"
 )
 
 // confinedScope reports whether scope — the space-separated OAuth list — names
@@ -146,23 +150,33 @@ func confinedAllowed(scope, path, method string) error {
 	if UnderPrefix(path, catalogue) && (method == http.MethodGet || method == http.MethodHead) {
 		return nil
 	}
-	readOrPost := method == http.MethodGet || method == http.MethodHead || method == http.MethodPost
+	readOnly := method == http.MethodGet || method == http.MethodHead
+	readOrPost := readOnly || method == http.MethodPost
+	hasResWrite := hasConfinedSubscope(scope, researchScope) || hasConfinedSubscope(scope, researchWriteScope)
+	hasResRead := hasResWrite || hasConfinedSubscope(scope, researchReadScope)
+	hasGPUSubmit := hasConfinedSubscope(scope, workflowGPUScope) || hasConfinedSubscope(scope, workflowGPUJobsSubmitScope)
+	hasGPURead := hasGPUSubmit || hasConfinedSubscope(scope, workflowGPUJobsReadScope)
+
 	if UnderPrefix(path, "/v1/research/dispatch") {
-		if hasConfinedSubscope(scope, researchScope) && hasConfinedSubscope(scope, workflowGPUScope) && readOrPost {
+		if hasResWrite && hasGPUSubmit && readOrPost {
 			return nil
 		}
 		return zip.Errorf(http.StatusForbidden, "this token was delegated without research and workflow:gpu scopes; it may not reach %s %s", method, path)
 	}
-	if hasConfinedSubscope(scope, researchScope) && strings.HasPrefix(path, "/v1/research/") && readOrPost {
+	if strings.HasPrefix(path, "/v1/research/") {
 		if !UnderPrefix(path, "/v1/research/grants") &&
 			!(strings.HasPrefix(path, "/v1/research/actions/") && strings.HasSuffix(path, "/authorize")) {
+			if (readOnly && hasResRead) || (method == http.MethodPost && hasResWrite) {
+				return nil
+			}
+		}
+	}
+	if strings.HasPrefix(path, "/v1/workflow/namespaces/gpu-jobs/") {
+		if (readOnly && hasGPURead) || (method == http.MethodPost && hasGPUSubmit) {
 			return nil
 		}
 	}
 	if hasConfinedSubscope(scope, workflowGPUScope) && readOrPost {
-		if strings.HasPrefix(path, "/v1/workflow/namespaces/gpu-jobs/") {
-			return nil
-		}
 		if path == "/v1/compute/fleet" && (method == http.MethodGet || method == http.MethodHead) {
 			return nil
 		}
