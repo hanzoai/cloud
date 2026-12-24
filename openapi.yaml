@@ -13076,6 +13076,10 @@ components:
         created:
           format: int64
           type: integer
+        displayName:
+          description: DisplayName is the flow's latest version display name when
+            populated on list views.
+          type: string
         externalId:
           type: string
         folderId:
@@ -51797,6 +51801,328 @@ components:
           items:
             $ref: '#/components/schemas/node.nodeView'
           type: array
+      type: object
+    node.siAtHomeBindIn:
+      properties:
+        node_id:
+          description: NodeID is the node identifier (1-128 chars of [A-Za-z0-9._-]).
+          type: string
+        wallet_address:
+          description: WalletAddress is the public payout address (0x 40-hex EVM or
+            hanzo1... Bech32).
+          type: string
+      type: object
+    node.siAtHomeBindOut:
+      properties:
+        bound_at:
+          description: BoundAt is the RFC3339 UTC timestamp when the binding was recorded.
+          type: string
+        chain_id:
+          description: ChainID is the Hanzo Mainnet L1 EIP-155 chain ID (36963).
+          format: uint64
+          type: integer
+        node_id:
+          description: NodeID is the bound node identifier.
+          type: string
+        pairing_uri:
+          description: PairingURI is the hanzo://si-at-home/bind QR deep link for
+            mobile wallet confirmation.
+          type: string
+        settlement_contract:
+          description: SettlementContract is the canonical Mainnet PouiSettlement
+            contract address.
+          type: string
+        wallet_address:
+          description: WalletAddress is the validated public payout wallet address.
+          type: string
+      type: object
+    node.siAtHomeContractsView:
+      properties:
+        evo_epoch_registry:
+          description: EvoEpochRegistry is the Hanzo Mainnet EvoEpochRegistry contract
+            address.
+          type: string
+        poui_settlement:
+          description: PouiSettlement is the Hanzo Mainnet PouiSettlement contract
+            address.
+          type: string
+        safe_singleton_factory:
+          description: SafeSingletonFactory is the deterministic CREATE2 singleton
+            factory address.
+          type: string
+      type: object
+    node.siAtHomeEvoCommitIn:
+      properties:
+        base_backbone_sha256:
+          description: BaseBackboneSHA256 is the non-zero 64-char hex SHA-256 digest
+            of the frozen base backbone.
+          type: string
+        cosine_trust_bps:
+          description: CosineTrustBPS is the signed cosine trust score in basis points
+            (must be 2500..=10000).
+          format: int16
+          type: integer
+        delta_sha256:
+          description: DeltaSHA256 is the non-zero 64-char hex SHA-256 digest of the
+            dense-subspace delta tensor bundle.
+          type: string
+        expected_digest:
+          description: ExpectedDigest is an optional caller-computed 64-char hex SHA-256
+            contribution digest checked in constant time.
+          type: string
+        expert_diff_count:
+          description: ExpertDiffCount is the count of mutated routed-expert tensors
+            (must be 0).
+          format: uint32
+          type: integer
+        l2_norm_micro:
+          description: L2NormMicro is the contribution L2 norm in micro-units (1..=1_000_000).
+          format: uint32
+          type: integer
+        node_id:
+          description: NodeID is the contributing node identifier (1-128 chars of
+            [A-Za-z0-9._-]).
+          type: string
+        ortho_leak_ppm:
+          description: OrthoLeakPPM is the orthogonal subspace leak in parts per million
+            (must be <= 10).
+          format: uint32
+          type: integer
+        parent_delta_sha256:
+          description: ParentDeltaSHA256 is the 64-char hex SHA-256 digest of the
+            parent epoch delta (zero bytes32 for epoch 0).
+          type: string
+        parent_epoch_id:
+          description: ParentEpochID is the certified global epoch ID this subspace
+            delta builds upon.
+          format: uint64
+          type: integer
+        pq_attestation_hash:
+          description: PQAttestationHash is the non-zero 64-char hex SHA-256 post-quantum
+            attestation transcript hash.
+          type: string
+        recipient:
+          description: Recipient is the non-zero 0x-prefixed 40-hex EVM payout address
+            (20 raw bytes in digest).
+          type: string
+        verifier_receipt_hash:
+          description: VerifierReceiptHash is the non-zero 64-char hex SHA-256 hash
+            of the paired PoUI verification receipt.
+          type: string
+      type: object
+    node.siAtHomeEvoCommitOut:
+      properties:
+        accepted:
+          description: Accepted is true when the contribution passed all Byzantine
+            and subspace guards.
+          type: boolean
+        contribution_digest:
+          description: ContributionDigest is the canonical 0x-prefixed 241+N byte
+            SHA-256 digest matching EvoEpochRegistry.sol.
+          type: string
+        parent_epoch_id:
+          description: ParentEpochID is the parent epoch ID the contribution targets.
+          format: uint64
+          type: integer
+        registry_contract:
+          description: RegistryContract is the canonical Mainnet EvoEpochRegistry
+            contract address.
+          type: string
+      type: object
+    node.siAtHomeMarketRatesOut:
+      properties:
+        bandwidth_usd_per_gb:
+          description: BandwidthUSDPerGB is the reference network egress rate in USD
+            per GB transferred (0.015).
+          format: double
+          type: number
+        chain_id:
+          description: ChainID is the Hanzo Mainnet L1 EIP-155 chain ID (36963).
+          format: uint64
+          type: integer
+        cpu_usd_per_core_hr:
+          description: CPUUSDPerCoreHr is the reference CPU rate in USD per logical
+            core per hour (0.012).
+          format: double
+          type: number
+        disk_io_usd_per_tb:
+          description: DiskIOUSDPerTB is the reference disk I/O rate in USD per TB
+            transferred (0.050).
+          format: double
+          type: number
+        falsification_to_discovery_ratio:
+          description: FalsificationToDiscoveryRatio is the reward parity ratio between
+            verification and discovery (1.0).
+          format: double
+          type: number
+        gpu_usd_per_vram_gb_hr:
+          description: GPUUSDPerVRAMGBHr is the reference GPU rate in USD per GiB
+            VRAM per hour (0.025).
+          format: double
+          type: number
+        npu_usd_per_device_hr:
+          description: NPUUSDPerDeviceHr is the reference NPU accelerator rate in
+            USD per device per hour (0.080).
+          format: double
+          type: number
+        protocol:
+          description: Protocol is the canonical HIP/ZIP protocol identifier (HIP-0310/ZIP-0095).
+          type: string
+        ram_usd_per_gb_hr:
+          description: RAMUSDPerGBHr is the reference system RAM rate in USD per GiB
+            per hour (0.0025).
+          format: double
+          type: number
+        schema:
+          description: Schema is the canonical schedule identifier (hanzo-open-ai-market-rates/v1).
+          type: string
+        storage_usd_per_gb_day:
+          description: StorageUSDPerGBDay is the reference NVMe/disk storage rate
+            in USD per GiB per day (0.0008).
+          format: double
+          type: number
+      type: object
+    node.siAtHomeReceiptIn:
+      properties:
+        expected_digest:
+          description: ExpectedDigest is an optional caller-computed 64-char hex SHA-256
+            receipt digest checked in constant time.
+          type: string
+        input_digest:
+          description: InputDigest is the non-zero 64-char hex SHA-256 digest of the
+            verified work input.
+          type: string
+        model_sha256:
+          description: ModelSHA256 is the non-zero 64-char hex SHA-256 digest of the
+            model weights.
+          type: string
+        node_id:
+          description: NodeID is the worker node identifier (1-128 chars of [A-Za-z0-9._-]).
+          type: string
+        output_digest:
+          description: OutputDigest is the non-zero 64-char hex SHA-256 digest of
+            the verified work output.
+          type: string
+        pq_attestation_hash:
+          description: PQAttestationHash is an optional 64-char hex post-quantum attestation
+            transcript hash.
+          type: string
+        recipient:
+          description: Recipient is an optional 0x 40-hex EVM payout address (used
+            as canonical lowercase wallet when wallet_address is empty).
+          type: string
+        spot_check_passed:
+          description: SpotCheckPassed must be true for the receipt to be accepted.
+          type: boolean
+        spot_check_seed:
+          description: SpotCheckSeed is the 64-char hex SHA-256 spot-check challenge
+            seed (defaults to zero bytes32 when omitted).
+          type: string
+        verified_rollouts_passed:
+          description: VerifiedRolloutsPassed is the count of verified RLVR/eval rollouts
+            passed in this receipt.
+          format: uint32
+          type: integer
+        verified_tokens:
+          description: VerifiedTokens is the count of verified output tokens accounted
+            in this receipt.
+          format: uint64
+          type: integer
+        wallet_address:
+          description: WalletAddress is the public payout wallet string (0x 40-hex
+            or hanzo1... Bech32) included in the receipt digest preimage.
+          type: string
+        work_class:
+          description: WorkClass is the PoUI work class enum (0=open_inference, 1=rlvr_rollout_verify,
+            2=blind_eval, 3=nullspace_delta_step).
+          format: int64
+          type: integer
+      type: object
+    node.siAtHomeReceiptOut:
+      properties:
+        accepted:
+          description: Accepted is true when the receipt passed verification and replay
+            protection.
+          type: boolean
+        receipt_digest:
+          description: ReceiptDigest is the canonical 0x-prefixed SHA-256 receipt
+            digest matching PouiSettlement.sol and hanzod.
+          type: string
+        reward_micro_units:
+          description: RewardMicroUnits is the deterministic $AI micro-unit reward
+            (1 AI = 1_000_000, capped at 100_000_000).
+          format: uint64
+          type: integer
+        settlement_contract:
+          description: SettlementContract is the canonical Mainnet PouiSettlement
+            contract address.
+          type: string
+        work_class:
+          description: WorkClass is the numeric PoUI work class (0..=3).
+          format: int64
+          type: integer
+        work_class_tag:
+          description: WorkClassTag is the ASCII domain tag for the PoUI work class.
+          type: string
+      type: object
+    node.siAtHomeStatusOut:
+      properties:
+        bound_nodes:
+          description: BoundNodes is the count of nodes currently bound to public
+            payout wallets on this relay.
+          format: uint64
+          type: integer
+        chain_id:
+          description: ChainID is the Hanzo Mainnet L1 EIP-155 chain ID (36963).
+          format: uint64
+          type: integer
+        contracts:
+          $ref: '#/components/schemas/node.siAtHomeContractsView'
+          description: Contracts lists the canonical Mainnet settlement and Evo registry
+            contracts.
+        evo_contributions:
+          description: EvoContributions is the total count of verified subspace Evo
+            contributions accepted by this relay.
+          format: uint64
+          type: integer
+        protocol:
+          description: Protocol is the canonical HIP/ZIP protocol identifier (HIP-0310/ZIP-0095).
+          type: string
+        settled_receipts:
+          description: SettledReceipts is the total count of verified PoUI work receipts
+            accepted by this relay.
+          format: uint64
+          type: integer
+        subspace:
+          $ref: '#/components/schemas/node.siAtHomeSubspaceView'
+          description: Subspace describes the uniform-subspace Evo constraints enforced
+            by the relay.
+        total_reward_micro_units:
+          description: TotalRewardMicroUnits is the cumulative $AI micro-units accounted
+            across accepted receipts.
+          format: uint64
+          type: integer
+      type: object
+    node.siAtHomeSubspaceView:
+      properties:
+        expert_diffs_allowed:
+          description: ExpertDiffsAllowed is the maximum allowed routed-expert diffs
+            (0; backbone is frozen).
+          format: int64
+          type: integer
+        hierarchy:
+          description: Hierarchy is the orthogonal weight-delta decomposition hierarchy.
+          type: string
+        max_ortho_leak_ppm:
+          description: MaxOrthoLeakPPM is the maximum allowed orthogonal subspace
+            leakage in parts per million (10).
+          format: uint32
+          type: integer
+        tensor_count:
+          description: TensorCount is the number of trainable dense tensors in the
+            L24..35 subspace (57).
+          format: int64
+          type: integer
       type: object
     notify.notifyCredential:
       properties:
@@ -162869,6 +163195,168 @@ paths:
       - node
       x-app: node
       x-public: true
+  /v1/node/si-at-home/bind:
+    post:
+      description: |-
+        Validates a node identifier and public payout wallet address (0x 40-hex
+        EVM or hanzo1... Bech32, rejecting private keys, mnemonics, and whitespace), records
+        the binding on the relay, and returns a QR pairing URI for PouiSettlement.
+      operationId: post_node_si-at-home_bind
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/node.siAtHomeBindIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/node.siAtHomeBindOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Validates a node identifier and public payout wallet address (0x 40-hex
+        EVM or hanzo1...
+      tags:
+      - node
+      x-app: node
+      x-public: true
+      x-tool: true
+  /v1/node/si-at-home/evo/commit:
+    post:
+      description: |-
+        Validates a Uniform-Subspace Evo contribution (zero routed-expert
+        diffs, orthogonal leak <= 10 ppm, cosine trust >= 2500 bps, valid node ID, 20-byte
+        EVM recipient, non-zero hashes), computes its exact 241+N byte SHA-256 digest
+        matching EvoEpochRegistry.sol and hanzod byte-for-byte, and rejects duplicate
+        replays with 409 Conflict.
+      operationId: post_node_si-at-home_evo_commit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/node.siAtHomeEvoCommitIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/node.siAtHomeEvoCommitOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Validates a Uniform-Subspace Evo contribution (zero routed-expert diffs,
+        orthogonal leak <= 10 ppm, cosine trust >= 2500 bps, valid node ID, 20-byte
+        EVM recipient, non-zero hashes), computes its exact 241+N byte SHA-256 digest
+        matching EvoEpochRegistry.sol and hanzod byte-for-byte, and rejects duplicate
+        replays with 409 Conflict.
+      tags:
+      - node
+      x-app: node
+      x-public: true
+      x-tool: true
+  /v1/node/si-at-home/market-rates:
+    get:
+      description: |-
+        Returns the canonical HIP-0310 §6.1 hanzo-open-ai-market-rates/v1
+        7-resource reference rate schedule used by SI @ Home nodes and PoUI verifiers.
+        Safe for anonymous read.
+      operationId: get_node_si-at-home_market-rates
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/node.siAtHomeMarketRatesOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the canonical HIP-0310 §6.1 hanzo-open-ai-market-rates/v1 7-resource
+        reference rate schedule used by SI @ Home nodes and PoUI verifiers.
+      tags:
+      - node
+      x-app: node
+      x-public: true
+      x-tool: true
+  /v1/node/si-at-home/receipts:
+    post:
+      description: |-
+        Validates a Proof-of-Useful-Intelligence (PoUI) work receipt,
+        computes its canonical SHA-256 PouiReceiptDomain digest matching PouiSettlement.sol
+        and hanzod byte-for-byte, rejects duplicate replays with 409 Conflict, and accounts
+        the deterministic capped $AI micro-unit reward.
+      operationId: post_node_si-at-home_receipts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/node.siAtHomeReceiptIn'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/node.siAtHomeReceiptOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Validates a Proof-of-Useful-Intelligence (PoUI) work receipt, computes
+        its canonical SHA-256 PouiReceiptDomain digest matching PouiSettlement.sol
+        and hanzod byte-for-byte, rejects duplicate replays with 409 Conflict, and
+        accounts the deterministic capped $AI micro-unit reward.
+      tags:
+      - node
+      x-app: node
+      x-public: true
+      x-tool: true
+  /v1/node/si-at-home/status:
+    get:
+      description: |-
+        Returns the HIP-0310 / ZIP-0095 SI @ Home & Uniform-Subspace Evo
+        public relay status, canonical Hanzo Mainnet (chainID 36963) contract addresses,
+        uniform-subspace invariants, and live aggregate counters. Safe for anonymous read.
+      operationId: get_node_si-at-home_status
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/node.siAtHomeStatusOut'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the HIP-0310 / ZIP-0095 SI @ Home & Uniform-Subspace Evo public
+        relay status, canonical Hanzo Mainnet (chainID 36963) contract addresses,
+        uniform-subspace invariants, and live aggregate counters.
+      tags:
+      - node
+      x-app: node
+      x-public: true
+      x-tool: true
   /v1/notify/credentials/{provider}/{key}:
     delete:
       description: |-

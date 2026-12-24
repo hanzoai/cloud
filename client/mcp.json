@@ -1329,7 +1329,12 @@
  "node": {
   "ops": [
    "get_node",
-   "post_node_by_id_call"
+   "get_node_si-at-home_market-rates",
+   "get_node_si-at-home_status",
+   "post_node_by_id_call",
+   "post_node_si-at-home_bind",
+   "post_node_si-at-home_evo_commit",
+   "post_node_si-at-home_receipts"
   ]
  },
  "notify": {

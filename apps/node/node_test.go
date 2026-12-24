@@ -328,11 +328,16 @@ func TestTypedCallNodeRoutesDesktopComputerAndMCP(t *testing.T) {
 func TestRoutesLiveUnderTheirOwnNoun(t *testing.T) {
 	app := mount(t, gated())
 	want := map[string]bool{
-		"GET /v1/node/connect":     false,
-		"GET /v1/node":             false,
-		"POST /v1/node/:id/call":   false,
-		"POST /v1/node/:id/invoke": false,
-		"POST " + PeerInvokePath:   false,
+		"GET /v1/node/connect":                 false,
+		"GET /v1/node":                         false,
+		"GET /v1/node/si-at-home/status":       false,
+		"GET /v1/node/si-at-home/market-rates": false,
+		"POST /v1/node/si-at-home/bind":        false,
+		"POST /v1/node/si-at-home/receipts":    false,
+		"POST /v1/node/si-at-home/evo/commit":  false,
+		"POST /v1/node/:id/call":               false,
+		"POST /v1/node/:id/invoke":             false,
+		"POST " + PeerInvokePath:               false,
 	}
 	for _, r := range app.Fiber().GetRoutes() {
 		if strings.Contains(r.Path, "/api/") {

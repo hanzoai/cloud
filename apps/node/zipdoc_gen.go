@@ -23,6 +23,42 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/node GET /v1/node/connect", zip.Doc{
 		Description: "The socket nodes dial. The upgrade itself is refused without a validated\nprincipal: the transport reads the org off the request, and off-gateway that\nheader is a client's claim until a principal proves otherwise — which would\nlet anyone attach a node into any tenant.\n\nUNTYPED BY DESIGN: this is a WebSocket upgrade. It answers 101 and then the\nconnection is a duplex frame stream for the life of the node, which is not a\nstatus a typed op can declare or a value it can return.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/node GET /v1/node/si-at-home/market-rates", zip.Doc{
+		Description: "Returns the canonical HIP-0310 §6.1 hanzo-open-ai-market-rates/v1\n7-resource reference rate schedule used by SI @ Home nodes and PoUI verifiers.\nSafe for anonymous read.",
+		Fields: map[string]string{
+			"siAtHomeMarketRatesOut.bandwidth_usd_per_gb":             "BandwidthUSDPerGB is the reference network egress rate in USD per GB transferred (0.015).",
+			"siAtHomeMarketRatesOut.chain_id":                         "ChainID is the Hanzo Mainnet L1 EIP-155 chain ID (36963).",
+			"siAtHomeMarketRatesOut.cpu_usd_per_core_hr":              "CPUUSDPerCoreHr is the reference CPU rate in USD per logical core per hour (0.012).",
+			"siAtHomeMarketRatesOut.disk_io_usd_per_tb":               "DiskIOUSDPerTB is the reference disk I/O rate in USD per TB transferred (0.050).",
+			"siAtHomeMarketRatesOut.falsification_to_discovery_ratio": "FalsificationToDiscoveryRatio is the reward parity ratio between verification and discovery (1.0).",
+			"siAtHomeMarketRatesOut.gpu_usd_per_vram_gb_hr":           "GPUUSDPerVRAMGBHr is the reference GPU rate in USD per GiB VRAM per hour (0.025).",
+			"siAtHomeMarketRatesOut.npu_usd_per_device_hr":            "NPUUSDPerDeviceHr is the reference NPU accelerator rate in USD per device per hour (0.080).",
+			"siAtHomeMarketRatesOut.protocol":                         "Protocol is the canonical HIP/ZIP protocol identifier (HIP-0310/ZIP-0095).",
+			"siAtHomeMarketRatesOut.ram_usd_per_gb_hr":                "RAMUSDPerGBHr is the reference system RAM rate in USD per GiB per hour (0.0025).",
+			"siAtHomeMarketRatesOut.schema":                           "Schema is the canonical schedule identifier (hanzo-open-ai-market-rates/v1).",
+			"siAtHomeMarketRatesOut.storage_usd_per_gb_day":           "StorageUSDPerGBDay is the reference NVMe/disk storage rate in USD per GiB per day (0.0008).",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/node GET /v1/node/si-at-home/status", zip.Doc{
+		Description: "Returns the HIP-0310 / ZIP-0095 SI @ Home & Uniform-Subspace Evo\npublic relay status, canonical Hanzo Mainnet (chainID 36963) contract addresses,\nuniform-subspace invariants, and live aggregate counters. Safe for anonymous read.",
+		Fields: map[string]string{
+			"siAtHomeContractsView.evo_epoch_registry":     "EvoEpochRegistry is the Hanzo Mainnet EvoEpochRegistry contract address.",
+			"siAtHomeContractsView.poui_settlement":        "PouiSettlement is the Hanzo Mainnet PouiSettlement contract address.",
+			"siAtHomeContractsView.safe_singleton_factory": "SafeSingletonFactory is the deterministic CREATE2 singleton factory address.",
+			"siAtHomeStatusOut.bound_nodes":                "BoundNodes is the count of nodes currently bound to public payout wallets on this relay.",
+			"siAtHomeStatusOut.chain_id":                   "ChainID is the Hanzo Mainnet L1 EIP-155 chain ID (36963).",
+			"siAtHomeStatusOut.contracts":                  "Contracts lists the canonical Mainnet settlement and Evo registry contracts.",
+			"siAtHomeStatusOut.evo_contributions":          "EvoContributions is the total count of verified subspace Evo contributions accepted by this relay.",
+			"siAtHomeStatusOut.protocol":                   "Protocol is the canonical HIP/ZIP protocol identifier (HIP-0310/ZIP-0095).",
+			"siAtHomeStatusOut.settled_receipts":           "SettledReceipts is the total count of verified PoUI work receipts accepted by this relay.",
+			"siAtHomeStatusOut.subspace":                   "Subspace describes the uniform-subspace Evo constraints enforced by the relay.",
+			"siAtHomeStatusOut.total_reward_micro_units":   "TotalRewardMicroUnits is the cumulative $AI micro-units accounted across accepted receipts.",
+			"siAtHomeSubspaceView.expert_diffs_allowed":    "ExpertDiffsAllowed is the maximum allowed routed-expert diffs (0; backbone is frozen).",
+			"siAtHomeSubspaceView.hierarchy":               "Hierarchy is the orthogonal weight-delta decomposition hierarchy.",
+			"siAtHomeSubspaceView.max_ortho_leak_ppm":      "MaxOrthoLeakPPM is the maximum allowed orthogonal subspace leakage in parts per million (10).",
+			"siAtHomeSubspaceView.tensor_count":            "TensorCount is the number of trainable dense tensors in the L24..35 subspace (57).",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/:id/call", zip.Doc{
 		Description: "Asks one of the caller org's connected machines to execute a declared\ncommand (such as computer control, browser proxy, or local MCP tool call) and\nreturns the node's JSON answer. Projected into POST /v1/mcp so mobile apps,\ncloud agents, and third-party MCP clients can control linked machines securely\nunder the caller's IAM-validated organization.",
 		Fields: map[string]string{
@@ -39,5 +75,64 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/peer/invoke", zip.Doc{
 		Description: "Serves a forwarded invocation against THIS replica's sockets.\n\n# The one place an org arrives in a body\n\nEverywhere else the org comes from the gateway-injected X-Org-Id, precisely so\nno caller can name another tenant's node. Here it arrives in the body, because\nthe request has already crossed the identity boundary on the replica that\nforwarded it — it is a machine hop, not a user call. What makes that safe is\nthe token: it proves the caller is another replica of this binary, which\nderived that org from a validated header. With no token configured the handler\nserves nothing at all, because an unauthenticated endpoint that takes an org\nfrom a body is a cross-tenant invoke primitive for anything that can reach the\npod.\n\nIt invokes strictly LOCALLY, so a hop cannot chain into another hop:\nforwarding is loop-free by construction, with no hop counter to maintain. The\ngate runs here too, because invokeLocal is where it runs — a forwarded\ninvocation is authorized by the replica that knows the node, exactly like a\nlocal one.\n\nMounted POST-only and OUTSIDE the user-identity middleware (node.go). It\nwrites every answer itself and returns nil, so nothing propagates — which is\nwhy it needs no cloud.Terminal. A wrong method never arrives, the route being\nregistered for POST alone.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/si-at-home/bind", zip.Doc{
+		Description: "Validates a node identifier and public payout wallet address (0x 40-hex\nEVM or hanzo1... Bech32, rejecting private keys, mnemonics, and whitespace), records\nthe binding on the relay, and returns a QR pairing URI for PouiSettlement.",
+		Fields: map[string]string{
+			"siAtHomeBindIn.node_id":              "NodeID is the node identifier (1-128 chars of [A-Za-z0-9._-]).",
+			"siAtHomeBindIn.wallet_address":       "WalletAddress is the public payout address (0x 40-hex EVM or hanzo1... Bech32).",
+			"siAtHomeBindOut.bound_at":            "BoundAt is the RFC3339 UTC timestamp when the binding was recorded.",
+			"siAtHomeBindOut.chain_id":            "ChainID is the Hanzo Mainnet L1 EIP-155 chain ID (36963).",
+			"siAtHomeBindOut.node_id":             "NodeID is the bound node identifier.",
+			"siAtHomeBindOut.pairing_uri":         "PairingURI is the hanzo://si-at-home/bind QR deep link for mobile wallet confirmation.",
+			"siAtHomeBindOut.settlement_contract": "SettlementContract is the canonical Mainnet PouiSettlement contract address.",
+			"siAtHomeBindOut.wallet_address":      "WalletAddress is the validated public payout wallet address.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/si-at-home/evo/commit", zip.Doc{
+		Description: "Validates a Uniform-Subspace Evo contribution (zero routed-expert\ndiffs, orthogonal leak <= 10 ppm, cosine trust >= 2500 bps, valid node ID, 20-byte\nEVM recipient, non-zero hashes), computes its exact 241+N byte SHA-256 digest\nmatching EvoEpochRegistry.sol and hanzod byte-for-byte, and rejects duplicate\nreplays with 409 Conflict.",
+		Fields: map[string]string{
+			"siAtHomeEvoCommitIn.base_backbone_sha256":  "BaseBackboneSHA256 is the non-zero 64-char hex SHA-256 digest of the frozen base backbone.",
+			"siAtHomeEvoCommitIn.cosine_trust_bps":      "CosineTrustBPS is the signed cosine trust score in basis points (must be 2500..=10000).",
+			"siAtHomeEvoCommitIn.delta_sha256":          "DeltaSHA256 is the non-zero 64-char hex SHA-256 digest of the dense-subspace delta tensor bundle.",
+			"siAtHomeEvoCommitIn.expected_digest":       "ExpectedDigest is an optional caller-computed 64-char hex SHA-256 contribution digest checked in constant time.",
+			"siAtHomeEvoCommitIn.expert_diff_count":     "ExpertDiffCount is the count of mutated routed-expert tensors (must be 0).",
+			"siAtHomeEvoCommitIn.l2_norm_micro":         "L2NormMicro is the contribution L2 norm in micro-units (1..=1_000_000).",
+			"siAtHomeEvoCommitIn.node_id":               "NodeID is the contributing node identifier (1-128 chars of [A-Za-z0-9._-]).",
+			"siAtHomeEvoCommitIn.ortho_leak_ppm":        "OrthoLeakPPM is the orthogonal subspace leak in parts per million (must be <= 10).",
+			"siAtHomeEvoCommitIn.parent_delta_sha256":   "ParentDeltaSHA256 is the 64-char hex SHA-256 digest of the parent epoch delta (zero bytes32 for epoch 0).",
+			"siAtHomeEvoCommitIn.parent_epoch_id":       "ParentEpochID is the certified global epoch ID this subspace delta builds upon.",
+			"siAtHomeEvoCommitIn.pq_attestation_hash":   "PQAttestationHash is the non-zero 64-char hex SHA-256 post-quantum attestation transcript hash.",
+			"siAtHomeEvoCommitIn.recipient":             "Recipient is the non-zero 0x-prefixed 40-hex EVM payout address (20 raw bytes in digest).",
+			"siAtHomeEvoCommitIn.verifier_receipt_hash": "VerifierReceiptHash is the non-zero 64-char hex SHA-256 hash of the paired PoUI verification receipt.",
+			"siAtHomeEvoCommitOut.accepted":             "Accepted is true when the contribution passed all Byzantine and subspace guards.",
+			"siAtHomeEvoCommitOut.contribution_digest":  "ContributionDigest is the canonical 0x-prefixed 241+N byte SHA-256 digest matching EvoEpochRegistry.sol.",
+			"siAtHomeEvoCommitOut.parent_epoch_id":      "ParentEpochID is the parent epoch ID the contribution targets.",
+			"siAtHomeEvoCommitOut.registry_contract":    "RegistryContract is the canonical Mainnet EvoEpochRegistry contract address.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/si-at-home/receipts", zip.Doc{
+		Description: "Validates a Proof-of-Useful-Intelligence (PoUI) work receipt,\ncomputes its canonical SHA-256 PouiReceiptDomain digest matching PouiSettlement.sol\nand hanzod byte-for-byte, rejects duplicate replays with 409 Conflict, and accounts\nthe deterministic capped $AI micro-unit reward.",
+		Fields: map[string]string{
+			"siAtHomeReceiptIn.expected_digest":          "ExpectedDigest is an optional caller-computed 64-char hex SHA-256 receipt digest checked in constant time.",
+			"siAtHomeReceiptIn.input_digest":             "InputDigest is the non-zero 64-char hex SHA-256 digest of the verified work input.",
+			"siAtHomeReceiptIn.model_sha256":             "ModelSHA256 is the non-zero 64-char hex SHA-256 digest of the model weights.",
+			"siAtHomeReceiptIn.node_id":                  "NodeID is the worker node identifier (1-128 chars of [A-Za-z0-9._-]).",
+			"siAtHomeReceiptIn.output_digest":            "OutputDigest is the non-zero 64-char hex SHA-256 digest of the verified work output.",
+			"siAtHomeReceiptIn.pq_attestation_hash":      "PQAttestationHash is an optional 64-char hex post-quantum attestation transcript hash.",
+			"siAtHomeReceiptIn.recipient":                "Recipient is an optional 0x 40-hex EVM payout address (used as canonical lowercase wallet when wallet_address is empty).",
+			"siAtHomeReceiptIn.spot_check_passed":        "SpotCheckPassed must be true for the receipt to be accepted.",
+			"siAtHomeReceiptIn.spot_check_seed":          "SpotCheckSeed is the 64-char hex SHA-256 spot-check challenge seed (defaults to zero bytes32 when omitted).",
+			"siAtHomeReceiptIn.verified_rollouts_passed": "VerifiedRolloutsPassed is the count of verified RLVR/eval rollouts passed in this receipt.",
+			"siAtHomeReceiptIn.verified_tokens":          "VerifiedTokens is the count of verified output tokens accounted in this receipt.",
+			"siAtHomeReceiptIn.wallet_address":           "WalletAddress is the public payout wallet string (0x 40-hex or hanzo1... Bech32) included in the receipt digest preimage.",
+			"siAtHomeReceiptIn.work_class":               "WorkClass is the PoUI work class enum (0=open_inference, 1=rlvr_rollout_verify, 2=blind_eval, 3=nullspace_delta_step).",
+			"siAtHomeReceiptOut.accepted":                "Accepted is true when the receipt passed verification and replay protection.",
+			"siAtHomeReceiptOut.receipt_digest":          "ReceiptDigest is the canonical 0x-prefixed SHA-256 receipt digest matching PouiSettlement.sol and hanzod.",
+			"siAtHomeReceiptOut.reward_micro_units":      "RewardMicroUnits is the deterministic $AI micro-unit reward (1 AI = 1_000_000, capped at 100_000_000).",
+			"siAtHomeReceiptOut.settlement_contract":     "SettlementContract is the canonical Mainnet PouiSettlement contract address.",
+			"siAtHomeReceiptOut.work_class":              "WorkClass is the numeric PoUI work class (0..=3).",
+			"siAtHomeReceiptOut.work_class_tag":          "WorkClassTag is the ASCII domain tag for the PoUI work class.",
+		},
 	})
 }

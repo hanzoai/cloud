@@ -5181,8 +5181,30 @@
    "read": true
   },
   {
+   "id": "get_node_si-at-home_market-rates",
+   "doc": "Returns the canonical HIP-0310 §6.1 hanzo-open-ai-market-rates/v1\n7-resource reference rate schedule used by SI @ Home nodes and PoUI verifiers.\nSafe for anonymous read.",
+   "read": true
+  },
+  {
+   "id": "get_node_si-at-home_status",
+   "doc": "Returns the HIP-0310 / ZIP-0095 SI @ Home \u0026 Uniform-Subspace Evo\npublic relay status, canonical Hanzo Mainnet (chainID 36963) contract addresses,\nuniform-subspace invariants, and live aggregate counters. Safe for anonymous read.",
+   "read": true
+  },
+  {
    "id": "post_node_by_id_call",
    "doc": "Asks one of the caller org's connected machines to execute a declared\ncommand (such as computer control, browser proxy, or local MCP tool call) and\nreturns the node's JSON answer. Projected into POST /v1/mcp so mobile apps,\ncloud agents, and third-party MCP clients can control linked machines securely\nunder the caller's IAM-validated organization."
+  },
+  {
+   "id": "post_node_si-at-home_bind",
+   "doc": "Validates a node identifier and public payout wallet address (0x 40-hex\nEVM or hanzo1... Bech32, rejecting private keys, mnemonics, and whitespace), records\nthe binding on the relay, and returns a QR pairing URI for PouiSettlement."
+  },
+  {
+   "id": "post_node_si-at-home_evo_commit",
+   "doc": "Validates a Uniform-Subspace Evo contribution (zero routed-expert\ndiffs, orthogonal leak \u003c= 10 ppm, cosine trust \u003e= 2500 bps, valid node ID, 20-byte\nEVM recipient, non-zero hashes), computes its exact 241+N byte SHA-256 digest\nmatching EvoEpochRegistry.sol and hanzod byte-for-byte, and rejects duplicate\nreplays with 409 Conflict."
+  },
+  {
+   "id": "post_node_si-at-home_receipts",
+   "doc": "Validates a Proof-of-Useful-Intelligence (PoUI) work receipt,\ncomputes its canonical SHA-256 PouiReceiptDomain digest matching PouiSettlement.sol\nand hanzod byte-for-byte, rejects duplicate replays with 409 Conflict, and accounts\nthe deterministic capped $AI micro-unit reward."
   }
  ],
  "notify": [

@@ -58,7 +58,8 @@ const (
 // here — it is bound into the registry's gate, where it is applied, and a second
 // copy beside it would be a second answer to the same question.
 type state struct {
-	reg *Registry
+	reg   *Registry
+	relay *SiAtHomeRelay
 }
 
 // running holds the presence-renew loop so Shutdown can end it. It is package
@@ -98,7 +99,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		stopServing = reg.Serve(base.Coord)
 	}
 
-	s := &cloud.Service[state]{Base: base, State: state{reg: reg}}
+	s := &cloud.Service[state]{Base: base, State: state{reg: reg, relay: NewSiAtHomeRelay()}}
 	routes(app, s, deps)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -179,6 +180,10 @@ func routes(app cloud.Router, s *cloud.Service[state], deps cloud.Deps) {
 		return ws(c)
 	})))
 
+	if s.State.relay == nil {
+		s.State.relay = NewSiAtHomeRelay()
+	}
+
 	o := ops{s: s}
 	// Registered on the ROOT group with the last segment as the path, the way
 	// run.go registers /v1/bot/runs: g.Get("") on a /v1/node group would
@@ -186,6 +191,11 @@ func routes(app cloud.Router, s *cloud.Service[state], deps cloud.Deps) {
 	// trailing slash in every generated SDK.
 	root := app.Group("/v1/node")
 	root.Get("", o.listNodes)
+	root.Get("/si-at-home/status", o.siAtHomeStatus)
+	root.Get("/si-at-home/market-rates", o.siAtHomeMarketRates)
+	root.Post("/si-at-home/bind", o.siAtHomeBind)
+	root.Post("/si-at-home/receipts", o.siAtHomeSubmitReceipt)
+	root.Post("/si-at-home/evo/commit", o.siAtHomeCommitEvo)
 	root.Post("/:id/call", o.callNode)
 
 	// UNTYPED BY DESIGN: a policy refusal here is a 403 carrying a DOMAIN body —
