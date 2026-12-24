@@ -1,0 +1,45 @@
+{
+  "cost": {
+    "hanzoIntermediaryFeeUSD": 0,
+    "pricePerRequestUSD": 0.0025,
+    "tokensPerRequest": 512,
+    "usdPerMillionTokens": 4.8828
+  },
+  "decentralization": {
+    "custodialWalletRequired": false,
+    "facilitatorDistribution": {
+      "fac-alpha": 20,
+      "fac-beta": 20
+    },
+    "hanzoFreeWorkSharePct": 100,
+    "hanzoInfraDependencyPct": 0,
+    "hanzoRegistrationRequired": false,
+    "independentFacilitators": 2
+  },
+  "hip": "HIP-1350",
+  "issue": "hanzoai/cloud#16",
+  "network": "eip155:84532 (testnet-only harness)",
+  "performance": {
+    "completionRatePct": 100,
+    "endToEndP50Ms": 5.161,
+    "endToEndP95Ms": 6.055,
+    "endToEndP99Ms": 6.286,
+    "throughputReqPerS": 174.35,
+    "totalPaidRequests": 40,
+    "ttftP50Ms": 1.272,
+    "ttftP95Ms": 1.522
+  },
+  "sovereignty": {
+    "exportedBytes": 31945,
+    "portableOfflineVerify": true,
+    "receiptExportFormat": "x402-receipts/v1 JSON"
+  },
+  "timestamp": "2026-12-24T01:39:14Z",
+  "trust": {
+    "adversarialCases": 5,
+    "detectedAndBlocked": 5,
+    "detectionRatePct": 100,
+    "reconciledConfirmed": 39,
+    "reconciledReversed": 1
+  }
+}
