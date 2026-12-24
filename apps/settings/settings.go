@@ -1,10 +1,12 @@
 package settings
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -82,8 +84,8 @@ func routes(app cloud.Router, s *service) {
 	// package does not install its own.
 	o := settingsOps{s: s}
 	g := app.Group("/v1/settings")
-	g.Get("/:product", o.getSettings)
-	g.Put("/:product", o.putSettings)
+	g.Get("/:product", o.getSettings, zip.WithResponseHeader("Cache-Control"))
+	g.Put("/:product", o.putSettings, zip.WithResponseHeader("Cache-Control"))
 }
 
 // settingsOps is the receiver the settings ops hang off. A method value is the only
@@ -201,6 +203,14 @@ type View struct {
 	CreatedAt string `json:"createdAt"`
 }
 
+// ResponseHeaders marks every settings response no-store so browsers and edge
+// intermediaries never serve a stale configuration after a PUT and reload.
+func (*View) ResponseHeaders() map[string]string {
+	return map[string]string{
+		"Cache-Control": "no-store",
+	}
+}
+
 // productIn addresses one product's configuration. The product comes from the PATH.
 type productIn struct {
 	// Product is the catalog slug, from the path. Must match ^[a-z0-9][a-z0-9._-]{0,62}$.
@@ -263,6 +273,26 @@ type settingsReq struct {
 	Secrets map[string]string `json:"secrets"`
 }
 
+// UnmarshalJSON rejects unknown top-level fields instead of silently discarding
+// them and persisting an empty config with HTTP 200. Callers that send flat
+// settings keys without wrapping them under "config" (or misspell "config" /
+// "secrets") get a 400 rather than silent data loss on reload.
+func (r *settingsReq) UnmarshalJSON(data []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	type alias settingsReq
+	var a alias
+	if err := dec.Decode(&a); err != nil {
+		return err
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		return errors.New("unexpected trailing JSON data")
+	}
+	*r = settingsReq(a)
+	return nil
+}
+
 // PutSettings writes the caller org's configuration for one product and answers the
 // stored result, secrets masked. Secret VALUES are sealed into KMS under
 // orgs/{org}/settings/{product}/{key} and never touch this deployment's database;
@@ -306,10 +336,14 @@ func (s *service) write(ctx context.Context, org, product string, config map[str
 		cfgJSON = b
 	}
 
-	// Existing secret-key set (so a PUT that omits a secret keeps it).
+	// Existing secret-key set (so a PUT that omits a secret keeps it) and
+	// existing config (so a secrets-only PUT that omits config does not wipe it).
 	var secretKeys []string
 	if prev, gErr := s.store.Get(ctx, org, product); gErr == nil {
 		secretKeys = prev.SecretKeys
+		if config == nil && len(secrets) > 0 && len(prev.Config) > 0 {
+			cfgJSON = []byte(prev.Config)
+		}
 	} else if gErr != errNotFound {
 		return View{}, zip.Errorf(http.StatusInternalServerError, "load settings: %v", gErr)
 	}

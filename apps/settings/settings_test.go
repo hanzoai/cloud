@@ -427,3 +427,206 @@ func TestPrivacyStatesRetentionAndResidency(t *testing.T) {
 		}
 	})
 }
+
+// ── HTTP: PUT-then-GET reload regression (hanzoai/cloud#47) ───────────────────
+
+// TestPersonalSettingsPutThenGetReload covers the exact products reported in
+// hanzoai/cloud#47 (personal-code-git and personal-ai-capabilities): writing
+// non-default values (including boolean false), reading them back on reload,
+// verifying Cache-Control: no-store so browsers/proxies cannot serve stale
+// values, and verifying a subsequent update persists cleanly.
+func TestPersonalSettingsPutThenGetReload(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app, _ := mountSettings(t, nil)
+
+		cases := []struct {
+			product string
+			first   map[string]any
+			second  map[string]any
+		}{
+			{
+				product: "personal-code-git",
+				first: map[string]any{
+					"coAuthorAttribution": false,
+					"commitMessageFormat": "concise-imperative",
+				},
+				second: map[string]any{
+					"coAuthorAttribution": false,
+					"commitMessageFormat": "conventional",
+				},
+			},
+			{
+				product: "personal-ai-capabilities",
+				first: map[string]any{
+					"externalWebRequestsApproval": "recommended",
+				},
+				second: map[string]any{
+					"externalWebRequestsApproval": "ask",
+				},
+			},
+		}
+
+		for _, tc := range cases {
+			path := "/v1/settings/" + tc.product
+
+			// Initial GET before any write returns 200 with empty config and no-store.
+			req := authReq(http.MethodGet, path, "free-user-org", nil)
+			resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+			if err != nil {
+				t.Fatalf("initial GET %s: %v", path, err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("initial GET %s: want 200, got %d", path, resp.StatusCode)
+			}
+			if cc := resp.Header.Get("Cache-Control"); cc != "no-store" {
+				t.Fatalf("initial GET %s Cache-Control = %q, want no-store", path, cc)
+			}
+
+			// PUT first config and assert 200 + no-store + echoed config.
+			putResp, err := app.Test(authReq(http.MethodPut, path, "free-user-org", map[string]any{
+				"config": tc.first,
+			}), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+			if err != nil {
+				t.Fatalf("PUT %s: %v", path, err)
+			}
+			putBody, _ := io.ReadAll(putResp.Body)
+			_ = putResp.Body.Close()
+			if putResp.StatusCode != http.StatusOK {
+				t.Fatalf("PUT %s: want 200, got %d %s", path, putResp.StatusCode, putBody)
+			}
+			if cc := putResp.Header.Get("Cache-Control"); cc != "no-store" {
+				t.Fatalf("PUT %s Cache-Control = %q, want no-store", path, cc)
+			}
+
+			// Reload GET must return the exact persisted config, never defaults.
+			getResp, err := app.Test(authReq(http.MethodGet, path, "free-user-org", nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+			if err != nil {
+				t.Fatalf("reload GET %s: %v", path, err)
+			}
+			getBody, _ := io.ReadAll(getResp.Body)
+			_ = getResp.Body.Close()
+			if getResp.StatusCode != http.StatusOK {
+				t.Fatalf("reload GET %s: want 200, got %d %s", path, getResp.StatusCode, getBody)
+			}
+			if cc := getResp.Header.Get("Cache-Control"); cc != "no-store" {
+				t.Fatalf("reload GET %s Cache-Control = %q, want no-store", path, cc)
+			}
+			var got View
+			if err := json.Unmarshal(getBody, &got); err != nil {
+				t.Fatalf("decode GET %s: %v", path, err)
+			}
+			var gotCfg map[string]any
+			if err := json.Unmarshal(got.Config, &gotCfg); err != nil {
+				t.Fatalf("decode config %s: %v", path, err)
+			}
+			for k, want := range tc.first {
+				if gotCfg[k] != want {
+					t.Fatalf("reload GET %s config[%q] = %#v, want %#v (raw: %s)", path, k, gotCfg[k], want, got.Config)
+				}
+			}
+
+			// Second PUT overwrites and persists on next reload.
+			code, body := send(t, app, authReq(http.MethodPut, path, "free-user-org", map[string]any{
+				"config": tc.second,
+			}))
+			if code != http.StatusOK {
+				t.Fatalf("second PUT %s: %d %s", path, code, body)
+			}
+			code, body = send(t, app, authReq(http.MethodGet, path, "free-user-org", nil))
+			if code != http.StatusOK {
+				t.Fatalf("second GET %s: %d %s", path, code, body)
+			}
+			var got2 View
+			if err := json.Unmarshal(body, &got2); err != nil {
+				t.Fatalf("decode second GET %s: %v", path, err)
+			}
+			var gotCfg2 map[string]any
+			if err := json.Unmarshal(got2.Config, &gotCfg2); err != nil {
+				t.Fatalf("decode second config %s: %v", path, err)
+			}
+			for k, want := range tc.second {
+				if gotCfg2[k] != want {
+					t.Fatalf("second GET %s config[%q] = %#v, want %#v", path, k, gotCfg2[k], want)
+				}
+			}
+		}
+	})
+}
+
+// TestPutRejectsUnknownTopLevelFields ensures an unwrapped or misspelled PUT body
+// (e.g. {"coAuthorAttribution": false} without the "config" wrapper, or "secret"
+// instead of "secrets") is rejected with 400 rather than returning 200 while
+// silently overwriting stored settings with "{}".
+func TestPutRejectsUnknownTopLevelFields(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app, _ := mountSettings(t, nil)
+		path := "/v1/settings/personal-code-git"
+
+		// Seed a valid configuration first.
+		code, body := send(t, app, authReq(http.MethodPut, path, "acme", map[string]any{
+			"config": map[string]any{"coAuthorAttribution": false},
+		}))
+		if code != http.StatusOK {
+			t.Fatalf("seed PUT: %d %s", code, body)
+		}
+
+		// Flat/unwrapped payload and typo payload must fail 400 and leave stored config intact.
+		for _, bad := range []map[string]any{
+			{"coAuthorAttribution": true, "commitMessageFormat": "concise"},
+			{"config": map[string]any{"coAuthorAttribution": true}, "extra": "nope"},
+			{"secret": map[string]string{"token": "s3cr3t"}},
+		} {
+			code, respBody := send(t, app, authReq(http.MethodPut, path, "acme", bad))
+			if code != http.StatusBadRequest {
+				t.Fatalf("PUT %v: want 400, got %d %s", bad, code, respBody)
+			}
+		}
+
+		// Stored config must still be intact after rejected writes.
+		code, body = send(t, app, authReq(http.MethodGet, path, "acme", nil))
+		if code != http.StatusOK || !strings.Contains(string(body), `"coAuthorAttribution":false`) {
+			t.Fatalf("GET after rejected PUTs: %d %s", code, body)
+		}
+	})
+}
+
+// TestSecretsOnlyPutPreservesExistingConfig verifies that writing secrets without
+// resending "config" keeps the previously saved non-secret configuration intact.
+func TestSecretsOnlyPutPreservesExistingConfig(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		kms := newFakeKMS()
+		app, _ := mountSettings(t, kms)
+		path := "/v1/settings/personal-ai-capabilities"
+
+		code, body := send(t, app, authReq(http.MethodPut, path, "acme", map[string]any{
+			"config": map[string]any{"externalWebRequestsApproval": "recommended"},
+		}))
+		if code != http.StatusOK {
+			t.Fatalf("config PUT: %d %s", code, body)
+		}
+
+		// Secrets-only PUT omits "config"; existing config must survive.
+		code, body = send(t, app, authReq(http.MethodPut, path, "acme", map[string]any{
+			"secrets": map[string]string{"api_key": "sk-secret"},
+		}))
+		if code != http.StatusOK {
+			t.Fatalf("secrets PUT: %d %s", code, body)
+		}
+
+		code, body = send(t, app, authReq(http.MethodGet, path, "acme", nil))
+		if code != http.StatusOK {
+			t.Fatalf("GET: %d %s", code, body)
+		}
+		var v View
+		if err := json.Unmarshal(body, &v); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if !strings.Contains(string(v.Config), `"externalWebRequestsApproval":"recommended"`) {
+			t.Fatalf("secrets-only PUT wiped existing config: %s", v.Config)
+		}
+		if len(v.SecretKeys) != 1 || v.SecretKeys[0] != "api_key" {
+			t.Fatalf("secret key not tracked: %+v", v.SecretKeys)
+		}
+	})
+}
