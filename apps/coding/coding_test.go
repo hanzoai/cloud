@@ -445,21 +445,93 @@ func TestRun_MissingRepoOrPrompt_FailsClosed(t *testing.T) {
 	}
 }
 
-func TestRun_PRFailure_DoesNotFailRun(t *testing.T) {
+func TestRun_PRFailure_FailsRun(t *testing.T) {
 	sess := &fakeSessions{id: "sess_x"}
 	tr := &fakePR{err: context.Canceled}
-	run := &fakeRunner{result: RunResult{Branch: "agent/x", Changed: true, OK: true}}
+	run := &fakeRunner{result: RunResult{Branch: "agent/x", CommitSha: "deadbeef", Changed: true, OK: true}}
 	d, _ := dispatcherFor(sess, tr, run, true)
 
 	res := d.Run(context.Background(), baseReq())
-	if !res.OK { // branch is pushed+verified; a PR-row failure is a side-effect, not a run failure
-		t.Fatalf("todo failure must not fail the run, got %+v", res)
+	if res.OK {
+		t.Fatalf("PR open failure with pull:true must fail the run, got %+v", res)
 	}
-	if res.PR.Identifier != "" {
-		t.Fatalf("no PR ref when todo failed")
+	if !strings.Contains(res.Error, context.Canceled.Error()) {
+		t.Fatalf("res.Error = %q, want PR error cause", res.Error)
 	}
-	if sess.closes[0].status != statusDone {
-		t.Fatalf("run still done despite todo failure")
+	if res.PR.Identifier != "" || res.PR.URL != "" {
+		t.Fatalf("no PR ref when todo failed, got %+v", res.PR)
+	}
+	if len(sess.closes) != 1 || sess.closes[0].status != statusError {
+		t.Fatalf("session must close ERROR when requested PR fails to open, got %+v", sess.closes)
+	}
+	var last map[string]any
+	for _, e := range sess.events {
+		if e.kind == kindStatus {
+			_ = json.Unmarshal([]byte(e.payload), &last)
+		}
+	}
+	if last["status"] != "error" {
+		t.Fatalf("terminal status event = %v, want status=error", last)
+	}
+	if last["changed"] != true || last["branch"] != res.Branch || last["commit"] != res.CommitSha {
+		t.Fatalf("terminal error status must preserve pushed branch/commit, got %v", last)
+	}
+}
+
+func TestRun_PRForgeFailureWithWorkItem_FailsRun(t *testing.T) {
+	sess := &fakeSessions{id: "sess_x"}
+	tr := &fakePR{ref: PRRef{Identifier: "API-42"}, err: context.DeadlineExceeded}
+	run := &fakeRunner{result: RunResult{Branch: "agent/x", CommitSha: "cafebabe", Changed: true, OK: true}}
+	d, _ := dispatcherFor(sess, tr, run, true)
+
+	res := d.Run(context.Background(), baseReq())
+	if res.OK {
+		t.Fatalf("forge PR failure with no URL must fail the run, got %+v", res)
+	}
+	if res.PR.Identifier != "API-42" {
+		t.Fatalf("partial work-item handle must be preserved, got %+v", res.PR)
+	}
+	if len(sess.closes) != 1 || sess.closes[0].status != statusError {
+		t.Fatalf("session must close ERROR when forge PR did not open, got %+v", sess.closes)
+	}
+}
+
+func TestRun_PRWarningWithOpenedURL_ClosesDone(t *testing.T) {
+	sess := &fakeSessions{id: "sess_x"}
+	tr := &fakePR{
+		ref: PRRef{Identifier: "API-43", URL: "https://github.com/acme/api/pull/43"},
+		err: context.Canceled,
+	}
+	run := &fakeRunner{result: RunResult{Branch: "agent/x", CommitSha: "feedface", Changed: true, OK: true}}
+	d, _ := dispatcherFor(sess, tr, run, true)
+
+	res := d.Run(context.Background(), baseReq())
+	if !res.OK {
+		t.Fatalf("non-fatal warning on an opened PR must still succeed, got %+v", res)
+	}
+	if len(sess.closes) != 1 || sess.closes[0].status != statusDone {
+		t.Fatalf("session must close DONE when PR URL is opened, got %+v", sess.closes)
+	}
+	if sess.tagged().PR != tr.ref.URL {
+		t.Fatalf("session PR tag = %q, want %q", sess.tagged().PR, tr.ref.URL)
+	}
+}
+
+func TestFinalizeRouted_PRFailure_FailsSession(t *testing.T) {
+	sess := &fakeSessions{id: "sess_routed"}
+	tr := &fakePR{err: context.Canceled}
+	d := Dispatcher{
+		Sessions:  sess,
+		PR:        tr,
+		VerifyRef: func(context.Context, string, string, string) (string, bool) { return "deadbeef", true },
+	}
+	d.finalizeRouted(context.Background(), RoutedRun{
+		Org: "acme", Repo: "api", Base: "main", Branch: "agent/routed",
+		SessionID: "sess_routed", Actor: "alice", Prompt: "fix bug", Pull: true,
+	}, RoutedResult{OK: true, Changed: true, Branch: "agent/routed", CommitSha: "deadbeef"})
+
+	if len(sess.closes) != 1 || sess.closes[0].status != statusError {
+		t.Fatalf("routed session with pull:true and PR failure must close ERROR, got %+v", sess.closes)
 	}
 }
 
