@@ -1,0 +1,195 @@
+{
+  "protocolVersion": "hanzo-governance/v1",
+  "verificationClass": "ecdsa_secp256k1_eip712_sha256_hashchain",
+  "generatedAt": "2026-12-24T03:02:23.623903544Z",
+  "iterations": 500,
+  "regimeTrials": 50,
+  "acceptancePassed": true,
+  "cost": {
+    "assumedUsefulTokensPerProposal": 100000000,
+    "vcpuHourlyRateUsd": 0.05,
+    "measuredLocalCpuSecPerCycle": 0.002114,
+    "localVerifyAndReplayUsdPer1MTokens": 0,
+    "estimatedL2CalldataUsdPerCycle": 0.02,
+    "totalAmortizedL2UsdPer1MTokens": 0.0002
+  },
+  "performance": {
+    "proposalSignAndValidate": {
+      "count": 500,
+      "p50Us": 262.9,
+      "p95Us": 306.08,
+      "p99Us": 473.32,
+      "meanUs": 282.7,
+      "opsPerSec": 3537.27,
+      "totalSec": 0.141352
+    },
+    "ballotSignAndVerify": {
+      "count": 500,
+      "p50Us": 255.15,
+      "p95Us": 285.18,
+      "p99Us": 354.74,
+      "meanUs": 260.57,
+      "opsPerSec": 3837.73,
+      "totalSec": 0.130285
+    },
+    "fullTimelockedCycle": {
+      "count": 500,
+      "p50Us": 1107.03,
+      "p95Us": 1372.35,
+      "p99Us": 1612.76,
+      "meanUs": 1148.86,
+      "opsPerSec": 870.42,
+      "totalSec": 0.574432
+    },
+    "deterministicLogReplay": {
+      "count": 500,
+      "p50Us": 935.3,
+      "p95Us": 1247.28,
+      "p99Us": 1337.38,
+      "meanUs": 965.34,
+      "opsPerSec": 1035.9,
+      "totalSec": 0.482671
+    },
+    "forkExportVerifyHydrate": {
+      "count": 100,
+      "p50Us": 2425.58,
+      "p95Us": 2862.44,
+      "p99Us": 3266.75,
+      "meanUs": 2489.92,
+      "opsPerSec": 401.62,
+      "totalSec": 0.248992
+    },
+    "completionRate": 1
+  },
+  "trust": {
+    "passed": 14,
+    "total": 14,
+    "detectionRate": 1,
+    "checks": [
+      {
+        "name": "hanzo_admin_override_blocked",
+        "passed": true,
+        "detail": "rejected as expected: governance: permanent admin override is forbidden by protocol"
+      },
+      {
+        "name": "invalid_empty_proposal",
+        "passed": true,
+        "detail": "rejected as expected: governance: invalid proposal"
+      },
+      {
+        "name": "invalid_oob_parameter",
+        "passed": true,
+        "detail": "rejected as expected: governance: invalid proposal"
+      },
+      {
+        "name": "unauthorized_proposer_below_threshold",
+        "passed": true,
+        "detail": "rejected as expected: governance: proposer voting power below threshold"
+      },
+      {
+        "name": "treasury_cap_drain_blocked",
+        "passed": true,
+        "detail": "rejected as expected: governance: treasury disbursement exceeds balance or cap"
+      },
+      {
+        "name": "forged_proposer_signature",
+        "passed": true,
+        "detail": "rejected as expected: governance: invalid secp256k1 signature"
+      },
+      {
+        "name": "flash_loan_post_snapshot_blocked",
+        "passed": true,
+        "detail": "rejected as expected: governance: zero voting power at proposal snapshot"
+      },
+      {
+        "name": "double_vote_blocked",
+        "passed": true,
+        "detail": "rejected as expected: governance: voter already cast ballot for proposal"
+      },
+      {
+        "name": "eip2_high_s_malleability_blocked",
+        "passed": true,
+        "detail": "rejected as expected: governance: invalid secp256k1 signature"
+      },
+      {
+        "name": "quorum_shortfall_rejected",
+        "passed": true,
+        "detail": "rejected as expected: governance: quorum not reached"
+      },
+      {
+        "name": "premature_timelock_execution_blocked",
+        "passed": true,
+        "detail": "rejected as expected: governance: timelock minimum delay not elapsed"
+      },
+      {
+        "name": "emergency_pause_governance_blocked",
+        "passed": true,
+        "detail": "rejected as expected: governance: emergency action violates safety bounds"
+      },
+      {
+        "name": "emergency_over_duration_blocked",
+        "passed": true,
+        "detail": "rejected as expected: governance: emergency action violates safety bounds"
+      },
+      {
+        "name": "tampered_replay_record_detected",
+        "passed": true,
+        "detail": "rejected as expected: governance: governance record log failed replay verification"
+      }
+    ]
+  },
+  "decentralization": {
+    "criticalFunctionsIndependent": 6,
+    "criticalFunctionsTotal": 6,
+    "independentShare": 1,
+    "hanzoAdminOverridePresent": false,
+    "functions": [
+      "proposal_submission_and_validation",
+      "checkpointed_eip712_voting",
+      "quorum_and_supermajority_tally",
+      "timelocked_delayed_execution",
+      "bounded_emergency_safeguards",
+      "offline_replay_and_permissionless_forking"
+    ]
+  },
+  "sovereignty": {
+    "forkBundleExported": true,
+    "offlineVerificationPassed": true,
+    "forkHydrationPassed": true,
+    "crossForkReplayBlocked": true,
+    "stateFidelity": 1,
+    "sourceChainId": 36963,
+    "forkChainId": 99999,
+    "sourceStateRoot": "0f371fbae731fab2bb6aed8119f5db1d8f32fe1fa99cd3fbb107c258b945261f",
+    "replayedStateRoot": "0f371fbae731fab2bb6aed8119f5db1d8f32fe1fa99cd3fbb107c258b945261f"
+  },
+  "negativeRegimes": [
+    {
+      "name": "quorum_shortfall_minority_capture",
+      "description": "30% single-party turnout attempting to queue a parameter change below 40% quorum",
+      "trials": 50,
+      "rejected": 50,
+      "passed": true,
+      "rejectionRate": 1,
+      "detail": "All minority-quorum proposals defeated and blocked from timelock queueing"
+    },
+    {
+      "name": "flash_loan_post_snapshot_vote",
+      "description": "Attacker mints 100,000 voting power after proposal snapshotEpoch and attempts to vote",
+      "trials": 50,
+      "rejected": 50,
+      "passed": true,
+      "rejectionRate": 1,
+      "detail": "Checkpointed snapshotEpoch voting power blocks 100% of post-snapshot flash-loan ballots"
+    },
+    {
+      "name": "rolling_emergency_pause_cooldown_abuse",
+      "description": "Guardian attempts back-to-back pauses to create a permanent operational halt",
+      "trials": 50,
+      "rejected": 50,
+      "passed": true,
+      "rejectionRate": 1,
+      "detail": "Mandatory 12h cooldown blocks 100% of rolling pause attempts after auto-expiry"
+    }
+  ]
+}
