@@ -63,7 +63,7 @@ const (
 	// Delete + OrgStore.AskedAt) and cross-replica mutations (coord.Relay) mark
 	// the org dirty immediately; this is the safety net if a relay message is
 	// lost or a database is edited out of band.
-	reconcileInterval = 15 * time.Minute
+	reconcileInterval = 6 * time.Hour
 	// schedRelaySubject is the coord.Relay subject used to notify peer replicas
 	// whenever an org's scheduled long-running agents change.
 	schedRelaySubject = "agents.sched"

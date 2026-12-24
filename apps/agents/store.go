@@ -2,7 +2,9 @@ package agents
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/internal/aimodel"
@@ -213,17 +216,61 @@ func (s *Store) notifyChange(org string) {
 //
 // Its SQL is the dialect both engines share (sdk/dialect) and its tests
 // run on both (internal/sqltest).
+// agentsSchemaVersion MUST be bumped whenever any DDL or data migration step in
+// (*Store).migrate changes so existing org databases re-run migration once.
+const agentsSchemaVersion = "2026-12-24-v1"
+
+// migrationStamp returns a deterministic fingerprint of the current DDL schema
+// version plus the embedded built-in crew personas. Computed once per process.
+var migrationStamp = sync.OnceValues(func() (string, error) {
+	all, err := crew()
+	if err != nil {
+		return "", fmt.Errorf("agents: migration stamp: %w", err)
+	}
+	h := sha256.New()
+	h.Write([]byte(agentsSchemaVersion))
+	h.Write([]byte{0})
+	if err := json.NewEncoder(h).Encode(all); err != nil {
+		return "", fmt.Errorf("agents: migration stamp encode: %w", err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+})
+
 func openStore(db *sql.DB) (*Store, error) {
 	s := &Store{db: db, d: dialect.Of(db)}
+	want, err := migrationStamp()
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := s.d.Migrate(ctx, db, func(tx *sql.Tx) error { return s.migrate(ctx, tx) }); err != nil {
+	// Fast path: already migrated at this exact schema+personas stamp.
+	// Avoids write-tx locks, DDL storms, pg_catalog introspection, and repeated
+	// persona UPDATEs across thousands of tenant schemas on OrgStore cache misses.
+	var got string
+	if err := db.QueryRowContext(ctx, `SELECT stamp FROM agents_schema_meta WHERE id = 1`).Scan(&got); err == nil && got == want {
+		return s, nil
+	}
+	if err := s.d.Migrate(ctx, db, func(tx *sql.Tx) error { return s.migrate(ctx, tx, want) }); err != nil {
 		return nil, fmt.Errorf("agents: migrate: %w", err)
 	}
 	return s, nil
 }
 
-func (s *Store) migrate(ctx context.Context, tx *sql.Tx) error {
+func (s *Store) migrate(ctx context.Context, tx *sql.Tx, want string) error {
+	// Re-check inside the migration lock so concurrent cold opens do not run DDL twice.
+	if want != "" {
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS agents_schema_meta (
+  id    INTEGER PRIMARY KEY,
+  stamp TEXT NOT NULL
+)`); err != nil {
+			return fmt.Errorf("migrate: schema meta: %w", err)
+		}
+		var got string
+		if err := tx.QueryRowContext(ctx, `SELECT stamp FROM agents_schema_meta WHERE id = 1`).Scan(&got); err == nil && got == want {
+			return nil
+		}
+	}
 	const ddl = `
 CREATE TABLE IF NOT EXISTS agents (
   id                 TEXT PRIMARY KEY,
@@ -409,6 +456,12 @@ CREATE INDEX IF NOT EXISTS ix_runs_org_created ON agent_runs(org, created_at);
 	// Multi-layer bot groups and coordination policies (Leader, Lux Quasar, etc.).
 	if err := s.migrateGroups(ctx, tx); err != nil {
 		return err
+	}
+	if want != "" {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO agents_schema_meta (id, stamp) VALUES (1, $1)
+ON CONFLICT (id) DO UPDATE SET stamp = EXCLUDED.stamp`, want); err != nil {
+			return fmt.Errorf("migrate: stamp schema meta: %w", err)
+		}
 	}
 	return nil
 }
