@@ -1,0 +1,279 @@
+{
+ "suite": "Design & Photography",
+ "apps": [
+  {
+   "id": "studio",
+   "number": 28,
+   "name": "Hanzo Studio",
+   "suite": "Design & Photography",
+   "summary": "Multi-modal creative studio for video, audio, 3D, and AI-directed production.",
+   "hip": "HIP-0506",
+   "status": "live",
+   "tier": "free",
+   "route": "/studio",
+   "siteUrl": "https://hanzo.ai/studio",
+   "appUrl": "https://hanzo.app/studio",
+   "presentation": {
+    "tagline": "Your imagination. In every medium.",
+    "description": "Multi-modal creative studio for video, audio, 3D, and AI-directed production.",
+    "alternatives": [
+     "Adobe Creative Cloud",
+     "Canva",
+     "Runway"
+    ],
+    "iconId": "hanzo-app-studio",
+    "iconGlyph": "Palette",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "ai"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "design",
+   "number": 29,
+   "name": "Hanzo Design",
+   "suite": "Design & Photography",
+   "summary": "AI-native 2D interface and vector design canvas with live component systems.",
+   "hip": "HIP-1416",
+   "status": "live",
+   "tier": "free",
+   "route": "/design",
+   "siteUrl": "https://hanzo.ai/design",
+   "appUrl": "https://hanzo.app/design",
+   "presentation": {
+    "tagline": "Make the remarkable.",
+    "description": "AI-native 2D interface and vector design canvas with live component systems.",
+    "alternatives": [
+     "Figma",
+     "Sketch",
+     "Penpot"
+    ],
+    "iconId": "hanzo-app-design",
+    "iconGlyph": "LayoutTemplate",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "image",
+   "number": 30,
+   "name": "Hanzo Image",
+   "suite": "Design & Photography",
+   "summary": "Non-destructive raster image editor with layer compositing and generative tools.",
+   "hip": "HIP-1407",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/image",
+   "siteUrl": "https://hanzo.ai/image",
+   "appUrl": "https://hanzo.app/image",
+   "presentation": {
+    "tagline": "Every pixel. Your imagination.",
+    "description": "Non-destructive raster image editor with layer compositing and generative tools.",
+    "alternatives": [
+     "Photoshop",
+     "Photopea",
+     "GIMP"
+    ],
+    "iconId": "hanzo-app-image",
+    "iconGlyph": "Layers",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "ai"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "photo",
+   "number": 31,
+   "name": "Hanzo Photo",
+   "suite": "Design & Photography",
+   "summary": "RAW photo library, color grading, and non-destructive developing suite.",
+   "hip": "HIP-1436",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/photo",
+   "siteUrl": "https://hanzo.ai/photo",
+   "appUrl": "https://hanzo.app/photo",
+   "presentation": {
+    "tagline": "See things differently.",
+    "description": "RAW photo library, color grading, and non-destructive developing suite.",
+    "alternatives": [
+     "Lightroom",
+     "Capture One",
+     "Apple Photos"
+    ],
+    "iconId": "hanzo-app-photo",
+    "iconGlyph": "Aperture",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "vector",
+   "number": 32,
+   "name": "Hanzo Vector",
+   "suite": "Design & Photography",
+   "summary": "Precision vector illustration studio with parametric paths and SVG pipelines.",
+   "hip": "HIP-1437",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/vector",
+   "siteUrl": "https://hanzo.ai/vector",
+   "appUrl": "https://hanzo.app/vector",
+   "presentation": {
+    "tagline": "Precision meets imagination.",
+    "description": "Precision vector illustration studio with parametric paths and SVG pipelines.",
+    "alternatives": [
+     "Illustrator",
+     "Affinity Designer",
+     "Inkscape"
+    ],
+    "iconId": "hanzo-app-vector",
+    "iconGlyph": "Spline",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "draw",
+   "number": 33,
+   "name": "Hanzo Draw",
+   "suite": "Design & Photography",
+   "summary": "GPU-accelerated digital painting and sketching canvas with responsive brush engines.",
+   "hip": "HIP-1438",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/draw",
+   "siteUrl": "https://hanzo.ai/draw",
+   "appUrl": "https://hanzo.app/draw",
+   "presentation": {
+    "tagline": "Let your ideas take shape.",
+    "description": "GPU-accelerated digital painting and sketching canvas with responsive brush engines.",
+    "alternatives": [
+     "Procreate",
+     "Krita",
+     "Fresco"
+    ],
+    "iconId": "hanzo-app-draw",
+    "iconGlyph": "Paintbrush",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "brand",
+   "number": 34,
+   "name": "Hanzo Brand",
+   "suite": "Design & Photography",
+   "summary": "Centralized brand kit manager for logos, typography, color systems, and guidelines.",
+   "hip": "HIP-1439",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/brand",
+   "siteUrl": "https://hanzo.ai/brand",
+   "appUrl": "https://hanzo.app/brand",
+   "presentation": {
+    "tagline": "Make your identity unmistakable.",
+    "description": "Centralized brand kit manager for logos, typography, color systems, and guidelines.",
+    "alternatives": [
+     "Frontify",
+     "Brandfolder",
+     "Canva Brand Kit"
+    ],
+    "iconId": "hanzo-app-brand",
+    "iconGlyph": "Shapes",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "fonts",
+   "number": 35,
+   "name": "Hanzo Fonts",
+   "suite": "Design & Photography",
+   "summary": "Font library, variable typography inspector, and glyph authoring utility.",
+   "hip": "HIP-1440",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/fonts",
+   "siteUrl": "https://hanzo.ai/fonts",
+   "appUrl": "https://hanzo.app/fonts",
+   "presentation": {
+    "tagline": "Give every word character.",
+    "description": "Font library, variable typography inspector, and glyph authoring utility.",
+    "alternatives": [
+     "Glyphs",
+     "FontLab",
+     "FontBase"
+    ],
+    "iconId": "hanzo-app-fonts",
+    "iconGlyph": "Type",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "assets",
+   "number": 36,
+   "name": "Hanzo Assets",
+   "suite": "Design & Photography",
+   "summary": "Searchable digital asset management for creative media, textures, and templates.",
+   "hip": "HIP-1441",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/assets",
+   "siteUrl": "https://hanzo.ai/assets",
+   "appUrl": "https://hanzo.app/assets",
+   "presentation": {
+    "tagline": "Creativity, beautifully organized.",
+    "description": "Searchable digital asset management for creative media, textures, and templates.",
+    "alternatives": [
+     "Eagle",
+     "Adobe Bridge",
+     "Bynder"
+    ],
+    "iconId": "hanzo-app-assets",
+    "iconGlyph": "Images",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "s3",
+    "index"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}

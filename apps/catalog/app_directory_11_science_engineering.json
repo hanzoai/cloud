@@ -1,0 +1,282 @@
+{
+ "suite": "Science & Engineering",
+ "apps": [
+  {
+   "id": "research",
+   "number": 91,
+   "name": "Hanzo Research",
+   "suite": "Science & Engineering",
+   "summary": "Unified research runtime tracking datasets, runs, evaluations, and verifiable claims.",
+   "hip": "HIP-1334",
+   "status": "live",
+   "tier": "free",
+   "route": "/research",
+   "siteUrl": "https://hanzo.ai/research",
+   "appUrl": "https://hanzo.app/research",
+   "presentation": {
+    "tagline": "Follow your curiosity.",
+    "description": "Unified research runtime tracking datasets, runs, evaluations, and verifiable claims.",
+    "alternatives": [
+     "Elicit",
+     "ResearchRabbit",
+     "OSF"
+    ],
+    "iconId": "hanzo-app-research",
+    "iconGlyph": "Microscope",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "research",
+    "dataset",
+    "eval"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "science",
+   "number": 92,
+   "name": "Hanzo Science",
+   "suite": "Science & Engineering",
+   "summary": "Autonomous scientific discovery console for hypotheses, studies, machines, and schedules.",
+   "hip": "HIP-1403",
+   "status": "live",
+   "tier": "free",
+   "route": "/science",
+   "siteUrl": "https://hanzo.ai/science",
+   "appUrl": "https://hanzo.app/science",
+   "presentation": {
+    "tagline": "Discover what comes next.",
+    "description": "Autonomous scientific discovery console for hypotheses, studies, machines, and schedules.",
+    "alternatives": [
+     "AI co-scientist systems",
+     "lab workflows"
+    ],
+    "iconId": "hanzo-app-science",
+    "iconGlyph": "Atom",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "research",
+    "experiment",
+    "eval"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "train",
+   "number": 93,
+   "name": "Hanzo Train",
+   "suite": "Science & Engineering",
+   "summary": "Distributed model training and fine-tuning workbench with checkpoint lineage.",
+   "hip": "HIP-1333",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/train",
+   "siteUrl": "https://hanzo.ai/train",
+   "appUrl": "https://hanzo.app/train",
+   "presentation": {
+    "tagline": "Build better intelligence.",
+    "description": "Distributed model training and fine-tuning workbench with checkpoint lineage.",
+    "alternatives": [
+     "Axolotl",
+     "NeMo",
+     "Hugging Face training"
+    ],
+    "iconId": "hanzo-app-train",
+    "iconGlyph": "BrainCircuit",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "train",
+    "ml",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "eval",
+   "number": 94,
+   "name": "Hanzo Eval",
+   "suite": "Science & Engineering",
+   "summary": "Systematic model evaluation suite with frozen gates, rubrics, and regressions.",
+   "hip": "HIP-0129",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/eval",
+   "siteUrl": "https://hanzo.ai/eval",
+   "appUrl": "https://hanzo.app/eval",
+   "presentation": {
+    "tagline": "Know how good it really is.",
+    "description": "Systematic model evaluation suite with frozen gates, rubrics, and regressions.",
+    "alternatives": [
+     "LangSmith",
+     "Braintrust",
+     "DeepEval"
+    ],
+    "iconId": "hanzo-app-eval",
+    "iconGlyph": "ClipboardCheck",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "eval",
+    "benchmark"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "3d",
+   "number": 95,
+   "name": "Hanzo 3D",
+   "suite": "Science & Engineering",
+   "summary": "Real-time 3D scene modeling, shading, and WebGPU asset authoring studio.",
+   "hip": "HIP-1466",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/3d",
+   "siteUrl": "https://hanzo.ai/3d",
+   "appUrl": "https://hanzo.app/3d",
+   "presentation": {
+    "tagline": "Give imagination another dimension.",
+    "description": "Real-time 3D scene modeling, shading, and WebGPU asset authoring studio.",
+    "alternatives": [
+     "Blender",
+     "Cinema 4D",
+     "Maya"
+    ],
+    "iconId": "hanzo-app-3d",
+    "iconGlyph": "Box",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "cad",
+   "number": 96,
+   "name": "Hanzo CAD",
+   "suite": "Science & Engineering",
+   "summary": "Parametric solid modeling and engineering CAD studio for manufacturing workflows.",
+   "hip": "HIP-1467",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/cad",
+   "siteUrl": "https://hanzo.ai/cad",
+   "appUrl": "https://hanzo.app/cad",
+   "presentation": {
+    "tagline": "Engineer what's next.",
+    "description": "Parametric solid modeling and engineering CAD studio for manufacturing workflows.",
+    "alternatives": [
+     "AutoCAD",
+     "Fusion",
+     "FreeCAD"
+    ],
+    "iconId": "hanzo-app-cad",
+    "iconGlyph": "DraftingCompass",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "studio",
+    "space",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "games",
+   "number": 97,
+   "name": "Hanzo Games",
+   "suite": "Science & Engineering",
+   "summary": "Interactive 2D and 3D game development studio with physics and live scenes.",
+   "hip": "HIP-1468",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/games",
+   "siteUrl": "https://hanzo.ai/games",
+   "appUrl": "https://hanzo.app/games",
+   "presentation": {
+    "tagline": "Create worlds worth exploring.",
+    "description": "Interactive 2D and 3D game development studio with physics and live scenes.",
+    "alternatives": [
+     "Unity",
+     "Godot",
+     "Unreal Engine"
+    ],
+    "iconId": "hanzo-app-games",
+    "iconGlyph": "Gamepad2",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "worlds",
+    "studio",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "simulate",
+   "number": 98,
+   "name": "Hanzo Simulate",
+   "suite": "Science & Engineering",
+   "summary": "Physics and multi-agent simulation environment for testing complex systems.",
+   "hip": "HIP-1469",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/simulate",
+   "siteUrl": "https://hanzo.ai/simulate",
+   "appUrl": "https://hanzo.app/simulate",
+   "presentation": {
+    "tagline": "Explore the possible.",
+    "description": "Physics and multi-agent simulation environment for testing complex systems.",
+    "alternatives": [
+     "Simulink",
+     "AnyLogic",
+     "Ansys"
+    ],
+    "iconId": "hanzo-app-simulate",
+    "iconGlyph": "Orbit",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "compute",
+    "research",
+    "worlds"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "maps",
+   "number": 99,
+   "name": "Hanzo Maps",
+   "suite": "Science & Engineering",
+   "summary": "Vector cartography, geospatial layers, and offline-capable interactive mapping.",
+   "hip": "HIP-1470",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/maps",
+   "siteUrl": "https://hanzo.ai/maps",
+   "appUrl": "https://hanzo.app/maps",
+   "presentation": {
+    "tagline": "Discover a world of possibilities.",
+    "description": "Vector cartography, geospatial layers, and offline-capable interactive mapping.",
+    "alternatives": [
+     "ArcGIS",
+     "QGIS",
+     "Mapbox"
+    ],
+    "iconId": "hanzo-app-maps",
+    "iconGlyph": "MapPinned",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "base",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}

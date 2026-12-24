@@ -1,0 +1,284 @@
+{
+ "suite": "Development",
+ "apps": [
+  {
+   "id": "dev",
+   "number": 46,
+   "name": "Hanzo Dev",
+   "suite": "Development",
+   "summary": "Autonomous coding environment with cloud builders, sandboxes, and git integration.",
+   "hip": "HIP-1330",
+   "status": "live",
+   "tier": "free",
+   "route": "/dev",
+   "siteUrl": "https://hanzo.ai/dev",
+   "appUrl": "https://hanzo.app/dev",
+   "presentation": {
+    "tagline": "Build anything.",
+    "description": "Autonomous coding environment with cloud builders, sandboxes, and git integration.",
+    "alternatives": [
+     "Claude Code",
+     "Codex",
+     "Cursor",
+     "Windsurf"
+    ],
+    "iconId": "hanzo-app-dev",
+    "iconGlyph": "CodeXml",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "dev",
+    "git",
+    "sandbox",
+    "task"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "editor",
+   "number": 47,
+   "name": "Hanzo Editor",
+   "suite": "Development",
+   "summary": "Native high-speed code editor with LSP diagnostics and local-first editing.",
+   "hip": "HIP-1446",
+   "status": "live",
+   "tier": "free",
+   "route": "/editor",
+   "siteUrl": "https://hanzo.ai/editor",
+   "appUrl": "https://hanzo.app/editor",
+   "presentation": {
+    "tagline": "Where great code begins.",
+    "description": "Native high-speed code editor with LSP diagnostics and local-first editing.",
+    "alternatives": [
+     "VS Code",
+     "Zed",
+     "Sublime Text"
+    ],
+    "iconId": "hanzo-app-editor",
+    "iconGlyph": "FileCode",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "dev",
+    "lsp",
+    "space"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "terminal",
+   "number": 48,
+   "name": "Hanzo Terminal",
+   "suite": "Development",
+   "summary": "GPU-accelerated tiled terminal workspaces across linked machines and sandboxes.",
+   "hip": "HIP-1447",
+   "status": "live",
+   "tier": "free",
+   "route": "/terminal",
+   "siteUrl": "https://hanzo.ai/terminal",
+   "appUrl": "https://hanzo.app/terminal",
+   "presentation": {
+    "tagline": "Power at your fingertips.",
+    "description": "GPU-accelerated tiled terminal workspaces across linked machines and sandboxes.",
+    "alternatives": [
+     "iTerm2",
+     "Ghostty",
+     "Warp"
+    ],
+    "iconId": "hanzo-app-terminal",
+    "iconGlyph": "Terminal",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "exec",
+    "node",
+    "sandbox"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "git",
+   "number": 49,
+   "name": "Hanzo Git",
+   "suite": "Development",
+   "summary": "Self-hosted git repository forge with code review, branches, and signed commits.",
+   "hip": "HIP-1232",
+   "status": "live",
+   "tier": "free",
+   "route": "/git",
+   "siteUrl": "https://hanzo.ai/git",
+   "appUrl": "https://hanzo.app/git",
+   "presentation": {
+    "tagline": "Every change. Every possibility.",
+    "description": "Self-hosted git repository forge with code review, branches, and signed commits.",
+    "alternatives": [
+     "GitHub",
+     "GitLab",
+     "Gitea"
+    ],
+    "iconId": "hanzo-app-git",
+    "iconGlyph": "GitBranch",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "git",
+    "ci"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "api",
+   "number": 50,
+   "name": "Hanzo API",
+   "suite": "Development",
+   "summary": "Interactive HTTP, gRPC, and GraphQL client for testing and documenting endpoints.",
+   "hip": "HIP-1448",
+   "status": "live",
+   "tier": "founders",
+   "route": "/api",
+   "siteUrl": "https://hanzo.ai/api",
+   "appUrl": "https://hanzo.app/api",
+   "presentation": {
+    "tagline": "Everything connects.",
+    "description": "Interactive HTTP, gRPC, and GraphQL client for testing and documenting endpoints.",
+    "alternatives": [
+     "Postman",
+     "Insomnia",
+     "Bruno"
+    ],
+    "iconId": "hanzo-app-api",
+    "iconGlyph": "ArrowLeftRight",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "gateway",
+    "tools"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "database",
+   "number": 51,
+   "name": "Hanzo Database",
+   "suite": "Development",
+   "summary": "Visual SQL and DataFusion workbench for querying, browsing, and migrating schemas.",
+   "hip": "HIP-1449",
+   "status": "live",
+   "tier": "founders",
+   "route": "/database",
+   "siteUrl": "https://hanzo.ai/database",
+   "appUrl": "https://hanzo.app/database",
+   "presentation": {
+    "tagline": "Give your data a foundation.",
+    "description": "Visual SQL and DataFusion workbench for querying, browsing, and migrating schemas.",
+    "alternatives": [
+     "DBeaver",
+     "TablePlus",
+     "DataGrip"
+    ],
+    "iconId": "hanzo-app-database",
+    "iconGlyph": "Database",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "base",
+    "kv"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "notebook",
+   "number": 52,
+   "name": "Hanzo Notebook",
+   "suite": "Development",
+   "summary": "Reactive computational notebooks for Python, SQL, and Arrow data exploration.",
+   "hip": "HIP-1450",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/notebook",
+   "siteUrl": "https://hanzo.ai/notebook",
+   "appUrl": "https://hanzo.app/notebook",
+   "presentation": {
+    "tagline": "Explore ideas. Discover answers.",
+    "description": "Reactive computational notebooks for Python, SQL, and Arrow data exploration.",
+    "alternatives": [
+     "Jupyter",
+     "Colab",
+     "Hex"
+    ],
+    "iconId": "hanzo-app-notebook",
+    "iconGlyph": "NotebookTabs",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "sandbox",
+    "space",
+    "compute"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "deploy",
+   "number": 53,
+   "name": "Hanzo Deploy",
+   "suite": "Development",
+   "summary": "GitOps deployment console for previews, rollbacks, and multi-region releases.",
+   "hip": "HIP-1122",
+   "status": "live",
+   "tier": "founders",
+   "route": "/deploy",
+   "siteUrl": "https://hanzo.ai/deploy",
+   "appUrl": "https://hanzo.app/deploy",
+   "presentation": {
+    "tagline": "Ready for the world.",
+    "description": "GitOps deployment console for previews, rollbacks, and multi-region releases.",
+    "alternatives": [
+     "Vercel",
+     "Netlify",
+     "Railway"
+    ],
+    "iconId": "hanzo-app-deploy",
+    "iconGlyph": "Rocket",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "deploy",
+    "platform",
+    "ci"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "cloud",
+   "number": 54,
+   "name": "Hanzo Cloud",
+   "suite": "Development",
+   "summary": "Container, VM, and GPU infrastructure control plane for Hanzo Cloud.",
+   "hip": "HIP-1230",
+   "status": "live",
+   "tier": "founders",
+   "route": "/cloud",
+   "siteUrl": "https://hanzo.ai/cloud",
+   "appUrl": "https://hanzo.app/cloud",
+   "presentation": {
+    "tagline": "Intelligence. At any scale.",
+    "description": "Container, VM, and GPU infrastructure control plane for Hanzo Cloud.",
+    "alternatives": [
+     "AWS",
+     "Azure",
+     "Google Cloud"
+    ],
+    "iconId": "hanzo-app-cloud",
+    "iconGlyph": "Cloud",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "platform",
+    "compute",
+    "node",
+    "network"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}

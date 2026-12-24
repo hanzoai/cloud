@@ -1,0 +1,277 @@
+{
+ "suite": "Office",
+ "apps": [
+  {
+   "id": "docs",
+   "number": 10,
+   "name": "Hanzo Docs",
+   "suite": "Office",
+   "summary": "Collaborative rich-text document editor with native OOXML import and export.",
+   "hip": "HIP-1421",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/docs",
+   "siteUrl": "https://hanzo.ai/docs",
+   "appUrl": "https://hanzo.app/docs",
+   "presentation": {
+    "tagline": "Make every word count.",
+    "description": "Collaborative rich-text document editor with native OOXML import and export.",
+    "alternatives": [
+     "Word",
+     "Google Docs",
+     "Pages"
+    ],
+    "iconId": "hanzo-app-docs",
+    "iconGlyph": "FileText",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "sheets",
+   "number": 11,
+   "name": "Hanzo Sheets",
+   "suite": "Office",
+   "summary": "High-performance spreadsheet engine with formula recalculation and AI data analysis.",
+   "hip": "HIP-1422",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/sheets",
+   "siteUrl": "https://hanzo.ai/sheets",
+   "appUrl": "https://hanzo.app/sheets",
+   "presentation": {
+    "tagline": "See the story in your numbers.",
+    "description": "High-performance spreadsheet engine with formula recalculation and AI data analysis.",
+    "alternatives": [
+     "Excel",
+     "Google Sheets",
+     "Numbers"
+    ],
+    "iconId": "hanzo-app-sheets",
+    "iconGlyph": "Grid3X3",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "slides",
+   "number": 12,
+   "name": "Hanzo Slides",
+   "suite": "Office",
+   "summary": "Presentation authoring and deck generation with shared design tokens and themes.",
+   "hip": "HIP-1423",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/slides",
+   "siteUrl": "https://hanzo.ai/slides",
+   "appUrl": "https://hanzo.app/slides",
+   "presentation": {
+    "tagline": "Make every idea unforgettable.",
+    "description": "Presentation authoring and deck generation with shared design tokens and themes.",
+    "alternatives": [
+     "PowerPoint",
+     "Keynote",
+     "Gamma"
+    ],
+    "iconId": "hanzo-app-slides",
+    "iconGlyph": "Presentation",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "studio"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "pdf",
+   "number": 13,
+   "name": "Hanzo PDF",
+   "suite": "Office",
+   "summary": "Native PDF viewer, annotator, form filler, and cryptographic document bundler.",
+   "hip": "HIP-1424",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/pdf",
+   "siteUrl": "https://hanzo.ai/pdf",
+   "appUrl": "https://hanzo.app/pdf",
+   "presentation": {
+    "tagline": "Every document. In your hands.",
+    "description": "Native PDF viewer, annotator, form filler, and cryptographic document bundler.",
+    "alternatives": [
+     "Acrobat",
+     "PDF Expert",
+     "Foxit"
+    ],
+    "iconId": "hanzo-app-pdf",
+    "iconGlyph": "FileType",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "notes",
+   "number": 14,
+   "name": "Hanzo Notes",
+   "suite": "Office",
+   "summary": "Local-first CRDT notes for rapid capture, backlinks, and offline synchronization.",
+   "hip": "HIP-1425",
+   "status": "beta",
+   "tier": "free",
+   "route": "/notes",
+   "siteUrl": "https://hanzo.ai/notes",
+   "appUrl": "https://hanzo.app/notes",
+   "presentation": {
+    "tagline": "Catch every thought.",
+    "description": "Local-first CRDT notes for rapid capture, backlinks, and offline synchronization.",
+    "alternatives": [
+     "Apple Notes",
+     "Obsidian",
+     "Evernote"
+    ],
+    "iconId": "hanzo-app-notes",
+    "iconGlyph": "NotebookPen",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "knowledge"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "whiteboard",
+   "number": 15,
+   "name": "Hanzo Whiteboard",
+   "suite": "Office",
+   "summary": "Infinite collaborative canvas for diagrams, sticky notes, and visual brainstorming.",
+   "hip": "HIP-1426",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/whiteboard",
+   "siteUrl": "https://hanzo.ai/whiteboard",
+   "appUrl": "https://hanzo.app/whiteboard",
+   "presentation": {
+    "tagline": "Think outside the page.",
+    "description": "Infinite collaborative canvas for diagrams, sticky notes, and visual brainstorming.",
+    "alternatives": [
+     "Miro",
+     "FigJam",
+     "Freeform"
+    ],
+    "iconId": "hanzo-app-whiteboard",
+    "iconGlyph": "StickyNote",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "team"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "forms",
+   "number": 16,
+   "name": "Hanzo Forms",
+   "suite": "Office",
+   "summary": "Interactive form and survey builder connected to workspace tables and workflows.",
+   "hip": "HIP-1427",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/forms",
+   "siteUrl": "https://hanzo.ai/forms",
+   "appUrl": "https://hanzo.app/forms",
+   "presentation": {
+    "tagline": "Ask better questions.",
+    "description": "Interactive form and survey builder connected to workspace tables and workflows.",
+    "alternatives": [
+     "Typeform",
+     "Google Forms",
+     "Jotform"
+    ],
+    "iconId": "hanzo-app-forms",
+    "iconGlyph": "ListChecks",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "form",
+    "base",
+    "flow"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "publish",
+   "number": 17,
+   "name": "Hanzo Publish",
+   "suite": "Office",
+   "summary": "Typesetting and publication studio for books, papers, and print-ready layouts.",
+   "hip": "HIP-1428",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/publish",
+   "siteUrl": "https://hanzo.ai/publish",
+   "appUrl": "https://hanzo.app/publish",
+   "presentation": {
+    "tagline": "Ready for the world.",
+    "description": "Typesetting and publication studio for books, papers, and print-ready layouts.",
+    "alternatives": [
+     "InDesign",
+     "Typst",
+     "Affinity Publisher"
+    ],
+    "iconId": "hanzo-app-publish",
+    "iconGlyph": "BookOpenText",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "content"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "reader",
+   "number": 18,
+   "name": "Hanzo Reader",
+   "suite": "Office",
+   "summary": "Distraction-free reader for PDFs, papers, ebooks, and annotated research libraries.",
+   "hip": "HIP-1429",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/reader",
+   "siteUrl": "https://hanzo.ai/reader",
+   "appUrl": "https://hanzo.app/reader",
+   "presentation": {
+    "tagline": "Get more from every page.",
+    "description": "Distraction-free reader for PDFs, papers, ebooks, and annotated research libraries.",
+    "alternatives": [
+     "Kindle",
+     "Readwise Reader",
+     "Zotero"
+    ],
+    "iconId": "hanzo-app-reader",
+    "iconGlyph": "BookMarked",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "library",
+    "space",
+    "knowledge"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}

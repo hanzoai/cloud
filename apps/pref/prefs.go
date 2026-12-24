@@ -253,6 +253,9 @@ func (s *service) patchPrefs(c *zip.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if err := validateRail(patch); err != nil {
+		return err
+	}
 	st, err := s.getStore()
 	if err != nil {
 		return zip.Errorf(http.StatusInternalServerError, "save prefs: %v", err)

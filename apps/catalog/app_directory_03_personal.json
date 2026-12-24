@@ -1,0 +1,275 @@
+{
+ "suite": "Personal",
+ "apps": [
+  {
+   "id": "mail",
+   "number": 19,
+   "name": "Hanzo Mail",
+   "suite": "Personal",
+   "summary": "End-to-end encrypted email client with AI triage, threads, and org routing.",
+   "hip": "HIP-1430",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/mail",
+   "siteUrl": "https://hanzo.ai/mail",
+   "appUrl": "https://hanzo.app/mail",
+   "presentation": {
+    "tagline": "A better way to stay connected.",
+    "description": "End-to-end encrypted email client with AI triage, threads, and org routing.",
+    "alternatives": [
+     "Gmail",
+     "Outlook",
+     "Superhuman"
+    ],
+    "iconId": "hanzo-app-mail",
+    "iconGlyph": "Mail",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "email",
+    "notify"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "calendar",
+   "number": 20,
+   "name": "Hanzo Calendar",
+   "suite": "Personal",
+   "summary": "Scheduling calendar with availability links, team calendars, and automated reminders.",
+   "hip": "HIP-1431",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/calendar",
+   "siteUrl": "https://hanzo.ai/calendar",
+   "appUrl": "https://hanzo.app/calendar",
+   "presentation": {
+    "tagline": "Make time for what matters.",
+    "description": "Scheduling calendar with availability links, team calendars, and automated reminders.",
+    "alternatives": [
+     "Google Calendar",
+     "Fantastical",
+     "Apple Calendar"
+    ],
+    "iconId": "hanzo-app-calendar",
+    "iconGlyph": "CalendarDays",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "base",
+    "task",
+    "notify"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "contacts",
+   "number": 21,
+   "name": "Hanzo Contacts",
+   "suite": "Personal",
+   "summary": "Unified directory for people, organizations, and agent profiles across workspaces.",
+   "hip": "HIP-1432",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/contacts",
+   "siteUrl": "https://hanzo.ai/contacts",
+   "appUrl": "https://hanzo.app/contacts",
+   "presentation": {
+    "tagline": "Every connection counts.",
+    "description": "Unified directory for people, organizations, and agent profiles across workspaces.",
+    "alternatives": [
+     "Google Contacts",
+     "Apple Contacts",
+     "Clay"
+    ],
+    "iconId": "hanzo-app-contacts",
+    "iconGlyph": "ContactRound",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "base",
+    "crm"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "tasks",
+   "number": 22,
+   "name": "Hanzo Tasks",
+   "suite": "Personal",
+   "summary": "Personal and team task lists linked to durable workflows and issue boards.",
+   "hip": "HIP-1160",
+   "status": "beta",
+   "tier": "free",
+   "route": "/tasks",
+   "siteUrl": "https://hanzo.ai/tasks",
+   "appUrl": "https://hanzo.app/tasks",
+   "presentation": {
+    "tagline": "Make more of every day.",
+    "description": "Personal and team task lists linked to durable workflows and issue boards.",
+    "alternatives": [
+     "Todoist",
+     "Things",
+     "Microsoft To Do"
+    ],
+    "iconId": "hanzo-app-tasks",
+    "iconGlyph": "CircleCheckBig",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "task",
+    "projects"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "drive",
+   "number": 23,
+   "name": "Hanzo Drive",
+   "suite": "Personal",
+   "summary": "Encrypted virtual filesystem and cloud drive with versioning and granular sharing.",
+   "hip": "HIP-1337",
+   "status": "beta",
+   "tier": "free",
+   "route": "/drive",
+   "siteUrl": "https://hanzo.ai/drive",
+   "appUrl": "https://hanzo.app/drive",
+   "presentation": {
+    "tagline": "Everything in its place.",
+    "description": "Encrypted virtual filesystem and cloud drive with versioning and granular sharing.",
+    "alternatives": [
+     "Dropbox",
+     "Google Drive",
+     "OneDrive"
+    ],
+    "iconId": "hanzo-app-drive",
+    "iconGlyph": "HardDrive",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "s3"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "browser",
+   "number": 24,
+   "name": "Hanzo Browser",
+   "suite": "Personal",
+   "summary": "AI-native browser shell with isolated profiles, privacy controls, and agent automation.",
+   "hip": "HIP-1417",
+   "status": "beta",
+   "tier": "free",
+   "route": "/browser",
+   "siteUrl": "https://hanzo.ai/browser",
+   "appUrl": "https://hanzo.app/browser",
+   "presentation": {
+    "tagline": "Discover a more intelligent web.",
+    "description": "AI-native browser shell with isolated profiles, privacy controls, and agent automation.",
+    "alternatives": [
+     "Chrome",
+     "Safari",
+     "Arc"
+    ],
+    "iconId": "hanzo-app-browser",
+    "iconGlyph": "Compass",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "crawl",
+    "websearch",
+    "tools"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "passwords",
+   "number": 25,
+   "name": "Hanzo Passwords",
+   "suite": "Personal",
+   "summary": "Zero-knowledge credential and passkey vault backed by org KMS policies.",
+   "hip": "HIP-1433",
+   "status": "live",
+   "tier": "founders",
+   "route": "/passwords",
+   "siteUrl": "https://hanzo.ai/passwords",
+   "appUrl": "https://hanzo.app/passwords",
+   "presentation": {
+    "tagline": "Your digital life. Protected.",
+    "description": "Zero-knowledge credential and passkey vault backed by org KMS policies.",
+    "alternatives": [
+     "1Password",
+     "Bitwarden",
+     "Apple Passwords"
+    ],
+    "iconId": "hanzo-app-passwords",
+    "iconGlyph": "KeyRound",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "kms",
+    "iam"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "journal",
+   "number": 26,
+   "name": "Hanzo Journal",
+   "suite": "Personal",
+   "summary": "Private encrypted daily journal with structured prompts and local-first storage.",
+   "hip": "HIP-1434",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/journal",
+   "siteUrl": "https://hanzo.ai/journal",
+   "appUrl": "https://hanzo.app/journal",
+   "presentation": {
+    "tagline": "A little space for yourself.",
+    "description": "Private encrypted daily journal with structured prompts and local-first storage.",
+    "alternatives": [
+     "Day One",
+     "Apple Journal"
+    ],
+    "iconId": "hanzo-app-journal",
+    "iconGlyph": "BookHeart",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "space",
+    "base"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  },
+  {
+   "id": "budget",
+   "number": 27,
+   "name": "Hanzo Budget",
+   "suite": "Personal",
+   "summary": "Personal and household budgeting with automated categorization and cash-flow projections.",
+   "hip": "HIP-1435",
+   "status": "beta",
+   "tier": "founders",
+   "route": "/budget",
+   "siteUrl": "https://hanzo.ai/budget",
+   "appUrl": "https://hanzo.app/budget",
+   "presentation": {
+    "tagline": "Make every dollar count.",
+    "description": "Personal and household budgeting with automated categorization and cash-flow projections.",
+    "alternatives": [
+     "YNAB",
+     "Monarch Money"
+    ],
+    "iconId": "hanzo-app-budget",
+    "iconGlyph": "Wallet",
+    "iconStatus": "proposed"
+   },
+   "backendCandidates": [
+    "base",
+    "books"
+   ],
+   "runtimeProfile": "hanzod-or-managed-cloud"
+  }
+ ]
+}
