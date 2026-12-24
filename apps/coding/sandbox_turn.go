@@ -31,6 +31,11 @@ import (
 //
 // An image whose tail cannot follow a pid, or that has no setpriv or no env that
 // resets a signal, runs argv as it is.
+//
+// When the harness ends, its exit status is kept in $g.exit and its output
+// directory is moved to $g.done instead of removed, until the runner has the
+// turn's result (forget). A call whose connection dropped before the result
+// arrived can then still read how the turn ended (turn_drop.go, #252).
 func solo(group string, argv []string) []string {
 	const sh = `g=$1; shift
 tail --pid=$$ -n 0 /dev/null 2>/dev/null && command -v setpriv >/dev/null && env --default-signal=INT,QUIT true 2>/dev/null || exec "$@"
@@ -43,7 +48,9 @@ exec 3<&-
 setpriv --pdeathsig KILL -- tail -s 0.2 -n +1 -f --pid=$h "$d/o" & a=$!
 setpriv --pdeathsig KILL -- tail -s 0.2 -n +1 -f --pid=$h "$d/e" >&2 & b=$!
 wait $h; c=$?
-wait $a $b; rm -rf "$d"
+wait $a $b
+printf '%s\n' "$c" >"$g.exit"
+rm -rf "$g.done"; mv "$d" "$g.done" 2>/dev/null || rm -rf "$d"
 [ $c -gt 128 ] && [ $c -le 192 ] || rm -f "$g"
 exit $c`
 	return append([]string{"sh", "-c", sh, "sh", group}, argv...)
@@ -87,8 +94,16 @@ func (in sandbox) turn(ctx context.Context, run *client.RunIn, argv []string, wo
 		defer in.onTurnSteer(nil)
 	}
 	stop := in.beating(ctx, group)
-	ran, err := sandboxpeer.SandboxRun(ctx, run)
+	ran, err := runTurn(ctx, run)
 	stop()
+	// THE CONNECTION DROPPED BEFORE THE RESULT CAME BACK (#252): the turn may
+	// still be running in the pod, or have ended there. Ask the pod, and take the
+	// result it kept, or say which of the sandbox, the agent and the connection
+	// stopped.
+	if err != nil && dropped(err) && ctx.Err() == nil {
+		ran, err = in.afterDrop(ctx, group, err)
+	}
+	in.forget(group)
 	if ran != nil && in.budget != nil {
 		in.budget.recordUsage(outcomeOf(ran.Stdout).usage)
 	}
