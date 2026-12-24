@@ -502,6 +502,9 @@ func (sandboxRunner) Run(ctx context.Context, org, userID string, req RunRequest
 		task = shellLine + task
 	}
 	if agentic(req.Tool) {
+		task = longTestLine + task
+	}
+	if agentic(req.Tool) {
 		task = brief + task
 	}
 	if req.Ticket != "" && agentic(req.Tool) {

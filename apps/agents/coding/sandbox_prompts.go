@@ -64,7 +64,7 @@ func argvFor(tool, ask, model, effort string, servers ...Server) []string {
 		if model != "" {
 			argv = append(argv, "-m", model)
 		}
-		return append(slices.Concat(argv, thinking, served(ask, servers)), "--", "-")
+		return append(slices.Concat(argv, thinking, longTestWaitFlag(), served(ask, servers)), "--", "-")
 	case "python":
 		return []string{"python3", "-"}
 	case "node":
@@ -88,6 +88,19 @@ func thought(effort string) []string {
 // (src/dev.rs) so codex-rs does not clamp them to its 272k fallback window.
 const devContextWindow = "model_context_window=1000000"
 
+// longTestWait is how long dev and codex let one wait on a command that is still
+// running last (background_terminal_max_timeout). The harness default is 5
+// minutes: a wait on a long test suite such as LoadCatalog came back before the
+// suite finished, and the run read that as the tests timing out in the sandbox
+// (cloud#123). Half an hour covers such suites in one wait, and a wait is still
+// bounded by the run's own deadline.
+const longTestWait = 30 * time.Minute
+
+// longTestWaitFlag is the -c override that carries longTestWait.
+func longTestWaitFlag() []string {
+	return []string{"-c", "background_terminal_max_timeout=" + strconv.Itoa(int(longTestWait/time.Millisecond))}
+}
+
 // devExec is dev's non-interactive command up to the turn it is given: a new
 // one (argvFor, for both dev and gen) or one more in a conversation it kept (resumeFor).
 //
@@ -100,6 +113,7 @@ const devContextWindow = "model_context_window=1000000"
 func devExec(ask, model, effort string, servers []Server) []string {
 	argv := []string{"dev", "exec", "-m", cmp.Or(model, codingModel), "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check",
 		"--json", "--output-last-message", answerPath, "-c", devContextWindow}
+	argv = append(argv, longTestWaitFlag()...)
 	return slices.Concat(argv, thought(effort), served(ask, servers))
 }
 
@@ -239,6 +253,12 @@ const askLine = "When a decision needs the person you are working for, call ask_
 // bash -lc on the first try.
 const shellLine = "Your shell tool runs `command` as an argument list, without a shell: redirection, pipes, heredocs and && " +
 	`reach the program as literal arguments. To use them, pass ["bash", "-lc", "<script>"].` + "\n"
+
+// longTestLine tells an agent that a test command still running has not failed:
+// a wait that ends before a long suite does is the harness handing the command
+// back, not the tests timing out (cloud#123).
+const longTestLine = "Long test suites can take many minutes in this sandbox. When a test command is still running when your wait on it ends, " +
+	"keep waiting on that same command until it finishes; do not stop it, rerun it, or report the tests as timed out while it is still running.\n\n"
 
 // deliverLine is what an agent of a run that pushes is told about its work
 // leaving the sandbox. Told nothing, it tries: a measured run spent its last

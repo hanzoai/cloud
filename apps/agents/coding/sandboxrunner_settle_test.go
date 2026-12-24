@@ -172,7 +172,7 @@ func TestSandboxRun_TheAgentIsHandedItsTicket(t *testing.T) {
 		if !slices.Contains(argv, "--skip-git-repo-check") {
 			continue
 		}
-		if !strings.Contains(toldOf(p.fed[i]), askLine+shellLine+shallowLine+deliverLine+run.Prompt) || !strings.Contains(line, "mcp_servers.run.url") {
+		if !strings.Contains(toldOf(p.fed[i]), askLine+longTestLine+shellLine+shallowLine+deliverLine+run.Prompt) || !strings.Contains(line, "mcp_servers.run.url") {
 			t.Fatalf("the agent was not handed the ask server and what it is for: %q", line)
 		}
 		if lines := strings.SplitN(p.fed[i], "\n", 3); len(lines) != 3 || lines[1] != run.Ticket {
