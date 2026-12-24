@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/sdk/env"
@@ -130,8 +131,15 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 		}
 		wake := make(chan struct{}, 1)
 		coord.Wake(wake)
+		// o11y's Registry.Start is one-shot (noopmeterreporter closes a one-shot
+		// channel and pprof binds :6060); calling Start a second time after a
+		// transient KV lease flicker panics the entire cloud process. Start once
+		// on first leadership acquisition and bind its lifetime to bgCtx.
+		var startOnce sync.Once
 		coord.RunAsLeader(bgCtx, nil, "o11y:ruler", wake, 30*time.Second, func(lctx context.Context) {
-			runtime.Start(lctx)
+			startOnce.Do(func() {
+				runtime.Start(bgCtx)
+			})
 			<-lctx.Done()
 		})
 	}()

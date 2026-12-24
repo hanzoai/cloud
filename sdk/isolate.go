@@ -89,6 +89,12 @@ func tryMountWithDeadlineAttempt(spec Plugin, deps Deps, prefixes []string, dead
 			MCP:                   zip.MCPConfig{Disabled: true},
 			OpenAPI:               zip.OpenAPIConfig{Disabled: true},
 		})
+		defer func() {
+			if r := recover(); r != nil {
+				cleanupMountApp(def)
+				attempt.ch <- mountOutcome{err: fmt.Errorf("mount %s panicked: %v", spec.Name, r)}
+			}
+		}()
 		if err := spec.Use(def, deps); err != nil {
 			cleanupMountApp(def)
 			attempt.ch <- mountOutcome{err: err}

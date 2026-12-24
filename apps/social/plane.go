@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"hanzo.ai/cloud/client"
@@ -21,14 +20,11 @@ import (
 	"zap-proto.io/zip"
 )
 
-var exposePlaneOnce sync.Once
-
 // exposePlane registers the unified /v1/channel and /v1/post plane operations
 // so apps/channel and apps/post share social's store, scheduler, and publisher
 // across plugin processes.
 func exposePlane() {
-	exposePlaneOnce.Do(func() {
-		p := cloud.Plane()
+	cloud.PlaneOnce("social/plane", func(p *zip.App) {
 		p.Post("/social/channels/list", planeChannelsList,
 			zip.WithOperationID(client.SocialChannelsList),
 			zip.WithSummary("List connected social channels for the caller's org"))

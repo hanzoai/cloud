@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -239,4 +240,47 @@ func TestPlaneOnceIdempotentAndPreservesCrossOwnerConflict(t *testing.T) {
 		}
 	}()
 	_ = Plane().Registry()
+}
+
+func TestPlaneOnceAfterServePlanesHotIncludes(t *testing.T) {
+	ResetPlane()
+	t.Cleanup(ResetPlane)
+	dir, err := os.MkdirTemp("/tmp", "hz-plane-*")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("ZIP_RUNTIME_DIR", dir)
+
+	handler := func(context.Context, *struct{}) (*struct{}, error) {
+		return &struct{}{}, nil
+	}
+	PlaneOnce("initial/owner", func(p *zip.App) {
+		p.Post("/initial/ping", handler, zip.WithOperationID("initial_ping"))
+	})
+
+	stop, err := ServePlane("late-hot-include-test", nil)
+	if err != nil {
+		t.Fatalf("ServePlane: %v", err)
+	}
+	t.Cleanup(func() { _ = stop() })
+
+	if !Plane().Frozen() {
+		t.Fatal("expected Plane() to be frozen after ServePlane")
+	}
+
+	// Late-mounting subsystem calls PlaneOnce after ServePlane froze the root app.
+	// Must hot-include via Host.Include without panicking.
+	PlaneOnce("agents/compose/clients", func(p *zip.App) {
+		p.Post("/agents/session/open", handler, zip.WithOperationID("agents_session_open"))
+	})
+	// Duplicate call for same key remains idempotent.
+	PlaneOnce("agents/compose/clients", func(p *zip.App) {
+		p.Post("/agents/session/open", handler, zip.WithOperationID("agents_session_open"))
+	})
+
+	ops := Plane().Registry()
+	if len(ops) != 2 {
+		t.Fatalf("after late PlaneOnce hot-include: got %d ops, want 2", len(ops))
+	}
 }

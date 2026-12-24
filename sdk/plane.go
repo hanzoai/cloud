@@ -172,6 +172,7 @@ func reply(c *zip.Ctx, f *zapmcp.Frame) error {
 var planeApp struct {
 	sync.Mutex
 	app  *zip.App
+	host *zip.Host
 	once map[string]bool
 }
 
@@ -229,6 +230,9 @@ func Plane() *zip.App {
 // PlaneOnce runs register exactly once per key on the current plane app
 // instance so retrying a partially failed subsystem mount never registers the
 // same internal op twice. ResetPlane clears the key map alongside the app.
+// If the plane is already serving (frozen by ServePlanes), PlaneOnce builds a
+// child *zip.App and atomically publishes it via Host.Include instead of
+// mutating the frozen root app and panicking the process.
 // Callers must register on the passed *zip.App (never call Plane/PlaneOnce
 // recursively inside register).
 func PlaneOnce(key string, register func(app *zip.App)) {
@@ -239,6 +243,26 @@ func PlaneOnce(key string, register func(app *zip.App)) {
 		planeApp.once = make(map[string]bool)
 	}
 	if planeApp.once[key] {
+		return
+	}
+	if app.Frozen() {
+		if planeApp.host == nil {
+			return
+		}
+		child := zip.New(zip.Config{
+			AppName:               key,
+			DisableStartupMessage: true,
+			MCP:                   zip.MCPConfig{Disabled: true},
+			OpenAPI:               zip.OpenAPIConfig{Disabled: true},
+		})
+		register(child)
+		if err := unpriced(child); err != nil {
+			panic(fmt.Errorf("plane %s: %w", key, err))
+		}
+		if err := planeApp.host.Include(child); err != nil {
+			panic(fmt.Errorf("plane %s: include on live plane: %w", key, err))
+		}
+		planeApp.once[key] = true
 		return
 	}
 	register(app)
@@ -262,6 +286,7 @@ func ResetPlane() {
 		_ = planeApp.app.Shutdown()
 	}
 	planeApp.app = nil
+	planeApp.host = nil
 	planeApp.once = nil
 }
 
@@ -296,12 +321,21 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 	for i, name := range names {
 		paths[i] = zip.SocketPath(name)
 	}
-	app := Plane()
+	planeApp.Lock()
+	app := ensurePlaneLocked()
 	if err := unpriced(app); err != nil {
+		planeApp.Unlock()
 		return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
 	}
+	host, err := zip.Serve(app, paths...)
+	if err != nil {
+		planeApp.Unlock()
+		return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
+	}
+	planeApp.host = host
+	planeApp.Unlock()
 	errs := make(chan error, 1)
-	go func() { errs <- app.Listen(paths...) }()
+	go func() { errs <- host.Wait() }()
 	waitErrs := make([]error, len(names))
 	var wg sync.WaitGroup
 	for i := range names {
@@ -312,6 +346,11 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 	wg.Wait()
 	for i, name := range names {
 		if waitErrs[i] != nil {
+			planeApp.Lock()
+			if planeApp.host == host {
+				planeApp.host = nil
+			}
+			planeApp.Unlock()
 			_ = app.Shutdown()
 			return nil, fmt.Errorf("plane %s: %w", name, waitErrs[i])
 		}
