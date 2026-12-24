@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"hanzo.ai/cloud/apps/event"
 	"hanzo.ai/cloud/apps/sites"
+	"hanzo.ai/cloud/cron"
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
@@ -426,7 +428,14 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 	// Background maintenance loops are leader-elected and never run synchronous
 	// or per-org Factory mutations on replica boot. Per-org abandoned run-key
-	// sweeps (reclaim) belong in hanzoai/tasks schedules rather than every pod boot.
+	// sweeps (reclaim) run as a durable hanzoai/tasks maintenance schedule.
+	cron.RegisterTask("projects-reclaim", func(ctx context.Context, _ json.RawMessage) (string, error) {
+		n, err := reclaimWorkspaces(s, ctx)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("projects-reclaim ok: withdrew %d abandoned run keys", n), nil
+	})
 	audited, stop := context.WithCancel(context.Background())
 	s.State.stop, s.State.life = stop, audited
 	go func() {
@@ -1434,6 +1443,7 @@ func Slug(name string, n int) string {
 // Shutdown closes the projects store. Idempotent. Mirrors the provisioning
 // Shutdown contract so the serve layer releases subsystem resources uniformly.
 func Shutdown() error {
+	cron.UnregisterTask("projects-reclaim")
 	if mounted == nil || mounted.State.store == nil {
 		return nil
 	}

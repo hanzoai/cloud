@@ -131,27 +131,31 @@ func (b book) orgs(ctx context.Context) ([]string, error) {
 // off-thread and one pass: a forge that is down delays nothing and removes
 // nothing, and the next run on each repository is the backstop.
 func reclaim(s *cloud.Service[state], ctx context.Context) {
+	_, _ = reclaimWorkspaces(s, ctx)
+}
+
+func reclaimWorkspaces(s *cloud.Service[state], ctx context.Context) (int, error) {
 	if s.KMS == nil {
-		return
+		return 0, nil
 	}
 	b := s.State.store.book()
 	orgs, err := b.orgs(ctx)
 	if err != nil {
 		s.Log.Warn("run keys in made workspaces were not cleared", "err", err)
-		return
+		return 0, err
 	}
 	if len(orgs) == 0 {
-		return
+		return 0, nil
 	}
 	m, err := machine(s, ctx)
 	if err != nil {
 		s.Log.Warn("run keys in made workspaces were not cleared", "err", err)
-		return
+		return 0, err
 	}
 	cleared := 0
 	for _, org := range orgs {
 		if ctx.Err() != nil {
-			return
+			return cleared, ctx.Err()
 		}
 		ws, err := forge.Find(ctx, b, org)
 		if err != nil || !ws.Made {
@@ -167,6 +171,7 @@ func reclaim(s *cloud.Service[state], ctx context.Context) {
 	if cleared > 0 {
 		s.Log.Info("withdrew abandoned run keys in made workspaces", "count", cleared)
 	}
+	return cleared, nil
 }
 
 // exposeWorkspace publishes the workspace on the internal plane. Called from Mount.

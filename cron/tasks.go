@@ -50,8 +50,33 @@ var (
 		"git-standby-sync":  runGitStandbySync,
 		"git-backup":        runGitBackup,
 		"synthetic-qualify": runSyntheticQualify,
+		"cloud-migrate":     runCloudMigrate,
 	}
 )
+
+// RegisterTask registers an in-process Go task executor callable from any
+// cron.hanzo.ai/enabled ConfigMap via task.json. Safe for concurrent use;
+// empty names and nil handlers are ignored.
+func RegisterTask(name string, fn TaskFunc) {
+	name = strings.TrimSpace(name)
+	if name == "" || fn == nil {
+		return
+	}
+	taskRegMu.Lock()
+	nativeTasks[name] = fn
+	taskRegMu.Unlock()
+}
+
+// UnregisterTask removes a previously registered in-process task executor.
+func UnregisterTask(name string) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return
+	}
+	taskRegMu.Lock()
+	delete(nativeTasks, name)
+	taskRegMu.Unlock()
+}
 
 // lookupTask returns the registered in-process executor for name.
 func lookupTask(name string) (TaskFunc, bool) {

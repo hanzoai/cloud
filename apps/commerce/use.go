@@ -5,6 +5,7 @@ package commerce
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/cron"
 	financeclient "hanzo.ai/cloud/finance"
 	"hanzo.ai/cloud/internal/funds"
 	"hanzo.ai/cloud/sdk"
@@ -583,6 +585,19 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	transport.SetApp(app.Fiber())
 	PublishEmbedded(embedded)
 
+	cron.RegisterTask("commerce-migrate-retired", func(ctx context.Context, _ json.RawMessage) (string, error) {
+		m, err := commercebilling.MigrateRetired(ctx)
+		if err != nil {
+			return "", err
+		}
+		summary := fmt.Sprintf("commerce-migrate-retired ok: moved=%d left=%d busy=%d errors=%d",
+			len(m.Moved), m.Left, m.Busy, len(m.Errors))
+		if len(m.Errors) > 0 {
+			return summary, fmt.Errorf("%s (%s)", summary, strings.Join(m.Errors, "; "))
+		}
+		return summary, nil
+	})
+
 	// The agent checkout protocols (agentic.go): each mounts only when its operator
 	// configured it, and only here, over the checkout the embed above just booted.
 	mountAgentic(app, lg, hostSecrets(deps.KMS))
@@ -628,6 +643,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	checkoutRelease := startCheckoutReleaseHost(bgCtx, lg)
 
 	app.OnShutdown(func(ctx context.Context) error {
+		cron.UnregisterTask("commerce-migrate-retired")
 		bgCancel()
 		checkoutRelease.stop()
 		transport.SetHandler(nil)

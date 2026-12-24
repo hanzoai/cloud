@@ -40,6 +40,7 @@ import (
 
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/apps/wallet"
+	"hanzo.ai/cloud/cron"
 	"hanzo.ai/cloud/finance"
 	"hanzo.ai/cloud/internal/lock"
 	"hanzo.ai/cloud/money"
@@ -197,6 +198,29 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	live = s
 	routes(app, s)
 	expose(s)
+	cron.RegisterTask("x402-reconcile", func(ctx context.Context, raw json.RawMessage) (string, error) {
+		olderThan := 2 * time.Minute
+		if len(raw) > 0 {
+			var cfg struct {
+				OlderThan string `json:"olderThan,omitempty"`
+			}
+			if err := json.Unmarshal(raw, &cfg); err != nil {
+				return "", fmt.Errorf("x402-reconcile params: %w", err)
+			}
+			if cfg.OlderThan != "" {
+				d, err := time.ParseDuration(cfg.OlderThan)
+				if err != nil || d < 0 {
+					return "", fmt.Errorf("x402-reconcile olderThan %q: invalid duration", cfg.OlderThan)
+				}
+				olderThan = d
+			}
+		}
+		n, err := Reconcile(ctx, olderThan)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("x402-reconcile ok: completed %d orphaned settlements (olderThan=%s)", n, olderThan), nil
+	})
 	rctx, rcancel := context.WithCancel(context.Background())
 	s.State.reconcileCancel = rcancel
 	// Run orphaned settlement reconciliation asynchronously on the leader after
@@ -1211,6 +1235,7 @@ func mustJSON(v any) json.RawMessage {
 
 // Shutdown stops the drainer and closes the settlement store. Idempotent.
 func Shutdown() error {
+	cron.UnregisterTask("x402-reconcile")
 	if live == nil || live.State.store == nil {
 		return nil
 	}

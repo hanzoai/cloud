@@ -234,3 +234,67 @@ func TestReapFinishedCronJobs(t *testing.T) {
 		t.Fatalf("remaining jobs = %d, want 2 (recent-complete + still-running)", len(left.Items))
 	}
 }
+
+func TestRegisterTaskConcurrentAndExecute(t *testing.T) {
+	const name = "test-registered-maintenance"
+	t.Cleanup(func() { UnregisterTask(name) })
+
+	// Empty name / nil fn must be ignored without panicking.
+	RegisterTask("", func(context.Context, json.RawMessage) (string, error) { return "", nil })
+	RegisterTask(name, nil)
+	if _, ok := lookupTask(name); ok {
+		t.Fatalf("nil handler must not register %q", name)
+	}
+
+	var ran atomic.Int32
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			RegisterTask(name, func(_ context.Context, raw json.RawMessage) (string, error) {
+				ran.Add(1)
+				return "maintenance ok: " + string(raw), nil
+			})
+			_ = RegisteredTasks()
+		}()
+	}
+	wg.Wait()
+
+	fk := &fakeKube{entries: map[string]entry{
+		name: {
+			Name:     name,
+			Schedule: "15 * * * *",
+			Kind:     kindTask,
+			Task:     taskSpec{Task: name, Timeout: "1m", Params: json.RawMessage(`{"scope":"all"}`)},
+		},
+	}}
+	_, view := newTestEngine(t, fk)
+	if err := reconcile(context.Background(), view, fk, luxlog.NewNoOpLogger()); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if _, err := view.TriggerSchedule(namespace, idPrefix+name, "req-reg-1"); err != nil {
+		t.Fatalf("TriggerSchedule: %v", err)
+	}
+	waitStatus(t, view, "TaskWorkflow", "WORKFLOW_EXECUTION_STATUS_COMPLETED")
+	if got := ran.Load(); got != 1 {
+		t.Fatalf("registered task runs = %d, want 1", got)
+	}
+	fk.mu.Lock()
+	raw := fk.status[idPrefix+name]
+	fk.mu.Unlock()
+	if !strings.Contains(raw, `"result":"ok"`) || !strings.Contains(raw, "maintenance ok") {
+		t.Fatalf("unexpected cron-status for registered task: %s", raw)
+	}
+}
+
+func TestCloudMigrateTaskSkipsWithoutAdminDSN(t *testing.T) {
+	t.Setenv("CLOUD_SQL_ADMIN_DSN", "")
+	summary, err := runCloudMigrate(context.Background(), json.RawMessage(`{"stores":["library","studio"]}`))
+	if err != nil {
+		t.Fatalf("runCloudMigrate without admin DSN: %v", err)
+	}
+	if !strings.Contains(summary, "skipped") || !strings.Contains(summary, "library,studio") {
+		t.Fatalf("unexpected summary: %q", summary)
+	}
+}
