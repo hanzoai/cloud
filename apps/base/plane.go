@@ -33,6 +33,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	baseapp "hanzo.ai/base"
@@ -49,9 +50,26 @@ import (
 // maxUpsert is the most records one upsert writes.
 const maxUpsert = 500
 
+var (
+	exposePlaneMu sync.Mutex
+	exposedPlane  *zip.App
+)
+
 // exposePlane publishes the ops. Use calls it whatever the embed says, so the
 // plane's document names them; with the embed off each one answers 503.
-func exposePlane() { PlaneOps(cloud.Plane()) }
+// Deduplicated per *zip.App instance so a retried degraded mount never
+// registers duplicate routes on the shared process plane, while test resets
+// that allocate a fresh plane still register cleanly.
+func exposePlane() {
+	p := cloud.Plane()
+	exposePlaneMu.Lock()
+	defer exposePlaneMu.Unlock()
+	if exposedPlane == p {
+		return
+	}
+	PlaneOps(p)
+	exposedPlane = p
+}
 
 // PlaneOps registers the ops on r: the plane, in production; a peer of its own, in
 // a test of another app that writes an org's Base (internal/basetest).
