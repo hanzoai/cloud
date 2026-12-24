@@ -491,9 +491,12 @@ type completion struct {
 // pushed branch LANDED in native git (integrity — trust the tips we can read, not a
 // self-report), open the native PR work item, mirror the done status, and close the
 // session done. Fail-closed: when the verify client is wired and the ref is absent, the
-// session closes ERROR and NO PR is filed. A todo failure is recorded but does not
-// fail the run (the branch is pushed + verified). ctx is the cancel-immune terminal
-// context. Used by the local path (Run) and the routed completion (finalizeRouted).
+// session closes ERROR and NO PR is filed; when pull is requested and no PR can be
+// opened (error with no PR URL), the session closes ERROR and OK is false while keeping
+// the pushed branch and commit on the result. A non-fatal warning on an already-opened
+// PR (e.g. assignee/reviewer refusal with a non-empty PR URL) is recorded in prError
+// and closes DONE. ctx is the cancel-immune terminal context. Used by the local path
+// (Run) and the routed completion (finalizeRouted).
 func (d Dispatcher) completeChanged(ctx context.Context, c completion, res Result) Result {
 	if d.VerifyRef != nil {
 		sha, ok := d.VerifyRef(ctx, c.org, c.repo, c.branch)
@@ -522,6 +525,14 @@ func (d Dispatcher) completeChanged(ctx context.Context, c completion, res Resul
 	// forge has a real handle to report. Discarding it would hide the half that
 	// worked.
 	res.PR = pr
+	if c.pull && perr != nil && pr.URL == "" {
+		// Fail closed when a requested pull request could not be opened: the branch
+		// is pushed and verified (preserved on res and on the error status), but the
+		// session must not close DONE with no PR.
+		d.logf("coding: PR open failed", "org", c.org, "repo", c.repo, "err", perr)
+		return d.fail(ctx, c.org, c.sessionID, c.actor, res,
+			"pull request could not be opened: "+perr.Error(), c.logTail)
+	}
 	done := finished(c.run, map[string]any{
 		"status": "done", "changed": true, "branch": c.branch,
 		"commit": res.CommitSha, "pr": pr.Identifier, "url": pr.URL,
