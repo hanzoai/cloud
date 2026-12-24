@@ -29,6 +29,9 @@ func TestBoundConnCaches(t *testing.T) {
 	if cfg.DescriptionCacheCapacity != 64 {
 		t.Fatalf("DescriptionCacheCapacity = %d, want 64", cfg.DescriptionCacheCapacity)
 	}
+	if cfg.DefaultQueryExecMode != pgx.QueryExecModeDescribeExec {
+		t.Fatalf("DefaultQueryExecMode = %v, want QueryExecModeDescribeExec when statement cache disabled", cfg.DefaultQueryExecMode)
+	}
 }
 
 func TestOpenSharedAndTenantPoolBoundCaches(t *testing.T) {

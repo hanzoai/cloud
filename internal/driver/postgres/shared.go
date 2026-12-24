@@ -102,6 +102,9 @@ func boundConnCaches(cfg *pgx.ConnConfig) {
 	}
 	cfg.StatementCacheCapacity = defaultStatementCacheCapacity
 	cfg.DescriptionCacheCapacity = defaultDescriptionCacheCapacity
+	if cfg.StatementCacheCapacity <= 0 && cfg.DefaultQueryExecMode == pgx.QueryExecModeCacheStatement {
+		cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+	}
 }
 
 // sharedConnectBackoffs bounds short backoff retries inside schemaConnector.Connect
