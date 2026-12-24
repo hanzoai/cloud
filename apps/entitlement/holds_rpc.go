@@ -42,7 +42,18 @@ func exposeHolds() {
 // access (held). No org admin enables one for itself, whatever its plan says
 // (post), so the enablement is the beta and the one predicate every op of the
 // product asks (apps/framework elective.go).
-var Beta = []string{"crm"}
+//
+// "zen8-beta" is listed here so no org admin can self-enable it, and it is
+// additionally exempt from commerce EarlyAccess and public beta self-grants:
+// access is governed strictly by the fail-closed Two-Path Zen 8 Beta Access Gate
+// in zen8_beta.go (researcher_grant OR verified_48h_contributor).
+var Beta = []string{"crm", Zen8BetaProduct}
+
+// earlyAccessExempt lists beta products that must NEVER be auto-granted by a
+// commerce plan's EarlyAccess flag or public beta self-application.
+var earlyAccessExempt = map[string]bool{
+	Zen8BetaProduct: true,
+}
 
 // modules is the Base module each product in beta keeps its records in. An org that
 // is given the product is given the module first (install): the CRM's people,
@@ -92,6 +103,9 @@ func grant(ctx context.Context, in *client.ProductIn) (*client.Held, error) {
 	product := strings.TrimSpace(in.Product)
 	if !slices.Contains(Beta, product) {
 		return nil, zip.ErrForbidden("grant: only a product in beta is granted this way")
+	}
+	if earlyAccessExempt[product] {
+		return nil, zip.ErrForbidden(fmt.Sprintf("grant: %q is gated exclusively by a researcher grant or verified 48h contributor status", product))
 	}
 	if mounted == nil {
 		return nil, zip.Errorf(503, "grant: the entitlement store is not mounted")
@@ -162,7 +176,7 @@ func (s *service) held(ctx context.Context, org, product string) (bool, error) {
 		return false, err
 	}
 	on, err := st.Holds(ctx, org, product)
-	if err != nil || on || !slices.Contains(Beta, product) || authz.IsHeldOrg(org) || s.commerce == nil {
+	if err != nil || on || !slices.Contains(Beta, product) || earlyAccessExempt[product] || authz.IsHeldOrg(org) || s.commerce == nil {
 		return on, err
 	}
 	ent, err := s.commerce.CheckEntitlement(ctx, org, product, "")

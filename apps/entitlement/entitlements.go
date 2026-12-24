@@ -299,6 +299,9 @@ func (o ops) post(ctx context.Context, in *mutateReq) (*entitlementsView, error)
 	if !superAdmin {
 		for _, p := range add {
 			if slices.Contains(Beta, p) {
+				if p == Zen8BetaProduct {
+					return nil, zip.ErrForbidden(fmt.Sprintf("%q is in beta: requires a researcher grant or verified 48h contributor status (>99%% availability across 24h qualification + 24h committed epoch)", p))
+				}
 				return nil, zip.ErrForbidden(fmt.Sprintf("%q is in beta: an org has it by joining the beta at https://hanzo.ai/beta?program=beta", p))
 			}
 		}
