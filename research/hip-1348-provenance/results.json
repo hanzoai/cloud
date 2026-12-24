@@ -1,0 +1,297 @@
+{
+  "issue": "hanzoai/cloud#39",
+  "hip": "HIP-1348",
+  "measured_at_utc": "2026-12-24T01:05:56Z",
+  "go_version": "go1.27.3",
+  "goos": "linux",
+  "goarch": "amd64",
+  "num_cpu": 8,
+  "size_benchmarks": [
+    {
+      "size_bytes": 1024,
+      "size_label": "1KB",
+      "unsigned_sha256_verify": {
+        "iterations": 200,
+        "p50_us": 0.84,
+        "p95_us": 0.88,
+        "p99_us": 4.64,
+        "mean_us": 0.95,
+        "ops_per_sec": 975981.11
+      },
+      "keyed_ed25519_sign": {
+        "iterations": 200,
+        "p50_us": 109.31,
+        "p95_us": 153.6,
+        "p99_us": 199.11,
+        "mean_us": 113.55,
+        "ops_per_sec": 8798.88
+      },
+      "keyed_ed25519_verify": {
+        "iterations": 200,
+        "p50_us": 122.87,
+        "p95_us": 232.68,
+        "p99_us": 257.33,
+        "mean_us": 144.62,
+        "ops_per_sec": 6908.2
+      },
+      "keyless_p256_sign": {
+        "iterations": 200,
+        "p50_us": 359.15,
+        "p95_us": 486.24,
+        "p99_us": 728.56,
+        "mean_us": 379.99,
+        "ops_per_sec": 2630.63
+      },
+      "keyless_p256_verify": {
+        "iterations": 200,
+        "p50_us": 237.92,
+        "p95_us": 268.32,
+        "p99_us": 365.65,
+        "mean_us": 245.56,
+        "ops_per_sec": 4070.6
+      },
+      "keyless_bundle_bytes": 4040
+    },
+    {
+      "size_bytes": 65536,
+      "size_label": "64KB",
+      "unsigned_sha256_verify": {
+        "iterations": 200,
+        "p50_us": 42.55,
+        "p95_us": 47.59,
+        "p99_us": 61.21,
+        "mean_us": 43.79,
+        "ops_per_sec": 22788.42
+      },
+      "keyed_ed25519_sign": {
+        "iterations": 200,
+        "p50_us": 280.95,
+        "p95_us": 324.04,
+        "p99_us": 445.95,
+        "mean_us": 284.23,
+        "ops_per_sec": 3516.83
+      },
+      "keyed_ed25519_verify": {
+        "iterations": 200,
+        "p50_us": 165.56,
+        "p95_us": 243.46,
+        "p99_us": 261.45,
+        "mean_us": 177.84,
+        "ops_per_sec": 5619.45
+      },
+      "keyless_p256_sign": {
+        "iterations": 200,
+        "p50_us": 537.03,
+        "p95_us": 770.82,
+        "p99_us": 981.61,
+        "mean_us": 597.32,
+        "ops_per_sec": 1673.77
+      },
+      "keyless_p256_verify": {
+        "iterations": 200,
+        "p50_us": 286.97,
+        "p95_us": 435.29,
+        "p99_us": 447.56,
+        "mean_us": 316.63,
+        "ops_per_sec": 3157.18
+      },
+      "keyless_bundle_bytes": 4383
+    },
+    {
+      "size_bytes": 1048576,
+      "size_label": "1MB",
+      "unsigned_sha256_verify": {
+        "iterations": 100,
+        "p50_us": 680.88,
+        "p95_us": 701.1,
+        "p99_us": 712.03,
+        "mean_us": 682.27,
+        "ops_per_sec": 1465.45
+      },
+      "keyed_ed25519_sign": {
+        "iterations": 100,
+        "p50_us": 1058.14,
+        "p95_us": 1140.8,
+        "p99_us": 1373.82,
+        "mean_us": 1072.65,
+        "ops_per_sec": 932.15
+      },
+      "keyed_ed25519_verify": {
+        "iterations": 100,
+        "p50_us": 806.14,
+        "p95_us": 826.73,
+        "p99_us": 896.26,
+        "mean_us": 809.47,
+        "ops_per_sec": 1235.18
+      },
+      "keyless_p256_sign": {
+        "iterations": 100,
+        "p50_us": 1299.68,
+        "p95_us": 1535.55,
+        "p99_us": 1746.4,
+        "mean_us": 1338.64,
+        "ops_per_sec": 746.94
+      },
+      "keyless_p256_verify": {
+        "iterations": 100,
+        "p50_us": 932.66,
+        "p95_us": 1071.74,
+        "p99_us": 1155.05,
+        "mean_us": 947.76,
+        "ops_per_sec": 1055
+      },
+      "keyless_bundle_bytes": 4383
+    },
+    {
+      "size_bytes": 16777216,
+      "size_label": "16MB",
+      "unsigned_sha256_verify": {
+        "iterations": 25,
+        "p50_us": 10930.99,
+        "p95_us": 11007.81,
+        "p99_us": 11019.75,
+        "mean_us": 10935.91,
+        "ops_per_sec": 91.44
+      },
+      "keyed_ed25519_sign": {
+        "iterations": 25,
+        "p50_us": 11449.07,
+        "p95_us": 11549.33,
+        "p99_us": 11567.72,
+        "mean_us": 11459.88,
+        "ops_per_sec": 87.26
+      },
+      "keyed_ed25519_verify": {
+        "iterations": 25,
+        "p50_us": 11043.15,
+        "p95_us": 11157.35,
+        "p99_us": 11170.29,
+        "mean_us": 11061.53,
+        "ops_per_sec": 90.4
+      },
+      "keyless_p256_sign": {
+        "iterations": 25,
+        "p50_us": 11681.17,
+        "p95_us": 11737.53,
+        "p99_us": 11756.63,
+        "mean_us": 11672.22,
+        "ops_per_sec": 85.67
+      },
+      "keyless_p256_verify": {
+        "iterations": 25,
+        "p50_us": 11226.93,
+        "p95_us": 11347.6,
+        "p99_us": 11439.06,
+        "mean_us": 11241.09,
+        "ops_per_sec": 88.96
+      },
+      "keyless_bundle_bytes": 4251
+    }
+  ],
+  "concurrency_benchmarks": [
+    {
+      "goroutines": 1,
+      "total_ops": 250,
+      "elapsed_ms": 74.51,
+      "ops_per_sec": 3355.29,
+      "errors": 0
+    },
+    {
+      "goroutines": 4,
+      "total_ops": 1000,
+      "elapsed_ms": 84.05,
+      "ops_per_sec": 11897.13,
+      "errors": 0
+    },
+    {
+      "goroutines": 8,
+      "total_ops": 2000,
+      "elapsed_ms": 104.25,
+      "ops_per_sec": 19184.23,
+      "errors": 0
+    },
+    {
+      "goroutines": 16,
+      "total_ops": 4000,
+      "elapsed_ms": 227.2,
+      "ops_per_sec": 17605.77,
+      "errors": 0
+    }
+  ],
+  "tamper_matrix": [
+    {
+      "vector_id": "V01_artifact_single_bit_flip",
+      "unsigned_baseline_detected": true,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: artifact SHA-256 digest mismatch (tamper or substitution): actual=795d7b906e81c2837746b218e8719ce7470e4e5eb01a9d4308c8047b95170d91 attested=78204d3edd5650519a551950066aaf9e6af414ba830f9788032ea9e171b2f678"
+    },
+    {
+      "vector_id": "V02_unauthorized_artifact_substitution",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: artifact SHA-256 digest mismatch (tamper or substitution): actual=ed40621ccba709cb5df0469278e9e998f518ccad26f700dc8cd850708e2fd4e5 attested=78204d3edd5650519a551950066aaf9e6af414ba830f9788032ea9e171b2f678"
+    },
+    {
+      "vector_id": "V03_source_revision_tamper",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: source_revision does not match expected commit: got \"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\" want \"2776234d64642febfe7dfa6efe2dd9c94fbfc065\""
+    },
+    {
+      "vector_id": "V04_toolchain_digest_tamper",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: toolchain digest does not match policy: digest=\"0000000000000000000000000000000000000000000000000000000000000000\""
+    },
+    {
+      "vector_id": "V05_runtime_digest_tamper",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: runtime digest does not match policy: digest=\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\""
+    },
+    {
+      "vector_id": "V06_dsse_signature_bit_flip",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: DSSE signature verification failed: ECDSA P-256 DSSE signature verification failed"
+    },
+    {
+      "vector_id": "V07_dsse_payload_type_confusion",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: DSSE signature verification failed: unexpected DSSE payloadType \"application/json\""
+    },
+    {
+      "vector_id": "V08_rogue_ca_untrusted_signer",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: X.509 certificate verification failed: x509: certificate signed by unknown authority (possibly because of \"x509: ECDSA verification failure\" while trying to verify candidate authority certificate \"Hanzo Fulcio Root CA\")"
+    },
+    {
+      "vector_id": "V09_expired_ephemeral_certificate",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: X.509 certificate verification failed: x509: certificate has expired or is not yet valid: current time 2026-12-24T01:05:56Z is after 2026-12-23T23:15:56Z"
+    },
+    {
+      "vector_id": "V10_cross_tenant_provenance_replay",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: cross-tenant provenance substitution rejected: statement tenant \"org_other_tenant\" != expected \"org_acme_prod\""
+    },
+    {
+      "vector_id": "V11_merkle_inclusion_proof_tamper",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: transparency log inclusion proof failed: Merkle inclusion proof invalid"
+    },
+    {
+      "vector_id": "V12_unauthorized_builder_downgrade",
+      "unsigned_baseline_detected": false,
+      "slsa_cosign_rejected": true,
+      "rejection_error": "provenance: builder ID not in allowed policy: builder=\"https://untrusted-ci.example/runner\""
+    }
+  ],
+  "tamper_passed_count": 12,
+  "tamper_total_count": 12
+}
