@@ -79,8 +79,30 @@ const (
 	// connection was closed by the server/proxy before SET search_path ran.
 	maxStaleConnRetries = 2
 
+	// defaultStatementCacheCapacity disables pgx's per-connection prepared
+	// statement LRU (pgx defaults to 512 entries/conn) on DescribeExec pools.
+	// Unnamed extended-protocol queries never reuse server-side prepared
+	// statements across tenant schemas, and disabling the cache avoids ~25-30 MiB
+	// of per-pod heap retention across CLOUD_SQL_CONNS=40 connections.
+	defaultStatementCacheCapacity = 0
+
+	// defaultDescriptionCacheCapacity caps pgx's per-connection statement
+	// description LRU (pgx defaults to 512 entries/conn) to 64 entries/conn.
+	defaultDescriptionCacheCapacity = 64
+
 	isolationShared = "shared"
 )
+
+// boundConnCaches caps pgx per-connection prepared statement and description
+// caches so large connection budgets do not retain tens of MiB of statement
+// metadata per pod.
+func boundConnCaches(cfg *pgx.ConnConfig) {
+	if cfg == nil {
+		return
+	}
+	cfg.StatementCacheCapacity = defaultStatementCacheCapacity
+	cfg.DescriptionCacheCapacity = defaultDescriptionCacheCapacity
+}
 
 // sharedConnectBackoffs bounds short backoff retries inside schemaConnector.Connect
 // when dialing the shared pool hits a transient loopback proxy blip (e.g.
@@ -236,6 +258,7 @@ func openSharedPool(dsn, isolationClass string, base *pgx.ConnConfig, execMode p
 	// Unnamed extended-protocol execution (or describe-exec) prevents pgx from
 	// caching server-side prepared statements across different tenant schemas.
 	cfg.DefaultQueryExecMode = execMode
+	boundConnCaches(cfg)
 
 	sharedCfgsMu.Lock()
 	if _, exists := sharedCfgs[key]; !exists {
@@ -260,6 +283,7 @@ func openTenantPool(dsn, appName string) (*ormpool.ManagedPool, error) {
 	}
 	configureZTDial(cfg)
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+	boundConnCaches(cfg)
 	key, err := ormpool.KeyFromDSN(normDSN, "tenant:"+appName)
 	if err != nil {
 		return nil, err

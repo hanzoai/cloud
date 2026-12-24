@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"hash/maphash"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,15 @@ const (
 	// locCost is what one remembered location is charged: the row, the key and the
 	// bookkeeping around them.
 	locCost = 200
+
+	// defaultBlockCacheBytes caps the process-wide pack block cache at 16 MiB
+	// (1 MiB per shard across 16 shards, 4 x 256 KiB blocks per shard).
+	// Standalone ds/git deployments can raise this via GIT_BLOCK_CACHE_BYTES.
+	defaultBlockCacheBytes = 16 << 20
+
+	// defaultLocCacheBytes caps the process-wide object location cache at 4 MiB.
+	// Standalone ds/git deployments can raise this via GIT_LOC_CACHE_BYTES.
+	defaultLocCacheBytes = 4 << 20
 )
 
 // caches is a pod's memory of pack blocks and index rows.
@@ -45,16 +55,37 @@ func newCaches(blockBytes, locBytes int) *caches {
 	return &caches{blocks: newLRU[[]byte](blockBytes), locs: newLRU[loc](locBytes)}
 }
 
+func parseCacheBytes(key string, def int) int {
+	raw := env.Or(key, "")
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return def
+	}
+	if n < 0 {
+		return 0
+	}
+	return n
+}
+
+func configuredCacheBytes() (blockBytes, locBytes int) {
+	return parseCacheBytes("GIT_BLOCK_CACHE_BYTES", defaultBlockCacheBytes),
+		parseCacheBytes("GIT_LOC_CACHE_BYTES", defaultLocCacheBytes)
+}
+
 var (
 	podOnce   sync.Once
 	podCaches *caches
 )
 
-// pod is the process's caches, sized by GIT_BLOCK_CACHE_BYTES (default 64 MiB) and
-// GIT_LOC_CACHE_BYTES (default 16 MiB).
+// pod is the process's caches, sized by GIT_BLOCK_CACHE_BYTES (default 16 MiB) and
+// GIT_LOC_CACHE_BYTES (default 4 MiB).
 func pod() *caches {
 	podOnce.Do(func() {
-		podCaches = newCaches(env.Int("GIT_BLOCK_CACHE_BYTES", 64<<20), env.Int("GIT_LOC_CACHE_BYTES", 16<<20))
+		blockBytes, locBytes := configuredCacheBytes()
+		podCaches = newCaches(blockBytes, locBytes)
 	})
 	return podCaches
 }
@@ -92,6 +123,9 @@ type entry[V any] struct {
 }
 
 func newLRU[V any](max int) *lru[V] {
+	if max < 0 {
+		max = 0
+	}
 	c := &lru[V]{}
 	for i := range c.sh {
 		c.sh[i] = &shard[V]{max: max / shards, ll: list.New(), m: map[string]*list.Element{}}
@@ -124,7 +158,7 @@ func (c *lru[V]) get(k string) (V, bool) {
 // is not kept.
 func (c *lru[V]) put(k string, v V, cost int, ttl time.Duration) {
 	s := c.of(k)
-	if cost > s.max {
+	if s.max <= 0 || cost > s.max {
 		return
 	}
 	var exp int64

@@ -421,6 +421,7 @@ func (s *server) rolePool(schema string) (*sql.DB, error) {
 	cfg.User, cfg.Password = roleOf(schema), password
 	cfg.RuntimeParams["search_path"] = schema
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+	boundConnCaches(cfg)
 	db := pool(cfg, schema)
 	db.SetMaxOpenConns(brokerOpen())
 	db.SetMaxIdleConns(1)

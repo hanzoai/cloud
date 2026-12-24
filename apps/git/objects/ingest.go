@@ -96,7 +96,7 @@ func (s *Store) Ingest(ctx context.Context, id string, r io.Reader) (*Incoming, 
 	if sr.spooling {
 		g.src = memAt(sr.spool)
 	} else {
-		g.src = &blobAt{ctx: ctx, blobs: s.blobs, key: key, size: sr.total, blocks: newLRU[[]byte](64 << 20)}
+		g.src = &blobAt{ctx: ctx, blobs: s.blobs, key: key, size: sr.total, blocks: newLRU[[]byte](defaultBlockCacheBytes)}
 	}
 	if err := g.resolve(); err != nil {
 		s.discard(key)

@@ -233,6 +233,7 @@ func dial(dsn string) (*server, error) {
 		return nil, err
 	}
 	configureZTDial(cfg)
+	boundConnCaches(cfg)
 	if env.Or("CLOUD_ENV", "") == "" {
 		return nil, errors.New("CLOUD_ENV is not set: a database is bound to the deployment that first opens it, and one bound to an unnamed environment is bound to every copy of this manifest")
 	}
