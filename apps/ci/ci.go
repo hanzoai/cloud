@@ -22,8 +22,9 @@ import (
 	"zap-proto.io/zip"
 )
 
-// state is the mounted CI capability state. The upstream pollers and durable
-// event recovery worker are started by build and stopped by Shutdown.
+// state is the mounted CI capability state. The upstream runs surface
+// (on-demand singleflight TTL cache, zero background polling) and durable event
+// recovery worker are started by build and stopped by Shutdown.
 type state struct {
 	h      http.Handler
 	stores *cloud.OrgStore[*eventStore]
@@ -67,8 +68,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	return cloud.Use(app, deps, "ci", build, routes)
 }
 
-// build starts the dashboard's pollers, initializes the per-org durable event
-// store, and launches the background completion observer + recovery loop.
+// build mounts the upstream lazy CI handler (zero background polling; fleet
+// only refreshes if /v1/ci/fleet is read), initializes the per-org durable
+// event store, and launches the durable event recovery loop.
 //
 // FAIL-CLOSED, NOT FAIL-TO-MOUNT: when upstream configuration does not resolve
 // the subsystem still mounts and unconfigured read paths answer 503 honestly.

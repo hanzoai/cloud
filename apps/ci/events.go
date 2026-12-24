@@ -45,14 +45,14 @@ const (
 	// maxWebhookReplaySkew bounds acceptable clock skew on signed webhook timestamps.
 	maxWebhookReplaySkew = 5 * time.Minute
 
-	// eventRecoveryTick bounds how quickly pending events recover after transient
-	// peer failure or process restart (<5s SLO).
-	eventRecoveryTick = 2 * time.Second
-
 	// forgeRead bounds the poller's read of one run from the Forge, so a Forge
 	// that does not answer holds that run for a tick and stalls nothing else.
 	forgeRead = 5 * time.Second
 )
+
+// eventRecoveryTick bounds how quickly pending events recover after transient
+// peer failure or process restart (<5s SLO). Package var so tests can shorten it.
+var eventRecoveryTick = 2 * time.Second
 
 var webhookSigHeaders = []string{"X-Git-Signature", "X-Gitea-Signature", "X-Hub-Signature-256"}
 
@@ -1070,7 +1070,6 @@ func (s *state) runEventLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.observeCompletedRuns(ctx)
 			for _, org := range []string{"hanzo", "lux", "zoo"} {
 				s.recoverPending(ctx, org)
 			}

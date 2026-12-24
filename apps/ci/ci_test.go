@@ -253,19 +253,17 @@ func workload(t *testing.T) {
 	t.Setenv("HANZO_IAM_URL", iam.URL)
 }
 
-// mount builds the capability against f, and tears its pollers down with the
-// test. refresh is how often the run poller re-reads.
-func mount(t *testing.T, f *gitd, refresh string) state {
+// mount builds the capability against f, and tears its context down with the
+// test.
+func mount(t *testing.T, f *gitd) state {
 	t.Helper()
 	t.Setenv("CI_GIT_BASE", f.srv.URL)
 	workload(t)
-	t.Setenv("CI_REFRESH_SECONDS", refresh)
 	s, err := build(cloud.Base{Log: luxlog.New("test")})
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
 	t.Cleanup(func() { _ = Shutdown() })
-	until(t, "the first poll", func() bool { return f.asks.Load() > 0 })
 	return s
 }
 
@@ -310,7 +308,7 @@ func runsFor(t *testing.T, s state, org string) []upstream.Execution {
 func TestTheSuperAdminOrgIsTheOneTheSurfaceSeesTheFleetFor(t *testing.T) {
 	t.Setenv("CI_ADMIN_ORG", "hanzo")
 	f := newForge(t)
-	s := mount(t, f, "45")
+	s := mount(t, f)
 	until(t, "acme's run", func() bool { return len(runsFor(t, s, authz.AdminOrg)) > 0 })
 
 	admin, _ := probeViewer(t, map[string]string{"X-User-IsAdmin": "true"})
@@ -323,23 +321,86 @@ func TestTheSuperAdminOrgIsTheOneTheSurfaceSeesTheFleetFor(t *testing.T) {
 	}
 }
 
-// THE POLLERS ARE STOPPABLE. They read git.hanzo.ai every CI_REFRESH_SECONDS for
-// as long as their context lives, so a mount handed a context nothing cancels is
-// a mount that cannot be unwound — the process keeps the traffic whether or not
-// anything still serves the surface.
-func TestShutdownStopsThePollers(t *testing.T) {
+// SHUTDOWN IS CLEAN AND IDEMPOTENT. Mounting starts the durable event recovery
+// worker with a cancellable context and zero background Forge pollers; Shutdown
+// cancels that context and leaves zero upstream traffic.
+func TestShutdownCancelsCleanly(t *testing.T) {
 	f := newForge(t)
-	mount(t, f, "1")
-
+	mount(t, f)
 	if err := Shutdown(); err != nil {
 		t.Fatalf("shutdown: %v", err)
 	}
-	time.Sleep(300 * time.Millisecond) // let a poll already in flight land
-	settled := f.asks.Load()
+	time.Sleep(150 * time.Millisecond)
+	if asks := f.asks.Load(); asks != 0 {
+		t.Fatalf("the forge was asked %d times with zero viewers; want 0", asks)
+	}
+}
 
-	time.Sleep(2500 * time.Millisecond) // two refresh intervals
-	if after := f.asks.Load(); after != settled {
-		t.Fatalf("the forge was asked %d more times after shutdown; the pollers outlive the mount", after-settled)
+// ZERO BACKGROUND POLLING. Mounting the CI capability (including its durable
+// event recovery loop) issues zero upstream Forge requests and never queries
+// fleet endpoints (/commits, /contents/). Reads of /v1/ci/runs refresh once on
+// demand and serve cached responses within CI_REFRESH_SECONDS.
+func TestBuildIsZeroPollAndSkipsFleet(t *testing.T) {
+	origTick := eventRecoveryTick
+	eventRecoveryTick = 20 * time.Millisecond
+	t.Cleanup(func() { eventRecoveryTick = origTick })
+
+	var fleetHits atomic.Int64
+	var runHits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/v1/repos/search"):
+			_, _ = io.WriteString(w, `{"data":[{"full_name":"acme/app"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/actions/runs"):
+			runHits.Add(1)
+			_, _ = io.WriteString(w, `{"workflow_runs":[{"id":1,"display_title":"ship","path":"build.yml@refs/heads/main","event":"push","status":"completed","conclusion":"success","head_branch":"main","head_sha":"0123456789","run_number":1}]}`)
+		case strings.Contains(r.URL.Path, "/commits") || strings.Contains(r.URL.Path, "/contents/"):
+			fleetHits.Add(1)
+			http.Error(w, "unexpected fleet read", http.StatusInternalServerError)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	t.Setenv("CI_GIT_BASE", srv.URL)
+	workload(t)
+
+	s, err := build(cloud.Base{Log: luxlog.New("test"), DataDir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	t.Cleanup(func() { _ = Shutdown() })
+
+	// Let several eventRecoveryTick cycles pass; zero upstream calls must fire.
+	time.Sleep(150 * time.Millisecond)
+	if got := runHits.Load(); got != 0 {
+		t.Fatalf("idle build made %d /actions/runs calls; want 0 (zero background polling)", got)
+	}
+	if got := fleetHits.Load(); got != 0 {
+		t.Fatalf("idle build made %d fleet calls; want 0 (lazy fleet cache)", got)
+	}
+
+	// First viewer triggers one on-demand refresh; second viewer within TTL hits cache.
+	got1 := runsFor(t, s, authz.AdminOrg)
+	if len(got1) != 1 || got1[0].Org != "acme" {
+		t.Fatalf("first on-demand runs = %+v; want 1 acme run", got1)
+	}
+	afterFirst := runHits.Load()
+	if afterFirst != 1 {
+		t.Fatalf("runHits after first request = %d; want 1", afterFirst)
+	}
+
+	got2 := runsFor(t, s, authz.AdminOrg)
+	if len(got2) != 1 {
+		t.Fatalf("second cached runs = %+v; want 1 acme run", got2)
+	}
+	if afterSecond := runHits.Load(); afterSecond != afterFirst {
+		t.Fatalf("second request within TTL hit upstream (%d -> %d); want cached", afterFirst, afterSecond)
+	}
+	if got := fleetHits.Load(); got != 0 {
+		t.Fatalf("fleetHits = %d; want 0", got)
 	}
 }
 
@@ -423,7 +484,6 @@ func TestEstateOrgCallerSeesOwnedForgeNamespacesAndNeverOtherTenants(t *testing.
 
 	t.Setenv("CI_GIT_BASE", srv.URL)
 	workload(t)
-	t.Setenv("CI_REFRESH_SECONDS", "45")
 	s, err := build(cloud.Base{Log: luxlog.New("test")})
 	if err != nil {
 		t.Fatalf("build: %v", err)

@@ -18,7 +18,6 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/brand"
-	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
@@ -31,16 +30,6 @@ var nameRE = regexp.MustCompile(`^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}|\.[A-Za-z0-
 
 // defaultBranchName is the default branch a fresh bare repo points HEAD at.
 const defaultBranchName = "main"
-
-// gitSweepEnv disables embedded apps/git background sweep loops (journal
-// drainer, vault directory adoption, pack compaction/GC, log carry, and IAM
-// lapse sweep) when set to false/0/off/no — e.g. on cloud pods when standalone
-// ds/git is authoritative.
-const gitSweepEnv = "CLOUD_GIT_SWEEP"
-
-func gitSweepEnabled() bool {
-	return env.Bool(gitSweepEnv, true)
-}
 
 // state is git's own data; shared deps live in the embedded cloud.Base (the
 // clone-URL host is s.Domain).
@@ -260,29 +249,25 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// Pre-warm the estate activity snapshot in the background so cold pods
 	// serve /v1/git/activity from memory as soon as they pass readiness.
 	s.State.activity.warm()
-	if gitSweepEnabled() {
-		// Deliver what pushes have already recorded. It sweeps every org on this
-		// host, because after a restart the process knows of no push and the journal
-		// rows are the only record that a run is owed (journal.go).
-		dispatch(s)
-		// Bring in the repositories this host still keeps as directories (vault.go).
-		s.State.vault.sweeping.Go(func() { s.State.vault.run(s) })
-		s.State.vault.sweeping.Go(func() { s.State.vault.maintain(s) })
-		// Carry the task logs this host still keeps as files into the object store, once.
-		if s.State.logs != nil {
-			s.State.vault.sweeping.Go(func() {
-				if n, err := carryLogs(life, s.State.logs, s.State.dataDir); err != nil {
-					slog.Warn("git: carrying the run logs to the object store", "carried", n, "err", err)
-				} else if n > 0 {
-					slog.Info("git: run logs carried to the object store", "carried", n)
-				}
-			})
-		}
-		// Bar the forge accounts whose IAM subject is deleted or forbidden (lapse.go).
-		s.State.vault.sweeping.Go(func() { runLapse(s, life) })
-	} else {
-		b.Log.Info("git background sweeps disabled", "env", gitSweepEnv)
+	// Deliver what pushes have already recorded. It sweeps every org on this
+	// host, because after a restart the process knows of no push and the journal
+	// rows are the only record that a run is owed (journal.go).
+	dispatch(s)
+	// Bring in the repositories this host still keeps as directories (vault.go).
+	s.State.vault.sweeping.Go(func() { s.State.vault.run(s) })
+	s.State.vault.sweeping.Go(func() { s.State.vault.maintain(s) })
+	// Carry the task logs this host still keeps as files into the object store, once.
+	if s.State.logs != nil {
+		s.State.vault.sweeping.Go(func() {
+			if n, err := carryLogs(life, s.State.logs, s.State.dataDir); err != nil {
+				slog.Warn("git: carrying the run logs to the object store", "carried", n, "err", err)
+			} else if n > 0 {
+				slog.Info("git: run logs carried to the object store", "carried", n)
+			}
+		})
 	}
+	// Bar the forge accounts whose IAM subject is deleted or forbidden (lapse.go).
+	s.State.vault.sweeping.Go(func() { runLapse(s, life) })
 	registerLifecycleReactors()
 	// Install the outbound-mirror controller so the universal sync engine's git
 	// provider can ensure/remove a repo's mirror target through the SAME store the

@@ -5,13 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"hash/maphash"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
-	"hanzo.ai/cloud/sdk/env"
 )
 
 // What a pod remembers between requests, and why none of it needs invalidating.
@@ -36,11 +34,9 @@ const (
 
 	// defaultBlockCacheBytes caps the process-wide pack block cache at 16 MiB
 	// (1 MiB per shard across 16 shards, 4 x 256 KiB blocks per shard).
-	// Standalone ds/git deployments can raise this via GIT_BLOCK_CACHE_BYTES.
 	defaultBlockCacheBytes = 16 << 20
 
 	// defaultLocCacheBytes caps the process-wide object location cache at 4 MiB.
-	// Standalone ds/git deployments can raise this via GIT_LOC_CACHE_BYTES.
 	defaultLocCacheBytes = 4 << 20
 )
 
@@ -55,37 +51,15 @@ func newCaches(blockBytes, locBytes int) *caches {
 	return &caches{blocks: newLRU[[]byte](blockBytes), locs: newLRU[loc](locBytes)}
 }
 
-func parseCacheBytes(key string, def int) int {
-	raw := env.Or(key, "")
-	if raw == "" {
-		return def
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil {
-		return def
-	}
-	if n < 0 {
-		return 0
-	}
-	return n
-}
-
-func configuredCacheBytes() (blockBytes, locBytes int) {
-	return parseCacheBytes("GIT_BLOCK_CACHE_BYTES", defaultBlockCacheBytes),
-		parseCacheBytes("GIT_LOC_CACHE_BYTES", defaultLocCacheBytes)
-}
-
 var (
 	podOnce   sync.Once
 	podCaches *caches
 )
 
-// pod is the process's caches, sized by GIT_BLOCK_CACHE_BYTES (default 16 MiB) and
-// GIT_LOC_CACHE_BYTES (default 4 MiB).
+// pod is the process's bounded caches (16 MiB pack blocks, 4 MiB locations).
 func pod() *caches {
 	podOnce.Do(func() {
-		blockBytes, locBytes := configuredCacheBytes()
-		podCaches = newCaches(blockBytes, locBytes)
+		podCaches = newCaches(defaultBlockCacheBytes, defaultLocCacheBytes)
 	})
 	return podCaches
 }
