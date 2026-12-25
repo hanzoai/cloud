@@ -57,6 +57,11 @@ const (
 	nativeEngineName = "hanzo-flow-go"
 	// defaultAIModel is the canonical Hanzo AI router model when a node omits data.model.
 	defaultAIModel = "enso-auto"
+	// fallbackAIModel is the co-resident Zen router model used when an automatic
+	// router alias (enso-auto/enso/auto) returns 502/503 upstream (for example when
+	// the external Enso catalog is unavailable). Explicitly pinned non-router models
+	// are never substituted.
+	fallbackAIModel = "hanzo/zen"
 	// defaultPlatformURL is the canonical Hanzo API origin when no env override is set.
 	defaultPlatformURL = "https://api.hanzo.ai"
 
@@ -1463,6 +1468,14 @@ func (e *dagExec) doPlatformJSON(method, fullURL string, body any, to time.Durat
 	return resp.StatusCode, raw, nil
 }
 
+func isAutoRouterModel(model string) bool {
+	switch strings.ToLower(strings.TrimSpace(model)) {
+	case "enso-auto", "enso", "auto":
+		return true
+	}
+	return false
+}
+
 func (e *dagExec) runAgent(cfg map[string]any) (map[string]any, error) {
 	model := cmp.Or(strVal(cfg, "model"), defaultAIModel)
 
@@ -1506,6 +1519,14 @@ func (e *dagExec) runAgent(cfg map[string]any) (map[string]any, error) {
 	status, raw, err := e.doPlatformJSON(http.MethodPost, aiBaseURL()+"/v1/chat/completions", reqBody, to, maxStepBody)
 	if err != nil {
 		return nil, fmt.Errorf("ai gateway: %w", err)
+	}
+	if (status == http.StatusServiceUnavailable || status == http.StatusBadGateway) && isAutoRouterModel(model) {
+		model = fallbackAIModel
+		reqBody["model"] = model
+		status, raw, err = e.doPlatformJSON(http.MethodPost, aiBaseURL()+"/v1/chat/completions", reqBody, to, maxStepBody)
+		if err != nil {
+			return nil, fmt.Errorf("ai gateway: %w", err)
+		}
 	}
 	if status < 200 || status >= 300 {
 		return nil, fmt.Errorf("ai gateway returned %d: %s", status, sanitizeDetail(raw))

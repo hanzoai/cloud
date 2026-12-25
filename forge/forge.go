@@ -180,12 +180,13 @@ type Client struct {
 	// ([Client.link]). False for a client [New] built without asking.
 	old bool
 
-	// The two list endpoints that cost seconds rather than milliseconds are
-	// answered through a read cache keyed by (actor, org) — see cache.go for
-	// why it is not a second source of truth, and why keying it by org alone
+	// The expensive list endpoints that cost seconds rather than milliseconds are
+	// answered through read caches keyed by (actor, org) — see cache.go for
+	// why they are not a second source of truth, and why keying them by org alone
 	// would be a cross-user read. As() shares them, which is the point: the
-	// cache belongs to the FORGE CONNECTION, not to one request's actor.
-	repos *cache[[]Repo]
+	// caches belong to the FORGE CONNECTION, not to one request's actor.
+	repos      *cache[[]Repo]
+	issueRepos *cache[[]Repo]
 
 	// live says which runs are executing, for a sweep (see [Client.Live]).
 	live func(context.Context) (map[string]bool, error)
@@ -216,8 +217,9 @@ func New(host, token string) (*Client, error) {
 		// binds the call tighter than this and is what actually bounds a
 		// request; this only stops a call made WITHOUT one (a CLI invoke, a
 		// background refresh whose budget is longer) from hanging forever.
-		http:  hc,
-		repos: newCache[[]Repo](),
+		http:       hc,
+		repos:      newCache[[]Repo](),
+		issueRepos: newCache[[]Repo](),
 	}, nil
 }
 
@@ -261,6 +263,9 @@ func (c *Client) Reuse(prev *Client) {
 	}
 	if prev.repos != nil {
 		c.repos = prev.repos
+	}
+	if prev.issueRepos != nil {
+		c.issueRepos = prev.issueRepos
 	}
 }
 
@@ -878,18 +883,199 @@ type IssueFilter struct {
 	Limit int
 }
 
-// Issues searches every repo of `org` the actor can see, in one call per page.
+// IssueRepos lists the repositories of `org` that carry at least one issue or
+// pull request visible to this client's actor, served through a per-(actor, org)
+// stale-while-revalidate cache (see cache.go).
+//
+// Assembling the board list from /repos/issues/search avoids scanning every
+// vendored fork/mirror via /orgs/{org}/repos, and caching the derived repository
+// list per (actor, org) keeps GET /v1/task/projects sub-second after warm-up
+// while keeping individual issue reads live via [Client.Issues].
+func (c *Client) IssueRepos(ctx context.Context, org string) ([]Repo, error) {
+	if err := validSegment(org); err != nil {
+		return nil, err
+	}
+	// Ahead of the cache, so an unscoped client refuses rather than taking a
+	// slot in it. Same refusal do() would make, made before anything is stored.
+	if c.actor == "" && !c.machine {
+		return nil, ErrNoActor
+	}
+	got, err := c.issueRepos.do(ctx, c.key(org), c.fillIssueRepos(org))
+	if err != nil {
+		return nil, err
+	}
+	return append([]Repo(nil), got...), nil
+}
+
+func (c *Client) fillIssueRepos(org string) func(context.Context) ([]Repo, error) {
+	return func(ctx context.Context) ([]Repo, error) {
+		rows, err := c.Issues(ctx, org, IssueFilter{State: "all"})
+		if err != nil {
+			return nil, err
+		}
+		seen := make(map[string]Repo)
+		for _, r := range rows {
+			if r.Repository == nil || r.Repository.Name == "" {
+				continue
+			}
+			full := r.Repository.FullName
+			if full == "" {
+				full = org + "/" + r.Repository.Name
+			}
+			seen[strings.ToLower(r.Repository.Name)] = Repo{Name: r.Repository.Name, FullName: full}
+		}
+		out := make([]Repo, 0, len(seen))
+		for _, r := range seen {
+			out = append(out, r)
+		}
+		return out, nil
+	}
+}
+
+func issueSearchQuery(org string, f IssueFilter, lim, p int) url.Values {
+	q := url.Values{
+		// owner is the TENANCY of this call. It is set from the org argument,
+		// which every caller resolves from a validated principal — never from a
+		// filter field, and never from a request body.
+		"owner": {org},
+		"limit": {strconv.Itoa(lim)},
+		"page":  {strconv.Itoa(p)},
+	}
+	if f.State != "" {
+		q.Set("state", f.State)
+	}
+	if len(f.Labels) > 0 {
+		q.Set("labels", strings.Join(f.Labels, ","))
+	}
+	if f.Milestone != "" {
+		q.Set("milestones", f.Milestone)
+	}
+	if f.Type != "" {
+		q.Set("type", f.Type)
+	}
+	return q
+}
+
+// Issues searches every repo of `org` the actor can see.
 //
 // The forge's /repos/issues/search answers labels, milestone, assignees and the
 // owning repository inline, which is what lets the board render columns without
 // an N+1 walk: a column is a label, a card is one of these rows, and moving a
 // card is a relabel of the same row.
+//
+// When the forge sends X-Total-Count on page 1, remaining pages are fetched
+// concurrently up to [fanout] and concatenated in page order (matching
+// [Client.listRepos]). When X-Total-Count is absent, it degrades cleanly to a
+// bounded serial walk.
 func (c *Client) Issues(ctx context.Context, org string, f IssueFilter) ([]Issue, error) {
 	if err := validSegment(org); err != nil {
 		return nil, err
 	}
-	var all []Issue
-	for p := 1; p <= maxPages; p++ {
+	if c.actor == "" && !c.machine {
+		return nil, ErrNoActor
+	}
+	firstLim := page
+	if f.Limit > 0 && f.Limit < firstLim {
+		firstLim = f.Limit
+	}
+	if firstLim <= 0 {
+		return nil, nil
+	}
+	var first []Issue
+	hdr, err := c.get(ctx, "/repos/issues/search", issueSearchQuery(org, f, firstLim, 1), &first)
+	if err != nil {
+		return nil, err
+	}
+	if len(first) < firstLim || (f.Limit > 0 && len(first) >= f.Limit) {
+		if f.Limit > 0 && len(first) > f.Limit {
+			first = first[:f.Limit]
+		}
+		return first, nil
+	}
+
+	total, err := strconv.Atoi(strings.TrimSpace(hdr.Get("X-Total-Count")))
+	if err != nil {
+		return c.walkIssues(ctx, org, f, first)
+	}
+	if total <= len(first) {
+		if f.Limit > 0 && len(first) > f.Limit {
+			first = first[:f.Limit]
+		}
+		return first, nil
+	}
+
+	want := total
+	if f.Limit > 0 && f.Limit < want {
+		want = f.Limit
+	}
+	pages := (want + page - 1) / page
+	if pages > maxPages {
+		pages = maxPages
+	}
+	if pages <= 1 {
+		if f.Limit > 0 && len(first) > f.Limit {
+			first = first[:f.Limit]
+		}
+		return first, nil
+	}
+
+	// Page 1 is already in hand; fetch pages 2..pages concurrently with the
+	// same page size so server-side OFFSET (page-1)*limit stays aligned.
+	out := make([][]Issue, pages)
+	out[0] = first
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		bad  error
+		sem  = make(chan struct{}, fanout)
+		once sync.Once
+	)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	for p := 2; p <= pages; p++ {
+		wg.Add(1)
+		go func(p int) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				return
+			}
+			var batch []Issue
+			if err := c.do(ctx, "/repos/issues/search", issueSearchQuery(org, f, page, p), &batch); err != nil {
+				once.Do(func() {
+					mu.Lock()
+					bad = err
+					mu.Unlock()
+					cancel()
+				})
+				return
+			}
+			mu.Lock()
+			out[p-1] = batch
+			mu.Unlock()
+		}(p)
+	}
+	wg.Wait()
+	if bad != nil {
+		return nil, bad
+	}
+
+	all := make([]Issue, 0, want)
+	for _, b := range out {
+		all = append(all, b...)
+	}
+	if f.Limit > 0 && len(all) > f.Limit {
+		all = all[:f.Limit]
+	}
+	return all, nil
+}
+
+// walkIssues finishes an issue search serially when the forge omits X-Total-Count.
+func (c *Client) walkIssues(ctx context.Context, org string, f IssueFilter, first []Issue) ([]Issue, error) {
+	all := first
+	for p := 2; p <= maxPages; p++ {
 		lim := page
 		if f.Limit > 0 && f.Limit-len(all) < lim {
 			lim = f.Limit - len(all)
@@ -897,28 +1083,8 @@ func (c *Client) Issues(ctx context.Context, org string, f IssueFilter) ([]Issue
 		if lim <= 0 {
 			break
 		}
-		q := url.Values{
-			// owner is the TENANCY of this call. It is set from the org argument,
-			// which every caller resolves from a validated principal — never from a
-			// filter field, and never from a request body.
-			"owner": {org},
-			"limit": {strconv.Itoa(lim)},
-			"page":  {strconv.Itoa(p)},
-		}
-		if f.State != "" {
-			q.Set("state", f.State)
-		}
-		if len(f.Labels) > 0 {
-			q.Set("labels", strings.Join(f.Labels, ","))
-		}
-		if f.Milestone != "" {
-			q.Set("milestones", f.Milestone)
-		}
-		if f.Type != "" {
-			q.Set("type", f.Type)
-		}
 		var batch []Issue
-		if err := c.do(ctx, "/repos/issues/search", q, &batch); err != nil {
+		if err := c.do(ctx, "/repos/issues/search", issueSearchQuery(org, f, lim, p), &batch); err != nil {
 			return nil, err
 		}
 		all = append(all, batch...)
@@ -928,6 +1094,9 @@ func (c *Client) Issues(ctx context.Context, org string, f IssueFilter) ([]Issue
 		if f.Limit > 0 && len(all) >= f.Limit {
 			break
 		}
+	}
+	if f.Limit > 0 && len(all) > f.Limit {
+		all = all[:f.Limit]
 	}
 	return all, nil
 }

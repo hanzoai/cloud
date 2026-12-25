@@ -582,29 +582,24 @@ func (o ops) forgeProjects(ctx context.Context, _ *cloud.Unit) (*boardList, erro
 	}
 	return onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, owner string) (*boardList, error) {
 		// The board list is assembled from ISSUES, not from the org's repository
-		// inventory. Both can answer "which boards are there", but on this forge
-		// they do not cost remotely the same: the inventory charges per repository
-		// returned — ~21s for ONE of the five pages of a 250-repo org — while
-		// issues-search answers the whole org in ~1.5s, and it is the call the
-		// board pages already make. Putting the inventory on this path is what
-		// made the board hang.
-		rows, err := cl.Issues(ctx, owner, forge.IssueFilter{State: "all"})
+		// inventory, and cached per (actor, org) with stale-while-revalidate
+		// (forge.Client.IssueRepos). On a cold miss, Issues fans out pages
+		// concurrently using X-Total-Count instead of walking them serially.
+		repos, err := cl.IssueRepos(ctx, owner)
 		if err != nil {
 			return nil, o.answer(err)
 		}
-		seen := map[string]forge.Repo{}
-		for _, r := range rows {
-			if r.Repository == nil || r.Repository.Name == "" {
+		seen := make(map[string]bool, len(repos))
+		out := make(boardList, 0, len(repos)+8)
+		for _, r := range repos {
+			if r.Name == "" {
 				continue
 			}
-			full := r.Repository.FullName
-			if full == "" {
-				full = owner + "/" + r.Repository.Name
+			k := strings.ToLower(r.Name)
+			if seen[k] {
+				continue
 			}
-			seen[strings.ToLower(r.Repository.Name)] = forge.Repo{Name: r.Repository.Name, FullName: full}
-		}
-		out := make(boardList, 0, len(seen)+8)
-		for _, r := range seen {
+			seen[k] = true
 			out = append(out, repoProject(owner, r))
 		}
 		// AND THE BOARDS THE INDEX HOLDS. A board filled by an agent, a mirror or

@@ -601,3 +601,242 @@ func TestListRepos_SaysWhenTheNamespaceOutgrewTheWalk(t *testing.T) {
 		})
 	}
 }
+
+// ── 7. concurrent issue pagination & per-(actor, org) IssueRepos SWR cache ───
+
+// TestIssues_PagesAreFetchedConcurrently proves Client.Issues fans out pages
+// 2..N concurrently using X-Total-Count and reassembles them in deterministic
+// page order. A serial walk deadlocks against the barrier and fails.
+func TestIssues_PagesAreFetchedConcurrently(t *testing.T) {
+	const total = 520 // 11 pages of 50 (mirrors production hanzo org)
+	wantPages := (total + page - 1) / page
+
+	var (
+		mu       sync.Mutex
+		inFlight int
+		peak     int
+	)
+	arrived := make(chan struct{}, wantPages)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pg, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		lim, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if lim != page {
+			t.Errorf("page %d requested limit=%d, want %d so OFFSET stays aligned", pg, lim, page)
+		}
+		mu.Lock()
+		inFlight++
+		peak = max(peak, inFlight)
+		mu.Unlock()
+
+		if pg > 1 {
+			arrived <- struct{}{}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		}
+		mu.Lock()
+		inFlight--
+		mu.Unlock()
+
+		body := []Issue{}
+		start := (pg - 1) * page
+		for i := start; i < min(start+page, total); i++ {
+			body = append(body, Issue{ID: int64(i + 1), Number: int64(i + 1), Title: fmt.Sprintf("i%d", i)})
+		}
+		w.Header().Set("X-Total-Count", strconv.Itoa(total))
+		writeJSON(w, body)
+	}))
+	t.Cleanup(srv.Close)
+
+	c, err := New(srv.URL, "machine-token")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	done := make(chan []Issue, 1)
+	errc := make(chan error, 1)
+	go func() {
+		got, err := c.As("alice").Issues(t.Context(), "acme", IssueFilter{State: "all"})
+		if err != nil {
+			errc <- err
+			return
+		}
+		done <- got
+	}()
+
+	deadline := time.After(15 * time.Second)
+	for range wantPages - 1 {
+		select {
+		case <-arrived:
+		case err := <-errc:
+			t.Fatalf("Issues: %v", err)
+		case <-deadline:
+			mu.Lock()
+			n := peak
+			mu.Unlock()
+			t.Fatalf("the issue walk is SERIAL: only %d page(s) in flight at once, want %d", n, wantPages-1)
+		}
+	}
+	close(release)
+
+	select {
+	case got := <-done:
+		if len(got) != total {
+			t.Fatalf("got %d issues, want %d", len(got), total)
+		}
+		for i, is := range got {
+			if is.Number != int64(i+1) {
+				t.Fatalf("issue %d has number %d, want %d (out of order)", i, is.Number, i+1)
+			}
+		}
+	case err := <-errc:
+		t.Fatalf("Issues: %v", err)
+	case <-time.After(15 * time.Second):
+		t.Fatal("Issues walk did not finish after release")
+	}
+
+	// Verify Limit across multiple concurrent pages returns exact prefix.
+	gotLim, err := c.As("alice").Issues(t.Context(), "acme", IssueFilter{State: "all", Limit: 75})
+	if err != nil {
+		t.Fatalf("Issues(Limit:75): %v", err)
+	}
+	if len(gotLim) != 75 || gotLim[0].Number != 1 || gotLim[74].Number != 75 {
+		t.Fatalf("Issues(Limit:75) len=%d first=%d last=%d, want 75/1/75",
+			len(gotLim), gotLim[0].Number, gotLim[len(gotLim)-1].Number)
+	}
+}
+
+// TestIssueReposCache_KeyedByActorSWRAndReuse proves IssueRepos caches per
+// (actor, org) with stale-while-revalidate, isolates actors, returns a
+// defensive copy, does not cache errors, and survives Reuse().
+func TestIssueReposCache_KeyedByActorSWRAndReuse(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		calls   = map[string]int{}
+		failFor string
+		v2      bool
+	)
+	issueFor := func(repo string) Issue {
+		return Issue{
+			ID: 1, Number: 1, State: "open",
+			Repository: &struct {
+				Name     string `json:"name"`
+				FullName string `json:"full_name"`
+				Owner    string `json:"owner"`
+			}{Name: repo, FullName: "acme/" + repo, Owner: "acme"},
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		actor := r.Header.Get("Sudo")
+		mu.Lock()
+		calls[actor]++
+		fail := failFor == actor
+		second := v2
+		mu.Unlock()
+		if fail {
+			http.Error(w, "upstream down", http.StatusBadGateway)
+			return
+		}
+		var out []Issue
+		switch actor {
+		case "alice":
+			out = []Issue{issueFor("secret"), issueFor("public")}
+			if second {
+				out = append(out, issueFor("newboard"))
+			}
+		case "bob":
+			out = []Issue{issueFor("public")}
+		}
+		w.Header().Set("X-Total-Count", strconv.Itoa(len(out)))
+		writeJSON(w, out)
+	}))
+	t.Cleanup(srv.Close)
+
+	c, err := New(srv.URL, "tok-1")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	var clockMu sync.Mutex
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	c.issueRepos.now = func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	}
+
+	// Unscoped client refuses without touching the cache.
+	if _, err := c.IssueRepos(t.Context(), "acme"); !errors.Is(err, ErrNoActor) {
+		t.Fatalf("unscoped IssueRepos = %v, want ErrNoActor", err)
+	}
+
+	// Errors are not remembered.
+	mu.Lock()
+	failFor = "alice"
+	mu.Unlock()
+	if _, err := c.As("alice").IssueRepos(t.Context(), "acme"); err == nil {
+		t.Fatal("expected error when forge returns 502")
+	}
+	mu.Lock()
+	failFor = ""
+	mu.Unlock()
+
+	// Warm alice and verify defensive copy + cache hit.
+	a1, err := c.As("alice").IssueRepos(t.Context(), "acme")
+	if err != nil || len(a1) != 2 {
+		t.Fatalf("alice first IssueRepos = %v, %v", a1, err)
+	}
+	a1[0].Name = "mutated"
+	a2, err := c.As("alice").IssueRepos(t.Context(), "acme")
+	if err != nil || len(a2) != 2 || a2[0].Name == "mutated" {
+		t.Fatalf("alice cached IssueRepos mutated or wrong: %v, %v", a2, err)
+	}
+	mu.Lock()
+	aliceCalls := calls["alice"]
+	mu.Unlock()
+	if aliceCalls != 2 { // 1 failed + 1 warm fill; second call was cached
+		t.Fatalf("alice forge calls = %d, want 2 (1 failed + 1 fill)", aliceCalls)
+	}
+
+	// Actor isolation: bob never sees alice's secret repo.
+	b1, err := c.As("bob").IssueRepos(t.Context(), "acme")
+	if err != nil || len(b1) != 1 || b1[0].Name != "public" {
+		t.Fatalf("bob IssueRepos = %v, %v; want only [public]", b1, err)
+	}
+
+	// Reuse preserves warm issueRepos across credential rotation.
+	c2, err := New(srv.URL, "tok-2")
+	if err != nil {
+		t.Fatalf("New(tok-2): %v", err)
+	}
+	c2.Reuse(c)
+	if _, err := c2.As("alice").IssueRepos(t.Context(), "acme"); err != nil {
+		t.Fatalf("c2 IssueRepos: %v", err)
+	}
+	mu.Lock()
+	if calls["alice"] != 2 {
+		t.Fatalf("Reuse dropped warm issueRepos cache: calls=%d, want 2", calls["alice"])
+	}
+	v2 = true
+	mu.Unlock()
+
+	// Stale-while-revalidate: past repoFresh, returns cached immediately and
+	// refreshes asynchronously in the background.
+	clockMu.Lock()
+	now = now.Add(repoFresh + time.Second)
+	clockMu.Unlock()
+	stale, err := c2.As("alice").IssueRepos(t.Context(), "acme")
+	if err != nil || len(stale) != 2 {
+		t.Fatalf("stale IssueRepos = %v, %v; want immediate stale 2 repos", stale, err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		fresh, err := c2.As("alice").IssueRepos(t.Context(), "acme")
+		if err == nil && len(fresh) == 3 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("background SWR refresh did not populate 3rd repo")
+}

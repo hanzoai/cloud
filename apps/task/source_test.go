@@ -83,6 +83,8 @@ type stubForge struct {
 	// hollow answers an issue create 201 with an empty body, as the forge did in
 	// cloud#433: a success that names nothing it made.
 	hollow bool
+	// issueSearchCalls counts GET /repos/issues/search calls per Sudo actor.
+	issueSearchCalls map[string]int
 }
 
 // writtenBy is the Sudo actor of every write the forge received — who the board
@@ -105,12 +107,13 @@ type write struct {
 func newForge(t *testing.T) *stubForge {
 	t.Helper()
 	f := &stubForge{
-		visible:  map[string][]string{},
-		repos:    map[string][]map[string]any{},
-		issues:   map[string][]map[string]any{},
-		token:    forgetest.Token,
-		bound:    map[string]string{},
-		comments: map[string][]map[string]any{},
+		visible:          map[string][]string{},
+		repos:            map[string][]map[string]any{},
+		issues:           map[string][]map[string]any{},
+		token:            forgetest.Token,
+		bound:            map[string]string{},
+		comments:         map[string][]map[string]any{},
+		issueSearchCalls: map[string]int{},
 	}
 	f.Server = forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -181,6 +184,7 @@ func newForge(t *testing.T) *stubForge {
 
 		switch {
 		case path == "/repos/issues/search":
+			f.issueSearchCalls[actor]++
 			org := r.URL.Query().Get("owner")
 			if !sees(org) {
 				writeJSON(w, []any{})
@@ -1616,6 +1620,51 @@ func TestForgeWrites_ATitleEditLeavesTheHolderAlone(t *testing.T) {
 			if _, sent := f.writes[i].body["assignees"]; sent && strings.HasSuffix(f.writes[i].path, "/issues/7") {
 				t.Fatalf("a rename sent the holder; body = %+v", f.writes[i].body)
 			}
+		}
+	})
+}
+
+// TestForgeProjects_CachedPerActorOrg proves GET /v1/task/projects caches the
+// forge issue-derived board list per (actor, org) so repeat loads do not
+// re-paginate /repos/issues/search, while isolating different actors.
+func TestForgeProjects_CachedPerActorOrg(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		f := newForge(t)
+		f.visible["alice"] = []string{"hanzoai"}
+		f.visible["bob"] = []string{} // bob cannot see hanzoai
+		f.repo("hanzoai", "api", issue(1, "api work", "open", "todo"))
+		app := mountForge(t, f)
+
+		// First call for alice warms the per-(actor, org) cache.
+		code, raw := asUser(t, app, http.MethodGet, "/v1/task/projects", "hanzo", "alice", nil)
+		if code != http.StatusOK || !strings.Contains(string(raw), `"key":"api"`) {
+			t.Fatalf("alice first projects = %d %s", code, raw)
+		}
+		// Second call for alice serves from cache without hitting the forge again.
+		code, raw = asUser(t, app, http.MethodGet, "/v1/task/projects", "hanzo", "alice", nil)
+		if code != http.StatusOK || !strings.Contains(string(raw), `"key":"api"`) {
+			t.Fatalf("alice second projects = %d %s", code, raw)
+		}
+		f.mu.Lock()
+		aliceHits := f.issueSearchCalls["alice"]
+		f.mu.Unlock()
+		if aliceHits != 1 {
+			t.Fatalf("alice hit /repos/issues/search %d times, want 1 (cached)", aliceHits)
+		}
+
+		// Bob has a separate cache key and never sees alice's cached boards.
+		code, raw = asUser(t, app, http.MethodGet, "/v1/task/projects", "hanzo", "bob", nil)
+		if code != http.StatusOK {
+			t.Fatalf("bob projects = %d %s", code, raw)
+		}
+		if strings.Contains(string(raw), `"key":"api"`) {
+			t.Fatalf("bob received alice's cached board: %s", raw)
+		}
+		f.mu.Lock()
+		bobHits := f.issueSearchCalls["bob"]
+		f.mu.Unlock()
+		if bobHits != 1 {
+			t.Fatalf("bob hit /repos/issues/search %d times, want 1", bobHits)
 		}
 	})
 }

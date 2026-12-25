@@ -975,3 +975,70 @@ func TestBaseStepCollectionsPath(t *testing.T) {
 		t.Fatalf("base step hit %s, want /v1/base/collections/leads/records", seen.URL.Path)
 	}
 }
+
+// TestRunAgent_AutoRouterFallbackOn503 proves that when an automatic router
+// alias (enso-auto/enso or omitted model) receives 503/502 from the AI gateway
+// (for example when the external Enso catalog is unavailable), runAgent retries
+// once on the co-resident hanzo/zen router model and succeeds.
+func TestRunAgent_AutoRouterFallbackOn503(t *testing.T) {
+	var seenModels []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		seenModels = append(seenModels, req.Model)
+		if req.Model == "enso-auto" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":{"code":503,"message":"enso-auto has no price and is not served","type":"api_error"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"chatcmpl-1","model":"hanzo/zen","choices":[{"message":{"role":"assistant","content":"{\"healthy\":true}"},"finish_reason":"stop"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("HANZO_AI_URL", srv.URL)
+
+	e := &dagExec{ctx: t.Context(), org: "hanzo", input: "smoke"}
+	out, err := e.runAgent(map[string]any{"model": "enso-auto", "prompt": "check health"})
+	if err != nil {
+		t.Fatalf("runAgent failed despite fallback: %v", err)
+	}
+	if len(seenModels) != 2 || seenModels[0] != "enso-auto" || seenModels[1] != fallbackAIModel {
+		t.Fatalf("models tried = %v, want [enso-auto %s]", seenModels, fallbackAIModel)
+	}
+	if out["text"] != `{"healthy":true}` {
+		t.Fatalf("output text = %v, want JSON health payload", out["text"])
+	}
+	if out["model"] != "hanzo/zen" {
+		t.Fatalf("output model = %v, want hanzo/zen", out["model"])
+	}
+}
+
+// TestRunAgent_ExplicitPinnedModelDoesNotFallback proves that an explicitly
+// pinned non-router model is never silently substituted when the gateway
+// returns 503.
+func TestRunAgent_ExplicitPinnedModelDoesNotFallback(t *testing.T) {
+	var seenModels []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		seenModels = append(seenModels, req.Model)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":{"code":503,"message":"model unavailable"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("HANZO_AI_URL", srv.URL)
+
+	e := &dagExec{ctx: t.Context(), org: "hanzo", input: "smoke"}
+	if _, err := e.runAgent(map[string]any{"model": "anthropic/claude-opus-4-6", "prompt": "hi"}); err == nil {
+		t.Fatal("expected error for unavailable pinned model, got nil")
+	}
+	if len(seenModels) != 1 || seenModels[0] != "anthropic/claude-opus-4-6" {
+		t.Fatalf("models tried = %v, want only [anthropic/claude-opus-4-6]", seenModels)
+	}
+}
