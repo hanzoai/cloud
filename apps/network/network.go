@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/zapmux"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/secret"
@@ -149,6 +150,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// UNTYPED BY DESIGN: binary WebSocket upgrade carrying native bidirectional
 	// ZAP RPC envelopes (zap-proto.io/go/rpc) for zero-polling push dispatch.
 	g.Raw(http.MethodGet, "/zap/:device_id", o.wsZap)
+	o.registerOnZapMux(zapmux.Default())
 
 	g.Get("/:id", o.getNetwork)
 

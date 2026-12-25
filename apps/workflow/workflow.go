@@ -11,6 +11,7 @@ import (
 
 	"hanzo.ai/cloud/cron"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/zapmux"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 	tasksauth "hanzo.ai/tasks/pkg/auth"
@@ -190,6 +191,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// UNTYPED BY DESIGN: binary WebSocket upgrade carrying native bidirectional
 	// ZAP RPC envelopes (zap-proto.io/go/rpc) for zero-polling GPU worker wake push.
 	g.Raw(http.MethodGet, "/zap/:worker_id", wsZap)
+	registerWorkflowOnZapMux(zapmux.Default())
 	g.Raw(zip.MethodAll, "", h)
 	g.Raw(zip.MethodAll, "/*", h)
 

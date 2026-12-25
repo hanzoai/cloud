@@ -37,6 +37,7 @@ import (
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/role"
+	"hanzo.ai/cloud/sdk/zapmux"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/secret"
 	"hanzo.ai/cloud/webui"
@@ -288,6 +289,8 @@ func run(addr, zapAddr string) (runErr error) {
 		defer cancel()
 		co.Close(ctx)
 	}()
+	cancelZapCoord := zapmux.Default().AttachCoord(co)
+	defer cancelZapCoord()
 
 	// hostCtx bounds every background loop owned by this host (boot, console
 	// priming, coordinator watching, and signal waiting). halt cancels it first
@@ -1200,6 +1203,10 @@ func health(app *zip.App) {
 		}
 		return c.JSON(http.StatusOK, body)
 	})
+
+	// /v1/zap is the single canonical first-party binary ZAP multiplexed endpoint
+	// (GET binary WS with permessage-deflate disabled, POST binary HTTP/2 RPC/stream).
+	zapmux.Default().Mount(app)
 
 	app.Get("/readyz", func(ctx context.Context, _ *probeIn) (*probeOut, error) {
 		// Draining first: a pod on its way out is not ready regardless of what

@@ -5,7 +5,6 @@ package workflow
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"net"
 	"net/http"
 	"testing"
@@ -62,42 +61,41 @@ func TestWorkflowZapInstantWakePush(t *testing.T) {
 	}
 	defer conn.CloseNow()
 
-	// 1. Attach worker over bidirectional ZAP.
-	attachBody, _ := json.Marshal(wfAttachIn{
-		WorkerID: "isis-hanzod",
-		Queues:   []string{"gpu:dev_isis", "gpu-jobs"},
-		Idle:     true,
-	})
+	// 1. Attach worker using pure binary ZAP payload (zero JSON).
+	attachBody := EncodeWfAttachBin("isis-hanzod", []string{"gpu:dev_isis", "gpu-jobs"}, true)
 	if err := conn.Write(ctx, websocket.MessageBinary, rpc.BuildRequest(rpc.Call{Method: MethodWfAttach, PromiseID: 1, Cap: []byte("worker-tok"), Payload: attachBody})); err != nil {
 		t.Fatalf("write attach: %v", err)
 	}
 
-	// Expect 200 attach ack.
 	_, ackRaw, err := conn.Read(ctx)
 	if err != nil {
 		t.Fatalf("read ack: %v", err)
 	}
 	ack, err := rpc.ParseResponse(ackRaw)
-	if err != nil || ack.Status != http.StatusOK || ack.PromiseID != 1 {
+	if err != nil || ack.Status != http.StatusOK || ack.PromiseID != 1 || len(ack.Body) == 0 || ack.Body[0] != wfZapWireVersion {
 		t.Fatalf("ack = %+v err=%v", ack, err)
 	}
 
-	// Expect immediate attach.drain wake push.
+	// Expect immediate attach.drain binary wake push.
 	_, drainRaw, err := conn.Read(ctx)
 	if err != nil {
 		t.Fatalf("read attach drain: %v", err)
 	}
 	drainRes, err := rpc.ParseResponse(drainRaw)
-	if err != nil || len(drainRes.Body) < 4 || binary.LittleEndian.Uint32(drainRes.Body[:4]) != MethodWfWakePush {
+	if err != nil || len(drainRes.Body) < 5 || binary.LittleEndian.Uint32(drainRes.Body[:4]) != MethodWfWakePush {
 		t.Fatalf("unexpected drain push: %+v err=%v", drainRes, err)
 	}
+	reason, ns, _, _, err := DecodeWfWakePushBin(drainRes.Body[4:])
+	if err != nil || reason != wfReasonAttach || ns != laneNS {
+		t.Fatalf("unexpected drain decode: reason=%d ns=%q err=%v", reason, ns, err)
+	}
 
-	// 2. Enqueue notification for a DIFFERENT org must NOT cross tenant boundary.
+	// 2. Cross-org isolation: other-org must NEVER wake this worker.
 	if n := wfHub.Notify("other-org", "gpu-jobs", "gpu:dev_isis", "wf-other"); n != 0 {
 		t.Fatalf("cross-org notify leaked to %d peers", n)
 	}
 
-	// 3. Enqueue notification for this org + matching queue pushes IMMEDIATELY.
+	// 3. Matching org + queue pushes INSTANT zero-JSON binary wake (~38 bytes).
 	if n := wfHub.Notify("hanzo", "gpu-jobs", "gpu:dev_isis", "wf-zen8-v7"); n != 1 {
 		t.Fatalf("Notify = %d, want 1", n)
 	}
@@ -106,14 +104,11 @@ func TestWorkflowZapInstantWakePush(t *testing.T) {
 		t.Fatalf("read wake: %v", err)
 	}
 	wakeRes, err := rpc.ParseResponse(wakeRaw)
-	if err != nil || len(wakeRes.Body) < 4 || binary.LittleEndian.Uint32(wakeRes.Body[:4]) != MethodWfWakePush {
+	if err != nil || len(wakeRes.Body) < 5 || binary.LittleEndian.Uint32(wakeRes.Body[:4]) != MethodWfWakePush {
 		t.Fatalf("unexpected wake push: %+v err=%v", wakeRes, err)
 	}
-	var ev wfWakeEvent
-	if err := json.Unmarshal(wakeRes.Body[4:], &ev); err != nil {
-		t.Fatalf("unmarshal wake event: %v", err)
-	}
-	if ev.WorkflowID != "wf-zen8-v7" || ev.Queue != "gpu:dev_isis" {
-		t.Fatalf("unexpected wake event: %+v", ev)
+	reason, ns, queue, wfID, err := DecodeWfWakePushBin(wakeRes.Body[4:])
+	if err != nil || reason != wfReasonScheduled || ns != "gpu-jobs" || queue != "gpu:dev_isis" || wfID != "wf-zen8-v7" {
+		t.Fatalf("unexpected wake decode: reason=%d ns=%q queue=%q wfID=%q err=%v", reason, ns, queue, wfID, err)
 	}
 }

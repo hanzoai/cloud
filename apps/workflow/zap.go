@@ -2,29 +2,25 @@
 
 package workflow
 
-// zap.go — full native bidirectional ZAP push hub for Science & fleet GPU workers:
+// zap.go — ZERO-JSON pure binary bidirectional ZAP push hub for Science & fleet GPU workers:
 //
-//	GET /v1/workflow/zap/:worker_id   binary WebSocket carrying ZAP RPC envelopes
+//	GET /v1/workflow/zap/:worker_id   binary WebSocket carrying raw ZAP RPC envelopes
 //
-// Replaces HTTP SSE threads and long-poll claim timers in hanzod's tasks_worker
-// with one persistent full-duplex ZAP binary RPC stream (exact same
-// zap-proto.io/go/rpc + wsx framing as apps/dev/ws.go).
+// ZERO encoding/json on the wire: every attach, ready state update, and instant
+// wake push uses compact little-endian binary ZAP structs (wire version 1),
+// matching hanzod's Rust binary ZAP codec bit-for-bit.
 //
-// Bidirectional ZAP methods:
-//   - MethodWfAttach (0x0300): worker -> cloud (cap = IAM bearer, payload = wfAttachIn JSON).
-//     Authenticates IAM principal + org, registers worker's subscribed task queues in
-//     wfZapHub, replies 200, and immediately pushes a MethodWfWakePush so the worker
-//     drains any already-queued jobs without polling.
-//   - MethodWfReady (0x0301): worker -> cloud (payload = wfReadyIn JSON).
-//     Event-driven busy->idle notification and queue update; immediately triggers
-//     a wake push when idle==true.
-//   - MethodWfWakePush (0x0302): cloud -> worker INSTANT PUSH under attachPromise,
-//     body = [u32 LE MethodWfWakePush][wfWakeEvent JSON]. Fired immediately whenever
-//     an activity is scheduled on gpu / gpu-jobs via planeEnqueue or HTTP POST.
+// Binary Wire Schema v1 (Little-Endian, str = [u16 LE len][utf8], str_list = [u16 LE count][str...]):
+//   - MethodWfAttach (0x0300) req : [u8 ver=1][u8 flags (bit0=idle)][str worker_id][str_list queues]
+//   - MethodWfAttach          ack : [u8 ver=1][str worker_id][str org][str_list queues]
+//   - MethodWfReady  (0x0301) req : [u8 ver=1][u8 flags (bit0=idle)][str_list queues]
+//   - MethodWfReady           ack : [u8 ver=1][u8 ok=1]
+//   - MethodWfWakePush (0x0302)   : [u32 LE 0x0302][u8 ver=1][u8 reason_code][str ns][str queue][str wf_id]
 
 import (
+	"context"
 	"encoding/binary"
-	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -37,6 +33,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/cloud/sdk/zapmux"
 )
 
 const (
@@ -44,11 +41,212 @@ const (
 	MethodWfReady    uint32 = 0x0301
 	MethodWfWakePush uint32 = 0x0302
 
-	wfZapMaxFrameBytes = 4 << 20
-	wfZapPingInterval  = 30 * time.Second
-	wfZapIdleTimeout   = 90 * time.Second
-	wfZapWriteTimeout  = 10 * time.Second
+	wfZapWireVersion   byte = 1
+	wfReasonScheduled  byte = 1
+	wfReasonAttach     byte = 2
+	wfReasonReady      byte = 3
+	wfZapMaxFrameBytes      = 4 << 20
+	wfZapPingInterval       = 30 * time.Second
+	wfZapIdleTimeout        = 90 * time.Second
+	wfZapWriteTimeout       = 10 * time.Second
 )
+
+// ---- Compact Little-Endian Binary ZAP Codec (Zero JSON) ----
+
+type wfBinWriter struct{ b []byte }
+
+func newWfBinWriter(n int) *wfBinWriter { return &wfBinWriter{b: make([]byte, 0, n)} }
+func (w *wfBinWriter) u8(v byte)        { w.b = append(w.b, v) }
+func (w *wfBinWriter) u16(v uint16)     { w.b = binary.LittleEndian.AppendUint16(w.b, v) }
+func (w *wfBinWriter) u32(v uint32)     { w.b = binary.LittleEndian.AppendUint32(w.b, v) }
+func (w *wfBinWriter) str(s string) {
+	if len(s) > 0xFFFF {
+		s = s[:0xFFFF]
+	}
+	w.u16(uint16(len(s)))
+	w.b = append(w.b, s...)
+}
+func (w *wfBinWriter) strList(xs []string) {
+	n := len(xs)
+	if n > 0xFFFF {
+		n = 0xFFFF
+	}
+	w.u16(uint16(n))
+	for i := 0; i < n; i++ {
+		w.str(xs[i])
+	}
+}
+
+type wfBinReader struct {
+	b   []byte
+	off int
+}
+
+var errWfTruncated = errors.New("truncated binary workflow ZAP payload")
+
+func (r *wfBinReader) u8() (byte, error) {
+	if r.off+1 > len(r.b) {
+		return 0, errWfTruncated
+	}
+	v := r.b[r.off]
+	r.off++
+	return v, nil
+}
+func (r *wfBinReader) u16() (uint16, error) {
+	if r.off+2 > len(r.b) {
+		return 0, errWfTruncated
+	}
+	v := binary.LittleEndian.Uint16(r.b[r.off:])
+	r.off += 2
+	return v, nil
+}
+func (r *wfBinReader) str() (string, error) {
+	n, err := r.u16()
+	if err != nil {
+		return "", err
+	}
+	if r.off+int(n) > len(r.b) {
+		return "", errWfTruncated
+	}
+	s := string(r.b[r.off : r.off+int(n)])
+	r.off += int(n)
+	return s, nil
+}
+func (r *wfBinReader) strList() ([]string, error) {
+	n, err := r.u16()
+	if err != nil {
+		return nil, err
+	}
+	if n > 256 {
+		return nil, errors.New("too many queues in workflow ZAP frame")
+	}
+	out := make([]string, 0, n)
+	for i := 0; i < int(n); i++ {
+		s, err := r.str()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// EncodeWfAttachBin encodes MethodWfAttach payload (zero JSON).
+func EncodeWfAttachBin(workerID string, queues []string, idle bool) []byte {
+	w := newWfBinWriter(64)
+	w.u8(wfZapWireVersion)
+	var flags byte
+	if idle {
+		flags = 1
+	}
+	w.u8(flags)
+	w.str(workerID)
+	w.strList(queues)
+	return w.b
+}
+
+func decodeWfAttachBin(raw []byte) (workerID string, queues []string, idle bool, err error) {
+	if len(raw) == 0 {
+		return "", nil, true, nil
+	}
+	r := &wfBinReader{b: raw}
+	ver, err := r.u8()
+	if err != nil || ver != wfZapWireVersion {
+		return "", nil, false, errors.New("unsupported workflow attach version")
+	}
+	flags, err := r.u8()
+	if err != nil {
+		return "", nil, false, err
+	}
+	workerID, err = r.str()
+	if err != nil {
+		return "", nil, false, err
+	}
+	queues, err = r.strList()
+	if err != nil {
+		return "", nil, false, err
+	}
+	return workerID, queues, (flags & 1) != 0, nil
+}
+
+func encodeWfAttachAckBin(workerID, org string, queues []string) []byte {
+	w := newWfBinWriter(64)
+	w.u8(wfZapWireVersion)
+	w.str(workerID)
+	w.str(org)
+	w.strList(queues)
+	return w.b
+}
+
+// EncodeWfReadyBin encodes MethodWfReady payload (zero JSON).
+func EncodeWfReadyBin(queues []string, idle bool) []byte {
+	w := newWfBinWriter(48)
+	w.u8(wfZapWireVersion)
+	var flags byte
+	if idle {
+		flags = 1
+	}
+	w.u8(flags)
+	w.strList(queues)
+	return w.b
+}
+
+func decodeWfReadyBin(raw []byte) (queues []string, idle bool, err error) {
+	if len(raw) == 0 {
+		return nil, true, nil
+	}
+	r := &wfBinReader{b: raw}
+	ver, err := r.u8()
+	if err != nil || ver != wfZapWireVersion {
+		return nil, false, errors.New("unsupported workflow ready version")
+	}
+	flags, err := r.u8()
+	if err != nil {
+		return nil, false, err
+	}
+	queues, err = r.strList()
+	if err != nil {
+		return nil, false, err
+	}
+	return queues, (flags & 1) != 0, nil
+}
+
+// EncodeWfWakePushBin encodes a compact server-pushed wake notification (~30 bytes, zero JSON).
+func EncodeWfWakePushBin(reason byte, ns, queue, wfID string) []byte {
+	w := newWfBinWriter(24 + len(ns) + len(queue) + len(wfID))
+	w.u32(MethodWfWakePush)
+	w.u8(wfZapWireVersion)
+	w.u8(reason)
+	w.str(ns)
+	w.str(queue)
+	w.str(wfID)
+	return w.b
+}
+
+// DecodeWfWakePushBin decodes a wake push payload (after stripping the 4-byte opcode).
+func DecodeWfWakePushBin(payload []byte) (reason byte, ns, queue, wfID string, err error) {
+	r := &wfBinReader{b: payload}
+	ver, err := r.u8()
+	if err != nil || ver != wfZapWireVersion {
+		return 0, "", "", "", errors.New("unsupported wake push version")
+	}
+	reason, err = r.u8()
+	if err != nil {
+		return 0, "", "", "", err
+	}
+	if ns, err = r.str(); err != nil {
+		return 0, "", "", "", err
+	}
+	if queue, err = r.str(); err != nil {
+		return 0, "", "", "", err
+	}
+	if wfID, err = r.str(); err != nil {
+		return 0, "", "", "", err
+	}
+	return reason, ns, queue, wfID, nil
+}
+
+// ---- Bidirectional ZAP Worker Hub ----
 
 type wfZapVerifier interface {
 	Validate(raw string) (cloud.VerifiedIdentity, error)
@@ -69,41 +267,6 @@ func activeWfZapVerifier() wfZapVerifier {
 		wfZapVal = cloud.NewTokenValidator(cloud.DiscoveryURL(), nil)
 	})
 	return wfZapVal
-}
-
-type wfAttachIn struct {
-	WorkerID string   `json:"worker_id,omitempty"`
-	Queues   []string `json:"queues,omitempty"`
-	Idle     bool     `json:"idle"`
-}
-
-type wfAttachOut struct {
-	WorkerID string   `json:"worker_id"`
-	Org      string   `json:"org"`
-	Queues   []string `json:"queues"`
-}
-
-type wfReadyIn struct {
-	Queues []string `json:"queues,omitempty"`
-	Idle   bool     `json:"idle"`
-}
-
-type wfWakeEvent struct {
-	Namespace  string `json:"namespace"`
-	Queue      string `json:"queue,omitempty"`
-	WorkflowID string `json:"workflow_id,omitempty"`
-	Reason     string `json:"reason"`
-}
-
-func encodeWfPush(opcode uint32, ev wfWakeEvent) ([]byte, error) {
-	raw, err := json.Marshal(ev)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]byte, 4+len(raw))
-	binary.LittleEndian.PutUint32(out[0:4], opcode)
-	copy(out[4:], raw)
-	return out, nil
 }
 
 type wfZapPeer struct {
@@ -146,17 +309,13 @@ func (p *wfZapPeer) setIdle(v bool) {
 	p.mu.Unlock()
 }
 
-func (p *wfZapPeer) wake(ev wfWakeEvent) error {
-	body, err := encodeWfPush(MethodWfWakePush, ev)
-	if err != nil {
-		return err
-	}
-	return p.push(p.attachPromise, http.StatusOK, body)
+func (p *wfZapPeer) wake(reason byte, ns, queue, wfID string) error {
+	return p.push(p.attachPromise, http.StatusOK, EncodeWfWakePushBin(reason, ns, queue, wfID))
 }
 
 type workflowZapHub struct {
 	mu    sync.RWMutex
-	peers map[string]map[*wfZapPeer]struct{} // org -> set of connected workers
+	peers map[string]map[*wfZapPeer]struct{}
 }
 
 func newWorkflowZapHub() *workflowZapHub {
@@ -185,8 +344,8 @@ func (h *workflowZapHub) detach(p *wfZapPeer) {
 	}
 }
 
-// Notify immediately pushes a MethodWfWakePush frame over native bidirectional
-// ZAP to every connected worker in org whose subscribed queues match.
+// Notify immediately pushes a zero-JSON binary MethodWfWakePush frame over
+// native bidirectional ZAP to every connected worker in org whose queues match.
 func (h *workflowZapHub) Notify(org, ns, queue, wfID string) int {
 	if h == nil || org == "" || !isLaneNS(ns) {
 		return 0
@@ -201,23 +360,78 @@ func (h *workflowZapHub) Notify(org, ns, queue, wfID string) int {
 	}
 	h.mu.RUnlock()
 
-	ev := wfWakeEvent{
-		Namespace:  ns,
-		Queue:      queue,
-		WorkflowID: wfID,
-		Reason:     "activity.scheduled",
-	}
 	sent := 0
 	for _, p := range targets {
-		if err := p.wake(ev); err == nil {
+		if err := p.wake(wfReasonScheduled, ns, queue, wfID); err == nil {
 			sent++
 		}
 	}
+	// Publish on the shared durable /v1/zap event bus so any subscribed client
+	// (hanzod, desktop, CLI, web) receives cursor-replayed binary wakes.
+	zapmux.Default().Publish(org, "workflow.gpu", EncodeWfWakePushBin(wfReasonScheduled, ns, queue, wfID)[4:])
 	return sent
 }
 
 func wsZap(c *zip.Ctx) error {
 	return serveWfWSZap(c, activeWfZapVerifier())
+}
+
+// registerWorkflowOnZapMux mounts the workflow GPU worker method range
+// (0x0300..0x0302) on the single canonical `/v1/zap` multiplexed gateway.
+func registerWorkflowOnZapMux(m *zapmux.Mux) {
+	if m == nil {
+		return
+	}
+	m.HandleRange(MethodWfAttach, MethodWfWakePush, func(_ context.Context, sess *zapmux.Session, call rpc.Call) ([]byte, uint32, error) {
+		var peer *wfZapPeer
+		if v, ok := sess.Get("workflow.peer"); ok {
+			peer, _ = v.(*wfZapPeer)
+		}
+		switch call.Method {
+		case MethodWfAttach:
+			workerID, queues, idle, err := decodeWfAttachBin(call.Payload)
+			if err != nil {
+				return []byte(err.Error()), http.StatusBadRequest, nil
+			}
+			if workerID == "" {
+				workerID = sess.Subject
+			}
+			p := &wfZapPeer{
+				workerID:      workerID,
+				org:           sess.Org,
+				subject:       sess.Subject,
+				attachPromise: call.PromiseID,
+				push:          sess.Push,
+				idle:          idle,
+			}
+			p.setQueues(queues)
+			sess.Set("workflow.peer", p)
+			wfHub.attach(p)
+			sess.OnClose(func() { wfHub.detach(p) })
+			_ = sess.Push(call.PromiseID, http.StatusOK, encodeWfAttachAckBin(workerID, sess.Org, queues))
+			_ = p.wake(wfReasonAttach, laneNS, "", "")
+			return nil, 0, nil
+		case MethodWfReady:
+			if peer == nil {
+				return []byte("workflow worker not attached"), http.StatusBadRequest, nil
+			}
+			queues, idle, err := decodeWfReadyBin(call.Payload)
+			if err != nil {
+				return []byte(err.Error()), http.StatusBadRequest, nil
+			}
+			if len(queues) > 0 {
+				peer.setQueues(queues)
+			}
+			peer.setIdle(idle)
+			_ = sess.Push(call.PromiseID, http.StatusOK, []byte{wfZapWireVersion, 1})
+			if idle {
+				_ = peer.wake(wfReasonReady, laneNS, "", "")
+			}
+			return nil, 0, nil
+		default:
+			return []byte("unknown workflow ZAP method"), http.StatusNotFound, nil
+		}
+	})
 }
 
 func serveWfWSZap(c *zip.Ctx, valid wfZapVerifier) error {
@@ -314,12 +528,10 @@ func runWfZapSession(conn *wsx.Conn, workerID string, valid wfZapVerifier) {
 				_ = pushFn(call.PromiseID, http.StatusForbidden, []byte("application tokens cannot attach as workflow workers"))
 				return
 			}
-			var in wfAttachIn
-			if len(call.Payload) > 0 {
-				if err := json.Unmarshal(call.Payload, &in); err != nil {
-					_ = pushFn(call.PromiseID, http.StatusBadRequest, []byte("invalid attach payload"))
-					return
-				}
+			_, queues, idle, err := decodeWfAttachBin(call.Payload)
+			if err != nil {
+				_ = pushFn(call.PromiseID, http.StatusBadRequest, []byte(err.Error()))
+				return
 			}
 			p := &wfZapPeer{
 				workerID:      workerID,
@@ -327,43 +539,35 @@ func runWfZapSession(conn *wsx.Conn, workerID string, valid wfZapVerifier) {
 				subject:       who.User,
 				attachPromise: call.PromiseID,
 				push:          pushFn,
-				idle:          in.Idle,
+				idle:          idle,
 			}
-			p.setQueues(in.Queues)
+			p.setQueues(queues)
 			peer = p
 			wfHub.attach(p)
 
-			ack, _ := json.Marshal(wfAttachOut{
-				WorkerID: workerID,
-				Org:      org,
-				Queues:   in.Queues,
-			})
-			if err := pushFn(call.PromiseID, http.StatusOK, ack); err != nil {
+			if err := pushFn(call.PromiseID, http.StatusOK, encodeWfAttachAckBin(workerID, org, queues)); err != nil {
 				return
 			}
-			// Trigger immediate drain on attach so queued jobs start with zero polling delay.
-			_ = p.wake(wfWakeEvent{Namespace: laneNS, Reason: "attach.drain"})
+			_ = p.wake(wfReasonAttach, laneNS, "", "")
 			continue
 		}
 
 		switch call.Method {
 		case MethodWfReady:
-			var in wfReadyIn
-			if len(call.Payload) > 0 {
-				if err := json.Unmarshal(call.Payload, &in); err != nil {
-					_ = pushFn(call.PromiseID, http.StatusBadRequest, []byte("invalid ready payload"))
-					continue
-				}
+			queues, idle, err := decodeWfReadyBin(call.Payload)
+			if err != nil {
+				_ = pushFn(call.PromiseID, http.StatusBadRequest, []byte(err.Error()))
+				continue
 			}
-			if len(in.Queues) > 0 {
-				peer.setQueues(in.Queues)
+			if len(queues) > 0 {
+				peer.setQueues(queues)
 			}
-			peer.setIdle(in.Idle)
-			if err := pushFn(call.PromiseID, http.StatusOK, []byte(`{"ok":true}`)); err != nil {
+			peer.setIdle(idle)
+			if err := pushFn(call.PromiseID, http.StatusOK, []byte{wfZapWireVersion, 1}); err != nil {
 				return
 			}
-			if in.Idle {
-				_ = peer.wake(wfWakeEvent{Namespace: laneNS, Reason: "worker.ready"})
+			if idle {
+				_ = peer.wake(wfReasonReady, laneNS, "", "")
 			}
 		default:
 			_ = pushFn(call.PromiseID, http.StatusNotFound, []byte("unknown workflow ZAP method"))
