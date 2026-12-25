@@ -815,3 +815,61 @@ func TestConfinedScienceDispatchRequiresResearchAndWorkflowGPUScopes(t *testing.
 		}
 	}
 }
+
+// A token that names routes reaches those, by those methods, and nothing else:
+// not another schedulable route, not a model call it did not name, and nothing
+// outside the list however it is named.
+func TestADelegatedTokenReachesOnlyTheRoutesItNames(t *testing.T) {
+	named := [][2]string{
+		{http.MethodPost, "/v1/notify/send"},
+		{http.MethodGet, "/v1/crm/contacts/:id"},
+	}
+	others := [][2]string{
+		{http.MethodPost, "/v1/notify/send/sms"},
+		{http.MethodPost, "/v1/chat/completions"},
+		{http.MethodPost, "/v1/crm/contacts/:id"},
+		{http.MethodGet, "/v1/models"},
+		{http.MethodPost, "/v1/account/keys"},
+		{http.MethodPost, "/v1/billing/topup"},
+		{http.MethodPost, manifest.MCPPath},
+	}
+	app, _, _, k, _, _ := boundaryApp(t, append(append([][2]string{}, named...), others...))
+	c := delegatedFor("acme", "member", time.Now().Add(time.Hour))
+	c.Scope = "ai:inference route:GET:/v1/crm/contacts/c1 route:POST:/v1/account/keys route:POST:/v1/notify/send"
+	tok := k.delegated(t, c)
+	for _, a := range [][2]string{{http.MethodPost, "/v1/notify/send"}, {http.MethodGet, "/v1/crm/contacts/c1"}} {
+		if got := through(t, app, a[0], a[1], tok); got != http.StatusOK {
+			t.Errorf("named %s %s answered %d, want 200", a[0], a[1], got)
+		}
+	}
+	for _, a := range others {
+		path := strings.Replace(a[1], ":id", "c1", 1)
+		if got := through(t, app, a[0], path, tok); got != http.StatusForbidden {
+			t.Errorf("%s %s answered %d, want 403", a[0], path, got)
+		}
+	}
+	if got := through(t, app, http.MethodGet, "/v1/crm/contacts/c2", tok); got != http.StatusForbidden {
+		t.Errorf("another record answered %d, want 403", got)
+	}
+}
+
+func TestSchedulable(t *testing.T) {
+	for _, r := range []Route{
+		{"POST", "/v1/notify/send"}, {"GET", "/v1/base/collections/leads/records"},
+		{"GET", "/v1/crm/contacts/abc-1"},
+	} {
+		if !Schedulable(r) {
+			t.Errorf("%s refused", r)
+		}
+	}
+	for _, r := range []Route{
+		{"POST", "/v1/auto/flows"}, {"PATCH", "/v1/crm/contacts/a"}, {"POST", "/v1/flows"},
+		{"GET", "/v1/base/collections/_superusers/records"}, {"GET", "/v1/crm/contacts/.."},
+		{"GET", "/v1/crm/contacts/%2e"}, {"GET", "/v1/crm/contacts/a/b"}, {"POST", "/v1/iam/users"},
+		{"GET", "/v1/notify/providers"}, {"POST", "/v1/tools/call"}, {"POST", "/mcp"},
+	} {
+		if Schedulable(r) {
+			t.Errorf("%s allowed", r)
+		}
+	}
+}

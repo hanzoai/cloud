@@ -51,10 +51,18 @@ type Delegation struct {
 	// Scopes lists optional bounded sub-scopes alongside ai:inference (e.g. "research",
 	// "workflow:gpu") for autonomous science runs. Empty requests ai:inference only.
 	Scopes []string
+	// Routes names the only addresses the token reaches, each Schedulable. Never
+	// beside Scopes.
+	Routes []Route
 }
 
-func delegationScope(extra []string) string {
+func delegationScope(extra []string, routes []Route) string {
 	out := []string{inferenceScope}
+	for _, r := range routes {
+		out = append(out, r.scope())
+	}
+	slices.Sort(out[1:])
+	out = slices.Compact(out)
 	for _, s := range extra {
 		s = strings.TrimSpace(s)
 		if (s == researchScope || s == workflowGPUScope) && !slices.Contains(out, s) {
@@ -123,7 +131,15 @@ func Delegate(ctx context.Context, actor oauth2.TokenSource, d Delegation) (Dele
 	if err != nil {
 		return Delegated{}, fmt.Errorf("delegate: this deployment's own token: %w", err)
 	}
-	requestedScope := delegationScope(d.Scopes)
+	for _, r := range d.Routes {
+		if !Schedulable(r) {
+			return Delegated{}, fmt.Errorf("delegate: %s is not a route a token may be delegated for", r)
+		}
+	}
+	if len(d.Routes) > 0 && len(d.Scopes) > 0 {
+		return Delegated{}, errors.New("delegate: a delegation names routes or science scopes, not both")
+	}
+	requestedScope := delegationScope(d.Scopes, d.Routes)
 	var out struct {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int    `json:"expires_in"`

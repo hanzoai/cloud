@@ -33,6 +33,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -409,11 +410,13 @@ func compileDAG(g *dagGraph) (*compiledDAG, error) {
 // ── unified DAG execution ───────────────────────────────────────────────────
 
 type dagExec struct {
-	ctx       context.Context
-	org       string
-	user      string
-	project   string
-	bearer    string
+	ctx     context.Context
+	org     string
+	user    string
+	project string
+	bearer  string
+	// grant is a scheduled run's, nil for a run by hand.
+	grant     *grant
 	workflow  string
 	sessionID string
 	runID     string
@@ -458,6 +461,10 @@ func (o ops) executeUnified(ctx context.Context, org, workflowID string, g *dagG
 	}
 
 	user, project, bearer := callerAuth(ctx)
+	held := grantFrom(ctx)
+	if held != nil {
+		user, project, bearer = held.user, cmp.Or(held.project, principal.DefaultProject), held.token
+	}
 
 	var payload any
 	inputText := in.Input.String()
@@ -485,6 +492,7 @@ func (o ops) executeUnified(ctx context.Context, org, workflowID string, g *dagG
 		user:      user,
 		project:   project,
 		bearer:    bearer,
+		grant:     held,
 		workflow:  workflowID,
 		sessionID: sessionID,
 		runID:     runID,
@@ -723,26 +731,26 @@ func (e *dagExec) runStep(node dagNode, kind string, rawCfg map[string]any, inEd
 		cfg = map[string]any{}
 	}
 
-	switch kind {
-	case "trigger", "start", "input", "webhook", "schedule", "cron", "manual":
+	switch stepClass(kind) {
+	case classTrigger:
 		return e.runTrigger(cfg), "", true, nil
 
-	case "wait", "delay", "sleep", "timer", "pause":
+	case classWait:
 		o, err := e.runWait(cfg)
 		return o, "", true, err
 
-	case "set", "setvar", "set_var", "var", "variables", "assign", "transform", "map", "template":
+	case classSet:
 		return e.runSet(cfg), "", true, nil
 
-	case "condition", "branch", "if", "switch", "router", "filter", "gate":
+	case classCondition:
 		o, br, ok := e.runCondition(rawCfg, cfg)
 		return o, br, ok, nil
 
-	case "agent", "llm", "ai", "chat", "enso", "zen", "completion", "prompt", "model":
+	case classAgent:
 		o, err := e.runAgent(cfg)
 		return o, "", true, err
 
-	case "kai", "decision", "decisions":
+	case classDecision:
 		if strVal(cfg, "endpoint") == "/v1/decisions" || cfg["choices"] != nil || cfg["rubric"] != nil || cfg["decision"] != nil {
 			o, err := e.runPlatformAction("/v1/decisions", cfg)
 			return o, "", true, err
@@ -750,19 +758,19 @@ func (e *dagExec) runStep(node dagNode, kind string, rawCfg map[string]any, inEd
 		o, err := e.runAgent(cfg)
 		return o, "", true, err
 
-	case "mcp", "tool", "mcp_tool", "function":
+	case classTool:
 		o, err := e.runMCPTool(cfg)
 		return o, "", true, err
 
-	case "http", "connector", "action", "request", "webhook_out", "api", "notify", "tel", "base", "email", "social", "inbox", "campaign", "content", "marketing":
+	case classHTTP:
 		o, err := e.runHTTPOrAction(kind, cfg)
 		return o, "", true, err
 
-	case "media", "comfy", "studio", "image", "video", "audio", "gpu", "render":
+	case classMedia:
 		o, err := e.runMedia(kind, cfg)
 		return o, "", true, err
 
-	case "output", "end", "result", "response", "sink":
+	case classOutput:
 		return e.runOutput(cfg, inEdges), "", true, nil
 
 	default:
@@ -773,6 +781,47 @@ func (e *dagExec) runStep(node dagNode, kind string, rawCfg map[string]any, inEd
 			"config": cfg,
 		}, "", true, nil
 	}
+}
+
+// The classes of step: what a node's kind makes it do.
+const (
+	classOther = iota
+	classTrigger
+	classWait
+	classSet
+	classCondition
+	classAgent
+	classDecision
+	classTool
+	classHTTP
+	classMedia
+	classOutput
+)
+
+func stepClass(kind string) int {
+	switch kind {
+	case "trigger", "start", "input", "webhook", "schedule", "cron", "manual":
+		return classTrigger
+	case "wait", "delay", "sleep", "timer", "pause":
+		return classWait
+	case "set", "setvar", "set_var", "var", "variables", "assign", "transform", "map", "template":
+		return classSet
+	case "condition", "branch", "if", "switch", "router", "filter", "gate":
+		return classCondition
+	case "agent", "llm", "ai", "chat", "enso", "zen", "completion", "prompt", "model":
+		return classAgent
+	case "kai", "decision", "decisions":
+		return classDecision
+	case "mcp", "tool", "mcp_tool", "function":
+		return classTool
+	case "http", "connector", "action", "request", "webhook_out", "api", "notify", "tel", "base", "email", "social", "inbox", "campaign", "content", "marketing":
+		return classHTTP
+	case "media", "comfy", "studio", "image", "video", "audio", "gpu", "render":
+		return classMedia
+	case "output", "end", "result", "response", "sink":
+		return classOutput
+	}
+	return classOther
 }
 
 // ── trigger / wait ──────────────────────────────────────────────────────────
@@ -1415,11 +1464,10 @@ func studioBaseURL() string {
 }
 
 func (e *dagExec) platformToken() string {
-	if e.bearer != "" {
+	// A run speaks for somebody or for nobody: no key of the deployment's own
+	// stands in, so no step spends or acts as the platform.
+	if e.bearer != "" || e.grant != nil {
 		return e.bearer
-	}
-	if k := cmp.Or(env.Or("HANZO_AI_API_KEY", ""), env.Or("CLOUD_AI_API_KEY", "")); k != "" {
-		return k
 	}
 	if cloudiam.DevBootstrapAllowed() {
 		return env.Or("HANZO_API_KEY", "")
@@ -1431,12 +1479,18 @@ func (e *dagExec) doPlatformJSON(method, fullURL string, body any, to time.Durat
 	ctx, cancel := context.WithTimeout(e.ctx, to)
 	defer cancel()
 	var rdr io.Reader
+	var err error
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
 			return 0, nil, err
 		}
 		rdr = bytes.NewReader(encoded)
+	}
+	if e.grant != nil {
+		if fullURL, err = e.grant.address(method, fullURL); err != nil {
+			return 0, nil, stepClientError{err}
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, fullURL, rdr)
 	if err != nil {
@@ -1453,7 +1507,8 @@ func (e *dagExec) doPlatformJSON(method, fullURL string, body any, to time.Durat
 	if e.project != "" && !principal.IsDefaultProject(e.project) {
 		req.Header.Set("X-Project-Id", e.project)
 	}
-	if tok := e.platformToken(); tok != "" {
+	tok := e.platformToken()
+	if tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	resp, err := dagPlatformClient.Do(req)
@@ -1465,7 +1520,29 @@ func (e *dagExec) doPlatformJSON(method, fullURL string, body any, to time.Durat
 	if err != nil {
 		return resp.StatusCode, nil, fmt.Errorf("platform response read failed")
 	}
+	// A reply that repeats the credential reaches no output, record or log.
+	if tok != "" {
+		raw = bytes.ReplaceAll(raw, []byte(tok), []byte("[redacted]"))
+	}
 	return resp.StatusCode, raw, nil
+}
+
+// address is where a scheduled run sends a call: this deployment's own address,
+// whatever host the step's kind would use, and only for a route its grant names.
+func (g *grant) address(method, fullURL string) (string, error) {
+	u, err := url.Parse(fullURL)
+	if err != nil {
+		return "", errors.New("invalid platform address")
+	}
+	at := cloud.Route{Method: method, Path: strings.TrimRight(u.Path, "/")}
+	if !slices.Contains(g.routes, at) || u.RawPath != "" {
+		return "", fmt.Errorf("%s is not a route this flow's steps name", at)
+	}
+	to := platformBaseURL() + at.Path
+	if u.RawQuery != "" {
+		to += "?" + u.RawQuery
+	}
+	return to, nil
 }
 
 func isAutoRouterModel(model string) bool {
@@ -1697,8 +1774,9 @@ func validatePlatformPath(raw string) (string, error) {
 
 var safeCollectionRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
-func (e *dagExec) runHTTPOrAction(kind string, cfg map[string]any) (map[string]any, error) {
-	// 1. Explicit relative platform endpoint (/v1/notify, /v1/tel, /v1/decisions, /v1/base, ...).
+// platformEndpoint is the relative platform address an http-class step calls,
+// and whether it calls one at all rather than a URL of its own.
+func platformEndpoint(kind string, cfg map[string]any) (string, bool, error) {
 	endpoint := cmp.Or(strVal(cfg, "endpoint"), strVal(cfg, "path"))
 	service := strings.ToLower(cmp.Or(strVal(cfg, "service"), strVal(cfg, "action")))
 	rawURL := strVal(cfg, "url")
@@ -1730,7 +1808,7 @@ func (e *dagExec) runHTTPOrAction(kind string, cfg map[string]any) (map[string]a
 				endpoint = "/v1/base"
 				if col := strVal(cfg, "collection"); col != "" {
 					if !safeCollectionRE.MatchString(col) {
-						return nil, stepClientError{fmt.Errorf("invalid base collection %q", col)}
+						return "", false, fmt.Errorf("invalid base collection %q", col)
 					}
 					endpoint = "/v1/base/collections/" + col + "/records"
 				}
@@ -1755,8 +1833,22 @@ func (e *dagExec) runHTTPOrAction(kind string, cfg map[string]any) (map[string]a
 				endpoint = "/v1/marketing/campaigns"
 			}
 		}
+		return endpoint, true, nil
+	}
+	return "", false, nil
+
+}
+
+func (e *dagExec) runHTTPOrAction(kind string, cfg map[string]any) (map[string]any, error) {
+	// 1. Explicit relative platform endpoint (/v1/notify, /v1/tel, /v1/decisions, /v1/base, ...).
+	endpoint, platform, err := platformEndpoint(kind, cfg)
+	if err != nil {
+		return nil, stepClientError{err}
+	}
+	if platform {
 		return e.runPlatformAction(endpoint, cfg)
 	}
+	rawURL := strVal(cfg, "url")
 
 	// 2. Tenant-supplied external HTTP / connector URL — strictly via hanzoai/outbound.
 	if rawURL == "" {
@@ -1998,16 +2090,33 @@ func notifyFailure(raw []byte) error {
 
 // ── Studio / Comfy GPU media step (HTTP-isolated) ───────────────────────────
 
-func (e *dagExec) runMedia(kind string, cfg map[string]any) (map[string]any, error) {
-	isComfy := kind == "comfy" ||
+// isComfy reports whether a media step submits a studio graph.
+func isComfy(kind string, cfg map[string]any) bool {
+	return kind == "comfy" ||
 		strings.EqualFold(strVal(cfg, "mode"), "comfy") ||
 		strVal(cfg, "endpoint") == "/v1/prompt" ||
 		cfg["prompt_graph"] != nil ||
 		cfg["workflow"] != nil
+}
 
+// mediaEndpoint is the address a media generation step calls.
+func mediaEndpoint(kind string, cfg map[string]any) (string, error) {
+	if ep := strVal(cfg, "endpoint"); ep != "" {
+		return validatePlatformPath(ep)
+	}
+	switch strings.ToLower(cmp.Or(strVal(cfg, "mediaType"), kind)) {
+	case "audio", "speech", "voice":
+		return "/v1/audio/speech", nil
+	case "video":
+		return "/v1/videos/generations", nil
+	}
+	return "/v1/images/generations", nil
+}
+
+func (e *dagExec) runMedia(kind string, cfg map[string]any) (map[string]any, error) {
 	var endpoint string
 	var reqBody map[string]any
-	if isComfy {
+	if isComfy(kind, cfg) {
 		endpoint = "/v1/prompt"
 		graph := cfg["prompt_graph"]
 		if graph == nil {
@@ -2024,23 +2133,11 @@ func (e *dagExec) runMedia(kind string, cfg map[string]any) (map[string]any, err
 			reqBody["extra_data"] = extra
 		}
 	} else {
-		if ep := strVal(cfg, "endpoint"); ep != "" {
-			safe, err := validatePlatformPath(ep)
-			if err != nil {
-				return nil, stepClientError{err}
-			}
-			endpoint = safe
-		} else {
-			mediaType := strings.ToLower(cmp.Or(strVal(cfg, "mediaType"), kind))
-			switch mediaType {
-			case "audio", "speech", "voice":
-				endpoint = "/v1/audio/speech"
-			case "video":
-				endpoint = "/v1/videos/generations"
-			default:
-				endpoint = "/v1/images/generations"
-			}
+		safe, err := mediaEndpoint(kind, cfg)
+		if err != nil {
+			return nil, stepClientError{err}
 		}
+		endpoint = safe
 		prompt := cmp.Or(strVal(cfg, "prompt"), e.lastText, e.input)
 		reqBody = map[string]any{
 			"model":  cmp.Or(strVal(cfg, "model"), "iro"),

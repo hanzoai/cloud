@@ -17,10 +17,10 @@ import (
 )
 
 func TestDelegationScope(t *testing.T) {
-	if got := delegationScope(nil); got != inferenceScope {
-		t.Fatalf("delegationScope(nil) = %q, want %q", got, inferenceScope)
+	if got := delegationScope(nil, nil); got != inferenceScope {
+		t.Fatalf("delegationScope(nil, nil) = %q, want %q", got, inferenceScope)
 	}
-	if got := delegationScope([]string{"research", "ai:inference", "research", "workflow:gpu", "  "}); got != "ai:inference research workflow:gpu" {
+	if got := delegationScope([]string{"research", "ai:inference", "research", "workflow:gpu", "  "}, nil); got != "ai:inference research workflow:gpu" {
 		t.Fatalf("delegationScope = %q, want %q", got, "ai:inference research workflow:gpu")
 	}
 }
@@ -172,5 +172,17 @@ func TestCallerIssuerAndTokenValidatorIssuer(t *testing.T) {
 	}
 	if gotIssuer != issuer {
 		t.Fatalf("CallerIssuer = %q, want %q", gotIssuer, issuer)
+	}
+}
+
+// Routes are asked for as route:METHOD:/path entries beside ai:inference, each once.
+func TestDelegationScopeNamesRoutes(t *testing.T) {
+	send, list := Route{"POST", "/v1/notify/send"}, Route{"GET", "/v1/crm/contacts"}
+	got := delegationScope(nil, []Route{send, list, send})
+	if want := "ai:inference route:GET:/v1/crm/contacts route:POST:/v1/notify/send"; got != want {
+		t.Fatalf("scope = %q, want %q", got, want)
+	}
+	if routes, named := routesOf(got); !named || len(routes) != 2 || routes[1] != send {
+		t.Fatalf("routes = %v %v", routes, named)
 	}
 }

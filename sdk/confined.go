@@ -127,7 +127,8 @@ func inferenceOnly(path, method string) error {
 // confinedAllowed evaluates whether a confined delegated token carrying scope
 // may reach path (already RoutePath) by method.
 //
-//   - Every confined token reaches modelCalls and read-only /v1/models.
+//   - A token whose scope names routes (route.go) reaches those and nothing else.
+//   - Every other confined token reaches modelCalls and read-only /v1/models.
 //   - A token additionally delegated `research` reaches org-scoped /v1/research/*
 //     (experiments, runs, benchmarks, hypotheses, claims, candidates, artifacts,
 //     evidence, regressions, xp), while visibility/consent grants (/v1/research/grants)
@@ -137,6 +138,12 @@ func inferenceOnly(path, method string) error {
 //     workflow namespace, machine/cluster mutation, KMS, IAM, billing, and MCP/call
 //     doors remain blocked.
 func confinedAllowed(scope, path, method string) error {
+	if routes, named := routesOf(scope); named {
+		if routeAllowed(routes, path, method) {
+			return nil
+		}
+		return zip.Errorf(http.StatusForbidden, "this token was delegated for named routes; it may not reach %s %s", method, path)
+	}
 	for _, a := range modelCalls {
 		if path == a.path && method == a.method {
 			return nil

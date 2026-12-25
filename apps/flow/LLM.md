@@ -42,6 +42,15 @@ delegate over the internal ZAP plane to:
 
 Sealed `eval.*` types cannot be submitted directly (`422`) and their results are redacted on `GET /v1/flow/runs/{id}`.
 
+## Scheduled Runs
+
+- Identity is `run_as_*` on the flow row, stamped from `principal.Signed` by create, a change of graph or schedule, and enable. A key, a machine or a support session leaves it empty.
+- Every run: `iam_voided`, then membership (the delegation checks it). A permanent refusal disables the flow once and says why in `blocked`; "could not check" does not.
+- Token scope is `ai:inference` plus `route:METHOD:/path` from the stored graph; `sdk/route.go` lists what may be named. Route settings must not be templated. MCP, tool and studio graph steps are refused.
+- One attempt. The run row is written first; a tick handed out again runs nothing.
+- No run fee on scheduled runs (`scheduledRunFee`). Model calls and paid steps are charged by the routes they call.
+- Needs IAM that accepts route scopes (`schema.DelegationScope`); against an older one a run records "could not check".
+
 ## Tenancy, Protected Runs, and Tests
 
 - Org identity comes strictly from the validated principal (`principal.Acting`), never caller input.

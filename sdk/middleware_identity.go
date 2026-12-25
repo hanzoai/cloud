@@ -824,7 +824,7 @@ func (c *idClaims) admits(z *zip.Ctx) error {
 			err = noRetrieval(z)
 		}
 		if err != nil {
-			slog.Warn("identity: a delegated token reached past model calls",
+			slog.Warn("identity: a delegated token reached past what it was delegated for",
 				"sub", c.Subject, "org", c.Home(), "agent", c.agent, "method", z.Method(), "path", path)
 		}
 		return err

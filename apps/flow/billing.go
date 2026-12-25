@@ -29,6 +29,8 @@ package flow
 import (
 	"context"
 
+	"hanzo.ai/account"
+
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/geo"
 	"hanzo.ai/cloud/sdk/meter"
@@ -90,5 +92,27 @@ func (o ops) meter(ctx context.Context) {
 		Project:     principal.Project(c),
 		RequestID:   c.RequestID(),
 		ClientIP:    geo.IP(c),
+	})
+}
+
+// gateScheduled and meterScheduled are gate and meter for a run with no request,
+// charged to the person it runs as. Behind scheduledRunFee.
+func (o ops) gateScheduled(ctx context.Context, payer account.Account, project string) error {
+	if !scheduledRunFee {
+		return nil
+	}
+	return o.s.Bill.Authorize(ctx, payer, project, project != "" && !principal.IsDefaultProject(project), meterKind,
+		cloud.ResourceFeeCents(feeEnvPrefix, meterKind))
+}
+
+func (o ops) meterScheduled(payer account.Account, project, run string) {
+	if !scheduledRunFee {
+		return
+	}
+	o.s.Bill.Record(payer, meterKind, meter.Usage{
+		Model:       meterKind,
+		AmountCents: cloud.ResourceFeeCents(feeEnvPrefix, meterKind),
+		Project:     project,
+		RequestID:   run,
 	})
 }

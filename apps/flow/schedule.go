@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,10 +16,12 @@ import (
 	"time"
 
 	"github.com/robfig/cron/v3"
+	"hanzo.ai/account"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/mint"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/namespace"
+	"hanzo.ai/tasks/pkg/sdk/activity"
 	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
 	"hanzo.ai/tasks/pkg/sdk/temporal"
 	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"
@@ -68,8 +72,8 @@ type FlowDAGResult struct {
 	Summary string `json:"summary,omitempty"`
 }
 
-// FlowDAGWorkflow executes one scheduled flow DAG tick as a retried activity on
-// the shared org-agnostic flow-runs worker.
+// FlowDAGWorkflow executes one scheduled flow DAG tick on the shared
+// org-agnostic flow-runs worker. It is attempted once: its steps send and spend.
 func FlowDAGWorkflow(ctx workflow.Context, in FlowDAGInput) (FlowDAGResult, error) {
 	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: timeoutRun,
@@ -77,7 +81,7 @@ func FlowDAGWorkflow(ctx workflow.Context, in FlowDAGInput) (FlowDAGResult, erro
 			InitialInterval:    2 * time.Second,
 			BackoffCoefficient: 2.0,
 			MaximumInterval:    time.Minute,
-			MaximumAttempts:    3,
+			MaximumAttempts:    1,
 		},
 	})
 	var out FlowDAGResult
@@ -113,62 +117,124 @@ func ExecuteFlowDAGActivity(ctx context.Context, in FlowDAGInput) (FlowDAGResult
 	if !ok || !w.Enabled {
 		return FlowDAGResult{FlowID: flowID, Status: "skipped"}, nil
 	}
+	return o.runScheduled(ctx, st, org, w, scheduledRunID(ctx, org), in.Input)
+}
+
+// scheduledRunID names the run of one tick, the same each time the engine hands
+// that tick out.
+func scheduledRunID(ctx context.Context, org string) string {
+	info := activity.GetInfo(ctx)
+	if info.WorkflowExecution.RunID == "" {
+		return mint.ID("run")
+	}
+	sum := sha256.Sum256([]byte(org + "\x00" + info.WorkflowExecution.WorkflowID + "\x00" + info.WorkflowExecution.RunID + "\x00" + info.ActivityID))
+	return "run_" + hex.EncodeToString(sum[:16])
+}
+
+// runScheduled records the tick, decides whether it may run, and runs it. A tick
+// handed out again — the server that had it stopped — runs nothing.
+func (o ops) runScheduled(ctx context.Context, st *flowStore, org string, w flowWorkflow, runID, input string) (FlowDAGResult, error) {
+	failed := FlowDAGResult{RunID: runID, FlowID: w.ID, Status: runStatusFailed}
+	// A record is written even when the run's own context is already over.
+	keep := context.WithoutCancel(ctx)
+	logged := func(what string, err error) {
+		if err != nil {
+			o.s.Log.Error("flow: "+what, "org", org, "flow", w.ID, "run", runID, "err", err)
+		}
+	}
+	logged("an interrupted run was not marked", st.FailInterrupted(keep, org, w.ID))
+	fresh, err := st.ReserveStageRun(keep, durableFlowRun{
+		ID: runID, Org: org, PrincipalUser: w.RunAs, WorkflowID: w.ID,
+		Action: scheduledAction, Status: runStatusRunning,
+	})
+	if err != nil {
+		logged("the run was not recorded, so it did not start", err)
+		return failed, err
+	}
+	if !fresh {
+		logged("the run was not marked interrupted", st.FailRun(keep, org, runID, interrupted))
+		return failed, nil
+	}
+	settle := func(status, response string) {
+		logged("the run's end was not recorded", st.CompleteStageRun(keep, org, runID, status, "", response))
+	}
+	refuse := func(r *refusal) (FlowDAGResult, error) {
+		settle(runStatusFailed, failure(r.why))
+		if r.stop {
+			stopped, err := st.StopSchedule(keep, org, w.ID, w.UpdatedAt, r.why)
+			logged("the schedule was not stopped", err)
+			if stopped {
+				logged("the schedule was not disarmed", disarmFlowSchedule(flowTasksEngine(), org, w.ID))
+			}
+		}
+		failed.Summary = r.why
+		return failed, nil
+	}
 
 	raw, err := json.Marshal(&w)
 	if err != nil {
-		return FlowDAGResult{FlowID: flowID, Status: runStatusFailed}, err
+		return refuse(&refusal{why: err.Error()})
 	}
 	// Protected workflows require a server-authoritative approval per run and
 	// must never bypass their approval gate on a scheduled tick.
 	if inspectWorkflowPolicy(raw).hasProtectedExecution() {
-		return FlowDAGResult{FlowID: flowID, Status: runStatusFailed}, errors.New("flow: scheduled execution refused for approval-gated flow")
+		return refuse(&refusal{why: "scheduled execution is refused for an approval-gated flow", stop: true})
 	}
-
 	g, ok, parseErr := parseUnifiedGraph(raw)
 	if !ok {
-		return FlowDAGResult{FlowID: flowID, Status: runStatusFailed}, errors.New("flow: unsupported graph schema")
+		return refuse(&refusal{why: "unsupported graph schema", stop: true})
 	}
 	if parseErr != nil {
-		return FlowDAGResult{FlowID: flowID, Status: runStatusFailed}, parseErr
+		return refuse(&refusal{why: parseErr.Error(), stop: true})
 	}
 	compiled, err := compileDAG(g)
 	if err != nil {
-		return FlowDAGResult{FlowID: flowID, Status: runStatusFailed}, err
+		return refuse(&refusal{why: err.Error(), stop: true})
 	}
 
-	runCtx, cancel := context.WithTimeout(ctx, timeoutRun)
+	held, release, no := o.admit(ctx, org, w, compiled, runID)
+	if no != nil {
+		return refuse(no)
+	}
+	defer release()
+	var payer account.Account
+	if scheduledRunFee && held.token != "" {
+		payer = held.payer(org)
+		if err := o.gateScheduled(ctx, payer, held.project); err != nil {
+			return refuse(&refusal{why: err.Error()})
+		}
+	}
+
+	runCtx, cancel := context.WithTimeout(withGrant(ctx, held), timeoutRun)
 	defer cancel()
 	trace, runErr := o.executeUnified(runCtx, org, w.ID, g, compiled, &flowRun{
 		Flow:     w.ID,
 		Workflow: w.ID,
-		Input:    flowRunInputString(in.Input),
+		Input:    flowRunInputString(input),
 	})
+	trace.RunID = runID
 	o.s.State.runs.record(org, w.ID, trace)
 
-	runID := cmp.Or(trace.RunID, mint.ID("run"))
 	status := runStatusCompleted
 	if runErr != nil || trace.Status == runStatusFailed {
 		status = runStatusFailed
 	}
-	if encoded, merr := json.Marshal(trace); merr == nil {
-		_ = st.RecordCompletedRun(ctx, durableFlowRun{
-			ID:           runID,
-			Org:          org,
-			WorkflowID:   w.ID,
-			Action:       "flow.schedule.run",
-			Status:       status,
-			ResponseJSON: string(encoded),
-		})
+	encoded, err := json.Marshal(trace)
+	switch {
+	case ctx.Err() != nil:
+		status, encoded = runStatusFailed, []byte(failure(interrupted))
+	case err != nil:
+		logged("the run's trace could not be encoded", err)
+		encoded = []byte(failure("the run's trace could not be recorded"))
 	}
+	settle(status, string(encoded))
 	if runErr != nil {
-		return FlowDAGResult{RunID: runID, FlowID: w.ID, Status: runStatusFailed}, runErr
+		return failed, runErr
 	}
-	return FlowDAGResult{
-		RunID:   runID,
-		FlowID:  w.ID,
-		Status:  trace.Status,
-		Summary: trace.Summary,
-	}, nil
+	if scheduledRunFee && held.token != "" {
+		o.meterScheduled(payer, held.project, runID)
+	}
+	return FlowDAGResult{RunID: runID, FlowID: w.ID, Status: trace.Status, Summary: trace.Summary}, nil
 }
 
 // ── schedule extraction & validation ────────────────────────────────────────

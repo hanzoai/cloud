@@ -846,6 +846,7 @@ var allowedRequestUses = map[string]string{
 	"apps/esign/store.go":          "the address and agent a signature is recorded with",
 	"apps/flow/dag.go":             "the caller's user, project and bearer, which a step runs as",
 	"apps/flow/gate.go":            "the signed-in subject an approval is consumed by",
+	"apps/flow/identity.go":        "the signed-in person a schedule is stamped to run as, read from the identity boundary",
 	"apps/flow/runs.go":            "a sibling call made as the caller, and the headers an async run keeps",
 	"apps/functions/fleet.go":      "a sibling call made as the caller (cloud.As forwards its identity)",
 	"apps/git/exchange.go":         "the signed principal whose token is exchanged for the forge",

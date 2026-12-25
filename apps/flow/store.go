@@ -107,7 +107,11 @@ CREATE TABLE IF NOT EXISTS flow_workflows (
   enabled     INTEGER NOT NULL DEFAULT 0,
   schedule    TEXT NOT NULL DEFAULT '',
   created_at  BIGINT NOT NULL,
-  updated_at  BIGINT NOT NULL
+  updated_at  BIGINT NOT NULL,
+  run_as_sub     TEXT NOT NULL DEFAULT '',
+  run_as_project TEXT NOT NULL DEFAULT '',
+  run_as_at      BIGINT NOT NULL DEFAULT 0,
+  run_note       TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ix_flow_workflows_org
   ON flow_workflows(org, created_at);
@@ -143,10 +147,14 @@ CREATE INDEX IF NOT EXISTS ix_flow_workflows_org
 				}
 			}
 		}
-		// Ensure enabled and schedule exist on pre-existing flow_workflows tables.
+		// Ensure the later columns exist on pre-existing flow_workflows tables.
 		for _, col := range []struct{ name, ddl string }{
 			{"enabled", `ALTER TABLE flow_workflows ADD COLUMN enabled INTEGER NOT NULL DEFAULT 0`},
 			{"schedule", `ALTER TABLE flow_workflows ADD COLUMN schedule TEXT NOT NULL DEFAULT ''`},
+			{"run_as_sub", `ALTER TABLE flow_workflows ADD COLUMN run_as_sub TEXT NOT NULL DEFAULT ''`},
+			{"run_as_project", `ALTER TABLE flow_workflows ADD COLUMN run_as_project TEXT NOT NULL DEFAULT ''`},
+			{"run_as_at", `ALTER TABLE flow_workflows ADD COLUMN run_as_at BIGINT NOT NULL DEFAULT 0`},
+			{"run_note", `ALTER TABLE flow_workflows ADD COLUMN run_note TEXT NOT NULL DEFAULT ''`},
 		} {
 			hasCol, herr := d.HasColumn(ctx, tx, "flow_workflows", col.name)
 			if herr != nil {
@@ -347,6 +355,37 @@ func (s *flowStore) RecordCompletedRun(ctx context.Context, rec durableFlowRun) 
 	return err
 }
 
+// A scheduled run's row is written running before its first step, so a run whose
+// server stops is still there to be marked failed.
+const scheduledAction = "flow.schedule.run"
+
+// interruptedAfter is how long a scheduled run may read running: longer than any
+// run's own deadline.
+const interruptedAfter = timeoutRun + time.Minute
+
+// FailRun marks a run that still reads running as failed, saying why.
+func (s *flowStore) FailRun(ctx context.Context, org, runID, why string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE flow_runs SET status=$1, response_json=$2, updated_at=$3 WHERE org=$4 AND id=$5 AND status=$6`,
+		runStatusFailed, failure(why), time.Now().UnixMilli(), org, runID, runStatusRunning)
+	return err
+}
+
+// FailInterrupted marks the workflow's scheduled runs that outlived any run.
+func (s *flowStore) FailInterrupted(ctx context.Context, org, workflowID string) error {
+	now := time.Now()
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE flow_runs SET status=$1, response_json=$2, updated_at=$3 WHERE org=$4 AND workflow_id=$5 AND action=$6 AND status=$7 AND updated_at<$8`,
+		runStatusFailed, failure(interrupted), now.UnixMilli(), org, workflowID, scheduledAction, runStatusRunning, now.Add(-interruptedAfter).UnixMilli())
+	return err
+}
+
+// failure is the record of a run that did not finish.
+func failure(why string) string {
+	b, _ := json.Marshal(map[string]string{"error": why})
+	return string(b)
+}
+
 // ListRuns reads durable flow run records scoped strictly to (org, workflowID)
 // with exact-match optional filters. Empty filter values are omitted; non-empty
 // idempotencyKey matches ONLY exact persisted idempotency_key or
@@ -391,14 +430,15 @@ FROM flow_runs WHERE org=$1 AND workflow_id=$2`
 
 // ── workflows ───────────────────────────────────────────────────────────────
 
-const workflowColumns = `id,name,description,data,locked,enabled,schedule,created_at,updated_at`
+const workflowColumns = `id,name,description,data,locked,enabled,schedule,created_at,updated_at,run_as_sub,run_as_project,run_as_at,run_note`
 
 func scanWorkflow(row interface{ Scan(...any) error }) (flowWorkflow, error) {
 	var w flowWorkflow
 	var data string
 	var locked int
 	var enabled int
-	if err := row.Scan(&w.ID, &w.Name, &w.Description, &data, &locked, &enabled, &w.Schedule, &w.CreatedAt, &w.UpdatedAt); err != nil {
+	if err := row.Scan(&w.ID, &w.Name, &w.Description, &data, &locked, &enabled, &w.Schedule, &w.CreatedAt, &w.UpdatedAt,
+		&w.RunAs, &w.runProject, &w.runAsAt, &w.Blocked); err != nil {
 		return w, err
 	}
 	w.Data = json.RawMessage(data)
@@ -420,8 +460,9 @@ func (s *flowStore) PutWorkflow(ctx context.Context, org string, w flowWorkflow)
 		return err
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO flow_workflows (id,org,name,description,data,locked,enabled,schedule,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		w.ID, org, w.Name, w.Description, string(w.Data), boolInt(w.Locked), boolInt(w.Enabled), w.Schedule, w.CreatedAt, w.UpdatedAt)
+		`INSERT INTO flow_workflows (id,org,name,description,data,locked,enabled,schedule,created_at,updated_at,run_as_sub,run_as_project,run_as_at,run_note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+		w.ID, org, w.Name, w.Description, string(w.Data), boolInt(w.Locked), boolInt(w.Enabled), w.Schedule, w.CreatedAt, w.UpdatedAt,
+		w.RunAs, w.runProject, w.runAsAt, w.Blocked)
 	if err != nil {
 		return fmt.Errorf("insert flow workflow: %w", err)
 	}
@@ -471,12 +512,29 @@ func (s *flowStore) UpdateWorkflow(ctx context.Context, org string, w flowWorkfl
 		return err
 	}
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE flow_workflows SET name=$3, description=$4, data=$5, locked=$6, enabled=$7, schedule=$8, updated_at=$9 WHERE org=$1 AND id=$2`,
-		org, w.ID, w.Name, w.Description, string(w.Data), boolInt(w.Locked), boolInt(w.Enabled), w.Schedule, w.UpdatedAt)
+		`UPDATE flow_workflows SET name=$1, description=$2, data=$3, locked=$4, enabled=$5, schedule=$6, updated_at=$7, run_as_sub=$8, run_as_project=$9, run_as_at=$10, run_note=$11 WHERE org=$12 AND id=$13`,
+		w.Name, w.Description, string(w.Data), boolInt(w.Locked), boolInt(w.Enabled), w.Schedule, w.UpdatedAt,
+		w.RunAs, w.runProject, w.runAsAt, w.Blocked, org, w.ID)
 	if err != nil {
 		return fmt.Errorf("update flow workflow: %w", err)
 	}
 	return nil
+}
+
+// StopSchedule disables a flow and says why, unless it changed since it was read
+// at seen. It reports whether it did, so a flow is stopped once.
+func (s *flowStore) StopSchedule(ctx context.Context, org, id string, seen int64, why string) (bool, error) {
+	if err := dialect.Text(org, id, why); err != nil {
+		return false, err
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE flow_workflows SET enabled=0, run_note=$1, updated_at=$2 WHERE org=$3 AND id=$4 AND updated_at=$5 AND enabled=1`,
+		why, max(time.Now().UnixMilli(), seen+1), org, id, seen)
+	if err != nil {
+		return false, fmt.Errorf("stop flow schedule: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 type enabledFlowRecord struct {
@@ -500,7 +558,8 @@ func (s *flowStore) ListEnabledFlows(ctx context.Context) ([]enabledFlowRecord, 
 		var data string
 		var locked int
 		var enabled int
-		if err := rows.Scan(&org, &w.ID, &w.Name, &w.Description, &data, &locked, &enabled, &w.Schedule, &w.CreatedAt, &w.UpdatedAt); err != nil {
+		if err := rows.Scan(&org, &w.ID, &w.Name, &w.Description, &data, &locked, &enabled, &w.Schedule, &w.CreatedAt, &w.UpdatedAt,
+			&w.RunAs, &w.runProject, &w.runAsAt, &w.Blocked); err != nil {
 			return nil, fmt.Errorf("scan enabled flow: %w", err)
 		}
 		w.Data = json.RawMessage(data)

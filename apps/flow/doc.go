@@ -29,6 +29,12 @@
 // own bearer and the validated org; a step that calls a tenant-supplied URL
 // dials through hanzoai/outbound and carries no credential at all.
 //
+// SCHEDULED RUNS (identity.go). A schedule runs as the signed-in person who last
+// changed what it runs or when, on a token delegated for the routes its stored
+// steps name, ended with the run. IAM is asked again at every run whether that
+// person may still act. A run is attempted once and recorded before its first
+// step, so one whose server stops reads failed and is not repeated.
+//
 // PROTECTED RUNS. A workflow that declares requires_approval or any gated
 // stage is protected as a whole: every run consumes one approval, bound to the
 // server's digest of exactly what executes — the workflow record as stored,

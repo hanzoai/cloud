@@ -176,6 +176,15 @@ type flowWorkflow struct {
 	// UpdatedAt is when the flow last changed; an approval is bound to the
 	// version it was granted on, so a change invalidates it.
 	UpdatedAt int64 `json:"updated_at"`
+	// RunAs is who the flow's schedule runs as: the signed-in person who last
+	// changed what runs or when. The server stamps it; it is not an input. Empty
+	// means nobody, and a schedule whose steps call this deployment then stops.
+	RunAs string `json:"run_as,omitempty"`
+	// Blocked is why the server stopped the schedule.
+	Blocked string `json:"blocked,omitempty"`
+
+	runProject string
+	runAsAt    int64 // Unix seconds
 }
 
 // flowWorkflows pages the caller's flow list. Both fields are optional and
@@ -475,6 +484,8 @@ func (o ops) flowCreate(ctx context.Context, in *flowCreate) (*flowWorkflow, err
 		w.Enabled = true
 	}
 
+	stampRunAs(ctx, org, &w)
+
 	st, err := o.store(org)
 	if err != nil {
 		return nil, err
@@ -551,6 +562,10 @@ func (o ops) flowUpdate(ctx context.Context, in *flowUpdate) (*flowWorkflow, err
 		return nil, err
 	}
 	w.UpdatedAt = time.Now().UnixMilli()
+	// Whoever changes what runs, or when, is who it runs as from here.
+	if len(bytes.TrimSpace(in.Data)) > 0 || in.Schedule != nil || (in.Enabled != nil && *in.Enabled) {
+		stampRunAs(ctx, org, w)
+	}
 	st, err := o.store(org)
 	if err != nil {
 		return nil, err
@@ -599,6 +614,7 @@ func (o ops) flowEnable(ctx context.Context, in *flowRef) (*flowWorkflow, error)
 	}
 	w.Enabled = true
 	w.UpdatedAt = time.Now().UnixMilli()
+	stampRunAs(ctx, org, w)
 	st, err := o.store(org)
 	if err != nil {
 		return nil, err
@@ -721,6 +737,9 @@ func (o ops) runs(ctx context.Context, in *flowRuns) (*flowResult, error) {
 	st, err := o.store(org)
 	if err != nil {
 		return nil, err
+	}
+	if err := st.FailInterrupted(ctx, org, w.ID); err != nil {
+		o.s.Log.Warn("flow: an interrupted run was not marked", "org", org, "flow", w.ID, "err", err)
 	}
 	durable, err := st.ListRuns(ctx, org, w.ID, in.OpportunityID, in.IdempotencyKey, in.Stage)
 	if err != nil {
