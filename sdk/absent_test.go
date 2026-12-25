@@ -71,6 +71,10 @@ var kinds = map[string]struct {
 			"pickKMSClient already returns KMSPeer{}, which is the plane"},
 	"RegisterCommerceClientFactory": {local,
 		"builds the embedded client, exactly like the KMS factory above"},
+	"RegisterAuditSpoolRecorder": {local,
+		"binds this process's AuditTrail recorder to its in-process embedded tasks " +
+			"audit-append drain worker; each process with an embedded engine drains " +
+			"the shared queue into its own configured audit recorder"},
 }
 
 // probes is every remote capability, as a call. Each runs with nothing

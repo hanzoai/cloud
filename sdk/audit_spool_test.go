@@ -14,6 +14,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/kit"
+	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
 	tasksengine "hanzo.ai/tasks/pkg/tasks"
 	"zap-proto.io/zip"
 )
@@ -78,13 +79,10 @@ func spoolApp(t *testing.T, h *holder, engine bool) (*zip.App, *atomic.Int32) {
 	}
 	t.Cleanup(func() {
 		spoolEngine = EmbeddedTasks
-		auditSpool.mu.Lock()
-		auditSpool.eng, auditSpool.cli = nil, nil
-		auditSpool.mu.Unlock()
+		spoolRecorder.Store(nil)
+		auditSpool.close()
 	})
-	auditSpool.mu.Lock()
-	auditSpool.eng, auditSpool.cli = nil, nil
-	auditSpool.mu.Unlock()
+	auditSpool.close()
 
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
 	app.Use(AuditTrail(audit.Remote("holder", h)))
@@ -171,5 +169,101 @@ func TestAuditSpool_NothingDurableFailsClosed(t *testing.T) {
 	}
 	if ran.Load() != 0 {
 		t.Fatalf("handler ran %d times with no durable record", ran.Load())
+	}
+}
+
+// Surviving AuditAppendWorkflow runs queued before a restart must drain eagerly
+// once both the embedded tasks engine and the audit recorder are installed —
+// without waiting for a new primary audit write failure to lazily dial the queue.
+func TestAuditSpool_EagerWorkerDrainsSurvivingWorkflowsOnBoot(t *testing.T) {
+	t.Cleanup(func() {
+		spoolEngine = EmbeddedTasks
+		spoolRecorder.Store(nil)
+		auditSpool.close()
+	})
+
+	// Guard: calling startAuditSpool without engine or recorder must be a fast no-op.
+	spoolEngine = func() *tasksengine.Embedded { return nil }
+	spoolRecorder.Store(nil)
+	auditSpool.close()
+	startAuditSpool()
+
+	emb, err := tasksengine.Embed(context.Background(), durableConfig(filepath.Join(kit.Sockets(t), "eager.sock"), t.TempDir(), nil, "audit-eager-test", nil))
+	if err != nil {
+		t.Fatalf("tasks.Embed: %v", err)
+	}
+	t.Cleanup(func() {
+		auditSpool.close()
+		_ = emb.Stop(context.Background())
+	})
+
+	// Enqueue two surviving runs directly onto the engine (no audit-append worker running yet).
+	producer, err := tasksclient.Dial(tasksclient.Options{Address: emb.Address(), Namespace: "default"})
+	if err != nil {
+		t.Fatalf("dial producer: %v", err)
+	}
+	defer producer.Close()
+
+	rec1 := audit.Record{
+		Time:      time.Now().UTC(),
+		Action:    "POST /v1/chat/completions",
+		RequestID: "req-surviving-1",
+		Outcome:   audit.Outcome{Result: "begun"},
+	}
+	if _, err := producer.ExecuteWorkflow(context.Background(), tasksclient.StartWorkflowOptions{
+		ID:        "audit.append:" + spoolKey(rec1),
+		TaskQueue: auditQueue,
+	}, AuditAppendWorkflow, rec1); err != nil {
+		t.Fatalf("enqueue surviving run 1: %v", err)
+	}
+
+	h := &holder{}
+	rec := audit.Remote("holder", h)
+
+	// Order A: recorder installed first (engine nil), then engine becomes ready -> startAuditSpool().
+	RegisterAuditSpoolRecorder(rec)
+	if h.count("req-surviving-1", "begun") != 0 {
+		t.Fatal("drained before engine was wired")
+	}
+	spoolEngine = func() *tasksengine.Embedded { return emb }
+	startAuditSpool()
+
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.count("req-surviving-1", "begun") == 1 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got := h.count("req-surviving-1", "begun"); got != 1 {
+		t.Fatalf("order A: surviving run 1 count=%d, want 1", got)
+	}
+
+	// Order B: engine already ready before RegisterAuditSpoolRecorder runs (simulating fresh process).
+	auditSpool.close()
+	spoolRecorder.Store(nil)
+	rec2 := audit.Record{
+		Time:      time.Now().UTC(),
+		Action:    "POST /v1/chat/completions",
+		RequestID: "req-surviving-2",
+		Outcome:   audit.Outcome{Result: "success"},
+	}
+	if _, err := producer.ExecuteWorkflow(context.Background(), tasksclient.StartWorkflowOptions{
+		ID:        "audit.append:" + spoolKey(rec2),
+		TaskQueue: auditQueue,
+	}, AuditAppendWorkflow, rec2); err != nil {
+		t.Fatalf("enqueue surviving run 2: %v", err)
+	}
+
+	RegisterAuditSpoolRecorder(rec)
+	deadline = time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.count("req-surviving-2", "success") == 1 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got := h.count("req-surviving-2", "success"); got != 1 {
+		t.Fatalf("order B: surviving run 2 count=%d, want 1", got)
 	}
 }

@@ -224,6 +224,16 @@ func handleGitHubJobEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) erro
 		s.Log.Error("github job: jit config", "org", org, "repo", repo, "job", ev.Job.ID, "err", err)
 		return zip.Errorf(http.StatusBadGateway, "GitHub refused a runner registration; redeliver")
 	}
+	if errors.Is(err, cloud.ErrRunnerCapacity) {
+		// A full cluster defers the job; it does not fail the delivery. The job
+		// stays queued on GitHub and platform's reconcile loop starts it once a
+		// slot frees.
+		s.Log.Warn("github job left queued: no runner slot free", "org", org, "repo", repo, "job", ev.Job.ID, "err", err)
+		return c.JSON(http.StatusAccepted, map[string]any{
+			"queued": true, "reason": cloud.ErrRunnerCapacity.Error(),
+			"org": org, "repo": repo, "job": ev.Job.ID,
+		})
+	}
 	if err != nil {
 		s.Log.Error("github job: runner not launched", "org", org, "repo", repo, "job", ev.Job.ID, "err", err)
 		return zip.Errorf(http.StatusInternalServerError, "the job was verified but no runner could be launched; redeliver")

@@ -245,6 +245,7 @@ func InstallDurableIngest(ctx context.Context, deps Deps, app string) {
 	embeddedTasks.Store(emb)
 	embeddedTasksDB.Store(db)
 	signalEmbeddedTasksReady()
+	startAuditSpool()
 	if hear != nil {
 		stop := hear(emb)
 		embeddedTasksFeed.Store(&stop)
@@ -389,6 +390,7 @@ var embeddedTasksDB atomic.Pointer[sql.DB]
 // given up now and not at the end of its term, so the replicas that remain take up
 // what it owed within a beat, which is what makes a rolling update lose nothing.
 func StopDurable(ctx context.Context) {
+	auditSpool.close()
 	if stop := embeddedTasksFeed.Swap(nil); stop != nil {
 		(*stop)()
 	}

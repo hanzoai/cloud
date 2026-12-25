@@ -25,7 +25,12 @@ import (
 	"strings"
 	"testing"
 
+	commoncfg "github.com/prometheus/common/config"
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/o11y/pkg/alertmanager"
+	"hanzo.ai/o11y/pkg/alertmanager/alertmanagerserver"
+	"hanzo.ai/o11y/pkg/types/alertmanagertypes"
+	"hanzo.ai/o11y/pkg/valuer"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -300,5 +305,179 @@ func TestAlertTokenFileIsReplacedAtomically(t *testing.T) {
 		if string(b) != v || fi.Mode().Perm() != 0o600 {
 			t.Fatalf("%q %v", b, fi.Mode())
 		}
+	}
+}
+
+type fakeAlertmanagerStore struct {
+	alertmanager.Alertmanager
+	channels map[string][]*alertmanagertypes.Channel
+	configs  map[string]*alertmanagertypes.Config
+	updates  int
+	setCalls int
+}
+
+func (f *fakeAlertmanagerStore) ListChannels(_ context.Context, orgID string) ([]*alertmanagertypes.Channel, error) {
+	return f.channels[orgID], nil
+}
+
+func (f *fakeAlertmanagerStore) UpdateChannelByReceiverAndID(_ context.Context, orgID string, rcv *alertmanagertypes.Receiver, id valuer.UUID) error {
+	for _, ch := range f.channels[orgID] {
+		if ch.ID == id {
+			if err := ch.Update(rcv); err != nil {
+				return err
+			}
+			f.updates++
+			if cfg := f.configs[orgID]; cfg != nil {
+				_ = cfg.UpdateReceiver(rcv)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("channel %s not found", id.StringValue())
+}
+
+func (f *fakeAlertmanagerStore) GetConfig(_ context.Context, orgID string) (*alertmanagertypes.Config, error) {
+	return f.configs[orgID], nil
+}
+
+func (f *fakeAlertmanagerStore) SetConfig(_ context.Context, cfg *alertmanagertypes.Config) error {
+	f.configs[cfg.StoreableConfig().OrgID] = cfg
+	f.setCalls++
+	return nil
+}
+
+// Embedded Alertmanager must automatically attach o11y-alert.token to internal
+// /v1/o11y/alerts/:receiver webhook URLs without weakening external auth or
+// leaking the platform token to external webhook destinations.
+func TestReconcileInternalAlertWebhooks(t *testing.T) {
+	for _, tc := range []struct {
+		url  string
+		want bool
+	}{
+		{"http://127.0.0.1:8000/v1/o11y/alerts/hanzo-slack", true},
+		{"http://localhost:8000/v1/o11y/alerts/hanzo-slack", true},
+		{"http://[::1]:8000/v1/o11y/alerts/page", true},
+		{"http://cloud.hanzo.svc:8000/v1/o11y/alerts/hanzo-slack", true},
+		{"http://cloud.hanzo.svc.cluster.local:8000/v1/o11y/alerts/hanzo-slack", true},
+		{"http://o11y.zt:80/v1/o11y/alerts/hanzo-slack", true},
+		{"http://cloud:8000/v1/o11y/alerts/hanzo-slack", true},
+		{"https://hooks.slack.com/services/T000/B000/XXXX", false},
+		{"https://evil.example.com/v1/o11y/alerts/hanzo-slack", false},
+		{"http://169.254.169.254/v1/o11y/alerts/hanzo-slack", false},
+		{"http://127.0.0.1:8000/v1/o11y/alerts/last", false},
+		{"http://127.0.0.1:8000/v1/o11y/alerts/heartbeat", false},
+		{"http://127.0.0.1:8000/v1/other/alerts", false},
+	} {
+		if got := isInternalAlertWebhookURL(tc.url); got != tc.want {
+			t.Errorf("isInternalAlertWebhookURL(%q) = %v, want %v", tc.url, got, tc.want)
+		}
+	}
+
+	tokenPath := filepath.Join(t.TempDir(), alertTokenFile)
+	if err := writeFileAtomic(tokenPath, "tok-iam-alertmanager-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	internalRcv, err := alertmanagertypes.NewReceiver(`{
+		"name": "hanzo-slack",
+		"webhook_configs": [{"url": "http://127.0.0.1:8000/v1/o11y/alerts/hanzo-slack"}]
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	externalRcv, err := alertmanagertypes.NewReceiver(`{
+		"name": "external-webhook",
+		"webhook_configs": [{"url": "https://hooks.example.com/v1/o11y/alerts/hanzo-slack"}]
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	orgID := "org-1"
+	internalCh, err := alertmanagertypes.NewChannelFromReceiver(internalRcv, orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	externalCh, err := alertmanagertypes.NewChannelFromReceiver(externalRcv, orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defAM := alertmanagerserver.NewConfig()
+	amCfg, err := alertmanagertypes.NewConfigFromChannels(
+		defAM.Global,
+		defAM.Route,
+		alertmanagertypes.Channels{internalCh, externalCh},
+		orgID,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store := &fakeAlertmanagerStore{
+		channels: map[string][]*alertmanagertypes.Channel{orgID: {internalCh, externalCh}},
+		configs:  map[string]*alertmanagertypes.Config{orgID: amCfg},
+	}
+
+	n := reconcileInternalAlertWebhooks(context.Background(), store, []string{orgID}, tokenPath, luxlog.NewNoOpLogger())
+	if n != 1 || store.updates != 1 {
+		t.Fatalf("first reconcile: updated=%d channelUpdates=%d, want 1/1", n, store.updates)
+	}
+
+	// Idempotent: second reconcile makes zero writes.
+	if n2 := reconcileInternalAlertWebhooks(context.Background(), store, []string{orgID}, tokenPath, luxlog.NewNoOpLogger()); n2 != 0 {
+		t.Fatalf("second reconcile: updated=%d, want 0", n2)
+	}
+
+	// Verify internal receiver carries credentials_file and external receiver does NOT.
+	parsedInternal, err := alertmanagertypes.NewReceiver(internalCh.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsedInternal.WebhookConfigs[0].HTTPConfig == nil {
+		t.Fatal("internal receiver HTTPConfig is nil")
+	}
+	auth := parsedInternal.WebhookConfigs[0].HTTPConfig.Authorization
+	if auth == nil || auth.Type != "Bearer" || auth.CredentialsFile != tokenPath {
+		t.Fatalf("internal receiver authorization = %+v, want Bearer with %q", auth, tokenPath)
+	}
+
+	parsedExternal, err := alertmanagertypes.NewReceiver(externalCh.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hc := parsedExternal.WebhookConfigs[0].HTTPConfig; hc != nil && hc.Authorization != nil {
+		t.Fatalf("external receiver unexpectedly received authorization: %+v", hc.Authorization)
+	}
+
+	// Also verify stored alertmanager_config receiver carries the credentials_file.
+	cfgRcv, err := store.configs[orgID].GetReceiver("hanzo-slack")
+	if err != nil {
+		t.Fatalf("GetReceiver(hanzo-slack): %v", err)
+	}
+	if cfgRcv.WebhookConfigs[0].HTTPConfig == nil || cfgRcv.WebhookConfigs[0].HTTPConfig.Authorization == nil ||
+		cfgRcv.WebhookConfigs[0].HTTPConfig.Authorization.CredentialsFile != tokenPath {
+		t.Fatalf("stored config receiver auth = %+v, want %q", cfgRcv.WebhookConfigs[0].HTTPConfig, tokenPath)
+	}
+
+	// End-to-end check: Prometheus HTTP client built from the reconciled HTTPConfig
+	// reads the token file and sends Authorization: Bearer <token> on delivery.
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	hc, err := commoncfg.NewClientFromConfig(*parsedInternal.WebhookConfigs[0].HTTPConfig, "webhook")
+	if err != nil {
+		t.Fatalf("NewClientFromConfig: %v", err)
+	}
+	resp, err := hc.Post(srv.URL, "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatalf("POST webhook: %v", err)
+	}
+	_ = resp.Body.Close()
+	if gotAuth != "Bearer tok-iam-alertmanager-1" {
+		t.Fatalf("webhook Authorization header = %q, want %q", gotAuth, "Bearer tok-iam-alertmanager-1")
 	}
 }

@@ -164,3 +164,52 @@ func TestRowBufferIgnoresEmpty(t *testing.T) {
 		t.Fatalf("empty batches must not produce a statement; got %d", calls)
 	}
 }
+
+// Background and shutdown flushes must carry a bounded context deadline (15s
+// default) so a stalled datastore cannot wedge the drain loop or pod shutdown.
+func TestRowBufferBoundsFlushWithTimeout(t *testing.T) {
+	var (
+		mu          sync.Mutex
+		sawDeadline bool
+		sawCancel   bool
+		waitDone    = make(chan struct{})
+	)
+	write := func(ctx context.Context, _ [][]any) error {
+		_, ok := ctx.Deadline()
+		mu.Lock()
+		sawDeadline = ok
+		mu.Unlock()
+		<-ctx.Done()
+		mu.Lock()
+		sawCancel = true
+		mu.Unlock()
+		select {
+		case <-waitDone:
+		default:
+			close(waitDone)
+		}
+		return ctx.Err()
+	}
+
+	b := newRowBuffer("test", write, 10*time.Millisecond, 10000, luxlog.NewNoOpLogger())
+	if b.flushTimeout != rowFlushTimeout {
+		t.Fatalf("default flushTimeout = %v, want %v", b.flushTimeout, rowFlushTimeout)
+	}
+	b.flushTimeout = 50 * time.Millisecond
+
+	if err := b.add(context.Background(), testRows(3)); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	select {
+	case <-waitDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stalled flush did not time out within bounded flushTimeout")
+	}
+	b.Close()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if !sawDeadline || !sawCancel {
+		t.Fatalf("sawDeadline=%v sawCancel=%v, want both true", sawDeadline, sawCancel)
+	}
+}

@@ -90,7 +90,7 @@ func AuditTrail(rec *audit.Recorder) zip.Handler {
 	if rec == nil {
 		return func(c *zip.Ctx) error { return c.Next() }
 	}
-	spoolRecorder.Store(rec)
+	RegisterAuditSpoolRecorder(rec)
 	return func(c *zip.Ctx) error {
 		// Capture the pre-decision inputs BEFORE running the chain: the request
 		// context is recycled by Fiber after the handler returns, so identity and
