@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/account"
 	addr "hanzo.ai/ai/address"
 	"hanzo.ai/authz"
 	"hanzo.ai/cloud/client"
@@ -50,6 +51,7 @@ func Use(app cloud.Router, _ cloud.Deps) error {
 		IP:       visitor,
 		Intended: cloud.CSRF,
 		Allow:    allow,
+		Paid:     paid,
 		Order:    order,
 		Upload:   upload,
 		Links:    links,
@@ -109,6 +111,16 @@ func on(ctx context.Context, org string) (context.Context, context.CancelFunc) {
 	c, cancel := context.WithTimeout(cloud.For(context.Background(), org), planeBudget)
 	stop := context.AfterFunc(ctx, cancel)
 	return plane.For(c, org), func() { stop(); cancel() }
+}
+
+// paid reports whether org's purchase checks cost it nothing, by the tier
+// commerce holds for its own wallet: automations charges a run's fee only to an
+// org it reads as without a paid plan.
+func paid(ctx context.Context, org string) bool {
+	c, done := on(ctx, org)
+	defer done()
+	tier, err := cloud.Tier(c, account.PayerOf("", org).Subject(), org)
+	return err != nil || (tier != "" && tier != "free")
 }
 
 // order finds the org's order of that number in the store it connected, through

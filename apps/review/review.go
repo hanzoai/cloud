@@ -38,6 +38,8 @@ const (
 	// which bounds guessing the email of an order whose number is known.
 	perAddress = 30
 	perOrder   = 20
+	// perShop is how many purchase checks a day a shop without a paid plan takes.
+	perShop = 100
 )
 
 // The statuses a review is in. Every review starts pending, and only an org
@@ -83,6 +85,10 @@ type Deps struct {
 	// name, across the deployment, and reports whether there was one to spend.
 	// An empty ip is one shared budget for name, never none.
 	Allow func(ctx context.Context, name, ip string, limit int, window time.Duration) bool
+	// Paid reports whether org's purchase checks cost it nothing: it pays for a
+	// plan, or its plan cannot be read, when no fee is charged either. Nil is
+	// no org's.
+	Paid func(ctx context.Context, org string) bool
 	// Order finds the org's order of that number in its connected store; nil
 	// when the store has none.
 	Order func(ctx context.Context, org, number string) (*Order, error)
@@ -446,7 +452,8 @@ var refused = zip.ErrForbidden("review: that order number and email do not match
 // bought checks that the order of number, placed with email, holds a fulfilled
 // unit of product, and answers the order number's digits. Every mismatch is the
 // same refusal. An order number takes perOrder checks a day, so the email of an
-// order whose number is known cannot be guessed.
+// order whose number is known cannot be guessed. A shop that pays for each check
+// takes perShop a day in all, so strangers cannot spend more than that of it.
 func (s *service) bought(ctx context.Context, org, site, number, email, product string) (string, error) {
 	n := orderNumber(number)
 	email = strings.ToLower(strings.TrimSpace(email))
@@ -455,6 +462,12 @@ func (s *service) bought(ctx context.Context, org, site, number, email, product 
 	}
 	if !s.d.Allow(ctx, "review-order/"+site+"/"+n, "", perOrder, 24*time.Hour) {
 		return "", zip.Errorf(http.StatusTooManyRequests, "review: this order has been tried too often today; try again tomorrow")
+	}
+	if (s.d.Paid == nil || !s.d.Paid(ctx, org)) && !s.d.Allow(ctx, "review-shop/"+org, "", perShop, 24*time.Hour) {
+		if s.d.Allow(ctx, "review-shop-told/"+org, "", 1, 24*time.Hour) {
+			s.d.Log.Warn("review: the shop has reached its purchase checks for the day", "org", org, "limit", perShop)
+		}
+		return "", zip.Errorf(http.StatusTooManyRequests, "review: this shop has reached its purchase checks for today; try again tomorrow")
 	}
 	o, err := s.d.Order(ctx, org, n)
 	if err != nil {

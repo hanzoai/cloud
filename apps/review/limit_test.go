@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,5 +110,44 @@ func TestPodsShareAnOrdersCount(t *testing.T) {
 	coordtest.Default(t, b)
 	if allow(context.Background(), "review-order/carbon.store/5001", "", perOrder, day) {
 		t.Fatal("a second pod counted the order afresh")
+	}
+}
+
+// A shop without a paid plan takes perShop checks a day, whatever the order and
+// address; a paid shop is held to the other limits only.
+func TestAShopThatPaysPerCheckIsCapped(t *testing.T) {
+	for name, paid := range map[string]bool{"without a plan": false, "on a plan": true} {
+		t.Run(name, func(t *testing.T) {
+			coordtest.Default(t, coordtest.Memory(t)("a"))
+			var from string
+			r := mount(t, func(d *Deps) {
+				d.Allow = allow
+				d.IP = func(context.Context) string { return from }
+				d.Paid = func(context.Context, string) bool { return paid }
+			})
+			if code, body := r.do("POST", "/v1/review/sites", "carbon", map[string]any{"name": "store"}); code != http.StatusCreated {
+				t.Fatalf("create site: %d %s", code, body)
+			}
+			try := func(i int) (int, string) {
+				from = fmt.Sprintf("192.0.2.%d", i%200+1)
+				return r.do("POST", site+"/reviews", "", review("5", fmt.Sprint(6000+i), "who@example.com"))
+			}
+			for i := range perShop {
+				if code, body := try(i); code != http.StatusForbidden {
+					t.Fatalf("check %d: %d %s", i, code, body)
+				}
+			}
+			asked := r.asked
+			code, body := try(perShop)
+			if paid {
+				if code != http.StatusForbidden || r.asked != asked+1 {
+					t.Fatalf("a paid shop was capped: %d %s", code, body)
+				}
+				return
+			}
+			if code != http.StatusTooManyRequests || r.asked != asked || !strings.Contains(body, "purchase checks for today") {
+				t.Fatalf("past the shop's cap: %d %s, shop asked %d times more", code, body, r.asked-asked)
+			}
+		})
 	}
 }
