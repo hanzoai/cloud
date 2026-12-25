@@ -59,7 +59,7 @@ func TestHanzoIndustriesV5NativeLedgerReconciliation(t *testing.T) {
 	postEntry(ManualEntryRequest{
 		SourceID:    "hanzo-v5-bs-positions-2026-12-17",
 		EffectiveAt: "2026-12-17T23:59:00Z",
-		Memo:        "Hanzo Industries V5 Consolidated Balance Sheet & Dec 17 Capital Contribution ($763,856.82 APIC; $50K SAFE; $100K Techstars Note + $47,958.90 Interest)",
+		Memo:        "Hanzo Industries V5 Consolidated Balance Sheet & Dec 17 Capital Contribution (USD 763,856.82 APIC; USD 50K SAFE; USD 100K Techstars Note + USD 47,958.90 Interest)",
 		Lines: []ManualEntryLine{
 			// Assets
 			{Account: Bank, Debit: 3488598 + 5079370},

@@ -341,7 +341,7 @@ func TestACertificateTooLongForOnePageContinues(t *testing.T) {
 // a PDF font that has only Latin-1: a line break never splits a row, and a glyph the
 // font lacks becomes a question mark instead of breaking the page.
 func TestWhatTheCertificateCannotSetIsMarked(t *testing.T) {
-	if got := ascii("Jos\u00e9\nLee\t\u65e5"); got != "Jos\u00e9 Lee ?" {
+	if got := ascii("Jos\u00e9\nLee\t\u65e5"); got != "Jos\u00e9 Lee "+string('?') {
 		t.Errorf("ascii = %q", got)
 	}
 	long := strings.Repeat("x", 25)

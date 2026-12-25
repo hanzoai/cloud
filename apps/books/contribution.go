@@ -317,7 +317,7 @@ func (s *store) matchVouchers(ctx context.Context, ids, bases, payBases map[stri
 	run := func(where string, vals []string) error {
 		for _, ch := range chunks(vals) {
 			var args dialect.Args
-			rows, err := s.db.QueryContext(ctx, sel+strings.Replace(where, "?", marks(&args, ch), 1), args.Values()...)
+			rows, err := s.db.QueryContext(ctx, sel+strings.Replace(where, "{in}", marks(&args, ch), 1), args.Values()...)
 			if err != nil {
 				return fmt.Errorf("books contribution: %w", err)
 			}
@@ -339,16 +339,16 @@ func (s *store) matchVouchers(ctx context.Context, ids, bases, payBases map[stri
 		}
 		return nil
 	}
-	if err := run("v.source_kind IN ('commerce_txn','cogs_accrual') AND v.source_id IN (?)", keys(ids)); err != nil {
+	if err := run("v.source_kind IN ('commerce_txn','cogs_accrual') AND v.source_id IN ({in})", keys(ids)); err != nil {
 		return nil, err
 	}
-	if err := run("r.base IN (?)", keys(bases)); err != nil {
+	if err := run("r.base IN ({in})", keys(bases)); err != nil {
 		return nil, err
 	}
-	if err := run("r.owner = '"+string(finance.KindPayment)+"' AND r.base IN (?)", keys(payBases)); err != nil {
+	if err := run("r.owner = '"+string(finance.KindPayment)+"' AND r.base IN ({in})", keys(payBases)); err != nil {
 		return nil, err
 	}
-	if err := run("r.target_id IN (?)", keys(ids)); err != nil {
+	if err := run("r.target_id IN ({in})", keys(ids)); err != nil {
 		return nil, err
 	}
 	return out, nil

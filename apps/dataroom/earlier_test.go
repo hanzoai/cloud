@@ -63,14 +63,14 @@ func TestAStoreTheEarlierEngineWroteReadsThroughEveryRoute(t *testing.T) {
 		args []any
 	}{
 		{beforeTheTrail(), nil},
-		{`INSERT INTO document (id, name, file_key, content_type, num_pages, file_size, created_at, updated_at) VALUES (?, 'Deck.pdf', ?, 'application/pdf', 7, ?, 1700000000000, 1700000000000)`, []any{docID, fileKey, len(pdf)}},
-		{`INSERT INTO dataroom (id, p_id, name, description, created_at, updated_at) VALUES (?, ?, 'Series A', 'diligence', 1700000000000, 1700000000000)`, []any{roomID, publicP}},
-		{`INSERT INTO dataroom_document (id, dataroom_id, document_id, order_index, created_at) VALUES ('dd_1', ?, ?, 0, 1700000000000)`, []any{roomID, docID}},
-		{`INSERT INTO link (id, link_type, dataroom_id, name, password_hash, email_protected, allow_list, deny_list, allow_download, created_at, updated_at) VALUES (?, 'DATAROOM_LINK', ?, 'Investors', ?, 1, '["@acme.com"]', '[]', 1, 1700000000000, 1700000000000)`, []any{linkID, roomID, string(hash)}},
-		{`INSERT INTO link (id, link_type, dataroom_id, name, email_protected, is_archived, created_at, updated_at) VALUES (?, 'DATAROOM_LINK', ?, 'Old', 0, 1, 1700000000000, 1700000000000)`, []any{goneID, roomID}},
+		{`INSERT INTO document (id, name, file_key, content_type, num_pages, file_size, created_at, updated_at) VALUES ($1, 'Deck.pdf', $2, 'application/pdf', 7, $3, 1700000000000, 1700000000000)`, []any{docID, fileKey, len(pdf)}},
+		{`INSERT INTO dataroom (id, p_id, name, description, created_at, updated_at) VALUES ($1, $2, 'Series A', 'diligence', 1700000000000, 1700000000000)`, []any{roomID, publicP}},
+		{`INSERT INTO dataroom_document (id, dataroom_id, document_id, order_index, created_at) VALUES ('dd_1', $1, $2, 0, 1700000000000)`, []any{roomID, docID}},
+		{`INSERT INTO link (id, link_type, dataroom_id, name, password_hash, email_protected, allow_list, deny_list, allow_download, created_at, updated_at) VALUES ($1, 'DATAROOM_LINK', $2, 'Investors', $3, 1, '["@acme.com"]', '[]', 1, 1700000000000, 1700000000000)`, []any{linkID, roomID, string(hash)}},
+		{`INSERT INTO link (id, link_type, dataroom_id, name, email_protected, is_archived, created_at, updated_at) VALUES ($1, 'DATAROOM_LINK', $2, 'Old', 0, 1, 1700000000000, 1700000000000)`, []any{goneID, roomID}},
 		{`INSERT INTO viewer (id, email, created_at, updated_at) VALUES ('vwr_1', 'lp@acme.com', 1700000000000, 1700000000000)`, nil},
-		{`INSERT INTO view (id, link_id, dataroom_id, viewer_id, viewer_email, viewed_at) VALUES ('vw_1', ?, ?, 'vwr_1', 'lp@acme.com', 1700000000000)`, []any{linkID, roomID}},
-		{`INSERT INTO page_view (id, view_id, link_id, document_id, dataroom_id, page_number, duration, viewed_at) VALUES ('pv_1', 'vw_1', ?, ?, ?, 1, 4000, 1700000000000), ('pv_2', 'vw_1', ?, ?, ?, 2, 2000, 1700000000000)`, []any{linkID, docID, roomID, linkID, docID, roomID}},
+		{`INSERT INTO view (id, link_id, dataroom_id, viewer_id, viewer_email, viewed_at) VALUES ('vw_1', $1, $2, 'vwr_1', 'lp@acme.com', 1700000000000)`, []any{linkID, roomID}},
+		{`INSERT INTO page_view (id, view_id, link_id, document_id, dataroom_id, page_number, duration, viewed_at) VALUES ('pv_1', 'vw_1', $1, $2, $3, 1, 4000, 1700000000000), ('pv_2', 'vw_1', $4, $5, $6, 2, 2000, 1700000000000)`, []any{linkID, docID, roomID, linkID, docID, roomID}},
 	} {
 		if _, err := tenant.Exec(stmt.sql, stmt.args...); err != nil {
 			t.Fatalf("build the earlier tenant file: %v\n%s", err, stmt.sql)

@@ -357,16 +357,16 @@ const roleAlreadyProvisionedSQL = `
 SELECT
 	a.rolcanlogin
 	AND NOT (a.rolsuper OR a.rolcreaterole OR a.rolcreatedb OR a.rolreplication OR a.rolbypassrls OR a.rolinherit)
-	AND a.rolpassword = $3
+	AND a.rolpassword = $1
 	AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = a.oid)
 	AND (
-		('search_path=' || $1) = ANY(COALESCE(r.rolconfig, ARRAY[]::text[]))
-		OR ('search_path=' || quote_ident($1)) = ANY(COALESCE(r.rolconfig, ARRAY[]::text[]))
+		('search_path=' || $2) = ANY(COALESCE(r.rolconfig, ARRAY[]::text[]))
+		OR ('search_path=' || quote_ident($2)) = ANY(COALESCE(r.rolconfig, ARRAY[]::text[]))
 	)
-	AND has_database_privilege($2, $4, 'CONNECT')
-	AND has_schema_privilege($2, $1, 'USAGE, CREATE')
-	AND NOT has_schema_privilege('public', $1, 'USAGE')
-	AND NOT has_schema_privilege('public', $1, 'CREATE')
+	AND has_database_privilege($3, $4, 'CONNECT')
+	AND has_schema_privilege($3, $2, 'USAGE, CREATE')
+	AND NOT has_schema_privilege('public', $2, 'USAGE')
+	AND NOT has_schema_privilege('public', $2, 'CREATE')
 	AND NOT EXISTS (
 		SELECT 1 FROM pg_class c
 		WHERE c.relnamespace = n.oid
@@ -386,8 +386,8 @@ SELECT
 FROM pg_authid a
 JOIN pg_roles r ON r.oid = a.oid
 JOIN pg_roles h ON h.rolname = $5
-JOIN pg_namespace n ON n.nspname = $1
-WHERE a.rolname = $2`
+JOIN pg_namespace n ON n.nspname = $2
+WHERE a.rolname = $3`
 
 // roleAlreadyProvisioned reports whether schema's store login, SCRAM verifier,
 // search_path, database CONNECT grant, schema grants, object ownership, and
@@ -396,7 +396,7 @@ WHERE a.rolname = $2`
 // pg_authid SELECT) fails closed by returning false so full DDL runs.
 func roleAlreadyProvisioned(ctx context.Context, admin *sql.DB, schema, role, verifier, runtime, dbName string) bool {
 	var ok bool
-	if err := admin.QueryRowContext(ctx, roleAlreadyProvisionedSQL, schema, role, verifier, dbName, runtime).Scan(&ok); err != nil {
+	if err := admin.QueryRowContext(ctx, roleAlreadyProvisionedSQL, verifier, schema, role, dbName, runtime).Scan(&ok); err != nil {
 		return false
 	}
 	return ok

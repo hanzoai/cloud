@@ -372,7 +372,7 @@ func (cl *ztClient) do(ctx context.Context, method, path, query string, payload 
 	}
 	u := ztControllerOrigin(cl.target) + ztMgmtBase + path
 	if query != "" {
-		u += "?" + query
+		u += (&url.URL{RawQuery: query}).String()
 	}
 	var rd io.Reader
 	if payload != nil {
