@@ -19,13 +19,13 @@ import (
 // `workflow openapi` — this binary's OWN live router, written by `make -C
 // apps/workflow openapi`; there is no spec in this file to edit.
 //
-// Scaffolded by plugin/gen-app-cmds from the manifest.Apps row; now hand-owned —
-// add a Shutdown/OwnsHealth/metered Price here if the app grows to need one.
+// Scaffolded by plugin/gen-app-cmds from the manifest.Apps row; now hand-owned.
 func main() {
 	if err := cloud.Listen([]cloud.Plugin{{
-		Name:  "workflow",
-		Price: cloud.Free,
-		Use:   workflow.Use,
+		Name:     "workflow",
+		Price:    cloud.Free,
+		Use:      workflow.Use,
+		Shutdown: workflow.Shutdown,
 	}}, []string{"workflow"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
