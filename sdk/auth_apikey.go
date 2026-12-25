@@ -41,7 +41,7 @@ type keyResolver interface {
 // keyAnswer is what IAM said about one presented key: the principal it resolved
 // to, or, when it resolved to nobody, IAM's machine-readable reason (`code`:
 // key_expired, key_revoked, …). An unreachable IAM or an unconfigured resolver
-// gives no reason at all.
+// gives no reason at all, and the first says so (unchecked).
 type keyAnswer struct {
 	claims *idClaims
 	// why is IAM's refusal of the KEY — a key_* code (store.KeyFailure). Empty for a
@@ -49,6 +49,8 @@ type keyAnswer struct {
 	// 5xx, a refusal of cloud's own credential, a throttle. Only an answer with a
 	// why is remembered or held against the address that presented the key.
 	why string
+	// unchecked is that IAM was asked about the key and did not answer.
+	unchecked bool
 }
 
 // The two key endpoints, named once each. Both are under `keys` and the address
@@ -269,6 +271,7 @@ func (k *iamKeys) resolve(ctx context.Context, key string) keyAnswer {
 		// rest of the window, before this lookup (EdgeRateLimit).
 		switch {
 		case !answered:
+			a = keyAnswer{unchecked: true}
 		case a.claims == nil:
 			k.refused.Put(id, a)
 		case !a.claims.member():

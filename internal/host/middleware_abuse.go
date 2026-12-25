@@ -457,7 +457,7 @@ func ref(v cloud.RiskVerdict) string {
 // count: those are the outcomes that mean a credential did not work, which is the
 // signature of stuffing and of a replayed stolen token.
 func (g *abuseGate) observeOutcome(c *zip.Ctx, sig edge.Signal, err error) {
-	if s := cloud.EffectiveStatus(c.Fiber().Response().StatusCode(), err); s == 401 || s == 403 {
+	if s := cloud.Answered(c, err); s == 401 || s == 403 {
 		g.traffic.Fail(sig, time.Now())
 	}
 }

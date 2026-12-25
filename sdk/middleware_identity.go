@@ -46,6 +46,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -186,7 +187,8 @@ func SanitizeIdentity(v *Boundary) zip.Handler {
 			return nobody(c, err, false)
 		}
 		claims, refused, strike := validatedPrincipal(c, v, cliOrg)
-		if refused != nil {
+		unchecked := errors.Is(refused, errUnchecked)
+		if refused != nil && !unchecked {
 			return nobody(c, refused, strike)
 		}
 		if claims != nil {
@@ -408,6 +410,10 @@ func SanitizeIdentity(v *Boundary) zip.Handler {
 		if err := nobody(c, nil, strike); err != nil {
 			return err
 		}
+		if unchecked {
+			principal.Uncheck(c)
+			return unavailable(c, c.Continue())
+		}
 		return c.Continue()
 	}
 }
@@ -531,6 +537,10 @@ func sanitizeSubScopes(c *zip.Ctx, org, project, app, billingAccount string) {
 // or 403 saying so, rather than continuing anonymous — or 503 when only IAM could
 // say, and did not.
 //
+// errUnchecked is the one that refuses nothing here: a credential IAM was asked
+// about and could not be checked. The request goes on as nobody, and whatever
+// would answer it 401 answers 503 instead (unavailable).
+//
 // strike is that the credential was checked and is nobody — the case the edge
 // holds against the address that presented it (strike): a key IAM refused by name
 // (a key_* reason), or a token that does not verify. It is NOT an expired token,
@@ -571,6 +581,9 @@ func validatedPrincipal(c *zip.Ctx, v *Boundary, selected string) (claims *idCla
 			return nil, nil, false
 		}
 		a := v.keys.resolveIn(c.Context(), tok, selected)
+		if a.unchecked {
+			return nil, errUnchecked, false
+		}
 		return a.claims, keyRefusal(a.why), a.claims == nil && a.why != "" && a.why != keyOrgNotOpen
 	}
 	// Parse ONCE. A ZAP socket replays its credential on every frame, so without
@@ -601,6 +614,25 @@ func validatedPrincipal(c *zip.Ctx, v *Boundary, selected string) (claims *idCla
 		}
 	}
 	return claims, nil, false
+}
+
+// errUnchecked is a presented credential nobody could check.
+var errUnchecked = errors.New("identity: the credential could not be checked")
+
+// unavailable is the one decision about a request whose credential could not be
+// checked, taken on what the chain beneath answered (err, or the response it
+// wrote): a 401 there is for want of a principal nobody could establish, so it is
+// answered 503, to be tried again. Every other answer stands.
+func unavailable(c *zip.Ctx, err error) error {
+	resp := c.Fiber().Response()
+	if EffectiveStatus(resp.StatusCode(), err) != http.StatusUnauthorized {
+		return err
+	}
+	resp.Header.Del("WWW-Authenticate")
+	resp.ResetBody()
+	c.SetHeader("Retry-After", strconv.Itoa(retryAfter))
+	return &zip.HTTPError{Status: http.StatusServiceUnavailable, Code: "temporarily_unavailable",
+		Msg: "your credential could not be checked just now; try again"}
 }
 
 // confinedStrike reports whether a confined token's refusal is the edge's to hold

@@ -307,6 +307,20 @@ func Minted(c *zip.Ctx) (Principal, bool) {
 // boundary did not open to its caller. Request-local, as mintedSlot is.
 type unopenedSlot struct{}
 
+// uncheckedSlot marks a request that presented a credential nobody could check.
+type uncheckedSlot struct{}
+
+// Uncheck records that the request presented a credential the boundary could not
+// check: it goes on as nobody, and is not to be told that it is nobody. Only the
+// boundary calls it.
+func Uncheck(c *zip.Ctx) { c.Fiber().Locals(uncheckedSlot{}, true) }
+
+// Unchecked reports whether the request's credential could not be checked.
+func Unchecked(c *zip.Ctx) bool {
+	u, _ := c.Fiber().Locals(uncheckedSlot{}).(bool)
+	return u
+}
+
 // Unopen records that the request selected org and the boundary did not open it:
 // the selection was discarded and the request acts in the caller's own org. Only
 // the boundary calls it.

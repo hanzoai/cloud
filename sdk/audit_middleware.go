@@ -187,7 +187,7 @@ func AuditTrail(rec *audit.Recorder) zip.Handler {
 		// the authoritative source of a 401/403. Prefer the error's status when it
 		// carries one; this is what makes admin-guard denials (which return
 		// ErrForbidden) get audited as 403.
-		status := EffectiveStatus(c.Fiber().Response().StatusCode(), err)
+		status := Answered(c, err)
 		if !isSecurityRelevant(did, didPath, status, super) {
 			return err // not an audited event; pass the handler result through.
 		}
@@ -515,6 +515,17 @@ func EffectiveStatus(respStatus int, err error) int {
 		}
 	}
 	return respStatus
+}
+
+// Answered is the status c's caller will read once err has been rendered: what a
+// middleware inside the identity boundary records. A 401 for a credential that
+// could not be checked is the 503 the boundary makes of it.
+func Answered(c *zip.Ctx, err error) int {
+	status := EffectiveStatus(c.Fiber().Response().StatusCode(), err)
+	if status == http.StatusUnauthorized && principal.Unchecked(c) {
+		return http.StatusServiceUnavailable
+	}
+	return status
 }
 
 // outcomeOf maps the final HTTP status + handler error to an audit Outcome.
