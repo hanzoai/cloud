@@ -10,14 +10,16 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
-	"hanzo.ai/cloud/sdk/env"
 	luxlog "lux.network/log"
+
+	"hanzo.ai/cloud/sdk/env"
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
@@ -48,8 +50,8 @@ func embeddedDSN() string {
 // dashboards, alerts — served through cloud's HTTP stack instead of a second
 // Deployment.
 var (
-	embeddedRuntime      *o11yrt.O11y
-	embeddedRuntimeStop  context.CancelFunc
+	embeddedRuntime     *o11yrt.O11y
+	embeddedRuntimeStop context.CancelFunc
 )
 
 func stopEmbeddedRuntime() {
@@ -105,7 +107,7 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 		_ = os.Setenv("O11Y_SQLSTORE_PROVIDER", "postgres")
 	}
 
-	cfg, err := community.NewConfig(ctx, slog.Default(), nil)
+	cfg, err := embeddedConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -159,6 +161,22 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 	return server.PublicHandler(), nil
 }
 
+// embeddedConfig is the runtime's configuration as Cloud runs it: its profile
+// listener, when an operator turns it on, is on loopback whatever address it was
+// given.
+func embeddedConfig(ctx context.Context) (o11yrt.Config, error) {
+	cfg, err := community.NewConfig(ctx, slog.Default(), nil)
+	if err != nil {
+		return cfg, err
+	}
+	if host, port, err := net.SplitHostPort(cfg.PProf.Address); err != nil {
+		cfg.PProf.Address = "127.0.0.1:6060"
+	} else if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		cfg.PProf.Address = net.JoinHostPort("127.0.0.1", port)
+	}
+	return cfg, nil
+}
+
 // applyEmbedEnvDefaults sets the env the embedded runtime needs but the operator
 // does not have to know about — all overridable (setenvDefault), all safe for
 // cloud's distroless single-process container:
@@ -182,6 +200,8 @@ func applyEmbedEnvDefaults(dataDir string) {
 		setenvDefault("O11Y_PROMETHEUS_ACTIVE__QUERY__TRACKER_PATH", dataDir)
 	}
 	setenvDefault("O11Y_INSTRUMENTATION_METRICS_ENABLED", "false")
+	// Cloud has its own profile listener (CLOUD_PPROF_ADDR).
+	setenvDefault("O11Y_PPROF_ENABLED", "false")
 	// Edge-trusted authorization: the gateway already validated the Hanzo IAM
 	// session and injected trusted identity headers, and o11y's sharder gates
 	// cross-org — so authorize the org-scoped user locally instead of round-tripping
