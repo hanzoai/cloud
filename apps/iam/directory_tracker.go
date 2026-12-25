@@ -446,13 +446,15 @@ func buildDeleteChange(key orm.Key, pre any) (dirChangeDoc, bool) {
 	return dirChangeDoc{}, false
 }
 
-// readRetentionMin returns the oldest cursor guaranteed to exist in iam_dir_change.
-func readRetentionMin(ctx context.Context, db orm.DB) string {
+// readRetentionMin returns the oldest cursor guaranteed to exist in
+// iam_dir_change, or "" when nothing has been removed from it.
+func readRetentionMin(ctx context.Context, db orm.DB) (string, error) {
 	var meta dirRetentionDoc
-	if err := db.Get(ctx, db.NewKey(dirMetaKind, dirRetentionKey, 0, nil), &meta); err != nil {
-		return ""
+	err := db.Get(ctx, db.NewKey(dirMetaKind, dirRetentionKey, 0, nil), &meta)
+	if orm.IsNotFound(err) {
+		return "", nil
 	}
-	return meta.MinCursor
+	return meta.MinCursor, err
 }
 
 // pruneDirectoryChanges compacts retained change events older than maxAge or

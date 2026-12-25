@@ -385,15 +385,24 @@ func (s *swappableDB) Close() error {
 
 type unavailableQuery struct{}
 
-func (u unavailableQuery) Filter(string, any) orm.Query                 { return u }
-func (u unavailableQuery) Order(string) orm.Query                       { return u }
-func (u unavailableQuery) Limit(int) orm.Query                          { return u }
-func (u unavailableQuery) Offset(int) orm.Query                         { return u }
-func (u unavailableQuery) Ancestor(orm.Key) orm.Query                   { return u }
-func (u unavailableQuery) KeysOnly() orm.Query                          { return u }
-func (u unavailableQuery) GetAll(context.Context, any) ([]orm.Key, error) { return nil, errIAMStoreUnavailable }
-func (u unavailableQuery) First(any) (orm.Key, bool, error)             { return nil, false, errIAMStoreUnavailable }
-func (u unavailableQuery) Count(context.Context) (int, error)           { return 0, errIAMStoreUnavailable }
-func (u unavailableQuery) ById(string, any) (orm.Key, bool, error)      { return nil, false, errIAMStoreUnavailable }
-func (u unavailableQuery) IdExists(string) (orm.Key, bool, error)       { return nil, false, errIAMStoreUnavailable }
-func (u unavailableQuery) KeyExists(orm.Key) (bool, error)              { return false, errIAMStoreUnavailable }
+func (u unavailableQuery) Filter(string, any) orm.Query    { return u }
+func (u unavailableQuery) Order(string) orm.Query          { return u }
+func (u unavailableQuery) Limit(int) orm.Query             { return u }
+func (u unavailableQuery) Offset(int) orm.Query            { return u }
+func (u unavailableQuery) Ancestor(orm.Key) orm.Query      { return u }
+func (u unavailableQuery) KeysOnly() orm.Query             { return u }
+func (u unavailableQuery) After(string) (orm.Query, error) { return nil, errIAMStoreUnavailable }
+func (u unavailableQuery) GetAll(context.Context, any) ([]orm.Key, error) {
+	return nil, errIAMStoreUnavailable
+}
+func (u unavailableQuery) First(any) (orm.Key, bool, error) {
+	return nil, false, errIAMStoreUnavailable
+}
+func (u unavailableQuery) Count(context.Context) (int, error) { return 0, errIAMStoreUnavailable }
+func (u unavailableQuery) ById(string, any) (orm.Key, bool, error) {
+	return nil, false, errIAMStoreUnavailable
+}
+func (u unavailableQuery) IdExists(string) (orm.Key, bool, error) {
+	return nil, false, errIAMStoreUnavailable
+}
+func (u unavailableQuery) KeyExists(orm.Key) (bool, error) { return false, errIAMStoreUnavailable }

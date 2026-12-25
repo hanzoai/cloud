@@ -4,7 +4,9 @@ package iam
 
 import (
 	"context"
-	"fmt"
+	"log/slog"
+	"net/http"
+	"sync"
 	"time"
 
 	"hanzo.ai/authz"
@@ -48,19 +50,19 @@ func directory(ctx context.Context, _ *cloud.Unit) (*client.Directory, error) {
 	}
 	db := DB()
 	if db == nil {
-		return nil, fmt.Errorf("directory: identity store not open in the process that owns it")
+		return nil, unread("open", errIAMStoreUnavailable)
 	}
 	orgs, err := orm.TypedQuery[model.Organization](db).Filter("Owner=", authz.AdminOrg).GetAll(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("directory: orgs: %w", err)
+		return nil, unread("orgs", err)
 	}
 	users, err := orm.TypedQuery[model.User](db).GetAll(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("directory: users: %w", err)
+		return nil, unread("users", err)
 	}
 	grants, err := orm.TypedQuery[iamschema.Membership](db).GetAll(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("directory: members: %w", err)
+		return nil, unread("members", err)
 	}
 	out := &client.Directory{
 		Orgs:    make([]client.DirectoryOrg, 0, len(orgs)),
@@ -109,7 +111,7 @@ func directoryChanges(ctx context.Context, in *client.DirectoryChangesIn) (*clie
 	}
 	db := DB()
 	if db == nil {
-		return nil, fmt.Errorf("directory: identity store not open in the process that owns it")
+		return nil, unread("open", errIAMStoreUnavailable)
 	}
 	var since string
 	limit := dirDefaultLimit
@@ -131,9 +133,15 @@ func directoryChanges(ctx context.Context, in *client.DirectoryChangesIn) (*clie
 		if !isValidDirectoryCursor(since) {
 			needSnapshot = true
 			reset = true
-		} else if minCur := readRetentionMin(ctx, db); minCur != "" && since <= minCur {
-			needSnapshot = true
-			reset = true
+		} else {
+			minCur, err := readRetentionMin(ctx, db)
+			if err != nil {
+				return nil, unread("retention floor", err)
+			}
+			if minCur != "" && since <= minCur {
+				needSnapshot = true
+				reset = true
+			}
 		}
 	}
 
@@ -142,12 +150,18 @@ func directoryChanges(ctx context.Context, in *client.DirectoryChangesIn) (*clie
 		// so writes occurring concurrently with or after the scan sort strictly after it.
 		floor := snapshotCursorFloor(time.Now().UTC().Add(-dirClockLookback))
 		cursor := snapshotCursorFloor(time.Now().UTC())
-		if q, qerr := orm.After(db.Query(dirChangeKind), floor); qerr == nil {
-			var docs []*dirChangeDoc
-			if keys, kerr := q.Limit(dirMaxLimit).GetAll(ctx, &docs); kerr == nil && len(keys) > 0 {
-				if last := keys[len(keys)-1].StringID(); last > cursor {
-					cursor = last
-				}
+		q, err := walk(db.Query(dirChangeKind), floor)
+		if err != nil {
+			return nil, unread("change log", err)
+		}
+		var docs []*dirChangeDoc
+		keys, err := q.Limit(dirMaxLimit).GetAll(ctx, &docs)
+		if err != nil && !orm.IsNotFound(err) {
+			return nil, unread("change log", err)
+		}
+		if len(keys) > 0 {
+			if last := keys[len(keys)-1].StringID(); last > cursor {
+				cursor = last
 			}
 		}
 		snap, err := directory(ctx, nil)
@@ -166,26 +180,14 @@ func directoryChanges(ctx context.Context, in *client.DirectoryChangesIn) (*clie
 
 	// Incremental path: indexed primary-key range scan on iam_dir_change (O(changed)).
 	// When idle (0 changes), this returns 0 rows without touching users/orgs/memberships.
-	q, err := orm.After(db.Query(dirChangeKind), since)
+	q, err := walk(db.Query(dirChangeKind), since)
 	if err != nil {
-		// Backend does not support After: fall back cleanly to a snapshot reset.
-		snap, serr := directory(ctx, nil)
-		if serr != nil {
-			return nil, serr
-		}
-		return &client.DirectoryChanges{
-			Cursor:   nextDirectoryCursor(),
-			Snapshot: true,
-			Reset:    true,
-			Orgs:     snap.Orgs,
-			Users:    snap.Users,
-			Members:  snap.Members,
-		}, nil
+		return nil, unread("change log", err)
 	}
 	var docs []*dirChangeDoc
 	keys, err := q.Limit(limit+1).GetAll(ctx, &docs)
-	if err != nil {
-		return nil, fmt.Errorf("directory: changes: %w", err)
+	if err != nil && !orm.IsNotFound(err) {
+		return nil, unread("change log", err)
 	}
 	hasMore := len(docs) > limit
 	if hasMore {
@@ -219,4 +221,35 @@ func directoryChanges(ctx context.Context, in *client.DirectoryChangesIn) (*clie
 		})
 	}
 	return out, nil
+}
+
+// walk is q in key order from the key after id. A query that walks itself does,
+// and any other is walked by orm.
+func walk(q orm.Query, id string) (orm.Query, error) {
+	if w, ok := q.(interface {
+		After(string) (orm.Query, error)
+	}); ok {
+		return w.After(id)
+	}
+	return orm.After(q, id)
+}
+
+var (
+	unreadMu   sync.Mutex
+	unreadLast time.Time
+)
+
+// unread answers a directory read the store did not serve with 503, so the
+// caller keeps its cursor and asks again. It is logged once a minute.
+func unread(what string, err error) error {
+	unreadMu.Lock()
+	log := time.Since(unreadLast) >= time.Minute
+	if log {
+		unreadLast = time.Now()
+	}
+	unreadMu.Unlock()
+	if log {
+		slog.Error("iam: the directory could not be read", "reading", what, "err", err)
+	}
+	return zip.Errorf(http.StatusServiceUnavailable, "directory: the identity store could not be read")
 }
