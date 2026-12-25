@@ -3,9 +3,13 @@ package postgres
 import (
 	"context"
 	"database/sql"
-	"hanzo.ai/cloud/manifest"
 	"io"
 	"time"
+
+	"github.com/hanzoai/pgx/v5"
+	"github.com/hanzoai/pgx/v5/pgconn"
+
+	"hanzo.ai/cloud/manifest"
 
 	luxlog "lux.network/log"
 
@@ -33,6 +37,16 @@ func (engine) WhereAt(ns namespace.Namespace, subsystem, path string) (locus.Pla
 
 func (engine) Open(ns namespace.Namespace, subsystem string) (*sql.DB, error) {
 	return onServer(DSN(), ns, subsystem)
+}
+
+// Address is the server DSN names, as a dial takes it.
+func (engine) Address() (string, string, bool) {
+	cfg, err := pgx.ParseConfig(DSN())
+	if err != nil {
+		return "", "", false
+	}
+	network, address := pgconn.NetworkAddress(cfg.Host, cfg.Port)
+	return network, address, true
 }
 
 func (engine) Booting(db *sql.DB) func() { return Booting(db) }

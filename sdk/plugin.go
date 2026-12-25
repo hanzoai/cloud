@@ -7,7 +7,10 @@ import (
 	"sync"
 	"time"
 
+	"hanzo.ai/cloud/sdk/locus"
+
 	luxlog "lux.network/log"
+
 	"zap-proto.io/zip"
 )
 
@@ -225,6 +228,12 @@ func UseAllWithStats(app *zip.App, specs []Plugin, cfg *Config, deps Deps) (UseA
 			return UseAllStats{}, fmt.Errorf("use %s: set Use or Root, not both", spec.Name)
 		}
 		enabled = append(enabled, spec)
+	}
+
+	if network, address, ok := locus.Address(); ok && len(enabled) > 0 {
+		if err := awaitDatabase(network, address, logger); err != nil {
+			return UseAllStats{}, err
+		}
 	}
 
 	stats := UseAllStats{Plugins: len(enabled)}

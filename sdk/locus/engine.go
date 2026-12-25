@@ -104,6 +104,20 @@ func server() (Engine, error) {
 	return *p, nil
 }
 
+// Address is where the configured server is dialled; ok is false with no server,
+// or one whose address its driver cannot read.
+func Address() (network, address string, ok bool) {
+	e, err := server()
+	if err != nil || e == nil {
+		return "", "", false
+	}
+	at, can := e.(interface{ Address() (string, string, bool) })
+	if !can {
+		return "", "", false
+	}
+	return at.Address()
+}
+
 // Ported reports whether the subsystem's stores run on the configured server:
 // false with no server, and false for a subsystem the server does not hold.
 func Ported(subsystem string) bool {
