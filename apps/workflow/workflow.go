@@ -246,11 +246,17 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// rendered by visor, which embeds a different engine entirely.
 	exposeActivities()
 	useBackups(app)
+	if deps.Streams != nil {
+		wakes := newWorkerWakes()
+		deps.Streams.RegisterWorker(workflowAttach, wakes.attach)
+		cloud.SetTasksWakeHandler(wakes.notify)
+	}
 	return nil
 }
 
 // Shutdown stops the workflow cron sub-mount cleanly. Idempotent.
 func Shutdown(ctx context.Context) error {
+	cloud.SetTasksWakeHandler(nil)
 	return cron.Shutdown(ctx)
 }
 
