@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -697,6 +698,21 @@ func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
 		free, why := v.room(p)
 		if free < 2 {
 			t.Fatalf("expected room for >= 2 visor runners on evo-sized node, got %d (%s)", free, why)
+		}
+	})
+
+	t.Run("runner launch forward reply preserves sentinel errors", func(t *testing.T) {
+		name, err := unmarshalLaunchReply(marshalLaunchReply("runner-factory-dmz-1", nil))
+		if err != nil || name != "runner-factory-dmz-1" {
+			t.Fatalf("ok reply: got (%q, %v)", name, err)
+		}
+		_, capErr := unmarshalLaunchReply(marshalLaunchReply("", fmt.Errorf("full: %w", cloud.ErrRunnerCapacity)))
+		if !errors.Is(capErr, cloud.ErrRunnerCapacity) {
+			t.Fatalf("capacity reply: got %v, want ErrRunnerCapacity", capErr)
+		}
+		_, refErr := unmarshalLaunchReply(marshalLaunchReply("", fmt.Errorf("unpaired: %w", cloud.ErrRunnerRefused)))
+		if !errors.Is(refErr, cloud.ErrRunnerRefused) {
+			t.Fatalf("refused reply: got %v, want ErrRunnerRefused", refErr)
 		}
 	})
 }

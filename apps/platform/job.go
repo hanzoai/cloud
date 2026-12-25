@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	mintid "hanzo.ai/cloud/sdk/mint"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -284,8 +286,98 @@ func forgeURL() (string, error) {
 	return "https://" + forgeHost, nil
 }
 
+const runnerLaunchSubject = "platform:runner:launch"
+
+type runnerLaunchReply struct {
+	Name     string `json:"name,omitempty"`
+	Err      string `json:"err,omitempty"`
+	Capacity bool   `json:"capacity,omitempty"`
+	Refused  bool   `json:"refused,omitempty"`
+}
+
+func marshalLaunchReply(name string, err error) []byte {
+	rep := runnerLaunchReply{Name: name}
+	if err != nil {
+		rep.Err = err.Error()
+		rep.Capacity = errors.Is(err, cloud.ErrRunnerCapacity)
+		rep.Refused = errors.Is(err, cloud.ErrRunnerRefused)
+	}
+	b, _ := json.Marshal(rep)
+	return b
+}
+
+func unmarshalLaunchReply(b []byte) (string, error) {
+	var rep runnerLaunchReply
+	if err := json.Unmarshal(b, &rep); err != nil {
+		return "", fmt.Errorf("runner launch forward: decode reply: %w", err)
+	}
+	if rep.Err == "" {
+		return rep.Name, nil
+	}
+	switch {
+	case rep.Capacity:
+		return "", fmt.Errorf("%w: %s", cloud.ErrRunnerCapacity, rep.Err)
+	case rep.Refused:
+		return "", fmt.Errorf("%w: %s", cloud.ErrRunnerRefused, rep.Err)
+	default:
+		return "", errors.New(rep.Err)
+	}
+}
+
+// serveRunnerLaunch answers forwarded runner launches on the replica that holds
+// queueLease. Non-leader replicas return yes=false so the leader answers alone,
+// eliminating the 2/3 drop rate when Forge webhooks land on non-leader pods.
+func serveRunnerLaunch(s *cloud.Service[state]) func() {
+	if s == nil || s.Coord == nil {
+		return func() {}
+	}
+	return s.Coord.Serve(runnerLaunchSubject, func(ctx context.Context, _ string, body []byte) ([]byte, bool) {
+		if s.Coord.Lead(queueLease).Hold(ctx) != nil {
+			return nil, false
+		}
+		var ev cloud.JobEvent
+		if err := json.Unmarshal(body, &ev); err != nil {
+			return marshalLaunchReply("", fmt.Errorf("runner launch forward: decode event: %w", err)), true
+		}
+		name, err := launchLocal(s, ctx, ev)
+		if err == nil {
+			coord.Wake(s.State.queueWake)
+		}
+		return marshalLaunchReply(name, err), true
+	})
+}
+
+func forwardRunnerLaunch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (string, error, bool) {
+	if s == nil || s.Coord == nil {
+		return "", nil, false
+	}
+	body, err := json.Marshal(ev)
+	if err != nil {
+		return "", err, true
+	}
+	ans, ok, err := s.Coord.Call(ctx, runnerLaunchSubject, body)
+	if err != nil || !ok {
+		return "", nil, false
+	}
+	name, rerr := unmarshalLaunchReply(ans.Body)
+	return name, rerr, true
+}
+
 // launch creates the Job for one queued workflow job and answers its name.
+// When this replica does not hold queueLease, it forwards the launch to the
+// leader over Coord.Call so Forge deliveries landing on any replica launch
+// immediately while preserving single-writer capacity admission.
 func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (string, error) {
+	if s != nil && s.Coord != nil && s.Coord.Lead(queueLease).Hold(ctx) != nil {
+		if name, err, handled := forwardRunnerLaunch(s, ctx, ev); handled {
+			return name, err
+		}
+	}
+	return launchLocal(s, ctx, ev)
+}
+
+// launchLocal executes runner admission and Job creation on this replica.
+func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (string, error) {
 	if forgeProvider(ev.Provider) {
 		owner, _, _ := strings.Cut(ev.Repo, "/")
 		if err := runnerPaired(ctx, s, ev.Org, owner); err != nil {

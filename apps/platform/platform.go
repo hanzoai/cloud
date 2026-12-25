@@ -241,6 +241,11 @@ func use(app cloud.Router, deps cloud.Deps, mountCapabilities bool) error {
 		go runOrphanReaper(s, ctx)
 		// Start the runners queued jobs are missing (queue.go), and keep what each
 		// runner used, which sizes the next of its workload (usage.go).
+		unsubLaunch := serveRunnerLaunch(s)
+		go func() {
+			<-ctx.Done()
+			unsubLaunch()
+		}()
 		go runQueue(s, ctx)
 		go runUsage(s, ctx)
 		// Say once, at start, which cluster reads a runner launch needs and this
