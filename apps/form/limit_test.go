@@ -6,9 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	forms "hanzo.ai/form"
 	"zap-proto.io/zip"
 
 	cloud "hanzo.ai/cloud/sdk"
@@ -86,5 +88,31 @@ func TestThePublicRouteRefusesAFlood(t *testing.T) {
 	}
 	if code != http.StatusTooManyRequests {
 		t.Fatalf("the 31st submission: %d", code)
+	}
+}
+
+// All of an org's forms together send orgDaily mails a day; another org's are
+// its own.
+func TestAnOrgsMailsADayAreBounded(t *testing.T) {
+	for name, c := range map[string]*coord.Coord{
+		"the deployment's count": coordtest.Memory(t)("a"),
+		"the KV not answering":   coordtest.Down(coord.Config{Deployment: "t", Self: coord.Member{ID: "a"}}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			coordtest.Default(t, c)
+			org := fmt.Sprintf("acme-%d", time.Now().UnixNano())
+			for i := range orgDaily {
+				if err := spendMail(org); err != nil {
+					t.Fatalf("mail %d: %v", i+1, err)
+				}
+			}
+			err := mail(context.Background(), org, forms.Mail{To: "sales@acme.example", Kind: "forward", Form: "another", Subject: "s", Text: "x"})
+			if err == nil || !strings.Contains(err.Error(), "organization's mail for today") {
+				t.Fatalf("past the day's ceiling: %v", err)
+			}
+			if err := spendMail(org + "b"); err != nil {
+				t.Fatalf("another org: %v", err)
+			}
+		})
 	}
 }

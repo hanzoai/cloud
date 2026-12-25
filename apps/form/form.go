@@ -310,6 +310,23 @@ func file(ctx context.Context, org string, f forms.Filing) error {
 // limits.welcome), so a flood of one cannot silence the other.
 var mailing = cloud.NewWindow("form:mail", 1, time.Hour)
 
+// orgDaily is the most mails, forwards and welcomes together, all the forms of one
+// org send in a day. It is the platform's: no org setting reaches it.
+const orgDaily = 500
+
+// spendMail takes one of org's mails for the day, and logs the first refusal of
+// the day.
+func spendMail(org string) error {
+	const day = 24 * time.Hour
+	if left, _ := mailing.Spend([]addr.Bucket{{Key: org + "/day", Scale: 1}}, orgDaily, day); left >= 0 {
+		return nil
+	}
+	if left, _ := mailing.Spend([]addr.Bucket{{Key: org + "/told", Scale: 1}}, 1, day); left >= 0 {
+		slog.Warn("form: the organization's mail for today is at its ceiling", "subsystem", "form", "org", org, "limit", orgDaily)
+	}
+	return errors.New("the organization's mail for today is at its ceiling")
+}
+
 // clearFn is the suppression check, a variable so a test answers it. Only a test
 // reassigns it.
 var clearFn = marketingpeer.MarketingClearance
@@ -328,6 +345,9 @@ func mail(ctx context.Context, org string, m forms.Mail) error {
 	}
 	if left, _ := mailing.Spend([]addr.Bucket{{Key: org + "/" + m.Form + "/" + m.Kind, Scale: 1}}, most, time.Hour); left < 0 || most == 0 {
 		return errors.New("the form's " + m.Kind + " mails this hour are at the ceiling")
+	}
+	if err := spendMail(org); err != nil {
+		return err
 	}
 	c, done := on(ctx, org)
 	defer done()
