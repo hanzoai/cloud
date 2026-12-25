@@ -43,9 +43,9 @@ No raw admin event is available through this topic.
 
 ## Workflow worker
 
-Use WebTransport or a binary WebSocket. A worker sends the IAM access token
-in its attach capability. The host checks the token through its existing
-validator. The attachment is limited to the verified subject and home org.
+Use WebTransport or a binary WebSocket. Authenticate once with method 1
+and leave subsequent attach capabilities empty, or send the IAM access token
+in the first attach capability. The host uses its existing token validator. The attachment is limited to the verified subject and home org.
 Reuse the same credential for the life of a session. On expiry, retire the
 connection and read the current credential before reconnecting.
 
@@ -76,3 +76,4 @@ methods require the network plugin handlers. An unsupported family returns
 Deploy binary-capable pulse consumers together with the upgraded Cloud SDK
 before retiring old producers. Pulse delivery remains best effort. Durable
 work and receipts still require a separate commit acknowledgment.
+

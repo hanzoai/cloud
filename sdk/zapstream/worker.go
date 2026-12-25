@@ -107,8 +107,13 @@ func (s *session) workerCall(c rpc.Call) error {
 	if s.workers[base] != nil {
 		return reply(409)
 	}
-	if status := s.identify(c.Cap); status != 200 {
-		return reply(status)
+	// Daemons may send one Auth before attaching several workers. A
+	// standalone attachment can also authenticate in its own envelope.
+	// A Viewer inherited from the HTTP upgrade is insufficient by itself.
+	if len(c.Cap) != 0 || s.cancel == nil {
+		if status := s.identify(c.Cap); status != 200 {
+			return reply(status)
+		}
 	}
 	if s.who.App || !principal.NamesOrg(s.who.Org) {
 		return reply(403)

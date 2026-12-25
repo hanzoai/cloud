@@ -83,6 +83,8 @@ func TestWorkerSession(t *testing.T) {
 		}
 	}
 	b := []byte{1, 0xfe}
+	call(0x300, 14, "", b)
+	want(401, 14, nil)
 	call(0x301, 1, "", nil)
 	want(401, 1, nil)
 	call(0x300, 2, "bad", b)
@@ -93,7 +95,7 @@ func TestWorkerSession(t *testing.T) {
 	want(200, 4, nil)
 	call(0x300, 5, "bob", b)
 	want(403, 5, nil)
-	call(0x300, 6, "alice", b)
+	call(0x300, 6, "", b)
 	want(200, 6, nil)
 	want(200, 6, le.AppendUint32(nil, 0x302))
 	call(0x300, 7, "alice", b)
