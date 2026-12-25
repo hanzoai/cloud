@@ -40,6 +40,7 @@ type vitalProbe struct {
 }
 
 type probeCall struct {
+	ctx    context.Context
 	done   chan struct{}
 	errMsg string
 }
@@ -157,22 +158,38 @@ func (p *vitalProbe) check(ctx context.Context) string {
 		p.mu.Unlock()
 		return errMsg
 	}
-	if call := p.inFlight; call != nil {
-		p.mu.Unlock()
+	call := p.inFlight
+	if call == nil {
+		probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), vitalProbeTimeout)
+		call = &probeCall{ctx: probeCtx, done: make(chan struct{})}
+		p.inFlight = call
+		go p.execute(call, cancel)
+	}
+	p.mu.Unlock()
+
+	// A driver may ignore context cancellation. Bound every waiter, including
+	// the first, and keep a single worker until the driver actually returns.
+	select {
+	case <-call.done:
+		return call.errMsg
+	case <-call.ctx.Done():
 		select {
 		case <-call.done:
 			return call.errMsg
-		case <-ctx.Done():
-			return sanitizeProbeErr(ctx.Err())
+		default:
+			return sanitizeProbeErr(call.ctx.Err())
 		}
+	case <-ctx.Done():
+		return sanitizeProbeErr(ctx.Err())
 	}
-	call := &probeCall{done: make(chan struct{})}
-	p.inFlight = call
-	fn := p.fn
-	p.mu.Unlock()
+}
 
-	errMsg := runVitalProbe(ctx, fn)
-
+func (p *vitalProbe) execute(call *probeCall, cancel context.CancelFunc) {
+	defer cancel()
+	errMsg := runVitalProbe(call.ctx, p.fn)
+	if err := call.ctx.Err(); err != nil {
+		errMsg = sanitizeProbeErr(err)
+	}
 	call.errMsg = errMsg
 	p.mu.Lock()
 	p.checked = true
@@ -183,24 +200,16 @@ func (p *vitalProbe) check(ctx context.Context) string {
 	}
 	p.mu.Unlock()
 	close(call.done)
-
-	return errMsg
 }
 
 func runVitalProbe(ctx context.Context, fn func(context.Context) error) (errMsg string) {
-	// Detach caller cancellation so a single disconnected HTTP client cannot
-	// poison the shared single-flight probe or its TTL cache, while strictly
-	// bounding execution by vitalProbeTimeout.
-	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), vitalProbeTimeout)
-	defer cancel()
-
 	defer func() {
 		if r := recover(); r != nil {
 			errMsg = sanitizeProbeErr(fmt.Errorf("vital probe panic: %v", r))
 		}
 	}()
 
-	if err := fn(probeCtx); err != nil {
+	if err := fn(ctx); err != nil {
 		return sanitizeProbeErr(err)
 	}
 	return ""
