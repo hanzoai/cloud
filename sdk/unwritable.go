@@ -30,7 +30,7 @@ func unwritable(err error) (*zip.HTTPError, bool) {
 	}
 	return &zip.HTTPError{
 		Status: http.StatusServiceUnavailable, Code: "database_read_only",
-		Msg: "The database is not accepting writes, so nothing was changed. Retry shortly.",
+		Msg: "The database is not accepting writes right now. Retry shortly.",
 	}, true
 }
 
