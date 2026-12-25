@@ -441,8 +441,12 @@ func TestRenderingAnErrorLeavesItsSentinelAlone(t *testing.T) {
 
 func TestNotDeployed503DoesNotReportServerFault(t *testing.T) {
 	var reported []fault.Fault
-	SetHooks(Hooks{ReportFault: func(f fault.Fault) { reported = append(reported, f) }})
-	t.Cleanup(func() { SetHooks(Hooks{}) })
+	// The host's other hooks stay, here and for the tests that follow.
+	prev := hostHooks.Load()
+	t.Cleanup(func() { hostHooks.Store(prev) })
+	h := hooks()
+	h.ReportFault = func(f fault.Fault) { reported = append(reported, f) }
+	SetHooks(h)
 
 	status, _ := getThing(t, &zip.HTTPError{
 		Status: http.StatusServiceUnavailable,

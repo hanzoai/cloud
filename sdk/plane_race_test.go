@@ -38,6 +38,9 @@ func TestPlaneConcurrentUseAllAndPostFreezeRecovery(t *testing.T) {
 		PluginRetryMax = origMax
 	})
 
+	// BindRuntimeDir keeps a directory already named, and naming one lasts as
+	// long as the process: this test names its own.
+	t.Setenv("ZIP_RUNTIME_DIR", "")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	BindRuntimeDir()
 
