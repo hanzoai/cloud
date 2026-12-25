@@ -85,6 +85,31 @@ CREATE TABLE IF NOT EXISTS automations_task_continuations (
 );
 CREATE INDEX IF NOT EXISTS ix_auto_cont_org_task   ON automations_task_continuations(org, task_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS ix_auto_cont_org_status ON automations_task_continuations(org, status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS automations_inbox_items (
+  id            TEXT PRIMARY KEY,
+  org           TEXT NOT NULL,
+  source        TEXT NOT NULL,
+  source_ref    TEXT NOT NULL DEFAULT '',
+  account_id    TEXT NOT NULL DEFAULT '',
+  thread_id     TEXT NOT NULL DEFAULT '',
+  title         TEXT NOT NULL DEFAULT '',
+  preview       TEXT NOT NULL DEFAULT '',
+  sender        TEXT NOT NULL DEFAULT '',
+  state         TEXT NOT NULL DEFAULT 'open',
+  priority      TEXT NOT NULL DEFAULT 'normal',
+  unread        BIGINT NOT NULL DEFAULT 1,
+  snoozed_until BIGINT NOT NULL DEFAULT 0,
+  assigned_to   TEXT NOT NULL DEFAULT '',
+  metadata      TEXT NOT NULL DEFAULT '{}',
+  created_at    BIGINT NOT NULL,
+  updated_at    BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_auto_inbox_items_org_state    ON automations_inbox_items(org, state, updated_at);
+CREATE INDEX IF NOT EXISTS ix_auto_inbox_items_org_source   ON automations_inbox_items(org, source, state);
+CREATE INDEX IF NOT EXISTS ix_auto_inbox_items_org_unread   ON automations_inbox_items(org, unread, state);
+CREATE INDEX IF NOT EXISTS ix_auto_inbox_items_org_priority ON automations_inbox_items(org, priority, state);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_auto_inbox_items_source_ref ON automations_inbox_items(org, source, source_ref) WHERE source_ref <> '';
 `
 	if _, err := tx.ExecContext(ctx, ddl); err != nil {
 		return fmt.Errorf("inbox migrate: %w", err)

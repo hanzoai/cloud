@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"hanzo.ai/cloud/apps/spotmarket"
+	"hanzo.ai/cloud/internal/spotmarket"
 )
 
 func main() {
@@ -188,7 +188,7 @@ func renderReadme(r spotmarket.BenchmarkReport) string {
 
 	buf.WriteString("## 1. Problem Statement & Protocol Design\n\n")
 	buf.WriteString("Centralized GPU inference APIs lock buyers into fixed posted rate cards, single-operator failure domains, and opaque routing. ")
-	buf.WriteString("This dossier implements and evaluates an open, permissionless GPU spot market and Akash-inspired reverse-auction marketplace (`apps/spotmarket`) licensed under `Apache-2.0 OR MIT` with zero host imports and zero Hanzo control-plane dependencies:\n\n")
+	buf.WriteString("This dossier implements and evaluates an open, permissionless GPU spot market and Akash-inspired reverse-auction marketplace (`internal/spotmarket`) licensed under `Apache-2.0 OR MIT` with zero host imports and zero Hanzo control-plane dependencies:\n\n")
 	buf.WriteString("- **Signed Provider Offers (`SignedOffer`)**: Providers advertise hardware specs (`H100-SXM5-80GB`, `A100-80GB`, `MI300X-192GB`, `L40S-48GB`, `RTX-4090-24GB`), available VRAM, supported models, region/jurisdiction constraints, integer microdollar pricing, SLO commitments, expiry, and monotonic nonces signed over a canonical domain-separated SHA-256 commitment using `secp256k1` with strict **EIP-2 low-S** normalization and bound provider signing keys.\n")
 	buf.WriteString("- **Neutral Enso Multi-Dimensional Selector (`RankCandidates`)**: Ranks eligible bids by normalized price, measured TTFT latency, observed Laplace-smoothed reliability, and explicit buyer policy constraints (model, VRAM, allowed/blocked jurisdictions, max price, max TTFT, optional verifier-backed hardware attestation). Provider `OperatorClass` labels (`hanzo` vs `independent` vs `community`) are never read by the selector; verified via bit-identical score parity tests (`ZeroHanzoPreferenceVerified = true`).\n")
 	buf.WriteString("- **Reverse-Auction Lifecycle & Deterministic Ledger**: `Order -> SignedBid -> Lease -> SettlementReceipt` supporting multi-provider partial fills, mid-lease crash failover, collateral slashing on bait-and-switch or latency/throughput SLA breach, checked 128-bit integer cost/bond arithmetic, and exact integer microdollar ledger conservation (`0` microdollar drift).\n")
@@ -212,7 +212,7 @@ func renderReadme(r spotmarket.BenchmarkReport) string {
 	buf.WriteString("- **Reproduce Exact Results**:\n\n```bash\n")
 	fmt.Fprintf(&buf, "go run ./cmd/spotmarket-bench -seed %d -providers %d -epochs %d -write-dossier research/hip-1350-spotmarket\n",
 		r.Config.Seed, r.Config.NumProviders, r.Config.Epochs)
-	buf.WriteString("go test -race -v -count=1 ./apps/spotmarket/... ./cmd/spotmarket-bench/...\n")
+	buf.WriteString("go test -race -v -count=1 ./internal/spotmarket/... ./cmd/spotmarket-bench/...\n")
 	buf.WriteString("CGO_ENABLED=0 go test -v ./apps -run TestAppsImportNothingOfTheirHost\n")
 	buf.WriteString("```\n\n")
 

@@ -50,7 +50,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/agents"
-	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/apps/agents/coding"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/cron"
 	"hanzo.ai/cloud/sdk"

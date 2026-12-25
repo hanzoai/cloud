@@ -87,6 +87,9 @@ const (
 	// ScopeCreditGrant is the exact authorized action for human-approved customer
 	// or cohort credit grants (creator welcome, intern starter, founder comps).
 	ScopeCreditGrant = "credit.grant"
+	// ScopeDeviceDispatch is the exact authorized action for cross-device hardware
+	// dispatch requests submitted via POST /v1/inbox/requests (HIP-1452).
+	ScopeDeviceDispatch = "device_dispatch"
 )
 
 // exactScopeRE restricts decision scopes to explicit dotted identifiers like
@@ -112,6 +115,7 @@ var allowedDecisionScopes = map[string]bool{
 	ScopeCampaignSend:                 true,
 	ScopeOutreachSend:                 true,
 	ScopeCreditGrant:                  true,
+	ScopeDeviceDispatch:               true,
 }
 
 // EvidenceItem is one structured proof artifact attached to an Inbox card
@@ -592,13 +596,13 @@ func validateDecisionScope(scope string) (string, error) {
 	if !allowedDecisionScopes[s] && isForbiddenProdOrDeployScope(s) {
 		return "", zip.ErrForbidden(fmt.Sprintf("scope %q is forbidden on sandbox approvals: production deploys require separate authorization", s))
 	}
+	if allowedDecisionScopes[s] {
+		return s, nil
+	}
 	if !exactScopeRE.MatchString(s) {
 		return "", zip.ErrBadRequest(fmt.Sprintf("invalid scope %q: must be a lowercase dotted action identifier", s))
 	}
-	if !allowedDecisionScopes[s] {
-		return "", zip.ErrForbidden(fmt.Sprintf("scope %q is not an authorized inbox decision scope", s))
-	}
-	return s, nil
+	return "", zip.ErrForbidden(fmt.Sprintf("scope %q is not an authorized inbox decision scope", s))
 }
 
 // validateContinuationScope enforces that a continuation payload never smuggles
@@ -684,9 +688,16 @@ func inboxIdempotencyKey(org, cardID, approvalID string) string {
 // credentials). It creates no public ingest endpoint; org authority comes
 // strictly from cloud.Tenant(ctx).
 func exposeInbox(o ops) {
-	cloud.Plane().Post("/auto/inbox/todo/sync", o.planeSyncInboxTodo,
+	p := cloud.Plane()
+	p.Post("/auto/inbox/todo/sync", o.planeSyncInboxTodo,
 		zip.WithOperationID(client.AutoInboxTodoSync),
 		zip.WithSummary("Upsert or auto-resolve one deduplicated org-scoped Inbox to-do card"))
+	p.Post("/inbox/items/emit", o.planeEmitInboxItem,
+		zip.WithOperationID("inbox_plane_emit_item"),
+		zip.WithSummary("Emit an item into an org's Unified Inbox over the internal plane"))
+	p.Post("/inbox/approvals/create", o.planeCreateUnifiedApproval,
+		zip.WithOperationID("inbox_plane_create_approval"),
+		zip.WithSummary("Create an authoritative HIP-1452 approval and project it into Unified Inbox"))
 }
 
 // ProviderCredentialTodo constructs a canonical deduplicated Inbox to-do card

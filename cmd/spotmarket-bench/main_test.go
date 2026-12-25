@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/apps/spotmarket"
+	"hanzo.ai/cloud/internal/spotmarket"
 )
 
 func TestWriteDossierMatchesRawResults(t *testing.T) {

@@ -51,7 +51,7 @@ import (
 	"hanzo.ai/cloud/sdk/kit"
 
 	"hanzo.ai/cloud/apps/agents"
-	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/apps/agents/coding"
 	"hanzo.ai/cloud/apps/transport"
 	"hanzo.ai/cloud/client"
 	agentpeer "hanzo.ai/cloud/client/agent"

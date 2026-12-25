@@ -36,7 +36,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/apps/agents/coding"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/internal/iamtest"
 	"hanzo.ai/cloud/manifest"

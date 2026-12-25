@@ -12,11 +12,11 @@ import (
 const maxModuleFileLines = 1000
 
 // TestModuleFilesUnder1000Lines enforces the 1,000-line ceiling across
-// apps/coding, apps/dev (including apps/dev/loop), and plugin/agent so modules
+// apps/agents/coding, apps/dev (including apps/dev/loop), and plugin/agent so modules
 // stay cohesive and never grow into multi-thousand-line monoliths. Generated
 // *_gen.go projections are excluded.
 func TestModuleFilesUnder1000Lines(t *testing.T) {
-	for _, root := range []string{".", "../../apps/dev", "../../plugin/agent"} {
+	for _, root := range []string{".", "../../../apps/dev", "../../../plugin/agent"} {
 		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err

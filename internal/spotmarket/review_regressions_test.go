@@ -735,7 +735,7 @@ func TestZipMountRegistersTypedOperationsInOpenAPI(t *testing.T) {
 			continue
 		}
 		if desc, _ := op["description"].(string); strings.TrimSpace(desc) == "" {
-			t.Errorf("typed OpenAPI operation %q has empty description (run go generate ./apps/spotmarket)", opKey)
+			t.Errorf("typed OpenAPI operation %q has empty description (run go generate ./internal/spotmarket)", opKey)
 		}
 	}
 }

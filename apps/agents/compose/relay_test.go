@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/apps/agents/coding"
 	"zap-proto.io/zip"
 )
 

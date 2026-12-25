@@ -102,7 +102,7 @@ var foreignEndpoints = map[string]string{
 	// it, so the tools answered there belong to the servers the org connected, not
 	// to cloud's typed ops. Same class as apps/tools' external registry, carried to
 	// a run that holds no credential of its own.
-	"apps/coding/key.go": "a run's relay to its org's own connected MCP servers through the tool app; their tools are those servers', not cloud's typed ops",
+	"apps/agents/coding/key.go": "a run's relay to its org's own connected MCP servers through the tool app; their tools are those servers', not cloud's typed ops",
 }
 
 // TestNoSecondMCPEndpointInSource is the gate that makes a fourth registry impossible

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/agents"
-	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/apps/agents/coding"
 )
 
 // sessionEvents is a session's recorded events, paged as the store pages them.

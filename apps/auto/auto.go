@@ -253,6 +253,11 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/inbox/:id/read", o.ackInboxCard)
 	g.Post("/inbox/:id/consume", o.consumeInboxApproval)
 
+	// Unified Inbox projection + approvals surface (/v1/inbox/*, HIP-1452).
+	// Backed by the same Store and automations_approvals table with zero parallel
+	// approval store (inbox_v1.go, inbox_items_store.go).
+	mountUnifiedInboxRoutes(app, o)
+
 	// Inbound event sink (IFTTT): an authenticated producer POSTs an event and every
 	// enabled flow whose WEBHOOK trigger matches (source,event) fires. Distinct
 	// /hooks/* prefix — no wildcard, no shadow of the flow/run routes above. External

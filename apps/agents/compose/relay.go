@@ -25,7 +25,7 @@ import (
 	"net/http"
 	"strings"
 
-	"hanzo.ai/cloud/apps/coding"
+	"hanzo.ai/cloud/apps/agents/coding"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"
 )
