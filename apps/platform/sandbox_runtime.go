@@ -118,28 +118,26 @@ func resolveSandboxRuntime(ctx context.Context, k *k8sClient, envVar string) (st
 	return want, nil
 }
 
-// platformAppArmorUnconfined reports whether the operator explicitly opted into
-// AppArmor Unconfined for L1 hardware-KVM k3s guest kernels without host AppArmor.
-func platformAppArmorUnconfined() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("SANDBOX_APPARMOR_PROFILE")), "Unconfined")
-}
-
-func platformAppArmorProfile() map[string]any {
-	if platformAppArmorUnconfined() {
-		return map[string]any{"type": "Unconfined"}
-	}
-	return map[string]any{"type": "RuntimeDefault"}
+// platformAppArmorOmit reports whether the operator opted out of AppArmor
+// enforcement for L1 hardware-KVM k3s guest kernels that have no host AppArmor
+// LSM (where kubelet rejects RuntimeDefault and PodSecurity restricted rejects
+// Unconfined, so omitting appArmorProfile satisfies both).
+func platformAppArmorOmit() bool {
+	v := strings.TrimSpace(os.Getenv("SANDBOX_APPARMOR_PROFILE"))
+	return strings.EqualFold(v, "Unconfined") || strings.EqualFold(v, "none") || strings.EqualFold(v, "off")
 }
 
 // hardenedPodSecurityContext returns the zero-trust pod-level securityContext
 // enforced on CI runners and build pods.
 func hardenedPodSecurityContext(uid, gid int64, withFSGroup bool) map[string]any {
 	sc := map[string]any{
-		"appArmorProfile": platformAppArmorProfile(),
-		"runAsNonRoot":    true,
-		"runAsUser":       uid,
-		"runAsGroup":      gid,
-		"seccompProfile":  map[string]any{"type": "RuntimeDefault"},
+		"runAsNonRoot":   true,
+		"runAsUser":      uid,
+		"runAsGroup":     gid,
+		"seccompProfile": map[string]any{"type": "RuntimeDefault"},
+	}
+	if !platformAppArmorOmit() {
+		sc["appArmorProfile"] = map[string]any{"type": "RuntimeDefault"}
 	}
 	if withFSGroup {
 		sc["fsGroup"] = gid
@@ -150,8 +148,7 @@ func hardenedPodSecurityContext(uid, gid int64, withFSGroup bool) map[string]any
 // hardenedContainerSecurityContext returns the zero-trust container-level
 // securityContext enforced on CI runners, BuildKit, and their companion containers.
 func hardenedContainerSecurityContext(uid, gid int64) map[string]any {
-	return map[string]any{
-		"appArmorProfile":          platformAppArmorProfile(),
+	sc := map[string]any{
 		"privileged":               false,
 		"allowPrivilegeEscalation": false,
 		"runAsNonRoot":             true,
@@ -160,6 +157,10 @@ func hardenedContainerSecurityContext(uid, gid int64) map[string]any {
 		"capabilities":             map[string]any{"drop": []any{"ALL"}},
 		"seccompProfile":           map[string]any{"type": "RuntimeDefault"},
 	}
+	if !platformAppArmorOmit() {
+		sc["appArmorProfile"] = map[string]any{"type": "RuntimeDefault"}
+	}
+	return sc
 }
 
 // rootlessContext is the securityContext of the container that runs buildkitd,
@@ -284,7 +285,7 @@ func microVMOnly(pod map[string]any) error {
 	if t := seccomp(sc.SeccompProfile); t != corev1.SeccompProfileTypeRuntimeDefault {
 		return fmt.Errorf("the pod's seccompProfile is %q; it must be RuntimeDefault, and only a container may relax it", t)
 	}
-	if t := apparmor(sc.AppArmorProfile); t != corev1.AppArmorProfileTypeRuntimeDefault && !(t == corev1.AppArmorProfileTypeUnconfined && platformAppArmorUnconfined()) {
+	if t := apparmor(sc.AppArmorProfile); t != corev1.AppArmorProfileTypeRuntimeDefault && !(t == "" && platformAppArmorOmit()) {
 		return fmt.Errorf("the pod's appArmorProfile is %q; it must be RuntimeDefault, and only a container may relax it", t)
 	}
 	class := ""
@@ -350,9 +351,6 @@ func relaxes(sc *corev1.SecurityContext) (never, inVM string) {
 		switch t {
 		case "", "RuntimeDefault":
 		case "Unconfined":
-			if f == "appArmorProfile" && platformAppArmorUnconfined() {
-				continue
-			}
 			note("sets " + f + " Unconfined")
 		default:
 			return "sets " + f + " " + t, ""

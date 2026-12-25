@@ -636,27 +636,67 @@ func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
 		}
 	})
 
-	t.Run("SANDBOX_APPARMOR_PROFILE=Unconfined permits confined visor runner under microVMOnly", func(t *testing.T) {
+	t.Run("SANDBOX_APPARMOR_PROFILE=Unconfined omits appArmorProfile for restricted PSA + L1-KVM visor", func(t *testing.T) {
 		t.Setenv("SANDBOX_APPARMOR_PROFILE", "Unconfined")
+		podSC := hardenedPodSecurityContext(runnerUID, runnerGID, true)
+		ctrSC := hardenedContainerSecurityContext(runnerUID, runnerGID)
+		if _, exists := podSC["appArmorProfile"]; exists {
+			t.Fatalf("expected pod appArmorProfile omitted when SANDBOX_APPARMOR_PROFILE=Unconfined, got %v", podSC["appArmorProfile"])
+		}
+		if _, exists := ctrSC["appArmorProfile"]; exists {
+			t.Fatalf("expected container appArmorProfile omitted when SANDBOX_APPARMOR_PROFILE=Unconfined, got %v", ctrSC["appArmorProfile"])
+		}
 		pod := map[string]any{
 			"runtimeClassName": visorRuntime,
-			"securityContext":  hardenedPodSecurityContext(runnerUID, runnerGID, true),
+			"securityContext":  podSC,
 			"containers": []any{
 				map[string]any{
 					"name":            "runner",
 					"image":           defaultRunnerImage,
-					"securityContext": hardenedContainerSecurityContext(runnerUID, runnerGID),
+					"securityContext": ctrSC,
 				},
 			},
 		}
 		if err := microVMOnly(pod); err != nil {
-			t.Fatalf("confined visor runner with SANDBOX_APPARMOR_PROFILE=Unconfined refused: %v", err)
+			t.Fatalf("confined visor runner with omitted appArmorProfile refused: %v", err)
 		}
-		// Seccomp Unconfined must still be refused on visor even with AppArmor Unconfined.
+		// Seccomp Unconfined must still be refused on visor.
 		c := pod["containers"].([]any)[0].(map[string]any)
 		c["securityContext"].(map[string]any)["seccompProfile"] = map[string]any{"type": "Unconfined"}
 		if err := microVMOnly(pod); err == nil {
 			t.Fatal("expected seccompProfile Unconfined on visor to remain refused")
+		}
+	})
+
+	t.Run("visor sizing places amd64 runners on 15 GiB KVM-isolated nodes with 1 CPU default", func(t *testing.T) {
+		v := view{
+			runtime: runtimeClass{name: visorRuntime},
+			bounds:  bounds{max: boundless, pod: boundless, ratio: boundless},
+			nodes: []node{{
+				name: "evo",
+				labels: map[string]string{
+					"kubernetes.io/arch": "amd64",
+					visorNodeLabel:       "true",
+					kvmIsolatedLabel:     "true",
+				},
+				alloc: amount{cpu: 7250, mem: 15816 * mi, disk: 95 * gi},
+				held:  amount{cpu: 3960, mem: 8950 * mi, disk: 20 * gi},
+				used:  amount{cpu: 2000, mem: 6000 * mi, disk: 20 * gi},
+				other: 8950 * mi,
+			}},
+		}
+		p := policy{reserve: 15, headroom: 25}
+		pl := v.placement(need{arch: "amd64"}, runnerPriorityClass, p, nil)
+		ch, err := pl.place(v.nodes)
+		if err != nil {
+			t.Fatalf("visor placement on evo-sized node failed: %v", err)
+		}
+		if ch.node != "evo" || ch.shape.req.cpu != visorBaselineCPU || ch.shape.req.mem != visorBaselineMem {
+			t.Fatalf("got choice %+v, want node=evo cpu=%dm mem=%d", ch, visorBaselineCPU, visorBaselineMem)
+		}
+		free, why := v.room(p)
+		if free < 2 {
+			t.Fatalf("expected room for >= 2 visor runners on evo-sized node, got %d (%s)", free, why)
 		}
 	})
 }

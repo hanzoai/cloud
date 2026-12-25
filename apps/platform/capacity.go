@@ -76,6 +76,14 @@ const (
 	// short spike, so a size from light runs alone would kill a heavier job of
 	// the same labels.
 	floorMem = 8 << 30
+	// visorBaselineCPU, visorBaselineMem, and visorFloorMem size gVisor runners
+	// on L1 KVM-isolated nodes, where there is no nested guest VM reserving
+	// fixed RAM upfront: 1 CPU core guaranteed default (bursting up to
+	// baselineCPULimit) and a 1 GiB floor / 2 GiB baseline so 13-16 GiB amd64
+	// nodes like evo and van can schedule runners alongside core services.
+	visorBaselineCPU = 1000 // millicores
+	visorBaselineMem = 2 << 30
+	visorFloorMem    = 1 << 30
 	// floorCPU is the least CPU a runner with history asks, so a workload that
 	// idled once is not placed with nothing.
 	floorCPU = 250
@@ -1019,9 +1027,13 @@ func (sh shape) resources() map[string]any {
 // than that limit, and the next runner is sized past it or not at all. A runner
 // the kubelet reports OOMKilled is recorded at its limit (killedAt).
 func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
+	return sizeFor(runs, top, b, headroom, baselineCPU, baselineMem, floorMem)
+}
+
+func sizeFor(runs []run, top shape, b bounds, headroom, baseCPU, baseMem, minMem int64) (shape, amount) {
 	up := func(v int64) int64 { return v * (100 + headroom) / 100 }
 	mib := func(v int64) int64 { return (v + 1<<20 - 1) &^ (1<<20 - 1) }
-	want := amount{baselineCPU, baselineMem, runnerDisk}
+	want := amount{baseCPU, baseMem, runnerDisk}
 	floor := amount{baselineCPULimit, 0, runnerDiskLimit}
 	burst := floor
 	above := int64(0) // the least memory a node must give: the largest peak with half the headroom, to the MiB
@@ -1032,7 +1044,7 @@ func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
 		}
 		want.cpu = max(up(p90(cpu)), floorCPU)
 		above = mib(max(slices.Max(mem)*(200+headroom)/200, slices.Max(mem)+1))
-		want.mem = max(mib(up(slices.Max(mem))), above, floorMem)
+		want.mem = max(mib(up(slices.Max(mem))), above, minMem)
 		burst.cpu = max(floor.cpu, 4*want.cpu, up(p90(peak)))
 	}
 	want.mem = min(max(want.mem, b.min.mem), b.max.mem, top.lim.mem, top.req.mem) &^ (mi - 1)
@@ -1059,10 +1071,32 @@ type placement struct {
 	selector map[string]string // labels a node must carry: the microVM label and the runtime class's selector
 	tolerate []toleration      // the runner's tolerations and the runtime class's
 	overhead amount            // the runtime class's overhead, which the scheduler and the quota add to the pod
+	visor    bool              // true when running gVisor on L1 KVM-isolated nodes (no nested guest VM RAM floor)
 	bounds   bounds
 	quotas   []quota          // the namespace's quotas that count this runner
 	runs     map[string][]run // the workload's finished runs by arch, newest first
 	policy   policy
+}
+
+func (pl placement) baseCPU() int64 {
+	if pl.visor {
+		return visorBaselineCPU
+	}
+	return baselineCPU
+}
+
+func (pl placement) baseMem() int64 {
+	if pl.visor {
+		return visorBaselineMem
+	}
+	return baselineMem
+}
+
+func (pl placement) minMem() int64 {
+	if pl.visor {
+		return visorFloorMem
+	}
+	return floorMem
 }
 
 // choice is where a runner goes and what it asks for there.
@@ -1142,7 +1176,7 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 		top.lim = top.lim.min(q.hard.lim.sub(pl.overhead))
 	}
 	runs := pl.runs[n.labels["kubernetes.io/arch"]]
-	sh, floor := size(runs, top, pl.bounds, pl.policy.headroom)
+	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), pl.baseMem(), pl.minMem())
 	clamped := ""
 	for _, q := range pl.quotas {
 		left := q.hard.lim.sub(q.used.lim).sub(pl.overhead)
@@ -1175,7 +1209,7 @@ func (pl placement) fits(n node, sh shape, floor amount) (string, bool) {
 	if left := pl.limitRoom(n) - n.limits; vm > left {
 		return "no room for memory limits: " + gap("memory", amount{mem: vm}, amount{mem: left}), false
 	}
-	if !(amount{floorCPU, floorMem, 0}).max(pl.bounds.min).within(sh.req) {
+	if !(amount{floorCPU, pl.minMem(), 0}).max(pl.bounds.min).within(sh.req) {
 		return "too small for a runner", false
 	}
 	if r := floor.over(sh.lim); r != "" {
@@ -1305,6 +1339,7 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 	}
 	return placement{
 		need: nd, selector: selector, overhead: v.runtime.overhead,
+		visor:    v.runtime.name == visorRuntime,
 		tolerate: append(runnerTolerations(), v.runtime.tolerate...),
 		bounds:   v.bounds, quotas: quotas, runs: runs, policy: p,
 	}
@@ -1720,7 +1755,7 @@ func (v view) vmRoom(p policy) int64 {
 // decides each one at its own size.
 func (v view) room(p policy) (int, string) {
 	pl := v.placement(need{}, runnerPriorityClass, p, nil)
-	sh := shape{req: amount{baselineCPU, floorMem, runnerDisk}, lim: amount{baselineCPULimit, floorMem, runnerDiskLimit}.min(v.bounds.max)}
+	sh := shape{req: amount{pl.baseCPU(), pl.minMem(), runnerDisk}, lim: amount{baselineCPULimit, pl.minMem(), runnerDiskLimit}.min(v.bounds.max)}
 	pod, lim := sh.req.add(v.runtime.overhead), sh.lim.add(v.runtime.overhead)
 	count := func(free, each amount) int64 {
 		return max(0, min(free.cpu/max(each.cpu, 1), free.mem/max(each.mem, 1), free.disk/max(each.disk, 1)))
