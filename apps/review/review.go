@@ -851,10 +851,11 @@ func (s *service) indexReady(ctx context.Context) error {
 }
 
 // failed is the answer to a dependency that did not answer: logged here, a 503
-// there. A refusal it carries (a 4xx) passes through as it was.
+// there. A refusal it carries (a 4xx) passes through as it was, but for one for
+// want of credit, which is the shop's to read and not the shopper's.
 func (s *service) failed(what, org string, err error) error {
 	var he *zip.HTTPError
-	if errors.As(err, &he) && he.Status < 500 {
+	if errors.As(err, &he) && he.Status < 500 && he.Status != http.StatusPaymentRequired {
 		return err
 	}
 	s.d.Log.Warn("review: "+what, "org", org, "err", err)

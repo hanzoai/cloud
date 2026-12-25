@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"zap-proto.io/zip"
+
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
 )
@@ -149,5 +151,22 @@ func TestAShopThatPaysPerCheckIsCapped(t *testing.T) {
 				t.Fatalf("past the shop's cap: %d %s, shop asked %d times more", code, body, r.asked-asked)
 			}
 		})
+	}
+}
+
+// A shop that cannot cover a check is told so in the log; the shopper is told
+// only that the orders could not be read.
+func TestTheShoppersAnswerCarriesNoBillingRefusal(t *testing.T) {
+	r := mount(t, func(d *Deps) {
+		d.Order = func(context.Context, string, string) (*Order, error) {
+			return nil, zip.Errorf(http.StatusPaymentRequired, "upgrade your plan")
+		}
+	})
+	if code, body := r.do("POST", "/v1/review/sites", "carbon", map[string]any{"name": "store"}); code != http.StatusCreated {
+		t.Fatalf("create site: %d %s", code, body)
+	}
+	code, body := r.do("POST", site+"/reviews", "", review("5", "1001", "who@example.com"))
+	if code != http.StatusServiceUnavailable || strings.Contains(body, "upgrade") {
+		t.Fatalf("shopper's answer: %d %s", code, body)
 	}
 }
