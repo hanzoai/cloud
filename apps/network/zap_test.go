@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
 	"net"
 	"net/http"
 	"testing"
@@ -70,7 +69,7 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 	go func() { _ = f.Listener(ln) }()
 	t.Cleanup(func() { _ = f.ShutdownWithTimeout(time.Second) })
 
-	// Prepare 48h+ signed heartbeats at 60s intervals so node qualifies for D+1 cohort (>99% uptime).
+	// 48h+ signed heartbeats at 60s intervals so node qualifies for D+1 cohort (>99% uptime).
 	hbs := makeHeartbeatRange("dev_zap_node_1", baseTime, now, 60*time.Second)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -83,8 +82,8 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 	}
 	defer conn.CloseNow()
 
-	// 1. Send MethodNetAttach with IAM bearer in Cap.
-	attachPayload, _ := json.Marshal(CommunityNodeRegisterIn{
+	// 1. Send zero-JSON binary MethodNetAttach with IAM bearer in Cap.
+	attachPayload := EncodeNetAttachBin(CommunityNodeRegisterIn{
 		DeviceID:         "dev_zap_node_1",
 		ShareScope:       entitlement.CommunityShareScope,
 		PublicKey:        pubB64,
@@ -105,11 +104,11 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 		t.Fatalf("read attach ack: typ=%v err=%v", typ, err)
 	}
 	ack, err := rpc.ParseResponse(ackRaw)
-	if err != nil || ack.Status != http.StatusOK || ack.PromiseID != 1 {
+	if err != nil || ack.Status != http.StatusOK || ack.PromiseID != 1 || len(ack.Body) == 0 || ack.Body[0] != netZapWireVersion {
 		t.Fatalf("attach ack = %+v err=%v", ack, err)
 	}
 
-	// 2. Enqueue a task on the server -> verify INSTANT push over bidirectional ZAP (zero polling!).
+	// 2. Enqueue a task on server -> verify INSTANT zero-JSON binary push over ZAP.
 	cs, err := o.openCommunity()
 	if err != nil {
 		t.Fatalf("openCommunity: %v", err)
@@ -128,8 +127,7 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnqueueTask: %v", err)
 	}
-	pushed := st.hub.PushMatching(ctx, cs, now)
-	if pushed != 1 {
+	if pushed := st.hub.PushMatching(ctx, cs, now); pushed != 1 {
 		t.Fatalf("PushMatching = %d, want 1", pushed)
 	}
 
@@ -141,18 +139,18 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 	if err != nil || pushRes.Status != http.StatusOK || pushRes.PromiseID != 1 {
 		t.Fatalf("push response = %+v err=%v", pushRes, err)
 	}
-	if len(pushRes.Body) < 4 || binary.LittleEndian.Uint32(pushRes.Body[:4]) != MethodNetTaskPush {
+	if len(pushRes.Body) < 5 || binary.LittleEndian.Uint32(pushRes.Body[:4]) != MethodNetTaskPush {
 		t.Fatalf("unexpected push opcode: %x", pushRes.Body[:min(4, len(pushRes.Body))])
 	}
-	var lease CommunityTaskLeaseView
-	if err := json.Unmarshal(pushRes.Body[4:], &lease); err != nil {
-		t.Fatalf("unmarshal lease: %v", err)
+	lease, err := DecodeNetTaskPushBin(pushRes.Body[4:])
+	if err != nil {
+		t.Fatalf("DecodeNetTaskPushBin: %v", err)
 	}
-	if lease.TaskID != "task-zap-push-1" || lease.DeviceID != "dev_zap_node_1" {
+	if lease.TaskID != "task-zap-push-1" || lease.DeviceID != "dev_zap_node_1" || lease.ModelID != "zen7-35b-a3b" {
 		t.Fatalf("unexpected lease: %+v", lease)
 	}
 
-	// 3. Submit signed Ed25519 receipt directly back over the SAME ZAP stream.
+	// 3. Submit signed Ed25519 receipt directly back in pure binary ZAP (zero JSON).
 	rcptPayload := entitlement.ReceiptPayload{
 		LeaseID:          lease.LeaseID,
 		TaskID:           lease.TaskID,
@@ -169,9 +167,9 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 	}
 	rcptID, sig, err := entitlement.SignReceipt(priv, rcptPayload)
 	if err != nil {
-		t.Fatalf("SignCommunityReceipt: %v", err)
+		t.Fatalf("SignReceipt: %v", err)
 	}
-	submitIn, _ := json.Marshal(CommunityTaskSubmitIn{
+	submitIn := EncodeNetSubmitBin(CommunityTaskSubmitIn{
 		ReceiptID: rcptID,
 		Payload: CommunityReceiptPayloadIn{
 			LeaseID:          rcptPayload.LeaseID,
@@ -201,11 +199,11 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 	if err != nil || subRes.Status != http.StatusOK || subRes.PromiseID != 2 {
 		t.Fatalf("submit ack = %+v err=%v", subRes, err)
 	}
-	var out CommunityTaskSubmitOut
-	if err := json.Unmarshal(subRes.Body, &out); err != nil {
-		t.Fatalf("unmarshal submit out: %v", err)
+	accepted, slashed, _, gotID, gotSHA, gotState, err := DecodeNetSubmitAckBin(subRes.Body)
+	if err != nil {
+		t.Fatalf("DecodeNetSubmitAckBin: %v", err)
 	}
-	if !out.Accepted || out.Slashed || out.Evaluation.State != "committed_epoch" || len(out.ReceiptSHA256) != 64 {
-		t.Fatalf("expected accepted in committed_epoch, got %+v", out)
+	if !accepted || slashed || gotID != rcptID || len(gotSHA) != 64 || gotState != "committed_epoch" {
+		t.Fatalf("unexpected binary submit ack: accepted=%v slashed=%v id=%s sha=%d state=%s", accepted, slashed, gotID, len(gotSHA), gotState)
 	}
 }
