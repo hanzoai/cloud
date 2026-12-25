@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk/secret"
 
 	"hanzo.ai/cloud/apps/kms"
 	"hanzo.ai/cloud/apps/team/token"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/object"
 	model "hanzo.ai/iam/pkg/model"

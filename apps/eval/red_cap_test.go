@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestRed_ContentCapped is the amplification guard: an oversize dataset-item field

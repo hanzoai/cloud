@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // issue_turn_test.go proves the issue-tracker turns: a comment that addresses

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/finance"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // bankInflow / bankOutflow build a synthetic normalized BankTxn for the engine tests.

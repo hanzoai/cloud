@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // clique is every pair among keys, as links.

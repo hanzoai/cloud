@@ -12,7 +12,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // journal_test.go proves the ORDER, which is the whole point of the journal: a

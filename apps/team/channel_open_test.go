@@ -1,7 +1,7 @@
 package team
 
 import (
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"testing"
 )
 

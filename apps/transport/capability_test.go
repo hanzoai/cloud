@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // capability_test.go holds the published capabilities against what the transports

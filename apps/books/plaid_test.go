@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // plaidKMS is an in-memory KMS. It records every Put so a test can prove the access_token went

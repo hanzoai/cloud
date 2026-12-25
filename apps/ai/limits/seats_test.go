@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // A flat plan is charged once whatever quantity the buyer sent: its windows and

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/internal/driver/pubsub/stream"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/money"
 	"hanzo.ai/cloud/sdk/meter"
 )

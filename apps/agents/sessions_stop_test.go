@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // mkLive inserts a running session under a given actor/host/provider/account so the

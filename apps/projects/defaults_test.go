@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestSetProjectDefaults pins the pure default-application logic — the ONE place

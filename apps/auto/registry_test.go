@@ -6,7 +6,7 @@ import (
 
 	"hanzo.ai/cloud/apps/provider"
 	"hanzo.ai/cloud/apps/tools"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // registry_test.go guards the ONE registry this subsystem's actions now live in.

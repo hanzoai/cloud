@@ -19,7 +19,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/meter"
 )

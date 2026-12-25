@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 )
 
 // peers is the two apps a search asks, each on a REAL plane socket: settings,

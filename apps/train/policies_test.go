@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	contract "hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/audit"
 	"zap-proto.io/zip"
 )

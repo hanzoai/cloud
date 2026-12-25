@@ -3,7 +3,7 @@ package guide
 import (
 	"context"
 	"errors"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"testing"
 )
 

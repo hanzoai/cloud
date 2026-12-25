@@ -16,7 +16,7 @@ import (
 	"github.com/digitorus/pdfsign/verify"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // shown matches one string a page content stream sets: (text) Tj.

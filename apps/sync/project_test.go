@@ -17,7 +17,7 @@ import (
 
 	"hanzo.ai/cloud/apps/projects"
 	projectpeer "hanzo.ai/cloud/client/project"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/kit"
 	"hanzo.ai/cloud/sdk/plane"

@@ -59,7 +59,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	providerpeer "hanzo.ai/cloud/client/provider"
-	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk"
 )
 

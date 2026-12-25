@@ -121,7 +121,7 @@ var allowedTokenPrimitives = map[string]string{
 		"names no caller; it is the local engine's counterpart to the presigned URL the S3 driver returns, " +
 		"and grants nothing any other Hanzo surface accepts.",
 
-	"internal/authztest/authztest.go": "mints TEST tokens only: each process generates a throwaway " +
+	"harness/authztest/authztest.go": "mints TEST tokens only: each process generates a throwaway " +
 		"RSA key, serves its JWKS from an httptest server, and signs claims for the authorization " +
 		"contract's callers (member, org admin, SuperAdmin). Only _test.go files import it, no binary " +
 		"links it, and nothing outside the test trusts that issuer.",

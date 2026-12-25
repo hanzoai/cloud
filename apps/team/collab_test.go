@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/team/token"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // collabDocID builds the collaborator-client encodeDocumentId shape, URL-escaped

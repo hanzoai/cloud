@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // A machine reports whether a run sent to it now would be taken, by the same

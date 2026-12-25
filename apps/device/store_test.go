@@ -10,7 +10,7 @@ import (
 	// devmaster keys this test binary: cek opens nothing without a master.
 	_ "hanzo.ai/cloud/sdk/kit/master"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/mint"

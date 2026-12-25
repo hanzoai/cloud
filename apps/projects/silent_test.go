@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/sites"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	cloud "hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"

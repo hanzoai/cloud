@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 const pem = `-----BEGIN OPENSSH PRIVATE KEY-----

@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
 	luxlog "lux.network/log"

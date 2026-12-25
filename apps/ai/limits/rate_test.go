@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/flags"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // spend asks n requests of person acting in org and answers the last standing.

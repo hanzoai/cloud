@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // codingSession is a running coding run's session, last heard from at seen.

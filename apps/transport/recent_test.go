@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // planeRecent reads a channel under the bot the caller names, so a DM whose channel id

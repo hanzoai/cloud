@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // ONLY AN ORG'S OWN CI BUILDS ON ITS ESTATE LANE, AND ONLY ITS OWN REPOSITORIES

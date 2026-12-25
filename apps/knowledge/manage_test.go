@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/internal/iamtest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"

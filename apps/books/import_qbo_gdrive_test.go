@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func TestMapQBOAccountCoverage(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 
 	"hanzo.ai/cloud/internal/escrow"
 	"hanzo.ai/cloud/internal/kmstest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/tenure"

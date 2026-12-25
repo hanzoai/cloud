@@ -9,7 +9,7 @@ import (
 	"context"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // The ask, stated as a test: one provider connected both ways at once.

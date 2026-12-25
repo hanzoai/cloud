@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestCaptableEndToEndFlow exercises the full 31-route equity lifecycle over real

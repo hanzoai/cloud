@@ -7,7 +7,7 @@ import (
 
 	"hanzo.ai/cloud/apps/base"
 	basepeer "hanzo.ai/cloud/client/base"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"

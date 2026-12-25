@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"hanzo.ai/account"
-	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/env"

@@ -14,7 +14,7 @@ import (
 	_ "hanzo.ai/cloud/internal/driver"
 	"hanzo.ai/cloud/internal/driver/postgres"
 	"hanzo.ai/cloud/internal/host"
-	"hanzo.ai/cloud/internal/pin"
+	"hanzo.ai/cloud/sdk/pin"
 	"hanzo.ai/cloud/internal/sqlcheck"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"

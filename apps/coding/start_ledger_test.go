@@ -17,7 +17,7 @@ import (
 
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
 	"zap-proto.io/zip"

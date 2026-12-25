@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/locus"

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func TestBountyBoard_SeededAndAwardFlow(t *testing.T) {

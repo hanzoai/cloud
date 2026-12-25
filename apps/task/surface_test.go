@@ -19,7 +19,7 @@ package task
 import (
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // taskSurface is every route this app serves under /v1/task.

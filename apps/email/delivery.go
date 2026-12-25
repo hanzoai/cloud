@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/sdk/plane"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"

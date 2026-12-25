@@ -20,7 +20,7 @@ import (
 
 	"hanzo.ai/cloud/apps/flags"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // yearly turns the world's one row into the same rung bought by the year: a

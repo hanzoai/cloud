@@ -42,7 +42,7 @@ import (
 	"hanzo.ai/cloud/apps/wallet"
 	"hanzo.ai/cloud/cron"
 	"hanzo.ai/cloud/finance"
-	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/money"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"

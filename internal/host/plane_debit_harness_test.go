@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 )
 
 // planeDebits is commerce's half of the money plane, on a real socket.

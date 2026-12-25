@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/internal/migratetest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // legacyCampaignsDDL is the ads_campaigns table BEFORE a campaign could name its

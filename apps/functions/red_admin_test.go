@@ -11,7 +11,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // doAdmin fires a request as a validated SUPERADMIN: empty X-Org-Id but

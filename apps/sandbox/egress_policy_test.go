@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // sandboxEgressAllowed reports whether an outbound TCP connection from a

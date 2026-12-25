@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestRunServesWhatIsHeldAndQueuesNothing: a run request is answered from the

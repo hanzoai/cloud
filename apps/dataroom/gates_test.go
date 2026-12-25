@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func bytesEqual(a, b []byte) bool { return bytes.Equal(a, b) }

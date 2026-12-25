@@ -13,7 +13,7 @@ import (
 
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/apps/sites/cloudflare"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/fqdn"
 	luxlog "lux.network/log"

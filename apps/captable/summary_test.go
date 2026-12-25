@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // openPlan opens an equity plan of reserved shares with a cancellation behavior.

@@ -14,7 +14,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	eventpeer "hanzo.ai/cloud/client/event"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 )
 

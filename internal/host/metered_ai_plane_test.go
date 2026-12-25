@@ -19,7 +19,7 @@ import (
 
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/blueprint"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/meter"

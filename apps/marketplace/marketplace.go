@@ -14,7 +14,7 @@ import (
 	"hanzo.ai/cloud/client"
 	toolpeer "hanzo.ai/cloud/client/tool"
 	trainpeer "hanzo.ai/cloud/client/train"
-	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/geo"

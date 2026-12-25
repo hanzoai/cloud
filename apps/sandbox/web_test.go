@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/preview"
 	"hanzo.ai/cloud/sdk"
 	"k8s.io/client-go/tools/remotecommand"

@@ -8,7 +8,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // runURL is the research run address a claim cites.

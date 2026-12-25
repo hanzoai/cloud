@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"

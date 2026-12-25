@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestAFaultTheStoreRefusesAsTextStillBacksOff: a delivery whose reason carries a

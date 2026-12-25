@@ -7,14 +7,14 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 
 	"github.com/google/uuid"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/apps/team/token"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	model "hanzo.ai/iam/pkg/model"
 	"hanzo.ai/orm/query"
 )

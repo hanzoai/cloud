@@ -16,7 +16,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/kit"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"

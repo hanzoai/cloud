@@ -7,7 +7,7 @@ import (
 
 	"hanzo.ai/cloud/apps/framework"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"zap-proto.io/zip"
 )
 

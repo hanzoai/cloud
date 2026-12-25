@@ -12,7 +12,7 @@ import (
 	"hanzo.ai/orm"
 	ormdb "hanzo.ai/orm/db"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"hanzo.ai/cloud/internal/basetest"
+	"hanzo.ai/cloud/harness/basetest"
 	"hanzo.ai/cloud/internal/kmstest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/secret"

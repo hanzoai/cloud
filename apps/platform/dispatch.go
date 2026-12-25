@@ -33,7 +33,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	flagsplane "hanzo.ai/cloud/client/flag"
-	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"

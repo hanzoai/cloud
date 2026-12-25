@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // trailOf reads the whole trail of org (one page of the maximum) and answers it

@@ -7,7 +7,7 @@ package principals
 
 import (
 	"encoding/json"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/principal"
 	"net/http"

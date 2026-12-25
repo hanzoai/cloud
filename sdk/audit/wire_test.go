@@ -2,7 +2,7 @@ package audit
 
 import (
 	"context"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"testing"
 	"time"
 )

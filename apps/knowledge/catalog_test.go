@@ -9,7 +9,7 @@ import (
 	"time"
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestCatalog_ListsNativeAndScripted proves the ONE catalog surface returns BOTH the

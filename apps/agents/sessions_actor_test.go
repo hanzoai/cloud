@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // A session lists for the actor who opened it and for nobody else in the org;

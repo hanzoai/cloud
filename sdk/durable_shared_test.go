@@ -30,7 +30,7 @@ import (
 
 	"hanzo.ai/cloud/internal/driver/kv/kvtest"
 	"hanzo.ai/cloud/internal/driver/postgres"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/namespace"

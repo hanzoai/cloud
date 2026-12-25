@@ -12,7 +12,7 @@ import (
 	"hanzo.ai/cloud/apps/company"
 	"hanzo.ai/cloud/apps/content"
 	"hanzo.ai/cloud/apps/framework"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/principal"

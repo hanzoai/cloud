@@ -11,7 +11,7 @@ import (
 	"hanzo.ai/reward/catalog"
 	"hanzo.ai/reward/rule"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func TestTheRulesAreThePublicListOfActiveRulesByPillarInOrder(t *testing.T) {

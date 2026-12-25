@@ -18,7 +18,7 @@ import (
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/client"
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/plane"

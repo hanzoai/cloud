@@ -39,7 +39,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	flagsplane "hanzo.ai/cloud/client/flag"
-	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"

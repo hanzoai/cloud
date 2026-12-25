@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"strings"
 
-	"hanzo.ai/cloud/internal/pin"
+	"hanzo.ai/cloud/sdk/pin"
 	"zap-proto.io/zip"
 )
 

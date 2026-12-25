@@ -19,7 +19,7 @@ import (
 	"hanzo.ai/cloud/client"
 	agentpeer "hanzo.ai/cloud/client/agent"
 	projectpeer "hanzo.ai/cloud/client/project"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )

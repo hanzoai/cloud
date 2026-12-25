@@ -13,7 +13,7 @@ import (
 	cloud "hanzo.ai/cloud/sdk"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"zap-proto.io/zip"
 )
 

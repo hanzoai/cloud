@@ -15,10 +15,10 @@ import (
 	"os"
 	"strings"
 
-	"hanzo.ai/cloud/internal/pin"
+	"hanzo.ai/cloud/sdk/pin"
 )
 
-const lockPath = "internal/pin/plugins.lock"
+const lockPath = "sdk/pin/plugins.lock"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {

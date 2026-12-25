@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/provider"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 
 	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
 	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"

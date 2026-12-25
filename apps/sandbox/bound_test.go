@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/namespace"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"

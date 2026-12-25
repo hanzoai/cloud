@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/framework"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"zap-proto.io/zip"
 )
 

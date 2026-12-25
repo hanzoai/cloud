@@ -23,7 +23,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/infer"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 )
 
 // ── harness ───────────────────────────────────────────────────────────────────

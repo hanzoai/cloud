@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/internal/migratetest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // legacyPayoutsDDL is the author_payouts table BEFORE a payout recorded where its

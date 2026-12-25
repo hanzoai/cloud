@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestOptin_UserFlowSelfOnly: private by default; a PUT lists the CALLER only.

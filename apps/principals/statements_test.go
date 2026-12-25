@@ -10,7 +10,7 @@ import (
 	"hanzo.ai/cloud/apps/tax"
 	"hanzo.ai/cloud/client"
 	principalpeer "hanzo.ai/cloud/client/principal"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/principal"

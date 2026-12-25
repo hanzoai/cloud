@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/internal/vec"
 	"zap-proto.io/zip"
 )

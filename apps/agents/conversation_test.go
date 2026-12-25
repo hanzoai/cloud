@@ -9,7 +9,7 @@ import (
 
 	hz "hanzo.ai/agent"
 	"hanzo.ai/cloud/internal/iamtest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/orm"

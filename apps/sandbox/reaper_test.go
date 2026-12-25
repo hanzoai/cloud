@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // THE POD'S PID 1 REAPS WHAT ITS COMMANDS ORPHAN (hanzo-inc/cloud#553). Run as

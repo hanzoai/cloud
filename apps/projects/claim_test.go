@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // claim_test.go pins the site custom-domain ownership boundary at the STORE

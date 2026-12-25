@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestLeaderboard_FailClosedNoPrincipal: an org header without a validated user id

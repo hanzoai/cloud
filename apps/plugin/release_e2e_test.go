@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/pin"
+	"hanzo.ai/cloud/sdk/pin"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/kit"
 )

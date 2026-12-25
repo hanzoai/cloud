@@ -29,6 +29,23 @@ import (
 //go:embed plugins.lock
 var embedded string
 
+// EmbeddedRaw returns the embedded production plugins.lock content.
+func EmbeddedRaw() string { return embedded }
+
+// RuntimeRaw returns the active plugins.lock content: CLOUD_PLUGINS_LOCK, then
+// /etc/cloud/plugins.lock if present and non-empty, else the embedded lock.
+func RuntimeRaw() string {
+	for _, candidate := range []string{strings.TrimSpace(os.Getenv("CLOUD_PLUGINS_LOCK")), "/etc/cloud/plugins.lock"} {
+		if candidate == "" {
+			continue
+		}
+		if b, err := os.ReadFile(candidate); err == nil && len(strings.TrimSpace(string(b))) > 0 {
+			return string(b)
+		}
+	}
+	return embedded
+}
+
 var (
 	nameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 	repoRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -183,17 +200,7 @@ func Current() (File, error) {
 	curMu.Lock()
 	defer curMu.Unlock()
 	if !curInit {
-		raw := embedded
-		for _, candidate := range []string{strings.TrimSpace(os.Getenv("CLOUD_PLUGINS_LOCK")), "/etc/cloud/plugins.lock"} {
-			if candidate == "" {
-				continue
-			}
-			if b, err := os.ReadFile(candidate); err == nil && len(strings.TrimSpace(string(b))) > 0 {
-				raw = string(b)
-				break
-			}
-		}
-		current, failure = Parse(strings.NewReader(raw))
+		current, failure = Parse(strings.NewReader(RuntimeRaw()))
 		curInit = true
 	}
 	return current, failure

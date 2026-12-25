@@ -12,7 +12,7 @@ import (
 
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )

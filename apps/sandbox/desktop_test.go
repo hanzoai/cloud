@@ -14,7 +14,7 @@ package sandbox
 import (
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // podFor is the container of an ORDINARY sandbox — the zero cred, which is what

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // withConfidence re-stamps a fact at a different confidence. Confidence is inside

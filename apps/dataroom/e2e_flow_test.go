@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // buildMinimalValidPDF returns syntactically valid PDF 1.4 bytes containing title

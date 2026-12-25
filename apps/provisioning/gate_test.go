@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestUnavailableKinds_EmptyAfterDedicated pins the topology: the FOUR on-demand

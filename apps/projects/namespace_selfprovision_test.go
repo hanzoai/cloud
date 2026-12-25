@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // redNamespaceTouches returns every request, after mark, that addressed the

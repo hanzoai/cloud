@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	luxlog "lux.network/log"

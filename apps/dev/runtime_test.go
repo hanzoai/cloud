@@ -22,7 +22,7 @@ import (
 	"hanzo.ai/cloud/apps/dev/loop"
 	"hanzo.ai/cloud/client"
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/kit"

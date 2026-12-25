@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestSpecMetricsSanitize proves the capability + live-metrics values are bounded on

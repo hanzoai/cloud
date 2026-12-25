@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // seedBook writes a small book across several orgs and stages: the shape the

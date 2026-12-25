@@ -8,7 +8,7 @@ import (
 
 	"hanzo.ai/cloud/apps/tax"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // claims is an Issuer that remembers what it put on chain.

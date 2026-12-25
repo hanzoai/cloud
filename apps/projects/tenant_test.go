@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestOrgKeyInjectiveNoFold is the guard for the cross-tenant S3-prefix collision:

@@ -3,7 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"

@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"hanzo.ai/cloud/internal/authztest"
+	"hanzo.ai/cloud/harness/authztest"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
 )

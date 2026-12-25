@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // A run's log line is a terminal's output. What it SAID is kept; the colour and

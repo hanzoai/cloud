@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/authztest"
+	"hanzo.ai/cloud/harness/authztest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/spec"
 )

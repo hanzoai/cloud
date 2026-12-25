@@ -14,7 +14,7 @@ import (
 	"context"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func TestInstallerGetsThroughBeforeAnyoneIsOwner(t *testing.T) {

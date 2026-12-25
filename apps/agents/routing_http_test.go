@@ -12,7 +12,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // doKey is a keyless-body request with a machine claim key (X-Target-Key) attached.

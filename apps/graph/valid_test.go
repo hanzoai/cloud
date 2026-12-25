@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/claim"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // year is the middle of a year, the instant a question about that year asks at.

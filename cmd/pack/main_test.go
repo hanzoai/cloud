@@ -203,8 +203,8 @@ func TestTheImageIsTheRuntimeAndTheBinaries(t *testing.T) {
 	if strings.Join(c.Config.Entrypoint, " ") != "/sbin/tini -- /cloud" || c.Config.User != "65532:65532" {
 		t.Fatalf("the image starts %v as %q", c.Config.Entrypoint, c.Config.User)
 	}
-	if len(c.Config.Env) != 1 || c.Config.Env[0] != "PATH=/usr/bin:/bin" {
-		t.Fatalf("the runtime's environment was not kept: %v", c.Config.Env)
+	if len(c.Config.Env) != 2 || c.Config.Env[0] != "PATH=/usr/bin:/bin" || c.Config.Env[1] != "GOGC=30" {
+		t.Fatalf("expected runtime env + default GOGC=30, got %v", c.Config.Env)
 	}
 	if c.Config.Labels["org.opencontainers.image.revision"] != "abc" || c.Config.Labels["org.opencontainers.image.version"] != "v1-local" {
 		t.Fatalf("the image does not say what it was built from: %v", c.Config.Labels)

@@ -3,7 +3,7 @@ package billing
 import (
 	"testing"
 
-	"hanzo.ai/cloud/internal/authztest"
+	"hanzo.ai/cloud/harness/authztest"
 	"hanzo.ai/cloud/sdk"
 )
 

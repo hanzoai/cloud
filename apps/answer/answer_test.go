@@ -20,7 +20,7 @@ import (
 	"hanzo.ai/cloud/apps/websearch"
 	"hanzo.ai/cloud/sdk/infer"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 )
 
 // ── relevance ranking (the server-side relevance fix) ────────────────────────

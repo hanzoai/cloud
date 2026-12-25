@@ -25,10 +25,7 @@ const mainModule = "hanzo.ai/cloud"
 // with no committed document (kafka, and the coresident apps — mk/fleet.mk names
 // both and why) has nothing here to be stale, and drops out by having no file
 // rather than by being listed a second time.
-const (
-	rootPattern = "./plugin/..."
-	rootPrefix  = mainModule + "/plugin/"
-)
+const rootPattern = "./plugin/..."
 
 // The witness, beside openapi/floor.json — the other recorded invariant of the
 // same document, kept honest the same way.
@@ -79,8 +76,22 @@ type pkg struct {
 // The main module is out because app-contract already polices cloud's own source
 // from source, and every app links the root package — witnessing it would move all
 // 125 digests on every commit and report the fleet, every time, forever.
-func witnessed(p *pkg) bool {
-	return p != nil && p.Module != nil && p.Module.Path != mainModule
+func witnessed(p *pkg, mod string) bool {
+	return p != nil && p.Module != nil && p.Module.Path != mod
+}
+
+func readModulePath(goModPath string) string {
+	b, err := os.ReadFile(goModPath)
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "module ") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "module "))
+		}
+	}
+	return ""
 }
 
 // witness is the committed record: what each document was generated from, and the
@@ -153,22 +164,20 @@ func run(write bool, describable []string) error {
 	return compare(os.Stderr, want, have)
 }
 
-// repoRoot finds the module root by walking up to the go.mod that declares
-// mainModule, so the tool works from anywhere — `make` runs it from the root, a
-// developer runs it from wherever they are.
+// repoRoot finds the module root by walking up to the nearest go.mod, so the
+// tool works from anywhere in hanzo.ai/cloud or downstream cloud repositories.
 func repoRoot() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
 		return "", err
 	}
 	for {
-		b, err := os.ReadFile(filepath.Join(dir, "go.mod"))
-		if err == nil && strings.Contains(string(b), "module "+mainModule) {
+		if readModulePath(filepath.Join(dir, "go.mod")) != "" {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("no %s go.mod above %q", mainModule, dir)
+			return "", fmt.Errorf("no go.mod above %q", dir)
 		}
 		dir = parent
 	}
@@ -272,9 +281,15 @@ func snapshot(root string, pkgs []pkg, describable []string) (witness, error) {
 		byPath[pkgs[i].ImportPath] = &pkgs[i]
 	}
 
+	mod := readModulePath(filepath.Join(root, "go.mod"))
+	if mod == "" {
+		mod = mainModule
+	}
+	prefix := mod + "/plugin/"
+
 	// Hash every external package once, in parallel — 3718 packages and 222 MB of
 	// source, shared many times over across 125 closures.
-	hash, err := hashAll(pkgs)
+	hash, err := hashAll(pkgs, mod)
 	if err != nil {
 		return witness{}, err
 	}
@@ -282,7 +297,7 @@ func snapshot(root string, pkgs []pkg, describable []string) (witness, error) {
 	w := witness{Modules: map[string]string{}, Apps: map[string]string{}}
 	for i := range pkgs {
 		p := &pkgs[i]
-		app := strings.TrimPrefix(p.ImportPath, rootPrefix)
+		app := strings.TrimPrefix(p.ImportPath, prefix)
 		if app == p.ImportPath || strings.Contains(app, "/") {
 			continue // not a plugin root
 		}
@@ -299,7 +314,7 @@ func snapshot(root string, pkgs []pkg, describable []string) (witness, error) {
 		var lines []string
 		for dep := range reach(byPath, p) {
 			d := byPath[dep]
-			if !witnessed(d) {
+			if !witnessed(d, mod) {
 				continue
 			}
 			lines = append(lines, dep+"\x00"+hash[dep])
@@ -338,7 +353,7 @@ func reach(byPath map[string]*pkg, from *pkg) map[string]bool {
 // hashAll digests the SOURCE of every external package. Filenames are hashed
 // alongside contents so a file appearing or being renamed moves the digest —
 // a package's type surface is the set of files as much as the bytes in them.
-func hashAll(pkgs []pkg) (map[string]string, error) {
+func hashAll(pkgs []pkg, mod string) (map[string]string, error) {
 	type result struct {
 		path string
 		sum  string
@@ -358,7 +373,7 @@ func hashAll(pkgs []pkg) (map[string]string, error) {
 	}
 	go func() {
 		for i := range pkgs {
-			if p := &pkgs[i]; witnessed(p) {
+			if p := &pkgs[i]; witnessed(p, mod) {
 				work <- p
 			}
 		}

@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/internal/twopod"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/namespace"

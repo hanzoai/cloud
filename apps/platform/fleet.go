@@ -59,7 +59,7 @@ import (
 
 	"hanzo.ai/cloud/k8s"
 
-	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/namespace"

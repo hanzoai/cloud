@@ -24,7 +24,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"

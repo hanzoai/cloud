@@ -33,7 +33,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/meter"
 )

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"hanzo.ai/authz"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // everywhere pools every boundary, for tests about a fact other than placement.

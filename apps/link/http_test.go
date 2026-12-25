@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/agents"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"

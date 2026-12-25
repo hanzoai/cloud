@@ -11,7 +11,7 @@ import (
 	"time"
 
 	lexical "hanzo.ai/cloud/apps/index"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 )
 

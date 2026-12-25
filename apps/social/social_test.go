@@ -11,7 +11,7 @@ import (
 	// test process has no KMS.
 	_ "hanzo.ai/cloud/sdk/kit/master"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // testMaster is the data-plane master a test deployment is given (cloud.Deps.MasterKey):

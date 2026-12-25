@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // repoToken is shaped like a GitHub OAuth token; it only has to be findable.

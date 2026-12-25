@@ -20,7 +20,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"

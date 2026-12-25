@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/internal/kmstest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/tenure"

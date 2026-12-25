@@ -8,7 +8,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // The plane op reads the document of the person on the call — the same

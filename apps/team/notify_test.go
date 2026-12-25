@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/planetest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/planetest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // notifSession builds a standalone transactor session over a fresh per-space

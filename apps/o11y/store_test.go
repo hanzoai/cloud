@@ -11,7 +11,7 @@ import (
 	o11yrt "hanzo.ai/o11y/pkg/o11y"
 	"hanzo.ai/sqlite"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/locus"
 )
 

@@ -14,7 +14,7 @@ import (
 	"hanzo.ai/reward/catalog"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // github is a fake GitHub: JSON answers by exact path, a status for the rest, and

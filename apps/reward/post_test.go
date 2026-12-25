@@ -14,7 +14,7 @@ import (
 	"hanzo.ai/reward/rule"
 
 	"hanzo.ai/cloud/apps/reward/social"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // network is a fake of the networks the posts are on: the page each address reads as.

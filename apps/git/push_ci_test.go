@@ -29,7 +29,7 @@ import (
 	"github.com/go-git/go-git/v5/storage/memory"
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // member, orgAdmin and superAdmin are the three callers the file push tells

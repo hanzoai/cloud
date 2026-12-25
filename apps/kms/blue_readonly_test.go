@@ -3,7 +3,7 @@ package kms
 import (
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	luxlog "lux.network/log"
 )
 

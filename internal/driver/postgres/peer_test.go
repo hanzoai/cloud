@@ -7,8 +7,8 @@ import (
 
 	"github.com/hanzoai/pgx/v5"
 
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/internal/driver/postgres"
-	"hanzo.ai/cloud/internal/sqltest"
 	"hanzo.ai/namespace"
 )
 

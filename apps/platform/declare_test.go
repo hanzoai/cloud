@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/namespace"
 	luxlog "lux.network/log"

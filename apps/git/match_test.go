@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestBrowseFiles proves the read a delivery generator makes: one call turns a

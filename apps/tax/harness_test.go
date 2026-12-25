@@ -34,7 +34,7 @@ import (
 	"hanzo.ai/cloud/apps/x402"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/finance"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/money"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"

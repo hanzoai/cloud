@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // servesOwnGit is this deployment's own git apex as production's Mount sets it

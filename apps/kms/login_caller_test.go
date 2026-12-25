@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/geo"
 	fiber "zap-proto.io/fiber/v3"
 	"zap-proto.io/zip"

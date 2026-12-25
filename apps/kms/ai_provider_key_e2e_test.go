@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	aiobject "hanzo.ai/ai/object"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestAIProviderKeySealsAndResolvesEndToEnd is the whole feature in one test: an

@@ -21,7 +21,7 @@ import (
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func mountPrefs(t *testing.T) *zip.App {

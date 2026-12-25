@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/team/token"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestTypedPlanIsUncacheable: per-tenant plan/seat data must never be cached by

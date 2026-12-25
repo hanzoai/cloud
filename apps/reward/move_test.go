@@ -9,7 +9,7 @@ import (
 	"hanzo.ai/namespace"
 	"hanzo.ai/orm"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/locus"
 )
 

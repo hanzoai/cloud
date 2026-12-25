@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // asked is one switch as a reader asks it: its value and whether it is saved.

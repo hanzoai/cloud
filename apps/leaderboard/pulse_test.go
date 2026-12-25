@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // noon is the moment these tests are held at: 2026-11-08 13:30 UTC. The thirty days are

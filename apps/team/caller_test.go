@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 
 	"github.com/google/uuid"
 	"zap-proto.io/zip"
@@ -17,7 +17,7 @@ import (
 	"hanzo.ai/cloud/apps/team/token"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/internal/iamtest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 )
 

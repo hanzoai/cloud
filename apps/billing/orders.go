@@ -13,7 +13,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	commercepeer "hanzo.ai/cloud/client/commerce"
-	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk/consent"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/spec"

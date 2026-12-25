@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // wantRoutedPlan is what a save refused for pairing a machine with ask says.

@@ -13,7 +13,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/finance"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/money"
 	protocol "hanzo.ai/commerce/payment/x402"
 )

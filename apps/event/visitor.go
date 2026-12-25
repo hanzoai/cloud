@@ -13,7 +13,7 @@ import (
 	"go.opentelemetry.io/otel"
 	attr "go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk/consent"
 	"hanzo.ai/cloud/sdk/geo"
 	"zap-proto.io/zip"
 )

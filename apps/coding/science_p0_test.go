@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/oauth2"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
 	"zap-proto.io/zip"
 )

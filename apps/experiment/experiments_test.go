@@ -18,7 +18,7 @@ import (
 	"hanzo.ai/cloud/apps/event"
 	"hanzo.ai/cloud/apps/flags"
 	"hanzo.ai/cloud/apps/research"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"

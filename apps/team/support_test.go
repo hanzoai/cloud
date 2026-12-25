@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/team/token"
-	"hanzo.ai/cloud/internal/planetest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/planetest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	model "hanzo.ai/iam/pkg/model"

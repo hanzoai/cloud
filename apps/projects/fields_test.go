@@ -8,7 +8,7 @@ import (
 
 	"hanzo.ai/cloud/internal/escrow"
 	"hanzo.ai/cloud/internal/kmstest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/tenure"
 	tenant "hanzo.ai/namespace"
 )

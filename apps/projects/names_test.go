@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // ONE NAMESPACE: <name>.hanzo.app is held by exactly one site or app across

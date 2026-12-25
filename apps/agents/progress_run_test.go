@@ -8,7 +8,7 @@ import (
 	"context"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // A RUN'S OWN REPORT, LOGGED IN PROCESS, MOVES THE SESSION'S PROGRESS exactly as

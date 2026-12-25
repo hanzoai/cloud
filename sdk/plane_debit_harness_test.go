@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 )
 
 // planeDebit is one crossing: the org the CALLER acted for, and what it sent.

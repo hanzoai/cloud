@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	tenant "hanzo.ai/namespace"
 )
 

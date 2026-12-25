@@ -30,6 +30,7 @@ const (
 type options struct {
 	base, bin, out  string
 	name            string
+	source          string
 	version, commit string
 	groups          int
 }
@@ -40,6 +41,7 @@ func main() {
 	flag.StringVar(&o.bin, "bin", "", "the directory of binaries to lay on it; one of them is "+host)
 	flag.StringVar(&o.out, "out", "", "the OCI image layout directory to write")
 	flag.StringVar(&o.name, "name", "", "the image's name, without a tag")
+	flag.StringVar(&o.source, "source", "https://github.com/hanzoai/cloud", "org.opencontainers.image.source")
 	flag.StringVar(&o.version, "version", "", "org.opencontainers.image.version")
 	flag.StringVar(&o.commit, "revision", "", "org.opencontainers.image.revision")
 	flag.IntVar(&o.groups, "groups", 64, "how many layers the apps are spread over")
@@ -133,13 +135,27 @@ func pack(o options) (string, error) {
 		OS:           base.config.OS,
 		Variant:      base.config.Variant,
 	}
-	cfg.Config.Env = base.config.Config.Env
+	cfg.Config.Env = append([]string(nil), base.config.Config.Env...)
+	hasGOGC := false
+	for _, kv := range cfg.Config.Env {
+		if strings.HasPrefix(kv, "GOGC=") {
+			hasGOGC = true
+			break
+		}
+	}
+	if !hasGOGC {
+		cfg.Config.Env = append(cfg.Config.Env, "GOGC=30")
+	}
 	cfg.Config.Entrypoint = entrypoint
 	cfg.Config.User = user
 	cfg.Config.WorkingDir = "/"
 	cfg.Config.ExposedPorts = map[string]struct{}{"8080/tcp": {}, "9090/tcp": {}, "9653/tcp": {}}
+	source := o.source
+	if source == "" {
+		source = "https://github.com/hanzoai/cloud"
+	}
 	cfg.Config.Labels = map[string]string{
-		"org.opencontainers.image.source":   "https://github.com/hanzoai/cloud",
+		"org.opencontainers.image.source":   source,
 		"org.opencontainers.image.revision": o.commit,
 		"org.opencontainers.image.version":  o.version,
 		"ai.hanzo.image.built":              "local",

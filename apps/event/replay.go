@@ -70,7 +70,7 @@ import (
 	"sync"
 	"time"
 
-	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk/consent"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/geo"
 

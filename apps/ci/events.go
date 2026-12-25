@@ -21,7 +21,7 @@ import (
 	"hanzo.ai/cloud/client"
 	autoclient "hanzo.ai/cloud/client/auto"
 	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/plane"

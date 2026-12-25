@@ -14,7 +14,7 @@ import (
 	// cek reads no environment, so a test binary keys ITSELF: this mints a
 	// deterministic master through the same encrypted path production uses.
 	// harness is a 500 about a missing key.
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 

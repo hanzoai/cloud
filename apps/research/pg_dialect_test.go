@@ -13,7 +13,7 @@ import (
 
 	pgxstdlib "github.com/hanzoai/pgx/v5/stdlib"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // recordingPgxConnector presents the exact github.com/hanzoai/pgx/v5/stdlib

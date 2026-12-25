@@ -7,7 +7,7 @@ import (
 
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // prefixEdge is an edge that keeps the prefixes it was asked to clear.

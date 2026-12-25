@@ -30,7 +30,7 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
-	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/plane"
 )

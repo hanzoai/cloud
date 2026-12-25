@@ -9,7 +9,7 @@ import (
 	// test process has no KMS.
 	_ "hanzo.ai/cloud/sdk/kit/master"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // testStore opens a real store in a temp dir.

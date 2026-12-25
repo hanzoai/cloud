@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/meter"
 	"k8s.io/apimachinery/pkg/runtime"

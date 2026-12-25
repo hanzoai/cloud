@@ -15,8 +15,8 @@ import (
 	"unicode"
 
 	"hanzo.ai/cloud/apps/framework"
-	"hanzo.ai/cloud/internal/planetest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/planetest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/locus"

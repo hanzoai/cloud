@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func testStore(t *testing.T) *Store {

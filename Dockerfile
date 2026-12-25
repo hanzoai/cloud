@@ -82,8 +82,8 @@ RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
         -tags "sqlite_fts5 sqlite_math_functions" -ldflags="-s -w" \
         -o /ext-layer/ext -links /links-layer; \
     fi; \
-    if [ -s internal/pin/plugins.lock ]; then \
-      cp internal/pin/plugins.lock /meta/etc/cloud/plugins.lock; \
+    if [ -s sdk/pin/plugins.lock ]; then \
+      cp sdk/pin/plugins.lock /meta/etc/cloud/plugins.lock; \
     fi; \
     GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -buildvcs=false \
       -tags "sqlite_fts5 sqlite_math_functions" \

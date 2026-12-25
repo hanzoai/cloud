@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	model "hanzo.ai/iam/pkg/model"
 )
 

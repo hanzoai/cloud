@@ -3,7 +3,7 @@ package code
 import (
 	"context"
 	"hanzo.ai/account"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"testing"
 )
 

@@ -25,7 +25,7 @@ import (
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/go/transport/quic"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/meter"

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/finance"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // Second review, finding 1. A usage entry and its cost accrual posted before references

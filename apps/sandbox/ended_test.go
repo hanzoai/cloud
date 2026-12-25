@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"hanzo.ai/account"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // A paid lease that reaches its own expiry was not carried, and the sweep carries

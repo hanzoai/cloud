@@ -11,7 +11,7 @@ import (
 
 	"hanzo.ai/cloud/apps/crm"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func (r *rig) legacySources() {

@@ -3,7 +3,7 @@ package audit
 import (
 	"context"
 	"encoding/json"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"testing"
 )
 

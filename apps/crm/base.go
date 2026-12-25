@@ -38,7 +38,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	basepeer "hanzo.ai/cloud/client/base"
-	"hanzo.ai/cloud/internal/lock"
+	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )

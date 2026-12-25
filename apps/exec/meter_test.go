@@ -14,7 +14,7 @@ import (
 
 	luxlog "lux.network/log"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )

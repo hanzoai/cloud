@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // estateDoc is a document as the index writes it: two orgs in two groups,

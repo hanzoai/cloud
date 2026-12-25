@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/apps/event"
-	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk/consent"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/geo"

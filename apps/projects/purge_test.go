@@ -21,7 +21,7 @@ import (
 
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/apps/sites/cloudflare"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	luxlog "lux.network/log"
 )
 

@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/sites"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // accounts answers the connection question from a fixed table: org → the GitHub

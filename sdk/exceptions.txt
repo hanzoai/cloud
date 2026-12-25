@@ -2,10 +2,11 @@
 # shrinks. "<pkg> <import>": code that moved in with its production driver, before
 # the driver moved out to internal/. "<pkg>_test <import>": a test that leans on
 # this repository's test kits.
-sdk/audit_test internal/sqltest
-sdk/dialect_test internal/sqltest
+sdk/audit_test harness/sqltest
+sdk/dialect_test harness/sqltest
+sdk/lock_test harness/sqltest
 sdk/tenure_test internal/driver/s3
-sdk/tenure_test internal/sqltest
+sdk/tenure_test harness/sqltest
 # Tests of the framework that run it against this repository: the identity boundary and
 # the gates in front of the apps and the host (sdk_test), which need their kits.
 sdk_test apps/auditlog
@@ -23,9 +24,9 @@ sdk_test internal/driver/kv
 sdk_test internal/driver/kv/kvtest
 sdk_test internal/driver/postgres
 sdk_test internal/host
-sdk_test internal/planetest
+sdk_test harness/planetest
 sdk_test internal/sqlcheck
-sdk_test internal/sqltest
+sdk_test harness/sqltest
 sdk_test manifest
 sdk_test money
 sdk_test internal/driver

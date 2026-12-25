@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/pin"
+	"hanzo.ai/cloud/sdk/pin"
 )
 
 const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/internal/driver/postgres"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/locus"
 	commercedb "hanzo.ai/commerce/db"
 	"hanzo.ai/commerce/util/nscontext"

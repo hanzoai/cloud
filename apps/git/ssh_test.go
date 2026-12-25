@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestGitKeysRetiredGone proves /v1/git/keys fails closed with HTTP 410 Gone

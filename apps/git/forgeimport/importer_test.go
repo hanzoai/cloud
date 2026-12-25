@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/git/objects"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/namespace"
 )
 

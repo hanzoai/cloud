@@ -30,7 +30,7 @@ package captable
 import (
 	"context"
 	"encoding/json"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"io"
 	"net/http"
 	"net/http/httptest"

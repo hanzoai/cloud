@@ -11,7 +11,7 @@ import (
 
 	api "hanzo.ai/cloud/client"
 	basepeer "hanzo.ai/cloud/client/base"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"

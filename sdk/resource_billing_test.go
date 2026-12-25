@@ -26,7 +26,7 @@ import (
 	"unsafe"
 
 	"hanzo.ai/account"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/money"

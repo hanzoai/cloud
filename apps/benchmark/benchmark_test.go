@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // Proves the arena serves REAL data: the leaderboard aggregates the append-only store

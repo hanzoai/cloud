@@ -18,7 +18,7 @@ import (
 
 	api "hanzo.ai/cloud/client"
 	basepeer "hanzo.ai/cloud/client/base"
-	"hanzo.ai/cloud/internal/basetest"
+	"hanzo.ai/cloud/harness/basetest"
 	"hanzo.ai/cloud/internal/kmstest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"

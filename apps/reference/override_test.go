@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/namespace"
 
 	_ "hanzo.ai/sqlite" // registers "sqlite" under both build tags

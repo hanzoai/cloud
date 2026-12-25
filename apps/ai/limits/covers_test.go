@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/flags"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // Covers answers read-only whether a payer's active paid plan would issue a

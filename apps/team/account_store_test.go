@@ -6,14 +6,14 @@ import (
 	"sync"
 	"testing"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/orm/query"
 
 	"hanzo.ai/cloud/apps/team/token"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/kit"
 	_ "hanzo.ai/cloud/sdk/kit/master"
 )

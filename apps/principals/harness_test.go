@@ -29,7 +29,7 @@ import (
 	"hanzo.ai/cloud/apps/legal"
 	"hanzo.ai/cloud/apps/tax"
 	"hanzo.ai/cloud/apps/wallet"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/locus"

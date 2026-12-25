@@ -2,7 +2,7 @@ package guide
 
 import (
 	"encoding/json"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"net/http"
 	"strings"
 	"testing"

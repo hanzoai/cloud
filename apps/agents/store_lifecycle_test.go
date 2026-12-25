@@ -8,7 +8,7 @@ import (
 	"hanzo.ai/cek"
 	"hanzo.ai/namespace"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestLifecycleFieldsRoundTrip: the four bot-lifecycle columns persist and read

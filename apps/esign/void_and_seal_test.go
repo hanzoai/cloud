@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/digitorus/pdf"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestTwoRecipientSealAndPKCS7AuditFlow exercises the full e-sign

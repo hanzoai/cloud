@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/basetest"
+	"hanzo.ai/cloud/harness/basetest"
 	"hanzo.ai/cloud/sdk/plane"
 )
 

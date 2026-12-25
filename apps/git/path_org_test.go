@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	_ "hanzo.ai/cloud/sdk/kit/master"
 )
 

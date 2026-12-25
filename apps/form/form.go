@@ -20,7 +20,7 @@ import (
 	eventpeer "hanzo.ai/cloud/client/event"
 	marketingpeer "hanzo.ai/cloud/client/marketing"
 	notifypeer "hanzo.ai/cloud/client/notify"
-	"hanzo.ai/cloud/internal/consent"
+	"hanzo.ai/cloud/sdk/consent"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/geo"
 	"hanzo.ai/cloud/sdk/plane"

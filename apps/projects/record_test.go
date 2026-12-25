@@ -21,7 +21,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // keptHarness mounts projects over the S3 double with a funded commerce.

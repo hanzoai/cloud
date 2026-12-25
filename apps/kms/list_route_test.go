@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestListSecretsBareRouteReachable guards the exact `GET .../secrets` list

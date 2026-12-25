@@ -20,7 +20,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	taxpeer "hanzo.ai/cloud/client/tax"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 )

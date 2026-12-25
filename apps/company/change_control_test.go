@@ -12,7 +12,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // changesSomething is the CLOSED list of this surface's operations that CHANGE

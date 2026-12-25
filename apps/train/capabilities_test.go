@@ -16,7 +16,7 @@ import (
 
 	contract "hanzo.ai/cloud/client"
 	peer "hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"zap-proto.io/zip"
 )
 

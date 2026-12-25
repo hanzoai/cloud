@@ -286,7 +286,7 @@ local-image: $(LOCAL_RUNTIME) $(LOCAL_PACK) ## Build THIS checkout as a zstd OCI
 	  if [ "$(FLEET)" = "full" ]; then \
 	    $(GO) run ./cmd/fleet -group ext -goos linux -goarch "$(LOCAL_ARCH)" -cgo 0 -tags "$(TAGS)" -ldflags="$(LDFLAGS)" -o "$(LOCAL_BIN)/ext" -links "$(LOCAL_BIN)"; \
 	  fi; \
-	  if [ -s internal/pin/plugins.lock ]; then cp internal/pin/plugins.lock "$(LOCAL_BIN)/plugins.lock"; fi; \
+	  if [ -s sdk/pin/plugins.lock ]; then cp sdk/pin/plugins.lock "$(LOCAL_BIN)/plugins.lock"; fi; \
 	  touch $(LOCAL_BIN)/.fleet; \
 	  ref="$$($(LOCAL_PACK) -base $(LOCAL_RUNTIME) -bin $(LOCAL_BIN) -out $(LOCAL_IMAGE) -name $(LOCAL_NAME) -version $(LOCAL_VERSION) -revision $(REVISION))"; \
 	  printf '%s\n' "$$ref" > $(LOCAL_IMAGE)/.ref; \

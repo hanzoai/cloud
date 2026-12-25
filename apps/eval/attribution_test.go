@@ -13,7 +13,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // doProj runs a request carrying a validated principal (X-User-Id) plus an

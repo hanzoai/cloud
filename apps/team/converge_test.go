@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/orm/query"
 
 	_ "hanzo.ai/cloud/sdk/kit/master"

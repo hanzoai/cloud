@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestTheStoreKeepsEveryReadInsideItsOrg runs the store itself, on both engines,

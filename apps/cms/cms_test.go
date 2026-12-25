@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/framework"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"

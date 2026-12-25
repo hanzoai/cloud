@@ -8,12 +8,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 
 	luxlog "lux.network/log"
 
 	"hanzo.ai/cloud/apps/team/token"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	model "hanzo.ai/iam/pkg/model"
 )

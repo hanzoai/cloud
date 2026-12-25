@@ -58,9 +58,9 @@ func TestSelectAppsCoreAndExtPartitionAllSpawned(t *testing.T) {
 			t.Errorf("app %q appears in both core and ext", c)
 		}
 	}
-	for _, required := range []string{"agent", "sandbox"} {
+	for _, required := range []string{"sandbox", "kms"} {
 		if !slices.Contains(core, required) {
-			t.Errorf("agentic coding runtime app %q must be in core group", required)
+			t.Errorf("isolated core boundary app %q must be in core group", required)
 		}
 	}
 }

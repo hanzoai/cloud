@@ -11,7 +11,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // reqRaw posts a raw body (an export archive/file) with a validated principal, the

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestEnsureUsageRollup_OrderAndLatch: the base ledger is ensured first, then the

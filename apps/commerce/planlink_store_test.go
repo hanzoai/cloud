@@ -12,7 +12,7 @@ import (
 
 	"hanzo.ai/account"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // openLinksOn opens the plan-link store in a directory of its own, on the engine of

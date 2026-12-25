@@ -14,7 +14,7 @@ import (
 	_ "github.com/hanzoai/pgx/v5/stdlib"
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // refusedWrite is what the store's own driver returns for a write the database

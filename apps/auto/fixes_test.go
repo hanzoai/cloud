@@ -11,7 +11,7 @@ import (
 
 	"hanzo.ai/cloud/apps/provider"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/audit"
 	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
 	tasksworker "hanzo.ai/tasks/pkg/sdk/worker"

@@ -1,7 +1,7 @@
 package guide
 
 import (
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"net/http"
 	"strings"
 	"testing"

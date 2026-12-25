@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // typedOpCount is git's typed-op surface: every /v1/git route with a real

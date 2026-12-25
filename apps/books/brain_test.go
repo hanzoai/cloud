@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // seedSaaSMonth posts one month of a real SaaS shape straight through the choke point:

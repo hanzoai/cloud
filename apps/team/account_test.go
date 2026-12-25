@@ -14,7 +14,7 @@ import (
 
 	"hanzo.ai/cloud/apps/team/token"
 	"hanzo.ai/cloud/internal/iamtest"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func TestBearerFromHeader(t *testing.T) {

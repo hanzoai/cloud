@@ -10,7 +10,7 @@ import (
 
 	"hanzo.ai/cloud/apps/event"
 	"hanzo.ai/cloud/apps/kms"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 )

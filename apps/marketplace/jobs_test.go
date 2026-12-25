@@ -12,7 +12,7 @@ import (
 	"hanzo.ai/cloud/apps/x402"
 	"hanzo.ai/cloud/client"
 	x402peer "hanzo.ai/cloud/client/x402"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/money"
 	"hanzo.ai/cloud/sdk"
 	protocol "hanzo.ai/commerce/payment/x402"

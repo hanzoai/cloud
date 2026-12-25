@@ -14,7 +14,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // listingRuns are five runs over three benchmarks, carrying measures in nested

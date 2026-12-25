@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"k8s.io/client-go/tools/remotecommand"
 )
 

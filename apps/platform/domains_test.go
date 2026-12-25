@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	luxlog "lux.network/log"

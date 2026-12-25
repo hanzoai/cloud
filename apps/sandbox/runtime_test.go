@@ -18,7 +18,7 @@ import (
 
 	"hanzo.ai/account"
 	"hanzo.ai/authz"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

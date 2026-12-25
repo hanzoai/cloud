@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func countAgentRows(ctx context.Context, st *store, org string) (int, error) {

@@ -20,7 +20,7 @@ import (
 	aiobject "hanzo.ai/ai/object"
 	"hanzo.ai/cloud/apps/flags"
 	flagsplane "hanzo.ai/cloud/client/flag"
-	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/bus"
 )

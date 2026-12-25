@@ -17,7 +17,7 @@ import (
 	"hanzo.ai/base/tools/types"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/goja"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"

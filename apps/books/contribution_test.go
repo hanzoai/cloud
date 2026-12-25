@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/finance"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/principal"
 )
 

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/boundary"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestTheTableIsTheClosedSet pins the scheduler's table against the shared

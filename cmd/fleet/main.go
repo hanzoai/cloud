@@ -37,11 +37,13 @@ import (
 // child pack binary in the default deployment.
 var defaultCoreApps = []string{
 	"account",
+	"agent",
 	"ai",
 	"audit",
 	"base",
 	"billing",
 	"code",
+	"devices",
 	"event",
 	"flag",
 	"flow",

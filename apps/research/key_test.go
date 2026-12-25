@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // keyVectors is the shared test vector. hanzo-research (pkg/hanzo-research,

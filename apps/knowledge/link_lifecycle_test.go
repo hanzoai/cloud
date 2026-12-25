@@ -8,7 +8,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // lexBody wraps text in a minimal Lexical EditorState so the after_save hook's

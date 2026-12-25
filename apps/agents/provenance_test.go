@@ -12,7 +12,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/kit"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // ---- the binding: git states it, we only parse it ----

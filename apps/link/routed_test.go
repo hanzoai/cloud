@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func openTestStore(t *testing.T) *Store {

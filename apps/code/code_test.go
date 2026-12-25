@@ -16,7 +16,7 @@ import (
 	_ "hanzo.ai/cloud/sdk/kit/master"
 	"hanzo.ai/namespace"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"zap-proto.io/zip"
 )
 

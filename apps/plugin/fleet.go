@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/internal/host"
-	"hanzo.ai/cloud/internal/pin"
+	"hanzo.ai/cloud/sdk/pin"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/coord"

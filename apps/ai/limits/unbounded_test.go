@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/flags"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // A class saved unbounded (flags.Unbounded, -1) is included without limit: the

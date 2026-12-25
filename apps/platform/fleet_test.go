@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/k8s"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"

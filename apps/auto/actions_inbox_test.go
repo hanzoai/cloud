@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/provider"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func TestInboxActions(t *testing.T) {

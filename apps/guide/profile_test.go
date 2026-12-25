@@ -2,7 +2,7 @@ package guide
 
 import (
 	"context"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"net/http"
 	"sync"
 	"testing"

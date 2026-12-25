@@ -11,7 +11,7 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // TestBrowseJSON proves the console repo-browser's read surface end to end: seed a

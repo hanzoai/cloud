@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cek"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/namespace"
 )
 

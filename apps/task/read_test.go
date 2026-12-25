@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // READING A WORK ITEM. Every other read on this surface answers a board, and a

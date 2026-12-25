@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"hanzo.ai/account"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/internal/twopod"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"

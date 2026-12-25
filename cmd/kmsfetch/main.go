@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"hanzo.ai/backoff"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/client/kms"
 )
@@ -81,6 +82,7 @@ func main() {
 // read keeps asking until the socket answers or the deadline passes: the
 // process that serves it may still be coming up when this one runs.
 func read(ctx context.Context, ref string) ([]byte, error) {
+	poll := backoff.Policy{Initial: 2 * time.Second, Max: 2 * time.Second}
 	var last error
 	for {
 		s, err := kms.KMSGet(ctx, &client.SecretIn{Ref: ref})
@@ -88,10 +90,8 @@ func read(ctx context.Context, ref string) ([]byte, error) {
 			return s.Value, nil
 		}
 		last = err
-		select {
-		case <-ctx.Done():
+		if err := poll.Sleep(ctx, 0); err != nil {
 			return nil, fmt.Errorf("%s: %w", ref, last)
-		case <-time.After(2 * time.Second):
 		}
 	}
 }

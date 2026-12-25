@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/internal/aimodel"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 // brand_test.go is the guard that stops the leak recurring.

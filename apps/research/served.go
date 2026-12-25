@@ -10,7 +10,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	aipeer "hanzo.ai/cloud/client/ai"
-	"hanzo.ai/cloud/internal/cluster"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk"
 )
 

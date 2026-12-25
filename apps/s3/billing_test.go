@@ -27,7 +27,7 @@ import (
 	"hanzo.ai/cloud/apps/account"
 	s3driver "hanzo.ai/cloud/internal/driver/s3"
 	"hanzo.ai/cloud/internal/fare"
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/meter"
 	"zap-proto.io/zip"

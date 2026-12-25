@@ -16,7 +16,7 @@ import (
 
 	"hanzo.ai/cloud/apps/tools"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 )
 

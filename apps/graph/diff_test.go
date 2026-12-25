@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 )
 
 func diffOf(t *testing.T, s *store, entity string, from, to time.Time, limit int) ([]delta, bool) {

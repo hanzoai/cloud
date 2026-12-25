@@ -26,7 +26,7 @@ import (
 	"time"
 
 	gjwt "github.com/golang-jwt/jwt/v5"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	luxlog "lux.network/log"
 
 	"github.com/go-jose/go-jose/v4/jwt"

@@ -12,7 +12,7 @@ import (
 	dev "github.com/hanzoai/dev/go"
 	"hanzo.ai/namespace"
 
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"

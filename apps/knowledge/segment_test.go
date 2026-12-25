@@ -12,7 +12,7 @@ import (
 
 	lexical "hanzo.ai/cloud/apps/index"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/infer"
 	"zap-proto.io/zip"
 )

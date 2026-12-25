@@ -18,7 +18,7 @@ import (
 	"hanzo.ai/cloud/sdk/infer"
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/internal/planetest"
+	"hanzo.ai/cloud/harness/planetest"
 )
 
 // webAI answers the engine's synthesis prompt with a fixed string; the plan and

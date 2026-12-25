@@ -20,7 +20,7 @@ package platform
 
 import (
 	"encoding/json"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"maps"
 	"net/http"
 	"slices"

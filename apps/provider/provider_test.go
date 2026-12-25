@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/kms"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
