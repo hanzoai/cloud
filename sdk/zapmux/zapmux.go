@@ -28,7 +28,9 @@
 package zapmux
 
 import (
+	"bytes"
 	"context"
+	"crypto/cipher"
 	"encoding/binary"
 	"errors"
 	"net/http"
@@ -72,6 +74,7 @@ const (
 	// Core multiplexed session & shared event bus methods (0x0001..0x00FF).
 	MethodAuth        uint32 = 0x0001
 	MethodPing        uint32 = 0x0002
+	MethodTicket      uint32 = 0x0003
 	MethodSubscribe   uint32 = 0x0010
 	MethodUnsubscribe uint32 = 0x0011
 	MethodAck         uint32 = 0x0012
@@ -185,8 +188,9 @@ type Mux struct {
 	handlers map[uint32]Handler
 	ranges   []methodRange
 
-	verifier Verifier
-	valOnce  sync.Once
+	verifier   Verifier
+	valOnce    sync.Once
+	ticketAEAD cipher.AEAD
 
 	nextSess atomic.Uint64
 
@@ -197,6 +201,9 @@ type Mux struct {
 	logs        map[string][]Event            // org -> bounded ring ordered by Seq
 	subs        map[string]map[*subEntry]bool // org+"\x00"+topic -> subscribers
 	broadcaster Broadcaster
+	kv          ValueStore
+	kvWriteMu   sync.Mutex
+	kvLatestSeq map[string]uint64
 }
 
 type methodRange struct {
@@ -311,6 +318,15 @@ func (m *Mux) Publish(org, topic string, payload []byte) uint64 {
 		}
 	}
 	bc := m.broadcaster
+	kv := m.kv
+	var snap []Event
+	if kv != nil {
+		start := 0
+		if len(ring) > kvRingMaxEvents {
+			start = len(ring) - kvRingMaxEvents
+		}
+		snap = append([]Event(nil), ring[start:]...)
+	}
 	m.evMu.Unlock()
 
 	for _, s := range targets {
@@ -319,6 +335,9 @@ func (m *Mux) Publish(org, topic string, payload []byte) uint64 {
 	}
 	if bc != nil {
 		bc.Broadcast(org, topic, seq, cp)
+	}
+	if kv != nil {
+		m.persistRingAsync(kv, org, seq, snap)
 	}
 	return seq
 }
@@ -378,6 +397,18 @@ func (m *Mux) subscribe(sess *Session, subID, promise uint32, topic string, curs
 		sess:    sess,
 	}
 	k := subKey(sess.Org, topic)
+	// Hydrate cold-pod replay ring from shared KV (KV_URL) before serving cursor replay.
+	if cursorSeq > 0 {
+		m.evMu.RLock()
+		kv := m.kv
+		ring := m.logs[sess.Org]
+		needsHydrate := kv != nil && (len(ring) == 0 || ring[0].Seq > cursorSeq+1)
+		m.evMu.RUnlock()
+		if needsHydrate {
+			m.hydrateFromKV(kv, sess.Org)
+		}
+	}
+
 	m.evMu.Lock()
 	latestSeq = m.seq
 	set := m.subs[k]
@@ -529,6 +560,23 @@ func (m *Mux) authenticate(capBytes []byte, pushFn PushFunc) (*Session, uint32, 
 	if len(capBytes) == 0 {
 		return nil, http.StatusUnauthorized, []byte("IAM bearer required in cap")
 	}
+	// Fast path (~400 ns): stateless cross-pod AES-256-GCM ZAP session resumption ticket.
+	if bytes.HasPrefix(capBytes, ticketMagic) {
+		who, sessID, ok := m.VerifyTicket(capBytes)
+		if !ok {
+			return nil, http.StatusUnauthorized, []byte("invalid or expired ZAP session ticket")
+		}
+		if sessID == 0 {
+			sessID = m.nextSess.Add(1)
+		}
+		return &Session{
+			ID:      sessID,
+			Who:     who,
+			Org:     who.Home(),
+			Subject: who.User,
+			Push:    pushFn,
+		}, http.StatusOK, nil
+	}
 	who, err := m.activeVerifier().Validate(string(capBytes))
 	org := strings.TrimSpace(who.Home())
 	if err != nil || who.Subject == "" || org == "" {
@@ -571,6 +619,13 @@ func (m *Mux) dispatch(ctx context.Context, sess **Session, call rpc.Call, pushF
 		ack[0] = WireVersion
 		binary.LittleEndian.PutUint64(ack[1:9], uint64(time.Now().UTC().UnixNano()))
 		return rpc.BuildResponse(http.StatusOK, call.PromiseID, ack), false
+
+	case MethodTicket:
+		ticket, err := m.IssueTicket(s, DefaultTicketTTL)
+		if err != nil {
+			return rpc.BuildResponse(http.StatusInternalServerError, call.PromiseID, []byte("ticket issue failed")), false
+		}
+		return rpc.BuildResponse(http.StatusOK, call.PromiseID, ticket), false
 
 	case MethodSubscribe:
 		subID, cursorSeq, topic, err := DecodeSubscribeBin(call.Payload)

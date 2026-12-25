@@ -12,6 +12,7 @@ export const CONTENT_TYPE = "application/x-zap";
 export const Method = {
   AUTH: 0x0001,
   PING: 0x0002,
+  TICKET: 0x0003,
   SUBSCRIBE: 0x0010,
   UNSUBSCRIBE: 0x0011,
   ACK: 0x0012,

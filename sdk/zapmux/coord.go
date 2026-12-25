@@ -82,6 +82,12 @@ func (m *Mux) AttachCoord(co *coord.Coord) func() {
 	if co == nil {
 		return func() {}
 	}
+	// Share one deployment-wide AES-256-GCM session ticket key across all replicas.
+	_ = m.SetTicketKey(co.DeriveKey("hanzo zapmux ticket v1"))
+	// Back cold-pod replay hydration with production KV_URL when shared KV is configured.
+	if vs := co.Values("zapmux"); vs != nil {
+		m.SetValueStore(vs)
+	}
 	bc := &coordBroadcaster{co: co}
 	m.SetBroadcaster(bc)
 	cancel := co.Subscribe(coordEventSubject, func(_ string, frame []byte) {

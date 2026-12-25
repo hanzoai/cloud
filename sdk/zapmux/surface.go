@@ -40,6 +40,7 @@ func (m *Mux) Describe() SurfaceDescriptor {
 	seen := map[uint32]bool{
 		MethodAuth:        true,
 		MethodPing:        true,
+		MethodTicket:      true,
 		MethodSubscribe:   true,
 		MethodUnsubscribe: true,
 		MethodAck:         true,

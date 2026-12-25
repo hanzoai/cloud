@@ -418,7 +418,13 @@ func (c *Coord) Key(kind, name string) string { return c.prefix + kind + ":" + n
 
 // Prefix is the start of every key and bus channel this deployment's Coords use.
 // A host that answers for its children's Coords refuses any key outside it.
+// Prefix is the deployment's keyspace prefix in the shared KV.
 func (c *Coord) Prefix() string { return c.prefix }
+
+// DeriveKey derives a 32-byte deployment-scoped symmetric key for purpose from
+// the deployment's shared master secret (HMAC-SHA256). Every replica in the
+// deployment derives the exact same key, enabling stateless cross-pod sealing.
+func (c *Coord) DeriveKey(purpose string) []byte { return derive(c.secret, purpose) }
 
 // Backing is the backend and the bus this process's answers rest on, or nil for
 // each when there is none: a host that holds the deployment's one connection to

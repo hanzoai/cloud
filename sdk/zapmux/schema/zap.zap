@@ -24,6 +24,7 @@ const CONTENT_TYPE         = "application/x-zap"
 # Core multiplexed session, durable event bus, and host surface adapters (0x0001..0x00FF)
 method AUTH                = 0x0001
 method PING                = 0x0002
+method TICKET              = 0x0003
 method SUBSCRIBE           = 0x0010
 method UNSUBSCRIBE         = 0x0011
 method ACK                 = 0x0012
