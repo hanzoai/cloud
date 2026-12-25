@@ -19,7 +19,7 @@ import (
 // that does not answer.
 func stubSQL(t *testing.T, db orm.DB, err error) {
 	t.Helper()
-	was := openSQL
+	was, wasCopy := openSQL, openCopy
 	wasDelays := openSQLRetryDelays
 	openSQLRetryDelays = nil
 	openSQL = func(string, string) (orm.DB, error) {
@@ -28,8 +28,9 @@ func stubSQL(t *testing.T, db orm.DB, err error) {
 		}
 		return noClose{db}, nil
 	}
+	openCopy = openSQL
 	t.Cleanup(func() {
-		openSQL = was
+		openSQL, openCopy = was, wasCopy
 		openSQLRetryDelays = wasDelays
 	})
 }
@@ -163,7 +164,9 @@ func TestAMoveThatDoesNotCompareEqualStays(t *testing.T) {
 	was := openSQL
 	shared := copyTestStore(t)
 	openSQL = func(string, string) (orm.DB, error) { return lossy{shared}, nil }
-	t.Cleanup(func() { openSQL = was })
+	wasCopy := openCopy
+	openCopy = openSQL
+	t.Cleanup(func() { openSQL, openCopy = was, wasCopy })
 	t.Setenv(cloud.IAMStoreEnv, "sql")
 
 	db, conn, err := openStore(dir)

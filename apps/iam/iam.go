@@ -654,7 +654,14 @@ const SQLAddrEnv = "IAM_SQL_ADDR"
 // A host with no file is a new deployment or one past its move, and the backend
 // serves what it holds; init_data seeds an empty one.
 func openShared(ctx context.Context, backend, dir string) (orm.DB, error) {
-	db, err := openSQLWithRetry(ctx, backend, env.Or(SQLAddrEnv, ""))
+	// The boot that moves the identities reads whole kinds, so it opens the
+	// backend without the limit a served store puts on a read.
+	_, done := movedMark(dir)
+	open := openSQL
+	if !done && exists(StorePath(dir)) {
+		open = openCopy
+	}
+	db, err := openSQLWithRetry(ctx, open, backend, env.Or(SQLAddrEnv, ""))
 	if err != nil {
 		if _, ok := movedMark(dir); !ok && exists(StorePath(dir)) {
 			return nil, fmt.Errorf("%w: the %s identity store did not open: %v", errStayed, backend, err)
@@ -688,8 +695,8 @@ var openSQLRetryDelays = []time.Duration{
 	5 * time.Second,
 }
 
-func openSQLWithRetry(ctx context.Context, backend, addr string) (orm.DB, error) {
-	db, err := openSQL(backend, addr)
+func openSQLWithRetry(ctx context.Context, open func(string, string) (orm.DB, error), backend, addr string) (orm.DB, error) {
+	db, err := open(backend, addr)
 	if err == nil {
 		return db, nil
 	}
@@ -703,7 +710,7 @@ func openSQLWithRetry(ctx context.Context, backend, addr string) (orm.DB, error)
 			return nil, fmt.Errorf("%w (cancelled after %d retries: %v)", err, i+1, ctx.Err())
 		case <-t.C:
 		}
-		db, err = openSQL(backend, addr)
+		db, err = open(backend, addr)
 		if err == nil {
 			return db, nil
 		}
@@ -711,13 +718,19 @@ func openSQLWithRetry(ctx context.Context, backend, addr string) (orm.DB, error)
 	return nil, err
 }
 
-// openSQL opens the shared identity store; a test stands in for the server.
-// Stateless serving replicas with CLOUD_SKIP_BOOT_MIGRATE set connect directly
-// via iamstore.Connect without running DDL/nameKey Prepare scans on every boot.
+// openSQL opens the shared identity store to serve from, where a read gives up
+// after iamstore.ReadTimeout; a test stands in for the server. Stateless serving
+// replicas with CLOUD_SKIP_BOOT_MIGRATE set connect directly, without running
+// DDL/nameKey Prepare scans on every boot.
 var openSQL = func(backend, addr string) (orm.DB, error) {
 	if locus.BootMigrateDisabled() {
-		return iamstore.Connect(backend, "", addr)
+		return iamstore.ConnectServing(backend, "", addr)
 	}
+	return iamstore.Serve(backend, "", addr)
+}
+
+// openCopy opens the shared identity store to move the identities into it.
+var openCopy = func(backend, addr string) (orm.DB, error) {
 	return iamstore.Open(backend, "", addr)
 }
 
