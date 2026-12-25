@@ -380,7 +380,11 @@ func TestAKeyActsWhereItsHoldersTokenWould(t *testing.T) {
 			t.Fatalf("read %s/%s: %v", row[0], row[1], err)
 		}
 		var claims authz.Claims
-		for _, ref := range iamstore.MemberOrgRefs(ctx, e.id.db, u) {
+		refs, err := iamstore.MemberOrgRefs(ctx, e.id.db, u)
+		if err != nil {
+			t.Fatalf("read the organizations of %s/%s: %v", row[0], row[1], err)
+		}
+		for _, ref := range refs {
 			claims.Orgs = append(claims.Orgs, authz.Membership{Org: ref.Org, Role: authz.Role(ref.Role)})
 		}
 		token := Acts(&claims, row[2])

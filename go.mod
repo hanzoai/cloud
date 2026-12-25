@@ -83,7 +83,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	hanzo.ai/account v0.3.4
 	hanzo.ai/agent v1.0.19
-	hanzo.ai/ai v1.833.402
+	hanzo.ai/ai v1.833.404-0.20261225103834-6ce703863e9d
 	hanzo.ai/amqp v0.4.5
 	hanzo.ai/authz v1.10.59
 	hanzo.ai/backoff v0.1.0
@@ -98,7 +98,7 @@ require (
 	hanzo.ai/form v0.1.6
 	hanzo.ai/framework v0.1.15
 	hanzo.ai/ha v1.1.4
-	hanzo.ai/iam v1.34.249
+	hanzo.ai/iam v1.34.251
 	hanzo.ai/kafka v1.3.8
 	hanzo.ai/kms v0.159.13
 	hanzo.ai/money v0.2.6
