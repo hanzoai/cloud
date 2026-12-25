@@ -335,6 +335,7 @@ func NewOrgStoreAt[T io.Closer](b Base, subsystem string, open func(namespace.Na
 	} else {
 		c.rekeyHeld()
 	}
+	track(c)
 	return c
 }
 
@@ -1819,6 +1820,7 @@ func (c *OrgStore[T]) CloseAll() error {
 	// "closed" indistinguishable from "nothing opened yet", which is precisely the
 	// state a post-shutdown For() reads as an invitation.
 	c.closed = true
+	untrack(c)
 	c.byNS = map[namespace.Namespace]T{}
 	c.durables = map[namespace.Namespace]*tenure.Durable{}
 	c.inflight = map[namespace.Namespace]*openState[T]{}
