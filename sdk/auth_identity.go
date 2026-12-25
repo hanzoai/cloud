@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"hanzo.ai/authz"
+	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/authz/edge"
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/principal"
@@ -265,6 +266,8 @@ type Boundary struct {
 	// must accept legacy classical RSA/ECDSA tokens pass authz.WithLegacyClassicalCrypto
 	// explicitly via Config.AllowLegacyClassicalCrypto or NewTokenValidator options.
 	verifyOpts []authz.VerifyOption
+	// probe says whether a token that found no key was checked at all.
+	probe keyProbe
 }
 
 // heldVerifier is a verifier and the JWKS URL it was built for.
@@ -342,7 +345,7 @@ func (v *Boundary) verify(raw string) (*authz.Claims, error) {
 	}
 	doc, err := src.Document()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errUnchecked, err)
 	}
 	v.vmu.Lock()
 	h, ok := v.held[iss]
@@ -351,7 +354,11 @@ func (v *Boundary) verify(raw string) (*authz.Claims, error) {
 		v.held[iss] = h
 	}
 	v.vmu.Unlock()
-	return h.v.VerifyRaw(raw)
+	claims, err := h.v.VerifyRaw(raw)
+	if errors.Is(err, jwt.ErrTokenUnverifiable) && v.probe.unchecked(doc.JWKSURI, raw) {
+		return nil, fmt.Errorf("%w: %w", errUnchecked, err)
+	}
+	return claims, err
 }
 
 // claimedIssuer is the `iss` a token CLAIMS, read without trusting it: it only

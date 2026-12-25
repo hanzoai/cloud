@@ -603,6 +603,9 @@ func validatedPrincipal(c *zip.Ctx, v *Boundary, selected string) (claims *idCla
 		if errors.Is(err, errRunnerToken) {
 			return nil, runnerRefusal, false
 		}
+		if errors.Is(err, errUnchecked) {
+			return nil, errUnchecked, false
+		}
 		return nil, nil, !errors.Is(err, jwt.ErrTokenExpired) && !errors.Is(err, errScope)
 	}
 	// A confined token is honoured only while IAM still holds its grant, asked on

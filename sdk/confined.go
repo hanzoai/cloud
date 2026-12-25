@@ -209,6 +209,9 @@ func noRetrieval(z *zip.Ctx) error {
 // API, and no retry will change that).
 func confinedRefusal(err error) error {
 	switch {
+	case errors.Is(err, errUnchecked):
+		return zip.Errorf(http.StatusServiceUnavailable,
+			"delegated tokens cannot be verified right now: IAM's keys are unreachable; retry")
 	case errors.Is(err, errDelegationKeys):
 		return zip.Errorf(http.StatusServiceUnavailable,
 			"delegated tokens cannot be verified right now: IAM's delegation keys are unreachable; retry")
