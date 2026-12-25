@@ -368,6 +368,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 	confine()
 	sudo()
+	unchecked()
 	// THE WEB, FOR EVERY RESPONSES-API AGENT.
 	//
 	// ai's builtin registry declares web_search / fetch_url / deep_research but holds
@@ -627,6 +628,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // bytes instead (object.SetConfinedVerifier): one verifier for a delegated token,
 // and no header a client writes can stand in for its answer.
 func confine() { aiobject.SetConfinedVerifier(cloud.Confined) }
+
+// unchecked hands ai the boundary's word that it asked about a request's
+// credential and got no answer (principal.Uncheck), so ai does not ask again:
+// the request has waited for IAM once.
+func unchecked() { aiobject.SetUnchecked(principal.Unchecked) }
 
 // aiTierReader feeds hanzoai/ai's tier gates and request-count quota. Commerce
 // groups the Unlimited catalog plan under tier.name "pro", so asking cloud.Tier
