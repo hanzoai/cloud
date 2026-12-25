@@ -100,10 +100,11 @@ func init() {
 			"activityQuery.start":         "Start is the inclusive UTC Unix millisecond lower bound.",
 			"activityQuery.watermark":     "Watermark is the decimal snapshot cutoff returned by an earlier read; omit to take the current cutoff.",
 			"activitySummary.devices":     "Devices counts devices that reported at least one included event.",
+			"activitySummary.end":         "End is the exclusive upper bound of the range, in Unix milliseconds.",
 			"activitySummary.events":      "Events counts distinct native Muse events.",
 			"activitySummary.hasCoverage": "HasCoverage is false when no event is known for this range; this is not proof of no activity.",
 			"activitySummary.sessions":    "Sessions counts distinct original Muse sessions.",
-			"activitySummary.start":       "Start and End are inclusive and exclusive Unix millisecond bounds.",
+			"activitySummary.start":       "Start is the inclusive lower bound of the range, in Unix milliseconds.",
 			"activitySummary.watermark":   "Watermark is the immutable cutoff used for these counters.",
 		},
 	})

@@ -50644,6 +50644,114 @@ components:
           format: int64
           type: integer
       type: object
+    link.activityBatch:
+      properties:
+        consent:
+          description: |-
+            Consent is ignored. Consent is the account's own, recorded by POST /v1/link/activity/consent,
+            and an import without it is refused whatever a batch asserts.
+          type: boolean
+        events:
+          description: Events contains at most 100 metadata-only events; other fields
+            are refused.
+          items:
+            $ref: '#/components/schemas/link.activityEvent'
+          type: array
+        linkId:
+          description: LinkID selects the caller's existing active Muse provider account
+            and device.
+          type: string
+      type: object
+    link.activityConsent:
+      properties:
+        consented:
+          description: Consented is true once this account's consent is recorded.
+          type: boolean
+        grantedMs:
+          description: GrantedMs is when the server recorded the consent, in UTC Unix
+            milliseconds.
+          format: int64
+          type: integer
+        retentionDays:
+          description: RetentionDays is how long an imported event is kept from the
+            moment it is stored.
+          format: int64
+          type: integer
+      type: object
+    link.activityErasure:
+      properties:
+        devices:
+          description: Devices counts the device observations removed.
+          format: int64
+          type: integer
+        events:
+          description: Events counts the events removed.
+          format: int64
+          type: integer
+      type: object
+    link.activityEvent:
+      properties:
+        eventId:
+          description: EventID is the stable original Muse run record ID, not a copied
+            envelope ID.
+          type: string
+        occurredMs:
+          description: OccurredMS is the original event time in UTC Unix milliseconds.
+          format: int64
+          type: integer
+        sessionId:
+          description: SessionID is the original session ID, even when resumed on
+            another device.
+          type: string
+      type: object
+    link.activityReceipt:
+      properties:
+        duplicate:
+          description: Duplicate counts already committed events whose identity and
+            time match.
+          format: int64
+          type: integer
+        inserted:
+          description: Inserted counts new event IDs committed by this batch.
+          format: int64
+          type: integer
+        watermark:
+          description: Watermark is an immutable read cutoff for this subject.
+          format: int64
+          type: integer
+      type: object
+    link.activitySummary:
+      properties:
+        devices:
+          description: Devices counts devices that reported at least one included
+            event.
+          format: int64
+          type: integer
+        end:
+          description: End is the exclusive upper bound of the range, in Unix milliseconds.
+          format: int64
+          type: integer
+        events:
+          description: Events counts distinct native Muse events.
+          format: int64
+          type: integer
+        hasCoverage:
+          description: HasCoverage is false when no event is known for this range;
+            this is not proof of no activity.
+          type: boolean
+        sessions:
+          description: Sessions counts distinct original Muse sessions.
+          format: int64
+          type: integer
+        start:
+          description: Start is the inclusive lower bound of the range, in Unix milliseconds.
+          format: int64
+          type: integer
+        watermark:
+          description: Watermark is the immutable cutoff used for these counters.
+          format: int64
+          type: integer
+      type: object
     link.boardResp:
       properties:
         account:
@@ -50744,6 +50852,11 @@ components:
         provider:
           description: Provider is the AI provider the account belongs to. Required,
             length-bounded.
+          type: string
+        share_scope:
+          description: 'ShareScope optionally sets who in the org may view this link:
+            `private` (default), `team`, or `org`. Omitting it defaults to `private`
+            on first register and preserves the existing scope on heartbeat updates.'
           type: string
         usage:
           description: |-
@@ -50915,12 +51028,20 @@ components:
         os:
           description: OS is the machine's operating system label.
           type: string
+        owned:
+          description: Owned is true when the signed-in caller owns this link, and
+            false for org-shared teammate links.
+          type: boolean
         plan:
           description: Plan is the provider plan label (e.g. "Claude Max").
           type: string
         provider:
           description: Provider is the AI provider this account belongs to (claude,
             openai, hanzo…).
+          type: string
+        share_scope:
+          description: 'ShareScope controls opt-in visibility within the org: `private`
+            (default, owner only), `team`, or `org`.'
           type: string
         status:
           description: Status is linked or revoked. Revoked rows are retained for
@@ -51120,6 +51241,18 @@ components:
             stop that fails does not fail the revoke, so this may honestly report fewer.
           format: int64
           type: integer
+      type: object
+    link.shareLinkReq:
+      properties:
+        id:
+          description: |-
+            ID is the link to update, from the path. Scoped to the caller, so another
+            user's or org's id is a 404.
+          type: string
+        share_scope:
+          description: 'ShareScope is the new sharing scope: `private`, `team`, or
+            `org`.'
+          type: string
       type: object
     link.sourceState:
       properties:
@@ -168210,13 +168343,20 @@ paths:
         Lists your linked accounts and the devices they sit on.
 
         It answers the caller's own links plus a devices projection of the same rows
-        folded per machine — the cross-machine "AI Providers / Accounts" view. A
-        device is a projection, not a stored entity: its labels come from its
-        most-recently-seen account, so there is no device to create and none to
-        garbage-collect. Revoked links are INCLUDED rather than dropped, because a
+        folded per machine — the cross-machine "AI Providers / Accounts" view. With
+        `scope=team` or `scope=all`, it also includes active (`status='linked'`) links
+        in the same org whose `share_scope` is `team` or `org`, marking `owned: false`
+        on teammates' links. Private links of teammates and links from other orgs are
+        never returned. Revoked own links are INCLUDED rather than dropped, because a
         logged-out account keeps its usage history and audit trail. Scoped to the
         caller: a validated principal and a non-empty org, else 403.
       operationId: get_link
+      parameters:
+      - in: query
+        name: scope
+        required: false
+        schema:
+          type: string
       responses:
         "200":
           content:
@@ -168353,6 +168493,188 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Reads one linked account.
+      tags:
+      - link
+      x-app: link
+      x-public: true
+      x-tool: true
+  /v1/link/{id}/share:
+    patch:
+      description: |-
+        Updates the opt-in sharing scope (`private`, `team`, or `org`) of
+        one of the caller's own linked accounts.
+
+        Strictly owner-only: another user's or another org's id answers 404 so cross-scope
+        probes cannot confirm existence. Sharing is opt-in and defaults to `private`.
+      operationId: patch_link_by_id_share
+      parameters:
+      - description: |-
+          ID is the link to update, from the path. Scoped to the caller, so another
+          user's or org's id is a 404.
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/link.shareLinkReq'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/link.linkView'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Updates the opt-in sharing scope (`private`, `team`, or `org`) of one
+        of the caller's own linked accounts.
+      tags:
+      - link
+      x-app: link
+      x-public: true
+      x-tool: true
+  /v1/link/activity:
+    delete:
+      description: |-
+        Deletes everything the signed-in person imported, and their consent.
+
+        It removes every event and device observation under the caller's own org and subject, and the
+        consent the imports rested on, then audits the erasure with the counts. Nothing of another
+        subject or org is reachable. Erasing nothing answers zeros. Imports are refused again until
+        consent is granted anew. A support session cannot erase.
+      operationId: delete_link_activity
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/link.activityErasure'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Deletes everything the signed-in person imported, and their consent.
+      tags:
+      - link
+      x-app: link
+      x-public: true
+      x-tool: true
+    post:
+      description: |-
+        Imports explicitly opted-in metadata from an active Muse
+        link in a configured pilot org. Device observations affect source coverage,
+        not event or session identity. No prompts, logs or usage counters are accepted.
+      operationId: post_link_activity
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/link.activityBatch'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/link.activityReceipt'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Imports explicitly opted-in metadata from an active Muse link in a
+        configured pilot org.
+      tags:
+      - link
+      x-app: link
+      x-public: true
+      x-tool: true
+  /v1/link/activity/consent:
+    post:
+      description: |-
+        Records the signed-in person's consent to import Muse activity metadata.
+
+        The server records it, audited, and an import is accepted only for an account that has it.
+        Asserting consent in a batch grants nothing. Imported events are kept for 90 days from the
+        moment they are stored. Granting again is a no-op that returns the first grant. A support
+        session cannot grant it.
+      operationId: post_link_activity_consent
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/link.activityConsent'
+          description: created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Records the signed-in person's consent to import Muse activity metadata.
+      tags:
+      - link
+      x-app: link
+      x-public: true
+      x-tool: true
+  /v1/link/activity/summary:
+    get:
+      description: |-
+        Reads the caller's own pilot counters at a fixed watermark.
+        A missing feed is labeled as missing coverage, never inferred from billing.
+      operationId: get_link_activity_summary
+      parameters:
+      - description: Start is the inclusive UTC Unix millisecond lower bound.
+        in: query
+        name: start
+        required: false
+        schema:
+          format: int64
+          type: integer
+      - description: End is the exclusive UTC Unix millisecond upper bound (at most
+          366 days after start).
+        in: query
+        name: end
+        required: false
+        schema:
+          format: int64
+          type: integer
+      - description: Watermark is the decimal snapshot cutoff returned by an earlier
+          read; omit to take the current cutoff.
+        in: query
+        name: watermark
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/link.activitySummary'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Reads the caller's own pilot counters at a fixed watermark.
       tags:
       - link
       x-app: link

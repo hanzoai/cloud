@@ -61,9 +61,10 @@ type activityQuery struct {
 type activitySummary struct {
 	// HasCoverage is false when no event is known for this range; this is not proof of no activity.
 	HasCoverage bool `json:"hasCoverage"`
-	// Start and End are inclusive and exclusive Unix millisecond bounds.
+	// Start is the inclusive lower bound of the range, in Unix milliseconds.
 	Start int64 `json:"start"`
-	End   int64 `json:"end"`
+	// End is the exclusive upper bound of the range, in Unix milliseconds.
+	End int64 `json:"end"`
 	// Watermark is the immutable cutoff used for these counters.
 	Watermark int64 `json:"watermark"`
 	// Events counts distinct native Muse events.

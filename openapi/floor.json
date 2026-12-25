@@ -1,6 +1,6 @@
 {
-  "paths": 2361,
-  "operations": 3251,
+  "paths": 2365,
+  "operations": 3256,
   "products": {
     "account": 11,
     "ad": 7,
@@ -72,7 +72,7 @@
     "leaderboard": 14,
     "legal": 11,
     "library": 6,
-    "link": 11,
+    "link": 16,
     "lsp": 5,
     "market": 5,
     "marketplace": 26,

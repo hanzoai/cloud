@@ -17,6 +17,45 @@ struct RoutePlan {
     GeneratedAt text        @16
 }
 
+struct activityBatch {
+    LinkID  text        @0
+    Consent bool        @8
+    Events  list<bytes> @16
+}
+
+struct activityConsent {
+    Consented     bool @0
+    GrantedMs     i64  @8
+    RetentionDays i64  @16
+}
+
+struct activityErasure {
+    Events  i64 @0
+    Devices i64 @8
+}
+
+struct activityQuery {
+    Start     i64  @0
+    End       i64  @8
+    Watermark text @16
+}
+
+struct activityReceipt {
+    Inserted  i64 @0
+    Duplicate i64 @8
+    Watermark i64 @16
+}
+
+struct activitySummary {
+    HasCoverage bool @0
+    Start       i64  @8
+    End         i64  @16
+    Watermark   i64  @24
+    Events      i64  @32
+    Sessions    i64  @40
+    Devices     i64  @48
+}
+
 struct boardResp {
     Provider  text        @0
     Account   text        @8
@@ -47,14 +86,15 @@ struct deviceView {
 }
 
 struct enrollReq {
-    Machine  text  @0
-    Host     text  @8
-    OS       text  @16
-    Provider text  @24
-    Account  text  @32
-    Plan     text  @40
-    Kind     text  @48
-    Usage    bytes @56
+    Machine    text  @0
+    Host       text  @8
+    OS         text  @16
+    Provider   text  @24
+    Account    text  @32
+    Plan       text  @40
+    Kind       text  @48
+    Usage      bytes @56
+    ShareScope text  @64
 }
 
 struct ingestReq {
@@ -72,26 +112,32 @@ struct linkList {
     Links   list<bytes> @8
 }
 
+struct linkListQuery {
+    Scope text @0
+}
+
 struct linkRef {
     ID text @0
 }
 
 struct linkView {
-    ID        text  @0
-    User      text  @8
-    Machine   text  @16
-    Host      text  @24
-    OS        text  @32
-    Provider  text  @40
-    Account   text  @48
-    Plan      text  @56
-    Kind      text  @64
-    Billing   text  @72
-    Status    text  @80
-    LastSeen  text  @88
-    Usage     bytes @96
-    CreatedAt text  @104
-    UpdatedAt text  @112
+    ID         text  @0
+    User       text  @8
+    Machine    text  @16
+    Host       text  @24
+    OS         text  @32
+    Provider   text  @40
+    Account    text  @48
+    Plan       text  @56
+    Kind       text  @64
+    Billing    text  @72
+    Status     text  @80
+    ShareScope text  @88
+    Owned      bool  @96
+    LastSeen   text  @104
+    Usage      bytes @112
+    CreatedAt  text  @120
+    UpdatedAt  text  @128
 }
 
 struct machineRef {
@@ -102,6 +148,11 @@ struct revokeResp {
     Revoked         i64         @0
     SessionsStopped i64         @8
     Links           list<bytes> @16
+}
+
+struct shareLinkReq {
+    ID         text @0
+    ShareScope text @8
 }
 
 struct summaryIn {
@@ -118,6 +169,12 @@ struct summaryResp {
 }
 
 interface link {
+    # Deletes everything the signed-in person imported, and their consent.
+    # It removes every event and device observation under the caller's own org and subject, and the
+    # consent the imports rested on, then audits the erasure with the counts. Nothing of another
+    # subject or org is reachable. Erasing nothing answers zeros. Imports are refused again until
+    # consent is granted anew. A support session cannot erase.
+    delete_link_activity() returns (rep: activityErasure)
     # Logs out one account and stops the sessions it was running.
     # It revokes a single linked account and stops the agent sessions that ran under
     # it, answering with the revoked row and how many sessions stopped. The link is
@@ -131,13 +188,17 @@ interface link {
     delete_link_by_id(req: linkRef) returns (rep: revokeResp)
     # Lists your linked accounts and the devices they sit on.
     # It answers the caller's own links plus a devices projection of the same rows
-    # folded per machine — the cross-machine "AI Providers / Accounts" view. A
-    # device is a projection, not a stored entity: its labels come from its
-    # most-recently-seen account, so there is no device to create and none to
-    # garbage-collect. Revoked links are INCLUDED rather than dropped, because a
+    # folded per machine — the cross-machine "AI Providers / Accounts" view. With
+    # `scope=team` or `scope=all`, it also includes active (`status='linked'`) links
+    # in the same org whose `share_scope` is `team` or `org`, marking `owned: false`
+    # on teammates' links. Private links of teammates and links from other orgs are
+    # never returned. Revoked own links are INCLUDED rather than dropped, because a
     # logged-out account keeps its usage history and audit trail. Scoped to the
     # caller: a validated principal and a non-empty org, else 403.
-    get_link() returns (rep: linkList)
+    get_link(req: linkListQuery) returns (rep: linkList)
+    # Reads the caller's own pilot counters at a fixed watermark.
+    # A missing feed is labeled as missing coverage, never inferred from billing.
+    get_link_activity_summary(req: activityQuery) returns (rep: activitySummary)
     # Reads one linked account.
     # It answers a single link — its device, provider, account, plan, how it bills,
     # its status and its latest usage snapshot. An id that does not exist, or
@@ -203,6 +264,11 @@ interface link {
     # anything else is 400 rather than a silent substitution. A ledger that cannot
     # answer reports available:false instead of a zero that would read as "no usage".
     get_link_usage_summary(req: summaryIn) returns (rep: summaryResp)
+    # Updates the opt-in sharing scope (`private`, `team`, or `org`) of
+    # one of the caller's own linked accounts.
+    # Strictly owner-only: another user's or another org's id answers 404 so cross-scope
+    # probes cannot confirm existence. Sharing is opt-in and defaults to `private`.
+    patch_link_by_id_share(req: shareLinkReq) returns (rep: linkView)
     # Registers a signed-in AI provider account on a machine.
     # It records that a developer has signed into one provider account on one
     # machine — a Claude Max or ChatGPT Plus subscription, a Hanzo key, a raw
@@ -213,6 +279,16 @@ interface link {
     # length-bounded. Scoped to the caller: a validated principal and a non-empty
     # org, else 403, so a caller writes only their OWN accounts within their own org.
     post_link(req: enrollReq) returns (rep: linkView)
+    # Imports explicitly opted-in metadata from an active Muse
+    # link in a configured pilot org. Device observations affect source coverage,
+    # not event or session identity. No prompts, logs or usage counters are accepted.
+    post_link_activity(req: activityBatch) returns (rep: activityReceipt)
+    # Records the signed-in person's consent to import Muse activity metadata.
+    # The server records it, audited, and an import is accepted only for an account that has it.
+    # Asserting consent in a batch grants nothing. Imported events are kept for 90 days from the
+    # moment they are stored. Granting again is a no-op that returns the first grant. A support
+    # session cannot grant it.
+    post_link_activity_consent() returns (rep: activityConsent)
     # Logs out every account on one machine and stops its sessions.
     # It revokes every one of the caller's accounts on one machine and stops the
     # agent sessions they were running, answering with how many of each. This is the
@@ -243,16 +319,17 @@ interface link {
 }
 
 # ---------------------------------------------------------------------
-# 11 op(s) here. What follows is what this schema does not carry.
+# 16 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (1) — the value does not cross, and nothing fails:
 #   ingestReq.readingReq  link.readingReq  (promoted, not carried)
 #
-# opaque (15) — crosses, arrives without its name:
+# opaque (16) — crosses, arrives without its name:
 #   AccountsUsage.Accounts  link.RoutedUsage (list element)
 #   AccountsUsage.Total  link.AccountsTotal
 #   RoutePlan.Candidates  link.RouteCandidate (list element)
 #   RoutePlan.Primary  link.RouteCandidate
+#   activityBatch.Events  link.activityEvent (list element)
 #   boardResp.Current  link.readingView (list element)
 #   boardResp.Windows  link.readingView (list element)
 #   deviceView.Accounts  link.linkView (list element)

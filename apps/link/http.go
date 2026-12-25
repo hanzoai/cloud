@@ -144,11 +144,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// register before the "/usage" catch and the ":id" param.
 	g.Get("/usage/accounts", o.usageAccounts)
 	g.Get("/usage", o.usageDash)
+	// Served everywhere; outside the pilot org each answers 404 (activityScope).
+	g.Post("/activity", o.reportActivity, zip.WithStatus(http.StatusCreated))
+	g.Post("/activity/consent", o.grantActivityConsent, zip.WithStatus(http.StatusCreated))
+	g.Delete("/activity", o.eraseActivity)
+	g.Get("/activity/summary", o.activitySummary)
 	if s.State.activityPilotOrg != "" {
-		g.Post("/activity", o.reportActivity, zip.WithStatus(http.StatusCreated))
-		g.Post("/activity/consent", o.grantActivityConsent, zip.WithStatus(http.StatusCreated))
-		g.Delete("/activity", o.eraseActivity)
-		g.Get("/activity/summary", o.activitySummary)
 		purge, stop := context.WithCancel(context.Background())
 		s.State.stop = stop
 		s.Go("link.activity.purge", nil, func() { o.purgeLoop(purge) })
