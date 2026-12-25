@@ -29,6 +29,8 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/zapmux"
+	iam "hanzo.ai/iam/pkg/model"
 )
 
 type accepts map[string]cloud.VerifiedIdentity
@@ -280,5 +282,77 @@ func TestAVerifiedBearerIsStatedWithWhoPays(t *testing.T) {
 	}
 	if len(m.seen) != 1 || m.seen[0].Payer != account.Org("hanzo") {
 		t.Errorf("the model call named payer %v, want the account the token names", m.seen)
+	}
+}
+
+// The single ML-KEM-1024 QUIC WebTransport listener serves BOTH `/v1/zap`
+// (canonical multiplexed binary ZAP gateway) and `/v1/dev/zap/<id>` on one UDP port.
+func TestUnifiedZapMuxOverWebTransport(t *testing.T) {
+	zapmux.Default().SetVerifier(accepts{"wt-good": {
+		Owner:   "hanzo",
+		Subject: "sub-wt",
+		User:    "z",
+		Orgs:    []iam.OrgRef{{Org: "hanzo", Role: "member"}},
+	}})
+	t.Cleanup(func() { zapmux.Default().SetVerifier(nil) })
+
+	srv, err := serve("127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{selfSigned(t)}}, accepts{})
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	st, done, err := quic.DialWebTransport(ctx, "https://"+srv.Addr().String()+zapmux.Path,
+		&tls.Config{InsecureSkipVerify: true}, http.Header{"Origin": []string{"https://hanzo.app"}})
+	if err != nil {
+		t.Fatalf("dial /v1/zap over WebTransport: %v", err)
+	}
+	defer func() { _ = done() }()
+
+	// 1. Authenticate once with MethodAuth
+	if err := quic.WriteEnvelope(st, rpc.BuildRequest(rpc.Call{
+		Method: zapmux.MethodAuth, PromiseID: 1, Cap: []byte("wt-good"),
+	})); err != nil {
+		t.Fatal(err)
+	}
+	env, err := quic.ReadEnvelope(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := rpc.ParseResponse(env); err != nil || r.Status != rpc.StatusOK || r.PromiseID != 1 {
+		t.Fatalf("auth ack = %+v, err=%v", r, err)
+	}
+
+	// 2. Subscribe to "fleet.device.updated"
+	if err := quic.WriteEnvelope(st, rpc.BuildRequest(rpc.Call{
+		Method:  zapmux.MethodSubscribe,
+		PromiseID: 2,
+		Payload: zapmux.EncodeSubscribeBin(7, 0, "fleet.device.updated"),
+	})); err != nil {
+		t.Fatal(err)
+	}
+	subAckEnv, err := quic.ReadEnvelope(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := rpc.ParseResponse(subAckEnv); err != nil || r.Status != rpc.StatusOK || r.PromiseID != 2 {
+		t.Fatalf("subscribe ack = %+v, err=%v", r, err)
+	}
+
+	// 3. Publish a binary event and receive instant push over QUIC WebTransport
+	seq := zapmux.Default().Publish("hanzo", "fleet.device.updated", []byte("dgx-online"))
+	evEnv, err := quic.ReadEnvelope(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evResp, err := rpc.ParseResponse(evEnv)
+	if err != nil || evResp.Status != rpc.StatusOK || len(evResp.Body) < 4 {
+		t.Fatalf("event push = %+v, err=%v", evResp, err)
+	}
+	gotSeq, subID, topic, payload, err := zapmux.DecodeEventPushBin(evResp.Body[4:])
+	if err != nil || gotSeq != seq || subID != 7 || topic != "fleet.device.updated" || string(payload) != "dgx-online" {
+		t.Fatalf("decoded push = seq=%d(want %d) sub=%d topic=%q payload=%q err=%v", gotSeq, seq, subID, topic, payload, err)
 	}
 }

@@ -1,15 +1,18 @@
 // Copyright © 2026 Hanzo AI. MIT License.
 
-// Package zapmux implements Hanzo's single canonical first-party binary ZAP
-// multiplexed gateway at `/v1/zap`:
+// Package zapmux implements Hanzo's single shared binary ZAP engine exposed
+// through three explicit production transport adapters:
 //
-//   - GET  /v1/zap  : binary WebSocket (permessage-deflate disabled) — full-duplex fallback
-//   - POST /v1/zap  : binary HTTP/2 RPC & length-prefixed streaming (`application/x-zap`)
-//   - WT   /v1/zap  : WebTransport over QUIC (ML-KEM-1024) — primary native duplex
+//   - /v1/zap  : Primary native binary ZAP — HTTP/2 (`POST`, `application/x-zap`)
+//                and ML-KEM-1024 QUIC WebTransport (`https://zap.hanzo.ai/v1/zap`)
+//   - /v1/ws   : Full-duplex TCP fallback — binary WebSocket (`permessage-deflate`
+//                disabled; raw binary ZAP envelopes, zero JSON)
+//   - /v1/sse  : External compatibility & simple unidirectional subscriptions —
+//                HTTP/2 Server-Sent Events (`text/event-stream`) with `Last-Event-ID`
+//                durable sequence-cursor replay backed by the same event bus
 //
-// One protocol, one authenticated session per identity/tenant, one shared
-// event bus with durable monotonic sequence cursors (`seq: uint64`) and replay
-// on reconnect, and method-ID multiplexing across all Hanzo services:
+// One shared ZAP dispatcher, one IAM/ACL/metering boundary, one schema registry,
+// and one multi-replica HA durable event bus (`seq: uint64`) across all Cloud services:
 //
 //   - 0x0001        MethodAuth        (authenticate session once via IAM bearer in Cap)
 //   - 0x0002        MethodPing        (binary keepalive -> [u8 ver=1][i64 LE server_ns])
@@ -46,8 +49,14 @@ import (
 )
 
 const (
-	// Path is the single canonical first-party ZAP endpoint.
+	// Path is the primary native binary ZAP endpoint (HTTP/2 POST + QUIC WebTransport).
 	Path = "/v1/zap"
+
+	// WSPath is the explicit binary ZAP WebSocket full-duplex TCP fallback endpoint.
+	WSPath = "/v1/ws"
+
+	// SSEPath is the explicit HTTP/2 Server-Sent Events external compatibility endpoint.
+	SSEPath = "/v1/sse"
 
 	// ContentType is the binary ZAP HTTP/2 streaming media type.
 	ContentType = "application/x-zap"
@@ -305,22 +314,48 @@ func (m *Mux) Publish(org, topic string, payload []byte) uint64 {
 	return seq
 }
 
-// DeliverReplicaEvent delivers an event received from a peer Cloud replica
-// without re-broadcasting (prevents fanout loops).
+// DeliverReplicaEvent records an event received from a peer Cloud replica in
+// the tenant's local replay ring (so cursor replay survives pod failover) and
+// delivers it to matching local subscribers without re-broadcasting.
 func (m *Mux) DeliverReplicaEvent(org, topic string, seq uint64, payload []byte) {
 	if org == "" || topic == "" {
 		return
 	}
-	m.evMu.RLock()
+	cp := make([]byte, len(payload))
+	copy(cp, payload)
+
+	m.evMu.Lock()
+	if seq > m.seq {
+		m.seq = seq
+	}
+	ring := m.logs[org]
+	dup := false
+	for i := len(ring) - 1; i >= 0; i-- {
+		if ring[i].Seq == seq && ring[i].Topic == topic {
+			dup = true
+			break
+		}
+		if ring[i].Seq < seq {
+			break
+		}
+	}
+	if !dup {
+		ring = append(ring, Event{Seq: seq, Org: org, Topic: topic, Payload: cp})
+		if len(ring) > m.logCap {
+			ring = ring[len(ring)-m.logCap:]
+		}
+		m.logs[org] = ring
+	}
+
 	var targets []*subEntry
 	for _, k := range []string{subKey(org, topic), subKey(org, "*")} {
 		for s := range m.subs[k] {
 			targets = append(targets, s)
 		}
 	}
-	m.evMu.RUnlock()
+	m.evMu.Unlock()
 	for _, s := range targets {
-		frame := EncodeEventPushBin(seq, s.id, topic, payload)
+		frame := EncodeEventPushBin(seq, s.id, topic, cp)
 		_ = s.sess.Push(s.promise, http.StatusOK, frame)
 	}
 }
@@ -585,14 +620,18 @@ func (m *Mux) dispatch(ctx context.Context, sess **Session, call rpc.Call, pushF
 
 // ---- Mounting: One Canonical `/v1/zap` Endpoint Across All Three Transports ----
 
-// Mount binds `GET /v1/zap` (binary WS, compression disabled) and `POST /v1/zap`
-// (binary HTTP/2 unary RPC & length-prefixed streaming) on app.
+// Mount binds all three explicit transport adapters onto the single shared ZAP engine:
+//   - POST /v1/zap  (primary binary HTTP/2 RPC & streaming) + GET /v1/zap (rolling WS compat)
+//   - GET  /v1/ws   (explicit binary WebSocket full-duplex fallback, compression disabled)
+//   - GET  /v1/sse  (explicit HTTP/2 SSE compatibility boundary with Last-Event-ID replay)
 func (m *Mux) Mount(app *zip.App) {
 	if app == nil {
 		return
 	}
-	app.Raw(http.MethodGet, Path, m.handleWS)
 	app.Raw(http.MethodPost, Path, m.handleHTTPBinary)
+	app.Raw(http.MethodGet, Path, m.handleWS)
+	app.Raw(http.MethodGet, WSPath, m.handleWS)
+	app.Raw(http.MethodGet, SSEPath, m.handleSSE)
 }
 
 // WebTransportHandler returns a transport.Dispatch factory for mounting `/v1/zap`

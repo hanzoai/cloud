@@ -289,6 +289,8 @@ func run(addr, zapAddr string) (runErr error) {
 		defer cancel()
 		co.Close(ctx)
 	}()
+	cancelZapCoord := zapmux.Default().AttachCoord(co)
+	defer cancelZapCoord()
 
 	// hostCtx bounds every background loop owned by this host (boot, console
 	// priming, coordinator watching, and signal waiting). halt cancels it first

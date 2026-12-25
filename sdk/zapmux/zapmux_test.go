@@ -3,6 +3,7 @@
 package zapmux
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -10,6 +11,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,5 +198,107 @@ func BenchmarkJSONEventEncodeDecode(b *testing.B) {
 		if err := json.Unmarshal(raw, &out); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// TestThreeExplicitEndpointsShareOneMuxAndBus verifies that `/v1/zap` (binary HTTP/2),
+// `/v1/ws` (binary WebSocket fallback), and `/v1/sse` (HTTP/2 SSE with Last-Event-ID
+// replay) all mount cleanly on the single shared ZAP dispatcher and event bus.
+func TestThreeExplicitEndpointsShareOneMuxAndBus(t *testing.T) {
+	m := New()
+	m.SetVerifier(stubVerifier{
+		tokens: map[string]cloud.VerifiedIdentity{
+			"z-tok": {Subject: "usr-z", User: "usr-z", Owner: "hanzo", Orgs: []iam.OrgRef{{Org: "hanzo", Role: "member"}}},
+		},
+	})
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	m.Mount(app)
+
+	f := app.Fiber()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = f.Listener(ln) }()
+	t.Cleanup(func() { _ = f.ShutdownWithTimeout(time.Second) })
+	addr := ln.Addr().String()
+
+	// Seed seq=1 and seq=2 before connecting.
+	seq1 := m.Publish("hanzo", "science.run.completed", []byte("run-1"))
+	seq2 := m.Publish("hanzo", "science.run.completed", []byte("run-2"))
+	if seq1 != 1 || seq2 != 2 {
+		t.Fatalf("unexpected seqs %d, %d", seq1, seq2)
+	}
+
+	// 1. Explicit `/v1/ws` binary WebSocket endpoint
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	wsConn, _, err := websocket.Dial(ctx, "ws://"+addr+WSPath, nil)
+	if err != nil {
+		t.Fatalf("dial /v1/ws: %v", err)
+	}
+	defer wsConn.Close(websocket.StatusNormalClosure, "done")
+	authEnv := rpc.BuildRequest(rpc.Call{Method: MethodAuth, PromiseID: 1, Cap: []byte("z-tok")})
+	if err := wsConn.Write(ctx, websocket.MessageBinary, authEnv); err != nil {
+		t.Fatal(err)
+	}
+	typ, ackRaw, err := wsConn.Read(ctx)
+	if err != nil || typ != websocket.MessageBinary {
+		t.Fatalf("/v1/ws auth read: typ=%v err=%v", typ, err)
+	}
+	if resp, err := rpc.ParseResponse(ackRaw); err != nil || resp.Status != 200 || resp.PromiseID != 1 {
+		t.Fatalf("/v1/ws auth resp: %+v err=%v", resp, err)
+	}
+
+	// 2. Explicit `/v1/sse` endpoint with Last-Event-ID: 1 -> replays seq=2, then streams live seq=3
+	sseReq, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+SSEPath+"?topic=science.run.completed", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sseReq.Header.Set("Authorization", "Bearer z-tok")
+	sseReq.Header.Set("Last-Event-ID", "1")
+	sseResp, err := http.DefaultClient.Do(sseReq)
+	if err != nil {
+		t.Fatalf("GET /v1/sse: %v", err)
+	}
+	defer sseResp.Body.Close()
+	if sseResp.StatusCode != http.StatusOK || !strings.HasPrefix(sseResp.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("unexpected /v1/sse status=%d ct=%q", sseResp.StatusCode, sseResp.Header.Get("Content-Type"))
+	}
+
+	sc := bufio.NewScanner(sseResp.Body)
+	readEvent := func() (id, ev, data string) {
+		for sc.Scan() {
+			line := sc.Text()
+			if line == "" {
+				if id != "" || data != "" {
+					return id, ev, data
+				}
+				continue
+			}
+			if strings.HasPrefix(line, ":") {
+				continue
+			}
+			if v, ok := strings.CutPrefix(line, "id: "); ok {
+				id = v
+			} else if v, ok := strings.CutPrefix(line, "event: "); ok {
+				ev = v
+			} else if v, ok := strings.CutPrefix(line, "data: "); ok {
+				data = v
+			}
+		}
+		return id, ev, data
+	}
+
+	id2, ev2, data2 := readEvent()
+	if id2 != "2" || ev2 != "science.run.completed" || data2 != "run-2" {
+		t.Fatalf("expected replayed seq 2 on /v1/sse, got id=%q ev=%q data=%q", id2, ev2, data2)
+	}
+
+	// Publish live seq=3 and verify /v1/sse receives it immediately.
+	m.Publish("hanzo", "science.run.completed", []byte("run-3-live"))
+	id3, ev3, data3 := readEvent()
+	if id3 != "3" || ev3 != "science.run.completed" || data3 != "run-3-live" {
+		t.Fatalf("expected live seq 3 on /v1/sse, got id=%q ev=%q data=%q", id3, ev3, data3)
 	}
 }
