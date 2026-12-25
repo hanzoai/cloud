@@ -674,3 +674,65 @@ func TestGitHubRunnersPutsAFailingJobLast(t *testing.T) {
 		t.Fatalf("tried %v, want 71 once, then 82 and 91 ahead of it", tried)
 	}
 }
+
+// A full cluster defers a queued GitHub workflow_job delivery with 202 Accepted
+// instead of 500 Internal Server Error, withdraws the minted JIT registration,
+// and lets platform's reconcile loop launch it once room frees. Non-capacity
+// launch errors still return 500.
+func TestHandleGitHubJobEventDefersOnCapacity(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		launchErr  error
+		wantStatus int
+		wantQueued bool
+	}{
+		{
+			name:       "ErrRunnerCapacity returns 202 Accepted",
+			launchErr:  fmt.Errorf("platform: %w", cloud.ErrRunnerCapacity),
+			wantStatus: http.StatusAccepted,
+			wantQueued: true,
+		},
+		{
+			name:       "non-capacity launch failure returns 500",
+			launchErr:  errors.New("apiserver unreachable"),
+			wantStatus: http.StatusInternalServerError,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := reconcileFixture(t)
+			launches(t, func(int) error { return tc.launchErr })
+
+			app := zip.New(zip.Config{})
+			app.Raw(http.MethodPost, "/gh-job", func(c *zip.Ctx) error {
+				return handleGitHubJobEvent(mounted, c, c.Body())
+			})
+			payload := `{"action":"queued","installation":{"id":111},` +
+				`"repository":{"name":"dev","owner":{"login":"hanzoai"}},` +
+				`"workflow_job":{"id":71,"labels":["linux-amd64"]}}`
+			req := httptest.NewRequest(http.MethodPost, "/gh-job", strings.NewReader(payload))
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := app.Test(req)
+			if err != nil {
+				t.Fatalf("app.Test: %v", err)
+			}
+			defer resp.Body.Close()
+
+			if resp.StatusCode != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.wantStatus)
+			}
+			if len(f.minted) != 1 || len(f.gone) != 1 {
+				t.Fatalf("expected JIT registration minted and withdrawn; minted=%v gone=%v", f.minted, f.gone)
+			}
+			if tc.wantQueued {
+				var body map[string]any
+				if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+					t.Fatalf("decode body: %v", err)
+				}
+				if body["queued"] != true || body["reason"] != cloud.ErrRunnerCapacity.Error() ||
+					body["org"] != "hanzo" || body["repo"] != "dev" {
+					t.Fatalf("body = %v, want queued=true reason=%q org=hanzo repo=dev", body, cloud.ErrRunnerCapacity.Error())
+				}
+			}
+		})
+	}
+}

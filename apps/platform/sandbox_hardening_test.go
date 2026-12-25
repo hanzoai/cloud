@@ -701,6 +701,89 @@ func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
 		}
 	})
 
+	t.Run("visor memory bursts to 16 GiB on dgx while staying schedulable on evo and leaving kata unchanged", func(t *testing.T) {
+		p := policy{reserve: 15, headroom: 25}
+
+		dgx := node{
+			name: "dgx",
+			labels: map[string]string{
+				"kubernetes.io/arch": "arm64",
+				visorNodeLabel:       "true",
+				kvmIsolatedLabel:     "true",
+			},
+			alloc: amount{cpu: 16000, mem: 44 * gi, disk: 500 * gi},
+			held:  amount{cpu: 2000, mem: 9 * gi, disk: 40 * gi},
+			used:  amount{cpu: 1500, mem: 8 * gi, disk: 40 * gi},
+			other: 9 * gi,
+		}
+		vDGX := view{
+			runtime: runtimeClass{name: visorRuntime},
+			bounds:  bounds{max: boundless, pod: boundless, ratio: boundless},
+			nodes:   []node{dgx},
+		}
+		chDGX, err := vDGX.placement(need{arch: "arm64"}, runnerPriorityClass, p, nil).place(vDGX.nodes)
+		if err != nil {
+			t.Fatalf("visor placement on dgx-sized node failed: %v", err)
+		}
+		if chDGX.node != "dgx" || chDGX.shape.req.mem != visorBaselineMem || chDGX.shape.lim.mem != visorBurstMem {
+			t.Fatalf("dgx visor choice = %+v, want node=dgx req.mem=%d (2 GiB) lim.mem=%d (16 GiB)",
+				chDGX, visorBaselineMem, visorBurstMem)
+		}
+
+		evo := node{
+			name: "evo",
+			labels: map[string]string{
+				"kubernetes.io/arch": "amd64",
+				visorNodeLabel:       "true",
+				kvmIsolatedLabel:     "true",
+			},
+			alloc: amount{cpu: 7250, mem: 15 * gi, disk: 95 * gi},
+			held:  amount{cpu: 3000, mem: 9 * gi, disk: 20 * gi},
+			used:  amount{cpu: 2000, mem: 6 * gi, disk: 20 * gi},
+			other: 9 * gi,
+		}
+		vEvo := view{
+			runtime: runtimeClass{name: visorRuntime},
+			bounds:  bounds{max: boundless, pod: boundless, ratio: boundless},
+			nodes:   []node{evo},
+		}
+		chEvo, err := vEvo.placement(need{arch: "amd64"}, runnerPriorityClass, p, nil).place(vEvo.nodes)
+		if err != nil {
+			t.Fatalf("visor placement on 15 GiB evo-sized node failed: %v", err)
+		}
+		if chEvo.node != "evo" || chEvo.shape.req.mem != visorBaselineMem {
+			t.Fatalf("evo visor choice = %+v, want node=evo req.mem=%d (2 GiB)", chEvo, visorBaselineMem)
+		}
+		if chEvo.shape.lim.mem < visorBaselineMem || chEvo.shape.lim.mem > 4*gi {
+			t.Fatalf("evo visor lim.mem = %d, want clamped between 2 GiB and 4 GiB", chEvo.shape.lim.mem)
+		}
+
+		// kata-clh stays 100% unchanged: req.mem == lim.mem == baselineMem (16 GiB).
+		kataNode := node{
+			name: "dgx-kata",
+			labels: map[string]string{
+				"kubernetes.io/arch":                "arm64",
+				microVMNodeLabelFor(microVMRuntime): "true",
+			},
+			alloc: amount{cpu: 16000, mem: 44 * gi, disk: 500 * gi},
+			held:  amount{cpu: 2000, mem: 9 * gi, disk: 40 * gi},
+			used:  amount{cpu: 1500, mem: 8 * gi, disk: 40 * gi},
+			other: 9 * gi,
+		}
+		vKata := view{
+			runtime: runtimeClass{name: microVMRuntime},
+			bounds:  bounds{max: boundless, pod: boundless, ratio: boundless},
+			nodes:   []node{kataNode},
+		}
+		chKata, err := vKata.placement(need{arch: "arm64"}, runnerPriorityClass, p, nil).place(vKata.nodes)
+		if err != nil {
+			t.Fatalf("kata placement on dgx-sized node failed: %v", err)
+		}
+		if chKata.shape.req.mem != baselineMem || chKata.shape.lim.mem != baselineMem {
+			t.Fatalf("kata choice = %+v, want req.mem=lim.mem=%d", chKata, baselineMem)
+		}
+	})
+
 	t.Run("runner launch forward reply preserves sentinel errors", func(t *testing.T) {
 		name, err := unmarshalLaunchReply(marshalLaunchReply("runner-factory-dmz-1", nil))
 		if err != nil || name != "runner-factory-dmz-1" {

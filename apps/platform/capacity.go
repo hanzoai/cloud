@@ -76,14 +76,17 @@ const (
 	// short spike, so a size from light runs alone would kill a heavier job of
 	// the same labels.
 	floorMem = 8 << 30
-	// visorBaselineCPU, visorBaselineMem, and visorFloorMem size gVisor runners
-	// on L1 KVM-isolated nodes, where there is no nested guest VM reserving
-	// fixed RAM upfront: 1 CPU core guaranteed default (bursting up to
-	// baselineCPULimit) and a 1 GiB floor / 2 GiB baseline so 13-16 GiB amd64
-	// nodes like evo and van can schedule runners alongside core services.
+	// visorBaselineCPU, visorBaselineMem, visorFloorMem, and visorBurstMem size
+	// gVisor runners on L1 KVM-isolated nodes, where there is no nested guest VM
+	// reserving fixed RAM upfront: 1 CPU core guaranteed default (bursting up to
+	// baselineCPULimit) and a 1 GiB floor / 2 GiB baseline request so 13-16 GiB
+	// amd64 nodes like evo and van can schedule runners alongside core services,
+	// while still bursting memory limits up to 16 GiB on larger nodes like dgx
+	// so heavy builds do not OOMKill at 2 GiB.
 	visorBaselineCPU = 1000 // millicores
 	visorBaselineMem = 2 << 30
 	visorFloorMem    = 1 << 30
+	visorBurstMem    = 16 << 30
 	// floorCPU is the least CPU a runner with history asks, so a workload that
 	// idled once is not placed with nothing.
 	floorCPU = 250
@@ -1027,10 +1030,10 @@ func (sh shape) resources() map[string]any {
 // than that limit, and the next runner is sized past it or not at all. A runner
 // the kubelet reports OOMKilled is recorded at its limit (killedAt).
 func size(runs []run, top shape, b bounds, headroom int64) (shape, amount) {
-	return sizeFor(runs, top, b, headroom, baselineCPU, baselineMem, floorMem)
+	return sizeFor(runs, top, b, headroom, baselineCPU, baselineMem, floorMem, 0)
 }
 
-func sizeFor(runs []run, top shape, b bounds, headroom, baseCPU, baseMem, minMem int64) (shape, amount) {
+func sizeFor(runs []run, top shape, b bounds, headroom, baseCPU, baseMem, minMem, burstMem int64) (shape, amount) {
 	up := func(v int64) int64 { return v * (100 + headroom) / 100 }
 	mib := func(v int64) int64 { return (v + 1<<20 - 1) &^ (1<<20 - 1) }
 	want := amount{baseCPU, baseMem, runnerDisk}
@@ -1048,7 +1051,7 @@ func sizeFor(runs []run, top shape, b bounds, headroom, baseCPU, baseMem, minMem
 		burst.cpu = max(floor.cpu, 4*want.cpu, up(p90(peak)))
 	}
 	want.mem = min(max(want.mem, b.min.mem), b.max.mem, top.lim.mem, top.req.mem) &^ (mi - 1)
-	floor.mem, burst.mem = want.mem, want.mem
+	floor.mem, burst.mem = want.mem, max(want.mem, burstMem)
 	// A maxLimitRequestRatio holds the limit to a multiple of the request, so the
 	// request is raised to what the floor needs under it, never the floor lowered.
 	lim := burst.min(b.max).min(top.lim)
@@ -1176,7 +1179,16 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 		top.lim = top.lim.min(q.hard.lim.sub(pl.overhead))
 	}
 	runs := pl.runs[n.labels["kubernetes.io/arch"]]
-	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), pl.baseMem(), pl.minMem())
+	burstMem := int64(0)
+	if pl.visor {
+		// gVisor is a user-space kernel (unlike Kata microVMs which pre-allocate
+		// their full guest limit), so allow memory limits to burst up to
+		// visorBurstMem while clamping to the node's remaining limitRoom so
+		// smaller nodes (evo/van) still place cleanly.
+		avail := max(0, pl.limitRoom(n)-n.limits-pl.overhead.mem) &^ (mi - 1)
+		burstMem = min(visorBurstMem, avail)
+	}
+	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), pl.baseMem(), pl.minMem(), burstMem)
 	clamped := ""
 	for _, q := range pl.quotas {
 		left := q.hard.lim.sub(q.used.lim).sub(pl.overhead)

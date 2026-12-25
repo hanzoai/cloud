@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk/env"
+	luxlog "lux.network/log"
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
@@ -135,12 +136,23 @@ func buildEmbeddedHandlerCtx(parentCtx context.Context, deps cloud.Deps) (http.H
 		// channel and pprof binds :6060); calling Start a second time after a
 		// transient KV lease flicker panics the entire cloud process. Start once
 		// on first leadership acquisition and bind its lifetime to bgCtx.
+		alertLog := luxlog.Default().New("subsystem", "o11y-alerts")
 		var startOnce sync.Once
 		coord.RunAsLeader(bgCtx, nil, "o11y:ruler", wake, 30*time.Second, func(lctx context.Context) {
+			reconcileEmbeddedAlertWebhooks(lctx, runtime, alertLog)
 			startOnce.Do(func() {
 				runtime.Start(bgCtx)
 			})
-			<-lctx.Done()
+			reconcileTicker := time.NewTicker(2 * time.Minute)
+			defer reconcileTicker.Stop()
+			for {
+				select {
+				case <-lctx.Done():
+					return
+				case <-reconcileTicker.C:
+					reconcileEmbeddedAlertWebhooks(lctx, runtime, alertLog)
+				}
+			}
 		})
 	}()
 

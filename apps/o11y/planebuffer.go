@@ -39,6 +39,10 @@ import (
 // guarantee that existed. What it does change is the crash window: a cloud that
 // dies loses what is held instead of at most one batch. flushEvery is what
 // bounds that, and it is set in sub-second territory for exactly this reason.
+// rowFlushTimeout bounds a single datastore INSERT flush so a stalled or
+// unreachable datastore cannot wedge the drain loop or pod shutdown forever.
+const rowFlushTimeout = 15 * time.Second
+
 type rowBuffer struct {
 	write func(context.Context, [][]any) error
 	log   luxlog.Logger
@@ -46,8 +50,9 @@ type rowBuffer struct {
 
 	// flushEvery bounds staleness and the crash window; maxRows bounds memory.
 	// Whichever trips first wins.
-	flushEvery time.Duration
-	maxRows    int
+	flushEvery   time.Duration
+	flushTimeout time.Duration
+	maxRows      int
 
 	mu      sync.Mutex
 	pending [][]any
@@ -77,7 +82,7 @@ func newRowBufferWithBreaker(
 	}
 	b := &rowBuffer{
 		what: what, write: write, log: log,
-		flushEvery: flushEvery, maxRows: maxRows,
+		flushEvery: flushEvery, flushTimeout: rowFlushTimeout, maxRows: maxRows,
 		breaker: breaker,
 		wake:    make(chan struct{}, 1),
 		stop:    make(chan struct{}), done: make(chan struct{}),
@@ -149,10 +154,19 @@ func (b *rowBuffer) add(ctx context.Context, rows [][]any) error {
 	return nil
 }
 
+func (b *rowBuffer) flushBudget() time.Duration {
+	if b.flushTimeout > 0 {
+		return b.flushTimeout
+	}
+	return rowFlushTimeout
+}
+
 func (b *rowBuffer) loop() {
 	defer close(b.done)
 	drainOnDemand(b.stop, b.wake, b.flushEvery, func() {
-		b.flush(context.Background())
+		fctx, cancel := context.WithTimeout(context.Background(), b.flushBudget())
+		defer cancel()
+		b.flush(fctx)
 	})
 }
 
@@ -172,6 +186,11 @@ func (b *rowBuffer) flush(ctx context.Context) {
 	}
 	if err := b.breaker.Allow(); err != nil {
 		return
+	}
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, b.flushBudget())
+		defer cancel()
 	}
 	if err := b.write(ctx, rows); err != nil {
 		tripped, shouldLog, suppressed, cooldown := b.breaker.RecordFailure(err)

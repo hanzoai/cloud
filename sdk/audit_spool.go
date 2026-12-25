@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	luxlog "lux.network/log"
 
 	"hanzo.ai/cloud/sdk/audit"
 	tasksclient "hanzo.ai/tasks/pkg/sdk/client"
@@ -57,12 +58,51 @@ var spoolRecorder atomic.Pointer[audit.Recorder]
 
 // spool is the process's durable client for the audit queue.
 type spool struct {
-	mu  sync.Mutex
-	eng *tasksengine.Embedded
-	cli tasksclient.Client
+	mu     sync.Mutex
+	eng    *tasksengine.Embedded
+	cli    tasksclient.Client
+	worker tasksworker.Worker
 }
 
 var auditSpool = &spool{}
+
+// RegisterAuditSpoolRecorder binds rec as the drain target for the durable
+// audit spool and eagerly starts the audit-append worker if the embedded tasks
+// engine is already ready.
+func RegisterAuditSpoolRecorder(rec *audit.Recorder) {
+	spoolRecorder.Store(rec)
+	if rec != nil {
+		startAuditSpool()
+	}
+}
+
+// startAuditSpool eagerly starts the audit-append worker once both the embedded
+// tasks engine and the audit recorder are installed, so surviving
+// AuditAppendWorkflow runs drain immediately after a process restart instead of
+// waiting for a future primary write failure to lazily dial the queue.
+// Idempotent and fail-soft when either prerequisite is absent.
+func startAuditSpool() {
+	if spoolRecorder.Load() == nil || spoolEngine() == nil {
+		return
+	}
+	if _, err := auditSpool.client(); err != nil && !errors.Is(err, errSpoolNotReady) {
+		luxlog.Default().Warn("audit spool: eager worker start failed; will retry on enqueue", "err", err)
+	}
+}
+
+func (s *spool) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.worker != nil {
+		s.worker.Stop()
+		s.worker = nil
+	}
+	if s.cli != nil {
+		s.cli.Close()
+		s.cli = nil
+	}
+	s.eng = nil
+}
 
 func (s *spool) client() (tasksclient.Client, error) {
 	eng := spoolEngine()
@@ -73,6 +113,10 @@ func (s *spool) client() (tasksclient.Client, error) {
 	defer s.mu.Unlock()
 	if s.cli != nil && s.eng == eng {
 		return s.cli, nil
+	}
+	if s.worker != nil {
+		s.worker.Stop()
+		s.worker = nil
 	}
 	if s.cli != nil {
 		s.cli.Close()
@@ -89,7 +133,7 @@ func (s *spool) client() (tasksclient.Client, error) {
 		cli.Close()
 		return nil, fmt.Errorf("audit spool: worker start: %w", err)
 	}
-	s.eng, s.cli = eng, cli
+	s.eng, s.cli, s.worker = eng, cli, w
 	return cli, nil
 }
 
