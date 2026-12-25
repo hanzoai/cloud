@@ -37,7 +37,12 @@ var mountedStore *optinStore
 // Mount wires the leaderboard surface onto app per HIP-0106 — one line over the
 // generic subsystem entrypoint.
 func Use(app cloud.Router, deps cloud.Deps) error {
-	return cloud.Use(app, deps, "leaderboard", func(b cloud.Base) (state, error) { return build(b, deps.MasterKey) }, routes)
+	return cloud.Use(app, deps, "leaderboard", func(b cloud.Base) (state, error) { return build(b, deps.MasterKey) }, func(app cloud.Router, svc *cloud.Service[state]) {
+		routes(app, svc)
+		if deps.Streams != nil {
+			deps.Streams.Register("leaderboard.feed", boardStream(svc))
+		}
+	})
 }
 
 // build opens the opt-in store under the shared data dir (mirrors clients/settings).

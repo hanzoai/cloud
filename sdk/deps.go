@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/zapstream"
 	"hanzo.ai/ha"
 	luxlog "lux.network/log"
 
@@ -78,6 +79,9 @@ func secretFromEnv(ctx context.Context, kms secret.Store, name string) []byte {
 }
 
 type Deps struct {
+	// Streams binds enabled applications to this host’s shared event transports.
+	Streams *zapstream.Hub
+
 	// Logger is not here. The process default is (luxlog.Default, installed by
 	// BuildDeps before anything can log), so a subsystem derives its scoped child
 	// from the library rather than from a field it had to be handed. Carrying it
