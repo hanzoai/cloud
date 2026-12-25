@@ -85,11 +85,10 @@ type slot struct {
 }
 
 // A slot whose dial failed waits this long before the next, twice as long for each
-// further failure and never longer than pauseMost: a dead server is asked a few
-// times a second at first and then every few seconds, however many calls arrive.
+// further failure and never longer than pauseMost, however many calls arrive.
 const (
 	pauseFirst = 250 * time.Millisecond
-	pauseMost  = 5 * time.Second
+	pauseMost  = time.Second
 )
 
 // watched notes when bytes move.

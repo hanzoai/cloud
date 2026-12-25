@@ -35,7 +35,7 @@ const (
 	zapSchemePQ     = "zap+pq://"
 	zapSchemePurePQ = "zap+purepq://"
 
-	zapDialTimeout = 15 * time.Second
+	zapDialTimeout = 5 * time.Second
 
 	envS3ZAPTLSCert       = "S3_ZAP_TLS_CERT"
 	envS3ZAPTLSKey        = "S3_ZAP_TLS_KEY"
