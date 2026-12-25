@@ -64,6 +64,36 @@ func TestSandboxKVMRuntimeClassOptInAndSelectors(t *testing.T) {
 	}
 }
 
+func TestSandboxVisorRuntimeClassOptInRequiresKVMIsolatedNode(t *testing.T) {
+	t.Setenv("SANDBOX_KATA_FC", "")
+	t.Setenv("SANDBOX_RUNTIME", "visor")
+	for _, c := range []struct{ volume, network string }{
+		{"", ""},
+		{"project", ""},
+		{"anonymous-disk", ""},
+		{"", "zt"},
+		{"project", "zt"},
+	} {
+		if got, err := requestedClass(c.volume, c.network, ""); err != nil || got != visorClass {
+			t.Fatalf("%+v default under SANDBOX_RUNTIME=visor: got %q, %v", c, got, err)
+		}
+		if got, err := requestedClass(c.volume, c.network, visorClass); err != nil || got != visorClass {
+			t.Fatalf("%+v explicit visor: got %q, %v", c, got, err)
+		}
+		if got, err := requestedClass(c.volume, c.network, "runc"); err == nil || got != "" {
+			t.Fatalf("%+v accepted runc under SANDBOX_RUNTIME=visor", c)
+		}
+		if got, err := requestedClass(c.volume, c.network, "kata-fc"); err == nil || got != "" {
+			t.Fatalf("%+v accepted kata-fc under SANDBOX_RUNTIME=visor", c)
+		}
+		s := leaseSelector(visorClass)
+		if s["kubernetes.io/os"] != "linux" || s["hanzo.ai/visor"] != "true" ||
+			s["hanzo.ai.node-restriction.kubernetes.io/kvm-isolated"] != "true" || len(s) != 3 {
+			t.Fatalf("wrong visor selector: %v", s)
+		}
+	}
+}
+
 func TestDefaultStaysCLH(t *testing.T) {
 	for _, value := range []string{"", "false", "1", "TRUE"} {
 		t.Setenv("SANDBOX_KATA_FC", value)

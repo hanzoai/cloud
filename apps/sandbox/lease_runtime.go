@@ -9,6 +9,7 @@ import (
 const (
 	hanzoVMClass = "hanzo-vm"
 	kvmClass     = "kvm" // backward-compatible alias for hanzo-vm
+	visorClass   = "visor"
 	preferred    = "kata-fc"
 	shared       = "kata-clh"
 )
@@ -17,11 +18,18 @@ func isNativeVM(name string) bool {
 	return name == hanzoVMClass || name == kvmClass
 }
 
+func isOptInRuntime(name string) bool {
+	return isNativeVM(name) || name == visorClass
+}
+
 // Native hanzo-vm is preferred automatically when reachable (see resolveRuntime).
+// Operators on L1 hardware-KVM-isolated k3s nodes (carrying
+// hanzo.ai.node-restriction.kubernetes.io/kvm-isolated=true) may explicitly opt
+// into SANDBOX_RUNTIME=visor for double isolation (L1 KVM + gVisor Sentry).
 // Legacy Kata classes (kata-clh / opt-in kata-fc for scratch) remain strictly as
 // cluster fallback when hanzo-vm is unavailable.
 func leaseClass(volume, network string) string {
-	if rt := strings.TrimSpace(os.Getenv("SANDBOX_RUNTIME")); isNativeVM(rt) {
+	if rt := strings.TrimSpace(os.Getenv("SANDBOX_RUNTIME")); isOptInRuntime(rt) {
 		return rt
 	}
 	if volume != "" || network != "" || os.Getenv("SANDBOX_KATA_FC") != "true" {
@@ -62,6 +70,11 @@ func leaseSelector(required string) map[string]any {
 		labelKey = "hanzo.ai/kvm"
 	}
 	selector := map[string]any{"kubernetes.io/os": "linux", labelKey: "true"}
+	if required == visorClass {
+		// Opt-in visor sandboxes require L1 hardware-KVM-isolated nodes so
+		// workloads still run inside a dedicated hypervisor boundary + gVisor.
+		selector["hanzo.ai.node-restriction.kubernetes.io/kvm-isolated"] = "true"
+	}
 	if required == preferred {
 		// Even scratch jobs need bounded writable emptyDir with fsGroup 1000.
 		// Gate FC nodes on that conformance check before scheduling any work.
