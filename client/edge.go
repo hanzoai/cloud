@@ -9,8 +9,9 @@ import (
 )
 
 type edgeEntry struct {
-	app    *zip.App
-	ensure func() error
+	app     *zip.App
+	ensure  func() error
+	resolve func() (*zip.App, error)
 }
 
 // embeddedEdges maps an embedded subsystem name to its in-process EDGE *zip.App
@@ -43,6 +44,21 @@ func RegisterEdgeLazy(name string, app *zip.App, ensure func() error) func() {
 	}
 }
 
+// RegisterEdgeDynamic binds name to placeholder for non-waking [ServingEdge]
+// checks and invokes resolve on first [ServingEdgeReady] dispatch (used by
+// lazy-embedded plugins that materialize their edge MCP/GraphQL wrapper on
+// first tool/field call).
+func RegisterEdgeDynamic(name string, placeholder *zip.App, resolve func() (*zip.App, error)) func() {
+	if name == "" || placeholder == nil {
+		return func() {}
+	}
+	entry := &edgeEntry{app: placeholder, resolve: resolve}
+	embeddedEdges.Store(name, entry)
+	return func() {
+		embeddedEdges.CompareAndDelete(name, entry)
+	}
+}
+
 // ServingEdge returns the in-process edge *zip.App registered for name, or nil
 // when name is served out-of-process or remotely. It does not force a deferred
 // build; request dispatchers use [ServingEdgeReady].
@@ -62,6 +78,9 @@ func ServingEdgeReady(name string) (*zip.App, error) {
 		return nil, nil
 	}
 	entry := v.(*edgeEntry)
+	if entry.resolve != nil {
+		return entry.resolve()
+	}
 	if entry.ensure != nil {
 		if err := entry.ensure(); err != nil {
 			return nil, err

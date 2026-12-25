@@ -64,6 +64,9 @@ func activeEmbedded(apps []manifest.App) (map[string]bool, []cloud.Plugin) {
 		if !ok {
 			continue
 		}
+		if a.LazyEmbedded() && !spec.Required && spec.Root == nil && spec.Offer == nil && !spec.Barrier && spec.Name != "pubsub" {
+			spec.Lazy = true
+		}
 		names[a.Name] = true
 		specs = append(specs, spec)
 	}

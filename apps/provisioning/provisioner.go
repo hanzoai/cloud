@@ -66,7 +66,7 @@ var httpClient = &http.Client{Timeout: 30 * time.Second}
 
 type qdrantProvisioner struct {
 	base     string
-	key      string
+	keyFn    func(context.Context) []byte
 	host     string
 	port     int
 	dim      int
@@ -78,7 +78,7 @@ func newQdrant(deps cloud.Deps) *qdrantProvisioner {
 	host, port := hostPortFromURL(base, 6333)
 	return &qdrantProvisioner{
 		base:     base,
-		key:      string(deps.SecretFromEnv(context.Background(), "CLOUD_VECTOR_ADMIN_KEY_REF")),
+		keyFn:    deps.LazySecretFromEnv("CLOUD_VECTOR_ADMIN_KEY_REF"),
 		host:     host,
 		port:     port,
 		dim:      env.Int("CLOUD_VECTOR_DEFAULT_DIM", 1536),
@@ -86,13 +86,17 @@ func newQdrant(deps cloud.Deps) *qdrantProvisioner {
 	}
 }
 
-func (p *qdrantProvisioner) headers() map[string]string {
-	return map[string]string{"api-key": p.key}
+func (p *qdrantProvisioner) headers(ctx context.Context) map[string]string {
+	var key string
+	if p.keyFn != nil {
+		key = string(p.keyFn(ctx))
+	}
+	return map[string]string{"api-key": key}
 }
 
 func (p *qdrantProvisioner) Create(ctx context.Context, physical, _, _ string) (string, string, int, string, error) {
 	body := map[string]any{"vectors": map[string]any{"size": p.dim, "distance": p.distance}}
-	status, rb, err := httpRequest(ctx, http.MethodPut, p.base+"/collections/"+physical, p.headers(), body)
+	status, rb, err := httpRequest(ctx, http.MethodPut, p.base+"/collections/"+physical, p.headers(ctx), body)
 	if err != nil {
 		return "", "", 0, "", fmt.Errorf("connect: %w", err)
 	}
@@ -110,7 +114,7 @@ func (p *qdrantProvisioner) Create(ctx context.Context, physical, _, _ string) (
 // the operator's inventory (inventory.go) uses it — so a collection is described
 // by the same base and api-key that created it.
 func (p *qdrantProvisioner) getJSON(ctx context.Context, path string, out any) error {
-	status, rb, err := httpRequest(ctx, http.MethodGet, p.base+path, p.headers(), nil)
+	status, rb, err := httpRequest(ctx, http.MethodGet, p.base+path, p.headers(ctx), nil)
 	if err != nil {
 		return err
 	}
@@ -121,7 +125,7 @@ func (p *qdrantProvisioner) getJSON(ctx context.Context, path string, out any) e
 }
 
 func (p *qdrantProvisioner) Drop(ctx context.Context, physical, _ string) error {
-	status, rb, err := httpRequest(ctx, http.MethodDelete, p.base+"/collections/"+physical, p.headers(), nil)
+	status, rb, err := httpRequest(ctx, http.MethodDelete, p.base+"/collections/"+physical, p.headers(ctx), nil)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
@@ -138,29 +142,36 @@ func (p *qdrantProvisioner) Drop(ctx context.Context, physical, _ string) error 
 // the logical resource is the index.
 
 type meiliProvisioner struct {
-	base string
-	key  string
-	host string
-	port int
+	base  string
+	keyFn func(context.Context) []byte
+	host  string
+	port  int
 }
 
 func newMeili(deps cloud.Deps) *meiliProvisioner {
 	base := strings.TrimRight(env.Or("CLOUD_SEARCH_ADMIN_URL", "http://search.hanzo.svc:7700"), "/")
 	host, port := hostPortFromURL(base, 7700)
-	return &meiliProvisioner{base: base, key: string(deps.SecretFromEnv(context.Background(), "CLOUD_SEARCH_ADMIN_KEY_REF")), host: host, port: port}
+	return &meiliProvisioner{
+		base:  base,
+		keyFn: deps.LazySecretFromEnv("CLOUD_SEARCH_ADMIN_KEY_REF"),
+		host:  host,
+		port:  port,
+	}
 }
 
-func (p *meiliProvisioner) headers() map[string]string {
+func (p *meiliProvisioner) headers(ctx context.Context) map[string]string {
 	h := map[string]string{}
-	if p.key != "" {
-		h["Authorization"] = "Bearer " + p.key
+	if p.keyFn != nil {
+		if key := string(p.keyFn(ctx)); key != "" {
+			h["Authorization"] = "Bearer " + key
+		}
 	}
 	return h
 }
 
 func (p *meiliProvisioner) Create(ctx context.Context, physical, _, _ string) (string, string, int, string, error) {
 	body := map[string]any{"uid": physical, "primaryKey": "id"}
-	status, rb, err := httpRequest(ctx, http.MethodPost, p.base+"/indexes", p.headers(), body)
+	status, rb, err := httpRequest(ctx, http.MethodPost, p.base+"/indexes", p.headers(ctx), body)
 	if err != nil {
 		return "", "", 0, "", fmt.Errorf("connect: %w", err)
 	}
@@ -172,7 +183,7 @@ func (p *meiliProvisioner) Create(ctx context.Context, physical, _, _ string) (s
 }
 
 func (p *meiliProvisioner) Drop(ctx context.Context, physical, _ string) error {
-	status, rb, err := httpRequest(ctx, http.MethodDelete, p.base+"/indexes/"+physical, p.headers(), nil)
+	status, rb, err := httpRequest(ctx, http.MethodDelete, p.base+"/indexes/"+physical, p.headers(ctx), nil)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}

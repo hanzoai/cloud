@@ -130,21 +130,8 @@ CREATE INDEX        IF NOT EXISTS ix_spaces_org       ON spaces(owner_org);
 
 -- Personal-space uniqueness. EnsureSpace is the SOLE creator of spaces
 -- and always writes owner=account, so (owner_org, owner) identifies an account's ONE
--- personal space. A pre-fix login race could mint duplicates (two concurrent
--- logins both saw "none"); converge any such duplicates to the EARLIEST row before
--- enforcing the invariant going forward. The extras' grants need no sweep: the
--- backfill joins members to spaces, so a grant whose space is gone is
--- never carried into IAM.
--- The index is PARTIAL (owner <> '') so any owner-less row — none created here — stays
--- unconstrained rather than colliding. Idempotent: no-op once converged.
-DELETE FROM spaces WHERE owner <> '' AND id IN (
-  SELECT w.id FROM spaces w
-  WHERE EXISTS (
-    SELECT 1 FROM spaces e
-    WHERE e.owner_org = w.owner_org AND e.owner = w.owner AND e.id <> w.id
-      AND (e.created_at < w.created_at OR (e.created_at = w.created_at AND e.id < w.id))
-  )
-);
+-- personal space. The index is PARTIAL (owner <> '') so any owner-less row stays
+-- unconstrained rather than colliding.
 CREATE UNIQUE INDEX IF NOT EXISTS ux_spaces_org_owner ON spaces(owner_org, owner) WHERE owner <> '';
 `
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

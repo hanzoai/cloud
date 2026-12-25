@@ -47,6 +47,7 @@ type EmbeddedBootStats struct {
 	Deps         time.Duration
 	Audit        time.Duration
 	UseAll       time.Duration
+	Lazy         int
 	Waves        int
 	Slowest      string
 	SlowestMount time.Duration
@@ -324,6 +325,62 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 
 	var unregEdges []func()
 	for _, p := range plugins {
+		if cloud.IsLazy(p.Name) {
+			pname := p.Name
+			var (
+				subOnce sync.Once
+				subApp  *zip.App
+				subErr  error
+			)
+			unregEdges = append(unregEdges, client.RegisterEdgeDynamic(pname, edgeApp, func() (*zip.App, error) {
+				subOnce.Do(func() {
+					live, werr := cloud.WakeLazyApp(context.Background(), pname)
+					if werr != nil {
+						subErr = werr
+						return
+					}
+					if live == nil {
+						if eerr := ensureEdge(); eerr != nil {
+							subErr = eerr
+							return
+						}
+						subApp = edgeApp
+						return
+					}
+					ea := zip.New(zip.Config{
+						AppName:        pname,
+						Logger:         logger,
+						ReadBufferSize: readBuf,
+						BodyLimit:      cfg.BodyLimit,
+						MCP:            zip.MCPConfig{},
+						OpenAPI:        zip.OpenAPIConfig{Disabled: true},
+						ErrorHandler:   cloud.ErrorHandler,
+						ServerHeader:   cfg.Brand,
+					})
+					ea.Authorize(rule)
+					ea.Use(cloud.RetryUnavailable())
+					ea.Use(middleware.Recover())
+					ea.Use(middleware.RequestID())
+					cloud.IdentifyWith(ea, boundary)
+					ea.Use(cloud.AccountFromPrincipal())
+					cloud.Witness(ea, auditRec)
+					ea.Use(cloud.Stage(pname))
+					ea.Use(ScopeRateLimit(deps.Metering, policy))
+					ea.Use(AbuseGate(deps, policy, Traffic()))
+					ea.Use(BillingGate(deps.Metering, cloud.DefaultPrice))
+					ea.Use(SpendGate(deps.Commerce))
+					ea.Use(cloud.DenyEnvelope())
+					ea.Use(live)
+					if berr := ea.Build(); berr != nil {
+						subErr = berr
+						return
+					}
+					subApp = ea
+				})
+				return subApp, subErr
+			}))
+			continue
+		}
 		unregEdges = append(unregEdges, client.RegisterEdgeLazy(p.Name, edgeApp, ensureEdge))
 	}
 	mcpDur := time.Since(mcpStart)
@@ -347,6 +404,7 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		Deps:         depsDur,
 		Audit:        auditDur,
 		UseAll:       useAllStats.Duration,
+		Lazy:         useAllStats.Lazy,
 		Waves:        useAllStats.Waves,
 		Slowest:      useAllStats.Slowest,
 		SlowestMount: useAllStats.SlowestDuration,
@@ -356,6 +414,7 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 	}
 	logger.Info("embedded boot phases",
 		"plugins", len(plugins),
+		"lazy", stats.Lazy,
 		"deps_ms", stats.Deps.Milliseconds(),
 		"audit_ms", stats.Audit.Milliseconds(),
 		"useall_ms", stats.UseAll.Milliseconds(),

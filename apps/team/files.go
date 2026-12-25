@@ -107,7 +107,7 @@ const maxBlobSize = 100 << 20
 type filesService struct {
 	vfs      object.Blobs
 	ident    *identity
-	degraded bool
+	degraded func(context.Context) bool
 }
 
 func (s *filesService) register(app cloud.Router, guard guardFn) {
@@ -270,7 +270,7 @@ type blobRef struct {
 //
 // Example: {"space": "6579…", "file": "0d4f…"}
 func (s *filesService) deleteBlob(ctx context.Context, in *blobRef) (*cloud.Unit, error) {
-	if s.degraded {
+	if checkDegraded(s.degraded, ctx) {
 		return nil, unavailable()
 	}
 	cl, err := callerOf(ctx, s.ident)

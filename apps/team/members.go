@@ -88,7 +88,7 @@ func (b *channelBridge) registerMembers(app cloud.Router) {
 //
 // Example: {"members": [{"id": "9f2…", "name": "Ada Lovelace", "bot": false, "role": "owner", "active": true, "presence": "online", "personRef": "person-9f2…"}]}
 func (b *channelBridge) listMembers(ctx context.Context, in *teamMembersRead) (*teamMembers, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)

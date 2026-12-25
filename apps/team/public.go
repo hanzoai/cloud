@@ -241,7 +241,7 @@ func (b *channelBridge) registerPublic(app cloud.Router) {
 //
 // Example: {"channels": [{"org": "hanzo", "channel": "6543", "name": "general", "members": 12}]}
 func (b *channelBridge) findPublic(ctx context.Context, in *publicQuery) (*publicChannels, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	if _, err := principal.Acting(ctx); err != nil {

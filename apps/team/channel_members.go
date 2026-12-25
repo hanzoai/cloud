@@ -120,7 +120,7 @@ func (b *channelBridge) registerChannelMembers(app cloud.Router) {
 //
 // Example: {"members": ["9f2c…"]}
 func (b *channelBridge) openDirect(ctx context.Context, in *teamDirectOpen) (*teamDirect, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -183,7 +183,7 @@ func (b *channelBridge) openDirect(ctx context.Context, in *teamDirectOpen) (*te
 //
 // Example: {"members": [{"id": "9f2…", "name": "Ada Lovelace", "bot": false, "role": "owner", "active": true, "presence": "online", "personRef": "person-9f2…"}]}
 func (b *channelBridge) listChannelMembers(ctx context.Context, in *teamMessageRead) (*teamChannelMembers, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -220,7 +220,7 @@ func (b *channelBridge) listChannelMembers(ctx context.Context, in *teamMessageR
 //
 // Example: {"space": "0e3c…", "members": ["9f2c…"]}
 func (b *channelBridge) joinChannel(ctx context.Context, in *teamChannelJoin) (*teamChannelOne, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -276,7 +276,7 @@ func (b *channelBridge) joinChannel(ctx context.Context, in *teamChannelJoin) (*
 //
 // Example: {"space": "0e3c…"}
 func (b *channelBridge) leaveChannel(ctx context.Context, in *teamChannelLeave) (*cloud.Unit, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -318,7 +318,7 @@ func (b *channelBridge) leaveChannel(ctx context.Context, in *teamChannelLeave) 
 //
 // Example: {"space": "0e3c…", "archived": true}
 func (b *channelBridge) editChannel(ctx context.Context, in *teamChannelEdit) (*teamChannelOne, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)

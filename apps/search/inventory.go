@@ -40,19 +40,27 @@ import (
 	"zap-proto.io/zip"
 )
 
-// config is resolved once from env and KMS at Mount. The endpoint defaults to the
-// in-cluster service DNS; the outbound Meilisearch credential comes strictly from
-// KMS via CLOUD_SEARCH_ADMIN_KEY_REF (the same ref apps/provisioning reads).
+// config is resolved lazily from env and KMS on first inventory query. The
+// endpoint defaults to the in-cluster service DNS; the outbound Meilisearch
+// credential comes strictly from KMS via CLOUD_SEARCH_ADMIN_KEY_REF (the same
+// ref apps/provisioning reads).
 type config struct {
-	url string
-	key string
+	url   string
+	keyFn func(context.Context) []byte
 }
 
 func loadConfig(deps cloud.Deps) config {
 	return config{
-		url: strings.TrimRight(env.Or("CLOUD_SEARCH_ADMIN_URL", env.Or("searchEndpoint", "http://search.zt:7700")), "/"),
-		key: string(deps.SecretFromEnv(context.Background(), "CLOUD_SEARCH_ADMIN_KEY_REF")),
+		url:   strings.TrimRight(env.Or("CLOUD_SEARCH_ADMIN_URL", env.Or("searchEndpoint", "http://search.zt:7700")), "/"),
+		keyFn: deps.LazySecretFromEnv("CLOUD_SEARCH_ADMIN_KEY_REF"),
 	}
+}
+
+func (c config) key(ctx context.Context) string {
+	if c.keyFn == nil {
+		return ""
+	}
+	return string(c.keyFn(ctx))
 }
 
 var httpClient = &http.Client{Timeout: 15 * time.Second}
@@ -218,7 +226,7 @@ type meiliStatsResp struct {
 
 func meiliStats(ctx context.Context, cfg config) (*meiliStatsResp, error) {
 	var out meiliStatsResp
-	if err := getJSON(ctx, cfg.url+"/stats", cfg.key, &out); err != nil {
+	if err := getJSON(ctx, cfg.url+"/stats", cfg.key(ctx), &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -237,7 +245,7 @@ func meiliIndexCreatedAt(ctx context.Context, cfg config) map[string]indexTimes 
 			UpdatedAt string `json:"updatedAt"`
 		} `json:"results"`
 	}
-	if err := getJSON(ctx, cfg.url+"/indexes?limit=1000", cfg.key, &resp); err != nil {
+	if err := getJSON(ctx, cfg.url+"/indexes?limit=1000", cfg.key(ctx), &resp); err != nil {
 		return out
 	}
 	for _, r := range resp.Results {

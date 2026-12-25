@@ -96,8 +96,9 @@ const (
 // `zap+pq://` endpoints are always tried first, followed by `zap://`, then
 // `http(s)://` fallback. A nil client or unconfigured transport fails closed.
 type mpcClient struct {
-	nodes  []string // ordered endpoints: zap+pq:// first, then zap://, then http(s)://
-	key    []byte   // MPC_INTERNAL_API_KEY bearer token (from KMS)
+	nodes  []string                     // ordered endpoints: zap+pq:// first, then zap://, then http(s)://
+	key    []byte                       // MPC_INTERNAL_API_KEY bearer token (static override / tests)
+	keyFn  func(context.Context) []byte // lazy cached KMS resolver for MPC_INTERNAL_API_KEY
 	http   *http.Client
 	nodeID string
 
@@ -110,6 +111,14 @@ type mpcClient struct {
 }
 
 func newMPCClient(nodes []string, key []byte) *mpcClient {
+	return newMPCClientWith(nodes, key, nil)
+}
+
+func newMPCClientLazy(nodes []string, keyFn func(context.Context) []byte) *mpcClient {
+	return newMPCClientWith(nodes, nil, keyFn)
+}
+
+func newMPCClientWith(nodes []string, key []byte, keyFn func(context.Context) []byte) *mpcClient {
 	nodeID := "hanzo-cloud-wallet"
 	if pod := strings.TrimSpace(os.Getenv("CLOUD_POD_NAME")); pod != "" {
 		nodeID = "hanzo-cloud-wallet-" + pod
@@ -117,9 +126,38 @@ func newMPCClient(nodes []string, key []byte) *mpcClient {
 	return &mpcClient{
 		nodes:  orderMPCNodes(nodes),
 		key:    key,
+		keyFn:  keyFn,
 		http:   &http.Client{Timeout: mpcHTTPTimeout, Transport: cloudzt.HTTPTransport(nil)},
 		nodeID: nodeID,
 	}
+}
+
+func (m *mpcClient) resolveKey(ctx context.Context) []byte {
+	if len(m.key) > 0 {
+		return m.key
+	}
+	if m.keyFn != nil {
+		return m.keyFn(ctx)
+	}
+	return nil
+}
+
+// mayBeConfigured is the boot-time check that never dials KMS: true when at
+// least one PQ-ZAP/ZT endpoint is configured, a static key is set, or the KMS
+// key ref env var is populated for lazy resolution on first use.
+func (m *mpcClient) mayBeConfigured() bool {
+	if m == nil || len(m.nodes) == 0 {
+		return false
+	}
+	if len(m.key) > 0 {
+		return true
+	}
+	for _, n := range m.nodes {
+		if isPQZAPEndpoint(n) {
+			return true
+		}
+	}
+	return m.keyFn != nil && strings.TrimSpace(os.Getenv(envMPCKeyRef)) != ""
 }
 
 // orderMPCNodes sorts endpoints so native Hanzo Zero Trust (`zt://mpc`,
@@ -212,18 +250,19 @@ func zapDialAddr(ep string) string {
 // authenticates via ZAP-PQ-v1 (ML-KEM-1024 + ML-DSA-65) and also carries the
 // bearer key when present.
 func (m *mpcClient) configured() bool {
+	return m.configuredWith(context.Background())
+}
+
+func (m *mpcClient) configuredWith(ctx context.Context) bool {
 	if m == nil || len(m.nodes) == 0 {
 		return false
-	}
-	if len(m.key) > 0 {
-		return true
 	}
 	for _, n := range m.nodes {
 		if isPQZAPEndpoint(n) {
 			return true
 		}
 	}
-	return false
+	return len(m.resolveKey(ctx)) > 0
 }
 
 // ── typed operations (the ring's internal threshold contract) ────────────────
@@ -498,7 +537,7 @@ func (m *mpcClient) do(ctx context.Context, method, path string, reqBody, out an
 // `http(s)://` fallback. Failover advances to the next node on transport or
 // upstream errors.
 func (m *mpcClient) doOp(ctx context.Context, zapOpcode uint16, method, path string, reqBody, out any) error {
-	if !m.configured() {
+	if !m.configuredWith(ctx) {
 		return ErrMPCNotConfigured
 	}
 	var payload []byte
@@ -514,7 +553,7 @@ func (m *mpcClient) doOp(ctx context.Context, zapOpcode uint16, method, path str
 			if zapOpcode == 0 {
 				continue
 			}
-			if !isPQZAPEndpoint(node) && len(m.key) == 0 {
+			if !isPQZAPEndpoint(node) && len(m.resolveKey(ctx)) == 0 {
 				lastErr = ErrMPCNotConfigured
 				continue
 			}
@@ -525,7 +564,7 @@ func (m *mpcClient) doOp(ctx context.Context, zapOpcode uint16, method, path str
 			}
 			return nil
 		}
-		if len(m.key) == 0 {
+		if len(m.resolveKey(ctx)) == 0 {
 			lastErr = ErrMPCNotConfigured
 			continue
 		}
@@ -548,7 +587,7 @@ func (m *mpcClient) callHTTP(ctx context.Context, node, method, path string, pay
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+string(m.key))
+	req.Header.Set("Authorization", "Bearer "+string(m.resolveKey(ctx)))
 	resp, err := m.http.Do(req)
 	if err != nil {
 		return err

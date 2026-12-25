@@ -69,15 +69,25 @@ const (
 // safeClient talks to ONE ring product-API base URL. A nil client, empty base, or
 // empty secret ⇒ fails closed.
 type safeClient struct {
-	base   string // e.g. http://mpc-api-svc.hanzo-mpc.svc.cluster.local:8081
-	secret []byte // MPC_JWT_SECRET (HS256), resolved from KMS
-	http   *http.Client
+	base     string                       // e.g. http://mpc-api-svc.hanzo-mpc.svc.cluster.local:8081
+	secret   []byte                       // MPC_JWT_SECRET (HS256), static override / tests
+	secretFn func(context.Context) []byte // lazy cached KMS resolver for MPC_JWT_SECRET
+	http     *http.Client
 }
 
 func newSafeClient(base string, secret []byte) *safeClient {
+	return newSafeClientWith(base, secret, nil)
+}
+
+func newSafeClientLazy(base string, secretFn func(context.Context) []byte) *safeClient {
+	return newSafeClientWith(base, nil, secretFn)
+}
+
+func newSafeClientWith(base string, secret []byte, secretFn func(context.Context) []byte) *safeClient {
 	return &safeClient{
-		base:   strings.TrimRight(strings.TrimSpace(base), "/"),
-		secret: secret,
+		base:     strings.TrimRight(strings.TrimSpace(base), "/"),
+		secret:   secret,
+		secretFn: secretFn,
 		http: &http.Client{
 			Timeout:   safeHTTPTimeout,
 			Transport: cloudzt.HTTPTransport(nil),
@@ -85,9 +95,26 @@ func newSafeClient(base string, secret []byte) *safeClient {
 	}
 }
 
+func (c *safeClient) resolveSecret(ctx context.Context) []byte {
+	if c == nil {
+		return nil
+	}
+	if len(c.secret) > 0 {
+		return c.secret
+	}
+	if c.secretFn != nil {
+		return c.secretFn(ctx)
+	}
+	return nil
+}
+
 // configured reports whether a base URL AND the HMAC secret are both present.
 func (c *safeClient) configured() bool {
-	return c != nil && c.base != "" && len(c.secret) > 0
+	return c.configuredWith(context.Background())
+}
+
+func (c *safeClient) configuredWith(ctx context.Context) bool {
+	return c != nil && c.base != "" && len(c.resolveSecret(ctx)) > 0
 }
 
 // ── typed operations (the ring's Safe smart-wallet contract) ─────────────────
@@ -270,10 +297,11 @@ func (c *safeClient) proposeSafeTx(ctx context.Context, org, swID string, tx Saf
 // do mints a fresh org-scoped admin JWT, sends reqBody as JSON (nil for GET),
 // and decodes a 2xx body into out (out may be nil).
 func (c *safeClient) do(ctx context.Context, method, path, org string, reqBody, out any) error {
-	if !c.configured() {
+	sec := c.resolveSecret(ctx)
+	if c == nil || c.base == "" || len(sec) == 0 {
 		return ErrMPCNotConfigured
 	}
-	token, err := c.mintJWT(org)
+	token, err := c.mintJWTWith(org, sec)
 	if err != nil {
 		return err
 	}
@@ -316,6 +344,10 @@ func (c *safeClient) do(ctx context.Context, method, path, org string, reqBody, 
 // dependency — the exact wire the ring's jwt.ParseWithClaims validates:
 // iss=mpc.lux.network, aud=[mpc-api], HS256 over MPC_JWT_SECRET.
 func (c *safeClient) mintJWT(org string) (string, error) {
+	return c.mintJWTWith(org, c.resolveSecret(context.Background()))
+}
+
+func (c *safeClient) mintJWTWith(org string, secret []byte) (string, error) {
 	if strings.TrimSpace(org) == "" {
 		return "", fmt.Errorf("safe: mint jwt requires an org")
 	}
@@ -339,7 +371,7 @@ func (c *safeClient) mintJWT(org string) (string, error) {
 		return "", fmt.Errorf("safe: marshal jwt claims: %w", err)
 	}
 	signingInput := b64url(hb) + "." + b64url(cb)
-	mac := hmac.New(sha256.New, c.secret)
+	mac := hmac.New(sha256.New, secret)
 	mac.Write([]byte(signingInput))
 	return signingInput + "." + b64url(mac.Sum(nil)), nil
 }

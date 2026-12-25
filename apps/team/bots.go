@@ -26,7 +26,7 @@ import (
 type botsBridge struct {
 	trans    *transServer
 	accounts *accountStore
-	degraded bool
+	degraded func(context.Context) bool
 }
 
 // register declares the bots surface as TYPED ops, so one registry entry yields
@@ -91,7 +91,7 @@ type botMember struct {
 // Person reference the roster addresses it by. An agents subsystem that is not
 // mounted answers an empty list, never an error.
 func (b *botsBridge) roster(ctx context.Context) (*client.BotRoster, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	org := cloud.Who(ctx).Org
@@ -130,7 +130,7 @@ func (b *botsBridge) roster(ctx context.Context) (*client.BotRoster, error) {
 // gateway-minted admin flag, which a client can never forge. It answers how many
 // roster entries the reconcile touched.
 func (b *botsBridge) reconcile(ctx context.Context) (*client.BotSync, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	who := cloud.Who(ctx)

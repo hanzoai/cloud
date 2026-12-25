@@ -120,7 +120,7 @@ func (b *channelBridge) registerInbox(app cloud.Router) {
 //
 // Example: {"items": [{"id": "notif:7a1c:9f2…", "space": "0e3c…", "reason": "mention", "read": false, "archived": false, "createdOn": 1756598400000, "channel": "6543", "message": {"id": "7a1c", "channel": "6543", "author": "b1…", "text": "@Ada can you look?", "mentions": ["9f2…"], "createdOn": 1756598400000, "replies": 0, "reactions": [], "files": []}}], "unread": 1}
 func (b *channelBridge) listInbox(ctx context.Context, in *teamInboxRead) (*teamInbox, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -167,7 +167,7 @@ func (b *channelBridge) archiveOne(ctx context.Context, in *teamInboxAt) (*teamI
 //
 // Example: {"space": "0e3c…"}
 func (b *channelBridge) readAll(ctx context.Context, in *teamInboxAll) (*teamInboxCleared, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -201,7 +201,7 @@ func (b *channelBridge) readAll(ctx context.Context, in *teamInboxAll) (*teamInb
 // markOne sets one flag on one of the caller's notifications. Archiving also
 // marks it read, as the Team client's archive does.
 func (b *channelBridge) markOne(ctx context.Context, in *teamInboxAt, flag string) (*teamInboxItem, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)

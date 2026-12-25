@@ -187,7 +187,7 @@ func (b *channelBridge) registerDocs(app cloud.Router) {
 //
 // Example: {"docs": [{"id": "d41c", "space": "0e3c…", "teamspace": "teamspace-general", "title": "Runbook", "rank": "0|hzzzzz:", "author": "9f2…", "createdOn": 1756598400000, "modifiedOn": 1756598400000, "comments": 0, "collaborator": "0e3c…|document:class:Document|d41c|content"}], "teamspaces": [{"id": "teamspace-general", "name": "General", "private": false, "archived": false}]}
 func (b *channelBridge) listDocs(ctx context.Context, in *teamDocsRead) (*teamDocs, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -253,7 +253,7 @@ func (b *channelBridge) listDocs(ctx context.Context, in *teamDocsRead) (*teamDo
 //
 // Example: {"title": "Runbook", "parent": "d41c"}
 func (b *channelBridge) createDoc(ctx context.Context, in *teamDocNew) (*teamDoc, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -367,7 +367,7 @@ func (b *channelBridge) homeFor(ctx context.Context, s seat, sess *session) (str
 //
 // Example: {"id": "d41c", "space": "0e3c…", "teamspace": "teamspace-general", "title": "Runbook", "rank": "0|hzzzzz:", "author": "9f2…", "createdOn": 1756598400000, "modifiedOn": 1756598400000, "comments": 2, "collaborator": "0e3c…|document:class:Document|d41c|content"}
 func (b *channelBridge) getDoc(ctx context.Context, in *teamDocAt) (*teamDoc, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -391,7 +391,7 @@ func (b *channelBridge) getDoc(ctx context.Context, in *teamDocAt) (*teamDoc, er
 //
 // Example: {"space": "0e3c…", "title": "Runbook (2026)", "parent": ""}
 func (b *channelBridge) editDoc(ctx context.Context, in *teamDocEdit) (*teamDoc, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -485,7 +485,7 @@ func (b *channelBridge) editDoc(ctx context.Context, in *teamDocEdit) (*teamDoc,
 //
 // Example: {"space": "0e3c…"}
 func (b *channelBridge) deleteDoc(ctx context.Context, in *teamDocAt) (*cloud.Unit, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -547,7 +547,7 @@ func (b *channelBridge) deleteDoc(ctx context.Context, in *teamDocAt) (*cloud.Un
 //
 // Example: {"messages": [{"id": "c01", "channel": "", "doc": "d41c", "author": "9f2…", "text": "step 3 is out of date", "mentions": [], "createdOn": 1756598400000, "replies": 0, "reactions": [], "files": []}]}
 func (b *channelBridge) listComments(ctx context.Context, in *teamDocAt) (*teamMessages, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -579,7 +579,7 @@ func (b *channelBridge) listComments(ctx context.Context, in *teamDocAt) (*teamM
 //
 // Example: {"space": "0e3c…", "text": "step 3 is out of date, <@9f2c…>"}
 func (b *channelBridge) sendComment(ctx context.Context, in *teamCommentWrite) (*teamMessage, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)

@@ -110,7 +110,7 @@ type channelBridge struct {
 	// public is the cross-org directory (public.go). A channel is published to it
 	// when it is opened public; a private one is never written there at all.
 	public   *publicIndex
-	degraded bool
+	degraded func(context.Context) bool
 }
 
 // register declares the channel surface as TYPED ops, so one registry entry
@@ -231,7 +231,7 @@ type teamChannelBind struct {
 //
 // Example: {"channels": [{"id": "6543", "name": "bugfix-1010", "kind": "public", "life": "bound", "bindings": ["repo:hanzoai/cloud"]}]}
 func (b *channelBridge) listChannels(ctx context.Context, _ *cloud.Unit) (*teamChannels, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	out, err := b.visibleChannels(ctx)
@@ -310,7 +310,7 @@ func (b *channelBridge) visibleChannels(ctx context.Context) ([]teamChannel, err
 //
 // Example: {"space": "0e3c…", "life": "bound", "bindings": ["repo:hanzoai/cloud", "issue:1010"]}
 func (b *channelBridge) bindChannel(ctx context.Context, in *teamChannelBind) (*teamChannelOne, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	id := strings.TrimSpace(in.ID)
@@ -556,7 +556,7 @@ type teamChannelNew struct {
 //
 // Example: {"name": "bugfix-1010", "life": "bound", "bindings": ["issue:1010"]}
 func (b *channelBridge) openChannel(ctx context.Context, in *teamChannelNew) (*teamChannelOne, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	name := strings.TrimSpace(in.Name)

@@ -163,7 +163,18 @@ func UseMCPWith(app *zip.App, before func() error) {
 		// name, and it must be the same operation — an op that reads its tenant, its
 		// brand or a header off the request refused every tool call without this.
 		ctx, _ := bind(c.Forward(), c)
-		ans := app.MCP(ctx, &f)
+		targetApp := app
+		if target := string(c.Fiber().Request().Host()); target != "" && IsLazy(target) {
+			live, err := WakeLazyApp(c.Context(), target)
+			if err != nil {
+				return reply(c, &zapmcp.Frame{Kind: zapmcp.Response,
+					Err: &zapmcp.Error{Code: zapmcp.CodeInternal, Message: err.Error()}})
+			}
+			if live != nil {
+				targetApp = live
+			}
+		}
+		ans := targetApp.MCP(ctx, &f)
 		if ans == nil {
 			// A notification: nothing to answer, and no frame encodes that.
 			return c.NoContent(http.StatusAccepted)

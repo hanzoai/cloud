@@ -93,7 +93,7 @@ type billingService struct {
 	commerce cloud.CommerceClient
 	planEnt  func(context.Context, string) (map[string]any, error)
 	ident    *identity
-	degraded bool
+	degraded func(context.Context) bool
 }
 
 func (b *billingService) register(app cloud.Router, guard guardFn) {
@@ -141,7 +141,7 @@ type planInfo struct {
 //
 // Response: {"plan": "pro", "active": true, "seats": 3, "guests": 1, "guestLimit": 3, "upgradeUrl": "https://billing.hanzo.ai"}
 func (b *billingService) readPlan(ctx context.Context, _ *cloud.Unit) (*planInfo, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	_, org, err := sessionOf(ctx, b.ident)

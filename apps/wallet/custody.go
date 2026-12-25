@@ -590,7 +590,7 @@ func (safeCustody) Kind() Kind { return KindSafe }
 // (:8081). w.Address becomes the CREATE2-predicted Safe contract address; w.KeyRef
 // encodes BOTH ring handles ("<mpcWalletID>|<smartWalletID>").
 func (s safeCustody) Provision(ctx context.Context, w *Wallet) (string, error) {
-	if !s.mpc.configured() || !s.safe.configured() {
+	if !s.mpc.configuredWith(ctx) || !s.safe.configuredWith(ctx) {
 		return "", ErrMPCNotConfigured
 	}
 	if w.Scheme != "" && w.Scheme != SchemeSecp256k1 && w.Scheme != SchemeHybrid {
@@ -640,7 +640,7 @@ func (s safeCustody) Sign(ctx context.Context, w *Wallet, digest []byte) ([]byte
 }
 
 func (s safeCustody) SignWithPQ(ctx context.Context, w *Wallet, digest []byte) ([]byte, []byte, error) {
-	if !s.mpc.configured() {
+	if !s.mpc.configuredWith(ctx) {
 		return nil, nil, ErrMPCNotConfigured
 	}
 	if len(digest) != 32 {
@@ -666,7 +666,7 @@ func (s safeCustody) SignWithPQ(ctx context.Context, w *Wallet, digest []byte) (
 // owner set) and the owner's threshold shares are ring-managed, so both are
 // invariant. Returns w.Address unchanged.
 func (s safeCustody) Rotate(ctx context.Context, w *Wallet) (string, error) {
-	if !s.mpc.configured() || !s.safe.configured() {
+	if !s.mpc.configuredWith(ctx) || !s.safe.configuredWith(ctx) {
 		return "", ErrMPCNotConfigured
 	}
 	return w.Address, nil
@@ -675,7 +675,7 @@ func (s safeCustody) Rotate(ctx context.Context, w *Wallet) (string, error) {
 // ProposeTx proposes (and MPC-signs the EIP-712 hash of) a Safe transaction on the
 // ring, satisfying the safeProposer capability. swID is the second KeyRef handle.
 func (s safeCustody) ProposeTx(ctx context.Context, w *Wallet, tx SafeTx) (*SafeTxResult, error) {
-	if !s.safe.configured() {
+	if !s.safe.configuredWith(ctx) {
 		return nil, ErrMPCNotConfigured
 	}
 	baseRef, _ := splitHybridRef(w.KeyRef)

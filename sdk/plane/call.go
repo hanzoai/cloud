@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -288,6 +289,26 @@ func For(ctx context.Context, org string) context.Context {
 // that op declared; the generated wrapper is exactly that check, made by the
 // compiler. This stays exported because the generator emits calls to it, and
 // because an op declared outside the apps tree still has to be reachable.
+var lazyWakeFn atomic.Pointer[func(context.Context, string) error]
+
+// SetLazyWake registers the in-process lazy-embedded plugin wake hook invoked
+// before direct zip.Here plane dispatch so cold lazy subsystems wake
+// single-flight on first plane call.
+func SetLazyWake(fn func(context.Context, string) error) {
+	if fn == nil {
+		lazyWakeFn.Store(nil)
+		return
+	}
+	lazyWakeFn.Store(&fn)
+}
+
+func wakeLazy(ctx context.Context, app string) error {
+	if p := lazyWakeFn.Load(); p != nil && *p != nil {
+		return (*p)(ctx, app)
+	}
+	return nil
+}
+
 func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error) {
 	Bind()
 	// THE PEER IS SOMETIMES THIS PROCESS. A fused binary mounts many apps, and
@@ -301,6 +322,9 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 	// and the same op runs; where it runs is not the caller's to know, which is
 	// what keeps "co-resident" from becoming a second spelling of every call.
 	if a := zip.Serving(app); a != nil {
+		if err := wakeLazy(ctx, app); err != nil {
+			return nil, err
+		}
 		end := BeginActivity(ctx, app, ActivityPlane)
 		defer end()
 		return zip.Here[In, Out](ctx, a, op, in)

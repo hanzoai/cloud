@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -181,10 +182,9 @@ func buildCustody(deps cloud.Deps, log luxlog.Logger) map[Kind]Custody {
 	if len(nodes) == 0 {
 		return m // mpc/treasury fail closed (ErrMPCNotConfigured)
 	}
-	key := loadMPCKey(deps, log)
-	client := newMPCClient(nodes, key)
-	if !client.configured() {
-		log.Warn("wallets: " + envMPCAddr + " set but MPC API key unresolved and no zap+pq:// endpoint; mpc/treasury custody fail closed")
+	client := newMPCClientLazy(nodes, lazyMPCKey(deps))
+	if !client.mayBeConfigured() {
+		log.Warn("wallets: " + envMPCAddr + " set but " + envMPCKeyRef + " unset and no zap+pq:// endpoint; mpc/treasury custody fail closed")
 		return m
 	}
 	m[KindMPC] = mpcCustody{http: client}
@@ -192,14 +192,16 @@ func buildCustody(deps cloud.Deps, log luxlog.Logger) map[Kind]Custody {
 	log.Info("wallets: mpc custody configured", "nodes", len(client.nodes))
 
 	// Safe smart-wallet custody additionally needs the ring PRODUCT API (:8081)
-	// AND the HS256 MPC_JWT_SECRET (resolved from KMS). Absent either, KindSafe is
-	// not offered (custodyFor fails it closed) while mpc/treasury stay available.
+	// AND the HS256 MPC_JWT_SECRET (resolved lazily from KMS on first use).
+	// Absent either env wiring, KindSafe is not offered (custodyFor fails it
+	// closed) while mpc/treasury stay available; transient KMS errors retry on
+	// demand and fail closed with ErrMPCNotConfigured until KMS answers.
 	if safeBase := resolveSafeAPIAddr(); safeBase != "" {
-		if secret := loadSafeJWTSecret(deps, log); len(secret) > 0 {
-			m[KindSafe] = safeCustody{mpc: client, safe: newSafeClient(safeBase, secret)}
+		if strings.TrimSpace(os.Getenv(envSafeJWTRef)) != "" {
+			m[KindSafe] = safeCustody{mpc: client, safe: newSafeClientLazy(safeBase, lazySafeJWTSecret(deps))}
 			log.Info("wallets: safe custody configured", "api", safeBase)
 		} else {
-			log.Warn("wallets: " + envSafeAPIAddr + " set but MPC JWT secret unresolved; safe custody fail closed")
+			log.Warn("wallets: " + envSafeAPIAddr + " set but " + envSafeJWTRef + " unset; safe custody fail closed")
 		}
 	}
 	return m
@@ -223,18 +225,18 @@ func resolveSafeAPIAddr() string {
 	return cloudzt.ResolveServiceEndpoint(env.Or(envSafeAPIAddr, ""), "mpc-api")
 }
 
-// loadMPCKey fetches the ring's MPC_INTERNAL_API_KEY bearer token from KMS by
-// the ref in CLOUD_WALLETS_MPC_API_KEY_REF. NEVER a plaintext env value. Empty
-// ref or a KMS error ⇒ nil ⇒ mpc/treasury fail closed.
-func loadMPCKey(deps cloud.Deps, _ luxlog.Logger) []byte {
-	return deps.SecretFromEnv(context.Background(), envMPCKeyRef)
+// lazyMPCKey returns a lazy, cached KMS resolver for the ring's
+// MPC_INTERNAL_API_KEY bearer token named by CLOUD_WALLETS_MPC_API_KEY_REF.
+// Nothing is dialed at boot; transient KMS errors retry on demand.
+func lazyMPCKey(deps cloud.Deps) func(context.Context) []byte {
+	return deps.LazySecretFromEnv(envMPCKeyRef)
 }
 
-// loadSafeJWTSecret fetches the ring's MPC_JWT_SECRET (HS256) from KMS by the ref
-// in CLOUD_WALLETS_MPC_JWT_SECRET_REF. NEVER a plaintext env value. Empty ref or a
-// KMS error ⇒ nil ⇒ safe custody fail closed.
-func loadSafeJWTSecret(deps cloud.Deps, _ luxlog.Logger) []byte {
-	return deps.SecretFromEnv(context.Background(), envSafeJWTRef)
+// lazySafeJWTSecret returns a lazy, cached KMS resolver for the ring's
+// MPC_JWT_SECRET (HS256) named by CLOUD_WALLETS_MPC_JWT_SECRET_REF.
+// Nothing is dialed at boot; transient KMS errors retry on demand.
+func lazySafeJWTSecret(deps cloud.Deps) func(context.Context) []byte {
+	return deps.LazySecretFromEnv(envSafeJWTRef)
 }
 
 // custodyFor resolves the backend for a kind. Missing mpc/treasury ⇒ fail closed

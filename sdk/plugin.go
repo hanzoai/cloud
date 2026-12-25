@@ -112,6 +112,11 @@ type Plugin struct {
 	// Non-isolated Root plugins are always implicit wave barriers.
 	Barrier bool
 
+	// Lazy defers spec.Use + def.Build() + plane op hot-include behind a
+	// single-flight lazySlot until first HTTP request or HostStart/plane wake.
+	// Ignored for Required, Root, Barrier, Offer, or pubsub plugins.
+	Lazy bool
+
 	// Offer is this subsystem's PER-CALLER contribution to the MCP server: the tools
 	// that exist because of who is asking, which the build-time projection cannot
 	// hold. Nil — every subsystem but one — leaves the MCP server exactly the typed
@@ -179,6 +184,7 @@ func isWaveBarrier(spec Plugin) bool {
 // UseAllStats summarizes a UseAll composition pass for boot telemetry.
 type UseAllStats struct {
 	Plugins         int
+	Lazy            int
 	Waves           int
 	Duration        time.Duration
 	Slowest         string
@@ -190,6 +196,7 @@ type waveResult struct {
 	prefixes       []string
 	def            *zip.App
 	pending        *mountAttempt
+	lazy           bool
 	err            error
 	compositionErr error
 	took           time.Duration
@@ -312,6 +319,14 @@ func UseAllWithStats(app *zip.App, specs []Plugin, cfg *Config, deps Deps) (UseA
 		sem := make(chan struct{}, min(workers, len(wave)))
 		var wg sync.WaitGroup
 		for idx, spec := range wave {
+			if spec.Lazy && !spec.Required && spec.Root == nil && spec.Offer == nil {
+				results[idx] = waveResult{
+					spec:     spec,
+					prefixes: UsePrefixes(spec.Name, spec.Prefixes),
+					lazy:     true,
+				}
+				continue
+			}
 			wg.Add(1)
 			go func(idx int, spec Plugin) {
 				defer wg.Done()
@@ -401,6 +416,11 @@ func UseAllWithStats(app *zip.App, specs []Plugin, cfg *Config, deps Deps) (UseA
 
 		// Commit routes and shutdown hooks onto app in exact original slice order.
 		for _, r := range results {
+			if r.lazy {
+				installLazySlot(app, r.spec, deps, r.prefixes, logger)
+				stats.Lazy++
+				continue
+			}
 			if r.err != nil {
 				installDegradedSlotWithPending(app, r.spec, deps, r.prefixes, r.err, r.pending, logger)
 				continue
@@ -415,6 +435,7 @@ func UseAllWithStats(app *zip.App, specs []Plugin, cfg *Config, deps Deps) (UseA
 	stats.Duration = time.Since(allStart)
 	logger.Info("useall complete",
 		"plugins", stats.Plugins,
+		"lazy", stats.Lazy,
 		"waves", stats.Waves,
 		"took_ms", stats.Duration.Milliseconds(),
 		"slowest", stats.Slowest,

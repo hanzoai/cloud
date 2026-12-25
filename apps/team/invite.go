@@ -69,8 +69,8 @@ func (g *api) iamAPIBase() string { return oauthBase(g.cfg.iamEndpoint) }
 // It authenticates the app so IAM resolves it to the app principal whose
 // CapMembershipAdmin authorizes the membership write — the SAME (id, secret) pair
 // establishSession's code exchange presents.
-func (g *api) iamBasicAuth() string {
-	return "Basic " + basicToken(g.cfg.iamClientID, g.cfg.iamClientSecret)
+func (g *api) iamBasicAuth(ctx context.Context) string {
+	return "Basic " + basicToken(g.cfg.iamClientID, g.cfg.getIAMClientSecret(ctx))
 }
 
 // iamDo performs one authenticated IAM request and hands the body to iam.Answer,
@@ -81,7 +81,7 @@ func (g *api) iamBasicAuth() string {
 // logged (a user row carries an address). q is optional query params; body is an
 // optional JSON payload.
 func (g *api) iamDo(ctx context.Context, method, path string, q url.Values, body []byte) (json.RawMessage, error) {
-	if g.cfg.iamClientID == "" || g.cfg.iamClientSecret == "" {
+	if g.cfg.iamClientID == "" || g.cfg.getIAMClientSecret(ctx) == "" {
 		return nil, fmt.Errorf("team: IAM app credentials not configured")
 	}
 	u := g.iamAPIBase() + path
@@ -96,7 +96,7 @@ func (g *api) iamDo(ctx context.Context, method, path string, q url.Values, body
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", g.iamBasicAuth())
+	req.Header.Set("Authorization", g.iamBasicAuth(ctx))
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

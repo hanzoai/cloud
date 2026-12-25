@@ -268,7 +268,7 @@ func (b *channelBridge) registerMessages(app cloud.Router) {
 //
 // Example: {"messages": [{"id": "7a1c", "channel": "6543", "author": "9f2…", "text": "shipped", "mentions": [], "createdOn": 1756598400000, "replies": 0, "reactions": [], "files": []}]}
 func (b *channelBridge) listMessages(ctx context.Context, in *teamMessageRead) (*teamMessages, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	org, ws, err := b.readable(ctx, in.ID, in.Space)
@@ -334,7 +334,7 @@ func (b *channelBridge) readable(ctx context.Context, id, space string) (string,
 //
 // Example: {"space": "0e3c…", "text": "deploying now, <@9f2c…> can you watch the dashboards?"}
 func (b *channelBridge) sendMessage(ctx context.Context, in *teamMessageWrite) (*teamMessage, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -394,7 +394,7 @@ func (b *channelBridge) post(s seat, id string, txes []map[string]any) (*teamMes
 //
 // Example: {"space": "0e3c…", "text": "deploying at 3pm instead"}
 func (b *channelBridge) editMessage(ctx context.Context, in *teamMessageEdit) (*teamMessage, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -436,7 +436,7 @@ func (b *channelBridge) editMessage(ctx context.Context, in *teamMessageEdit) (*
 //
 // Example: {"space": "0e3c…"}
 func (b *channelBridge) deleteMessage(ctx context.Context, in *teamMessageAt) (*cloud.Unit, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -503,7 +503,7 @@ func (b *channelBridge) subtree(s seat, msg map[string]any) ([]map[string]any, e
 //
 // Example: {"messages": [{"id": "8b2d", "channel": "6543", "thread": "7a1c", "author": "9f2…", "text": "on it", "mentions": [], "createdOn": 1756598460000, "replies": 0, "reactions": [], "files": []}]}
 func (b *channelBridge) listReplies(ctx context.Context, in *teamMessageAt) (*teamMessages, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -536,7 +536,7 @@ func (b *channelBridge) listReplies(ctx context.Context, in *teamMessageAt) (*te
 //
 // Example: {"space": "0e3c…", "text": "on it"}
 func (b *channelBridge) sendReply(ctx context.Context, in *teamReplyWrite) (*teamMessage, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -584,7 +584,7 @@ func (b *channelBridge) sendReply(ctx context.Context, in *teamReplyWrite) (*tea
 //
 // Example: {"space": "0e3c…"}
 func (b *channelBridge) react(ctx context.Context, in *teamReactionWrite) (*teamMessage, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)
@@ -629,7 +629,7 @@ func reactionID(msg, emoji, account string) string {
 //
 // Example: {"space": "0e3c…"}
 func (b *channelBridge) unreact(ctx context.Context, in *teamReactionAt) (*teamMessage, error) {
-	if b.degraded {
+	if checkDegraded(b.degraded, ctx) {
 		return nil, unavailable()
 	}
 	s, err := enter(ctx, b.ident, in.Space)

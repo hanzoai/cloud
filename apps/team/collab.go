@@ -74,7 +74,7 @@ type collabService struct {
 	accounts *accountStore
 	ident    *identity
 	hub      *collabHub
-	degraded bool
+	degraded func(context.Context) bool
 }
 
 func (s *collabService) register(app cloud.Router, guard guardFn) {
@@ -215,7 +215,7 @@ type collabResult struct {
 //
 // Example: {"documentId": "6579…|tracker:class:Issue|issue-1|description", "method": "getContent", "payload": {"source": "issue-1-description-1730000000000"}}
 func (s *collabService) rpc(ctx context.Context, in *collabRequest) (*collabResult, error) {
-	if s.degraded {
+	if checkDegraded(s.degraded, ctx) {
 		return nil, unavailable()
 	}
 	cl, err := callerOf(ctx, s.ident)

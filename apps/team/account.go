@@ -69,13 +69,15 @@ const (
 func expUnix(d time.Duration) int64 { return time.Now().Add(d).Unix() }
 
 type config struct {
-	iamEndpoint     string // OIDC issuer base (deps.IAMIssuer / IAM_ENDPOINT)
-	iamClientID     string // IAM_CLIENT_ID (KMS-synced env)
-	iamClientSecret string // IAM_CLIENT_SECRET (KMS-synced env)
-	serverSecret    string // SERVER_SECRET (KMS-synced env) — HS256 signing key
-	frontURL        string // browser destination after IAM (default: request origin)
-	transactor      string // wss:// base returned by selectWorkspace (default: derived)
-	provider        string // IAM provider name surfaced to the SPA ("openid")
+	iamEndpoint       string                       // OIDC issuer base (deps.IAMIssuer / IAM_ENDPOINT)
+	iamClientID       string                       // IAM_CLIENT_ID (KMS-synced env)
+	iamClientSecret   string                       // static override (unit tests)
+	iamClientSecretFn func(context.Context) []byte // lazy KMS resolver for TEAM_IAM_CLIENT_SECRET_REF
+	serverSecret      string                       // static override (unit tests)
+	serverSecretFn    func(context.Context) []byte // lazy KMS resolver for SERVER_SECRET_REF
+	frontURL          string                       // browser destination after IAM (default: request origin)
+	transactor        string                       // wss:// base returned by selectWorkspace (default: derived)
+	provider          string                       // IAM provider name surfaced to the SPA ("openid")
 	// publicURL is the deployment's PUBLIC origin (e.g. https://hanzo.team), from
 	// TEAM_PUBLIC_URL / PUBLIC_ORIGIN. Behind the gateway the request Host is the
 	// INTERNAL cluster host (cloud.hanzo.svc:8000), which IAM rejects as an OAuth
@@ -83,6 +85,34 @@ type config struct {
 	// bounce) are built from, letting cloud sit behind the gateway uniformly. Unset
 	// → the request origin (originOf), unchanged for the direct-route deployment.
 	publicURL string
+}
+
+func (c config) getIAMClientSecret(ctx context.Context) string {
+	if c.iamClientSecret != "" {
+		return c.iamClientSecret
+	}
+	if c.iamClientSecretFn != nil {
+		return string(c.iamClientSecretFn(ctx))
+	}
+	return ""
+}
+
+func (c config) getServerSecret(ctx context.Context) string {
+	if c.serverSecret != "" {
+		return c.serverSecret
+	}
+	if c.serverSecretFn != nil {
+		return string(c.serverSecretFn(ctx))
+	}
+	return ""
+}
+
+func (c config) signingSecret(ctx context.Context) (string, bool) {
+	s := c.getServerSecret(ctx)
+	if s == "" || s == "secret" {
+		return "", false
+	}
+	return s, true
 }
 
 // api is the account control-plane handler set.
@@ -103,10 +133,10 @@ type api struct {
 	// planEnt resolves a plan id to its entitlement block (plan.Entitlements) —
 	// the source of the team.guests cap.
 	planEnt func(context.Context, string) (map[string]any, error)
-	// degraded is the fail-closed posture Mount resolved (no HS256 secret). The
+	// degraded is the fail-closed posture predicate (no valid HS256 secret). The
 	// untyped routes get it through Mount's guard wrapper; a typed op is not a
 	// zip.Handler and cannot be wrapped, so it reads this instead (typed.go).
-	degraded bool
+	degraded func(context.Context) bool
 }
 
 // ── types (ported from team-go/pkg/account/types.go) ──────────────────────────
@@ -388,7 +418,7 @@ type providerList []ProviderInfo
 //
 // Response: [{"name": "openid", "displayName": "Hanzo"}]
 func (g *api) listProviders(ctx context.Context, _ *cloud.Unit) (*providerList, error) {
-	if g.degraded {
+	if checkDegraded(g.degraded, ctx) {
 		return nil, unavailable()
 	}
 	return &providerList{{Name: g.cfg.provider, DisplayName: "Hanzo"}}, nil
@@ -565,7 +595,7 @@ func (g *api) establishSession(ctx context.Context, access string) (account, tok
 	if id.Account != "" {
 		extra["user"] = id.Account
 	}
-	tok, err = token.Generate(account, "", extra, expUnix(sessionTokenTTL), g.cfg.serverSecret)
+	tok, err = token.Generate(account, "", extra, expUnix(sessionTokenTTL), g.cfg.getServerSecret(ctx))
 	if err != nil {
 		return "", "", "token_failed", err
 	}
@@ -703,7 +733,7 @@ type cookieAck struct {
 // callback set is a different credential with a different lifetime and is left
 // alone, so this is a team sign-out, not a platform one.
 func (g *api) clearCookie(ctx context.Context, _ *cloud.Unit) (*cookieAck, error) {
-	if g.degraded {
+	if checkDegraded(g.degraded, ctx) {
 		return nil, unavailable()
 	}
 	if !g.cookie(ctx, authCookie, "", -1) {
@@ -851,7 +881,7 @@ func (g *api) selectSpace(c *zip.Ctx, params map[string]any) error {
 	// design (observe mode). Signing it means clients/analytics and clients/meet
 	// decide capability from a verified claim, with no DB hop and no reach into this
 	// package's store. token.Privileged() is the one predicate that reads it.
-	wsTok, err := token.Generate(account, ws.UUID, map[string]any{"org": org, "role": role}, expUnix(spaceTokenTTL), g.cfg.serverSecret)
+	wsTok, err := token.Generate(account, ws.UUID, map[string]any{"org": org, "role": role}, expUnix(spaceTokenTTL), g.cfg.getServerSecret(c.Context()))
 	if err != nil {
 		return g.fail(c, statusError("mint space token: "+err.Error()))
 	}
@@ -964,8 +994,10 @@ type identity struct {
 	// SAME trust anchor as the identity boundary and as the OAuth callback's tenant
 	// derivation, so a token any one of them accepts is a token all three accept.
 	verify func(string) (cloud.VerifiedIdentity, error)
-	// secret is SERVER_SECRET, the key of the HS256 arm.
+	// secret is SERVER_SECRET, the key of the HS256 arm (static override for tests).
 	secret string
+	// secretFn resolves SERVER_SECRET lazily from KMS with caching and retry.
+	secretFn func(context.Context) string
 	// accounts is the membership authority. On the IAM lane nothing about a
 	// space is signed, so these rows ARE the authorization.
 	accounts *accountStore
@@ -1260,7 +1292,14 @@ func (id *identity) hs256(raw string) (caller, error) {
 	if raw == "" {
 		return caller{}, fmt.Errorf("no token")
 	}
-	t, err := token.Decode(raw, id.secret, true)
+	sec := id.secret
+	if sec == "" && id.secretFn != nil {
+		sec = id.secretFn(context.Background())
+	}
+	if sec == "" || sec == "secret" {
+		return caller{}, fmt.Errorf("signing secret not configured")
+	}
+	t, err := token.Decode(raw, sec, true)
 	if err != nil {
 		return caller{}, err
 	}
@@ -1435,7 +1474,7 @@ func (g *api) exchangeCode(code, redirectURI string) (string, error) {
 		"code":          {code},
 		"redirect_uri":  {redirectURI},
 		"client_id":     {g.cfg.iamClientID},
-		"client_secret": {g.cfg.iamClientSecret},
+		"client_secret": {g.cfg.getIAMClientSecret(context.Background())},
 	}
 	resp, err := http.PostForm(oauthBase(g.cfg.iamEndpoint)+"/oauth/token", data)
 	if err != nil {

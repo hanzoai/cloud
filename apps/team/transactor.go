@@ -79,7 +79,7 @@ type transServer struct {
 	// untyped WebSocket route gets it through Mount's guard wrapper; the typed
 	// statistics op is not a zip.Handler and cannot be wrapped, so it reads this
 	// instead (typed.go).
-	degraded bool
+	degraded func(context.Context) bool
 }
 
 // live is the process-singleton transactor server, published in Mount so the
@@ -311,7 +311,7 @@ type statsOut struct {
 //
 // Example: {"token": "eyJhbGciOiJIUzI1NiJ9…"}
 func (srv *transServer) statistics(ctx context.Context, in *statsIn) (*statsOut, error) {
-	if srv.degraded {
+	if checkDegraded(srv.degraded, ctx) {
 		return nil, unavailable()
 	}
 	_, ws, err := srv.admitWS(in.Token)

@@ -5,6 +5,7 @@ import (
 	"hanzo.ai/cloud/sdk/secret"
 	"os"
 	"strings"
+	"sync"
 
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/ha"
@@ -63,6 +64,59 @@ func (d Deps) SecretFromEnv(ctx context.Context, name string) []byte {
 // construction side is a helper the handlers cannot call.
 func (b Base) SecretFromEnv(ctx context.Context, name string) []byte {
 	return secretFromEnv(ctx, b.KMS, name)
+}
+
+// LazySecretFromEnv returns a lazy, concurrency-safe resolver for the KMS
+// reference held in environment variable name. Construction dials nothing so
+// subsystem boot never blocks on KMS; the first call reads os.Getenv(name) and
+// resolves through KMS, caching any non-empty secret for subsequent calls.
+// Transient KMS failures are NOT cached so subsequent requests retry and
+// self-heal once KMS is reachable. An unset env var returns nil without
+// dialing KMS.
+func (d Deps) LazySecretFromEnv(name string) func(context.Context) []byte {
+	return lazySecretFromEnv(d.KMS, name)
+}
+
+// LazySecretFromEnv is the Base counterpart of Deps.LazySecretFromEnv.
+func (b Base) LazySecretFromEnv(name string) func(context.Context) []byte {
+	return lazySecretFromEnv(b.KMS, name)
+}
+
+func lazySecretFromEnv(kms secret.Store, name string) func(context.Context) []byte {
+	var (
+		mu     sync.Mutex
+		cached []byte
+		ok     bool
+	)
+	return func(ctx context.Context) []byte {
+		mu.Lock()
+		if ok {
+			val := cached
+			mu.Unlock()
+			return val
+		}
+		mu.Unlock()
+
+		if strings.TrimSpace(os.Getenv(name)) == "" {
+			return nil
+		}
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		val := secretFromEnv(ctx, kms, name)
+		if len(val) == 0 {
+			return nil
+		}
+		mu.Lock()
+		if !ok {
+			cached = val
+			ok = true
+		} else {
+			val = cached
+		}
+		mu.Unlock()
+		return val
+	}
 }
 
 func secretFromEnv(ctx context.Context, kms secret.Store, name string) []byte {

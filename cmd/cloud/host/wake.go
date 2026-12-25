@@ -11,6 +11,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/manifest"
+	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/readiness"
 	"zap-proto.io/zip"
@@ -103,10 +104,14 @@ func serveWakeFor(app *zip.App, mcp *client.MCP, apps []manifest.App, embedded m
 	host.Post("/host/start",
 		func(ctx context.Context, in *plane.StartIn) (*plane.Started, error) {
 			// Native in-process embedded plugins live directly inside this /cloud
-			// process: never spawn, unload, or reload a child PID for them. Fail
-			// closed if the embedded subsystem degraded at boot or its plane socket
-			// is unavailable; otherwise return the canonical plane socket directly.
+			// process: never spawn, unload, or reload a child PID for them. Wake
+			// any lazy-embedded slot single-flight so its plane ops are hot-included
+			// before returning the canonical plane socket, and fail closed if the
+			// embedded subsystem degraded or its plane socket is unavailable.
 			if embedded[in.App] {
+				if err := cloud.WakeLazy(ctx, in.App); err != nil {
+					return nil, zip.Errorf(503, "start %s: %v", in.App, err)
+				}
 				if reason := readiness.Degradations()[in.App]; reason != "" {
 					return nil, zip.Errorf(503, "start %s: degraded: %s", in.App, reason)
 				}

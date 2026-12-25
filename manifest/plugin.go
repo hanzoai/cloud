@@ -83,6 +83,12 @@ type App struct {
 	// packs, Dockerfile spawned binaries) unless overridden by environment.
 	Embedded bool
 
+	// Lazy defers an Embedded request-driven Tier B subsystem's in-process
+	// spec.Use behind a single-flight lazySlot until first HTTP request or
+	// HostStart/plane wake. Eager, Turn, Vital, Required, and Coresident rows
+	// always stay eager even if Lazy were set (see [App.LazyEmbedded]).
+	Lazy bool
+
 	// Eager starts the child WITH the host instead of on the first request
 	// reaching one of its prefixes, and it is never stopped — not for being idle,
 	// not to make room under Warm.
@@ -441,6 +447,13 @@ func (a App) ExternalOverride() bool {
 // the single Cloud binary (Embedded && no explicit external override).
 func (a App) InProcess() bool {
 	return a.Embedded && !a.ExternalOverride()
+}
+
+// LazyEmbedded reports whether this app should mount behind an in-process
+// lazySlot inside the single Cloud binary (InProcess && Lazy && !Eager &&
+// !Turn && !Vital && !Required && !Coresident).
+func (a App) LazyEmbedded() bool {
+	return a.InProcess() && a.Lazy && !a.Eager && !a.Turn && !a.Vital && !a.Required && !a.Coresident
 }
 
 func (a App) resolve() zip.Plugin {

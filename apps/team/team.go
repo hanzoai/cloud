@@ -96,23 +96,29 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 
 	cfg := loadConfig(deps)
 
-	// Fail-closed HS256 posture (Red CRITICAL). When SERVER_SECRET is unset/default
-	// (and no dev escape hatch), the subsystem serves HEALTH-ONLY: every /v1/team
-	// route is guarded to 503 and NO token is ever decoded/accepted, so a forged
-	// token cannot be used — while Mount still SUCCEEDS so the cloud binary and all
-	// other subsystems stay up (mirrors clients/kms; erroring here would fail the
-	// whole UseAll). /v1/team/health (serve.go's uniform contract) is unaffected.
-	degraded := resolveSecret(&cfg, log)
+	// Fail-closed HS256 posture (Red CRITICAL) with lazy KMS resolution.
+	// Neither TEAM_IAM_CLIENT_SECRET_REF nor SERVER_SECRET_REF is fetched at
+	// boot so team.Use never blocks on KMS startup and never latches a sticky
+	// degraded=true on a transient boot-time KMS miss. Every request checks
+	// isDegraded(ctx), which resolves lazily from KMS, caches once a real
+	// non-default secret is retrieved, and retries on transient KMS errors.
+	// While SERVER_SECRET is unset, the public "secret" literal, or KMS is
+	// unreachable, every /v1/team route fails closed (503) and NO token is ever
+	// decoded/accepted. /v1/team/health (serve.go's uniform contract) is unaffected.
+	isDegraded := func(ctx context.Context) bool {
+		_, ok := cfg.signingSecret(ctx)
+		return !ok
+	}
 
-	// guard wraps a handler so it 503s in degraded mode. Applied per-route (NEVER to
+	// guard wraps a handler so it 503s while degraded. Applied per-route (NEVER to
 	// /v1/team/health, which serve.go owns at the root) so the liveness probe is
 	// never degraded — a group/prefix middleware would risk catching health.
 	guard := func(h zip.Handler) zip.Handler {
-		if !degraded {
-			return h
-		}
 		return func(c *zip.Ctx) error {
-			return zip.Errorf(http.StatusServiceUnavailable, "team: signing secret not configured")
+			if isDegraded(c.Context()) {
+				return unavailable()
+			}
+			return h(c)
 		}
 	}
 
@@ -123,7 +129,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 	// authorizes a named space against.
 	ident := &identity{
 		verify:   cloud.NewTokenValidator(cloud.DiscoveryURL(), nil).Validate,
-		secret:   cfg.serverSecret,
+		secretFn: cfg.getServerSecret,
 		accounts: accounts,
 		audience: sessionAudience(cfg),
 	}
@@ -134,7 +140,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 
 	trans := &transServer{
 		store:    newStore(filepath.Join(root, "spaces")),
-		hier:     buildHierarchy(modelJSON),
+		hier:     newLazyHierarchy(modelJSON),
 		hub:      newHub(coord.Default()),
 		ident:    ident,
 		accounts: accounts,
@@ -148,7 +154,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 		turns:     newTurns(teamAgentsMaxConcurrency(), orgMaxConcurrent, callerMaxConcurrent),
 		log:       log,
 		startedAt: time.Now().UnixMilli(), // freshness floor: messages older than boot are never answered
-		degraded:  degraded,
+		degraded:  isDegraded,
 	}
 	// Publish the singleton so the in-process projection path (Apply / ingest) and
 	// the /v1/bot/members/sync handler can write into the per-space store.
@@ -163,7 +169,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 		// 'team'"; plan answers the plan's entitlement block (team.guests cap).
 		commerce: deps.Commerce,
 		planEnt:  plan.Entitlements,
-		degraded: degraded,
+		degraded: isDegraded,
 	}
 	// THE BRIDGE IS TEAM'S OWN, AND IT GOES ON THE SUBSYSTEM ROUTER BEFORE ANY
 	// GROUP. A typed op receives only a context, so the validated org reaches it by
@@ -220,7 +226,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 	// cites the code on both sides.
 	tg.Raw(http.MethodGet, "/transactor/:token", guard(trans.serveWS))
 
-	bridge := &botsBridge{trans: trans, accounts: accounts, degraded: degraded}
+	bridge := &botsBridge{trans: trans, accounts: accounts, degraded: isDegraded}
 	bridge.register(app)
 
 	// The channel surface: the same Chunter channels the transactor serves, readable
@@ -236,7 +242,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 		pub = nil
 	}
 
-	channels := &channelBridge{trans: trans, accounts: accounts, ident: ident, public: pub, degraded: degraded}
+	channels := &channelBridge{trans: trans, accounts: accounts, ident: ident, public: pub, degraded: isDegraded}
 	channels.register(app)
 	// The directory read, registered separately because a typed op's prose is
 	// lifted from the file its group is built in.
@@ -259,20 +265,20 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 	// Files plane: the space blob store the Team front's UPLOAD_URL/FILES_URL
 	// hit, backed by cloud's canonical VFS client (deps.VFS) and org-scoped by the
 	// verified session token — the SAME isolation invariant as the docs store.
-	files := &filesService{vfs: s3, ident: ident, degraded: degraded}
+	files := &filesService{vfs: s3, ident: ident, degraded: isDegraded}
 	files.register(app, guard)
 
 	// Billing plane: the go:embed'd usage/wallet page (/billing/ui/*) + the
 	// plan/seats read (/billing/plan) — session-gated, org-scoped through the
 	// SAME commerce/plan clients the login gate (entitle.go) uses.
-	billing := &billingService{accounts: accounts, commerce: deps.Commerce, planEnt: plan.Entitlements, ident: ident, degraded: degraded}
+	billing := &billingService{accounts: accounts, commerce: deps.Commerce, planEnt: plan.Entitlements, ident: ident, degraded: isDegraded}
 	billing.register(app, guard)
 
 	// Collaborator planes, both under /v1/team/collaborator: the markup snapshot
 	// RPC (collab.go, POST .../rpc/:documentId) and the live hocuspocus Y.js
 	// WebSocket (collabws.go, GET on the prefix itself) — one service, one
 	// tenancy gate, one VFS client.
-	collab := &collabService{vfs: s3, accounts: accounts, ident: ident, hub: newCollabHub(s3, coord.Default()), degraded: degraded}
+	collab := &collabService{vfs: s3, accounts: accounts, ident: ident, hub: newCollabHub(s3, coord.Default()), degraded: isDegraded}
 	collab.register(app, guard)
 
 	// The membership read a PEER process needs: meet decides a channel join and does
@@ -281,7 +287,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 	exposeMember(accounts)
 	// The verdict on a presented team token: the key stays here, event asks
 	// (token_rpc.go).
-	exposeToken(cfg.serverSecret)
+	exposeTokenLazy(cfg.getServerSecret)
 
 	mounted = &cloud.Service[state]{Base: cloud.NewBase(deps, "team"), State: state{accounts: accounts, trans: trans, public: pub}}
 	log.Info("team mounted", "brand", cloud.Brand(), "iam", cfg.iamEndpoint, "client", cfg.iamClientID, "degraded", degraded)
@@ -334,15 +340,14 @@ func Shutdown() error {
 // with a public literal. A ref that does not resolve yields empty and takes that
 // same path, which is the direction that matters.
 func loadConfig(deps cloud.Deps) config {
-	ctx := context.Background()
 	return config{
-		iamEndpoint:     cmp.Or(deps.IAMIssuer, env.Or("IAM_ENDPOINT", ""), "https://hanzo.ai"),
-		iamClientID:     env.Or("TEAM_IAM_CLIENT_ID", "hanzo-team"),
-		iamClientSecret: string(deps.SecretFromEnv(ctx, "TEAM_IAM_CLIENT_SECRET_REF")),
-		serverSecret:    string(deps.SecretFromEnv(ctx, "SERVER_SECRET_REF")),
-		frontURL:        strings.TrimRight(env.Or("FRONT_URL", ""), "/"),
-		transactor:      strings.TrimRight(env.Or("TRANSACTOR_URL", ""), "/"),
-		provider:        "openid",
+		iamEndpoint:       cmp.Or(deps.IAMIssuer, env.Or("IAM_ENDPOINT", ""), "https://hanzo.ai"),
+		iamClientID:       env.Or("TEAM_IAM_CLIENT_ID", "hanzo-team"),
+		iamClientSecretFn: deps.LazySecretFromEnv("TEAM_IAM_CLIENT_SECRET_REF"),
+		serverSecretFn:    deps.LazySecretFromEnv("SERVER_SECRET_REF"),
+		frontURL:          strings.TrimRight(env.Or("FRONT_URL", ""), "/"),
+		transactor:        strings.TrimRight(env.Or("TRANSACTOR_URL", ""), "/"),
+		provider:          "openid",
 		// Public origin for the OAuth redirect_uri behind the gateway (so cloud can
 		// sit behind the gateway uniformly like api.hanzo.ai and still emit the
 		// correct public callback). TEAM_PUBLIC_URL preferred; PUBLIC_ORIGIN is the
@@ -370,18 +375,4 @@ func teamAgentsMaxConcurrency() int {
 		n = 64
 	}
 	return n
-}
-
-// resolveSecret decides the HS256 signing posture from the RAW SERVER_SECRET env.
-// It returns degraded=true (fail-closed, health-only) when the secret is unset or
-// the upstream public "secret" literal — so no path EVER signs/verifies a team
-// token with a known key (which would let a forged {extra.org, space} token
-// read+write ANY tenant's docs). There is no escape hatch: dev sets a real
-// SERVER_SECRET like every other deployment (one way).
-func resolveSecret(cfg *config, log luxlog.Logger) (degraded bool) {
-	if cfg.serverSecret != "" && cfg.serverSecret != "secret" {
-		return false // a real, non-default secret — functional and secure
-	}
-	log.Error("team: SERVER_SECRET is unset or the public default — subsystem DEGRADED (health-only); every /v1/team route returns 503 until a KMS-synced SERVER_SECRET is provided")
-	return true
 }

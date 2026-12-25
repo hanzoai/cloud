@@ -142,6 +142,11 @@ func endpointConfig() zip.Config {
 	return zip.Config{
 		AppName: "cloud",
 		MCP:     zip.MCPConfig{Disabled: true},
+		// The host already publishes the fleet's OpenAPI contract at
+		// /v1/openapi.json, /.well-known/openapi.json, and /openapi.json via
+		// openapi.UseFleet (serveIndex). Disabling zip's auto-mounted OpenAPI
+		// projection avoids a throwaway full-router Fiber build during Listen.
+		OpenAPI: zip.OpenAPIConfig{Disabled: true},
 		// The ceiling on plugin PROCESSES, stated here because zip enforces it
 		// where a plugin starts rather than on the reaper's ticker. It has to be:
 		// the MCP server below asks every subsystem at once, which starts children
@@ -771,6 +776,7 @@ func bootWithRuntime(ctx context.Context, app *zip.App, addr string, apps []mani
 			"deps_ms", stats.Deps.Milliseconds(),
 			"audit_ms", stats.Audit.Milliseconds(),
 			"useall_ms", stats.UseAll.Milliseconds(),
+			"lazy", stats.Lazy,
 			"waves", stats.Waves,
 			"slowest", stats.Slowest,
 			"slowest_ms", stats.SlowestMount.Milliseconds(),
@@ -1062,6 +1068,9 @@ func locateFor(app *zip.App, apps []manifest.App, embedded map[string]bool, rt *
 			return addr, manifest.FrameworkMCPPath, nil
 		}
 		if embedded[name] {
+			if err := cloud.WakeLazy(context.Background(), name); err != nil {
+				return "", "", fmt.Errorf("%s wake failed: %w", name, err)
+			}
 			if reason := readiness.Degradations()[name]; reason != "" {
 				return "", "", fmt.Errorf("%s degraded: %s", name, reason)
 			}
@@ -1110,6 +1119,9 @@ func insideFor(app *zip.App, apps []manifest.App, embedded map[string]bool, rt *
 			return edge(name)
 		}
 		if embedded[name] {
+			if err := cloud.WakeLazy(context.Background(), name); err != nil {
+				return "", "", fmt.Errorf("%s wake failed: %w", name, err)
+			}
 			if reason := readiness.Degradations()[name]; reason != "" {
 				return "", "", fmt.Errorf("%s degraded: %s", name, reason)
 			}

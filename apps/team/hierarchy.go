@@ -7,6 +7,7 @@ package team
 import (
 	"encoding/json"
 	"slices"
+	"sync"
 )
 
 // Core classifier ids (colon-serialized refs, the platform model's identity scheme).
@@ -34,6 +35,8 @@ const (
 // answers isDerived/isMixin. It is built once from the embedded model (a Tx[]
 // where each class is a TxCreateDoc of core.class.Class with `extends`).
 type hierarchy struct {
+	once        sync.Once
+	raw         []byte
 	kind        map[string]int
 	extends     map[string]string
 	implements  map[string][]string
@@ -68,20 +71,40 @@ type classAttrs struct {
 	Kind       int      `json:"kind"`
 }
 
+// newLazyHierarchy returns a hierarchy that parses model lazily on first query
+// via sync.Once so team.Use never pays the 1.95 MB model.json parse during boot.
+func newLazyHierarchy(model []byte) *hierarchy {
+	return &hierarchy{raw: model}
+}
+
 // buildHierarchy parses the model Tx[] into the class graph. It is tolerant: any
 // tx that is not a classifier TxCreateDoc is ignored.
 func buildHierarchy(model []byte) *hierarchy {
-	h := &hierarchy{
-		kind:        map[string]int{},
-		extends:     map[string]string{},
-		implements:  map[string][]string{},
-		ancestors:   map[string][]string{},
-		descendants: map[string]map[string]bool{},
-		collections: map[string]map[string]bool{},
-	}
+	h := newLazyHierarchy(model)
+	h.init()
+	return h
+}
+
+func (h *hierarchy) init() {
+	h.once.Do(func() {
+		if h.kind != nil {
+			return
+		}
+		h.parse(h.raw)
+		h.raw = nil
+	})
+}
+
+func (h *hierarchy) parse(model []byte) {
+	h.kind = map[string]int{}
+	h.extends = map[string]string{}
+	h.implements = map[string][]string{}
+	h.ancestors = map[string][]string{}
+	h.descendants = map[string]map[string]bool{}
+	h.collections = map[string]map[string]bool{}
 	var txs []modelTx
 	if err := json.Unmarshal(model, &txs); err != nil {
-		return h
+		return
 	}
 	for _, tx := range txs {
 		if tx.Class != clTxCreate {
@@ -148,12 +171,12 @@ func buildHierarchy(model []byte) *hierarchy {
 			h.descendants[class] = map[string]bool{class: true}
 		}
 	}
-	return h
 }
 
 // counts reports whether class (or an ancestor) declares `name` as a
 // Collection — whether a child attached under that name moves a counter on it.
 func (h *hierarchy) counts(class, name string) bool {
+	h.init()
 	for _, c := range h.ancestors[class] {
 		if h.collections[c][name] {
 			return true
@@ -163,13 +186,17 @@ func (h *hierarchy) counts(class, name string) bool {
 }
 
 // isMixin reports whether class is a mixin (so findAll must filter by hasMixin).
-func (h *hierarchy) isMixin(class string) bool { return h.kind[class] == kindMixin }
+func (h *hierarchy) isMixin(class string) bool {
+	h.init()
+	return h.kind[class] == kindMixin
+}
 
 // isDerived reports whether class is target or a descendant of target.
 func (h *hierarchy) isDerived(class, target string) bool {
 	if class == target {
 		return true
 	}
+	h.init()
 	return slices.Contains(h.ancestors[class], target)
 }
 
@@ -177,6 +204,7 @@ func (h *hierarchy) isDerived(class, target string) bool {
 // their first concrete class ancestor; the floor is core.class.Doc). It is the
 // bucket findAll scans before refining with isDerived/hasMixin.
 func (h *hierarchy) getBaseClass(class string) string {
+	h.init()
 	c := class
 	for c != "" {
 		if k, ok := h.kind[c]; ok && k == kindClass {
@@ -198,6 +226,7 @@ func (h *hierarchy) getBaseClass(class string) string {
 // candidates is the set of concrete classes whose docs could match findAll(class):
 // every descendant of the base class. findAll then refines with isDerived (+ mixin).
 func (h *hierarchy) candidates(class string) []string {
+	h.init()
 	base := h.getBaseClass(class)
 	set := h.descendants[base]
 	if len(set) == 0 {

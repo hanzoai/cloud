@@ -48,6 +48,12 @@ func unavailable() error {
 	return zip.Errorf(http.StatusServiceUnavailable, "team: signing secret not configured")
 }
 
+// checkDegraded evaluates a lazy degraded predicate (nil means not degraded,
+// matching zero-value struct literals in unit tests).
+func checkDegraded(fn func(context.Context) bool, ctx context.Context) bool {
+	return fn != nil && fn(ctx)
+}
+
 // application reports that the request's validated principal is an
 // APPLICATION acting as itself — an org's own client_credentials identity,
 // stamped by the identity boundary (principal.IsApp). It is the one caller the

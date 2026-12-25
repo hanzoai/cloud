@@ -20,10 +20,20 @@ import (
 	"hanzo.ai/cloud/sdk"
 )
 
-// exposeToken publishes the verdict. Mount calls it with the configured key.
+// exposeToken publishes the verdict for a fixed signing key (used by tests).
 func exposeToken(secret string) {
+	exposeTokenLazy(func(context.Context) string { return secret })
+}
+
+// exposeTokenLazy publishes the verdict backed by a lazy KMS secret resolver so
+// boot never blocks on KMS and transient boot-time misses self-heal on retry.
+func exposeTokenLazy(resolve func(context.Context) string) {
 	cloud.Plane().Post("/team/token",
 		func(ctx context.Context, in *client.TokenIn) (*client.Token, error) {
+			var secret string
+			if resolve != nil {
+				secret = resolve(ctx)
+			}
 			return verdict(secret, in), nil
 		},
 		zip.WithOperationID(client.TeamToken),
