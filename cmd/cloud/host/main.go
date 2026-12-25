@@ -574,6 +574,7 @@ func run(addr, zapAddr string) (runErr error) {
 		emb, err = inthost.MountEmbedded(embeddedPlugins, inthost.EmbeddedOptions{
 			Coord:  co,
 			Logger: app.Logger(),
+			Hold:   addr,
 		})
 		if err != nil {
 			return fmt.Errorf("embedded: %w", err)

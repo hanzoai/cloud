@@ -20,6 +20,7 @@ import (
 	"hanzo.ai/cloud/internal/markdown"
 	"hanzo.ai/cloud/manifest"
 	cloud "hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/edge"
@@ -35,6 +36,9 @@ type EmbeddedOptions struct {
 	Coord *coord.Coord
 	// Logger overrides the default logger when non-nil.
 	Logger luxlog.Logger
+	// Hold is the public address to hold, unready, while the audit store cannot be
+	// reached or written. Empty fails the mount at once.
+	Hold string
 }
 
 // EmbeddedBootStats records per-phase timings for MountEmbedded so the host
@@ -213,6 +217,11 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 	auditStart := time.Now()
 	holdsAudit := holdsTrail(plugins)
 	auditRec, err := Recorder(cfg, logger, name, holdsAudit)
+	if err != nil && opts.Hold != "" && holdsAudit && unwritableStore(err) {
+		auditRec, err = holdForTrail(opts.Hold, logger, err, func() (*audit.Recorder, error) {
+			return Recorder(cfg, logger, name, holdsAudit)
+		})
+	}
 	if err != nil {
 		return nil, fmt.Errorf("embedded audit: %w", err)
 	}
