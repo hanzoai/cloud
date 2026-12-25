@@ -499,7 +499,7 @@ func (h *hub) run() {
 				}
 			case m := <-msgs:
 				var p bus.Pulse
-				if json.Unmarshal(m.Data, &p) == nil {
+				if p.UnmarshalBinary(m.Data) == nil {
 					h.pulse(p)
 				}
 			}

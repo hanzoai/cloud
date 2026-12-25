@@ -161,12 +161,14 @@ func pump(run Stream, write func(*Event) error) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	events := make(chan Event)
+	written := make(chan error, 1)
 	done := make(chan error, 1)
 	go func() {
 		done <- run(ctx, func(e Event) error {
 			select {
 			case events <- e:
-				return nil
+				// A publisher may reuse its bytes once emit returns.
+				return <-written
 			case <-ctx.Done():
 				return ctx.Err()
 			}
@@ -181,7 +183,9 @@ func pump(run Stream, write func(*Event) error) error {
 				return err
 			}
 		case e := <-events:
-			if err := write(&e); err != nil {
+			err := write(&e)
+			written <- err
+			if err != nil {
 				return err
 			}
 		case err := <-done:

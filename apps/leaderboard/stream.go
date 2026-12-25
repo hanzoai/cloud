@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/zapstream"
 )
@@ -53,5 +54,5 @@ func lineEvent(l FeedLine) zapstream.Event {
 	}
 	// The event payload includes its display ID. Omit Last-Event-ID on SSE
 	// since the underlying feed deliberately provides snapshot + live only.
-	return zapstream.Event{Sequence: uint64(l.ID), Data: b, JSON: func() ([]byte, error) { return json.Marshal(l) }}
+	return zapstream.Event{Sequence: 0, Data: b, JSON: func() ([]byte, error) { return json.Marshal(l) }}
 }
