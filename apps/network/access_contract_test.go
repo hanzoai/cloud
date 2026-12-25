@@ -28,6 +28,9 @@ func TestAuthorizationContract(t *testing.T) {
 	t.Setenv("IAM_URL", "http://127.0.0.1:1")
 	authztest.Run(t, authztest.Contract{
 		Plugin: cloud.Plugin{Name: "network", Price: cloud.Free, Use: Use},
+		Floors: map[string]authztest.Floor{
+			"/v1/network/tasks/enqueue": authztest.Super,
+		},
 	})
 }
 

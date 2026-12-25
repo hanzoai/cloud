@@ -2,6 +2,7 @@ package network
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sync"
 	"time"
@@ -29,7 +30,12 @@ type state struct {
 	// mesh is the per-org durable SQL store for HIP-1473 mesh nodes, publish
 	// manifests, placements, and failover receipts (mesh_store.go).
 	mesh *cloud.OrgStore[*meshStore]
-	// now supplies the UTC clock for mesh heartbeat TTL and failover timestamps.
+	// community is the system-namespace durable SQL store for the Zen 8 Open
+	// Network zero-trust community scheduler and on-chain settlement outbox
+	// (community_store.go).
+	community *communityHolder
+	// now supplies the UTC clock for mesh heartbeat TTL, failover timestamps,
+	// and Zen 8 community scheduler evaluations.
 	now func() time.Time
 }
 
@@ -74,8 +80,11 @@ func build(b cloud.Base) (state, error) {
 	st := newState(cl, b.Coord)
 	st.mesh = cloud.NewOrgStore[*meshStore](b, "network", openMeshStore)
 	st.now = time.Now
+	st.community = newCommunityHolder(b.DataDir, b.Log, func() time.Time { return st.now().UTC() })
 	meshCloseMu.Lock()
-	meshCloseFn = st.mesh.CloseAll
+	meshCloseFn = func() error {
+		return errors.Join(st.mesh.CloseAll(), st.community.Close())
+	}
 	meshCloseMu.Unlock()
 	return st, nil
 }
@@ -122,6 +131,16 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/publish/:app", o.getMeshApp)
 	g.Post("/publish/:app/reconcile", o.reconcileMeshApp)
 
+	// Zen 8 Open Network zero-trust community scheduler & Stake-for-SI /
+	// Slashing settlement outbox (community.go). Registered ahead of ":id".
+	g.Post("/nodes/register", o.registerCommunityNode, zip.WithStatus(http.StatusCreated))
+	g.Post("/nodes/heartbeat", o.heartbeatCommunityNodes)
+	g.Post("/tasks/enqueue", o.enqueueCommunityTask, zip.WithStatus(http.StatusCreated))
+	g.Post("/tasks/lease", o.leaseCommunityTask)
+	g.Post("/tasks/submit", o.submitCommunityTask)
+	g.Get("/cohort", o.getCommunityCohort)
+	g.Get("/settlements", o.listNetworkSettlements)
+
 	g.Get("/:id", o.getNetwork)
 
 	// The operator's own view of this capability (HIP-0139 §3.2): a SuperAdmin issues
@@ -134,6 +153,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	a.Post("/invites", o.issueInvites, zip.WithStatus(http.StatusCreated))
 	a.Get("/invites", o.listInvites)
 	a.Delete("/invites/:id", o.revokeInvite)
+	a.Post("/settlements/ack", o.ackNetworkSettlement)
 }
 
 // ops binds the service to the typed networking ops. A TypedHandler takes no

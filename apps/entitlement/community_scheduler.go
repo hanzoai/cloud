@@ -1180,6 +1180,176 @@ func (s *CommunityScheduler) CohortSnapshot(now time.Time) CohortSummary {
 	return summary
 }
 
+// CommunityQueuedTask is the durable snapshot representation of a queued task.
+type CommunityQueuedTask struct {
+	Task       CommunityTask `json:"task"`
+	EnqueuedAt int64         `json:"enqueued_at"`
+	LeasedBy   string        `json:"leased_by,omitempty"`
+	Completed  bool          `json:"completed,omitempty"`
+}
+
+// CommunityActiveLease is the durable snapshot representation of an active task lease.
+type CommunityActiveLease struct {
+	Lease TaskLease     `json:"lease"`
+	Task  CommunityTask `json:"task"`
+}
+
+// CommunitySnapshot captures the complete durable state of a CommunityScheduler
+// for persistence across daemon/pod restarts.
+type CommunitySnapshot struct {
+	Nodes          []CommunityNode        `json:"nodes"`
+	Tasks          []CommunityQueuedTask  `json:"tasks"`
+	Leases         []CommunityActiveLease `json:"leases"`
+	ConsumedNonces map[string]string      `json:"consumed_nonces"`
+	SlashLog       []SlashEvent           `json:"slash_log"`
+	Seq            int64                  `json:"seq"`
+}
+
+// GetNode returns a deep copy of the registered community node for deviceID.
+func (s *CommunityScheduler) GetNode(deviceID string) (CommunityNode, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	node, ok := s.nodes[strings.TrimSpace(deviceID)]
+	if !ok {
+		return CommunityNode{}, false
+	}
+	cp := *node
+	cp.Heartbeats = slices.Clone(node.Heartbeats)
+	cp.Receipts = slices.Clone(node.Receipts)
+	return cp, true
+}
+
+// GetLease returns a copy of an active task lease by leaseID.
+func (s *CommunityScheduler) GetLease(leaseID string) (TaskLease, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	al, ok := s.leases[strings.TrimSpace(leaseID)]
+	if !ok {
+		return TaskLease{}, false
+	}
+	return al.lease, true
+}
+
+// ExportSnapshot returns a deterministic deep copy of all scheduler state for
+// durable SQL persistence.
+func (s *CommunityScheduler) ExportSnapshot() CommunitySnapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	nodeIDs := make([]string, 0, len(s.nodes))
+	for id := range s.nodes {
+		nodeIDs = append(nodeIDs, id)
+	}
+	sort.Strings(nodeIDs)
+	nodes := make([]CommunityNode, 0, len(nodeIDs))
+	for _, id := range nodeIDs {
+		n := *s.nodes[id]
+		n.Heartbeats = slices.Clone(n.Heartbeats)
+		n.Receipts = slices.Clone(n.Receipts)
+		nodes = append(nodes, n)
+	}
+
+	tasks := make([]CommunityQueuedTask, 0, len(s.taskOrder))
+	for _, tid := range s.taskOrder {
+		qt := s.tasks[tid]
+		if qt == nil {
+			continue
+		}
+		t := qt.task
+		t.AllowedBackends = slices.Clone(qt.task.AllowedBackends)
+		tasks = append(tasks, CommunityQueuedTask{
+			Task:       t,
+			EnqueuedAt: qt.enqueuedAt,
+			LeasedBy:   qt.leasedBy,
+			Completed:  qt.completed,
+		})
+	}
+
+	leaseIDs := make([]string, 0, len(s.leases))
+	for id := range s.leases {
+		leaseIDs = append(leaseIDs, id)
+	}
+	sort.Strings(leaseIDs)
+	leases := make([]CommunityActiveLease, 0, len(leaseIDs))
+	for _, id := range leaseIDs {
+		al := s.leases[id]
+		t := al.task
+		t.AllowedBackends = slices.Clone(al.task.AllowedBackends)
+		leases = append(leases, CommunityActiveLease{
+			Lease: al.lease,
+			Task:  t,
+		})
+	}
+
+	nonces := make(map[string]string, len(s.consumedNonces))
+	for k, v := range s.consumedNonces {
+		nonces[k] = v
+	}
+
+	return CommunitySnapshot{
+		Nodes:          nodes,
+		Tasks:          tasks,
+		Leases:         leases,
+		ConsumedNonces: nonces,
+		SlashLog:       slices.Clone(s.slashLog),
+		Seq:            s.seq,
+	}
+}
+
+// RestoreSnapshot replaces the scheduler's in-memory state from a persisted
+// snapshot (used when hydrating from durable SQL on startup).
+func (s *CommunityScheduler) RestoreSnapshot(snap CommunitySnapshot) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.nodes = make(map[string]*CommunityNode, len(snap.Nodes))
+	for _, n := range snap.Nodes {
+		cp := n
+		cp.Heartbeats = slices.Clone(n.Heartbeats)
+		cp.Receipts = slices.Clone(n.Receipts)
+		s.nodes[cp.Device.DeviceID] = &cp
+	}
+
+	s.tasks = make(map[string]*queuedTask, len(snap.Tasks))
+	s.taskOrder = make([]string, 0, len(snap.Tasks))
+	var maxSeq int64
+	for _, qt := range snap.Tasks {
+		t := qt.Task
+		t.AllowedBackends = slices.Clone(qt.Task.AllowedBackends)
+		s.tasks[t.TaskID] = &queuedTask{
+			task:       t,
+			enqueuedAt: qt.EnqueuedAt,
+			leasedBy:   qt.LeasedBy,
+			completed:  qt.Completed,
+		}
+		s.taskOrder = append(s.taskOrder, t.TaskID)
+		if qt.EnqueuedAt > maxSeq {
+			maxSeq = qt.EnqueuedAt
+		}
+	}
+
+	s.leases = make(map[string]*activeLease, len(snap.Leases))
+	for _, al := range snap.Leases {
+		t := al.Task
+		t.AllowedBackends = slices.Clone(al.Task.AllowedBackends)
+		s.leases[al.Lease.LeaseID] = &activeLease{
+			lease: al.Lease,
+			task:  t,
+		}
+	}
+
+	s.consumedNonces = make(map[string]string, len(snap.ConsumedNonces))
+	for k, v := range snap.ConsumedNonces {
+		s.consumedNonces[k] = v
+	}
+
+	s.slashLog = slices.Clone(snap.SlashLog)
+	if snap.Seq > maxSeq {
+		maxSeq = snap.Seq
+	}
+	s.seq = maxSeq
+}
+
 // ── HTTP/JSON surface ────────────────────────────────────────────────────────
 
 const maxCommunityBodyBytes = 1 << 20 // 1 MiB
