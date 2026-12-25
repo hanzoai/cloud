@@ -613,6 +613,23 @@ func TestOperatorOperationsReachOnlyThePrivateDocument(t *testing.T) {
 	}
 }
 
+func TestPilotOperationsReachOnlyThePrivateDocument(t *testing.T) {
+	pub, priv := committed(t, publicPath), committed(t, privatePath)
+	for _, at := range openapi.Piloted() {
+		method, path, _ := strings.Cut(at, " ")
+		op := priv.Paths[path][strings.ToLower(method)]
+		switch {
+		case op == nil:
+			t.Errorf("%s is in the pilot set and %s carries no such operation", at, privatePath)
+		case op.Public:
+			t.Errorf("%s is in the pilot set and %s marks it x-public", at, privatePath)
+		}
+		if pub.Paths[path][strings.ToLower(method)] != nil {
+			t.Errorf("%s is a pilot's and is published in %s", at, publicPath)
+		}
+	}
+}
+
 // under reports whether an address is a prefix's own or sits beneath it.
 func under(path, prefix string) bool {
 	return path == prefix || strings.HasPrefix(path, prefix+"/")

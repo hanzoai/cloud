@@ -168569,7 +168569,7 @@ paths:
       tags:
       - link
       x-app: link
-      x-public: true
+      x-stage: alpha
       x-tool: true
     post:
       description: |-
@@ -168601,7 +168601,7 @@ paths:
       tags:
       - link
       x-app: link
-      x-public: true
+      x-stage: alpha
       x-tool: true
   /v1/link/activity/consent:
     post:
@@ -168630,7 +168630,7 @@ paths:
       tags:
       - link
       x-app: link
-      x-public: true
+      x-stage: alpha
       x-tool: true
   /v1/link/activity/summary:
     get:
@@ -168678,7 +168678,7 @@ paths:
       tags:
       - link
       x-app: link
-      x-public: true
+      x-stage: alpha
       x-tool: true
   /v1/link/devices/{machine}:
     get:
