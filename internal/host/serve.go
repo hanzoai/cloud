@@ -27,6 +27,7 @@ import (
 	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/role"
 	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/zapstream"
 	"hanzo.ai/cloud/webui"
 	"hanzo.ai/cloud/webui/release"
 	"hanzo.ai/cloud/writerpin"
@@ -420,6 +421,10 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 		return c.JSON(200, healthBody("ok"))
 	})
 
+	// Register before any plugin catch-all. Individual plugins register their
+	// typed event projections on the same hub during UseAll.
+	deps.Streams = zapstream.New()
+	zapstream.Mount(app, deps.Streams)
 	if err := cloud.UseAll(app, plugins, cfg, deps); err != nil {
 		return fmt.Errorf("mount: %w", err)
 	}

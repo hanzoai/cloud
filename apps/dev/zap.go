@@ -43,6 +43,7 @@ import (
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/zapstream"
 )
 
 // Path is where the browser's session is served; the cell's id follows.
@@ -52,33 +53,51 @@ const Path = "/v1/dev/zap/"
 // is the UDP address and CLOUD_ZAP_WT_CERT and CLOUD_ZAP_WT_KEY the public
 // certificate. Unset, there is no listener. Set without a certificate it refuses
 // to bind and says so, because a WebTransport origin accepts no other.
-func Listen() (*quic.WebTransportServer, error) {
+func Listen() (*quic.WebTransportServer, error) { return ListenWithHub(nil) }
+
+// ListenWithHub shares the site's existing UDP listener with /v1/zap.
+func ListenWithHub(h *zapstream.Hub) (*quic.WebTransportServer, error) {
 	addr := env.Or("CLOUD_ZAP_WT_LISTEN", "")
 	if addr == "" {
 		return nil, nil
 	}
-	return Serve(addr, env.Or("CLOUD_ZAP_WT_CERT", ""), env.Or("CLOUD_ZAP_WT_KEY", ""))
+	return serveTLS(addr, env.Or("CLOUD_ZAP_WT_CERT", ""), env.Or("CLOUD_ZAP_WT_KEY", ""), h)
 }
 
 // Serve binds UDP addr and serves Dev sessions. cert and key are the public
 // certificate for the host a browser opens, which a WebTransport origin requires.
 func Serve(addr, cert, key string) (*quic.WebTransportServer, error) {
+	return serveTLS(addr, cert, key, nil)
+}
+
+func serveTLS(addr, cert, key string, h *zapstream.Hub) (*quic.WebTransportServer, error) {
 	pair, err := tls.LoadX509KeyPair(cert, key)
 	if err != nil {
 		return nil, err
 	}
-	return serve(addr, &tls.Config{
+	return serveShared(addr, &tls.Config{
 		Certificates:     []tls.Certificate{pair},
 		MinVersion:       tls.VersionTLS13,
 		MaxVersion:       tls.VersionTLS13,
 		CurvePreferences: []tls.CurveID{tls.MLKEM1024, tls.X25519MLKEM768},
 	},
-		cloud.NewTokenValidator(cloud.DiscoveryURL(), nil))
+		cloud.NewTokenValidator(cloud.DiscoveryURL(), nil), h)
 }
 
 func serve(addr string, conf *tls.Config, valid verifier) (*quic.WebTransportServer, error) {
-	return quic.ListenWebTransport(addr, conf, Path,
+	return serveShared(addr, conf, valid, nil)
+}
+
+func serveShared(addr string, conf *tls.Config, valid verifier, h *zapstream.Hub) (*quic.WebTransportServer, error) {
+	return quic.ListenWebTransport(addr, conf, "/v1/",
 		func(r *http.Request, sess *quic.Session) transport.Dispatch {
+			if r.URL.Path == "/v1/zap" && h != nil {
+				crossOrigin(r)
+				return h.WebTransport(sess)
+			}
+			if !strings.HasPrefix(r.URL.Path, Path) {
+				return nil
+			}
 			id := strings.TrimPrefix(r.URL.Path, Path)
 			if id == "" || strings.Contains(id, "/") {
 				return nil

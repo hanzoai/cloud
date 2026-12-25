@@ -285,7 +285,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	} else {
 		rt.Serve()
 	}
-	if _, err := dev.Listen(); err != nil {
+	if _, err := dev.ListenWithHub(deps.Streams); err != nil {
 		b.Log.Error("dev: no browser listener", "error", err)
 	}
 	// The peer half. Registered beside the routes because they are two adapters
