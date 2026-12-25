@@ -26,9 +26,10 @@ func (r Route) scope() string { return routeScope + r.Method + ":" + r.Path }
 func (r Route) String() string { return r.Method + " " + r.Path }
 
 // schedulable is every address a route entry may name; "*" is one segment. It is
-// a list of what is allowed: nothing here holds a key, a provider credential, a
-// member, a wallet, or writes a workflow, an automation or a schedule, and none is
-// a door (MCP, the call plane, the graph).
+// a list of what is allowed: an operation of the composed Cloud serves every entry
+// (cmd/cloud/full), nothing here holds a key, a provider credential, a member, a
+// wallet, approves anything, or writes a workflow, an automation or a schedule,
+// and none is a door (MCP, the call plane, the graph).
 var schedulable = []struct{ method, path string }{
 	{"POST", "/v1/chat/completions"},
 	{"POST", "/v1/decisions"},
@@ -45,23 +46,6 @@ var schedulable = []struct{ method, path string }{
 	{"POST", "/v1/social/posts"},
 	{"POST", "/v1/content/generate"},
 	{"POST", "/v1/campaign"},
-	{"GET", "/v1/marketing/campaigns"},
-	{"POST", "/v1/marketing/campaigns"},
-	{"GET", "/v1/inbox/approvals"},
-	{"POST", "/v1/inbox/approvals"},
-	{"GET", "/v1/inbox/requests"},
-	{"POST", "/v1/inbox/requests"},
-	{"GET", "/v1/inbox/items"},
-	{"POST", "/v1/inbox/items"},
-	{"GET", "/v1/base/collections/*/records"},
-	{"POST", "/v1/base/collections/*/records"},
-	{"GET", "/v1/base/collections/*/records/*"},
-	{"GET", "/v1/crm/contacts"},
-	{"GET", "/v1/crm/contacts/*"},
-	{"GET", "/v1/crm/companies"},
-	{"GET", "/v1/crm/companies/*"},
-	{"GET", "/v1/crm/deals"},
-	{"GET", "/v1/crm/deals/*"},
 	{"GET", "/v1/auto/flows"},
 	{"GET", "/v1/auto/flows/*"},
 	{"GET", "/v1/auto/runs"},
@@ -69,8 +53,7 @@ var schedulable = []struct{ method, path string }{
 }
 
 // Schedulable reports whether a delegation may name r. A wildcard segment is
-// letters, digits, "-", "~", "." and "_", and starts with neither "." nor "_",
-// which is where a store keeps its own collections.
+// letters, digits, "-", "~", "." and "_", and starts with neither "." nor "_".
 func Schedulable(r Route) bool {
 	path := RoutePath(r.Path)
 	return len(path) <= maxRoutePath && slices.ContainsFunc(schedulable, func(a struct{ method, path string }) bool {
@@ -112,4 +95,13 @@ func routeAllowed(routes []Route, path, method string) bool {
 	return Schedulable(at) && slices.ContainsFunc(routes, func(r Route) bool {
 		return r.Method == method && RoutePath(r.Path) == path
 	})
+}
+
+// Scheduled is every route a delegation may name.
+func Scheduled() []Route {
+	out := make([]Route, len(schedulable))
+	for i, a := range schedulable {
+		out[i] = Route{Method: a.method, Path: a.path}
+	}
+	return out
 }

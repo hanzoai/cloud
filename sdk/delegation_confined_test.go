@@ -177,9 +177,9 @@ func TestCallerIssuerAndTokenValidatorIssuer(t *testing.T) {
 
 // Routes are asked for as route:METHOD:/path entries beside ai:inference, each once.
 func TestDelegationScopeNamesRoutes(t *testing.T) {
-	send, list := Route{"POST", "/v1/notify/send"}, Route{"GET", "/v1/crm/contacts"}
+	send, list := Route{"POST", "/v1/notify/send"}, Route{"GET", "/v1/auto/flows"}
 	got := delegationScope(nil, []Route{send, list, send})
-	if want := "ai:inference route:GET:/v1/crm/contacts route:POST:/v1/notify/send"; got != want {
+	if want := "ai:inference route:GET:/v1/auto/flows route:POST:/v1/notify/send"; got != want {
 		t.Fatalf("scope = %q, want %q", got, want)
 	}
 	if routes, named := routesOf(got); !named || len(routes) != 2 || routes[1] != send {
