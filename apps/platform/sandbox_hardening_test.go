@@ -615,3 +615,48 @@ func TestCreateBuildJobRefusesHostReach(t *testing.T) {
 		t.Fatalf("createBuildJob of the door's own spec: %v", err)
 	}
 }
+
+func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
+	t.Run("desiredSandboxRuntime allows explicit visor on runnerRuntimeEnv only", func(t *testing.T) {
+		t.Setenv(runnerRuntimeEnv, "visor")
+		t.Setenv(buildRuntimeEnv, "visor")
+		got, err := desiredSandboxRuntime(runnerRuntimeEnv)
+		if err != nil || got != visorRuntime {
+			t.Fatalf("runnerRuntimeEnv=visor: got (%q, %v), want (%q, nil)", got, err, visorRuntime)
+		}
+		if got, err := desiredSandboxRuntime(buildRuntimeEnv); err == nil || got != "" {
+			t.Fatalf("buildRuntimeEnv=visor should stay refused, got (%q, %v)", got, err)
+		}
+	})
+
+	t.Run("visor nodeSelector requires both hanzo.ai/visor and kvm-isolated", func(t *testing.T) {
+		sel := microVMNodeSelectorFor(visorRuntime)
+		if sel[visorNodeLabel] != "true" || sel[kvmIsolatedLabel] != "true" || len(sel) != 2 {
+			t.Fatalf("microVMNodeSelectorFor(visor) = %v, want visor + kvm-isolated", sel)
+		}
+	})
+
+	t.Run("SANDBOX_APPARMOR_PROFILE=Unconfined permits confined visor runner under microVMOnly", func(t *testing.T) {
+		t.Setenv("SANDBOX_APPARMOR_PROFILE", "Unconfined")
+		pod := map[string]any{
+			"runtimeClassName": visorRuntime,
+			"securityContext":  hardenedPodSecurityContext(runnerUID, runnerGID, true),
+			"containers": []any{
+				map[string]any{
+					"name":            "runner",
+					"image":           defaultRunnerImage,
+					"securityContext": hardenedContainerSecurityContext(runnerUID, runnerGID),
+				},
+			},
+		}
+		if err := microVMOnly(pod); err != nil {
+			t.Fatalf("confined visor runner with SANDBOX_APPARMOR_PROFILE=Unconfined refused: %v", err)
+		}
+		// Seccomp Unconfined must still be refused on visor even with AppArmor Unconfined.
+		c := pod["containers"].([]any)[0].(map[string]any)
+		c["securityContext"].(map[string]any)["seccompProfile"] = map[string]any{"type": "Unconfined"}
+		if err := microVMOnly(pod); err == nil {
+			t.Fatal("expected seccompProfile Unconfined on visor to remain refused")
+		}
+	})
+}

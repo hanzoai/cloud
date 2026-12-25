@@ -1291,6 +1291,9 @@ func (pl placement) place(nodes []node) (choice, error) {
 // the cluster v reads.
 func (v view) placement(nd need, priority string, p policy, runs map[string][]run) placement {
 	selector := map[string]string{microVMNodeLabelFor(v.runtime.name): "true"}
+	if v.runtime.name == visorRuntime {
+		selector[kvmIsolatedLabel] = "true"
+	}
 	for k, val := range v.runtime.selector {
 		selector[k] = val
 	}

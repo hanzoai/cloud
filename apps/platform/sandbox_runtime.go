@@ -27,6 +27,9 @@ const (
 	microVMNodeLabel       = "hanzo.ai/kata-clh"
 	kvmRuntime             = "kvm"
 	kvmNodeLabel           = "hanzo.ai/kvm"
+	visorRuntime           = "visor"
+	visorNodeLabel         = "hanzo.ai/visor"
+	kvmIsolatedLabel       = "hanzo.ai.node-restriction.kubernetes.io/kvm-isolated"
 
 	// runnerUID/runnerGID match the non-root "runner" user baked into git-runner images.
 	runnerUID = int64(1001)
@@ -38,18 +41,36 @@ const (
 )
 
 // microVMNodeLabelFor returns the converged node qualification label paired
-// with rc ("hanzo.ai/kvm" for kvm, "hanzo.ai/kata-clh" for kata-clh).
+// with rc ("hanzo.ai/kvm" for kvm, "hanzo.ai/visor" for visor,
+// "hanzo.ai/kata-clh" for kata-clh).
 func microVMNodeLabelFor(rc string) string {
-	if rc == kvmRuntime {
+	switch rc {
+	case kvmRuntime:
 		return kvmNodeLabel
+	case visorRuntime:
+		return visorNodeLabel
+	default:
+		return microVMNodeLabel
 	}
-	return microVMNodeLabel
+}
+
+// microVMNodeSelectorFor returns the pod nodeSelector required for rc.
+// Opt-in visor CI runners must additionally pin L1 hardware-KVM-isolated nodes
+// (hanzo.ai.node-restriction.kubernetes.io/kvm-isolated=true) for double isolation.
+func microVMNodeSelectorFor(rc string) map[string]any {
+	sel := map[string]any{microVMNodeLabelFor(rc): "true"}
+	if rc == visorRuntime {
+		sel[kvmIsolatedLabel] = "true"
+	}
+	return sel
 }
 
 // desiredSandboxRuntime resolves the requested microVM RuntimeClass from envVar
 // (and RUNNER_RUNTIME as an alias for CLOUD_RUNNER_RUNTIME_CLASS). Empty selects
 // kata-clh for backward compatibility during node rollout; "kvm" opts into the
-// canonical KVM microVM RuntimeClass. Any other value is refused fail-closed.
+// canonical KVM microVM RuntimeClass; explicit "visor" is permitted on
+// runnerRuntimeEnv for L1 hardware-KVM-isolated nodes running gVisor. Any other
+// value is refused fail-closed.
 func desiredSandboxRuntime(envVar string) (string, error) {
 	selected := strings.TrimSpace(os.Getenv(envVar))
 	source := envVar
@@ -69,6 +90,11 @@ func desiredSandboxRuntime(envVar string) (string, error) {
 		return microVMRuntime, nil
 	case kvmRuntime:
 		return kvmRuntime, nil
+	case visorRuntime:
+		if envVar == runnerRuntimeEnv {
+			return visorRuntime, nil
+		}
+		return "", fmt.Errorf("%s must be %q or %q, refusing %q", source, microVMRuntime, kvmRuntime, selected)
 	default:
 		return "", fmt.Errorf("%s must be %q or %q, refusing %q", source, microVMRuntime, kvmRuntime, selected)
 	}
@@ -92,11 +118,24 @@ func resolveSandboxRuntime(ctx context.Context, k *k8sClient, envVar string) (st
 	return want, nil
 }
 
+// platformAppArmorUnconfined reports whether the operator explicitly opted into
+// AppArmor Unconfined for L1 hardware-KVM k3s guest kernels without host AppArmor.
+func platformAppArmorUnconfined() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("SANDBOX_APPARMOR_PROFILE")), "Unconfined")
+}
+
+func platformAppArmorProfile() map[string]any {
+	if platformAppArmorUnconfined() {
+		return map[string]any{"type": "Unconfined"}
+	}
+	return map[string]any{"type": "RuntimeDefault"}
+}
+
 // hardenedPodSecurityContext returns the zero-trust pod-level securityContext
 // enforced on CI runners and build pods.
 func hardenedPodSecurityContext(uid, gid int64, withFSGroup bool) map[string]any {
 	sc := map[string]any{
-		"appArmorProfile": map[string]any{"type": "RuntimeDefault"},
+		"appArmorProfile": platformAppArmorProfile(),
 		"runAsNonRoot":    true,
 		"runAsUser":       uid,
 		"runAsGroup":      gid,
@@ -112,7 +151,7 @@ func hardenedPodSecurityContext(uid, gid int64, withFSGroup bool) map[string]any
 // securityContext enforced on CI runners, BuildKit, and their companion containers.
 func hardenedContainerSecurityContext(uid, gid int64) map[string]any {
 	return map[string]any{
-		"appArmorProfile":          map[string]any{"type": "RuntimeDefault"},
+		"appArmorProfile":          platformAppArmorProfile(),
 		"privileged":               false,
 		"allowPrivilegeEscalation": false,
 		"runAsNonRoot":             true,
@@ -245,7 +284,7 @@ func microVMOnly(pod map[string]any) error {
 	if t := seccomp(sc.SeccompProfile); t != corev1.SeccompProfileTypeRuntimeDefault {
 		return fmt.Errorf("the pod's seccompProfile is %q; it must be RuntimeDefault, and only a container may relax it", t)
 	}
-	if t := apparmor(sc.AppArmorProfile); t != corev1.AppArmorProfileTypeRuntimeDefault {
+	if t := apparmor(sc.AppArmorProfile); t != corev1.AppArmorProfileTypeRuntimeDefault && !(t == corev1.AppArmorProfileTypeUnconfined && platformAppArmorUnconfined()) {
 		return fmt.Errorf("the pod's appArmorProfile is %q; it must be RuntimeDefault, and only a container may relax it", t)
 	}
 	class := ""
@@ -311,6 +350,9 @@ func relaxes(sc *corev1.SecurityContext) (never, inVM string) {
 		switch t {
 		case "", "RuntimeDefault":
 		case "Unconfined":
+			if f == "appArmorProfile" && platformAppArmorUnconfined() {
+				continue
+			}
 			note("sets " + f + " Unconfined")
 		default:
 			return "sets " + f + " " + t, ""

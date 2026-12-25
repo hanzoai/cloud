@@ -470,7 +470,7 @@ func launch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (st
 			return "", err
 		}
 	}
-	selector := map[string]any{microVMNodeLabelFor(runtimeClass): "true"}
+	selector := microVMNodeSelectorFor(runtimeClass)
 	if arch != "" {
 		selector["kubernetes.io/arch"] = arch
 	}
