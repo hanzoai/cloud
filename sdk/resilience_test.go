@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -113,22 +114,33 @@ func TestLogLimiterCapsRepeatedSignatures(t *testing.T) {
 	}
 }
 
-func TestPriceListNegativeCachesErrors(t *testing.T) {
+func TestPriceListAsksOnceAtATime(t *testing.T) {
 	var calls atomic.Int32
+	open := make(chan struct{})
 	pl := &priceList{
 		ask: func(context.Context, string) (ModelPrice, bool, error) {
 			calls.Add(1)
+			<-open
 			return ModelPrice{}, false, errors.New("ai peer unreachable")
 		},
 	}
-	for i := 0; i < 20; i++ {
-		l := pl.lookup(context.Background(), "zen-max")
-		if l.ok {
-			t.Fatal("expected unpriced result on error")
-		}
+	var burst sync.WaitGroup
+	for range 20 {
+		burst.Go(func() {
+			if pl.lookup(context.Background(), "zen-max").ok {
+				t.Error("expected unpriced result on error")
+			}
+		})
 	}
+	time.Sleep(100 * time.Millisecond) // for all twenty to be waiting
+	close(open)
+	burst.Wait()
 	if got := calls.Load(); got != 1 {
-		t.Fatalf("ask called %d times during outage burst, want 1 (negative cached)", got)
+		t.Fatalf("ask called %d times for 20 callers at once, want 1", got)
+	}
+	pl.lookup(context.Background(), "zen-max")
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("ask called %d times after a failed read, want 2", got)
 	}
 }
 

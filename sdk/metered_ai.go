@@ -32,6 +32,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"hanzo.ai/decimal"
 	hz "hanzo.ai/money"
 
@@ -581,7 +583,10 @@ const holdFloorCents int64 = 1
 type priceList struct {
 	mu    sync.Mutex
 	rates map[string]listed
-	ask   func(ctx context.Context, model string) (ModelPrice, bool, error)
+	// asking is the question in flight for each model: callers that arrive
+	// while it is share its answer.
+	asking singleflight.Group
+	ask    func(ctx context.Context, model string) (ModelPrice, bool, error)
 }
 
 // listed is one model's list price, in nano-USD a token, and until when it holds.
@@ -638,7 +643,23 @@ func (p *priceList) lookup(ctx context.Context, model string) listed {
 	if ok && now.Before(l.until) {
 		return l
 	}
-	l = listed{until: now.Add(listTTL)}
+	// The question is not the first caller's to cancel: others wait on it, and
+	// the ask bounds itself.
+	flight := p.asking.DoChan(model, func() (any, error) {
+		return p.read(context.WithoutCancel(ctx), model), nil
+	})
+	select {
+	case answer := <-flight:
+		return answer.Val.(listed)
+	case <-ctx.Done():
+		return listed{}
+	}
+}
+
+// read asks for model's price and holds the answer for listTTL. A question that
+// failed is not held: the next call asks again.
+func (p *priceList) read(ctx context.Context, model string) listed {
+	l := listed{until: time.Now().Add(listTTL)}
 	price, priced, err := p.ask(ctx, model)
 	if err != nil {
 		return listed{}
