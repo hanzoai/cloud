@@ -144,6 +144,14 @@ type degradedSlot struct {
 	done     chan struct{}
 }
 
+// Degrade serves spec's prefixes as unavailable, names spec in the host's absent
+// list and mounts it again with backoff until it succeeds. It is for a subsystem
+// mounted on the host's own app (Root) that could not finish; a Use subsystem gets
+// the same by returning its error.
+func Degrade(app *zip.App, spec Plugin, deps Deps, err error) {
+	installDegradedSlot(app, spec, deps, UsePrefixes(spec.Name, spec.Prefixes), err, luxlog.Default())
+}
+
 func installDegradedSlot(app *zip.App, spec Plugin, deps Deps, prefixes []string, initErr error, logger luxlog.Logger) {
 	installDegradedSlotWithPending(app, spec, deps, prefixes, initErr, nil, logger)
 }

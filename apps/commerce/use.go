@@ -23,7 +23,6 @@ import (
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/plane"
-	"hanzo.ai/cloud/sdk/readiness"
 	commercemod "hanzo.ai/commerce"
 	commercebilling "hanzo.ai/commerce/api/billing"
 	catalogapi "hanzo.ai/commerce/api/catalog"
@@ -267,17 +266,6 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	exposeRetail(app)
 	exposeCustomer(app, deps.Audit)
 
-	// The liveness probe, registered FIRST so it answers even when the embed
-	// fails below. Typed, so the probe is a published op like every other.
-	//
-	// It was /_/commerce/healthz, which HIP-0139 §3.3 does not allow, and the
-	// address it folds to is the one serve.go would otherwise have invented:
-	// GET /v1/<name>/health. So this is not a rename onto a free address — the
-	// plugin declares OwnsHealth to take it, and commerce answers its own probe
-	// instead of the host's always-ok stub. Two health spellings under one root
-	// would be the second address nobody needs.
-	app.Group("/v1/commerce").Get("/health", health)
-
 	// GET /v1/commerce/org — the public org projection the pay SPA reads on every
 	// boot — is COMMERCE'S, and is deliberately not re-declared here.
 	//
@@ -304,384 +292,400 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	// If it ever needs to come back, it comes back as one declaration — inject
 	// the resolver into the embed, do not add a second route.
 
-	// commerce persists its per-org SQLite + `base` tree under <DataDir>/commerce,
-	// NEVER at DataDir directly: cloud already owns DataDir/orgs and DataDir/base,
-	// and commerce also writes orgs/ + base/ — sharing the root would collide two
-	// apps on the same SQLite files and corrupt them.
-	dataDir := "/var/lib/cloud/commerce"
-	if cloud.DataDir() != "" {
-		dataDir = filepath.Join(cloud.DataDir(), "commerce")
-	}
+	host := app
+	// What follows needs the database. It is one function so that a boot that finds
+	// the database unable to take writes can run it again when it can.
+	serve := func(app *zip.App, deps cloud.Deps) error {
+		// commerce persists its per-org SQLite + `base` tree under <DataDir>/commerce,
+		// NEVER at DataDir directly: cloud already owns DataDir/orgs and DataDir/base,
+		// and commerce also writes orgs/ + base/ — sharing the root would collide two
+		// apps on the same SQLite files and corrupt them.
+		dataDir := "/var/lib/cloud/commerce"
+		if cloud.DataDir() != "" {
+			dataDir = filepath.Join(cloud.DataDir(), "commerce")
+		}
 
-	// Open plan links and place commerce's Base stores concurrently before
-	// Embed runs so their Postgres round-trips overlap instead of serializing.
-	bootCtx, bootCancel := context.WithTimeout(context.Background(), commerceBootTimeout)
-	defer bootCancel()
+		// Open plan links and place commerce's Base stores concurrently before
+		// Embed runs so their Postgres round-trips overlap instead of serializing.
+		bootCtx, bootCancel := context.WithTimeout(context.Background(), commerceBootTimeout)
+		defer bootCancel()
 
-	var (
-		linked   *linkStore
-		linkErr  error
-		baseHost cstore.Host
-		baseErr  error
-		prepWG   sync.WaitGroup
-	)
-	prepWG.Add(2)
-	go func() {
-		defer prepWG.Done()
-		linked, linkErr = retry(bootCtx, lg, "open plan links", func() (*linkStore, error) {
-			return openLinksFn(lg, dataDir)
-		})
-	}()
-	go func() {
-		defer prepWG.Done()
-		baseHost, baseErr = placeBase(bootCtx, lg, dataDir)
-	}()
-	prepWG.Wait()
-	if linkErr != nil {
-		return failCommerceBoot(app, lg, "plan links not opened", linkErr)
-	}
-	if old := planLinks.Swap(linked); old != nil {
-		_ = old.Close()
-	}
+		var (
+			linked   *linkStore
+			linkErr  error
+			baseHost cstore.Host
+			baseErr  error
+			prepWG   sync.WaitGroup
+		)
+		prepWG.Add(2)
+		go func() {
+			defer prepWG.Done()
+			linked, linkErr = retry(bootCtx, lg, "open plan links", func() (*linkStore, error) {
+				return openLinksFn(lg, dataDir)
+			})
+		}()
+		go func() {
+			defer prepWG.Done()
+			baseHost, baseErr = placeBase(bootCtx, lg, dataDir)
+		}()
+		prepWG.Wait()
+		if linkErr != nil {
+			return fmt.Errorf("plan links not opened: %w", linkErr)
+		}
+		if old := planLinks.Swap(linked); old != nil {
+			_ = old.Close()
+		}
 
-	embedded, err := retry(bootCtx, lg, "embed commerce", func() (*commercemod.Embedded, error) {
-		bh, berr := baseHost, baseErr
-		if berr != nil {
-			bh, berr = placeBase(bootCtx, lg, dataDir)
+		embedded, err := retry(bootCtx, lg, "embed commerce", func() (*commercemod.Embedded, error) {
+			bh, berr := baseHost, baseErr
 			if berr != nil {
-				return nil, berr
+				bh, berr = placeBase(bootCtx, lg, dataDir)
+				if berr != nil {
+					return nil, berr
+				}
+				baseHost, baseErr = bh, nil
 			}
-			baseHost, baseErr = bh, nil
-		}
-		return embedCommerceFn(bootCtx, commercemod.EmbedConfig{
-			DataDir: dataDir,
-			Seam:    seam(dataDir, lg),
-			// The module's Base (its cache and settings): two schemas of hanzo-sql and a
-			// bucket when the deployment keeps its state there, else the files (base.go).
-			Base: bh,
-			// RequireIdentity stays gateway-owned: the gateway in front of the cloud
-			// binary is the trust boundary per HIP-0026.
-			RequireIdentity: false,
-			// THE native co-residence contract: commerce registers its routes on
-			// cloud's own app — no second engine, no net/http adaptation.
-			App: app,
-			// ONE LEDGER: commerce's POST /v1/billing/credit mints into cloud's native
-			// finance ledger (the SAME per-org account the AI spend-gate reads), so a
-			// granted credit is immediately spendable. commercemod.Embed calls
-			// creditledger.Set(this) before routes register; nil would leave commerce on
-			// its own datastore (standalone), but in this unified binary finance is
-			// co-resident, so we inject the finance-backed ledger adapter.
-			Ledger: ledger{},
-			// THE HOST'S PLAN LINKS: an org linked via /v1/billing/link holds no
-			// subscription row in its own commerce datastore, so commerce's admin
-			// paywall (GET /v1/commerce/store/access + paywall.Require) asks borrowed.
-			PlanLink: func(ctx context.Context, org string) (bool, error) {
-				_, ok, err := borrowed(ctx, strings.TrimSpace(org))
-				return ok, err
-			},
-			// THE HOST'S SECRET PLANE, in-process. deps.KMS is the embedded KMS this
-			// binary already runs (the logs say so at boot: "deps.KMS -> the kms app
-			// over the internal plane"), so commerce reads a deployment secret by
-			// asking its host rather than through an env fan-out — KMS to a k8s
-			// Secret to a pod variable, three places to go stale and a restart to
-			// pick up a rotation. nil when this build has no KMS, which commerce
-			// treats as "fall back", never as an error.
-			Secrets: hostSecrets(deps.KMS),
-			// The kind a new org's record is born in: live on mainnet, test on every
-			// other network (see born).
-			Born: born(),
-			// The most any org transacts in: no cap on mainnet, test on every other
-			// network (see ceiling).
-			Ceiling: ceiling(),
-			// Commerce's outbound mail — the operator's notice of every paid plan sale —
-			// goes out on the notify rail, the same delivery IAM's codes use (see mail.go).
-			Mail: notifyMail{},
+			return embedCommerceFn(bootCtx, commercemod.EmbedConfig{
+				DataDir: dataDir,
+				Seam:    seam(dataDir, lg),
+				// The module's Base (its cache and settings): two schemas of hanzo-sql and a
+				// bucket when the deployment keeps its state there, else the files (base.go).
+				Base: bh,
+				// RequireIdentity stays gateway-owned: the gateway in front of the cloud
+				// binary is the trust boundary per HIP-0026.
+				RequireIdentity: false,
+				// THE native co-residence contract: commerce registers its routes on
+				// cloud's own app — no second engine, no net/http adaptation.
+				App: app,
+				// ONE LEDGER: commerce's POST /v1/billing/credit mints into cloud's native
+				// finance ledger (the SAME per-org account the AI spend-gate reads), so a
+				// granted credit is immediately spendable. commercemod.Embed calls
+				// creditledger.Set(this) before routes register; nil would leave commerce on
+				// its own datastore (standalone), but in this unified binary finance is
+				// co-resident, so we inject the finance-backed ledger adapter.
+				Ledger: ledger{},
+				// THE HOST'S PLAN LINKS: an org linked via /v1/billing/link holds no
+				// subscription row in its own commerce datastore, so commerce's admin
+				// paywall (GET /v1/commerce/store/access + paywall.Require) asks borrowed.
+				PlanLink: func(ctx context.Context, org string) (bool, error) {
+					_, ok, err := borrowed(ctx, strings.TrimSpace(org))
+					return ok, err
+				},
+				// THE HOST'S SECRET PLANE, in-process. deps.KMS is the embedded KMS this
+				// binary already runs (the logs say so at boot: "deps.KMS -> the kms app
+				// over the internal plane"), so commerce reads a deployment secret by
+				// asking its host rather than through an env fan-out — KMS to a k8s
+				// Secret to a pod variable, three places to go stale and a restart to
+				// pick up a rotation. nil when this build has no KMS, which commerce
+				// treats as "fall back", never as an error.
+				Secrets: hostSecrets(deps.KMS),
+				// The kind a new org's record is born in: live on mainnet, test on every
+				// other network (see born).
+				Born: born(),
+				// The most any org transacts in: no cap on mainnet, test on every other
+				// network (see ceiling).
+				Ceiling: ceiling(),
+				// Commerce's outbound mail — the operator's notice of every paid plan sale —
+				// goes out on the notify rail, the same delivery IAM's codes use (see mail.go).
+				Mail: notifyMail{},
+			})
 		})
-	})
-	if err != nil {
-		if cur := planLinks.Swap(nil); cur != nil {
-			_ = cur.Close()
+		if err != nil {
+			if cur := planLinks.Swap(nil); cur != nil {
+				_ = cur.Close()
+			}
+			return fmt.Errorf("commerce embed failed: %w", err)
 		}
-		return failCommerceBoot(app, lg, "commerce embed failed", err)
-	}
 
-	// Public published-storefront host resolution (fail-closed): lets
-	// unauthenticated shoppers on a verified live storefront host (e.g.
-	// carbon.hanzo.app, carbondistrict.ie, carbondistrict.co.uk) read ONLY
-	// published catalog and vehicle-fitment projections while keeping all
-	// merchant routes, private inventory, and mutations strictly authenticated.
-	commercemid.SetPublicStorefrontResolver(resolvePublicStorefrontOrg)
+		// The liveness probe, typed, so it is a published op like every other. It
+		// comes ahead of the middleware below, which would ask it for a token, and
+		// only once commerce is embedded: until then the host answers this address
+		// for an absent commerce. The plugin declares OwnsHealth, so the host adds
+		// no second one.
+		app.Group("/v1/commerce").Get("/health", health)
 
-	// Native checkout customer mail approval gate and keyed delivery rail: every
-	// outbound customer confirmation or tracking message must consume ONE human
-	// approval in Hanzo Auto (automations_approvals) over the internal peer plane
-	// and dispatch with its deterministic Idempotency-Key through Hanzo Notify.
-	commercestore.Approvals = autoApprover{}
-	commercestore.SendOrderMailKeyed = (notifyMail{}).SendKeyed
+		// Public published-storefront host resolution (fail-closed): lets
+		// unauthenticated shoppers on a verified live storefront host (e.g.
+		// carbon.hanzo.app, carbondistrict.ie, carbondistrict.co.uk) read ONLY
+		// published catalog and vehicle-fitment projections while keeping all
+		// merchant routes, private inventory, and mutations strictly authenticated.
+		commercemid.SetPublicStorefrontResolver(resolvePublicStorefrontOrg)
 
-	// THE ONE GROUP the module's own route tables bind onto, at commerce's own
-	// root. Chain mirrors the standalone /v1 bundle: gated request context, host,
-	// IAM resolution; each Route's own tokenRequired arg gates its CRUD. The
-	// bundles bind the module's route table, so no route in them is typed yet —
-	// module work, per the module-handler note.
-	//
-	// The prefix is what folds the addresses. Each of these tables registers
-	// RELATIVE to the group it is handed — store.Route at /store, catalogapi at
-	// /catalog, planapi at /plans — so opening the group at /v1/commerce puts
-	// every one of them under commerce's root and the top-level /v1/store,
-	// /v1/catalog and /v1/plans spellings cease to exist (HIP-1220 §1). It was
-	// /v1, which is also why this file needed a Global middleware grant and a
-	// commerceErrorScope guard to keep commerce's JSON error envelope off every
-	// sibling subsystem mounted after it.
-	//
-	// It is the SAME group the merchant resources bind onto further down: two
-	// groups at one prefix with one chain would run that chain twice per request.
-	commerceV1 := app.Group("/v1/commerce")
-	commerceV1.Use(commercemid.AddHost(), commercemid.RequestContext(), commerceErrorScope())
-	// Unconditional, exactly like the standalone bundle: IAMTokenRequired
-	// no-ops gracefully when IAM is not initialized.
-	commerceV1.Use(iammiddleware.IAMTokenRequired())
-	commercestore.RouteCore(commerceV1, commercemid.TokenRequired())
-	exposeStorefront(app)
+		// Native checkout customer mail approval gate and keyed delivery rail: every
+		// outbound customer confirmation or tracking message must consume ONE human
+		// approval in Hanzo Auto (automations_approvals) over the internal peer plane
+		// and dispatch with its deterministic Idempotency-Key through Hanzo Notify.
+		commercestore.Approvals = autoApprover{}
+		commercestore.SendOrderMailKeyed = (notifyMail{}).SendKeyed
 
-	// Platform-admin catalog CMS on the SAME group: GET/POST/PUT/DELETE
-	// /v1/commerce/catalog/entries + POST /v1/commerce/catalog/seed. setupRoutes wires only the
-	// public read (/v1/commerce/catalog); the CRUD rides the standalone /v1 bundle
-	// (api.Route → catalogApi.AdminRoute), which the co-resident embed skips — so
-	// register it here, exactly as the standalone does. The group's IAMTokenRequired
-	// populates the claims each handler's requireSuperAdmin reads (anon → 403, a
-	// platform admin edits); it is cross-tenant data, never org-scoped.
-	//
-	// TokenRequired is passed for the same reason the standalone passes it
-	// (api.Route hands AdminRoute its adminRequired). The scheduled runs that
-	// reach these routes — the model sync, the auto-recharge poke below — are the
-	// platform's own application, an IAM identity under the reserved admin org,
-	// and IsPlatform admits it; a shared service token used to be their only
-	// door, and when it was not wired the model sync 403'd on every attempt and
-	// the catalog sat empty in production.
-	// The bundle binds the module's own route table, so no route in it is
-	// typed yet — module work, per the module-handler note.
-	catalogapi.AdminRoute(commerceV1, commercemid.TokenRequired())
+		// THE ONE GROUP the module's own route tables bind onto, at commerce's own
+		// root. Chain mirrors the standalone /v1 bundle: gated request context, host,
+		// IAM resolution; each Route's own tokenRequired arg gates its CRUD. The
+		// bundles bind the module's route table, so no route in them is typed yet —
+		// module work, per the module-handler note.
+		//
+		// The prefix is what folds the addresses. Each of these tables registers
+		// RELATIVE to the group it is handed — store.Route at /store, catalogapi at
+		// /catalog, planapi at /plans — so opening the group at /v1/commerce puts
+		// every one of them under commerce's root and the top-level /v1/store,
+		// /v1/catalog and /v1/plans spellings cease to exist (HIP-1220 §1). It was
+		// /v1, which is also why this file needed a Global middleware grant and a
+		// commerceErrorScope guard to keep commerce's JSON error envelope off every
+		// sibling subsystem mounted after it.
+		//
+		// It is the SAME group the merchant resources bind onto further down: two
+		// groups at one prefix with one chain would run that chain twice per request.
+		commerceV1 := app.Group("/v1/commerce")
+		commerceV1.Use(commercemid.AddHost(), commercemid.RequestContext(), commerceErrorScope())
+		// Unconditional, exactly like the standalone bundle: IAMTokenRequired
+		// no-ops gracefully when IAM is not initialized.
+		commerceV1.Use(iammiddleware.IAMTokenRequired())
+		commercestore.RouteCore(commerceV1, commercemid.TokenRequired())
+		exposeStorefront(app)
 
-	// The plan authority's raw rows on the SAME group: GET /v1/commerce/plans/entries,
-	// requireSuperAdmin-gated by the handler (anon → 403). It is the one route of
-	// api/plan this binary mounts. A plan is added or restated through the admin
-	// app's typed ops (POST /v1/admin/plans, PUT /v1/admin/plans/:slug), which gate,
-	// audit with the row before and after, and ask exposeAuthority's plane ops; the
-	// boot seed below reconciles the rest to the shipped catalog.
-	commerceV1.Group("/plans").Raw(http.MethodGet, "/entries", planapi.ListEntries)
+		// Platform-admin catalog CMS on the SAME group: GET/POST/PUT/DELETE
+		// /v1/commerce/catalog/entries + POST /v1/commerce/catalog/seed. setupRoutes wires only the
+		// public read (/v1/commerce/catalog); the CRUD rides the standalone /v1 bundle
+		// (api.Route → catalogApi.AdminRoute), which the co-resident embed skips — so
+		// register it here, exactly as the standalone does. The group's IAMTokenRequired
+		// populates the claims each handler's requireSuperAdmin reads (anon → 403, a
+		// platform admin edits); it is cross-tenant data, never org-scoped.
+		//
+		// TokenRequired is passed for the same reason the standalone passes it
+		// (api.Route hands AdminRoute its adminRequired). The scheduled runs that
+		// reach these routes — the model sync, the auto-recharge poke below — are the
+		// platform's own application, an IAM identity under the reserved admin org,
+		// and IsPlatform admits it; a shared service token used to be their only
+		// door, and when it was not wired the model sync 403'd on every attempt and
+		// the catalog sat empty in production.
+		// The bundle binds the module's own route table, so no route in it is
+		// typed yet — module work, per the module-handler note.
+		catalogapi.AdminRoute(commerceV1, commercemid.TokenRequired())
 
-	// The RATE authority's CRUD — what one unit of anything costs, edited at
-	// admin.hanzo.ai. Same shape and gate as the plan CRUD beside it: a rate is
-	// cross-tenant money, so every handler asks IsSuperAdmin itself rather than
-	// trusting the bundle's token gate.
-	//
-	// It takes NO seed source, deliberately. Plans carry an embed the boot seed
-	// reconciles against; rates do not, because the document that fills them is
-	// 506 published prices and compiling it in is what made a price change wait
-	// for a build. POST /v1/rates/import loads it instead, reconciling rather
-	// than replacing, so an operator's edit is never overwritten by an import.
-	rateapi.AdminRoute(commerceV1)
+		// The plan authority's raw rows on the SAME group: GET /v1/commerce/plans/entries,
+		// requireSuperAdmin-gated by the handler (anon → 403). It is the one route of
+		// api/plan this binary mounts. A plan is added or restated through the admin
+		// app's typed ops (POST /v1/admin/plans, PUT /v1/admin/plans/:slug), which gate,
+		// audit with the row before and after, and ask exposeAuthority's plane ops; the
+		// boot seed below reconciles the rest to the shipped catalog.
+		commerceV1.Group("/plans").Raw(http.MethodGet, "/entries", planapi.ListEntries)
 
-	// Plan authority rows are managed dynamically via admin.hanzo.ai APIs or
-	// explicit CLI migrate/seed commands, never mutated or scanned on pod boot.
+		// The RATE authority's CRUD — what one unit of anything costs, edited at
+		// admin.hanzo.ai. Same shape and gate as the plan CRUD beside it: a rate is
+		// cross-tenant money, so every handler asks IsSuperAdmin itself rather than
+		// trusting the bundle's token gate.
+		//
+		// It takes NO seed source, deliberately. Plans carry an embed the boot seed
+		// reconciles against; rates do not, because the document that fills them is
+		// 506 published prices and compiling it in is what made a price change wait
+		// for a build. POST /v1/rates/import loads it instead, reconciling rather
+		// than replacing, so an operator's edit is never overwritten by an import.
+		rateapi.AdminRoute(commerceV1)
 
-	// THE MERCHANT RESOURCES, at the endpoint every Hanzo surface is told to
-	// use: api.hanzo.ai/v1/commerce/<kind> — products, variants, collections,
-	// discounts, sales channels, stock locations, webhooks.
-	//
-	// Commerce is a PLUGIN of this binary, so its merchant surface is reachable
-	// through this binary or it is not reachable at all — there is no separate
-	// commerce backend to fall back to. Every admin data view is served by the
-	// resource bundle mounted here.
-	//
-	// It calls the resources LEAF rather than commerce's api.Route. Route also
-	// binds an index route, a permissive CORS policy and a wildcard OPTIONS onto
-	// whatever router it is handed — right for a process that owns its tree,
-	// wrong in this shared one. Importing that package would also drag checkout,
-	// subscriptions and thirdparty/netlify, which this binary deliberately does
-	// not carry.
-	//
-	// A DUPLICATE DECLARATION IS A BOOT PANIC, not a silent merge. This comment
-	// used to say byte-identical patterns "merge silently, first wins"; measured
-	// against the zip this tree pins, they do not — the composer refuses the
-	// program outright and names every conflicting pair with file:line:
-	//
-	//	zip: this program does not compose, so it has no projection:
-	//	zip: GET /v1/collection: declared by "/collection" at rest/rest.go:133
-	//	  (via root → /v1 → /collection) and by "/collection" at rest/rest.go:133
-	//
-	// WHERE it lands differs by zip version, and both are before a request is
-	// served: this tree resolves v1.25.1, which accepts the second Route() call
-	// and refuses when the program is COMPOSED; commerce standalone pins v1.24.2,
-	// which refuses inside Route(). So a check that only registers reads "fine"
-	// here and is measuring nothing — ask for the composition.
-	//
-	// That matters for anything ADDED here later: a kind may be registered in
-	// exactly ONE place. Putting a kind on this leaf while commerce's api.Route
-	// still registers it takes the STANDALONE down at boot, and the failure is
-	// in the other binary from the one that changed.
-	//
-	// productEvents is nil: the storefront publish loop belongs to the
-	// standalone's event bus, and the CRUD does not depend on it.
-	//
-	// It binds onto the group opened above rather than a second one at the same
-	// prefix: same address, same chain, so two groups would run AddHost,
-	// RequestContext and IAMTokenRequired twice on every merchant request.
-	commerceresources.Route(
-		commerceV1,
-		commercemid.TokenRequired(),
-		commercemid.TokenRequired(permission.Admin),
-		paywall.Require,
-		nil,
-	)
+		// Plan authority rows are managed dynamically via admin.hanzo.ai APIs or
+		// explicit CLI migrate/seed commands, never mutated or scanned on pod boot.
 
-	// Automotive fitment (vehicles, compatibility verdicts and storefront
-	// eligibility): reads require a valid org or storefront token; writes check
-	// RequireAdmin inside each handler.
-	fitmentapi.Route(commerceV1, commercemid.TokenRequired())
+		// THE MERCHANT RESOURCES, at the endpoint every Hanzo surface is told to
+		// use: api.hanzo.ai/v1/commerce/<kind> — products, variants, collections,
+		// discounts, sales channels, stock locations, webhooks.
+		//
+		// Commerce is a PLUGIN of this binary, so its merchant surface is reachable
+		// through this binary or it is not reachable at all — there is no separate
+		// commerce backend to fall back to. Every admin data view is served by the
+		// resource bundle mounted here.
+		//
+		// It calls the resources LEAF rather than commerce's api.Route. Route also
+		// binds an index route, a permissive CORS policy and a wildcard OPTIONS onto
+		// whatever router it is handed — right for a process that owns its tree,
+		// wrong in this shared one. Importing that package would also drag checkout,
+		// subscriptions and thirdparty/netlify, which this binary deliberately does
+		// not carry.
+		//
+		// A DUPLICATE DECLARATION IS A BOOT PANIC, not a silent merge. This comment
+		// used to say byte-identical patterns "merge silently, first wins"; measured
+		// against the zip this tree pins, they do not — the composer refuses the
+		// program outright and names every conflicting pair with file:line:
+		//
+		//	zip: this program does not compose, so it has no projection:
+		//	zip: GET /v1/collection: declared by "/collection" at rest/rest.go:133
+		//	  (via root → /v1 → /collection) and by "/collection" at rest/rest.go:133
+		//
+		// WHERE it lands differs by zip version, and both are before a request is
+		// served: this tree resolves v1.25.1, which accepts the second Route() call
+		// and refuses when the program is COMPOSED; commerce standalone pins v1.24.2,
+		// which refuses inside Route(). So a check that only registers reads "fine"
+		// here and is measuring nothing — ask for the composition.
+		//
+		// That matters for anything ADDED here later: a kind may be registered in
+		// exactly ONE place. Putting a kind on this leaf while commerce's api.Route
+		// still registers it takes the STANDALONE down at boot, and the failure is
+		// in the other binary from the one that changed.
+		//
+		// productEvents is nil: the storefront publish loop belongs to the
+		// standalone's event bus, and the CRUD does not depend on it.
+		//
+		// It binds onto the group opened above rather than a second one at the same
+		// prefix: same address, same chain, so two groups would run AddHost,
+		// RequestContext and IAMTokenRequired twice on every merchant request.
+		commerceresources.Route(
+			commerceV1,
+			commercemid.TokenRequired(),
+			commercemid.TokenRequired(permission.Admin),
+			paywall.Require,
+			nil,
+		)
 
-	// Inventory, fulfilment and made-to-order production surfaces for physical
-	// retail merchants. merchantWrites opens a group carrying TokenRequired,
-	// RequireAdmin-on-write and paywall.Require ahead of every route chain —
-	// including custom sub-routes like POST /inventorylevel/:id/adjust that
-	// rest.Route registers without the base CRUD args, so middleware.Namespace()
-	// never runs before authentication and unentitled or non-admin writes are
-	// refused before reaching the store.
-	merchantWrites := commerceV1.Group("",
-		commercemid.TokenRequired(),
-		func(c *zip.Ctx) error {
-			switch c.Method() {
-			case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-				if !commercemid.RequireAdmin(c) {
-					return nil
+		// Automotive fitment (vehicles, compatibility verdicts and storefront
+		// eligibility): reads require a valid org or storefront token; writes check
+		// RequireAdmin inside each handler.
+		fitmentapi.Route(commerceV1, commercemid.TokenRequired())
+
+		// Inventory, fulfilment and made-to-order production surfaces for physical
+		// retail merchants. merchantWrites opens a group carrying TokenRequired,
+		// RequireAdmin-on-write and paywall.Require ahead of every route chain —
+		// including custom sub-routes like POST /inventorylevel/:id/adjust that
+		// rest.Route registers without the base CRUD args, so middleware.Namespace()
+		// never runs before authentication and unentitled or non-admin writes are
+		// refused before reaching the store.
+		merchantWrites := commerceV1.Group("",
+			commercemid.TokenRequired(),
+			func(c *zip.Ctx) error {
+				switch c.Method() {
+				case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+					if !commercemid.RequireAdmin(c) {
+						return nil
+					}
+				}
+				return c.Next()
+			},
+			paywall.Require,
+		)
+		inventoryapi.Route(merchantWrites)
+		fulfillmentapi.Route(merchantWrites)
+		productionapi.Route(commerceV1, commercemid.TokenRequired(), paywall.Require)
+
+		// The provider webhook route, POST /v1/commerce/webhooks/:provider, is
+		// commerce's own declaration (its setupRoutes, on the shared app), so this
+		// binary and a standalone commerce serve it from one place. It stays in this
+		// process because the signature is over the RAW body — Square signs the
+		// notification URL concatenated with it — and because the handler settles out
+		// of the store this process owns.
+
+		// EVERY /v1/billing ENDPOINT IS GONE FROM THIS FILE, and what replaced them is
+		// beside them: the plane ops in this package's *_rpc.go files.
+		//
+		// There used to be thirty-seven registrations here, each one a commerce
+		// module handler mounted at a /v1/billing address with its own gate chain
+		// re-derived by hand — the console reads, the mint writes, the spend-cap
+		// CRUD. They were right to exist: commerce's own route
+		// bundle is never compiled into this binary, so an address nothing named here
+		// reached nobody, and the history each of them carried was a real outage.
+		//
+		// They were also the wrong app's addresses. /v1/billing is the billing
+		// capability's root (HIP-0018 carries `capability: billing`; HIP-1220 §2 says
+		// commerce must not serve it), and every one of those thirty-seven was a line
+		// in openapi/misfiled.txt. So the endpoints moved to apps/billing and the ANSWERS
+		// stayed here, where the store is: each question is a plane op on a
+		// value-taking core exported by the module, and billing asks it by name.
+		//
+		// What that bought beyond conformance is the gate chains. A relayed op takes
+		// its tenant from the caller — there is no org field on any input — and its
+		// billing subject from the endpoint that resolved it, so the pin that eight
+		// separate PinBillingSubject links used to apply per route is now a property
+		// of the types. A route cannot be added here that forgets it, because there is
+		// no route here to add.
+
+		// In-process clients:
+		//   - the commerce transport routes the S2S billing byte-stream into the co-resident
+		//     app (the metering debit path) instead of a socket to a standalone pod.
+		//   - the commerce client reads the Embedded's datastore DIRECTLY (entitlements +
+		//     BalanceCents) — no HTTP shape at all.
+		transport.SetZipApp(host) // the app requests arrive on, whichever mounted the routes
+		PublishEmbedded(embedded)
+
+		cron.RegisterTask("commerce-migrate-retired", func(ctx context.Context, _ json.RawMessage) (string, error) {
+			m, err := commercebilling.MigrateRetired(ctx)
+			if err != nil {
+				return "", err
+			}
+			summary := fmt.Sprintf("commerce-migrate-retired ok: moved=%d left=%d busy=%d errors=%d",
+				len(m.Moved), m.Left, m.Busy, len(m.Errors))
+			if len(m.Errors) > 0 {
+				return summary, fmt.Errorf("%s (%s)", summary, strings.Join(m.Errors, "; "))
+			}
+			return summary, nil
+		})
+
+		// The agent checkout protocols (agentic.go): each mounts only when its operator
+		// configured it, and only here, over the checkout the embed above just booted.
+		mountAgentic(app, lg, hostSecrets(deps.KMS))
+
+		// Usage-cap enforcement on the FINANCE path. The unified binary records usage in
+		// the finance ledger (fin.RecordUsage), NOT commerce's transaction store — which
+		// it leaves empty — so the cap must read spend from, and fire alerts on, the
+		// finance ledger. Two clients, both scoped by the (project, service) each finance
+		// entry records:
+		//   - SetPeriodSpendReader: AuthorizeSpendCap's scopeSpentCents reads the cap's
+		//     scope's finance period spend instead of the empty commerce transaction
+		//     ledger, so a real LLM request increments the cap's `spent` and trips the 402.
+		//   - SetUsageHook: after each finance debit, fire the org's alerts on the
+		//     SAME crossing (the alert half), reading the same finance spend + debouncing.
+		commercebilling.SetPeriodSpendReader(financePeriodSpend)
+		// An org on account (account.go): finance gives its own account a line with no
+		// limit, and after each debit the SuperAdmins hear when it owes past the alert.
+		onAccount.trail = deps.Audit
+		financeclient.SetAccount(onAccount.on)
+		financeclient.SetUsageHook(func(org string, test bool, project, service string) {
+			fireCapAlert(org, test, project, service)
+			onAccount.owing(org, test)
+			if !test {
+				mirrorOrgBook(org)
+			}
+		})
+		// Credits added tell the deployment once, where the wallet's balance rises (funds.go).
+		financeclient.SetDepositHook(func(org string) {
+			told(org, funds.Credit)
+			mirrorOrgBook(org)
+		})
+
+		// Silence commerce's verbose per-key-encode [DEBUG] log spam outside dev BEFORE
+		// background sweeps start — in prod commerce emitted 115+ [DEBUG] lines/sec (Encode ...).
+		if e := strings.ToLower(strings.TrimSpace(cloud.Env())); e != "dev" && e != "development" {
+			commercelog.SetVerbose(false)
+		}
+
+		// Heal any stale exchange shared-address collisions asynchronously so 52+ watched pairs
+		// across thousands of orgs never block lazy plugin socket bind past the 90s startup timeout.
+		go healAllWatchedCollisions(bgCtx)
+		startWatcherHealthMonitor(bgCtx, lg, deps.Audit)
+		checkoutRelease := startCheckoutReleaseHost(bgCtx, lg)
+
+		app.OnShutdown(func(ctx context.Context) error {
+			cron.UnregisterTask("commerce-migrate-retired")
+			bgCancel()
+			checkoutRelease.stop()
+			transport.SetHandler(nil)
+			if published.CompareAndSwap(embedded, nil) {
+				if err := embedded.Stop(ctx); err != nil {
+					lg.Warn("commerce embed stop error", "err", err)
 				}
 			}
-			return c.Next()
-		},
-		paywall.Require,
-	)
-	inventoryapi.Route(merchantWrites)
-	fulfillmentapi.Route(merchantWrites)
-	productionapi.Route(commerceV1, commercemid.TokenRequired(), paywall.Require)
-
-	// The provider webhook route, POST /v1/commerce/webhooks/:provider, is
-	// commerce's own declaration (its setupRoutes, on the shared app), so this
-	// binary and a standalone commerce serve it from one place. It stays in this
-	// process because the signature is over the RAW body — Square signs the
-	// notification URL concatenated with it — and because the handler settles out
-	// of the store this process owns.
-
-	// EVERY /v1/billing ENDPOINT IS GONE FROM THIS FILE, and what replaced them is
-	// beside them: the plane ops in this package's *_rpc.go files.
-	//
-	// There used to be thirty-seven registrations here, each one a commerce
-	// module handler mounted at a /v1/billing address with its own gate chain
-	// re-derived by hand — the console reads, the mint writes, the spend-cap
-	// CRUD. They were right to exist: commerce's own route
-	// bundle is never compiled into this binary, so an address nothing named here
-	// reached nobody, and the history each of them carried was a real outage.
-	//
-	// They were also the wrong app's addresses. /v1/billing is the billing
-	// capability's root (HIP-0018 carries `capability: billing`; HIP-1220 §2 says
-	// commerce must not serve it), and every one of those thirty-seven was a line
-	// in openapi/misfiled.txt. So the endpoints moved to apps/billing and the ANSWERS
-	// stayed here, where the store is: each question is a plane op on a
-	// value-taking core exported by the module, and billing asks it by name.
-	//
-	// What that bought beyond conformance is the gate chains. A relayed op takes
-	// its tenant from the caller — there is no org field on any input — and its
-	// billing subject from the endpoint that resolved it, so the pin that eight
-	// separate PinBillingSubject links used to apply per route is now a property
-	// of the types. A route cannot be added here that forgets it, because there is
-	// no route here to add.
-
-	// In-process clients:
-	//   - the commerce transport routes the S2S billing byte-stream into the co-resident
-	//     app (the metering debit path) instead of a socket to a standalone pod.
-	//   - the commerce client reads the Embedded's datastore DIRECTLY (entitlements +
-	//     BalanceCents) — no HTTP shape at all.
-	transport.SetZipApp(app)
-	PublishEmbedded(embedded)
-
-	cron.RegisterTask("commerce-migrate-retired", func(ctx context.Context, _ json.RawMessage) (string, error) {
-		m, err := commercebilling.MigrateRetired(ctx)
-		if err != nil {
-			return "", err
-		}
-		summary := fmt.Sprintf("commerce-migrate-retired ok: moved=%d left=%d busy=%d errors=%d",
-			len(m.Moved), m.Left, m.Busy, len(m.Errors))
-		if len(m.Errors) > 0 {
-			return summary, fmt.Errorf("%s (%s)", summary, strings.Join(m.Errors, "; "))
-		}
-		return summary, nil
-	})
-
-	// The agent checkout protocols (agentic.go): each mounts only when its operator
-	// configured it, and only here, over the checkout the embed above just booted.
-	mountAgentic(app, lg, hostSecrets(deps.KMS))
-
-	// Usage-cap enforcement on the FINANCE path. The unified binary records usage in
-	// the finance ledger (fin.RecordUsage), NOT commerce's transaction store — which
-	// it leaves empty — so the cap must read spend from, and fire alerts on, the
-	// finance ledger. Two clients, both scoped by the (project, service) each finance
-	// entry records:
-	//   - SetPeriodSpendReader: AuthorizeSpendCap's scopeSpentCents reads the cap's
-	//     scope's finance period spend instead of the empty commerce transaction
-	//     ledger, so a real LLM request increments the cap's `spent` and trips the 402.
-	//   - SetUsageHook: after each finance debit, fire the org's alerts on the
-	//     SAME crossing (the alert half), reading the same finance spend + debouncing.
-	commercebilling.SetPeriodSpendReader(financePeriodSpend)
-	// An org on account (account.go): finance gives its own account a line with no
-	// limit, and after each debit the SuperAdmins hear when it owes past the alert.
-	onAccount.trail = deps.Audit
-	financeclient.SetAccount(onAccount.on)
-	financeclient.SetUsageHook(func(org string, test bool, project, service string) {
-		fireCapAlert(org, test, project, service)
-		onAccount.owing(org, test)
-		if !test {
-			mirrorOrgBook(org)
-		}
-	})
-	// Credits added tell the deployment once, where the wallet's balance rises (funds.go).
-	financeclient.SetDepositHook(func(org string) {
-		told(org, funds.Credit)
-		mirrorOrgBook(org)
-	})
-
-	// Silence commerce's verbose per-key-encode [DEBUG] log spam outside dev BEFORE
-	// background sweeps start — in prod commerce emitted 115+ [DEBUG] lines/sec (Encode ...).
-	if e := strings.ToLower(strings.TrimSpace(cloud.Env())); e != "dev" && e != "development" {
-		commercelog.SetVerbose(false)
-	}
-
-	// Heal any stale exchange shared-address collisions asynchronously so 52+ watched pairs
-	// across thousands of orgs never block lazy plugin socket bind past the 90s startup timeout.
-	go healAllWatchedCollisions(bgCtx)
-	startWatcherHealthMonitor(bgCtx, lg, deps.Audit)
-	checkoutRelease := startCheckoutReleaseHost(bgCtx, lg)
-
-	app.OnShutdown(func(ctx context.Context) error {
-		cron.UnregisterTask("commerce-migrate-retired")
-		bgCancel()
-		checkoutRelease.stop()
-		transport.SetHandler(nil)
-		if published.CompareAndSwap(embedded, nil) {
-			if err := embedded.Stop(ctx); err != nil {
-				lg.Warn("commerce embed stop error", "err", err)
+			if cur := planLinks.Swap(nil); cur != nil {
+				_ = cur.Close()
 			}
-		}
-		if cur := planLinks.Swap(nil); cur != nil {
-			_ = cur.Close()
-		}
-		return nil
-	})
+			return nil
+		})
 
-	lg.Info("commerce embedded natively (hanzoai/commerce module on the shared zip app)",
-		"data_dir", dataDir,
-		"brand", cloud.Brand(),
-		"env", cloud.Env(),
-	)
+		lg.Info("commerce embedded natively (hanzoai/commerce module on the shared zip app)",
+			"data_dir", dataDir,
+			"brand", cloud.Brand(),
+			"env", cloud.Env(),
+		)
+		return nil
+	}
+	if err := serve(app, deps); err != nil {
+		return failCommerceBoot(app, deps, lg, serve, err)
+	}
 	return nil
 }
 
@@ -782,47 +786,19 @@ func retry[T any](ctx context.Context, lg luxlog.Logger, op string, open func() 
 	}
 }
 
-// failCommerceBoot handles an unrecoverable commerce startup failure.
+// failCommerceBoot handles a commerce that could not start.
 //
-// When running as a standalone zip plugin child (plane.UnderRouter() == true, i.e.
-// ZIP_ADDR is set), this process owns ONLY commerce — no sibling subsystem shares it.
-// Returning nil and mounting fail-closed 503 would bind ZIP_ADDR + commerce.sock and
-// leave a permanent zombie that never calls PublishEmbedded (causing /v1/billing/tier
-// and every plane op to answer 503 forever) and never gets restarted by zip's
-// supervisor. Returning the error exits the plugin cleanly so the host marks commerce
-// absent/degraded and restarts it cleanly via supervision / wake-on-demand.
-//
-// When running co-resident in a fused binary (!plane.UnderRouter()), returning an
-// error would abort the whole cloud process, so we keep the fail-closed 503 mount
-// and record readiness.Degraded("commerce", err).
-func failCommerceBoot(app *zip.App, lg luxlog.Logger, msg string, err error) error {
+// Under the router (plane.UnderRouter(), ZIP_ADDR set) this process owns only
+// commerce, so it returns the error and the supervisor starts it again. In the
+// fused binary the rest of Cloud stays up: commerce's prefixes answer 503, it is
+// named absent, and serve runs again with backoff until it succeeds.
+func failCommerceBoot(app *zip.App, deps cloud.Deps, lg luxlog.Logger, serve cloud.UseFunc, err error) error {
 	if plane.UnderRouter() {
-		lg.Error(msg+" — exiting standalone commerce plugin so supervisor can restart", "err", err)
-		return fmt.Errorf("%s: %w", msg, err)
+		lg.Error("commerce could not start — exiting the standalone plugin so it is started again", "err", err)
+		return err
 	}
-	lg.Error(msg+" — serving fail-closed 503 (cloud stays up)", "err", err)
-	// State, not just a log line: /v1/health reports this and the release smoke
-	// refuses an image whose planes are dead. Without it a fail-closed commerce
-	// is indistinguishable from a commerce that was never enabled.
-	readiness.Degraded("commerce", err)
-	mountCommerceFailClosed(app)
+	cloud.Degrade(app, cloud.Plugin{Name: "commerce", Use: serve, Prefixes: Prefixes}, deps, err)
 	return nil
-}
-
-// mountCommerceFailClosed serves an honest JSON 503 on every commerce prefix when
-// the embed cannot boot in a fused binary, so /v1/commerce/* answers
-// "commerce unavailable" instead of falling through to another subsystem's catch-all.
-func mountCommerceFailClosed(app *zip.App) {
-	failed := func(c *zip.Ctx) error {
-		c.SetHeader("Content-Type", "application/json")
-		return c.Bytes(http.StatusServiceUnavailable, []byte(`{"error":"commerce unavailable","code":503}`))
-	}
-	// Raw, and All on purpose: the degraded surface must shadow every method
-	// under every commerce prefix, and a typed op names one method at one path —
-	// projecting this would publish operations that do not exist.
-	for _, p := range Prefixes {
-		app.Group(p).Raw(zip.MethodAll, "/*", failed)
-	}
 }
 
 // financePeriodSpend is the usage-cap's period-spend source (injected into commerce
