@@ -1,6 +1,7 @@
 package sites
 
 import (
+	"slices"
 	"strings"
 
 	"hanzo.ai/cloud/sdk/brand"
@@ -62,8 +63,12 @@ func ConfigFromEnv(domain string) Config {
 // api.hanzo.ai (hanzo.ai). It is a floor, not a default — config adds to it and can
 // never subtract from it, exactly as CLOUD_SITES_RESERVED only ever adds to
 // baseReserved (reserved.go).
+//
+// Every registered brand's sign-in and API hosts are in it, since one binary serves
+// them all (lux.id, api.zoo.network). They are no tenant's to claim, and signing in
+// does not wait for a site lookup.
 func selfFloor(apex, domain string) []string {
-	out := make([]string, 0, 3)
+	out := []string{}
 	seen := map[string]bool{}
 	add := func(d string) {
 		if d = strings.ToLower(strings.TrimSpace(d)); d != "" && !seen[d] {
@@ -74,6 +79,19 @@ func selfFloor(apex, domain string) []string {
 	add(apex)
 	add(registrableDomain(apex))
 	add(registrableDomain(domain))
+	for _, host := range slices.Sorted(slices.Values(brand.IdentityHosts())) {
+		add(host)
+	}
+	for _, id := range brand.IDs() {
+		b := brand.For(id)
+		for _, d := range append([]string{b.Domain}, b.AltDomains...) {
+			if d != "" {
+				add("api." + d)
+				add("id." + d)
+				add("iam." + d)
+			}
+		}
+	}
 	return out
 }
 
