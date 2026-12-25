@@ -2,6 +2,8 @@ package cloud
 
 import (
 	"bytes"
+	"crypto"
+	"crypto/mldsa"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -10,6 +12,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"hanzo.ai/authz"
 )
 
 type lockedBuffer struct {
@@ -56,5 +60,30 @@ func TestARefusedTokenIsOneLinePerReason(t *testing.T) {
 	}
 	if strings.Contains(got, "alice") {
 		t.Errorf("the line names somebody:\n%s", got)
+	}
+}
+
+// A token's issuer and audience are reasons of their own. The issuer's refusal
+// is the verifier's own, so this reads it from the verifier.
+func TestARefusalNamesTheIssuerAndTheAudience(t *testing.T) {
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed := jwt.NewWithClaims(authz.SigningMethodMLDSA65, jwt.MapClaims{"iss": "https://elsewhere.example", "exp": time.Now().Add(time.Hour).Unix()})
+	signed.Header["kid"] = "k"
+	token, err := signed.SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, refused := authz.Verify(token, func(string) []crypto.PublicKey { return []crypto.PublicKey{key.Public()} }, []string{"https://id.example"})
+	for want, err := range map[string]error{
+		"unknown issuer": fmt.Errorf("identity: %w", refused),
+		"wrong audience": fmt.Errorf("authz: %w", jwt.ErrTokenInvalidAudience),
+		"wrong issuer":   fmt.Errorf("authz: %w", jwt.ErrTokenInvalidIssuer),
+	} {
+		if got := refusalReason(err); got != want {
+			t.Errorf("%v: %q, want %q", err, got, want)
+		}
 	}
 }
