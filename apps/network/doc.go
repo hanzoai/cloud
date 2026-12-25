@@ -43,6 +43,17 @@
 //	GET    /v1/network/publish/:app             inspect manifest & placements    -> MeshPublishView
 //	POST   /v1/network/publish/:app/reconcile   evict unhealthy & record receipt -> MeshReconcileView
 //
+// Zen 8 Open Network Community Scheduler & Settlement Outbox (community.go):
+//
+//	POST   /v1/network/nodes/register           register share_scope=network node -> CommunityNodeView
+//	POST   /v1/network/nodes/heartbeat          record heartbeats & eval 48h/D+1  -> CommunityHeartbeatOut
+//	POST   /v1/network/tasks/enqueue            enqueue typed task (SuperAdmin)   -> CommunityTaskView
+//	POST   /v1/network/tasks/lease              lease tier-matched typed task     -> CommunityTaskLeaseView
+//	POST   /v1/network/tasks/submit             verify Ed25519 receipt / slash    -> CommunityTaskSubmitOut
+//	GET    /v1/network/cohort                   live cohort counts by tier/queue  -> CommunityCohortView
+//	GET    /v1/network/settlements              pending/settled SI & slash outbox -> {settlements:[NetworkSettlementView]}
+//	POST   /v1/admin/network/settlements/ack    ack on-chain tx_hash (SuperAdmin) -> NetworkSettlementView
+//
 // and, beside the overlay, the way a person comes to be on it (access.go):
 //
 //	POST   /v1/network/invite/verify       is an invite code live?  ANONYMOUS     -> {valid}
