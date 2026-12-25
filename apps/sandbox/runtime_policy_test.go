@@ -246,3 +246,46 @@ func TestKVMAutoSelectionAndGracefulFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestSandboxAppArmorProfileEnv(t *testing.T) {
+	m := Sandbox{ID: "m_aa1", Org: "hanzo", Class: "dev", Pod: "m-aa1", Runtime: shared, Network: networkZT}
+	r := &runtime{}
+
+	check := func(t *testing.T, want string) {
+		t.Helper()
+		spec := r.podSpec(m, cred{}).Object["spec"].(map[string]any)
+		containers := spec["containers"].([]any)
+		if len(containers) < 2 {
+			t.Fatalf("expected sandbox + zt-tunnel containers, got %d", len(containers))
+		}
+		targets := []map[string]any{spec}
+		for _, raw := range containers {
+			targets = append(targets, raw.(map[string]any))
+		}
+		for i, obj := range targets {
+			gotAA, _, _ := unstructured.NestedString(obj, "securityContext", "appArmorProfile", "type")
+			if gotAA != want {
+				t.Fatalf("target[%d] appArmorProfile = %q, want %q", i, gotAA, want)
+			}
+			gotSec, _, _ := unstructured.NestedString(obj, "securityContext", "seccompProfile", "type")
+			if gotSec != "RuntimeDefault" {
+				t.Fatalf("target[%d] seccompProfile = %q, want RuntimeDefault", i, gotSec)
+			}
+		}
+	}
+
+	t.Run("defaults to RuntimeDefault", func(t *testing.T) {
+		t.Setenv("SANDBOX_APPARMOR_PROFILE", "")
+		check(t, "RuntimeDefault")
+	})
+
+	t.Run("unknown value fails closed to RuntimeDefault", func(t *testing.T) {
+		t.Setenv("SANDBOX_APPARMOR_PROFILE", "Localhost")
+		check(t, "RuntimeDefault")
+	})
+
+	t.Run("explicit Unconfined for L1 KVM nodes without host AppArmor", func(t *testing.T) {
+		t.Setenv("SANDBOX_APPARMOR_PROFILE", "Unconfined")
+		check(t, "Unconfined")
+	})
+}

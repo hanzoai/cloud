@@ -916,6 +916,17 @@ func (r *runtime) gone(ctx context.Context, name string) error {
 // is started again, where the sleep that was PID 1 took the pod down with it.
 const reaper = `while :; do sleep infinity & wait $!; done`
 
+// sandboxAppArmorProfile returns the pod/container appArmorProfile. Defaults to
+// RuntimeDefault (fail-closed on unrecognized values). Setting
+// SANDBOX_APPARMOR_PROFILE=Unconfined allows hardware-virtualized Kata pods to
+// start on L1 KVM nodes whose guest kernel does not enable host AppArmor.
+func sandboxAppArmorProfile() map[string]any {
+	if strings.EqualFold(strings.TrimSpace(env.Or("SANDBOX_APPARMOR_PROFILE", "")), "Unconfined") {
+		return map[string]any{"type": "Unconfined"}
+	}
+	return map[string]any{"type": "RuntimeDefault"}
+}
+
 // podSpec is the sandbox, stated once.
 func (r *runtime) podSpec(m Sandbox, cr cred) *unstructured.Unstructured {
 	k := classes[m.Class]
@@ -955,7 +966,7 @@ func (r *runtime) podSpec(m Sandbox, cr cred) *unstructured.Unstructured {
 			"privileged":               false,
 			"runAsNonRoot":             true,
 			"seccompProfile":           map[string]any{"type": "RuntimeDefault"},
-			"appArmorProfile":          map[string]any{"type": "RuntimeDefault"},
+			"appArmorProfile":          sandboxAppArmorProfile(),
 			"allowPrivilegeEscalation": false,
 			"capabilities":             map[string]any{"drop": []any{"ALL"}},
 		},
@@ -1032,7 +1043,7 @@ func (r *runtime) podSpec(m Sandbox, cr cred) *unstructured.Unstructured {
 			"fsGroup":         int64(1000),
 			"runAsNonRoot":    true,
 			"seccompProfile":  map[string]any{"type": "RuntimeDefault"},
-			"appArmorProfile": map[string]any{"type": "RuntimeDefault"},
+			"appArmorProfile": sandboxAppArmorProfile(),
 		},
 		"automountServiceAccountToken": false,
 		// The account is NAMED, and naming it is the fix for a real outage rather
@@ -1230,7 +1241,7 @@ func (r *runtime) podSpec(m Sandbox, cr cred) *unstructured.Unstructured {
 				"allowPrivilegeEscalation": false,
 				"capabilities":             map[string]any{"drop": []any{"ALL"}},
 				"seccompProfile":           map[string]any{"type": "RuntimeDefault"},
-				"appArmorProfile":          map[string]any{"type": "RuntimeDefault"},
+				"appArmorProfile":          sandboxAppArmorProfile(),
 			},
 			"volumeMounts": []any{
 				map[string]any{"name": "zt-identity", "mountPath": "/run/zt", "readOnly": true},
