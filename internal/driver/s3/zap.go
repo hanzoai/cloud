@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"hanzo.ai/cloud/sdk/env"
@@ -201,8 +202,8 @@ func loadZAPTLSConfig(addr, ztService, certFile, keyFile, caFile, serverName str
 
 // zapStore implements sdk/object.Store natively over the 14-RPC HanzoS3Object
 // Pure-PQ mTLS 1.3 ZAP binary protocol (:18901 / :18911), eliminating internal
-// HTTP JSON/XML hops. Connections are dialed lazily on first RPC and pooled
-// across multi-lane striped Pure-PQ connections via zap-proto.io/go/transport.
+// HTTP JSON/XML hops. Connections are dialed on first use and taken in turn
+// (lane.go).
 type zapStore struct {
 	admin     Admin
 	addr      string
@@ -210,11 +211,13 @@ type zapStore struct {
 	ztDial    func(context.Context, string) (net.Conn, error)
 	tlsCfg    *tls.Config
 	cap       []byte
-	lanes     int
-	pool      *transport.Pool
+	patience  patience
+	promise   atomic.Uint32
 
-	mu   sync.RWMutex
-	last transport.Conn
+	mu      sync.Mutex // slots and turn
+	slots   []*lane
+	turn    int
+	dialing sync.Mutex // one caller dials at a time
 }
 
 var (
@@ -249,9 +252,9 @@ func openZAP(a Admin) (*zapStore, error) {
 		ztService: ztService,
 		tlsCfg:    tlsCfg,
 		cap:       capBytes,
-		lanes:     transport.DefaultLanes(),
+		patience:  defaultPatience,
+		slots:     make([]*lane, max(1, transport.DefaultLanes())),
 	}
-	zs.pool = transport.NewPool(zs.dialPooled)
 	return zs, nil
 }
 
@@ -262,134 +265,38 @@ func (s *zapStore) dialZT(ctx context.Context, service string) (net.Conn, error)
 	return cloudzt.DialContext(ctx, service)
 }
 
-func (s *zapStore) dialPooled(addr string) (transport.Conn, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), zapDialTimeout)
-	defer cancel()
-	if s.ztService != "" {
-		return s.dialStripedZT(ctx)
-	}
-	conn, err := transport.DialContextStripedPurePQ(ctx, "tcp", addr, s.tlsCfg, s.lanes)
-	if err != nil {
-		return nil, fmt.Errorf("s3 zap pure-pq dial %s: %w", addr, err)
-	}
-	if err := transport.VerifyPurePQTLSState(conn.TLS()); err != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("s3 zap pure-pq verify %s: %w", addr, err)
-	}
-	return conn, nil
+// client is the object client for one operation.
+func (s *zapStore) client(ctx context.Context) *objectwire.HanzoS3ObjectClient {
+	return objectwire.NewHanzoS3ObjectClient(channel{s, ctx}, s.cap)
 }
 
-func (s *zapStore) dialOneZT(ctx context.Context) (transport.Conn, error) {
-	rawConn, err := s.dialZT(ctx, s.ztService)
-	if err != nil {
-		return nil, fmt.Errorf("s3 zap zt dial %s: %w", s.ztService, err)
-	}
-	tc := tls.Client(rawConn, s.tlsCfg)
-	if err := tc.HandshakeContext(ctx); err != nil {
-		_ = rawConn.Close()
-		return nil, fmt.Errorf("s3 zap zt pure-pq handshake %s: %w", s.addr, err)
-	}
-	cs := tc.ConnectionState()
-	if err := transport.VerifyPurePQTLSState(&cs); err != nil {
-		_ = tc.Close()
-		return nil, fmt.Errorf("s3 zap zt pure-pq verify %s: %w", s.addr, err)
-	}
-	return transport.NewConn(tc, nil), nil
-}
+// failed is the store's error for what a call returned.
+func failed(err error) error { return wrap(decodeZAPError(err)) }
 
-func (s *zapStore) dialStripedZT(ctx context.Context) (transport.Conn, error) {
-	n := max(1, s.lanes)
-	if n == 1 {
-		return s.dialOneZT(ctx)
-	}
-	conns := make([]transport.Conn, n)
-	errs := make([]error, n)
-	var wg sync.WaitGroup
-	wg.Add(n)
-	for i := 0; i < n; i++ {
-		go func(i int) {
-			defer wg.Done()
-			conns[i], errs[i] = s.dialOneZT(ctx)
-		}(i)
-	}
-	wg.Wait()
-	var firstErr error
-	for _, err := range errs {
-		if err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-	if firstErr != nil {
-		for _, c := range conns {
-			if c != nil {
-				_ = c.Close()
-			}
-		}
-		return nil, firstErr
-	}
-	return transport.NewStripedConn(conns...), nil
-}
-
-func (s *zapStore) acquire(ctx context.Context) (transport.Conn, *objectwire.HanzoS3ObjectClient, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, nil, err
-	}
-	conn, err := s.pool.Get(s.addr)
-	if err != nil {
-		return nil, nil, err
-	}
-	s.mu.Lock()
-	s.last = conn
-	s.mu.Unlock()
-	return conn, objectwire.NewHanzoS3ObjectClient(conn, s.cap), nil
-}
-
-func (s *zapStore) dropConn(conn transport.Conn) {
-	if conn == nil {
-		return
-	}
-	s.pool.Evict(s.addr, conn)
-	s.mu.Lock()
-	if s.last == conn {
-		s.last = nil
-	}
-	s.mu.Unlock()
-	_ = conn.Close()
-}
-
-func (s *zapStore) finishErr(conn transport.Conn, err error) error {
-	if err == nil {
-		return nil
-	}
-	if conn != nil && (conn.IsClosed() || errors.Is(err, transport.ErrClosed)) {
-		s.dropConn(conn)
-	}
-	return wrap(decodeZAPError(err))
-}
-
-// Close closes every pooled Pure-PQ ZAP lane.
+// Close closes every connection. The next call dials again.
 func (s *zapStore) Close() error {
 	s.mu.Lock()
-	s.last = nil
+	gone := slices.Clone(s.slots)
+	clear(s.slots)
 	s.mu.Unlock()
-	s.pool.Close()
+	for _, l := range gone {
+		if l != nil {
+			l.close()
+		}
+	}
 	return nil
 }
 
-// TLSState returns the active striped pool's Pure-PQ TLS state, or nil if not
-// yet connected.
+// TLSState returns a live connection's Pure-PQ TLS state, or nil if there is none.
 func (s *zapStore) TLSState() *tls.ConnectionState {
-	s.mu.RLock()
-	conn := s.last
-	s.mu.RUnlock()
-	if conn == nil || conn.IsClosed() {
-		return nil
+	if l, _ := s.pick(time.Time{}); l != nil {
+		return l.conn.TLS()
 	}
-	return conn.TLS()
+	return nil
 }
 
-// Lanes returns the configured multi-lane Pure-PQ striping width.
-func (s *zapStore) Lanes() int { return s.lanes }
+// Lanes returns how many connections the store keeps.
+func (s *zapStore) Lanes() int { return len(s.slots) }
 
 func (s *zapStore) Delegate() (object.Delegation, bool) { return s.admin.Delegate() }
 
@@ -409,10 +316,7 @@ func (s *zapStore) Ensure(ctx context.Context, bucket string) error {
 	if ok {
 		return nil
 	}
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return err
-	}
+	cli := s.client(ctx)
 	req := objectwire.NewMakeBucketRequest(objectwire.MakeBucketRequestInput{
 		Bucket: bucket,
 		Region: s.admin.region,
@@ -427,20 +331,17 @@ func (s *zapStore) Ensure(ctx context.Context, bucket string) error {
 				return nil
 			}
 		}
-		return s.finishErr(conn, err)
+		return failed(err)
 	}
 	return nil
 }
 
 func (s *zapStore) Has(ctx context.Context, bucket string) (bool, error) {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return false, err
-	}
+	cli := s.client(ctx)
 	req := objectwire.NewBucketExistsRequest(objectwire.BucketExistsRequestInput{Bucket: bucket})
 	_, body, err := cli.BucketExists(req)
 	if err != nil {
-		return false, s.finishErr(conn, err)
+		return false, failed(err)
 	}
 	resp, err := objectwire.WrapBucketExistsResponse(body)
 	if err != nil {
@@ -450,13 +351,10 @@ func (s *zapStore) Has(ctx context.Context, bucket string) (bool, error) {
 }
 
 func (s *zapStore) Buckets(ctx context.Context) ([]object.Bucket, error) {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return nil, err
-	}
+	cli := s.client(ctx)
 	_, body, err := cli.ListBuckets(objectwire.NewListBucketsRequest())
 	if err != nil {
-		return nil, s.finishErr(conn, err)
+		return nil, failed(err)
 	}
 	resp, err := objectwire.WrapListBucketsResponse(body)
 	if err != nil {
@@ -476,24 +374,19 @@ func (s *zapStore) Buckets(ctx context.Context) ([]object.Bucket, error) {
 }
 
 func (s *zapStore) Drop(ctx context.Context, bucket string) error {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return err
-	}
+	cli := s.client(ctx)
 	req := objectwire.NewRemoveBucketRequest(objectwire.RemoveBucketRequestInput{
 		Bucket: bucket,
 		Force:  false,
 	})
-	_, _, err = cli.RemoveBucket(req)
-	return s.finishErr(conn, err)
+	_, _, err := cli.RemoveBucket(req)
+	return failed(err)
 }
 
 func (s *zapStore) Put(ctx context.Context, bucket, key string, body io.Reader, size int64, o object.Put) (object.Info, error) {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return object.Info{}, err
-	}
+	cli := s.client(ctx)
 	var data []byte
+	var err error
 	if body != nil {
 		if size >= 0 {
 			data = make([]byte, size)
@@ -525,7 +418,7 @@ func (s *zapStore) Put(ctx context.Context, bucket, key string, body io.Reader, 
 	}
 	_, respBody, err := cli.PutObject(objectwire.NewPutObjectRequest(in))
 	if err != nil {
-		err = s.finishErr(conn, err)
+		err = failed(err)
 		if ze, ok := errors.AsType[*zapError](err); ok && ze.Status == 409 && (o.IfAbsent || o.IfMatch != "") && !object.Absent(err) && !object.NotEmpty(err) && !object.Conflict(err) {
 			err = fmt.Errorf("%w: %w", object.ErrConflict, err)
 		}
@@ -551,10 +444,7 @@ func (s *zapStore) Put(ctx context.Context, bucket, key string, body io.Reader, 
 }
 
 func (s *zapStore) Open(ctx context.Context, bucket, key string, o object.Get) (*object.Body, error) {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return nil, err
-	}
+	cli := s.client(ctx)
 	in := objectwire.GetObjectRequestInput{
 		Bucket: bucket,
 		Key:    key,
@@ -570,7 +460,7 @@ func (s *zapStore) Open(ctx context.Context, bucket, key string, o object.Get) (
 	}
 	_, respBody, err := cli.GetObject(objectwire.NewGetObjectRequest(in))
 	if err != nil {
-		return nil, s.finishErr(conn, err)
+		return nil, failed(err)
 	}
 	resp, err := objectwire.WrapGetObjectResponse(respBody)
 	if err != nil {
@@ -601,16 +491,13 @@ func (s *zapStore) Open(ctx context.Context, bucket, key string, o object.Get) (
 }
 
 func (s *zapStore) Stat(ctx context.Context, bucket, key string) (object.Info, error) {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return object.Info{}, err
-	}
+	cli := s.client(ctx)
 	_, respBody, err := cli.StatObject(objectwire.NewStatObjectRequest(objectwire.StatObjectRequestInput{
 		Bucket: bucket,
 		Key:    key,
 	}))
 	if err != nil {
-		return object.Info{}, s.finishErr(conn, err)
+		return object.Info{}, failed(err)
 	}
 	resp, err := objectwire.WrapStatObjectResponse(respBody)
 	if err != nil {
@@ -633,15 +520,12 @@ func (s *zapStore) Stat(ctx context.Context, bucket, key string) (object.Info, e
 }
 
 func (s *zapStore) Remove(ctx context.Context, bucket, key string) error {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return err
-	}
-	_, _, err = cli.DeleteObject(objectwire.NewDeleteObjectRequest(objectwire.DeleteObjectRequestInput{
+	cli := s.client(ctx)
+	_, _, err := cli.DeleteObject(objectwire.NewDeleteObjectRequest(objectwire.DeleteObjectRequestInput{
 		Bucket: bucket,
 		Key:    key,
 	}))
-	err = s.finishErr(conn, err)
+	err = failed(err)
 	if object.NoKey(err) {
 		return nil
 	}
@@ -680,11 +564,7 @@ func (s *zapStore) List(ctx context.Context, bucket string, o object.List) iter.
 				yield(object.Info{}, err)
 				return
 			}
-			conn, cli, err := s.acquire(ctx)
-			if err != nil {
-				yield(object.Info{}, err)
-				return
-			}
+			cli := s.client(ctx)
 			_, respBody, err := cli.ListObjects(objectwire.NewListObjectsRequest(objectwire.ListObjectsRequestInput{
 				Bucket:    bucket,
 				Prefix:    o.Prefix,
@@ -693,7 +573,7 @@ func (s *zapStore) List(ctx context.Context, bucket string, o object.List) iter.
 				MaxKeys:   1000,
 			}))
 			if err != nil {
-				yield(object.Info{}, s.finishErr(conn, err))
+				yield(object.Info{}, failed(err))
 				return
 			}
 			resp, err := objectwire.WrapListObjectsResponse(respBody)
@@ -776,10 +656,7 @@ func (s *zapStore) List(ctx context.Context, bucket string, o object.List) iter.
 }
 
 func (s *zapStore) Copy(ctx context.Context, dst, src object.Ref, o object.Copy) (object.Info, error) {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return object.Info{}, err
-	}
+	cli := s.client(ctx)
 	getIn := objectwire.GetObjectRequestInput{
 		Bucket:  src.Bucket,
 		Key:     src.Key,
@@ -787,7 +664,7 @@ func (s *zapStore) Copy(ctx context.Context, dst, src object.Ref, o object.Copy)
 	}
 	_, getBody, err := cli.GetObject(objectwire.NewGetObjectRequest(getIn))
 	if err != nil {
-		return object.Info{}, s.finishErr(conn, err)
+		return object.Info{}, failed(err)
 	}
 	getResp, err := objectwire.WrapGetObjectResponse(getBody)
 	if err != nil {
@@ -809,10 +686,7 @@ func (s *zapStore) Copy(ctx context.Context, dst, src object.Ref, o object.Copy)
 }
 
 func (s *zapStore) Begin(ctx context.Context, bucket, key string, o object.Put) (string, error) {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return "", err
-	}
+	cli := s.client(ctx)
 	req := objectwire.NewCreateMultipartUploadRequest(objectwire.CreateMultipartUploadRequestInput{
 		Bucket:       bucket,
 		Key:          key,
@@ -822,7 +696,7 @@ func (s *zapStore) Begin(ctx context.Context, bucket, key string, o object.Put) 
 	})
 	_, body, err := cli.CreateMultipartUpload(req)
 	if err != nil {
-		return "", s.finishErr(conn, err)
+		return "", failed(err)
 	}
 	resp, err := objectwire.WrapCreateMultipartUploadResponse(body)
 	if err != nil {
@@ -832,10 +706,7 @@ func (s *zapStore) Begin(ctx context.Context, bucket, key string, o object.Put) 
 }
 
 func (s *zapStore) UploadPart(ctx context.Context, bucket, key, id string, partNumber uint32, data []byte) (string, error) {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return "", err
-	}
+	cli := s.client(ctx)
 	req := objectwire.NewUploadPartRequest(objectwire.UploadPartRequestInput{
 		Bucket:     bucket,
 		Key:        key,
@@ -845,7 +716,7 @@ func (s *zapStore) UploadPart(ctx context.Context, bucket, key, id string, partN
 	})
 	_, body, err := cli.UploadPart(req)
 	if err != nil {
-		return "", s.finishErr(conn, err)
+		return "", failed(err)
 	}
 	resp, err := objectwire.WrapUploadPartResponse(body)
 	if err != nil {
@@ -857,10 +728,7 @@ func (s *zapStore) UploadPart(ctx context.Context, bucket, key, id string, partN
 func (s *zapStore) Parts(ctx context.Context, bucket, key, id string) ([]object.Part, error) {
 	var out []object.Part
 	for marker := uint32(0); ; {
-		conn, cli, err := s.acquire(ctx)
-		if err != nil {
-			return nil, err
-		}
+		cli := s.client(ctx)
 		req := objectwire.NewListPartsRequest(objectwire.ListPartsRequestInput{
 			Bucket:           bucket,
 			Key:              key,
@@ -870,7 +738,7 @@ func (s *zapStore) Parts(ctx context.Context, bucket, key, id string) ([]object.
 		})
 		_, body, err := cli.ListParts(req)
 		if err != nil {
-			return nil, s.finishErr(conn, err)
+			return nil, failed(err)
 		}
 		resp, err := objectwire.WrapListPartsResponse(body)
 		if err != nil {
@@ -893,10 +761,7 @@ func (s *zapStore) Parts(ctx context.Context, bucket, key, id string) ([]object.
 }
 
 func (s *zapStore) Join(ctx context.Context, bucket, key, id string, parts []object.Part) (object.Info, error) {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return object.Info{}, err
-	}
+	cli := s.client(ctx)
 	wireParts := make([]objectwire.CompletedPartInput, len(parts))
 	for i, p := range parts {
 		wireParts[i] = objectwire.CompletedPartInput{
@@ -912,7 +777,7 @@ func (s *zapStore) Join(ctx context.Context, bucket, key, id string, parts []obj
 	})
 	_, body, err := cli.CompleteMultipartUpload(req)
 	if err != nil {
-		return object.Info{}, s.finishErr(conn, err)
+		return object.Info{}, failed(err)
 	}
 	resp, err := objectwire.WrapCompleteMultipartUploadResponse(body)
 	if err != nil {
@@ -934,17 +799,14 @@ func (s *zapStore) Join(ctx context.Context, bucket, key, id string, parts []obj
 }
 
 func (s *zapStore) Abort(ctx context.Context, bucket, key, id string) error {
-	conn, cli, err := s.acquire(ctx)
-	if err != nil {
-		return err
-	}
+	cli := s.client(ctx)
 	req := objectwire.NewAbortMultipartUploadRequest(objectwire.AbortMultipartUploadRequestInput{
 		Bucket:   bucket,
 		Key:      key,
 		UploadId: id,
 	})
-	_, _, err = cli.AbortMultipartUpload(req)
-	return s.finishErr(conn, err)
+	_, _, err := cli.AbortMultipartUpload(req)
+	return failed(err)
 }
 
 func zapMetaIn(m map[string]string) []objectwire.MetadataEntryInput {
