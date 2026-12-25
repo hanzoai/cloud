@@ -87,9 +87,18 @@ func setupWeb3IAMApp(t *testing.T) *zip.App {
 
 	ctx := context.Background()
 	cert := orm.New[model.Cert](db)
-	cert.Owner, cert.Name = "admin", "cert-web3"
-	cert.Type, cert.CryptoAlgorithm, cert.BitSize = "x509", "RS256", 2048
-	cert.SetId("admin/cert-web3")
+	cert.Owner, cert.Name = "admin", "cert-web3-"+rand.Text()
+	keysDir := t.TempDir()
+	key, err := ensureDevMLDSA65Key(filepath.Join(keysDir, cert.Name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert.Type, cert.CryptoAlgorithm = "mldsa", schema.AlgMLDSA65
+	cert.Certificate, err = devMLDSA65PublicPEM(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert.SetId("admin/" + cert.Name)
 	if err := cert.CreateCtx(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +117,7 @@ func setupWeb3IAMApp(t *testing.T) *zip.App {
 	oauthApp.ClientId = "hanzo-pay-client"
 	oauthApp.EnableSignUp = true
 	oauthApp.OrgChoiceMode = "create"
-	oauthApp.Cert = "cert-web3"
+	oauthApp.Cert = cert.Name
 	oauthApp.GrantTypes = []string{"authorization_code", "refresh_token"}
 	oauthApp.RedirectUris = []string{
 		"https://hanzo.ai/pay/callback",
@@ -123,7 +132,7 @@ func setupWeb3IAMApp(t *testing.T) *zip.App {
 	}
 	_ = db.Close()
 
-	mountSigningKey(t, "cert-web3")
+	t.Setenv("IAM_SIGNING_KEYS", keysDir)
 	t.Setenv("IAM_ISSUER", "https://hanzo.ai")
 	t.Setenv("IAM_ISSUER_MAP", `{"hanzo.ai":"https://hanzo.ai"}`)
 	t.Setenv("initDataFile", filepath.Join(dir, "absent.json"))
