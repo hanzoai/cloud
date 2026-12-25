@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"hanzo.ai/cloud/sdk/dialect"
@@ -226,7 +227,8 @@ const resolveTTL = 5 * time.Second
 // short TTL. A nil db (SQLite unavailable at boot) degrades to STATIC-ONLY: reads
 // return the static default, writes error — the edge never goes down.
 type Store struct {
-	db       *sql.DB
+	db       atomic.Pointer[sql.DB] // nil while static-only
+	stop     context.CancelFunc     // ends the reopening; nil when it opened
 	adminOrg string
 	static   Policy
 
@@ -244,7 +246,21 @@ func New(dataDir, adminOrg string, static Policy) (*Store, error) {
 	}
 	// The policy table is the DEPLOYMENT's, keyed by org rather than split per org,
 	// so it lives in the system namespace.
-	db, err := locus.Use(context.Background(), nil, namespace.System(), "gateway", dataDir, func(db *sql.DB) (*sql.DB, error) {
+	db, err := open(dataDir)
+	if err != nil {
+		// Static-only until the database takes the table; stored policies must
+		// not stay ignored for the life of the process.
+		ctx, cancel := context.WithCancel(context.Background())
+		s.stop = cancel
+		go s.reopen(ctx, dataDir)
+		return s, err
+	}
+	s.db.Store(db)
+	return s, nil
+}
+
+func open(dataDir string) (*sql.DB, error) {
+	return locus.Use(context.Background(), nil, namespace.System(), "gateway", dataDir, func(db *sql.DB) (*sql.DB, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		if err := dialect.Of(db).Migrate(ctx, db, func(tx *sql.Tx) error {
@@ -259,28 +275,51 @@ func New(dataDir, adminOrg string, static Policy) (*Store, error) {
 		}
 		return db, nil
 	})
-	if err != nil {
-		return s, err
-	}
-	s.db = db
-	return s, nil
 }
+
+// reopen opens the policy database with backoff until it succeeds or ctx ends.
+func (s *Store) reopen(ctx context.Context, dataDir string) {
+	for wait := reopenFirst; ; wait = min(2*wait, reopenMax) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		db, err := open(dataDir)
+		if err != nil {
+			continue
+		}
+		s.db.Store(db)
+		if ctx.Err() != nil { // closed while opening
+			_ = s.Close()
+		}
+		return
+	}
+}
+
+var reopenFirst, reopenMax = 2 * time.Second, time.Minute
 
 // Close releases the underlying handle (nil-safe for a static-only Store).
 func (s *Store) Close() error {
-	if s == nil || s.db == nil {
+	if s == nil {
 		return nil
 	}
-	return s.db.Close()
+	if s.stop != nil {
+		s.stop()
+	}
+	if db := s.db.Swap(nil); db != nil {
+		return db.Close()
+	}
+	return nil
 }
 
 // Get returns the raw stored policy for org (found=false when none). A static-only
 // store always reports not-found.
 func (s *Store) Get(ctx context.Context, org string) (Policy, bool, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.Load() == nil {
 		return Policy{}, false, nil
 	}
-	return get(ctx, s.db, org)
+	return get(ctx, s.db.Load(), org)
 }
 
 // get reads org's stored policy on a handle or a transaction.
@@ -304,7 +343,7 @@ func get(ctx context.Context, q dialect.Querier, org string) (Policy, bool, erro
 // is additive) and invalidates the resolver cache. Errors on a static-only store —
 // a write must never silently vanish.
 func (s *Store) Put(ctx context.Context, org string, p Policy) (Policy, error) {
-	if s == nil || s.db == nil {
+	if s == nil || s.db.Load() == nil {
 		return Policy{}, fmt.Errorf("edge: store unavailable")
 	}
 	if err := dialect.Text(org, p.UpdatedBy); err != nil {
@@ -313,7 +352,8 @@ func (s *Store) Put(ctx context.Context, org string, p Policy) (Policy, error) {
 	// The read, the merge and the write are one transaction that is the store's only
 	// writer, so two partial PUTs at once both land instead of the later one
 	// overwriting the earlier with a merge made before it.
-	tx, err := dialect.Of(s.db).BeginWrite(ctx, s.db)
+	db := s.db.Load()
+	tx, err := dialect.Of(db).BeginWrite(ctx, db)
 	if err != nil {
 		return Policy{}, fmt.Errorf("edge: put %q: %w", org, err)
 	}

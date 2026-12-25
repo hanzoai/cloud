@@ -96,13 +96,13 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 
 	host, err := newEngine(cloud.DataDir())
 	if err != nil {
-		log.Error("dataroom store failed to open — serving health-only (cloud stays up)", "err", err)
-		return nil
+		// The host serves this prefix as unavailable and mounts it again.
+		return fmt.Errorf("dataroom: open store: %w", err)
 	}
 	index, err := openLinkIndex(cloud.DataDir())
 	if err != nil {
-		log.Error("dataroom link index failed — serving health-only (cloud stays up)", "err", err)
-		return nil
+		_ = host.Close()
+		return fmt.Errorf("dataroom: open link index: %w", err)
 	}
 	if s3 == nil {
 		log.Error("no object store — document byte storage unavailable; serving health-only")

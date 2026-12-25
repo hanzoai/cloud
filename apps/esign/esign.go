@@ -10,6 +10,7 @@ import (
 	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/tenure"
 	luxlog "lux.network/log"
 )
 
@@ -85,16 +86,18 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs, mail mailer) er
 // open builds the document plane: the PKI signer, the pooled per-tenant SQL
 // stores (SQLite or hanzo-sql), and the cross-tenant token index.
 //
-// It answers (nil, nil) for the two conditions esign can survive without going
-// down, and both leave the deployment serving health and nothing else, because
+// It answers (nil, nil) for the configurations esign can survive without going
+// down, which leave the deployment serving health and nothing else, because
 // serving anything else would mean doing the wrong thing rather than nothing:
 //
 //   - no object storage. esign persists PDF BYTES on the object-storage client
 //     handed in, never inline in the per-tenant SQLite — a 32 MiB base64 PDF in a
 //     TEXT column would bloat the tenant DB and be re-copied on every read.
-//   - no token index. It is what resolves a signing token to its tenant, and
-//     resolving is what has to happen before any per-tenant store is touched.
-//     Without it the only alternative is trusting the caller's own org segment.
+//   - no usable master key, which the token index is blinded with.
+//
+// A token index that will not open for any other reason is an error: it is what
+// resolves a signing token to its tenant before any per-tenant store is touched,
+// and an open that failed is tried again.
 func open(deps cloud.Deps, s3 object.Blobs, mail mailer) (*cloud.Service[state], error) {
 	if s3 == nil {
 		luxlog.Default().Error("no object store — PDF byte storage unavailable; serving /v1/esign/health only")
@@ -119,11 +122,18 @@ func open(deps cloud.Deps, s3 object.Blobs, mail mailer) (*cloud.Service[state],
 	if err != nil {
 		return nil, fmt.Errorf("esign.Use:  store pool: %w", err)
 	}
+	// A master key no cipher can be made from is configuration, which no retry
+	// changes: health only.
+	if _, err := tenure.NewCipher(deps.MasterKey); err != nil {
+		_ = host.Close()
+		luxlog.Default().Error("no usable master key — serving /v1/esign/health only", "err", err)
+		return nil, nil
+	}
 	index, err := openTokenIndex(cloud.DataDir(), deps.MasterKey)
 	if err != nil {
 		_ = host.Close()
-		luxlog.Default().Error("esign token index failed — serving /v1/esign/health only", "err", err)
-		return nil, nil
+		// The host serves this prefix as unavailable and mounts it again.
+		return nil, fmt.Errorf("esign.Use:  token index: %w", err)
 	}
 	s := &cloud.Service[state]{
 		Base:  cloud.NewBase(deps, "esign"),

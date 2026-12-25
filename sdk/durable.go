@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	luxlog "lux.network/log"
 
@@ -209,33 +210,36 @@ func InstallDurableIngest(ctx context.Context, deps Deps, app string) {
 	if !env.Stateless() {
 		dataDir = filepath.Join(cmp.Or(DataDir(), "/data"), "tasks", cmp.Or(app, "cloud"))
 	}
-	db, err := durableDatabase(ctx, app, dataDir)
-	if err != nil {
-		luxlog.Default().Error("durable ingest: the engine's database is unavailable; ingest runs inline", "app", app, "err", err)
-		return
-	}
-	if db == nil {
-		if env.Stateless() {
-			luxlog.Default().Info("durable ingest: CLOUD_STATELESS=true without hanzo-sql schema; ingest runs inline", "app", app)
-			return
-		}
-		if err := os.MkdirAll(dataDir, 0o755); err != nil {
-			luxlog.Default().Warn("durable ingest: data dir unavailable; ingest runs inline", "err", err)
-			return
-		}
-	}
 	sock := durableSocketAddr(app)
-	var relay func(tasksengine.Event)
-	var hear func(*tasksengine.Embedded) func()
-	if db != nil {
-		relay, hear = relayEvents(coord.Default(), app)
-	}
-	emb, err := tasksengine.Embed(ctx, durableConfig(sock, dataDir, db, durableNode(app), relay))
-	if err != nil {
+	var (
+		db    *sql.DB
+		emb   *tasksengine.Embedded
+		hear  func(*tasksengine.Embedded) func()
+		local bool // nothing to run an engine on, which no retry changes
+	)
+	if !retried(ctx, app, "the engine did not open", func() (err error) {
+		if db, err = durableDatabase(ctx, app, dataDir); err != nil {
+			return err
+		}
+		if db == nil {
+			if env.Stateless() {
+				luxlog.Default().Info("durable ingest: CLOUD_STATELESS=true without hanzo-sql schema; ingest runs inline", "app", app)
+				local = true
+				return nil
+			}
+			if err := os.MkdirAll(dataDir, 0o755); err != nil {
+				return err
+			}
+		}
+		var relay func(tasksengine.Event)
 		if db != nil {
+			relay, hear = relayEvents(coord.Default(), app)
+		}
+		if emb, err = tasksengine.Embed(ctx, durableConfig(sock, dataDir, db, durableNode(app), relay)); err != nil && db != nil {
 			_ = db.Close()
 		}
-		luxlog.Default().Warn("durable ingest: tasks embed failed; ingest runs inline", "err", err)
+		return err
+	}) || local {
 		return
 	}
 	embeddedTasks.Store(emb)
@@ -289,6 +293,27 @@ func InstallDurableIngest(ctx context.Context, deps Deps, app string) {
 		return
 	}
 	luxlog.Default().Info("durable tasks: gated cluster ZAP listener up", "addr", gatedAddr(), "issuer", doc.Issuer)
+}
+
+// The pauses between attempts at opening the engine.
+var durableRetryFirst, durableRetryMax = 2 * time.Second, time.Minute
+
+// retried runs open until it succeeds, and reports false if ctx ends first. An
+// engine that could not open while the database took no writes must not stay
+// shut for the life of the process; until it opens, ingest runs inline.
+func retried(ctx context.Context, app, what string, open func() error) bool {
+	for wait := durableRetryFirst; ; wait = min(2*wait, durableRetryMax) {
+		err := open()
+		if err == nil {
+			return true
+		}
+		luxlog.Default().Warn("durable ingest: "+what+"; ingest runs inline until it opens", "app", app, "retry_in", wait, "err", err)
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(wait):
+		}
+	}
 }
 
 // durableConfig is how every embedded engine is configured: the one place.
