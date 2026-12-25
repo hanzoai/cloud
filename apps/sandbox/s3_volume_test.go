@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"iter"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -51,8 +52,9 @@ func (p *podFS) stream(_ context.Context, _, pod string, argv []string, stdin io
 		p.tarCalls++
 		if p.failTar {
 			p.mu.Unlock()
+			_, _ = io.WriteString(stdout, "partial archive")
 			_, _ = io.WriteString(stderr, "simulated tar failure\n")
-			return utilexec.CodeExitError{Err: errors.New("tar failed"), Code: 2}
+			return utilexec.CodeExitError{Err: errors.New("snapshot failed"), Code: 1}
 		}
 		snapshot := make(map[string][]byte, len(p.pods[pod]))
 		for k, v := range p.pods[pod] {
@@ -597,4 +599,28 @@ func TestS3NativePeriodicCheckpointSnapshotsDirtySandboxes(t *testing.T) {
 			t.Fatalf("second clean checkpointS3 = %d, want 0", n)
 		}
 	})
+}
+
+func TestSnapshotCommandStatus(t *testing.T) {
+	dir := t.TempDir() + "/project's files"
+	for _, tc := range []struct {
+		name, tar, compressor string
+		ok                    bool
+	}{
+		{"success", "0", "0", true},
+		{"changed file warning", "1", "0", true},
+		{"fatal tar", "2", "0", false},
+		{"partial compression", "0", "1", false},
+		{"warning and failed compression", "1", "1", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sh := `tar() { printf archive; return ` + tc.tar + `; }
+zstd() { cat; return ` + tc.compressor + `; }
+` + snapshotCommand(dir)
+			out, err := exec.Command("sh", "-c", sh).Output()
+			if string(out) != "archive" || (err == nil) != tc.ok {
+				t.Fatalf("archive %q, status %v", out, err)
+			}
+		})
+	}
 }

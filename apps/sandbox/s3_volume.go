@@ -19,7 +19,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	utilexec "k8s.io/client-go/util/exec"
 )
 
 const (
@@ -233,6 +232,24 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// snapshotCommand keeps the archive on fd 3 and captures only tar's status
+// on fd 4. The pipeline status belongs to the compressor. No temporary
+// files are needed, even when the workspace or /tmp is full.
+func snapshotCommand(dir string) string {
+	q := shellQuote(dir)
+	return `mkdir -p -- ` + q + ` || exit 2
+exec 3>&1
+tar_status=$(
+  exec 4>&1
+  { tar -cf - -C ` + q + ` .; echo "$?" >&4; } |
+    { if command -v zstd >/dev/null 2>&1; then zstd -1 -T0 -q; else gzip -1; fi; } >&3
+) || exit 2
+case "$tar_status" in
+  0|1) exit 0 ;;
+  *) exit 2 ;;
+esac`
+}
+
 // snapshotS3Volume streams the running pod's workdir compressed with zstd -1 -T0
 // (falling back to gzip -1 when zstd is not installed in the image) directly
 // into a single atomic S3 PutObject (zero extra Copy/Delete round trips).
@@ -290,20 +307,8 @@ func (r *runtime) snapshotS3Volume(ctx context.Context, m Sandbox) error {
 	var stderr capped
 	streamDone := make(chan error, 1)
 	go func() {
-		q := shellQuote(workdirFor(m.Class))
-		// Stream tar into multi-threaded zstd -1 when present (500+ MB/s) or
-		// gzip -1 otherwise, propagating tar's real exit code cleanly in POSIX sh.
-		script := "mkdir -p -- " + q +
-			` && rcfile="/tmp/.s3tar.$$"` +
-			` && (tar -cf - -C ` + q + ` .; echo $? >"$rcfile") | { if command -v zstd >/dev/null 2>&1; then zstd -1 -T0 -q; else gzip -1; fi; }` +
-			` && rc=$(cat "$rcfile" 2>/dev/null || echo 1)` +
-			` && rm -f "$rcfile"` +
-			` && { [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]; }`
+		script := snapshotCommand(workdirFor(m.Class))
 		serr := r.str.stream(snapCtx, r.ns, m.Pod, []string{"sh", "-c", script}, nil, cw, &stderr)
-		var code utilexec.CodeExitError
-		if serr != nil && asCodeExit(serr, &code) && code.Code == 1 && cw.n.Load() > 0 {
-			serr = nil
-		}
 		if serr == nil && cw.n.Load() == 0 {
 			serr = errors.New("empty archive stream")
 		}
