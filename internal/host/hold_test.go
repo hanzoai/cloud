@@ -79,10 +79,14 @@ func TestUnwritableStore(t *testing.T) {
 		{"too many connections", "53300", func(t *testing.T) *url.URL { return role(t, "hold_full", "CONNECTION LIMIT 0", "") }, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			err := opened(t, c.dsn(t))
-			if err == nil && c.code == "28P01" {
-				t.Skip("this server trusts the role without a password")
+			u := c.dsn(t)
+			if c.code == "28P01" {
+				if conn, err := pgx.Connect(context.Background(), u.String()); err == nil {
+					_ = conn.Close(context.Background())
+					t.Skip("this server trusts the role without a password")
+				}
 			}
+			err := opened(t, u)
 			if codes := cloud.SQLStates(err); len(codes) == 0 || codes[0] != c.code {
 				t.Fatalf("err = %v, want SQLSTATE %s", err, c.code)
 			}
