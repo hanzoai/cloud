@@ -281,6 +281,7 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		ServerHeader:   cfg.Brand,
 	})
 	edgeApp.Authorize(rule)
+	edgeApp.Use(cloud.RetryUnavailable())
 	edgeApp.Use(routesApp)
 	edgeApp.Use(middleware.Recover())
 	edgeApp.Use(middleware.RequestID())
