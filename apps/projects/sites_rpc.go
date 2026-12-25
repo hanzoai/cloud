@@ -189,6 +189,8 @@ func planeResolveSite(ctx context.Context, in *client.SiteIn) (*client.Site, err
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, sites.LookupTimeout)
+	defer cancel()
 	s, ok, err := r.Resolve(ctx, in.Slug)
 	if err != nil {
 		return nil, err
@@ -204,6 +206,8 @@ func planeResolveSiteOrg(ctx context.Context, in *client.SiteIn) (*client.Site, 
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, sites.LookupTimeout)
+	defer cancel()
 	s, ok, err := r.ResolveOrg(ctx, in.Org, in.Slug)
 	if err != nil {
 		return nil, err

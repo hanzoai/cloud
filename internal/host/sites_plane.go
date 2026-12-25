@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hanzo.ai/cloud/sdk"
 
@@ -46,6 +47,11 @@ func askSite(ctx context.Context, in *client.SiteIn, op string) (sites.Site, boo
 	// key, and the answer names the org. Passing one in would let a caller point
 	// at someone else's project.
 	out, err := cloud.Ask[client.SiteIn, client.Site](cloud.For(ctx, ""), "project", op, in)
+	// A deployment with no project app has no sites: that is an answer, not a
+	// lookup that failed, and every host passes on to the API.
+	if errors.Is(err, cloud.ErrNoPeer) {
+		return sites.Site{}, false, nil
+	}
 	if err != nil {
 		return sites.Site{}, false, fmt.Errorf("sites: ask projects: %w", err)
 	}

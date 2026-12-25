@@ -11,6 +11,7 @@ import (
 	"io"
 	"iter"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -69,7 +70,7 @@ type Site struct {
 
 // Resolver maps a validated subdomain slug to its authoritative Site. It is the
 // projects store (the ONE source of project truth). found=false ⇒ no such
-// published subdomain (honest 404); err ⇒ a real store failure (honest 500).
+// published subdomain (honest 404); err ⇒ a real store failure (503).
 type Resolver interface {
 	Resolve(ctx context.Context, slug string) (Site, bool, error)
 	// ResolveOrg resolves a slug PINNED to org — the first-party-host path
@@ -89,7 +90,7 @@ var (
 // with its store — the no-hop answer when the edge and projects share a process.
 func SetResolver(r Resolver) {
 	resolverMu.Lock()
-	resolver = r
+	resolver = remember(r)
 	resolverMu.Unlock()
 }
 
@@ -157,7 +158,7 @@ func SiteOf(out *PlaneSite) (Site, bool) {
 
 func SetFallbackResolver(r Resolver) {
 	resolverMu.Lock()
-	fallback = r
+	fallback = remember(r)
 	resolverMu.Unlock()
 }
 
@@ -425,6 +426,12 @@ func Host(c *zip.Ctx) string {
 
 func (s *Server) Middleware() zip.Handler {
 	return func(c *zip.Ctx) error {
+		// The probes ask about this process, so they wait for nothing a site lookup
+		// waits for.
+		switch c.Path() {
+		case "/healthz", "/readyz", "/v1/health":
+			return c.Continue()
+		}
 		raw := Host(c)
 		if slug, firstParty, ok := s.siteSlug(raw); ok {
 			// The ZAP host (zap.<domain>) serves WebSocket/ZAP tunnel routes under
@@ -434,19 +441,31 @@ func (s *Server) Middleware() zip.Handler {
 				return c.Continue()
 			}
 			if h := currentBaseHostHandler(); h != nil && isBasePath(c.Path()) {
-				if site, ok := s.resolveLivePinned(c.Context(), slug, firstParty); ok {
+				site, ok, err := s.resolveLivePinned(c.Context(), slug, firstParty)
+				if err != nil {
+					return s.unavailable(c)
+				}
+				if ok {
 					return h(site.Org, c)
 				}
 			}
 			if isPublicStorefrontPath(c.Method(), c.Path()) {
-				if _, ok := s.resolveLivePinned(c.Context(), slug, firstParty); ok {
+				_, ok, err := s.resolveLivePinned(c.Context(), slug, firstParty)
+				if err != nil {
+					return s.unavailable(c)
+				}
+				if ok {
 					return c.Continue()
 				}
 			}
 			return s.serve(c, slug, firstParty)
 		}
 		if host := hostOnly(raw); s.customCandidate(host) {
-			if site, ok := s.resolveLive(c.Context(), host); ok {
+			site, ok, err := s.resolveLive(c.Context(), host)
+			if err != nil {
+				return s.unavailable(c)
+			}
+			if ok {
 				if h := currentBaseHostHandler(); h != nil && isBasePath(c.Path()) {
 					return h(site.Org, c)
 				}
@@ -458,6 +477,12 @@ func (s *Server) Middleware() zip.Handler {
 		}
 		return c.Continue()
 	}
+}
+
+// unavailable answers a request whose host could not be looked up. Passing it on
+// would treat a customer's domain as no site of ours.
+func (s *Server) unavailable(c *zip.Ctx) error {
+	return s.errorPage(c, http.StatusServiceUnavailable, "temporarily unavailable")
 }
 
 // hostOnly lowercases a Host header value and strips any :port.
@@ -476,50 +501,65 @@ func hostOnly(host string) string {
 // lookup and makes it structurally impossible for a customer binding to shadow a
 // real Hanzo host — only genuinely external domains reach the binding resolver.
 func (s *Server) customCandidate(host string) bool {
-	return host != "" && strings.Contains(host, ".") && !IsSelfHost(host)
+	return host != "" && strings.Contains(host, ".") && !IsSelfHost(host) && !isMachine(host)
+}
+
+// isMachine reports a name no customer can bind: an address, or a name that
+// resolves only inside a network. Probes and services call each other by these.
+func isMachine(host string) bool {
+	if net.ParseIP(strings.Trim(host, "[]")) != nil {
+		return true
+	}
+	for _, suffix := range []string{".svc", ".local", ".internal"} {
+		if strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 // resolveLive resolves a key (a subdomain slug OR a full custom host) to a LIVE
-// Site via the current resolver. A missing resolver, a resolve error, an unbound
-// key, or a non-live status all report ok=false — the caller then falls through
-// (custom path) or renders an honest 404 (slug path).
-func (s *Server) resolveLive(ctx context.Context, key string) (Site, bool) {
+// Site via the current resolver. A missing resolver, an unbound key, or a
+// non-live status report ok=false — the caller then falls through (custom path)
+// or renders an honest 404 (slug path). An error is a lookup that could not be
+// answered at all.
+func (s *Server) resolveLive(ctx context.Context, key string) (Site, bool, error) {
 	r := currentResolver()
 	if r == nil {
-		return Site{}, false
+		return Site{}, false, nil
 	}
 	site, found, err := r.Resolve(ctx, key)
 	if err != nil {
 		s.log.Error("resolve failed", "key", key, "err", err)
-		return Site{}, false
+		return Site{}, false, err
 	}
 	if !found || site.Status != "live" {
-		return Site{}, false
+		return Site{}, false, nil
 	}
-	return site, true
+	return site, true, nil
 }
 
 // resolveLivePinned resolves a slug to a LIVE Site, org-PINNED for a first-party
 // host (ResolveOrg over s.brandOrg — never the unique-across-orgs fallback, so
 // a customer's same-named project can never be served on our internal apex) and via
-// the normal resolver otherwise. Same ok=false failure modes as resolveLive.
-func (s *Server) resolveLivePinned(ctx context.Context, slug string, firstParty bool) (Site, bool) {
+// the normal resolver otherwise. It answers as resolveLive does.
+func (s *Server) resolveLivePinned(ctx context.Context, slug string, firstParty bool) (Site, bool, error) {
 	if !firstParty {
 		return s.resolveLive(ctx, slug)
 	}
 	r := currentResolver()
 	if r == nil {
-		return Site{}, false
+		return Site{}, false, nil
 	}
 	site, found, err := r.ResolveOrg(ctx, s.brandOrg, slug)
 	if err != nil {
 		s.log.Error("resolve failed", "slug", slug, "org", s.brandOrg, "err", err)
-		return Site{}, false
+		return Site{}, false, err
 	}
 	if !found || site.Status != "live" {
-		return Site{}, false
+		return Site{}, false, nil
 	}
-	return site, true
+	return site, true, nil
 }
 
 // framers is who may draw a published site in a frame: the surfaces the brand
@@ -639,7 +679,7 @@ func (s *Server) serve(c *zip.Ctx, slug string, firstParty bool) error {
 	}
 	if err != nil {
 		s.log.Error("resolve failed", "slug", slug, "err", err)
-		return s.errorPage(c, http.StatusInternalServerError, "temporarily unavailable")
+		return s.unavailable(c)
 	}
 	if !found || site.Status != "live" {
 		return s.errorPage(c, http.StatusNotFound, "site not found")
