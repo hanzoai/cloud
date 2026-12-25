@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/hanzoai/pgx/v5/pgconn"
 
 	"hanzo.ai/cloud/sdk/audit"
 	luxlog "lux.network/log"
@@ -26,23 +26,48 @@ import (
 
 var holdFirst, holdMax = time.Second, 15 * time.Second
 
-// unwritableStore reports an error that a reachable, writable database ends: it
-// cannot be connected to, the connection broke, or it takes no writes. Anything
-// else — a database bound to another deployment, a role it refuses — does not
-// pass with time and stays fatal.
+// unwritableStore reports an error that a reachable, writable database ends.
+//
+// What the server said decides. pgx wraps a refused sign-in in the same
+// ConnectError as an unreachable address, one reply for each address tried, so
+// every reply is read first: one refusal among them stops the boot. With no
+// reply at all it is the connection that failed.
 func unwritableStore(err error) bool {
+	if codes := replies(err); len(codes) > 0 {
+		for _, code := range codes {
+			if !passes(code) {
+				return false
+			}
+		}
+		return true
+	}
 	var connect *pgconn.ConnectError
 	var network net.Error
-	var pg *pgconn.PgError
-	switch {
-	case errors.As(err, &connect), errors.As(err, &network),
-		errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, context.DeadlineExceeded):
-		return true
-	case errors.As(err, &pg):
-		// read_only_sql_transaction, or the server going down or not yet up.
-		return pg.Code == "25006" || strings.HasPrefix(pg.Code, "57P")
+	return errors.As(err, &connect) || errors.As(err, &network) ||
+		errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// passes reports a SQLSTATE that ends with time: the database takes no writes
+// (25006), is going down or not yet up (57P), is out of connections or another
+// resource (53), or the connection failed (08). Every other code is a refusal.
+func passes(code string) bool {
+	return code == "25006" || strings.HasPrefix(code, "57P") || strings.HasPrefix(code, "53") || strings.HasPrefix(code, "08")
+}
+
+// replies is the SQLSTATE of every server reply in err's tree.
+func replies(err error) (codes []string) {
+	switch e := err.(type) {
+	case nil:
+		return nil
+	case interface{ SQLState() string }: // a server's reply, from either driver
+		return []string{e.SQLState()}
+	case interface{ Unwrap() []error }:
+		for _, each := range e.Unwrap() {
+			codes = append(codes, replies(each)...)
+		}
+		return codes
 	}
-	return false
+	return replies(errors.Unwrap(err))
 }
 
 // holdForTrail serves addr with nothing but "alive, not ready" until open

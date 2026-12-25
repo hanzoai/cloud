@@ -1,40 +1,133 @@
 package host
 
 import (
+	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/hanzoai/pgx/v5"
+	_ "github.com/hanzoai/pgx/v5/stdlib"
 
+	"hanzo.ai/cloud/internal/sqltest"
+	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 )
 
+// A server's refusal stops the boot and a passing condition holds it, as they
+// come from the server itself, through the same opening the boot does.
+// CLOUD_TEST_SQL_DSN names the server; the roles the cases need are made through
+// CLOUD_TEST_SQL_ADMIN_DSN, or through it when that may create roles.
 func TestUnwritableStore(t *testing.T) {
+	dsn := os.Getenv(sqltest.Env)
+	if dsn == "" {
+		t.Skip(sqltest.Env + " is not set")
+	}
+	base, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := sql.Open("pgx", cmp.Or(os.Getenv("CLOUD_TEST_SQL_ADMIN_DSN"), dsn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = admin.Close() })
+	// role makes a login of its own for a case, and gives the DSN that uses it.
+	role := func(t *testing.T, name, with, password string) *url.URL {
+		t.Helper()
+		_, _ = admin.Exec("DROP ROLE IF EXISTS " + name)
+		if _, err := admin.Exec("CREATE ROLE " + name + " LOGIN " + with); err != nil {
+			t.Skipf("cannot create a role on this server: %v", err)
+		}
+		t.Cleanup(func() { _, _ = admin.Exec("DROP ROLE IF EXISTS " + name) })
+		u := *base
+		u.User = url.UserPassword(name, password)
+		return &u
+	}
+	missing := *base
+	missing.Path = "/hold_no_such_database"
+	nobody := *base
+	nobody.User = url.User("hold_no_such_role")
+
+	// opened is the error the boot gets for this DSN.
+	opened := func(t *testing.T, u *url.URL) error {
+		t.Setenv("CLOUD_SQL_DSN", u.String())
+		t.Setenv("CLOUD_ENV", "test")
+		rec, err := Recorder(&cloud.Config{DataDir: t.TempDir()}, nil, "cloud", true)
+		if err == nil {
+			_ = rec.Close()
+		}
+		return err
+	}
+	for _, c := range []struct {
+		name, code string
+		dsn        func(*testing.T) *url.URL
+		held       bool
+	}{
+		{"wrong password", "28P01", func(t *testing.T) *url.URL { return role(t, "hold_password", "PASSWORD 'right'", "wrong") }, false},
+		{"no such role", "28000", func(*testing.T) *url.URL { return &nobody }, false},
+		{"missing database", "3D000", func(*testing.T) *url.URL { return &missing }, false},
+		{"too many connections", "53300", func(t *testing.T) *url.URL { return role(t, "hold_full", "CONNECTION LIMIT 0", "") }, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := opened(t, c.dsn(t))
+			if err == nil && c.code == "28P01" {
+				t.Skip("this server trusts the role without a password")
+			}
+			if codes := replies(err); len(codes) == 0 || codes[0] != c.code {
+				t.Fatalf("err = %v, want SQLSTATE %s", err, c.code)
+			}
+			if got := unwritableStore(err); got != c.held {
+				t.Fatalf("held = %v, want %v: %v", got, c.held, err)
+			}
+		})
+	}
+
+	// Several addresses: one that does not answer and one that refuses is a
+	// refusal; none answering is not.
+	port := base.Port()
+	for _, c := range []struct {
+		name, hosts, ports string
+		held               bool
+	}{
+		{"dead then refusing", base.Hostname() + "," + base.Hostname(), "1," + port, false},
+		{"all dead", base.Hostname() + "," + base.Hostname(), "1,2", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			conn, err := pgx.Connect(context.Background(), "host="+c.hosts+" port="+c.ports+
+				" user="+base.User.Username()+" dbname=hold_no_such_database sslmode=disable")
+			if err == nil {
+				_ = conn.Close(context.Background())
+				t.Fatal("connected")
+			}
+			if got := unwritableStore(err); got != c.held {
+				t.Fatalf("held = %v, want %v: %v", got, c.held, err)
+			}
+		})
+	}
+}
+
+// A connection that breaks before any reply is held for.
+func TestUnwritableStoreBrokenConnection(t *testing.T) {
 	for _, err := range []error{
 		fmt.Errorf("open audit store: %w", io.ErrUnexpectedEOF),
 		fmt.Errorf("reach hanzo-sql: %w", &net.OpError{Op: "dial", Err: errors.New("refused")}),
-		fmt.Errorf("x: %w", &pgconn.PgError{Code: "25006"}),
-		fmt.Errorf("x: %w", &pgconn.PgError{Code: "57P03"}),
 		context.DeadlineExceeded,
 	} {
 		if !unwritableStore(err) {
 			t.Errorf("%v is not held for", err)
 		}
 	}
-	for _, err := range []error{
-		errors.New("the database is bound to another deployment"),
-		fmt.Errorf("x: %w", &pgconn.PgError{Code: "28P01"}),
-		fmt.Errorf("x: %w", &pgconn.PgError{Code: "42501"}),
-	} {
-		if unwritableStore(err) {
-			t.Errorf("%v passes with time, it says", err)
-		}
+	if unwritableStore(errors.New("the database is bound to another deployment")) {
+		t.Error("a binding refusal passes with time, it says")
 	}
 }
 
