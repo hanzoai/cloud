@@ -54,7 +54,7 @@ import (
 //
 // The size bound is measured on the RAW received bytes before any parse, which is the
 // only place it can be measured — a decoded value has no byte count of its own. That
-// one IS reachable from a typed op via cloud.Request(ctx), so it is not the blocker.
+// one IS reachable from a typed op via the raw request, so it is not the blocker.
 //
 // One retype looks like it beats both and does not: a STRUCT In holding an id field
 // plus an UnmarshalJSON that swallows the whole body. Nothing can fail it, and bindURL

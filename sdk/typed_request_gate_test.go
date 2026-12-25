@@ -137,8 +137,6 @@ var allowedRequestUses = map[string]string{
 		"admin would be one. The TENANT still comes from principal.OrgFrom, so the org key and the " +
 		"authority arrive by their own proper paths. ONE function, which every typed op here asks, and " +
 		"it fails closed off the HTTP path, where there is no principal to be an admin of anything.",
-	"apps/admin/core/typed.go": "Admit / AdmitScoped — the SuperAdmin and white-label tenant gates. " +
-		"Both read validated identity beyond the org (IsAdmin, the WL allowlist), which principal.OrgFrom does not carry.",
 	"apps/dev/dev.go": "openSession — reads cloud.CallerIssuer(c) off the validated request so a cell's Dev " +
 		"server starts against the exact IAM issuer its person signed in with (#907); off the HTTP path issuer " +
 		"stays empty and falls back to the deployment default.",
@@ -271,45 +269,6 @@ var allowedRequestUses = map[string]string{
 		"which every op asks; it fails closed OFF the HTTP path too, where there is no request at all " +
 		"— the CLI projection invokes an op with nothing to read, and the honest answer there is that " +
 		"there is no principal, not that there is a default one.",
-	"apps/marketing/beta.go": "caller — the beta application files its waitlist record under the " +
-		"signed-in person's verified address (UserEmail), which the principal does not carry. An address " +
-		"taken from the body would let any caller apply, and collect points, as a stranger.",
-	"apps/marketing/invite.go": "accountsFn, spent, sender — the beta invite reads IAM's directory " +
-		"as the platform (cloud.As lifts the live request's principal once), answers a refused invite " +
-		"with Retry-After on the response, and names the sender from the signed-in account's own name " +
-		"(UserName), which the principal does not carry; none of these is an In field a caller may state.",
-	"apps/marketing/leads.go": "lead — the sales form's consent is read off the browser's own " +
-		"request headers (consent.Consented): Sec-Fetch-Site says a browser sent it, and Sec-GPC or DNT " +
-		"is that browser's refusal. Headers are no In field, and a choice taken from the body alone " +
-		"would let any caller state one for a stranger.",
-	"apps/marketing/lists.go": "the mailing lists' Caller — the public subscribe, confirm and preference reads " +
-		"are limited per client IP (geo.IP), and a confirmation records that address as where consent " +
-		"was given. The address a request arrived from is no In field; a limit or a consent keyed on a value " +
-		"the body states is one any caller names its way around.",
-	"apps/marketing/newsletter.go": "subscribe, confirm — the public newsletter is limited per client " +
-		"IP (geo.IP), and confirm records that address as where the double opt-in was " +
-		"confirmed from: the consent fact. The address a request arrived from is no In field; a limit " +
-		"or a consent keyed on a value the body states is one any caller names its way around.",
-	"apps/marketing/resume.go": "resume — the public careers upload is limited per client IP " +
-		"(geo.IP), ten an hour, and the address a request arrived from is no In field: a limit " +
-		"keyed on a value the body states is a limit any caller names its way around. Off the HTTP path " +
-		"there is no client to limit, and the signature is still bounded by type and size.",
-	"apps/marketing/report.go": "reportOne — a read that FORWARDS the caller's own identity. The " +
-		"purchases a sequence's clickers made are other tenants' facts: IAM's directory is the platform's " +
-		"read and each clicker's subscriptions are in that clicker's own org, so the SuperAdmin's principal " +
-		"is lifted WHOLE once (cloud.As) and each read re-points it at one tenant, the core.Delegate shape. " +
-		"No tenant is read off the request. Off the HTTP path there is no SuperAdmin and the op refuses " +
-		"before it reads anything.",
-	"apps/admin/core/fanin.go": "Delegate — a read that FORWARDS the caller's own identity, and the one " +
-		"place the fleet overview lifts it off the request. The value it needs is the principal WHOLE, not " +
-		"the org: the overview answers for every tenant, so each per-tenant read re-points the operator's " +
-		"authority at someone else's books (cloud.As), and an org is exactly the thing it must not be " +
-		"fixed to. It is here rather than inside the fan-out because BUILDING the principal reads the " +
-		"request's headers, and fasthttp's header store shares one scratch buffer across reads — twelve " +
-		"goroutines each building their own race on it, which -race proves. So it is called ONCE, ahead " +
-		"of the fan-out, and every read after is a cheap re-pointing of a value nobody else holds. Fails " +
-		"closed off the HTTP path: no request means the plain context, which carries no operator standing " +
-		"and is refused by the reads themselves.",
 	"apps/task/source.go": "scopeForge. The forge-backed board needs the caller's IAM USERNAME " +
 		"(X-User-Name) as well as their org: the org says WHICH tenant's work to ask the forge for, and the " +
 		"username is who the forge is asked AS (Forgejo Sudo), which drops privilege to that user so the " +
@@ -361,11 +320,6 @@ var allowedRequestUses = map[string]string{
 		"infrastructure (AC-6), so every /v1/ingress op requires SuperAdmin, which is X-User-IsAdmin — a claim " +
 		"principal.OrgFrom does not carry. Fails closed off the HTTP path: no request, no attested admin, no " +
 		"edge config.",
-	"apps/agents/targets.go": "targetOwns / targetCaller — a machine belongs to the principal that " +
-		"registered it, and only that owner or an org admin may patch, delete or manage its route-work " +
-		"plane. Ownership needs X-User-Id and org-admin-ness (X-User-IsOrgAdmin), neither of which " +
-		"principal.OrgFrom carries. Both fail closed off the HTTP path: no request, no attested caller, " +
-		"no management rights.",
 	"apps/agents/talk.go": "overheard — a SuperAdmin's read of another person's conversation is " +
 		"written to the audit trail before it is answered, and the record is an ATTRIBUTION: the " +
 		"method, the path, the source IP, the user agent and the request id ride on the request, " +
@@ -466,21 +420,6 @@ var allowedRequestUses = map[string]string{
 		"alone would turn that live admin bucket into a 403). ONE function, which every typed op asks, " +
 		"delegating to the same principal.Acting the untyped handlers beside them use; fails closed off the HTTP " +
 		"path, where there is no principal and therefore no namespace to name.",
-	"apps/risk/typed.go": "gate / caller. gate is the ONE money client for the model plane, and money is " +
-		"the reason it needs more of the principal than the org: the debit is keyed on the SELECTED billing " +
-		"ledger (principal.Payer, which a SuperAdmin masquerade moves off the effective org), narrowed by " +
-		"the server-minted project (X-Project-Id, with its validated-ness), and attributed with the user, " +
-		"the request id and the client IP — none of which principal.OrgFrom carries. caller is the identity " +
-		"a DECISION REGIME is recorded against: a policy version is an adverse-action input (it fixes the " +
-		"cut every later score was judged by), so the row stamps the validated user id (X-User-Id), which " +
-		"principal.OrgFrom does not carry and which must never be an In field — an attributable record whose " +
-		"attribution the caller chose is not attributable. It reads the SAME header gate already reads for " +
-		"the meter's actor, which is why it lives in this file rather than beside its one use in " +
-		"policy_wire.go: a second file would be this same hatch under a second justification. TWO functions " +
-		"in ONE file, so the whole package shares one client. The TENANT is never read through either: " +
-		"tenantFor uses principal.OrgFrom, right beside them. Off the HTTP path there is no ledger and the " +
-		"metering pair is a no-op — the rule the rest of the fleet applies — and no identity, which " +
-		"plane.enact refuses rather than recording an anonymous change.",
 	"apps/o11y/typed.go": "callerProject — the o11y surface's ONE identity client. The annotation " +
 		"queues narrow by project (X-Project-Id), which does not ride on principal.OrgFrom; the scoped " +
 		"reads' platform authority is cloud.AuthorityIn. The status probe's weaker gate does NOT need the request — infra " +
@@ -538,10 +477,6 @@ var allowedRequestUses = map[string]string{
 		"carries the same row as data, and a client that speaks x402 reads only the header. Nothing is " +
 		"read off the request: the op is public and prices no caller. Off the HTTP path there is no " +
 		"response to write to, and the answer is the body alone.",
-	"apps/pricing/ops.go": "callerGrant — what the credential this request arrived on may reach, read " +
-		"off the boundary's own attestation (cloud.GrantOf), which principal.OrgFrom does not carry and a " +
-		"caller must never state for itself. The tenant itself is read with principal.OrgFrom (callerOrg, " +
-		"right beside it), never through the request. Nil off the HTTP path, which Reachable passes through.",
 	"apps/compliance/compliance.go": "the reviewer gates, emitAudit and noStore. A verification or " +
 		"accreditation DECISION is role-gated (SuperAdmin or org admin — X-User-IsAdmin / " +
 		"X-User-IsOrgAdmin) and ATTRIBUTED to the reviewer's user id (X-User-Id), none of which " +
@@ -899,6 +834,33 @@ var allowedRequestUses = map[string]string{
 		"a promotion rewrites a flag definition and that is the flag write plane's own gate. The tenant " +
 		"and its project sub-scope are read with principal.OrgFrom (tenant, right above), never through " +
 		"the request. Both fail closed off the HTTP path: no actor to stamp, and no attested admin.",
+	"apps/agents/targets_http.go":  "who owns a claimed machine: the caller's own identity and admin standing",
+	"apps/ai/jin_shadow.go":        "a relay: it forwards the caller's request, headers and all",
+	"apps/auto/inbox_http.go":      "who decided or raised an inbox card (the attested person or agent), and the request its audit record names",
+	"apps/books/agentic.go":        "the signed-in user an agentic entry is stamped with",
+	"apps/ci/events.go":            "what the caller may see is read off its whole identity (viewer), not the tenant alone",
+	"apps/ci/factory.go":           "what the caller may see is read off its whole identity (viewer), not the tenant alone",
+	"apps/ci/genesis.go":           "what the caller may see is read off its whole identity (viewer), not the tenant alone",
+	"apps/compute/fleet.go":        "a sibling call made as the caller (cloud.As forwards its identity)",
+	"apps/edge/edge.go":            "the provider named by query or header on a body-carrying route, the response header, and org admin on a write",
+	"apps/esign/store.go":          "the address and agent a signature is recorded with",
+	"apps/flow/dag.go":             "the caller's user, project and bearer, which a step runs as",
+	"apps/flow/gate.go":            "the signed-in subject an approval is consumed by",
+	"apps/flow/runs.go":            "a sibling call made as the caller, and the headers an async run keeps",
+	"apps/functions/fleet.go":      "a sibling call made as the caller (cloud.As forwards its identity)",
+	"apps/git/exchange.go":         "the signed principal whose token is exchanged for the forge",
+	"apps/iam/setup.go":            "the setup token, which arrives in a header",
+	"apps/kms/sign_ops.go":         "the minted principal that holds a signing key",
+	"apps/knowledge/memory_api.go": "the actor's email, an attribution",
+	"apps/link/activity.go":        "the raw body, decoded strictly and bounded",
+	"apps/platform/settings.go":    "SuperAdmin at home in the admin org",
+	"apps/plugin/admin_gate.go":    "SuperAdmin",
+	"apps/research/candidate.go":   "every identity the minted principal answers to",
+	"apps/research/promotion.go":   "org admin, signed in as themselves",
+	"apps/science/science.go":      "the actor's email, an attribution",
+	"apps/search/inventory.go":     "the operator gate: validated and SuperAdmin",
+	"apps/security/pgp.go":         "who may use a private key (admin or the org's machine client), and the request its audit record names",
+	"apps/team/admin.go":           "SuperAdmin",
 }
 
 // TestRequestEscapeHatchIsPinned fails when a new cloud.Request call site
