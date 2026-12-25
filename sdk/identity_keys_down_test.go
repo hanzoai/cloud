@@ -7,6 +7,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -209,5 +210,24 @@ func TestTheKeySetIsAskedOnce(t *testing.T) {
 	wg.Wait()
 	if n := asked.Load(); n != 1 {
 		t.Errorf("the set was asked %d times", n)
+	}
+}
+
+// An issuer that accepts the connection and says nothing is waited for once, for
+// keyWait in all.
+func TestASilentIssuerIsNotWaitedForLong(t *testing.T) {
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	silent := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	t.Cleanup(silent.Close)
+	t.Cleanup(func() { close(release) })
+	v := newIdentityValidator(testIssuer, silent.URL, 0)
+	start := time.Now()
+	_, err = v.validate(signAs(t, key, "k1", testIssuer))
+	if waited := time.Since(start); !errors.Is(err, errUnchecked) || waited > keyWait+time.Second {
+		t.Errorf("after %v: %v", waited, err)
 	}
 }

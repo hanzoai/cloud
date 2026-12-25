@@ -320,8 +320,8 @@ func newBoundary(urls []string, client *http.Client, ttl time.Duration, opts ...
 // verify checks raw against the provider whose issuer it claims, including
 // sibling issuers registered in brand.AlsoIssuers (verified against the brand's
 // same JWKS). A claim no provider here owns is refused before any key is read;
-// a provider that has never published a document fails closed. ctx bounds the
-// wait for a key set the verifier's cache did not answer with.
+// a provider that has never published a document fails closed. Discovery, key set
+// and probe together are waited for no longer than keyWait, or ctx.
 func (v *Boundary) verify(ctx context.Context, raw string) (*authz.Claims, error) {
 	iss := claimedIssuer(raw)
 	if iss == "" {
@@ -345,7 +345,12 @@ func (v *Boundary) verify(ctx context.Context, raw string) (*authz.Claims, error
 	if src == nil {
 		return nil, fmt.Errorf("identity: issuer %q is not trusted", iss)
 	}
-	doc, err := src.Document()
+	ctx, cancel := context.WithTimeout(ctx, keyWait)
+	defer cancel()
+	doc, err, ok := before(ctx, src.Document)
+	if !ok {
+		err = ctx.Err()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errUnchecked, err)
 	}
@@ -356,7 +361,11 @@ func (v *Boundary) verify(ctx context.Context, raw string) (*authz.Claims, error
 		v.held[iss] = h
 	}
 	v.vmu.Unlock()
-	claims, err := h.v.VerifyRaw(raw)
+	held := strings.Clone(raw)
+	claims, err, ok := before(ctx, func() (*authz.Claims, error) { return h.v.VerifyRaw(held) })
+	if !ok {
+		return nil, fmt.Errorf("%w: %w", errUnchecked, ctx.Err())
+	}
 	kid := claimedKid(raw)
 	if !errors.Is(err, jwt.ErrTokenUnverifiable) || kid == "" {
 		return claims, err
@@ -377,6 +386,30 @@ func (v *Boundary) verify(ctx context.Context, raw string) (*authz.Claims, error
 		v.vmu.Unlock()
 	}
 	return claims, err
+}
+
+// keyWait is the longest one token waits for the issuer's discovery document and
+// keys.
+const keyWait = 5 * time.Second
+
+// before is f's answer, or ok false when ctx ends first. f runs on to its own
+// limit, and what it fetched is kept for the next caller.
+func before[T any](ctx context.Context, f func() (T, error)) (value T, err error, ok bool) {
+	type answer struct {
+		value T
+		err   error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		v, e := f()
+		done <- answer{v, e}
+	}()
+	select {
+	case a := <-done:
+		return a.value, a.err, true
+	case <-ctx.Done():
+		return value, nil, false
+	}
 }
 
 // claimedIssuer is the `iss` a token CLAIMS, read without trusting it: it only
