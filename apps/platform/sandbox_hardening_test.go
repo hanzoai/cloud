@@ -799,3 +799,38 @@ func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
 		}
 	})
 }
+
+func TestVisorRunnerFitsHistoricalCPUOnBusyNode(t *testing.T) {
+	n := node{
+		name:   "evo",
+		labels: map[string]string{"kubernetes.io/arch": "amd64", visorNodeLabel: "true", kvmIsolatedLabel: "true"},
+		alloc:  amount{cpu: 7250, mem: 15 * gi, disk: 95 * gi},
+		held:   amount{cpu: 3960, mem: 8 * gi, disk: 20 * gi}, other: 8 * gi,
+	}
+	v := view{runtime: runtimeClass{name: visorRuntime}, bounds: bounds{max: boundless, pod: boundless, ratio: boundless}}
+	p := policy{reserve: 20, headroom: 25}
+	runs := map[string][]run{"amd64": {{cpu: 4374, peak: 5000, mem: 700 * mi}}}
+	pl := v.placement(need{arch: "amd64"}, runnerPriorityClass, p, runs)
+	pl.overhead.cpu = 100
+	ch, err := pl.place([]node{n})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ch.shape.req.cpu != 1740 || ch.shape.lim.cpu < baselineCPULimit {
+		t.Fatalf("runner should fit the remaining CPU after overhead and retain its burst limit: %+v", ch.shape)
+	}
+	n.held.cpu = 4800
+	if _, err := pl.place([]node{n}); err == nil {
+		t.Fatal("must not squeeze a heavy job below the baseline CPU request")
+	}
+	n.held.cpu = 0
+	ch, err = pl.place([]node{n})
+	if err != nil || ch.shape.req.cpu != 5467 {
+		t.Fatalf("roomy node lost its learned request: %+v %v", ch, err)
+	}
+	n.held.cpu = 3960
+	runs["amd64"][0].mem = 10 * gi
+	if _, err := pl.place([]node{n}); err == nil {
+		t.Fatal("CPU sizing bypassed the memory requirement")
+	}
+}

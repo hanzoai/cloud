@@ -1187,6 +1187,11 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 		// smaller nodes (evo/van) still place cleanly.
 		avail := max(0, pl.limitRoom(n)-n.limits-pl.overhead.mem) &^ (mi - 1)
 		burstMem = min(visorBurstMem, avail)
+		// A previous build may have used otherwise idle cores. Keep its burst
+		// limit but fit the request beside serving pods, never shrinking a
+		// heavy job below the baseline just to fill a fractional slot.
+		freeCPU := pl.room(n).cpu - n.held.cpu - pl.overhead.cpu
+		top.req.cpu = min(top.req.cpu, max(visorBaselineCPU, freeCPU))
 	}
 	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), pl.baseMem(), pl.minMem(), burstMem)
 	clamped := ""
