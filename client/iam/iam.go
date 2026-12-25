@@ -37,6 +37,7 @@ var Ops = []string{
 	client.IAMSeats,
 	iam.IAMSelf,
 	client.IAMSubject,
+	iam.IAMVoided,
 }
 
 // IAMApproval whether the caller is off the waitlist.
@@ -149,4 +150,11 @@ func IAMSelf(ctx context.Context) (*iam.Self, error) {
 // Calls client.IAMSubject on iam over the peer plane.
 func IAMSubject(ctx context.Context, in *client.SubjectIn) (*client.Lapse, error) {
 	return plane.Call[client.SubjectIn, client.Lapse](ctx, App, client.IAMSubject, in)
+}
+
+// IAMVoided the time at or before which a subject's tokens are void.
+//
+// Calls iam.IAMVoided on iam over the peer plane.
+func IAMVoided(ctx context.Context, in *iam.VoidedIn) (*iam.VoidedOut, error) {
+	return plane.Call[iam.VoidedIn, iam.VoidedOut](ctx, App, iam.IAMVoided, in)
 }

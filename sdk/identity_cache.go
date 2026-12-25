@@ -27,9 +27,8 @@ import (
 //     garbage or expired credential can never be answered from memory.
 //   - Entries die at the TOKEN'S OWN exp, never later. The boundary's expiry
 //     semantics are unchanged: a token expires at exactly the moment it did before.
-//   - Revocation is NOT weakened, because JWT validation never consulted a
-//     revocation list. A revoked-but-unexpired token was accepted before this and
-//     is accepted now, for the same bounded window.
+//   - Voiding is not remembered here: whether the account has voided the token
+//     is asked on every request (voided.go).
 //
 // The key is a SHA-256 of the token rather than the token itself: fixed size, and
 // a credential never sits in a map key where a dump or a stray log could surface it.

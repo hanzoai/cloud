@@ -593,6 +593,9 @@ func validatedPrincipal(c *zip.Ctx, v *Boundary, selected string) (claims *idCla
 	// trusted. See identity_cache.go.
 	claims, err := v.admitted(c.Context(), tok)
 	if err != nil {
+		if !errors.Is(err, errUnchecked) {
+			logRefused(err)
+		}
 		// A confined token is verified or refused, never nobody (confined.go).
 		if presentsConfined(tok) {
 			return nil, confinedRefusal(err), confinedStrike(err)

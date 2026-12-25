@@ -61,6 +61,17 @@ make hooks    # git config core.hooksPath .githooks (public-only pre-push guard)
 
 Beside it: `sdk/driver/{postgres,kv,s3}` (the hanzo-sql, KV and object-store backends; `postgres.Declare` names the subsystems that live on hanzo-sql), and the test kits `sdk/sqltest`, `sdk/sqlcheck`, `sdk/driver/kv/kvtest`, `sdk/coord/coordtest`. Tests that exercise a billing ledger, the private app registry or the private host live with those.
 
+**A voided token is refused at the boundary (`sdk/voided.go`).** IAM ends an
+account's sign-ins before its tokens expire (`schema.User.Epoch`; forbidden or
+removed accounts void everything). The boundary asks the embedded IAM
+(`iam_voided`) and keeps one answer per subject for 60 s, renewed in the
+background while in use: a voided token works for 60 s at most. IAM not
+answering locks nobody out: the last answer stands, and with none the token is
+accepted. Delegated tokens and API keys are not asked about. A subject naming no
+account (an application's own token) is accepted and logged. A refused token is
+one Warn line per reason and minute, with a count. Servers' clocks are assumed
+within 250 ms; tokens carry `iat` and `exp`.
+
 ## Egress: a plugin makes no connection of its own
 
 A gated plugin's outbound HTTP goes to the host over its session (`sdk/egress`: an `http.RoundTripper` that writes each request onto one session stream and streams both bodies as length-prefixed chunks; an upgrade turns the stream raw). The host's `internal/egress.Gate` serves the stream.

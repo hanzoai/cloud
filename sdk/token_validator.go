@@ -141,7 +141,11 @@ func (t *TokenValidator) Validate(raw string) (VerifiedIdentity, error) {
 		return VerifiedIdentity{}, fmt.Errorf("no identity validator configured")
 	}
 	claims, err := t.v.validate(raw)
+	if err == nil {
+		err = t.v.unvoided(claims)
+	}
 	if err != nil {
+		logRefused(err)
 		return VerifiedIdentity{}, err
 	}
 	// A confined token (confined.go) is never a session: every caller of this

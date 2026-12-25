@@ -46,6 +46,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/ai/retrieval"
 	"hanzo.ai/authz"
+	iamschema "hanzo.ai/iam/pkg/schema"
 	"zap-proto.io/zip"
 )
 
@@ -77,9 +78,7 @@ func init() {
 	jwtv4.RegisterSigningMethod(authz.AlgMLDSA65, func() jwtv4.SigningMethod { return signingMethodMLDSA65V4{} })
 }
 
-// inferenceScope is IAM's schema.Inference, the scope of a delegated token. This
-// binary pins an iam that predates it, so the word is stated here; it is the
-// issuer's word, and confinedScope below is the one reading of it here.
+// inferenceScope is IAM's schema.Inference, the scope of a delegated token.
 const (
 	inferenceScope   = "ai:inference"
 	researchScope    = "research"
@@ -89,7 +88,7 @@ const (
 // confinedScope reports whether scope — the space-separated OAuth list — names
 // inferenceScope.
 func confinedScope(scope string) bool {
-	return slices.Contains(strings.Fields(scope), inferenceScope)
+	return iamschema.Confined(scope)
 }
 
 func hasConfinedSubscope(scope, target string) bool {

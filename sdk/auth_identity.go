@@ -262,6 +262,8 @@ type Boundary struct {
 	// (notably a ZAP socket, which replays its credential on every frame) is not
 	// signature-verified again per call. See identity_cache.go.
 	claims *identityCache
+	// voided is what IAM holds void (voided.go).
+	voided voidedCache
 	// verifyOpts are forwarded verbatim to edge.NewVerifier and authz.Verify.
 	// Empty enforces pure post-quantum MLDSA65 signing by default; callers that
 	// must accept legacy classical RSA/ECDSA tokens pass authz.WithLegacyClassicalCrypto
@@ -958,6 +960,19 @@ func addressedHere(aud []string) error {
 // (identity_cache.go), and asked where it is addressed on every use, so a
 // remembered verification holds no further than a fresh one.
 func (v *Boundary) admitted(ctx context.Context, tok string) (*idClaims, error) {
+	claims, err := v.proven(ctx, tok)
+	if err != nil {
+		return nil, err
+	}
+	// Asked on every request, a remembered verification included.
+	if err := v.unvoided(claims); err != nil {
+		return nil, err
+	}
+	return claims, nil
+}
+
+// proven is what tok's signature and claims prove, remembered until its exp.
+func (v *Boundary) proven(ctx context.Context, tok string) (*idClaims, error) {
 	if claims := v.claims.get(tok, time.Now()); claims != nil {
 		if err := addressedHere(claims.Audience); err != nil {
 			return nil, err

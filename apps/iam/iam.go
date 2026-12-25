@@ -290,6 +290,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	exposeOrg()
 	exposeGitHub()
 	exposeSelf()
+	exposeVoided()
 
 	log := luxlog.Default().New("subsystem", "iam")
 
