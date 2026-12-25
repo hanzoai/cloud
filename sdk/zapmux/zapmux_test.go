@@ -83,10 +83,10 @@ func TestZapMuxSharedConnectionMultiplexAndReplay(t *testing.T) {
 		t.Fatalf("POST /v1/zap resp = %+v body=%q err=%v", parsed, string(parsed.Body), err)
 	}
 
-	// 3. Test ONE shared GET /v1/zap binary WS connection carrying Auth + Subscribe (cursor=seq1) + live push + service RPC.
+	// 3. Test ONE shared GET /v1/ws binary WS connection carrying Auth + Subscribe (cursor=seq1) + live push + service RPC.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	conn, _, err := websocket.Dial(ctx, "ws://"+ln.Addr().String()+Path, nil)
+	conn, _, err := websocket.Dial(ctx, "ws://"+ln.Addr().String()+WSPath, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

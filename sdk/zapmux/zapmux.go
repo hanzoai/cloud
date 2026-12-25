@@ -630,16 +630,15 @@ func (m *Mux) dispatch(ctx context.Context, sess **Session, call rpc.Call, pushF
 
 // ---- Mounting: One Canonical `/v1/zap` Endpoint Across All Three Transports ----
 
-// Mount binds all three explicit transport adapters onto the single shared ZAP engine:
-//   - POST /v1/zap  (primary binary HTTP/2 RPC & streaming) + GET /v1/zap (rolling WS compat)
-//   - GET  /v1/ws   (explicit binary WebSocket full-duplex fallback, compression disabled)
-//   - GET  /v1/sse  (explicit HTTP/2 SSE compatibility boundary with Last-Event-ID replay)
+// Mount binds the three explicit transport adapters onto the single shared ZAP engine:
+//   - POST /v1/zap  (primary binary HTTP/2 RPC & streaming; QUIC WebTransport mounts /v1/zap on UDP/443)
+//   - GET  /v1/ws   (the one binary WebSocket full-duplex fallback, compression disabled)
+//   - GET  /v1/sse  (the one HTTP/2 SSE external compatibility stream with Last-Event-ID replay)
 func (m *Mux) Mount(app *zip.App) {
 	if app == nil {
 		return
 	}
 	app.Raw(http.MethodPost, Path, m.handleHTTPBinary)
-	app.Raw(http.MethodGet, Path, m.handleWS)
 	app.Raw(http.MethodGet, WSPath, m.handleWS)
 	app.Raw(http.MethodGet, SSEPath, m.handleSSE)
 }

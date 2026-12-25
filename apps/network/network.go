@@ -38,8 +38,6 @@ type state struct {
 	// hub holds live bidirectional ZAP sessions for connected Zen 8 community
 	// nodes so tasks and settlements push instantaneously with zero polling.
 	hub *communityZapHub
-	// zapVerifier overrides the IAM token validator in tests.
-	zapVerifier netZapVerifier
 	// now supplies the UTC clock for mesh heartbeat TTL, failover timestamps,
 	// and Zen 8 community scheduler evaluations.
 	now func() time.Time
@@ -147,9 +145,8 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/tasks/submit", o.submitCommunityTask)
 	g.Get("/cohort", o.getCommunityCohort)
 	g.Get("/settlements", o.listNetworkSettlements)
-	// UNTYPED BY DESIGN: binary WebSocket upgrade carrying native bidirectional
-	// ZAP RPC envelopes (zap-proto.io/go/rpc) for zero-polling push dispatch.
-	g.Raw(http.MethodGet, "/zap/:device_id", o.wsZap)
+	// Register community ZAP method range (0x0200..0x0204) strictly on the
+	// singular `/v1/zap` + `/v1/ws` multiplexed engine (zero per-service WS routes).
 	o.registerOnZapMux(zapmux.Default())
 
 	g.Get("/:id", o.getNetwork)

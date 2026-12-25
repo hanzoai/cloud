@@ -10,10 +10,8 @@ import (
 )
 
 // untypedByDesign is the CLOSED list of network operations that are NOT typed
-// ops. Dropping one out takes a deliberate edit with a wire reason.
-var untypedByDesign = map[string]string{
-	"GET /v1/network/zap/{device_id}": "a WebSocket UPGRADE answering 101 and carrying raw binary ZAP RPC envelopes (zap-proto.io/go/rpc) for zero-polling bidirectional community task push.",
-}
+// ops. All binary ZAP methods ride strictly on the host `/v1/zap` + `/v1/ws` engine.
+var untypedByDesign = map[string]string{}
 
 // opsUnderTest reads BOTH projections of the live router at their one shared
 // address form: what the document says is served, and which of those carry a typed
@@ -57,8 +55,8 @@ func opsUnderTest(t *testing.T) (served map[string]bool, typed map[string]string
 // typed op nor named above — so the next route added here is typed by default.
 func TestEveryRouteIsTypedOrNamed(t *testing.T) {
 	served, typed, _ := opsUnderTest(t)
-	if len(served) != 31 {
-		t.Errorf("network serves %d operations, expected 31 — update this gate deliberately", len(served))
+	if len(served) != 30 {
+		t.Errorf("network serves %d operations, expected 30 — update this gate deliberately", len(served))
 	}
 
 	var untyped []string

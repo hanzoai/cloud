@@ -74,8 +74,6 @@ var untypedByDesign = map[string]string{
 		"400 before the handler is entered, and an error envelope that is the engine's rather " +
 		"than zip's. TestOneWildcardCarriesFourContentTypes, TestCancelIgnoresAMalformedBody, " +
 		"TestEngineErrorEnvelopeIsNotZips.",
-
-	"/v1/workflow/zap/{worker_id}": "a WebSocket UPGRADE answering 101 and carrying raw binary ZAP RPC envelopes (zap-proto.io/go/rpc) for zero-polling bidirectional GPU worker wake push.",
 }
 
 // withEngine points the shared-engine resolution at one this test owns, for the

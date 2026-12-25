@@ -188,9 +188,8 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	surf := &surface{}
 	h := zip.AdaptNetHTTP(surf)
 	g := app.Group("/v1/workflow")
-	// UNTYPED BY DESIGN: binary WebSocket upgrade carrying native bidirectional
-	// ZAP RPC envelopes (zap-proto.io/go/rpc) for zero-polling GPU worker wake push.
-	g.Raw(http.MethodGet, "/zap/:worker_id", wsZap)
+	// Register workflow ZAP method range (0x0300..0x0302) strictly on the
+	// singular `/v1/zap` + `/v1/ws` multiplexed engine (zero per-service WS routes).
 	registerWorkflowOnZapMux(zapmux.Default())
 	g.Raw(zip.MethodAll, "", h)
 	g.Raw(zip.MethodAll, "/*", h)

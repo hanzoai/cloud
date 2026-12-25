@@ -2,19 +2,18 @@
 
 package network
 
-// zap.go — ZERO-JSON pure binary bidirectional ZAP push transport for the
-// Zen 8 Open Network community compute plane:
+// zap.go — ZERO-JSON pure binary bidirectional ZAP handlers for the
+// Zen 8 Open Network community compute plane, mounted strictly on the
+// singular Cloud ZAP engine (`sdk/zapmux`: `/v1/zap` + `/v1/ws`).
 //
-//	GET /v1/network/zap/:device_id   binary WebSocket carrying raw ZAP RPC envelopes
-//
-// ZERO encoding/json on the wire: every attach, state transition, task push,
-// signed receipt submission, and settlement push uses compact little-endian
-// binary ZAP structs (wire version 1), matching hanzod's Rust binary ZAP codec
-// bit-for-bit.
+// ZERO encoding/json on the wire, ZERO per-service WebSocket routes: every
+// attach, state transition, task push, signed receipt submission, and settlement
+// push uses compact little-endian binary ZAP structs (wire version 1), matching
+// hanzod's Rust binary ZAP codec bit-for-bit.
 //
 // Bidirectional ZAP methods:
-//   - MethodNetAttach (0x0200): node -> cloud (cap = IAM bearer, payload = binary netAttach)
-//   - MethodNetState  (0x0201): node -> cloud (payload = binary netState, ~28 bytes)
+//   - MethodNetAttach     (0x0200): node -> cloud (payload = binary netAttach)
+//   - MethodNetState      (0x0201): node -> cloud (payload = binary netState, ~28 bytes)
 //   - MethodNetTaskPush   (0x0202): cloud -> node INSTANT PUSH under attachPromise
 //   - MethodNetSubmit     (0x0203): node -> cloud (payload = binary netSubmit)
 //   - MethodNetSettlePush (0x0204): cloud -> node INSTANT PUSH under attachPromise
@@ -29,14 +28,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/valyala/fasthttp"
 	"zap-proto.io/go/rpc"
-	"zap-proto.io/zip"
-	"zap-proto.io/zip/wsx"
 
 	"hanzo.ai/cloud/apps/entitlement"
-	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/zapmux"
 )
 
@@ -47,11 +41,7 @@ const (
 	MethodNetSubmit     uint32 = 0x0203
 	MethodNetSettlePush uint32 = 0x0204
 
-	netZapWireVersion   byte = 1
-	netZapMaxFrameBytes      = 8 << 20
-	netZapPingInterval       = 30 * time.Second
-	netZapIdleTimeout        = 90 * time.Second
-	netZapWriteTimeout       = 10 * time.Second
+	netZapWireVersion byte = 1
 )
 
 // ---- Compact Little-Endian Binary ZAP Codec (Zero JSON) ----
@@ -782,22 +772,6 @@ func encodeNetSettlePushBin(s NetworkSettlementView) []byte {
 
 // ---- Bidirectional ZAP Session Hub ----
 
-type netZapVerifier interface {
-	Validate(raw string) (cloud.VerifiedIdentity, error)
-}
-
-var (
-	netZapValOnce sync.Once
-	netZapVal     netZapVerifier
-)
-
-func defaultNetZapVerifier() netZapVerifier {
-	netZapValOnce.Do(func() {
-		netZapVal = cloud.NewTokenValidator(cloud.DiscoveryURL(), nil)
-	})
-	return netZapVal
-}
-
 type netZapPeer struct {
 	deviceID      string
 	orgID         string
@@ -926,13 +900,8 @@ func (h *communityZapHub) PushSettlement(deviceID string, s NetworkSettlementVie
 	}
 }
 
-func (o ops) wsZap(c *zip.Ctx) error {
-	return o.serveWSZap(c, o.netZapVerifier())
-}
-
 // registerOnZapMux mounts the network community ZAP method range (0x0200..0x0204)
-// on the single canonical `/v1/zap` multiplexed gateway so clients share ONE
-// authenticated connection across all Hanzo services.
+// on the singular `/v1/zap` + `/v1/ws` multiplexed engine.
 func (o ops) registerOnZapMux(m *zapmux.Mux) {
 	if m == nil {
 		return
@@ -1042,240 +1011,20 @@ func (o ops) registerOnZapMux(m *zapmux.Mux) {
 			}
 			return nil, 0, nil
 		}
-		resp, _ := o.handleNetZapCall(ctx, peer.deviceID, call, o.netZapVerifier(), sess.Push, &peer)
-		if len(resp) > 0 {
-			if parsed, err := rpc.ParseResponse(resp); err == nil {
-				return parsed.Body, parsed.Status, nil
-			}
-		}
-		return nil, 0, nil
+		return o.handleNetZapAttachedCall(ctx, peer, call, sess.Push)
 	})
 }
 
-func (o ops) netZapVerifier() netZapVerifier {
-	if o.s != nil && o.s.State.zapVerifier != nil {
-		return o.s.State.zapVerifier
-	}
-	return defaultNetZapVerifier()
-}
-
-func (o ops) serveWSZap(c *zip.Ctx, valid netZapVerifier) error {
-	deviceID := strings.TrimSpace(c.Param("device_id"))
-	if deviceID == "" || strings.Contains(deviceID, "/") {
-		return zip.ErrBadRequest("network: device_id is required")
-	}
-	return wsx.Upgrade(func(conn *wsx.Conn) error {
-		o.runNetZapSession(conn, deviceID, valid)
-		return nil
-	}, wsx.Config{
-		CheckOrigin: func(*fasthttp.RequestCtx) bool { return true },
-	})(c)
-}
-
-func (o ops) runNetZapSession(conn *wsx.Conn, deviceID string, valid netZapVerifier) {
-	done := make(chan struct{})
-	defer close(done)
-
-	var wmu sync.Mutex
-	writeBin := func(payload []byte) error {
-		wmu.Lock()
-		defer wmu.Unlock()
-		_ = conn.SetWriteDeadline(time.Now().Add(netZapWriteTimeout))
-		return conn.WriteMessage(wsx.BinaryMessage, payload)
-	}
-	pushFn := func(promiseID, status uint32, body []byte) error {
-		return writeBin(rpc.BuildResponse(status, promiseID, body))
-	}
-
-	conn.SetReadLimit(netZapMaxFrameBytes)
-	_ = conn.SetReadDeadline(time.Now().Add(netZapIdleTimeout))
-	conn.SetPongHandler(func(string) error {
-		return conn.SetReadDeadline(time.Now().Add(netZapIdleTimeout))
-	})
-
-	ticker := time.NewTicker(netZapPingInterval)
-	defer ticker.Stop()
-	go func() {
-		for {
-			select {
-			case <-done:
-				return
-			case <-ticker.C:
-				wmu.Lock()
-				err := conn.WriteControl(wsx.PingMessage, nil, time.Now().Add(netZapWriteTimeout))
-				wmu.Unlock()
-				if err != nil {
-					_ = conn.Close()
-					return
-				}
-			}
-		}
-	}()
-
-	var peer *netZapPeer
-	defer func() {
-		if peer != nil && o.s != nil && o.s.State.hub != nil {
-			o.s.State.hub.detach(deviceID, peer)
-		}
-	}()
-
-	for {
-		typ, env, err := conn.ReadMessage()
-		if err != nil {
-			return
-		}
-		_ = conn.SetReadDeadline(time.Now().Add(netZapIdleTimeout))
-		if typ != wsx.BinaryMessage || len(env) == 0 {
-			continue
-		}
-		call, err := rpc.ParseRequest(env)
-		if err != nil {
-			_ = pushFn(0, http.StatusBadRequest, []byte("invalid ZAP request envelope"))
-			continue
-		}
-
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		resp, closeAfter := o.handleNetZapCall(ctx, deviceID, call, valid, pushFn, &peer)
-		cancel()
-		if len(resp) > 0 {
-			if err := writeBin(resp); err != nil {
-				return
-			}
-		}
-		if closeAfter {
-			return
-		}
-	}
-}
-
-func (o ops) handleNetZapCall(
+func (o ops) handleNetZapAttachedCall(
 	ctx context.Context,
-	deviceID string,
+	p *netZapPeer,
 	call rpc.Call,
-	valid netZapVerifier,
-	pushFn func(promiseID, status uint32, body []byte) error,
-	peerSlot **netZapPeer,
-) ([]byte, bool) {
-	if *peerSlot == nil {
-		if call.Method != MethodNetAttach {
-			return rpc.BuildResponse(http.StatusUnauthorized, call.PromiseID, []byte("first ZAP frame must be MethodNetAttach")), true
-		}
-		if len(call.Cap) == 0 {
-			return rpc.BuildResponse(http.StatusUnauthorized, call.PromiseID, []byte("IAM bearer required in cap")), true
-		}
-		who, err := valid.Validate(string(call.Cap))
-		org := strings.TrimSpace(who.Home())
-		if err != nil || who.Subject == "" || org == "" {
-			return rpc.BuildResponse(http.StatusUnauthorized, call.PromiseID, []byte("invalid IAM bearer")), true
-		}
-		if who.Kind == principal.App {
-			return rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("application tokens cannot attach as community nodes")), true
-		}
-
-		in, err := decodeNetAttachBin(call.Payload, deviceID)
-		if err != nil {
-			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte(err.Error())), true
-		}
-		in.DeviceID = deviceID
-		if !who.Super && in.OrgID != "" && in.OrgID != org {
-			return rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("cannot register a community node for another organization")), true
-		}
-		if in.OrgID == "" {
-			in.OrgID = org
-		}
-		if in.OwnerSubject == "" {
-			in.OwnerSubject = who.User
-		}
-		if in.ShareScope == "" {
-			in.ShareScope = entitlement.CommunityShareScope
-		}
-
-		st, err := o.openCommunity()
-		if err != nil {
-			return rpc.BuildResponse(http.StatusServiceUnavailable, call.PromiseID, []byte("community store unavailable")), true
-		}
-		if existing, _, ok := st.GetNode(deviceID); ok && !who.Super && existing.Device.OrgID != org {
-			return rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("caller does not own this community node")), true
-		}
-
-		now := o.meshNow()
-		hbs := make([]entitlement.Zen8Heartbeat, 0, len(in.Heartbeats))
-		for _, h := range in.Heartbeats {
-			hbs = append(hbs, entitlement.Zen8Heartbeat{
-				DeviceID:  deviceID,
-				Timestamp: h.Timestamp,
-				OptedIn:   h.OptedIn,
-				Idle:      h.Idle,
-				Signed:    h.Signed,
-			})
-		}
-		node := entitlement.CommunityNode{
-			Device: entitlement.Zen8ContributorDevice{
-				DeviceID:         deviceID,
-				OwnerSubject:     in.OwnerSubject,
-				OrgID:            in.OrgID,
-				OptedIn:          in.OptedIn,
-				ConsentSigned:    in.ConsentSigned,
-				BaseComputeScore: in.BaseComputeScore,
-				StakeAmount:      in.StakeAmount,
-			},
-			ShareScope: in.ShareScope,
-			PublicKey:  strings.TrimSpace(in.PublicKey),
-			Backend:    entitlement.ComputeBackend(strings.TrimSpace(in.Backend)),
-			MemoryGB:   in.MemoryGB,
-			Heartbeats: hbs,
-		}
-		saved, cid, eval, err := st.RegisterNode(ctx, node, in.ChainID, now)
-		if err != nil {
-			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte(err.Error())), true
-		}
-
-		p := &netZapPeer{
-			deviceID:      deviceID,
-			orgID:         saved.Device.OrgID,
-			subject:       who.User,
-			backend:       saved.Backend,
-			attachPromise: call.PromiseID,
-			push:          pushFn,
-			idle:          true,
-		}
-		*peerSlot = p
-		if o.s != nil && o.s.State.hub != nil {
-			o.s.State.hub.attach(p)
-		}
-
-		view := CommunityNodeView{
-			DeviceID:         saved.Device.DeviceID,
-			OrgID:            saved.Device.OrgID,
-			OwnerSubject:     saved.Device.OwnerSubject,
-			ShareScope:       saved.ShareScope,
-			PublicKey:        saved.PublicKey,
-			Backend:          string(saved.Backend),
-			MemoryGB:         saved.MemoryGB,
-			Tier:             string(saved.Tier),
-			ChainID:          cid,
-			OptedIn:          saved.Device.OptedIn,
-			ConsentSigned:    saved.Device.ConsentSigned,
-			BaseComputeScore: saved.Device.BaseComputeScore,
-			StakeAmount:      saved.Device.StakeAmount,
-			Slashed:          saved.Device.Slashed,
-			State:            string(eval.State),
-			Stage:            eval.Stage,
-			Zen8BetaUnlocked: eval.Zen8BetaUnlocked,
-		}
-		if err := pushFn(call.PromiseID, http.StatusOK, encodeNetAttachAckBin(view)); err != nil {
-			return nil, true
-		}
-		if o.s != nil && o.s.State.hub != nil {
-			o.s.State.hub.pushNextForPeer(ctx, st, p, now)
-		}
-		return nil, false
-	}
-
-	p := *peerSlot
+	pushFn zapmux.PushFunc,
+) ([]byte, uint32, error) {
+	deviceID := p.deviceID
 	st, err := o.openCommunity()
 	if err != nil {
-		return rpc.BuildResponse(http.StatusServiceUnavailable, call.PromiseID, []byte("community store unavailable")), false
+		return []byte("community store unavailable"), http.StatusServiceUnavailable, nil
 	}
 	now := o.meshNow()
 
@@ -1283,7 +1032,7 @@ func (o ops) handleNetZapCall(
 	case MethodNetState:
 		sample, err := decodeNetStateBin(call.Payload, deviceID)
 		if err != nil {
-			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte(err.Error())), false
+			return []byte(err.Error()), http.StatusBadRequest, nil
 		}
 		ts := sample.Timestamp
 		if ts.IsZero() {
@@ -1298,30 +1047,30 @@ func (o ops) handleNetZapCall(
 			Signed:    sample.Signed,
 		}}, now)
 		if err != nil {
-			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte(err.Error())), false
+			return []byte(err.Error()), http.StatusBadRequest, nil
 		}
 		for _, s := range emitted {
 			_ = p.push(p.attachPromise, http.StatusOK, encodeNetSettlePushBin(toSettlementView(s)))
 		}
 		if err := pushFn(call.PromiseID, http.StatusOK, encodeNetStateAckBin(1, uint16(len(emitted)))); err != nil {
-			return nil, true
+			return nil, 0, nil
 		}
 		if sample.Idle && o.s != nil && o.s.State.hub != nil {
 			o.s.State.hub.pushNextForPeer(ctx, st, p, now)
 		}
-		return nil, false
+		return nil, 0, nil
 
 	case MethodNetSubmit:
 		in, err := decodeNetSubmitBin(call.Payload)
 		if err != nil {
-			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte(err.Error())), false
+			return []byte(err.Error()), http.StatusBadRequest, nil
 		}
 		if strings.TrimSpace(in.Payload.DeviceID) != deviceID {
-			return rpc.BuildResponse(http.StatusForbidden, call.PromiseID, []byte("receipt device_id mismatch")), false
+			return []byte("receipt device_id mismatch"), http.StatusForbidden, nil
 		}
 		node, _, ok := st.GetNode(deviceID)
 		if !ok {
-			return rpc.BuildResponse(http.StatusNotFound, call.PromiseID, []byte(entitlement.ErrNodeNotFound.Error())), false
+			return []byte(entitlement.ErrNodeNotFound.Error()), http.StatusNotFound, nil
 		}
 		req := entitlement.SubmitReceiptRequest{
 			ReceiptID: strings.TrimSpace(in.ReceiptID),
@@ -1344,7 +1093,7 @@ func (o ops) handleNetZapCall(
 		}
 		outcome, settlement, receiptSHA, err := st.SubmitReceipt(ctx, req, in.ChainID, now)
 		if err != nil {
-			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte(err.Error())), false
+			return []byte(err.Error()), http.StatusBadRequest, nil
 		}
 		out := CommunityTaskSubmitOut{
 			Accepted:         outcome.Accepted,
@@ -1362,7 +1111,7 @@ func (o ops) handleNetZapCall(
 			out.Settlement = &sv
 		}
 		if err := pushFn(call.PromiseID, http.StatusOK, encodeNetSubmitAckBin(out)); err != nil {
-			return nil, true
+			return nil, 0, nil
 		}
 		if out.Settlement != nil {
 			_ = p.push(p.attachPromise, http.StatusOK, encodeNetSettlePushBin(*out.Settlement))
@@ -1371,9 +1120,9 @@ func (o ops) handleNetZapCall(
 		if !outcome.Slashed && o.s != nil && o.s.State.hub != nil {
 			o.s.State.hub.pushNextForPeer(ctx, st, p, now)
 		}
-		return nil, false
+		return nil, 0, nil
 
 	default:
-		return rpc.BuildResponse(http.StatusNotFound, call.PromiseID, []byte("unknown network ZAP method")), false
+		return []byte("unknown network ZAP method"), http.StatusNotFound, nil
 	}
 }

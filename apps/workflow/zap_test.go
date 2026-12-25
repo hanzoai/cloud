@@ -16,6 +16,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/zapmux"
 	iam "hanzo.ai/iam/pkg/model"
 )
 
@@ -32,16 +33,15 @@ func (s stubWfVerifier) Validate(raw string) (cloud.VerifiedIdentity, error) {
 }
 
 func TestWorkflowZapInstantWakePush(t *testing.T) {
-	prev := wfZapValHook
-	wfZapValHook = stubWfVerifier{
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	mux := zapmux.New()
+	mux.SetVerifier(stubWfVerifier{
 		tokens: map[string]cloud.VerifiedIdentity{
 			"worker-tok": {Subject: "usr-z", User: "usr-z", Owner: "hanzo", Orgs: []iam.OrgRef{{Org: "hanzo", Role: "member"}}},
 		},
-	}
-	t.Cleanup(func() { wfZapValHook = prev })
-
-	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	app.Raw(http.MethodGet, "/v1/workflow/zap/:worker_id", wsZap)
+	})
+	registerWorkflowOnZapMux(mux)
+	mux.Mount(app)
 
 	f := app.Fiber()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -54,7 +54,7 @@ func TestWorkflowZapInstantWakePush(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	wsURL := "ws://" + ln.Addr().String() + "/v1/workflow/zap/isis-hanzod"
+	wsURL := "ws://" + ln.Addr().String() + zapmux.WSPath
 	conn, _, err := websocket.Dial(ctx, wsURL, nil)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
