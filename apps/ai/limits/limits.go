@@ -1700,6 +1700,15 @@ func Shared() (*Limiter, error) {
 	return shared, sharedErr
 }
 
+// Close closes the store of the shared limiter, if this process opened one, which
+// writes it to its file.
+func Close() error {
+	if shared == nil {
+		return nil
+	}
+	return shared.store.Close()
+}
+
 // errNoFunds is what a limiter opened without a wallet reader answers.
 var errNoFunds = errors.New("limits: no wallet reader")
 

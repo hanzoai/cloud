@@ -350,7 +350,7 @@ func Shutdown(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), aictl.SettleBudget())
 	defer cancel()
 	// The store closes last: the debits above may still write to it.
-	return errors.Join(aictl.Settled(ctx), release())
+	return errors.Join(aictl.Settled(ctx), release(), limits.Close())
 }
 
 // Mount installs the money, ingest and telemetry wiring, then mounts ai. A nil

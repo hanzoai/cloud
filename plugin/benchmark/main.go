@@ -19,9 +19,10 @@ import (
 // `benchmark openapi`. Hand-owned — edit the spec below directly.
 func main() {
 	if err := cloud.Listen([]cloud.Plugin{{
-		Name:  "benchmark",
-		Price: cloud.Free,
-		Use:   benchmark.Use,
+		Name:     "benchmark",
+		Price:    cloud.Free,
+		Use:      benchmark.Use,
+		Shutdown: cloud.CtxShutdown(benchmark.Shutdown),
 	}}, []string{"benchmark"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

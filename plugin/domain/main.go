@@ -30,6 +30,7 @@ func main() {
 		OwnsHealth: true,
 		Price:      cloud.Metered,
 		Use:        domain.Use,
+		Shutdown:   cloud.CtxShutdown(domain.Shutdown),
 	}}, []string{"domain"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

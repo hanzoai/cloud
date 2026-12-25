@@ -42,6 +42,20 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 // state is the subsystem's data: the orchestrator plus the raw registrar (for the
 // health probe's Hello) and a logger.
+// opened is the ownership store Use opened; Shutdown closes it, which writes it
+// to its file.
+var opened *Holdings
+
+// Shutdown closes what Use opened.
+func Shutdown() error {
+	h := opened
+	opened = nil
+	if h == nil {
+		return nil
+	}
+	return h.Close()
+}
+
 type state struct {
 	svc *Service
 	reg Registrar
@@ -66,6 +80,7 @@ func buildState(b cloud.Base) (state, error) {
 		log:  b.Log,
 	}
 	svc := NewService(reg, biller, zones, holdings, cfg)
+	opened = holdings
 	b.Log.Info("hanzo domains ready",
 		"registrar", reg.ID(),
 		"env", reg.Env(),

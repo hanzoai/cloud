@@ -39,6 +39,7 @@ type guardFn = func(zip.Handler) zip.Handler
 type state struct {
 	accounts *accountStore
 	trans    *transServer
+	public   *publicIndex // nil when it did not open
 }
 
 // mounted is the active service so Shutdown can release resources. Idempotent.
@@ -282,7 +283,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 	// (token_rpc.go).
 	exposeToken(cfg.serverSecret)
 
-	mounted = &cloud.Service[state]{Base: cloud.NewBase(deps, "team"), State: state{accounts: accounts, trans: trans}}
+	mounted = &cloud.Service[state]{Base: cloud.NewBase(deps, "team"), State: state{accounts: accounts, trans: trans, public: pub}}
 	log.Info("team mounted", "brand", cloud.Brand(), "iam", cfg.iamEndpoint, "client", cfg.iamClientID, "degraded", degraded)
 	return nil
 }
@@ -306,6 +307,9 @@ func Shutdown() error {
 		if err := mounted.State.accounts.Close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
+	}
+	if err := mounted.State.public.Close(); err != nil && firstErr == nil {
+		firstErr = err
 	}
 	mounted = nil
 	live = nil
