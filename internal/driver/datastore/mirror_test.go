@@ -107,6 +107,35 @@ func TestMirrorStoresABatchOnce(t *testing.T) {
 	want(t, servers[0], "hanzo.audit_log", 200)
 }
 
+// Two chains of one name write the same positions into one table. Both are kept, on a
+// first try as on a late one: what tells them apart is the hash.
+func TestMirrorKeepsTwoChainsOfOneName(t *testing.T) {
+	servers := warehouses(t, 1)
+	replicatedLog(t, servers)
+	w, ctx, now := servers[0], context.Background(), time.Now()
+	send := func(b audit.Batch) {
+		t.Helper()
+		if err := onServer(w).Store(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one, two := stretch(0, 10, now), stretch(0, 10, now)
+	for i := range two.Records {
+		two.Records[i].Hash = fmt.Sprintf("%064x", 1000+i)
+	}
+	one.Token += ":" + one.Records[9].Hash
+	two.Token += ":" + two.Records[9].Hash
+	send(one)
+	two.Tries, two.First = 2, now.Add(-2*time.Hour)
+	send(two)
+	send(two)
+	one.Tries = 2
+	send(one)
+	if rows, seqs := holds(t, w, "hanzo.audit_log"); rows != 20 || seqs != 10 {
+		t.Fatalf("the table holds %d rows of %d positions, want 20 of 10", rows, seqs)
+	}
+}
+
 // What one copy wrote and the other has not fetched yet counts as stored, and a copy
 // that does not answer is not taken for one that has nothing.
 func TestMirrorAsksEveryCopy(t *testing.T) {

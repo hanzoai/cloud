@@ -237,7 +237,7 @@ func TestAnotherProcessFinishesAStretch(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := w.batches[0]
-		if got.Tries != 2 || got.First.UnixMilli() != m.first || got.Token != "audit:0-3" || len(got.Records) != 3 {
+		if got.Tries != 2 || got.First.UnixMilli() != m.first || !strings.HasPrefix(got.Token, "audit:0-3:") || !strings.HasSuffix(got.Token, got.Records[2].Hash) || len(got.Records) != 3 {
 			t.Fatalf("the second try was %q, try %d of %v with %d records", got.Token, got.Tries, got.First, len(got.Records))
 		}
 		// The first process comes back late: what it knows is over, and it moves nothing.
@@ -311,6 +311,32 @@ func TestTheCopyCarriesNoPayload(t *testing.T) {
 		}
 		if got.Hash != sealed.Hash || got.PrevHash != sealed.PrevHash || got.Actor != sealed.Actor || !got.Time.Equal(sealed.Time) {
 			t.Fatalf("the copy is %+v, want %+v", got, sealed)
+		}
+	})
+}
+
+// Two chains of one name, in two databases, copy into one warehouse. Their positions are
+// the same and their tokens are not, so neither is taken for the other.
+func TestTwoChainsOfOneNameShareAWarehouse(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		w := &warehouse{}
+		one, _ := mirrored(t, w)
+		two, _ := mirrored(t, w)
+		if one.d.Postgres() {
+			t.Skip("both recorders are replicas of one chain there")
+		}
+		for i, r := range []*Recorder{one, two} {
+			for range 3 {
+				if _, err := r.Append(context.Background(), sampleRecord([]string{"kv.write", "kv.delete"}[i])); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := copyNow(t, r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := w.seqs(); !slices.Equal(got, append(upTo(3), upTo(3)...)) {
+			t.Fatalf("the warehouse has %v, want 0 to 2 of both", got)
 		}
 	})
 }

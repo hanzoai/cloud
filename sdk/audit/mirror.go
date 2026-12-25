@@ -40,7 +40,7 @@ type Mirror interface {
 
 // Batch is one stretch of the chain on its way.
 type Batch struct {
-	Token string    // the same for the same stretch, always
+	Token string    // the same for the same stretch, always, and another for any other
 	Tries int       // 1 the first time
 	First time.Time // when that was
 	// Records are the stretch in the chain's order. Before and After are left in the
@@ -150,7 +150,10 @@ func (r *Recorder) copyNext(ctx context.Context) (full bool, err error) {
 	}
 	recs, err := r.stretch(ctx, m.next, m.upto)
 	if err == nil {
-		b := Batch{Token: fmt.Sprintf("%s:%d-%d", r.name, m.next, m.upto), Tries: m.tries, First: time.UnixMilli(m.first), Records: recs}
+		// The last hash tells apart two chains of one name that share a warehouse: it
+		// covers every record before it, positions alone do not.
+		token := fmt.Sprintf("%s:%d-%d:%s", r.name, m.next, m.upto, recs[len(recs)-1].Hash)
+		b := Batch{Token: token, Tries: m.tries, First: time.UnixMilli(m.first), Records: recs}
 		sctx, cancel := context.WithTimeout(ctx, mirrorWithin)
 		err = r.mirror.Store(sctx, b)
 		cancel()
