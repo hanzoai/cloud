@@ -31,6 +31,7 @@ import (
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/object"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 
@@ -179,6 +180,13 @@ type runtime struct {
 	bound        Bound
 	initErr      string
 
+	// S3-native workspace persistence (default ON in production: zero local-path
+	// PVCs, ephemeral emptyDir on every pod, atomic tar.gz archive in S3).
+	s3Native bool
+	s3Bucket string
+	s3       object.Store
+	s3Made   object.Made
+
 	// attached resolves an org's ATTACHED cluster to the config that reaches
 	// it — the fleet registry in production, a fake in tests. Nil means this
 	// deployment attaches nothing and every named cluster is absent.
@@ -225,6 +233,9 @@ func newRuntime() *runtime {
 		execTimeout:  time.Duration(atoiOr(env.Or("SANDBOX_EXEC_TIMEOUT_SEC", ""), 14400)) * time.Second,
 		settle:       5 * time.Second,
 		vm:           probeHanzoVM(),
+		s3Native:     !strings.EqualFold(strings.TrimSpace(env.Or("SANDBOX_STORAGE_MODE", "s3")), "pvc"),
+		s3Bucket:     env.Or("SANDBOX_S3_BUCKET", defaultSandboxS3Bucket),
+		s3:           object.Default(),
 	}
 	// THE NAMESPACE IS CHECKED BEFORE ANYTHING ELSE IS BUILT. A sandbox namespace
 	// whose name is a system namespace is not a misconfiguration to warn about — it
@@ -319,6 +330,7 @@ func (r *runtime) at(ctx context.Context, org, cluster string) (*runtime, error)
 		ns: r.ns, image: r.image, tag: r.tag, brand: r.brand,
 		startTimeout: r.startTimeout, pullTimeout: r.pullTimeout, execTimeout: r.execTimeout,
 		bound: r.bound, dyn: dyn, str: &spdy{cfg: cfg},
+		s3Native: r.s3Native, s3Bucket: r.s3Bucket, s3: r.s3,
 	}
 	// Startup inventory is only logged for the home cluster. Defer remote
 	// class checks to admission and placement, outside the registry lock.
@@ -746,7 +758,7 @@ func (r *runtime) place(ctx context.Context, m Sandbox, cr cred) error {
 	if m.Runtime != required || !r.installed(ctx, required) {
 		return fmt.Errorf("sandbox requires runtime class %s with matching handler", required)
 	}
-	if m.Volume != "" {
+	if m.Volume != "" && !r.useS3() {
 		if err := r.ensureVolume(ctx, m); err != nil {
 			return err
 		}
@@ -766,7 +778,21 @@ func (r *runtime) place(ctx context.Context, m Sandbox, cr cred) error {
 			return fmt.Errorf("create pod: %w", err)
 		}
 	}
-	return r.waitRunning(ctx, m)
+	// Open the S3 workspace archive concurrently with pod scheduling/boot so
+	// fresh workspaces add 0ms and resumed workspaces start streaming the
+	// instant the pod reaches Running.
+	var pref *s3Prefetch
+	if m.Volume != "" && r.useS3() {
+		pref = r.prefetchS3Volume(ctx, m)
+	}
+	if err := r.waitRunning(ctx, m); err != nil {
+		pref.close()
+		return err
+	}
+	if m.Volume != "" && r.useS3() {
+		return r.restoreS3Volume(ctx, m, pref)
+	}
+	return nil
 }
 
 // signIn hands the pod its owner's session, over the exec channel that is already
@@ -1064,8 +1090,9 @@ func (r *runtime) podSpec(m Sandbox, cr cred) *unstructured.Unstructured {
 		// A sandbox that dies is finished, not restarted. Its lease belongs to a
 		// caller who is waiting on an answer, and a silent restart would hand that
 		// caller a fresh empty sandbox wearing the same id.
-		"restartPolicy": "Never",
-		"containers":    []any{c},
+		"restartPolicy":                 "Never",
+		"terminationGracePeriodSeconds": int64(1),
+		"containers":                    []any{c},
 		// SPREAD, so sandboxes do not pile onto one machine. A fleet's sandbox
 		// nodes are a handful of big boxes, and the scheduler's own bias is toward
 		// whichever is emptiest at admission — which on a burst is ONE of them,
@@ -1147,13 +1174,17 @@ func (r *runtime) podSpec(m Sandbox, cr cred) *unstructured.Unstructured {
 	// securityContext above already sets to 1000, so the fix is the mount itself
 	// rather than a chown in the image.
 	switch {
-	case m.Volume != "":
+	case m.Volume != "" && !r.useS3():
 		c["volumeMounts"] = []any{map[string]any{"name": "project", "mountPath": workdirFor(m.Class)}}
 		spec["volumes"] = []any{map[string]any{
 			"name":                  "project",
 			"persistentVolumeClaim": map[string]any{"claimName": m.Volume},
 		}}
 	default:
+		size := workdirSize()
+		if m.Volume != "" {
+			size = cmp.Or(diskSize(m), size)
+		}
 		c["volumeMounts"] = []any{map[string]any{"name": "work", "mountPath": workdirFor(m.Class)}}
 		spec["volumes"] = []any{map[string]any{
 			"name": "work",
@@ -1162,7 +1193,7 @@ func (r *runtime) podSpec(m Sandbox, cr cred) *unstructured.Unstructured {
 			// runtime, so the volume states its own ceiling and the kubelet evicts
 			// the pod that exceeds it — which is the sandbox's problem to have,
 			// not the node's.
-			"emptyDir": map[string]any{"sizeLimit": workdirSize()},
+			"emptyDir": map[string]any{"sizeLimit": size},
 		}}
 	}
 	labels := map[string]any{
@@ -1303,10 +1334,14 @@ func (r *runtime) waitRunning(ctx context.Context, m Sandbox) error {
 		if time.Since(began) > limit {
 			return fmt.Errorf("pod %s not running after %s: %s", m.Pod, limit, podMessage(obj))
 		}
+		poll := 150 * time.Millisecond
+		if time.Since(began) < 5*time.Second {
+			poll = 50 * time.Millisecond
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
+		case <-time.After(poll):
 		}
 	}
 }
@@ -1398,6 +1433,11 @@ func (r *runtime) parkVM(ctx context.Context, m Sandbox) error {
 	}
 	if m.Runtime == hanzoVMClass && r.vm != nil {
 		return r.vm.ParkSandbox(ctx, m)
+	}
+	if m.Volume != "" && r.useS3() && m.Status == statusRunning {
+		if err := r.snapshotS3Volume(ctx, m); err != nil {
+			return err
+		}
 	}
 	return r.stop(ctx, m)
 }
@@ -1537,6 +1577,16 @@ func (r *runtime) purge(ctx context.Context, m Sandbox) error {
 		return err
 	}
 	if m.Volume == "" {
+		return nil
+	}
+	if r.useS3() {
+		if serr := r.purgeS3Volume(ctx, m); serr != nil {
+			return serr
+		}
+		// Best-effort cleanup of any legacy PVC still lingering from pre-S3 leases.
+		if r.dyn != nil {
+			_ = r.dyn.Resource(k8s.Volumes).Namespace(r.ns).Delete(ctx, m.Volume, metav1.DeleteOptions{})
+		}
 		return nil
 	}
 	err = r.dyn.Resource(k8s.Volumes).Namespace(r.ns).Delete(ctx, m.Volume, metav1.DeleteOptions{})

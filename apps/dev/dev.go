@@ -82,10 +82,16 @@ if [ ! -S ` + Socket + ` ]; then
     ) </dev/null >/dev/null 2>&1 &
   fi
 fi
-for i in $(seq 1 60); do
+i=0
+while [ $i -lt 600 ]; do
   [ -S ` + Socket + ` ] && { rmdir /tmp/hanzo-dev/start.lock 2>/dev/null || true; exit 0; }
   [ -f /tmp/hanzo-dev/exit ] && break
-  sleep 1
+  if sleep 0.1 2>/dev/null; then
+    i=$((i + 1))
+  else
+    sleep 1
+    i=$((i + 10))
+  fi
 done
 rmdir /tmp/hanzo-dev/start.lock 2>/dev/null || true
 out=$(tail -n 20 /tmp/dev.log 2>/dev/null)

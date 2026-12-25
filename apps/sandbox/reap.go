@@ -564,6 +564,12 @@ func reclaim(ctx context.Context, s *cloud.Service[state]) {
 	if err := rt.ready(); err != nil {
 		return
 	}
+	if rt.useS3() {
+		reclaimS3(ctx, s)
+	}
+	if rt.dyn == nil {
+		return
+	}
 	mounted := mountedDisks(ctx, s)
 	if mounted == nil {
 		return

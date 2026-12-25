@@ -300,6 +300,13 @@ func settleWith(s *Service, ctx context.Context, st *Store, ns namespace.Namespa
 	if !allow(ns) {
 		return false, zip.Errorf(http.StatusConflict, "sandbox: %s is no longer this replica's to end", ns)
 	}
+	// Preserve project workspaces to S3 before stopping the pod whenever the
+	// volume outlives this lease (not purging and not an ephemeral scratch disk).
+	if m.Volume != "" && !purge && m.Project != "" && m.Status == statusRunning && s.State.rt.useS3() {
+		if serr := s.State.rt.snapshotS3Volume(ctx, m); serr != nil {
+			s.Log.Warn("snapshot workspace to s3 before stop", "id", m.ID, "volume", m.Volume, "err", serr)
+		}
+	}
 	if serr := s.State.rt.stop(ctx, m); serr != nil {
 		s.Log.Warn("stop sandbox", "id", m.ID, "err", serr)
 	}
