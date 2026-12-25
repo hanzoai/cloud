@@ -96,6 +96,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// else (RPC/disabled stub) means secrets are served elsewhere, so the REST
 	// surface mounts health/config only.
 	kc, _ := deps.KMS.(*Client)
+	keep(kc)
 	// tokenURL is IAM's client_credentials endpoint the login broker exchanges a
 	// per-tenant machine credential at. It MUST be reachable FROM INSIDE THE CLUSTER:
 	// the broker runs in-cluster and the public issuer host (e.g. https://hanzo.ai) is
