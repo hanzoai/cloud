@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/egress"
@@ -683,6 +684,7 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 	drained, done := inflight.Drain(shutdownCtx)
 	defer done()
 	err = app.ShutdownWithContext(drained)
+	err = errors.Join(err, cloud.CloseStores())
 	// The engine goes last, so a request that was draining could still reach it, and
 	// leaves the cluster of engines when it does: its peers take up what it owed.
 	cloud.StopDurable(shutdownCtx)

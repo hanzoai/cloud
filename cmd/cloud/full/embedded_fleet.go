@@ -226,6 +226,7 @@ var fleetPlugins = []cloud.Plugin{
 		OwnsHealth: true,
 		Price:      cloud.Metered,
 		Use:        domain.Use,
+		Shutdown:   cloud.CtxShutdown(domain.Shutdown),
 	},
 	{
 		Name:     "link",
@@ -605,9 +606,10 @@ var fleetPlugins = []cloud.Plugin{
 		Shutdown: cloud.CtxShutdown(eval.Shutdown),
 	},
 	{
-		Name:  "benchmark",
-		Price: cloud.Free,
-		Use:   benchmark.Use,
+		Name:     "benchmark",
+		Price:    cloud.Free,
+		Use:      benchmark.Use,
+		Shutdown: cloud.CtxShutdown(benchmark.Shutdown),
 	},
 	{
 		Name:       "experiment",

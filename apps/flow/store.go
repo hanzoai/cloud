@@ -167,7 +167,7 @@ CREATE INDEX IF NOT EXISTS ix_flow_workflows_org
 			}
 		}
 		return nil
-	})
+	}, dialect.Column{Table: "flow_workflows", Name: "run_note"})
 }
 
 type durableFlowRun struct {

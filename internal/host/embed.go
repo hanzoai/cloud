@@ -397,6 +397,9 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		if err := routesApp.ShutdownWithContext(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			errs = append(errs, err)
 		}
+		if err := cloud.CloseStores(); err != nil {
+			errs = append(errs, err)
+		}
 		if hasDurable {
 			cloud.StopDurable(ctx)
 		}

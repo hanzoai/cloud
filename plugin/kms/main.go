@@ -22,6 +22,7 @@ func main() {
 		Name:       "kms",
 		Price:      cloud.Free,
 		Use:        kms.Use,
+		Shutdown:   kms.Shutdown,
 		OwnsHealth: true,
 		Required:   true,
 		Shared:     true,

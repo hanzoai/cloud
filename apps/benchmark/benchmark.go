@@ -218,6 +218,19 @@ type state struct {
 	executor RunExecutor
 }
 
+// opened is the store Use opened; Shutdown closes it, which writes it to its file.
+var opened *Store
+
+// Shutdown closes what Use opened.
+func Shutdown() error {
+	s := opened
+	opened = nil
+	if s == nil {
+		return nil
+	}
+	return s.Close()
+}
+
 // Use is the subsystem entrypoint (registered in apps.go).
 func Use(app cloud.Router, deps cloud.Deps) error {
 	return cloud.Use(app, deps, "benchmark", func(b cloud.Base) (state, error) {
@@ -238,6 +251,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		for _, l := range carried {
 			b.Log.Info("benchmark: carried what the file store recorded", "plane", l.Plane, "rows", l.Carried, "skipped", l.Skipped)
 		}
+		opened = store
 		exec := newFactoryExecutorFromEnv()
 		b.Log.Info("benchmark arena", "prefix", "/v1/benchmark", "benchmarks", len(catalog), "audit", deps.Audit != nil, "executor", exec != nil)
 		return state{store: store, audit: deps.Audit, executor: exec}, nil
