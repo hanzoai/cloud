@@ -53,6 +53,7 @@ var plugins = []cloud.Plugin{
 		Name:       "commerce",
 		Price:      cloud.Free,
 		Root:       commerce.Use,
+		Isolated:   true,
 		OwnsHealth: true,
 	},
 	// DNS is a stateless, caller-bearer-relayed control-plane head with

@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"time"
 
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 	"zap-proto.io/zip/middleware"
 
+	"hanzo.ai/cloud/apps/commerce/transport"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/internal/markdown"
 	"hanzo.ai/cloud/manifest"
@@ -35,6 +37,20 @@ type EmbeddedOptions struct {
 	Logger luxlog.Logger
 }
 
+// EmbeddedBootStats records per-phase timings for MountEmbedded so the host
+// can emit one structured boot breakdown as soon as :8000 accepts connections.
+type EmbeddedBootStats struct {
+	Deps         time.Duration
+	Audit        time.Duration
+	UseAll       time.Duration
+	Waves        int
+	Slowest      string
+	SlowestMount time.Duration
+	MCP          time.Duration
+	Planes       time.Duration
+	Total        time.Duration
+}
+
 // EmbeddedHandle owns the mounted in-process plugin subtree, its edge MCP/GraphQL
 // target, its plane socket listeners, and its idempotent shutdown teardown.
 type EmbeddedHandle struct {
@@ -49,9 +65,21 @@ type EmbeddedHandle struct {
 	// Deps is the shared process-wide dependency bundle built once for all
 	// co-resident embedded subsystems.
 	Deps cloud.Deps
+	// Stats holds the measured phase timings of MountEmbedded.
+	Stats EmbeddedBootStats
 
-	stopOnce sync.Once
-	stopFn   func(context.Context) error
+	ensureEdgeFn func() error
+	stopOnce     sync.Once
+	stopFn       func(context.Context) error
+}
+
+// EnsureEdge materializes the deferred edge MCP/GraphQL app exactly once.
+// Safe to call concurrently from post-bind warmup and first-request dispatch.
+func (h *EmbeddedHandle) EnsureEdge() error {
+	if h == nil || h.ensureEdgeFn == nil {
+		return nil
+	}
+	return h.ensureEdgeFn()
 }
 
 // Shutdown drains and tears down embedded plane sockets, edge registrations,
@@ -81,6 +109,7 @@ func (h *EmbeddedHandle) Shutdown(ctx context.Context) error {
 //     via zip.Serving(name) -> zip.Here for direct typed Go calls, and
 //   - exposes its edge routes/MCP/GraphQL in-memory via client.RegisterEdge(name).
 func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandle, error) {
+	bootStart := time.Now()
 	if len(plugins) == 0 {
 		return nil, nil
 	}
@@ -119,7 +148,9 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 	}
 	cfg.Role = resolvedRole
 
+	depsStart := time.Now()
 	deps := buildDepsWithCoord(cfg, opts.Coord)
+	depsDur := time.Since(depsStart)
 	logger := opts.Logger
 	if logger == nil {
 		logger = luxlog.Default()
@@ -179,11 +210,13 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		routesApp.Use(shardRtr.Middleware())
 	}
 
+	auditStart := time.Now()
 	holdsAudit := holdsTrail(plugins)
 	auditRec, err := Recorder(cfg, logger, name, holdsAudit)
 	if err != nil {
 		return nil, fmt.Errorf("embedded audit: %w", err)
 	}
+	auditDur := time.Since(auditStart)
 	if holdsAudit && !hasAdminPlugin(plugins) && auditRec != nil {
 		exposeAuditPlane(cloud.Plane(), auditRec)
 	}
@@ -209,11 +242,18 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		})
 	}
 
-	if err := cloud.UseAll(routesApp, plugins, cfg, deps); err != nil {
+	useAllStats, err := cloud.UseAllWithStats(routesApp, plugins, cfg, deps)
+	if err != nil {
 		if auditRec != nil {
 			_ = auditRec.Close()
 		}
 		return nil, fmt.Errorf("embedded mount: %w", err)
+	}
+	// Re-point the lazy commerce S2S transport onto the composed routesApp so
+	// in-process calls see both /v1/commerce/* and sibling /v1/billing/* routes
+	// without having triggered an eager app.Fiber() build mid-UseAll.
+	if transport.Available() {
+		transport.SetZipApp(routesApp)
 	}
 
 	// Build a lightweight edge MCP/GraphQL wrapper referencing routesApp so
@@ -224,6 +264,12 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 	// stack once (zero duplication); register edgeApp's security chain AFTER
 	// routesApp so it wraps edgeApp's own /mcp control route (installed last by
 	// zip during Build/prepare).
+	//
+	// Defer edgeApp.Build() (which reflects & marshals all typed-op MCP tool
+	// schemas) behind a single-flight sync.Once triggered lazily on first
+	// /v1/mcp or /v1/graphql request OR immediately after :8000 binds in
+	// bootWithRuntime, so the public listener never waits on schema reflection.
+	mcpStart := time.Now()
 	edgeApp := zip.New(zip.Config{
 		AppName:        name,
 		Logger:         logger,
@@ -246,25 +292,40 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 	edgeApp.Use(BillingGate(deps.Metering, cloud.DefaultPrice))
 	edgeApp.Use(SpendGate(deps.Commerce))
 	edgeApp.Use(cloud.DenyEnvelope())
-	if err := edgeApp.Build(); err != nil {
-		if auditRec != nil {
-			_ = auditRec.Close()
-		}
-		return nil, fmt.Errorf("embedded edge build: %w", err)
+
+	var (
+		edgeOnce sync.Once
+		edgeErr  error
+	)
+	ensureEdge := func() error {
+		edgeOnce.Do(func() {
+			t0 := time.Now()
+			edgeErr = edgeApp.Build()
+			if edgeErr != nil {
+				logger.Error("embedded edge build failed", "err", edgeErr)
+			} else {
+				logger.Info("embedded edge ready", "took_ms", time.Since(t0).Milliseconds())
+			}
+		})
+		return edgeErr
 	}
 
-	cloud.UseMCP(edgeApp)
+	cloud.UseMCPWith(edgeApp, ensureEdge)
 
 	var unregEdges []func()
 	for _, p := range plugins {
-		unregEdges = append(unregEdges, client.RegisterEdge(p.Name, edgeApp))
+		unregEdges = append(unregEdges, client.RegisterEdgeLazy(p.Name, edgeApp, ensureEdge))
 	}
+	mcpDur := time.Since(mcpStart)
+
+	planesStart := time.Now()
 	var planeStop func() error
 	if stop, err := cloud.ServePlanes(names, logger); err != nil {
 		logger.Warn("embedded plane: sockets not served", "apps", names, "err", err)
 	} else {
 		planeStop = stop
 	}
+	planesDur := time.Since(planesStart)
 
 	embCtx, embCancel := context.WithCancel(context.Background())
 	durableApp, hasDurable := embeddedDurableApp(seen)
@@ -272,11 +333,37 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 		go cloud.InstallDurableIngest(embCtx, deps, durableApp)
 	}
 
+	stats := EmbeddedBootStats{
+		Deps:         depsDur,
+		Audit:        auditDur,
+		UseAll:       useAllStats.Duration,
+		Waves:        useAllStats.Waves,
+		Slowest:      useAllStats.Slowest,
+		SlowestMount: useAllStats.SlowestDuration,
+		MCP:          mcpDur,
+		Planes:       planesDur,
+		Total:        time.Since(bootStart),
+	}
+	logger.Info("embedded boot phases",
+		"plugins", len(plugins),
+		"deps_ms", stats.Deps.Milliseconds(),
+		"audit_ms", stats.Audit.Milliseconds(),
+		"useall_ms", stats.UseAll.Milliseconds(),
+		"waves", stats.Waves,
+		"slowest", stats.Slowest,
+		"slowest_ms", stats.SlowestMount.Milliseconds(),
+		"mcp_ms", stats.MCP.Milliseconds(),
+		"planes_ms", stats.Planes.Milliseconds(),
+		"total_ms", stats.Total.Milliseconds(),
+	)
+
 	handle := &EmbeddedHandle{
-		Routes: routesApp,
-		Edge:   edgeApp,
-		Names:  names,
-		Deps:   deps,
+		Routes:       routesApp,
+		Edge:         edgeApp,
+		Names:        names,
+		Deps:         deps,
+		Stats:        stats,
+		ensureEdgeFn: ensureEdge,
 	}
 	handle.stopFn = func(ctx context.Context) error {
 		embCancel()

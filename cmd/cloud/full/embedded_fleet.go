@@ -194,6 +194,7 @@ var fleetPlugins = []cloud.Plugin{
 		OwnsHealth: true,
 		Required:   true,
 		Price:      cloud.Free,
+		Isolated:   true,
 		// The adapter lives HERE, on cloud's side: authz is a leaf and must never
 		// import cloud, so cloud's plugin contract bends to the leaf rather than the
 		// leaf learning about Deps.

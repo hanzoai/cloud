@@ -88,6 +88,7 @@ var plugins = []cloud.Plugin{
 		Name:     "ai",
 		Price:    cloud.Metered,
 		Prefixes: manifest.PrefixesFor("ai"),
+		Isolated: true,
 		Root: func(app *zip.App, deps cloud.Deps) error {
 			sub := zip.New(zip.Config{
 				AppName:               "ai",

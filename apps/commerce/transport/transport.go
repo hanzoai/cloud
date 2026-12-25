@@ -15,6 +15,7 @@ import (
 
 	fiber "zap-proto.io/fiber/v3"
 	"zap-proto.io/fiber/v3/middleware/adaptor"
+	"zap-proto.io/zip"
 )
 
 // PlaceholderBase is the sentinel commerce base URL used when commerce is
@@ -52,6 +53,26 @@ func SetApp(app *fiber.App) {
 		return
 	}
 	SetHandler(adaptor.FiberApp(app))
+}
+
+// SetZipApp publishes app lazily without forcing an eager app.Fiber() router
+// build during subsystem mount. The underlying *fiber.App is resolved once on
+// the first in-process request, after the full composition is built and frozen.
+func SetZipApp(app *zip.App) {
+	if app == nil {
+		SetHandler(nil)
+		return
+	}
+	var (
+		once sync.Once
+		h    http.Handler
+	)
+	SetHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		once.Do(func() {
+			h = adaptor.FiberApp(app.Fiber())
+		})
+		h.ServeHTTP(w, r)
+	}))
 }
 
 // SetHandler publishes the in-process commerce handler. SetApp is the

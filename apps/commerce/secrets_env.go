@@ -4,8 +4,11 @@ package commerce
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	commercesecrets "hanzo.ai/commerce/secrets"
 
@@ -66,10 +69,62 @@ func (e envSecrets) GetSecret(ctx context.Context, ref string) ([]byte, error) {
 }
 
 // hostSecrets is the host's secret plane as commerce reads it, in this network's KMS environment.
-// nil stays nil: a build with no KMS reads nothing.
+// nil stays nil: a build with no KMS reads nothing. A short TTL cache deduplicates
+// repeated identical KMS lookups during InstallRuntime's boot validation passes
+// while still picking up rotations within seconds.
 func hostSecrets(k secret.Store) commercesecrets.Reader {
 	if k == nil {
 		return nil
 	}
-	return envSecrets{inner: k, env: kmsEnv(network.NetworkOf())}
+	return &cachedSecrets{
+		inner: envSecrets{inner: k, env: kmsEnv(network.NetworkOf())},
+		ttl:   10 * time.Second,
+		items: map[string]secretCacheItem{},
+	}
+}
+
+type secretCacheItem struct {
+	val []byte
+	err error
+	exp time.Time
+}
+
+type cachedSecrets struct {
+	inner commercesecrets.Reader
+	ttl   time.Duration
+	mu    sync.RWMutex
+	items map[string]secretCacheItem
+}
+
+func (c *cachedSecrets) GetSecret(ctx context.Context, ref string) ([]byte, error) {
+	now := time.Now()
+	c.mu.RLock()
+	item, ok := c.items[ref]
+	c.mu.RUnlock()
+	if ok && now.Before(item.exp) {
+		if len(item.val) > 0 {
+			cp := make([]byte, len(item.val))
+			copy(cp, item.val)
+			return cp, item.err
+		}
+		return nil, item.err
+	}
+	val, err := c.inner.GetSecret(ctx, ref)
+	// Cache hits and authoritative ErrNone (missing key) briefly to collapse
+	// InstallRuntime's repeated checks, but never cache transient KMS/RPC errors.
+	if err == nil || errors.Is(err, secret.ErrNone) {
+		ttl := c.ttl
+		if err != nil {
+			ttl = min(ttl, 5*time.Second)
+		}
+		var stored []byte
+		if len(val) > 0 {
+			stored = make([]byte, len(val))
+			copy(stored, val)
+		}
+		c.mu.Lock()
+		c.items[ref] = secretCacheItem{val: stored, err: err, exp: now.Add(ttl)}
+		c.mu.Unlock()
+	}
+	return val, err
 }

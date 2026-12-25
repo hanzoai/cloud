@@ -138,7 +138,20 @@ func Ask[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error)
 // MCP server answers external clients and is JSON-RPC there, as the
 // specification defines it.
 func UseMCP(app *zip.App) {
+	UseMCPWith(app, nil)
+}
+
+// UseMCPWith publishes app's AGENT MCP SERVER on the internal plane at
+// [mcp.Path], invoking before (when non-nil) prior to dispatching so lazy
+// embedded edge apps can defer their build until first request or post-bind.
+func UseMCPWith(app *zip.App, before func() error) {
 	Plane().Raw(http.MethodPost, mcp.Path, func(c *zip.Ctx) error {
+		if before != nil {
+			if err := before(); err != nil {
+				return reply(c, &zapmcp.Frame{Kind: zapmcp.Response,
+					Err: &zapmcp.Error{Code: zapmcp.CodeInternal, Message: err.Error()}})
+			}
+		}
 		var f zapmcp.Frame
 		if err := zapmcp.Unmarshal(c.Body(), &f); err != nil {
 			return reply(c, &zapmcp.Frame{Kind: zapmcp.Response,
@@ -216,6 +229,7 @@ func ensurePlaneLocked() *zip.App {
 			SocketMode:     planeMode,
 			ReadBufferSize: edge.ReadBufferSize(),
 			OpenAPI:        zip.OpenAPIConfig{Disabled: true},
+			MCP:            zip.MCPConfig{Disabled: true},
 		})
 		planeApp.app.Use(zip.H(inflight.Count))
 		planeApp.app.Use(planeIdentityMiddleware())
@@ -384,6 +398,7 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 	if len(names) == 0 {
 		return func() error { return nil }, nil
 	}
+	start := time.Now()
 	BindRuntimeDir()
 	paths := make([]string, len(names))
 	for i, name := range names {
@@ -391,19 +406,17 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 	}
 	planeApp.Lock()
 	app := ensurePlaneLocked()
-	if !app.Frozen() {
-		if err := app.Build(); err != nil {
-			planeApp.Unlock()
-			return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
-		}
-	}
-	if err := unpriced(app); err != nil {
-		planeApp.Unlock()
-		return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
-	}
+	// Serve builds, validates, and freezes generation 0 once. Checking unpriced
+	// against the live generation avoids a duplicate Build + Fiber materialization
+	// pass at boot; on violation we close the host immediately before returning.
 	host, err := zip.Serve(app, paths...)
 	if err != nil {
 		planeApp.Unlock()
+		return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
+	}
+	if err := unpriced(app); err != nil {
+		planeApp.Unlock()
+		_ = host.Close()
 		return nil, fmt.Errorf("plane %s: %w", strings.Join(names, ","), err)
 	}
 	planeApp.host = host
@@ -436,9 +449,12 @@ func ServePlanes(names []string, log luxlog.Logger) (func() error, error) {
 		// of binding is what lets hanzo_plane_peer_bound tell those two apart —
 		// the distinction o11y's own disappearance turned on.
 		planeServed(name)
-		if log != nil {
+		if log != nil && len(names) == 1 {
 			log.Info("plane listening", "app", name, "sock", paths[i])
 		}
+	}
+	if log != nil && len(names) > 1 {
+		log.Info("planes listening", "count", len(names), "took_ms", time.Since(start).Milliseconds())
 	}
 	return func() error {
 		if err := host.Close(); err != nil {

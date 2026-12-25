@@ -107,7 +107,9 @@ func ask(_ context.Context, at At, name string, req *fasthttp.Request) Answer {
 	var local *zip.App
 	if path == manifest.MCPPath {
 		local = zip.Serving(name)
-	} else if edge := ServingEdge(name); edge != nil {
+	} else if edge, eerr := ServingEdgeReady(name); eerr != nil {
+		return Answer{App: name, Err: eerr}
+	} else if edge != nil {
 		local = edge
 	} else {
 		local = zip.Serving(name)

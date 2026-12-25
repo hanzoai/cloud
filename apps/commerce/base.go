@@ -91,14 +91,29 @@ func placeBase(ctx context.Context, lg luxlog.Logger, dir string) (cstore.Host, 
 		}
 	}
 
-	var h cstore.Host
+	var (
+		h       cstore.Host
+		dataErr error
+		auxErr  error
+		wg      sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		h.Data, dataErr = locus.Placed(ctx, lg, ns, baseData, dir, filepath.Join(legacy, "data.db"), prepare, tables(true))
+	}()
+	go func() {
+		defer wg.Done()
+		h.Aux, auxErr = locus.Placed(ctx, lg, ns, baseAux, dir, filepath.Join(legacy, "auxiliary.db"), prepare, tables(false))
+	}()
+	wg.Wait()
+	if dataErr != nil {
+		return cstore.Host{}, dataErr
+	}
+	if auxErr != nil {
+		return cstore.Host{}, auxErr
+	}
 	var err error
-	if h.Data, err = locus.Placed(ctx, lg, ns, baseData, dir, filepath.Join(legacy, "data.db"), prepare, tables(true)); err != nil {
-		return cstore.Host{}, err
-	}
-	if h.Aux, err = locus.Placed(ctx, lg, ns, baseAux, dir, filepath.Join(legacy, "auxiliary.db"), prepare, tables(false)); err != nil {
-		return cstore.Host{}, err
-	}
 	if h.Data == nil && h.Aux == nil {
 		return cstore.Host{}, nil
 	}

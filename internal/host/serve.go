@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"hanzo.ai/cek"
+	"hanzo.ai/cloud/apps/commerce/transport"
 	"hanzo.ai/cloud/internal/writerlease"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/openapi"
@@ -422,6 +423,9 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 
 	if err := cloud.UseAll(app, plugins, cfg, deps); err != nil {
 		return fmt.Errorf("mount: %w", err)
+	}
+	if transport.Available() {
+		transport.SetZipApp(app)
 	}
 
 	// Browser-facing ZAP RPC plane. console (@hanzo/gui + @zap-proto/web)

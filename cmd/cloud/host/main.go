@@ -170,6 +170,7 @@ func Run(addr, zapAddr string) (runErr error) {
 }
 
 func run(addr, zapAddr string) (runErr error) {
+	bootStart := time.Now()
 	// A --domain that names no host would leave this deployment no resource of
 	// its own: every resource-addressed token refused, with nothing said why.
 	if err := brand.Check(); err != nil {
@@ -548,12 +549,29 @@ func run(addr, zapAddr string) (runErr error) {
 	// the app, so there is nothing here to defer and nothing to forget to.
 	serveWakeFor(app, mcp, selectedApps, embeddedSet, rt)
 
+	// Pre-warm the out-of-process custody broker (kms) concurrently with
+	// MountEmbedded so embedded subsystems that consult KMS during mount
+	// (e.g. commerce runtime policy hydration) overlap with kms boot instead
+	// of serializing behind a cold child process spawn.
+	for _, a := range selectedApps {
+		if a.Name == "kms" && !a.Coresident && !embeddedSet["kms"] && a.Plugin().Addr == "" {
+			go func() {
+				if _, err := rt.EnsureRunning(hostCtx, "kms"); err != nil && hostCtx.Err() == nil {
+					app.Logger().Warn("kms prewarm failed (will retry on demand)", "err", err)
+				}
+			}()
+			break
+		}
+	}
+
 	// Mount native in-process embedded plugins ONCE after edge middleware, host
 	// routes, and /host/start, and BEFORE object/sites/agent/console catch-alls
 	// so embedded prefixes (e.g. /v1/commerce, /.well-known/acp.json, /.well-known/ucp)
 	// always win over "/" and share the host's coordinator and lifecycle.
+	hostSetupDur := time.Since(bootStart)
+	var emb *inthost.EmbeddedHandle
 	if len(embeddedPlugins) > 0 {
-		emb, err := inthost.MountEmbedded(embeddedPlugins, inthost.EmbeddedOptions{
+		emb, err = inthost.MountEmbedded(embeddedPlugins, inthost.EmbeddedOptions{
 			Coord:  co,
 			Logger: app.Logger(),
 		})
@@ -641,9 +659,10 @@ func run(addr, zapAddr string) (runErr error) {
 	// once, then the rest all at once. /readyz turns 200 when the vital ones run
 	// (health). A boot that cannot go on — a Required app would not start — stops
 	// the host and run returns why.
+	listenStart := time.Now()
 	booted := make(chan error, 1)
 	go func() {
-		err := bootWithRuntime(hostCtx, app, addr, selectedApps, consoleSrc, embeddedSet, rt)
+		err := bootWithRuntime(hostCtx, app, addr, selectedApps, consoleSrc, embeddedSet, rt, emb, bootStart, hostSetupDur, listenStart)
 		if err == nil {
 			// Building the router and composing the embedded subsystems allocated
 			// several times what they keep, once. Return those pages now so the
@@ -726,12 +745,42 @@ func boot(ctx context.Context, app *zip.App, addr string, apps []manifest.App, c
 }
 
 func bootWithEmbedded(ctx context.Context, app *zip.App, addr string, apps []manifest.App, console *release.Source, embedded map[string]bool) error {
-	return bootWithRuntime(ctx, app, addr, apps, console, embedded, nil)
+	return bootWithRuntime(ctx, app, addr, apps, console, embedded, nil, nil, time.Time{}, 0, time.Time{})
 }
 
-func bootWithRuntime(ctx context.Context, app *zip.App, addr string, apps []manifest.App, console *release.Source, embedded map[string]bool, rt *pluginRuntime) error {
+func bootWithRuntime(ctx context.Context, app *zip.App, addr string, apps []manifest.App, console *release.Source, embedded map[string]bool, rt *pluginRuntime, emb *inthost.EmbeddedHandle, bootStart time.Time, hostSetupDur time.Duration, listenStart time.Time) error {
 	if err := waitBound(ctx, addr); err != nil {
 		return err
+	}
+	if !bootStart.IsZero() {
+		now := time.Now()
+		var stats inthost.EmbeddedBootStats
+		if emb != nil {
+			stats = emb.Stats
+		}
+		var listenBuildMS int64
+		if !listenStart.IsZero() {
+			listenBuildMS = now.Sub(listenStart).Milliseconds()
+		}
+		app.Logger().Info("boot phases",
+			"host_setup_ms", hostSetupDur.Milliseconds(),
+			"deps_ms", stats.Deps.Milliseconds(),
+			"audit_ms", stats.Audit.Milliseconds(),
+			"useall_ms", stats.UseAll.Milliseconds(),
+			"waves", stats.Waves,
+			"slowest", stats.Slowest,
+			"slowest_ms", stats.SlowestMount.Milliseconds(),
+			"mcp_ms", stats.MCP.Milliseconds(),
+			"planes_ms", stats.Planes.Milliseconds(),
+			"embedded_ms", stats.Total.Milliseconds(),
+			"listen_build_ms", listenBuildMS,
+			"total_ms", now.Sub(bootStart).Milliseconds(),
+		)
+	}
+	if emb != nil {
+		go func() {
+			_ = emb.EnsureEdge()
+		}()
 	}
 	var vital, rest []manifest.App
 	for _, a := range apps {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -98,5 +100,66 @@ func TestRegisterEdgeSeparatesEdgeFromPlane(t *testing.T) {
 	unreg()
 	if got := client.ServingEdge("emb"); got != nil {
 		t.Fatalf("after unregister, ServingEdge(emb) = %p, want nil", got)
+	}
+}
+
+func TestRegisterEdgeLazyDefersBuildUntilReady(t *testing.T) {
+	edgeApp := zip.New(zip.Config{AppName: "lazy-emb", DisableStartupMessage: true})
+	edgeApp.Get("/v1/lazy/ping", func(context.Context, *struct{}) (*struct {
+		OK bool `json:"ok"`
+	}, error) {
+		return &struct {
+			OK bool `json:"ok"`
+		}{OK: true}, nil
+	}, zip.WithOperationID("lazyPing"))
+
+	var (
+		once   sync.Once
+		builds atomic.Int32
+		err    error
+	)
+	unreg := client.RegisterEdgeLazy("lazy-emb", edgeApp, func() error {
+		once.Do(func() {
+			builds.Add(1)
+			err = edgeApp.Build()
+		})
+		return err
+	})
+	t.Cleanup(unreg)
+
+	// ServingEdge must not trigger the deferred build.
+	if got := client.ServingEdge("lazy-emb"); got != edgeApp {
+		t.Fatalf("ServingEdge(lazy-emb) = %p, want %p", got, edgeApp)
+	}
+	if builds.Load() != 0 {
+		t.Fatalf("ServingEdge triggered build (%d calls), want 0", builds.Load())
+	}
+
+	// Concurrent ServingEdgeReady + Ask calls must trigger Build exactly once and serve /mcp.
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, gerr := client.ServingEdgeReady("lazy-emb")
+			if gerr != nil || got != edgeApp {
+				t.Errorf("ServingEdgeReady = (%p, %v), want (%p, nil)", got, gerr, edgeApp)
+			}
+		}()
+	}
+	wg.Wait()
+	if builds.Load() != 1 {
+		t.Fatalf("builds = %d, want 1", builds.Load())
+	}
+
+	req := toolsList()
+	defer fasthttp.ReleaseRequest(req)
+	edgeAt := func(string) (string, string, error) { return "/nonexistent.sock", manifest.FrameworkMCPPath, nil }
+	ans := client.Ask(context.Background(), edgeAt, []string{"lazy-emb"}, req)[0]
+	if ans.Err != nil {
+		t.Fatalf("lazy edge ask failed: %v", ans.Err)
+	}
+	if !strings.Contains(string(ans.Body), "lazyPing") {
+		t.Fatalf("lazy edge ask body = %s, want lazyPing", ans.Body)
 	}
 }

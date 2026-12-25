@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/apps/commerce/transport"
@@ -40,6 +41,7 @@ import (
 	commercelog "hanzo.ai/commerce/log"
 	commercemid "hanzo.ai/commerce/middleware"
 	"hanzo.ai/commerce/middleware/iammiddleware"
+	cstore "hanzo.ai/commerce/store"
 	commercensctx "hanzo.ai/commerce/util/nscontext"
 	"hanzo.ai/commerce/util/permission"
 	"hanzo.ai/namespace"
@@ -311,35 +313,52 @@ func Use(app *zip.App, deps cloud.Deps) error {
 		dataDir = filepath.Join(cloud.DataDir(), "commerce")
 	}
 
-	// The plan links the tier, plan, and commerce paywall reads consult for an org
-	// on no plan of its own. Opened BEFORE Embed so EmbedConfig.PlanLink has a live
-	// store from the first request and a failure here fail-closes before Embed
-	// binds its routes onto app. Retry boundedly so transient Postgres connection
-	// timeouts during cold boot recover cleanly instead of failing or wedging the plugin.
+	// Open plan links and place commerce's Base stores concurrently before
+	// Embed runs so their Postgres round-trips overlap instead of serializing.
 	bootCtx, bootCancel := context.WithTimeout(context.Background(), commerceBootTimeout)
 	defer bootCancel()
 
-	linked, err := retry(bootCtx, lg, "open plan links", func() (*linkStore, error) {
-		return openLinksFn(lg, dataDir)
-	})
-	if err != nil {
-		return failCommerceBoot(app, lg, "plan links not opened", err)
+	var (
+		linked   *linkStore
+		linkErr  error
+		baseHost cstore.Host
+		baseErr  error
+		prepWG   sync.WaitGroup
+	)
+	prepWG.Add(2)
+	go func() {
+		defer prepWG.Done()
+		linked, linkErr = retry(bootCtx, lg, "open plan links", func() (*linkStore, error) {
+			return openLinksFn(lg, dataDir)
+		})
+	}()
+	go func() {
+		defer prepWG.Done()
+		baseHost, baseErr = placeBase(bootCtx, lg, dataDir)
+	}()
+	prepWG.Wait()
+	if linkErr != nil {
+		return failCommerceBoot(app, lg, "plan links not opened", linkErr)
 	}
 	if old := planLinks.Swap(linked); old != nil {
 		_ = old.Close()
 	}
 
 	embedded, err := retry(bootCtx, lg, "embed commerce", func() (*commercemod.Embedded, error) {
-		baseHost, berr := placeBase(bootCtx, lg, dataDir)
+		bh, berr := baseHost, baseErr
 		if berr != nil {
-			return nil, berr
+			bh, berr = placeBase(bootCtx, lg, dataDir)
+			if berr != nil {
+				return nil, berr
+			}
+			baseHost, baseErr = bh, nil
 		}
 		return embedCommerceFn(bootCtx, commercemod.EmbedConfig{
 			DataDir: dataDir,
 			Seam:    seam(dataDir, lg),
 			// The module's Base (its cache and settings): two schemas of hanzo-sql and a
 			// bucket when the deployment keeps its state there, else the files (base.go).
-			Base: baseHost,
+			Base: bh,
 			// RequireIdentity stays gateway-owned: the gateway in front of the cloud
 			// binary is the trust boundary per HIP-0026.
 			RequireIdentity: false,
@@ -582,7 +601,7 @@ func Use(app *zip.App, deps cloud.Deps) error {
 	//     app (the metering debit path) instead of a socket to a standalone pod.
 	//   - the commerce client reads the Embedded's datastore DIRECTLY (entitlements +
 	//     BalanceCents) — no HTTP shape at all.
-	transport.SetApp(app.Fiber())
+	transport.SetZipApp(app)
 	PublishEmbedded(embedded)
 
 	cron.RegisterTask("commerce-migrate-retired", func(ctx context.Context, _ json.RawMessage) (string, error) {

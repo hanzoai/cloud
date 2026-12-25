@@ -7,6 +7,8 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	luxlog "lux.network/log"
@@ -79,5 +81,45 @@ func TestAnOrgRootRefReachesTheSealedRecordInTheNetworksEnvironment(t *testing.T
 	}
 	if _, err := (envSecrets{inner: c, env: "testnet"}).GetSecret(context.Background(), ref); !errors.Is(err, secret.ErrNone) {
 		t.Fatalf("a network whose store lacks the secret read %v, want ErrNoSecret", err)
+	}
+}
+
+type countingSecretStore struct {
+	secret.Store
+	calls atomic.Int32
+}
+
+func (s *countingSecretStore) GetSecret(_ context.Context, _ string) ([]byte, error) {
+	s.calls.Add(1)
+	return []byte("secret-value"), nil
+}
+
+func TestHostSecretsDeduplicatesConcurrentBootReads(t *testing.T) {
+	store := &countingSecretStore{}
+	reader := hostSecrets(store)
+	if reader == nil {
+		t.Fatal("hostSecrets returned nil")
+	}
+	// Prime once, then read concurrently to verify cache hit and slice-copy safety.
+	first, err := reader.GetSecret(context.Background(), "/commerce-secrets/STRIPE_SECRET_KEY")
+	if err != nil || string(first) != "secret-value" {
+		t.Fatalf("first read = (%q, %v), want (secret-value, nil)", first, err)
+	}
+	first[0] = 'X' // mutate caller slice; cached bytes must stay untouched
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, gerr := reader.GetSecret(context.Background(), "/commerce-secrets/STRIPE_SECRET_KEY")
+			if gerr != nil || string(got) != "secret-value" {
+				t.Errorf("cached read = (%q, %v), want (secret-value, nil)", got, gerr)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := store.calls.Load(); got != 1 {
+		t.Fatalf("underlying KMS calls = %d, want 1 (cached)", got)
 	}
 }
