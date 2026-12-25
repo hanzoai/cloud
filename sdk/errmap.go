@@ -291,6 +291,9 @@ func mapError(err error, host string) *zip.HTTPError {
 	if he, ok := unwritable(err); ok {
 		return he
 	}
+	if he, ok := unconfirmed(err); ok {
+		return he
+	}
 	// A provider's budget stop is its own class, decided by whoever read the
 	// provider's refusal: 503 budget_exhausted naming the layer that stopped
 	// (sdk/supply), so a client tells it from capacity, sign-in and a fault.

@@ -285,9 +285,15 @@ func (r remoteResult) RowsAffected() (int64, error) { return int64(r), nil }
 
 type remoteTx struct{ c *remoteConn }
 
+// Commit asks the host, which bounds the wait. A link that breaks before the
+// host answers leaves the outcome as unknown as a server that does not.
 func (t remoteTx) Commit() error {
 	_, err := t.c.call(context.Background(), msg{op: opCommit})
 	t.c.txRef = ""
+	var answered *remoteError
+	if err != nil && !errors.As(err, &answered) {
+		return unconfirmed{err}
+	}
 	return err
 }
 
