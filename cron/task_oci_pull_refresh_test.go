@@ -78,7 +78,7 @@ func TestOCIPullRefreshPatchesAllSecretsAndPreservesGHCR(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runOCIPullRefresh: %v", err)
 	}
-	if !strings.Contains(summary, "refreshed 6 secrets") || !strings.Contains(summary, "preserved ghcr.io on 6/6") {
+	if !strings.Contains(summary, "refreshed 5 secrets") || !strings.Contains(summary, "preserved ghcr.io on 5/5") {
 		t.Fatalf("unexpected summary: %q", summary)
 	}
 	if gotGrant != "urn:ietf:params:oauth:grant-type:jwt-bearer" || gotScope != "read:package" || gotResource != "https://factory.hanzo.ai" || gotAssertion != saJWT {
@@ -142,5 +142,42 @@ func TestOCIPullRefreshFailsClosedOnForgeReject(t *testing.T) {
 	}
 	if strings.Contains(string(sec.Data[".dockerconfigjson"]), iamJWT) {
 		t.Fatal("secret was patched despite Forge pre-flight rejection")
+	}
+}
+
+// A target whose namespace is gone is reported, and every target after it still
+// gets its token.
+func TestOCIPullRefreshReachesTheTargetsAfterAMissingOne(t *testing.T) {
+	const iamJWT = "x.y.z"
+	iamSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"access_token":"` + iamJWT + `"}`))
+	}))
+	defer iamSrv.Close()
+	forgeSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer forgeSrv.Close()
+
+	cs := seedPullRefreshCluster(t, "a.b.c")
+	setWiring(&fakeKube{cs: cs}, luxlog.NewNoOpLogger(), quick)
+	params, _ := json.Marshal(ociPullRefreshParams{
+		IAMURL:        iamSrv.URL,
+		ForgeTokenURL: forgeSrv.URL,
+		Targets:       []string{"gone:ghcr-secret", "hanzo:ghcr-secret", "lux-mainnet:ghcr-secret"},
+		GitTargets:    []string{"gone:repo"},
+	})
+	summary, err := runOCIPullRefresh(context.Background(), params)
+	if err == nil || !strings.Contains(err.Error(), "get secret gone/ghcr-secret") || !strings.Contains(err.Error(), "patch git secret gone/repo") {
+		t.Fatalf("both missing targets must be reported, got %v", err)
+	}
+	if !strings.Contains(summary, "refreshed 2 secrets") {
+		t.Fatalf("summary: %q", summary)
+	}
+	for _, ns := range []string{"hanzo", "lux-mainnet"} {
+		sec, err := cs.CoreV1().Secrets(ns).Get(context.Background(), "ghcr-secret", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(sec.Data[".dockerconfigjson"]), iamJWT) {
+			t.Errorf("%s/ghcr-secret did not get the new token", ns)
+		}
 	}
 }
