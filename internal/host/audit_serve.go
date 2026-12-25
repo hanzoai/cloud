@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 	cloud "hanzo.ai/cloud/sdk"
 
 	adminpeer "hanzo.ai/cloud/client/admin"
@@ -128,13 +130,13 @@ func Recorder(cfg *cloud.Config, logger luxlog.Logger, proc string, holds bool) 
 		}
 	}
 
-	// OLAP mirror is optional and best-effort. A mirror that cannot be reached at
-	// boot must NOT stop the binary — the local chain is the authority — so a
-	// mirror construction error is logged and the trail runs local-only.
+	// The OLAP mirror is optional, and a wrong configuration of it must NOT stop the
+	// binary — the local chain is the authority — so that is logged and the trail runs
+	// local-only. A datastore that is away is no error here: the mirror waits for it.
 	var mirror audit.Mirror
 	if m, err := datastore.New(logger); err != nil {
 		if logger != nil {
-			logger.Warn("audit OLAP mirror unavailable — running local-only (chain integrity unaffected)", "err", err)
+			logger.Error("audit OLAP mirror misconfigured — running local-only (chain integrity unaffected)", "err", err)
 		}
 	} else {
 		mirror = m
@@ -189,6 +191,7 @@ func Recorder(cfg *cloud.Config, logger luxlog.Logger, proc string, holds bool) 
 	// appended to (audit/move.go); with no CLOUD_SQL_DSN, or no CLOUD_SQL_MOVE, this
 	// does nothing.
 	rec.StartMove(logger)
+	rec.StartMirror(logger, mirrorLag())
 
 	if logger != nil {
 		count, head := rec.Head()
@@ -197,6 +200,24 @@ func Recorder(cfg *cloud.Config, logger luxlog.Logger, proc string, holds bool) 
 			"mirror", mirror != nil, "checkpoint_interval", interval.String())
 	}
 	return rec, nil
+}
+
+// mirrorLag measures how far the warehouse is behind the chain. Every replica reports
+// the same distance, whichever of them sends. An alert belongs on the seconds: they grow
+// while nothing arrives, and a burst of records alone does not move them.
+func mirrorLag() func(audit.Lag) {
+	m := otel.Meter(meterName)
+	records, err1 := m.Int64Gauge("hanzo_audit_mirror_lag_records",
+		metric.WithDescription("Audit records the warehouse has not confirmed yet"))
+	seconds, err2 := m.Float64Gauge("hanzo_audit_mirror_lag_seconds",
+		metric.WithDescription("Age of the oldest audit record the warehouse has not confirmed yet"))
+	if err1 != nil || err2 != nil {
+		return nil
+	}
+	return func(lag audit.Lag) {
+		records.Record(context.Background(), int64(lag.Records))
+		seconds.Record(context.Background(), lag.Oldest.Seconds())
+	}
 }
 
 // auditCheckpointInterval resolves the head-digest checkpoint cadence.

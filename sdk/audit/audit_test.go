@@ -579,7 +579,7 @@ type checkpointMirror struct {
 	cps []Checkpoint
 }
 
-func (m *checkpointMirror) Append(context.Context, Record) error { return nil }
+func (m *checkpointMirror) Store(context.Context, Batch) error { return nil }
 func (m *checkpointMirror) Checkpoint(_ context.Context, cp Checkpoint) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

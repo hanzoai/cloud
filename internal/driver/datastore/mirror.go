@@ -1,23 +1,21 @@
 package datastore
 
-// The datastore OLAP mirror — a best-effort projection of the audit
-// trail for fleet-wide, long-retention, cross-deployment query. It implements
-// audit.Mirror.
+// The datastore OLAP mirror — the copy of the audit trail for fleet-wide,
+// long-retention, cross-deployment query. It implements audit.Mirror.
 //
 // The datastore is the natural OLAP audit sink: the table is a MergeTree, which
 // is INSERT-ONLY by engine — datastore rejects UPDATE/DELETE against it at parse
 // time ("MergeTree does not support mutations"), so the mirror is append-only at
 // the storage layer, matching the local chain's discipline. We create the table
-// idempotently on first connect (CREATE TABLE IF NOT EXISTS) and insert via the
-// canonical datastore-go PrepareBatch → Append → Send idiom (the same the
-// provisioning subsystem uses; the driver is already in cloud's module graph, so
-// this adds no dependency).
+// idempotently before the first insert (CREATE TABLE IF NOT EXISTS).
 //
-// This mirror is NEVER the integrity authority — the local SQLite hash-chain is.
-// Its rows carry the same seq + hash so an operator CAN cross-check the OLAP copy
-// against the chain, but a mirror gap is a query-completeness issue, not a
-// tamper-evidence one. Every mirror error is logged and dropped by the Recorder;
-// the request path never sees it.
+// This mirror is NEVER the integrity authority — the hash-chain is. Its rows carry
+// the same seq + hash so an operator CAN cross-check the OLAP copy against the chain.
+// The recorder decides what is sent and when (sdk/audit/mirror.go); what is done here
+// is to store a batch once and to say so only when it is written.
+//
+// WRITTEN MEANS ON ONE COPY. The others fetch it from there. A server lost before
+// they did takes confirmed records with it, and they are still in the chain.
 
 import (
 	"context"
@@ -25,7 +23,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -34,44 +31,19 @@ import (
 	luxlog "lux.network/log"
 )
 
-const (
-	mirrorQueueSize   = 1024
-	mirrorBatchMax    = 128
-	mirrorFlushEvery  = 500 * time.Millisecond
-	mirrorFlushWithin = 10 * time.Second
-	mirrorDropLogMin  = 10 * time.Second
-)
-
-// mirror writes audit records to a datastore MergeTree table in bounded async batches.
+// mirror is the audit table in the datastore.
 type mirror struct {
-	conn       datastore.Conn
-	table      string
-	log        luxlog.Logger
-	ch         chan audit.Record
-	done       chan struct{}
-	stopOnce   sync.Once
-	closeMu    sync.RWMutex
-	closed     bool
-	dropped    atomic.Int64
-	lastDropNs atomic.Int64
-	flushFn    func(context.Context, []audit.Record) error
-	breaker    *Breaker
-	flushEvery time.Duration
-	batchMax   int
+	conn  datastore.Conn
+	zap   *ZAPClient // set when conn speaks ZAP, whose selects go through the client
+	table string     // db.table
+	made  atomic.Bool
 }
 
-// newAuditMirror builds the OLAP mirror from operator config, or returns nil when
-// no datastore is configured (mirroring is optional — the local chain is the
-// authority). It connects lazily-validated (a Ping) and ensures the table exists.
-//
-// Config (all from env / KMS-injected secrets, never hard-coded):
-//
-//	CLOUD_AUDIT_DATASTORE_ADDR      host:9000 of the datastore native port
-//	CLOUD_AUDIT_DATASTORE_DB        database (default "hanzo")
-//	CLOUD_AUDIT_DATASTORE_TABLE     table (default "audit_log")
-//	CLOUD_AUDIT_DATASTORE_USER      user
-//	CLOUD_AUDIT_DATASTORE_PASSWORD  password (KMS-backed secret)
-//
+// tokenHolds is how long after its first try a batch is still recognised by its token
+// alone: half of what a replicated table remembers by default
+// (replicated_deduplication_window_seconds, an hour).
+const tokenHolds = 30 * time.Minute
+
 // auditEnv reads CLOUD_AUDIT_DATASTORE_<suffix>; auditEnvOr adds a default when unset.
 func auditEnv(suffix string) string {
 	return os.Getenv("CLOUD_AUDIT_DATASTORE_" + suffix)
@@ -84,6 +56,17 @@ func auditEnvOr(suffix, def string) string {
 	return def
 }
 
+// New builds the OLAP mirror from operator config, or returns nil when no datastore is
+// configured (mirroring is optional — the local chain is the authority). It does not
+// connect: a datastore that is away when the process starts is reached when it is back.
+//
+// Config (all from env / KMS-injected secrets, never hard-coded):
+//
+//	CLOUD_AUDIT_DATASTORE_ADDR      host:9000 of the datastore native port
+//	CLOUD_AUDIT_DATASTORE_DB        database (default "hanzo")
+//	CLOUD_AUDIT_DATASTORE_TABLE     table (default "audit_log")
+//	CLOUD_AUDIT_DATASTORE_USER      user
+//	CLOUD_AUDIT_DATASTORE_PASSWORD  password (KMS-backed secret)
 func New(log luxlog.Logger) (audit.Mirror, error) {
 	addr := strings.TrimSpace(auditEnv("ADDR"))
 	if addr == "" {
@@ -92,10 +75,7 @@ func New(log luxlog.Logger) (audit.Mirror, error) {
 	db := auditEnvOr("DB", "hanzo")
 	table := auditEnvOr("TABLE", "audit_log")
 
-	var (
-		conn datastore.Conn
-		err  error
-	)
+	m := &mirror{table: db + "." + table}
 	if IsZAPURL(addr) {
 		opts, parseErr := ParseZAPURL(addr)
 		if parseErr != nil {
@@ -115,32 +95,20 @@ func New(log luxlog.Logger) (audit.Mirror, error) {
 		if zerr != nil {
 			return nil, fmt.Errorf("audit mirror: %w", zerr)
 		}
-		conn = zc.DriverConn()
+		m.zap, m.conn = zc, zc.DriverConn()
 	} else {
 		opts, oerr := buildAuditMirrorOptions(addr, db)
 		if oerr != nil {
 			return nil, fmt.Errorf("audit mirror: %w", oerr)
 		}
-		conn, err = datastore.Open(opts)
+		conn, err := datastore.Open(opts)
 		if err != nil {
 			return nil, fmt.Errorf("audit mirror: open: %w", err)
 		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := conn.Ping(ctx); err != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("audit mirror: ping %s: %w", addr, err)
-	}
-
-	qualified := db + "." + table
-	m := newMirror(conn, qualified, log, nil)
-	if err := m.ensureTable(ctx); err != nil {
-		_ = m.Close()
-		return nil, err
+		m.conn = conn
 	}
 	if log != nil {
-		log.Info("audit OLAP mirror connected", "addr", addr, "table", qualified, "zap", IsZAPURL(addr))
+		log.Info("audit OLAP mirror configured", "addr", addr, "table", m.table, "zap", IsZAPURL(addr))
 	}
 	return m, nil
 }
@@ -199,45 +167,6 @@ func buildAuditMirrorOptions(addr, db string) (*datastore.Options, error) {
 	return opts, nil
 }
 
-type mirrorConfig struct {
-	flushEvery time.Duration
-	batchMax   int
-	breaker    *Breaker
-}
-
-func newMirror(conn datastore.Conn, table string, log luxlog.Logger, flushFn func(context.Context, []audit.Record) error) *mirror {
-	return newMirrorWithConfig(conn, table, log, flushFn, mirrorConfig{})
-}
-
-func newMirrorWithConfig(conn datastore.Conn, table string, log luxlog.Logger, flushFn func(context.Context, []audit.Record) error, cfg mirrorConfig) *mirror {
-	if cfg.flushEvery <= 0 {
-		cfg.flushEvery = mirrorFlushEvery
-	}
-	if cfg.batchMax <= 0 {
-		cfg.batchMax = mirrorBatchMax
-	}
-	if cfg.breaker == nil {
-		cfg.breaker = sharedBreaker
-	}
-	m := &mirror{
-		conn:       conn,
-		table:      table,
-		log:        log,
-		ch:         make(chan audit.Record, mirrorQueueSize),
-		done:       make(chan struct{}),
-		breaker:    cfg.breaker,
-		flushEvery: cfg.flushEvery,
-		batchMax:   cfg.batchMax,
-	}
-	if flushFn != nil {
-		m.flushFn = flushFn
-	} else {
-		m.flushFn = m.flushBatch
-	}
-	go m.loop()
-	return m
-}
-
 // ensureTable creates the append-only audit table if it does not exist. MergeTree
 // = insert-only (mutations rejected at parse time). Partitioned by month and
 // ordered for the (org, time) query pattern; seq + hash are carried so the OLAP
@@ -274,126 +203,48 @@ ORDER BY (actor_org, ts, seq)`, m.table)
 	return nil
 }
 
-// Append queues one record for best-effort batched delivery to the OLAP mirror.
-// The before/after diffs are DELIBERATELY not mirrored — the OLAP copy is for
-// query/analytics over the event stream, and keeping the (already-redacted but
-// still payload-bearing) diffs out of the fleet warehouse minimizes the blast
-// radius of a warehouse compromise. The full record (with diffs) lives only in
-// the local, access-controlled chain.
-func (m *mirror) Append(_ context.Context, r audit.Record) error {
-	if m == nil {
-		return nil
-	}
-	m.closeMu.RLock()
-	defer m.closeMu.RUnlock()
-	if m.closed {
-		return nil
-	}
-	select {
-	case m.ch <- r:
-		return nil
-	default:
-		n := m.dropped.Add(1)
-		m.logDrop(n)
-		return nil
-	}
-}
-
-// Close flushes queued audit mirror records and closes the datastore connection.
-func (m *mirror) Close() error {
-	if m == nil {
-		return nil
-	}
-	var closeErr error
-	m.stopOnce.Do(func() {
-		m.closeMu.Lock()
-		m.closed = true
-		close(m.ch)
-		m.closeMu.Unlock()
-		<-m.done
-		if m.conn != nil {
-			closeErr = m.conn.Close()
+// Store implements audit.Mirror. The before/after diffs are DELIBERATELY not here, and
+// audit.Batch does not carry them: keeping the (already-redacted but still
+// payload-bearing) diffs out of the fleet warehouse minimizes the blast radius of a
+// warehouse compromise. The full record lives only in the access-controlled chain.
+//
+// A batch that was tried before may be stored already, its answer lost. While the
+// table remembers it, the token settles that. Later, and where the token does not reach
+// the table, every copy is asked which records it has, and only the others are sent.
+func (m *mirror) Store(ctx context.Context, b audit.Batch) error {
+	if !m.made.Load() {
+		if err := m.ensureTable(ctx); err != nil {
+			return err
 		}
-	})
-	return closeErr
-}
-
-func (m *mirror) loop() {
-	defer close(m.done)
-	batch := make([]audit.Record, 0, m.batchMax)
-	timer := time.NewTimer(m.flushEvery)
-	if !timer.Stop() {
-		select {
-		case <-timer.C:
-		default:
-		}
+		m.made.Store(true)
 	}
-	for {
-		r, ok := <-m.ch
-		if !ok {
-			return
+	if b.Tries > 1 {
+		copies, replicated, err := m.copies(ctx)
+		if err != nil {
+			return err
 		}
-		batch = append(batch[:0], r)
-		timer.Reset(m.flushEvery)
-		closed := false
-		for len(batch) < m.batchMax {
-			select {
-			case next, ok := <-m.ch:
-				if !ok {
-					closed = true
-					goto flush
-				}
-				batch = append(batch, next)
-			case <-timer.C:
-				goto flush
+		if !replicated || m.zap != nil || time.Since(b.First) > tokenHolds {
+			missing, err := m.missing(ctx, copies, b.Records)
+			if err != nil || len(missing) == 0 {
+				return err
+			}
+			if len(missing) < len(b.Records) {
+				b.Token += ":" + strconv.FormatUint(missing[0].Seq, 10)
+				b.Records = missing
 			}
 		}
-	flush:
-		if !timer.Stop() {
-			select {
-			case <-timer.C:
-			default:
-			}
-		}
-		if err := m.breaker.Allow(); err != nil {
-			if closed {
-				return
-			}
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), mirrorFlushWithin)
-		if err := m.flushFn(ctx, batch); err != nil {
-			tripped, shouldLog, suppressed, cooldown := m.breaker.RecordFailure(err)
-			if m.log != nil && shouldLog {
-				m.log.Warn("audit OLAP mirror batch flush failed",
-					"count", len(batch),
-					"tripped", tripped,
-					"cooldown", cooldown.Round(time.Millisecond),
-					"suppressed", suppressed,
-					"err", err)
-			}
-		} else {
-			m.breaker.RecordSuccess()
-		}
-		cancel()
-		if closed {
-			return
-		}
 	}
+	return m.insert(ctx, b)
 }
 
-func (m *mirror) logDrop(total int64) {
-	if m.log == nil {
-		return
-	}
-	now := time.Now().UnixNano()
-	prev := m.lastDropNs.Load()
-	if now-prev >= int64(mirrorDropLogMin) && m.lastDropNs.CompareAndSwap(prev, now) {
-		m.log.Warn("audit OLAP mirror queue full; dropping best-effort mirror record", "dropped_total", total)
-	}
-}
-
-func (m *mirror) flushBatch(ctx context.Context, recs []audit.Record) error {
+func (m *mirror) insert(ctx context.Context, b audit.Batch) error {
+	ctx = datastore.Context(ctx, datastore.WithSettings(datastore.Settings{
+		// The answer has to mean "written", and the block has to be this batch alone.
+		"async_insert":               0,
+		"insert_deduplicate":         1,
+		"insert_deduplication_token": b.Token,
+		"deduplicate_blocks_in_dependent_materialized_views": 1,
+	}))
 	batch, err := m.conn.PrepareBatch(ctx, "INSERT INTO "+m.table+` (
   seq, ts, actor_org, actor_sub, actor_email, action, res_type, res_id,
   auth_method, is_admin, result, status, reason, source_ip, user_agent,
@@ -401,7 +252,7 @@ func (m *mirror) flushBatch(ctx context.Context, recs []audit.Record) error {
 	if err != nil {
 		return fmt.Errorf("audit mirror: prepare: %w", err)
 	}
-	for _, r := range recs {
+	for _, r := range b.Records {
 		if err := batch.Append(
 			r.Seq, r.Time.UTC(), r.Actor.Org, r.Actor.Sub, r.Actor.Email,
 			r.Action, r.Resource.Type, r.Resource.ID,
@@ -416,6 +267,80 @@ func (m *mirror) flushBatch(ctx context.Context, recs []audit.Record) error {
 	}
 	return batch.Send()
 }
+
+// copies is where to look for what the table holds: in every copy of it, because one
+// may not have yet what another has written, or in the table itself when it has no
+// others. replicated says that it has.
+func (m *mirror) copies(ctx context.Context) (from string, replicated bool, err error) {
+	db, name, _ := strings.Cut(m.table, ".")
+	rows, err := m.pairs(ctx, "SELECT engine AS a, name AS b FROM system.tables WHERE database = ? AND name = ?", db, name)
+	if err != nil {
+		return "", false, fmt.Errorf("audit mirror: engine of %s: %w", m.table, err)
+	}
+	if len(rows) == 1 && strings.HasPrefix(rows[0][0], "Replicated") {
+		return "clusterAllReplicas('{cluster}', " + m.table + ")", true, nil
+	}
+	return m.table, false, nil
+}
+
+// missing answers which of recs no copy holds. A copy that does not answer fails the
+// question: it may be the one that does.
+func (m *mirror) missing(ctx context.Context, copies string, recs []audit.Record) ([]audit.Record, error) {
+	first, last := recs[0].Time, recs[0].Time
+	for _, r := range recs {
+		if r.Time.Before(first) {
+			first = r.Time
+		}
+		if r.Time.After(last) {
+			last = r.Time
+		}
+	}
+	rows, err := m.pairs(ctx, "SELECT DISTINCT toString(seq) AS a, hash AS b FROM "+copies+
+		" WHERE ts >= fromUnixTimestamp64Milli(toInt64(?)) AND ts <= fromUnixTimestamp64Milli(toInt64(?)) AND seq >= ? AND seq <= ?"+
+		" SETTINGS skip_unavailable_shards = 0",
+		first.UnixMilli(), last.UnixMilli(), recs[0].Seq, recs[len(recs)-1].Seq)
+	if err != nil {
+		return nil, fmt.Errorf("audit mirror: what the copies hold: %w", err)
+	}
+	have := make(map[[2]string]bool, len(rows))
+	for _, row := range rows {
+		have[row] = true
+	}
+	var missing []audit.Record
+	for _, r := range recs {
+		if !have[[2]string{strconv.FormatUint(r.Seq, 10), r.Hash}] {
+			missing = append(missing, r)
+		}
+	}
+	return missing, nil
+}
+
+// pairs runs a select of two text columns, a and b, on either connection.
+func (m *mirror) pairs(ctx context.Context, query string, args ...any) (out [][2]string, err error) {
+	if m.zap != nil {
+		rows, err := m.zap.Query(ctx, query, args...)
+		for _, row := range rows {
+			out = append(out, [2]string{fmt.Sprint(row["a"]), fmt.Sprint(row["b"])})
+		}
+		return out, err
+	}
+	rows, err := m.conn.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p [2]string
+		if err := rows.Scan(&p[0], &p[1]); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// Close closes the connection to the datastore.
+func (m *mirror) Close() error { return m.conn.Close() }
 
 // Checkpoint persists a head-digest checkpoint to an INDEPENDENT digest table in
 // the datastore — the AU-9 tail-truncation anchor. Because this lives in a store

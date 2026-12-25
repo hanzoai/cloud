@@ -3,7 +3,8 @@ package datastore
 import (
 	"context"
 	"errors"
-	"sync"
+	"fmt"
+	"net"
 	"testing"
 	"time"
 
@@ -11,89 +12,171 @@ import (
 	"hanzo.ai/cloud/sdk/audit"
 )
 
-func TestMirrorBatchesAndFlushesOnClose(t *testing.T) {
-	var mu sync.Mutex
-	var batches [][]uint64
+// stretch is n records from position from, the first of them made at at.
+func stretch(from uint64, n int, at time.Time) audit.Batch {
+	b := audit.Batch{Token: fmt.Sprintf("audit:%d-%d", from, from+uint64(n)), Tries: 1, First: time.Now()}
+	for i := range n {
+		seq := from + uint64(i)
+		r := audit.Record{Seq: seq, Time: at.Add(time.Duration(i)*time.Millisecond + 123456), Action: "kv.write", Hash: fmt.Sprintf("%064x", seq)}
+		// Two people's records, so the table's order is not the chain's.
+		r.Actor.Org = []string{"zoo", "acme"}[i%2]
+		b.Records = append(b.Records, r)
+	}
+	return b
+}
 
-	m := newMirrorWithConfig(nil, "hanzo.audit_log", nil, func(_ context.Context, recs []audit.Record) error {
-		seqs := make([]uint64, len(recs))
-		for i, r := range recs {
-			seqs[i] = r.Seq
+func onServer(w *warehouse) *mirror { return &mirror{conn: w.conn, table: "hanzo.audit_log"} }
+
+// replicatedLog makes the audit table on every server as production has it, a copy of
+// one table on each.
+func replicatedLog(t *testing.T, servers []*warehouse) {
+	t.Helper()
+	ctx := context.Background()
+	for _, w := range servers {
+		if err := w.conn.Exec(ctx, "CREATE DATABASE hanzo"); err != nil {
+			t.Fatal(err)
 		}
-		mu.Lock()
-		batches = append(batches, seqs)
-		mu.Unlock()
-		return nil
-	}, mirrorConfig{flushEvery: 50 * time.Millisecond})
-
-	for i := uint64(1); i <= 5; i++ {
-		if err := m.Append(context.Background(), audit.Record{Seq: i, Time: time.Now()}); err != nil {
-			t.Fatalf("Append(%d): %v", i, err)
+		plain := &mirror{conn: w.conn, table: "hanzo.plain"}
+		if err := plain.ensureTable(ctx); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if err := m.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-
-	mu.Lock()
-	defer mu.Unlock()
-	total := 0
-	for _, b := range batches {
-		total += len(b)
-	}
-	if total != 5 {
-		t.Fatalf("flushed total = %d, want 5 (batches=%v)", total, batches)
-	}
-	if len(batches) > 2 {
-		t.Fatalf("expected batched flushes, got %d separate batches: %v", len(batches), batches)
-	}
-
-	// Post-close Append is a safe non-panicking no-op.
-	if err := m.Append(context.Background(), audit.Record{Seq: 6}); err != nil {
-		t.Fatalf("post-close Append: %v", err)
+		if err := w.conn.Exec(ctx, "CREATE TABLE hanzo.audit_log AS hanzo.plain ENGINE = ReplicatedMergeTree('/t/audit_log', '{replica}') PARTITION BY toYYYYMM(ts) ORDER BY (actor_org, ts, seq)"); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
-func TestMirrorDropsNonBlockinglyWhenQueueFull(t *testing.T) {
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var once sync.Once
+// holds asks one server how many rows its copy has and how many positions.
+func holds(t *testing.T, w *warehouse, table string) (rows, seqs uint64) {
+	t.Helper()
+	if err := w.conn.QueryRow(context.Background(), "SELECT count(), uniqExact(seq) FROM "+table).Scan(&rows, &seqs); err != nil {
+		t.Fatal(err)
+	}
+	return rows, seqs
+}
 
-	m := newMirrorWithConfig(nil, "hanzo.audit_log", nil, func(_ context.Context, _ []audit.Record) error {
-		once.Do(func() {
-			close(started)
-			<-release
-		})
-		return nil
-	}, mirrorConfig{flushEvery: time.Millisecond, batchMax: 1})
+func want(t *testing.T, w *warehouse, table string, n uint64) {
+	t.Helper()
+	if rows, seqs := holds(t, w, table); rows != n || seqs != n {
+		t.Fatalf("%s holds %d rows of %d positions, want %d", table, rows, seqs, n)
+	}
+}
 
-	// Trigger the blocking flush on the first record.
-	_ = m.Append(context.Background(), audit.Record{Seq: 1})
-	<-started
+// A batch sent again is stored once: by its token while the table remembers it, by
+// asking the copies after that, and on the other server as well as on the first.
+func TestMirrorStoresABatchOnce(t *testing.T) {
+	servers := warehouses(t, 2)
+	replicatedLog(t, servers)
+	one, other := onServer(servers[0]), onServer(servers[1])
+	ctx := context.Background()
+	now := time.Now()
 
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for i := uint64(2); i <= mirrorQueueSize+20; i++ {
-			_ = m.Append(context.Background(), audit.Record{Seq: i})
+	b := stretch(0, 100, now)
+	if err := one.Store(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	want(t, servers[0], "hanzo.audit_log", 100)
+	b.Tries = 2
+	for _, m := range []*mirror{one, other} {
+		if err := m.Store(ctx, b); err != nil {
+			t.Fatal(err)
 		}
-	}()
-
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		close(release)
-		t.Fatal("Append blocked when mirror queue was full")
 	}
+	want(t, servers[0], "hanzo.audit_log", 100)
 
-	if got := m.dropped.Load(); got == 0 {
-		close(release)
-		t.Fatal("expected dropped > 0 when mirror queue was saturated")
+	// The table no longer knows the token.
+	b.Tries, b.First, b.Token = 3, now.Add(-2*time.Hour), "forgotten"
+	for _, m := range []*mirror{one, other} {
+		if err := m.Store(ctx, b); err != nil {
+			t.Fatal(err)
+		}
 	}
+	want(t, servers[0], "hanzo.audit_log", 100)
 
-	close(release)
-	if err := m.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
+	// Half of a stretch is there: only the other half is sent.
+	half := stretch(100, 50, now)
+	half.Token = "half"
+	if err := one.Store(ctx, half); err != nil {
+		t.Fatal(err)
+	}
+	whole := stretch(100, 100, now)
+	whole.Tries, whole.First = 2, now.Add(-2*time.Hour)
+	if err := one.Store(ctx, whole); err != nil {
+		t.Fatal(err)
+	}
+	want(t, servers[0], "hanzo.audit_log", 200)
+}
+
+// What one copy wrote and the other has not fetched yet counts as stored, and a copy
+// that does not answer is not taken for one that has nothing.
+func TestMirrorAsksEveryCopy(t *testing.T) {
+	servers := warehouses(t, 2)
+	replicatedLog(t, servers)
+	ctx := context.Background()
+	if err := servers[1].conn.Exec(ctx, "SYSTEM STOP FETCHES hanzo.audit_log"); err != nil {
+		t.Fatal(err)
+	}
+	b := stretch(0, 10, time.Now())
+	if err := onServer(servers[0]).Store(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	want(t, servers[1], "hanzo.audit_log", 0)
+	b.Tries, b.First, b.Token = 2, time.Now().Add(-2*time.Hour), "forgotten"
+	if err := onServer(servers[1]).Store(ctx, b); err != nil {
+		t.Fatal(err)
+	}
+	want(t, servers[1], "hanzo.audit_log", 0)
+
+	servers[1].stop()
+	within, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := onServer(servers[0]).Store(within, b); err == nil {
+		t.Fatal("a copy that does not answer was taken for one without the records")
+	}
+	// The token still settles it, so a copy that is away holds nothing up.
+	b.First = time.Now()
+	b.Token = stretch(0, 10, time.Now()).Token
+	if err := onServer(servers[0]).Store(within, b); err != nil {
+		t.Fatal(err)
+	}
+	want(t, servers[0], "hanzo.audit_log", 10)
+}
+
+// A table without copies forgets tokens at once, so a second try always asks it.
+func TestMirrorOnATableOfItsOwn(t *testing.T) {
+	w := warehouses(t, 1)[0]
+	ctx := context.Background()
+	if err := w.conn.Exec(ctx, "CREATE DATABASE hanzo"); err != nil {
+		t.Fatal(err)
+	}
+	m := onServer(w)
+	b := stretch(0, 10, time.Now())
+	for try := range 3 {
+		b.Tries = try + 1
+		if err := m.Store(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(t, w, "hanzo.audit_log", 10)
+}
+
+// A datastore that is away when the process starts is no reason to go without a mirror.
+func TestMirrorOutlivesADatastoreThatIsAway(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	_ = l.Close()
+	t.Setenv("CLOUD_AUDIT_DATASTORE_ADDR", addr)
+	m, err := New(nil)
+	if err != nil || m == nil {
+		t.Fatalf("New() = %v, %v, want a mirror that waits", m, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := m.Store(ctx, stretch(0, 1, time.Now())); err == nil {
+		t.Fatal("a datastore that is away confirmed a batch")
 	}
 }
 

@@ -469,8 +469,7 @@ func (b *asyncBatcher) notifyFlushWaitersLocked(upToGen uint64, err error) {
 	b.flushWaiters = kept
 }
 
-// commitAsyncBatch seals and inserts entries in one atomic DB transaction under
-// r.mu and dispatches the best-effort OLAP mirror asynchronously.
+// commitAsyncBatch seals and inserts entries in one atomic DB transaction under r.mu.
 func (r *Recorder) commitAsyncBatch(ctx context.Context, entries []pendingEntry) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitWithin)
 	defer cancel()
@@ -481,12 +480,11 @@ func (r *Recorder) commitAsyncBatch(ctx context.Context, entries []pendingEntry)
 	}
 
 	r.mu.Lock()
-	sealed, _, err := r.write(ctx, waiters)
+	_, _, err := r.write(ctx, waiters)
 	r.mu.Unlock()
 	if err != nil {
 		return fmt.Errorf("audit: persist: %w", err)
 	}
-	r.dispatchMirror(sealed)
 	return nil
 }
 

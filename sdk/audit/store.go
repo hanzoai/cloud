@@ -19,10 +19,10 @@ package audit
 //
 // THE DATASTORE MIRROR IS A PROJECTION, NOT THE SOURCE OF TRUTH. The datastore
 // (datastore MergeTree — insert-only, mutation-rejected at parse time) is the
-// fleet-wide OLAP mirror for long-retention, cross-deployment query. It is
-// best-effort and asynchronous: a mirror outage must never block or fail an
-// audited request, and the local chain remains the authority the verifier walks.
-// Losing a mirror row is a query-completeness issue, not an integrity one.
+// fleet-wide OLAP mirror for long-retention, cross-deployment query. It is copied
+// from the chain, never from a request (mirror.go): a mirror outage must never block
+// or fail an audited request, and the local chain remains the authority the verifier
+// walks. Losing a mirror row is a query-completeness issue, not an integrity one.
 //
 // FAIL MODE. Append is INLINE and its error is RETURNED to the middleware, which
 // fails the request CLOSED (a security-relevant action that cannot be recorded is
@@ -47,16 +47,6 @@ import (
 	"hanzo.ai/namespace"
 	sqlitedrv "hanzo.ai/sqlite"
 )
-
-// Mirror is the optional OLAP projection sink (the datastore/datastore). It is
-// deliberately a tiny interface, not a concrete client, so the Recorder has no
-// compile-time dependency on datastore and tests can supply a fake. Append is
-// called best-effort, asynchronously, off the request path.
-type Mirror interface {
-	// Append writes one sealed record to the projection. A returned error is
-	// logged and dropped by the Recorder — the mirror never gates a request.
-	Append(ctx context.Context, r Record) error
-}
 
 // Checkpoint is a periodic, tamper-EVIDENCE digest of the chain head: the record
 // count and the head hash at a moment in time. It is the AU-9 anchor for
@@ -135,9 +125,12 @@ type Recorder struct {
 	// or zero-value test Recorders).
 	batcher *asyncBatcher
 
-	// Bounded concurrency for best-effort OLAP mirror goroutines.
-	mirrorOnce sync.Once
-	mirrorSem  chan struct{}
+	// The background copy into the mirror (StartMirror), and what it alone uses: the
+	// database it made its table in, and its row there as this process last left it.
+	mirrorStop context.CancelFunc
+	mirrorDone chan struct{}
+	mirrorIn   *sql.DB
+	marked     *mark
 
 	// Checkpoint emission (AU-9 tail-truncation anchor). logCheckpoint, when set,
 	// receives each head digest so it lands in the append-only observability log;
@@ -419,9 +412,9 @@ func (r *Recorder) see(next uint64, hash string) {
 }
 
 // Append seals r into the next chain position and persists it. It fills Seq,
-// PrevHash, and Hash (the caller sets everything else), and mirrors best-effort. A
-// persistence error is returned so the caller can fail the request CLOSED — the
-// transaction rolled back, so the head did not move and the chain never gaps.
+// PrevHash, and Hash (the caller sets everything else). A persistence error is
+// returned so the caller can fail the request CLOSED — the transaction rolled back,
+// so the head did not move and the chain never gaps.
 //
 // GROUP COMMIT. The critical section (lock the chain → read the head → seal →
 // INSERT) is one transaction, and mu orders the holders inside this process, so two
@@ -497,10 +490,8 @@ func (r *Recorder) Append(ctx context.Context, rec Record) (Record, error) {
 // maxBatch bounds one transaction; maxQueue bounds waiting appends so a wedged
 // disk fails closed with backpressure instead of growing memory without limit.
 const (
-	maxBatch          = 512
-	maxQueue          = 4096
-	maxMirrorInFlight = 16
-	mirrorCallTimeout = 10 * time.Second
+	maxBatch = 512
+	maxQueue = 4096
 )
 
 // ErrQueueFull is returned by Append when the local audit commit queue reaches
@@ -563,36 +554,6 @@ func (r *Recorder) commit(ctx context.Context, batch []*waiter) {
 	}
 	for i, w := range kept {
 		w.done <- written{rec: sealed[i]}
-	}
-	r.dispatchMirror(sealed)
-}
-
-// dispatchMirror forwards sealed records to the optional best-effort OLAP
-// mirror with bounded goroutine concurrency so a slow/failed mirror never
-// blocks commits or leaks goroutines.
-func (r *Recorder) dispatchMirror(sealed []Record) {
-	if r.mirror == nil || len(sealed) == 0 {
-		return
-	}
-	m := r.mirror
-	r.mirrorOnce.Do(func() {
-		r.mirrorSem = make(chan struct{}, maxMirrorInFlight)
-	})
-	select {
-	case r.mirrorSem <- struct{}{}:
-		go func() {
-			defer func() { <-r.mirrorSem }()
-			mctx, cancel := context.WithTimeout(context.Background(), mirrorCallTimeout)
-			defer cancel()
-			for _, out := range sealed {
-				if mctx.Err() != nil {
-					return
-				}
-				_ = m.Append(mctx, out)
-			}
-		}()
-	default:
-		// Mirror workers saturated; drop best-effort projection batch.
 	}
 }
 
@@ -726,6 +687,7 @@ func (r *Recorder) Close() error {
 	// Synchronous to the sink (bounded), so the independent store's last count is
 	// as fresh as the local chain at the moment of shutdown.
 	r.emitCheckpoint(true)
+	r.stopMirror()
 	if closer, ok := r.mirror.(interface{ Close() error }); ok {
 		_ = closer.Close()
 	}

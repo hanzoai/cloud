@@ -737,14 +737,8 @@ func TestDatastoreZAPAuditMirrorEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("audit mirror New(zap+pq): %v", err)
 	}
-	for i := uint64(1); i <= 4; i++ {
-		if err := m.Append(context.Background(), audit.Record{
-			Seq:    i,
-			Time:   time.Now().UTC(),
-			Action: "kv.write",
-		}); err != nil {
-			t.Fatalf("Append(%d): %v", i, err)
-		}
+	if err := m.Store(context.Background(), stretch(1, 4, time.Now())); err != nil {
+		t.Fatalf("Store: %v", err)
 	}
 	if cpSink, ok := m.(audit.CheckpointSink); ok {
 		if err := cpSink.Checkpoint(context.Background(), audit.Checkpoint{
