@@ -706,7 +706,7 @@ func matchesRevokedKey(got userKey, owner, name string, now time.Time) bool {
 }
 
 // isRevokeRouteUnsupported reports whether IAM answered that the field-scoped
-// POST /v1/iam/keys/:owner/:name/revoke endpoint is not yet mounted (rolling
+// POST /v1/iam/keys/:owner/:name/revocation endpoint is not yet mounted (rolling
 // upgrade against an older IAM binary), as opposed to a key-not-found refusal.
 func isRevokeRouteUnsupported(err error) bool {
 	var r refusal
@@ -721,11 +721,11 @@ func isRevokeRouteUnsupported(err error) bool {
 
 // putRevokeWithRetry retries transient IAM 5xx / transport / unverified-2xx
 // failures on key revocation while preserving authoritative state:
-//   - Uses IAM's atomic field-scoped POST /v1/iam/keys/:owner/:name/revoke
+//   - Uses IAM's atomic field-scoped POST /v1/iam/keys/:owner/:name/revocation
 //     endpoint so concurrent policy edits between read and revoke are never
 //     overwritten and the first authoritative revoker/revokeTime is preserved.
 //     Falls back to a fresh-row PUT only if an older IAM binary does not mount
-//     the /revoke route (405 / "Cannot POST").
+//     the /revocation route (405 / "Cannot POST").
 //   - Every 2xx reply is validated against exact (owner, name) and status=Revoked.
 //   - Before each retry, cloud re-reads the authoritative row from IAM (enforcing
 //     exact owner+name and caller visibility): if already revoked, it returns the

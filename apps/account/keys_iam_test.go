@@ -1,10 +1,14 @@
 package account
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
 
+	"hanzo.ai/iam/pkg/model"
+	iamstore "hanzo.ai/iam/pkg/store"
+	"hanzo.ai/orm"
 	"zap-proto.io/zip"
 )
 
@@ -104,4 +108,52 @@ func manages(t *testing.T, app *zip.App, token, org string) string {
 		t.Fatalf("renamed key listed as %+v", k)
 	}
 	return sec.ID
+}
+
+// TestKeys_RealIAM_RevokeUsesRevocationRoute exercises POST, PATCH, and DELETE
+// /v1/account/keys/{id} end-to-end against the real hanzo.ai/iam server, ensuring
+// cloud's key revocation path matches IAM's mounted POST /v1/iam/keys/:owner/:name/revocation
+// route rather than drifting to a 404 verb path.
+func TestKeys_RealIAM_RevokeUsesRevocationRoute(t *testing.T) {
+	id := hanzoID(t)
+	ctx := context.Background()
+	u := orm.New[model.User](id.db)
+	u.Owner, u.Name, u.Email = "hanzo", "alice", "alice@hanzo.test"
+	u.SetId("hanzo/alice")
+	if err := u.CreateCtx(ctx); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+
+	app := mountApp(t, id.url, "hanzo-console", consoleSecret)
+	alice := map[string]string{
+		"X-User-Id": "alice", "X-User-Name": "alice",
+		"X-User-Owner": "hanzo", "X-Org-Id": "hanzo",
+	}
+
+	createdKey := created(t)(callH(t, app, http.MethodPost, "/v1/account/keys", alice, `{"name":"live-smoke","type":"secret"}`))
+	if !strings.HasPrefix(createdKey.Key, "sk-") {
+		t.Fatalf("created key = %q, want sk-", createdKey.Key)
+	}
+
+	editCode, editBody := callH(t, app, http.MethodPatch, "/v1/account/keys/"+createdKey.ID, alice, `{"name":"renamed-smoke"}`)
+	if editCode != http.StatusOK {
+		t.Fatalf("PATCH /v1/account/keys/%s: %d %s", createdKey.ID, editCode, editBody)
+	}
+
+	delCode, delBody := callH(t, app, http.MethodDelete, "/v1/account/keys/"+createdKey.ID, alice, "")
+	if delCode != http.StatusOK {
+		t.Fatalf("DELETE /v1/account/keys/%s: want 200, got %d (%s)", createdKey.ID, delCode, delBody)
+	}
+	var revoked apiKey
+	mustJSON(t, delBody, &revoked)
+	if revoked.ID != createdKey.ID || revoked.Status != statusRevoked || revoked.Name != "renamed-smoke" {
+		t.Fatalf("revoked key = %+v, want revoked renamed-smoke", revoked)
+	}
+	if _, err := iamstore.HolderByAccessKey(ctx, id.db, createdKey.Key); err == nil {
+		t.Fatal("revoked key still resolved in IAM")
+	}
+	list := keysOf(t)(callH(t, app, http.MethodGet, "/v1/account/keys", alice, ""))
+	if got, ok := byID(list, createdKey.ID); !ok || got.Status != statusRevoked || got.Name != "renamed-smoke" {
+		t.Fatalf("listed key after revoke = %+v (found=%v)", got, ok)
+	}
 }

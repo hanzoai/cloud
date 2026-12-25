@@ -172,7 +172,7 @@ func (f *fakeIAM) serveKeys(mux *http.ServeMux, ok func(http.ResponseWriter, any
 		resource(w, masked(k.row))
 	})
 
-	mux.HandleFunc("POST /v1/iam/keys/{owner}/{name}/revoke", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /v1/iam/keys/{owner}/{name}/revocation", func(w http.ResponseWriter, r *http.Request) {
 		f.capture(r)
 		if fail(w, r) {
 			return
@@ -881,7 +881,7 @@ func TestKeys_RevokingAnotherPersonsKeyNeedsTheAuditTrail(t *testing.T) {
 //   - Preserves concurrent policy edits and authoritative revoker on retries.
 //   - Enforces exact (owner, name) identity and visibility (cross-tenant same name).
 func isRevokeWrite(r *http.Request) bool {
-	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/iam/keys/") && strings.HasSuffix(r.URL.Path, "/revoke") {
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/iam/keys/") && strings.HasSuffix(r.URL.Path, "/revocation") {
 		return true
 	}
 	return r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/v1/iam/keys/")
@@ -1188,7 +1188,7 @@ func TestKeys_RevokeQualification_SanitizedAndVerified(t *testing.T) {
 //   - First revoke attempt paused after read while a policy edit commits.
 //   - Retry attempt paused after read while an independent revoke commits.
 //   - Ordinary edit paused after read while a revoke commits (cannot reactivate).
-//   - Rolling upgrade fallback when an older IAM returns 405 for /revoke.
+//   - Rolling upgrade fallback when an older IAM returns 405 for /revocation.
 func TestKeys_RevokeConcurrency_Barriers(t *testing.T) {
 	prev := revokeBackoffs
 	revokeBackoffs = []time.Duration{time.Millisecond, time.Millisecond}
@@ -1204,7 +1204,7 @@ func TestKeys_RevokeConcurrency_Barriers(t *testing.T) {
 		release := make(chan struct{})
 		var once sync.Once
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/revoke") {
+			if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/revocation") {
 				once.Do(func() {
 					close(paused)
 					<-release
@@ -1262,7 +1262,7 @@ func TestKeys_RevokeConcurrency_Barriers(t *testing.T) {
 		release := make(chan struct{})
 		var calls atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/revoke") {
+			if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/revocation") {
 				switch calls.Add(1) {
 				case 1:
 					w.WriteHeader(http.StatusInternalServerError)
@@ -1374,14 +1374,14 @@ func TestKeys_RevokeConcurrency_Barriers(t *testing.T) {
 		}
 	})
 
-	t.Run("falls back to conditional PUT when older IAM returns 405 on /revoke", func(t *testing.T) {
+	t.Run("falls back to conditional PUT when older IAM returns 405 on /revocation", func(t *testing.T) {
 		f := newFakeIAM()
 		upstream := f.server(t)
 		u, _ := url.Parse(upstream.URL)
 		proxy := httputil.NewSingleHostReverseProxy(u)
 
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/revoke") {
+			if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/revocation") {
 				w.WriteHeader(http.StatusMethodNotAllowed)
 				return
 			}
