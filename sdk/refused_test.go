@@ -37,7 +37,10 @@ func TestARefusedTokenIsOneLinePerReason(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
 	refusedEvery = 50 * time.Millisecond
 	t.Cleanup(func() { slog.SetDefault(prior); refusedEvery = every })
-	time.Sleep(100 * time.Millisecond)
+	// Other tests' refusals are still being counted; this one counts its own.
+	refusedMu.Lock()
+	clear(refusals)
+	refusedMu.Unlock()
 
 	for range 3 {
 		logRefused(fmt.Errorf("token of alice@example.com: %w", jwt.ErrTokenExpired))
