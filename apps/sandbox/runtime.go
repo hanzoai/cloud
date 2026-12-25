@@ -181,11 +181,12 @@ type runtime struct {
 	initErr      string
 
 	// S3-native workspace persistence (default ON in production: zero local-path
-	// PVCs, ephemeral emptyDir on every pod, atomic tar.gz archive in S3).
+	// PVCs, ephemeral emptyDir on every pod, atomic tar archive in S3).
 	s3Native bool
 	s3Bucket string
 	s3       object.Store
 	s3Made   object.Made
+	s3Ckpt   s3CheckpointState
 
 	// attached resolves an org's ATTACHED cluster to the config that reaches
 	// it — the fleet registry in production, a fake in tests. Nil means this
@@ -758,38 +759,53 @@ func (r *runtime) place(ctx context.Context, m Sandbox, cr cred) error {
 	if m.Runtime != required || !r.installed(ctx, required) {
 		return fmt.Errorf("sandbox requires runtime class %s with matching handler", required)
 	}
-	if m.Volume != "" && !r.useS3() {
-		if err := r.ensureVolume(ctx, m); err != nil {
-			return err
+	var (
+		pref        *s3Prefetch
+		mountLegacy bool
+	)
+	if m.Volume != "" {
+		if !r.useS3() {
+			if err := r.ensureVolume(ctx, m); err != nil {
+				return err
+			}
+		} else {
+			// Start S3 archive open immediately; check if an unmigrated legacy PVC
+			// exists in k8s so existing projects NEVER lose files across cutover.
+			pref = r.prefetchS3Volume(ctx, m)
+			var lerr error
+			mountLegacy, lerr = r.shouldMountLegacyPVC(ctx, m, pref)
+			if lerr != nil {
+				pref.close()
+				return lerr
+			}
+			if mountLegacy {
+				pref.close()
+				pref = nil
+			}
 		}
 	}
 	createdSecret := false
 	if m.Network == networkZT && cr.zt != nil && len(cr.zt.IdentityJSON) > 0 {
 		if err := r.ensureZTSecret(ctx, m, cr.zt.IdentityJSON); err != nil {
+			pref.close()
 			return err
 		}
 		createdSecret = true
 	}
-	if _, err := r.pods().Create(ctx, r.podSpec(m, cr), metav1.CreateOptions{}); err != nil {
+	if _, err := r.pods().Create(ctx, r.podSpecWith(m, cr, mountLegacy), metav1.CreateOptions{}); err != nil {
 		if !apierrors.IsAlreadyExists(err) {
+			pref.close()
 			if createdSecret {
 				_ = r.deleteZTSecret(context.WithoutCancel(ctx), m)
 			}
 			return fmt.Errorf("create pod: %w", err)
 		}
 	}
-	// Open the S3 workspace archive concurrently with pod scheduling/boot so
-	// fresh workspaces add 0ms and resumed workspaces start streaming the
-	// instant the pod reaches Running.
-	var pref *s3Prefetch
-	if m.Volume != "" && r.useS3() {
-		pref = r.prefetchS3Volume(ctx, m)
-	}
 	if err := r.waitRunning(ctx, m); err != nil {
 		pref.close()
 		return err
 	}
-	if m.Volume != "" && r.useS3() {
+	if m.Volume != "" && r.useS3() && !mountLegacy {
 		return r.restoreS3Volume(ctx, m, pref)
 	}
 	return nil
@@ -955,6 +971,10 @@ func sandboxAppArmorProfile() map[string]any {
 
 // podSpec is the sandbox, stated once.
 func (r *runtime) podSpec(m Sandbox, cr cred) *unstructured.Unstructured {
+	return r.podSpecWith(m, cr, false)
+}
+
+func (r *runtime) podSpecWith(m Sandbox, cr cred, mountLegacyPVC bool) *unstructured.Unstructured {
 	k := classes[m.Class]
 	c := map[string]any{
 		"name":       container,
@@ -1174,7 +1194,7 @@ func (r *runtime) podSpec(m Sandbox, cr cred) *unstructured.Unstructured {
 	// securityContext above already sets to 1000, so the fix is the mount itself
 	// rather than a chown in the image.
 	switch {
-	case m.Volume != "" && !r.useS3():
+	case m.Volume != "" && (!r.useS3() || mountLegacyPVC):
 		c["volumeMounts"] = []any{map[string]any{"name": "project", "mountPath": workdirFor(m.Class)}}
 		spec["volumes"] = []any{map[string]any{
 			"name":                  "project",
@@ -1482,6 +1502,7 @@ func (r *runtime) stop(ctx context.Context, m Sandbox) error {
 			obj.GetNamespace(), obj.GetName(), labSandbox)
 	}
 	err = r.pods().Delete(ctx, m.Pod, precondition(obj))
+	r.forgetCheckpoint(m.ID)
 	if apierrors.IsNotFound(err) || apierrors.IsConflict(err) {
 		// Conflict means the UID moved between the read and the delete: the pod we
 		// inspected is already gone and a different object holds the name. Nothing to

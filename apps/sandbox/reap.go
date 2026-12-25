@@ -113,6 +113,7 @@ func reap(ctx context.Context, s *cloud.Service[state]) {
 			case <-t.C:
 				meterRuntime(ctx, s)
 				hasWork := sweepHasWork(ctx, s)
+				checkpointS3(ctx, s, s3CheckpointInterval)
 				orphans(ctx, s)
 				reclaim(ctx, s)
 				if !hasWork {

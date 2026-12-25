@@ -302,9 +302,12 @@ func settleWith(s *Service, ctx context.Context, st *Store, ns namespace.Namespa
 	}
 	// Preserve project workspaces to S3 before stopping the pod whenever the
 	// volume outlives this lease (not purging and not an ephemeral scratch disk).
+	// Fail closed while the pod is still Running so a transient S3 error NEVER
+	// deletes a live pod before its workspace is durably archived.
 	if m.Volume != "" && !purge && m.Project != "" && m.Status == statusRunning && s.State.rt.useS3() {
 		if serr := s.State.rt.snapshotS3Volume(ctx, m); serr != nil {
 			s.Log.Warn("snapshot workspace to s3 before stop", "id", m.ID, "volume", m.Volume, "err", serr)
+			return false, zip.Errorf(http.StatusBadGateway, "end sandbox %s: workspace snapshot to s3 failed (pod kept running to protect files): %v", m.ID, serr)
 		}
 	}
 	if serr := s.State.rt.stop(ctx, m); serr != nil {

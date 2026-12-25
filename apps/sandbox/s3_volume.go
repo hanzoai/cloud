@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/object"
@@ -24,10 +26,25 @@ const (
 	defaultSandboxS3Bucket = "hanzo-sandboxes"
 	s3WorkspaceTimeout     = 5 * time.Minute
 	s3VolumeExt            = ".tar"
+	s3CheckpointInterval   = 5 * time.Minute
+	s3CheckpointMaxConc    = 4
 )
 
 // zstdMagic is the 4-byte RFC 8878 frame magic header for zstd streams.
 var zstdMagic = [4]byte{0x28, 0xb5, 0x2f, 0xfd}
+
+// s3CheckpointState tracks periodic background snapshots so active S3-native
+// sandboxes continuously persist dirty workspaces and survive OOMKill/node loss.
+type s3CheckpointState struct {
+	mu       sync.Mutex
+	snapped  map[string]s3SnapRecord // sandbox ID -> last snapshotted LastUsedAt + wall time
+	inFlight map[string]bool
+}
+
+type s3SnapRecord struct {
+	usedAt int64
+	at     time.Time
+}
 
 // useS3 reports whether this runtime stores persistent sandbox workspaces
 // natively in S3 (with ephemeral emptyDir mounts on pods and zero PVCs).
@@ -94,6 +111,51 @@ func (p *s3Prefetch) close() {
 			_ = p.body.Close()
 		}
 	}()
+}
+
+// shouldMountLegacyPVC protects pre-existing local-path PVC workspaces from
+// data loss during cutover to S3-native storage:
+//   - If no PVC named m.Volume exists in k8s (all new sandboxes), returns false
+//     immediately (~1ms) so pods ALWAYS mount ephemeral emptyDir with zero PVCs.
+//   - If a legacy PVC DOES exist in k8s and S3 ALREADY has the migrated archive,
+//     returns false so the pod uses S3 + emptyDir (no longer pinned to the PVC).
+//   - If a legacy PVC DOES exist in k8s and S3 has NO archive yet, returns true
+//     so this lease mounts the existing PVC intact; the next checkpoint, park, or
+//     end snapshots its files to S3, completing zero-loss automatic migration.
+func (r *runtime) shouldMountLegacyPVC(ctx context.Context, m Sandbox, pref *s3Prefetch) (bool, error) {
+	if !r.useS3() || m.Volume == "" || r.dyn == nil {
+		return false, nil
+	}
+	_, err := r.dyn.Resource(k8s.Volumes).Namespace(r.ns).Get(ctx, m.Volume, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check legacy pvc %s: %w", m.Volume, err)
+	}
+	// A pre-existing PVC exists in k8s; check whether S3 already holds its archive.
+	if pref != nil {
+		select {
+		case <-pref.done:
+			if pref.err == nil {
+				return false, nil // already migrated to S3
+			}
+			if object.Absent(pref.err) {
+				return true, nil // unmigrated legacy PVC: mount intact and migrate on snapshot
+			}
+			return false, fmt.Errorf("check s3 archive before legacy pvc fallback: %w", pref.err)
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+	}
+	_, serr := r.s3Store().Stat(ctx, r.s3BucketName(), r.s3Key(m))
+	if serr == nil {
+		return false, nil
+	}
+	if object.Absent(serr) {
+		return true, nil
+	}
+	return false, fmt.Errorf("stat s3 archive before legacy pvc fallback: %w", serr)
 }
 
 // restoreS3Volume hydrates a sandbox's emptyDir workdir from its S3 archive
@@ -269,7 +331,116 @@ func (r *runtime) snapshotS3Volume(ctx context.Context, m Sandbox) error {
 	if putErr != nil {
 		return fmt.Errorf("upload workspace archive to s3: %w", putErr)
 	}
+	r.recordCheckpoint(m.ID, m.LastUsedAt)
 	return nil
+}
+
+func (r *runtime) recordCheckpoint(id string, usedAt int64) {
+	if r == nil || id == "" {
+		return
+	}
+	r.s3Ckpt.mu.Lock()
+	defer r.s3Ckpt.mu.Unlock()
+	if r.s3Ckpt.snapped == nil {
+		r.s3Ckpt.snapped = map[string]s3SnapRecord{}
+	}
+	r.s3Ckpt.snapped[id] = s3SnapRecord{usedAt: usedAt, at: time.Now()}
+}
+
+func (r *runtime) forgetCheckpoint(id string) {
+	if r == nil || id == "" {
+		return
+	}
+	r.s3Ckpt.mu.Lock()
+	delete(r.s3Ckpt.snapped, id)
+	delete(r.s3Ckpt.inFlight, id)
+	r.s3Ckpt.mu.Unlock()
+}
+
+// tryClaimCheckpoint reports whether m is dirty and due for a periodic
+// background S3 checkpoint, marking it in-flight if so.
+func (r *runtime) tryClaimCheckpoint(m Sandbox, now time.Time, interval time.Duration) bool {
+	if !r.useS3() || m.Status != statusRunning || m.Volume == "" || m.Pod == "" {
+		return false
+	}
+	r.s3Ckpt.mu.Lock()
+	defer r.s3Ckpt.mu.Unlock()
+	if r.s3Ckpt.inFlight[m.ID] {
+		return false
+	}
+	rec, seen := r.s3Ckpt.snapped[m.ID]
+	if seen {
+		if m.LastUsedAt <= rec.usedAt {
+			return false // clean: no activity since last snapshot
+		}
+		if now.Sub(rec.at) < interval {
+			return false // throttled until next checkpoint window
+		}
+	} else if m.LastUsedAt <= m.CreatedAt {
+		return false // no commands/writes yet since creation
+	}
+	if r.s3Ckpt.inFlight == nil {
+		r.s3Ckpt.inFlight = map[string]bool{}
+	}
+	r.s3Ckpt.inFlight[m.ID] = true
+	return true
+}
+
+func (r *runtime) finishCheckpoint(id string) {
+	if r == nil || id == "" {
+		return
+	}
+	r.s3Ckpt.mu.Lock()
+	delete(r.s3Ckpt.inFlight, id)
+	r.s3Ckpt.mu.Unlock()
+}
+
+// checkpointS3 snapshots dirty running S3-native sandboxes owned by this
+// replica with bounded concurrency so active workspaces survive OOMKill or
+// node loss without losing hours of uncommitted work.
+func checkpointS3(ctx context.Context, s *cloud.Service[state], interval time.Duration) int {
+	rt := s.State.rt
+	if !rt.useS3() || s.State.stores == nil {
+		return 0
+	}
+	var due []Sandbox
+	now := time.Now()
+	_ = s.State.stores.EachOwned(func(ns namespace.Namespace, st *Store, openErr error) {
+		if ctx.Err() != nil || openErr != nil || !s.State.stores.Owned(ns) {
+			return
+		}
+		rows, err := st.Rows(ctx, ns.ID())
+		if err != nil {
+			return
+		}
+		for _, m := range rows {
+			if rt.tryClaimCheckpoint(m, now, interval) {
+				due = append(due, m)
+			}
+		}
+	})
+	if len(due) == 0 {
+		return 0
+	}
+	sem := make(chan struct{}, s3CheckpointMaxConc)
+	var wg sync.WaitGroup
+	var okCount atomic.Int32
+	for _, m := range due {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(m Sandbox) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			defer rt.finishCheckpoint(m.ID)
+			if err := rt.snapshotS3Volume(ctx, m); err != nil {
+				s.Log.Warn("reap: periodic s3 workspace checkpoint failed", "id", m.ID, "volume", m.Volume, "err", err)
+				return
+			}
+			okCount.Add(1)
+		}(m)
+	}
+	wg.Wait()
+	return int(okCount.Load())
 }
 
 // purgeS3Volume deletes a sandbox workspace archive from S3. Missing bucket or

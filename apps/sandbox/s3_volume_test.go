@@ -15,8 +15,10 @@ import (
 
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/object"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -460,6 +462,139 @@ func TestS3NativeReclaimDeletesOnlyColdOrphanedArchives(t *testing.T) {
 		}
 		if _, err := store.Stat(ctx, defaultSandboxS3Bucket, coldKey); !object.Absent(err) {
 			t.Fatalf("cold unattached S3 workspace survived reclaim: err=%v", err)
+		}
+	})
+}
+
+func TestS3NativeAutoMigratesPreExistingLegacyPVCWithoutDataLoss(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		s, fs, store := s3Parking(t)
+		ctx := context.Background()
+
+		// Seed a pre-existing legacy PVC in k8s with NO S3 archive yet (the exact
+		// cutover state for existing sandbox projects).
+		vol := volumeName("acme", "", "legacy-app")
+		legacyPVC := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "v1",
+			"kind":       "PersistentVolumeClaim",
+			"metadata": map[string]any{
+				"name":      vol,
+				"namespace": s.State.rt.ns,
+			},
+		}}
+		if _, err := s.State.rt.dyn.Resource(k8s.Volumes).Namespace(s.State.rt.ns).Create(ctx, legacyPVC, metav1.CreateOptions{}); err != nil {
+			t.Fatalf("seed legacy pvc: %v", err)
+		}
+
+		// First lease: MUST mount the existing legacy PVC (never an empty emptyDir!)
+		first, err := Lease(s, ctx, "acme", account.Org("acme"), false, "", Spec{Class: "dev", Project: "legacy-app"})
+		if err != nil {
+			t.Fatalf("first lease: %v", err)
+		}
+		pod1, err := s.State.rt.pods().Get(ctx, first.Pod, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get pod1: %v", err)
+		}
+		vols1, _, _ := unstructured.NestedSlice(pod1.Object, "spec", "volumes")
+		claim1, ok1, _ := unstructured.NestedString(vols1[0].(map[string]any), "persistentVolumeClaim", "claimName")
+		if !ok1 || claim1 != vol {
+			t.Fatalf("unmigrated legacy PVC must be mounted intact on first lease, got volumes=%v", vols1)
+		}
+
+		// Simulate pre-existing user file on that mounted legacy PVC, then End (non-purge):
+		// snapshotS3Volume migrates the workspace cleanly into S3.
+		fs.mu.Lock()
+		if fs.pods == nil {
+			fs.pods = map[string]map[string][]byte{}
+		}
+		fs.pods[first.Pod] = map[string][]byte{"legacy.txt": []byte("pre-existing-work")}
+		fs.mu.Unlock()
+
+		if err := End(s, ctx, "acme", first.ID, false); err != nil {
+			t.Fatalf("end first lease: %v", err)
+		}
+		if _, err := store.Stat(ctx, defaultSandboxS3Bucket, s.State.rt.s3Key(first)); err != nil {
+			t.Fatalf("expected legacy workspace migrated to S3: %v", err)
+		}
+
+		// Second lease: now that S3 holds the archive, pod MUST mount emptyDir
+		// (zero PVC!) and restore legacy.txt cleanly from S3.
+		second, err := Lease(s, ctx, "acme", account.Org("acme"), false, "", Spec{Class: "dev", Project: "legacy-app"})
+		if err != nil {
+			t.Fatalf("second lease: %v", err)
+		}
+		pod2, err := s.State.rt.pods().Get(ctx, second.Pod, metav1.GetOptions{})
+		if err != nil {
+			t.Fatalf("get pod2: %v", err)
+		}
+		vols2, _, _ := unstructured.NestedSlice(pod2.Object, "spec", "volumes")
+		if _, hasPVC := vols2[0].(map[string]any)["persistentVolumeClaim"]; hasPVC {
+			t.Fatalf("migrated workspace must switch to emptyDir (zero PVC), got %v", vols2)
+		}
+		got, err := Read(s, ctx, "acme", second.ID, "legacy.txt")
+		if err != nil || string(got.Data) != "pre-existing-work" {
+			t.Fatalf("migrated file = %q (err=%v), want %q", got.Data, err, "pre-existing-work")
+		}
+	})
+}
+
+func TestS3NativeEndFailClosedWhenSnapshotFails(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		s, fs, _ := s3Parking(t)
+		ctx := context.Background()
+
+		m, err := Lease(s, ctx, "acme", account.Org("acme"), false, "", Spec{Class: "dev", Project: "failclosed-app"})
+		if err != nil {
+			t.Fatalf("lease: %v", err)
+		}
+		if _, _, err := Write(s, ctx, "acme", m.ID, "work.txt", []byte("important")); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+
+		fs.mu.Lock()
+		fs.failTar = true
+		fs.mu.Unlock()
+
+		// Non-purge End MUST fail closed and leave the running pod intact.
+		if err := End(s, ctx, "acme", m.ID, false); err == nil {
+			t.Fatal("expected End(purge=false) to fail closed when S3 snapshot fails")
+		}
+		if _, err := s.State.rt.pods().Get(ctx, m.Pod, metav1.GetOptions{}); err != nil {
+			t.Fatalf("running pod was deleted despite failed S3 snapshot: %v", err)
+		}
+	})
+}
+
+func TestS3NativePeriodicCheckpointSnapshotsDirtySandboxes(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		s, _, store := s3Parking(t)
+		ctx := context.Background()
+
+		m, err := Lease(s, ctx, "acme", account.Org("acme"), false, "", Spec{Class: "dev", Project: "ckpt-app"})
+		if err != nil {
+			t.Fatalf("lease: %v", err)
+		}
+		if _, _, err := Write(s, ctx, "acme", m.ID, "draft.go", []byte("package draft\n")); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		// Advance LastUsedAt past CreatedAt to simulate activity after creation.
+		st, err := storeFor(s, "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Touch(ctx, "acme", m.ID, m.CreatedAt+10); err != nil {
+			t.Fatalf("touch: %v", err)
+		}
+
+		if n := checkpointS3(ctx, s, 0); n != 1 {
+			t.Fatalf("first checkpointS3 = %d, want 1", n)
+		}
+		if _, err := store.Stat(ctx, defaultSandboxS3Bucket, s.State.rt.s3Key(m)); err != nil {
+			t.Fatalf("expected S3 checkpoint object: %v", err)
+		}
+		// Second pass with no new writes must skip (clean).
+		if n := checkpointS3(ctx, s, 0); n != 0 {
+			t.Fatalf("second clean checkpointS3 = %d, want 0", n)
 		}
 	})
 }
