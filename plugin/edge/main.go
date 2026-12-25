@@ -14,7 +14,10 @@ import (
 func main() {
 	if err := cloud.Listen([]cloud.Plugin{{
 		Name: "edge",
-		Use:  edge.Use,
+		// Free: every route relays to the edge provider on the org's own
+		// credential, so it spends no vendor money or compute of ours.
+		Price: cloud.Free,
+		Use:   edge.Use,
 	}}, []string{"edge"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
