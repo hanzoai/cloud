@@ -77,7 +77,7 @@ func init() {
 	register(&Provider{
 		ID:           "hanzo-cms",
 		Name:         "Hanzo CMS",
-		Description:  "Publish articles and changelogs to Hanzo CMS (cms.hanzo.ai, hanzo.blog, zenlm.org).",
+		Description:  "Publish articles and changelogs to Hanzo CMS (cms.hanzo.ai, hanzo.blog, zenlm.io).",
 		Category:     "Social",
 		Kind:         apiKeyKind,
 		AdminOnly:    true,

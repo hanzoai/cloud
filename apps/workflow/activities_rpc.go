@@ -214,6 +214,7 @@ func planeEnqueue(ctx context.Context, in *client.EnqueueIn) (*client.Activity, 
 	if err != nil {
 		return nil, err
 	}
+	wfHub.Notify(org, in.Namespace, in.Queue, in.ID)
 	return row(a)
 }
 

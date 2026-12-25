@@ -1,0 +1,211 @@
+// Copyright © 2026 Hanzo AI. MIT License.
+
+package network
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"net"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	luxlog "lux.network/log"
+	"zap-proto.io/go/rpc"
+	"zap-proto.io/zip"
+
+	"hanzo.ai/cloud/apps/entitlement"
+	"hanzo.ai/cloud/sdk"
+	iam "hanzo.ai/iam/pkg/model"
+)
+
+type stubNetVerifier struct {
+	tokens map[string]cloud.VerifiedIdentity
+}
+
+func (s stubNetVerifier) Validate(raw string) (cloud.VerifiedIdentity, error) {
+	id, ok := s.tokens[raw]
+	if !ok {
+		return cloud.VerifiedIdentity{}, context.DeadlineExceeded
+	}
+	return id, nil
+}
+
+func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	pubB64 := base64.RawURLEncoding.EncodeToString(pub)
+
+	baseTime := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	now := baseTime.Add(49 * time.Hour)
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	st := newState(newClient(luxlog.New("test")), nil)
+	st.now = func() time.Time { return now }
+	st.community = newCommunityHolder(t.TempDir(), luxlog.New("test"), func() time.Time { return now })
+	st.hub = newCommunityZapHub()
+	st.zapVerifier = stubNetVerifier{
+		tokens: map[string]cloud.VerifiedIdentity{
+			"alice-tok": {Subject: "usr-alice", User: "usr-alice", Owner: "hanzo", Orgs: []iam.OrgRef{{Org: "hanzo", Role: "member"}}},
+		},
+	}
+	t.Cleanup(func() { _ = st.community.Close() })
+
+	svc := &cloud.Service[state]{Base: cloud.Base{Log: luxlog.New("test")}, State: st}
+	o := ops{s: svc}
+	app.Raw(http.MethodGet, "/v1/network/zap/:device_id", o.wsZap)
+
+	f := app.Fiber()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	go func() { _ = f.Listener(ln) }()
+	t.Cleanup(func() { _ = f.ShutdownWithTimeout(time.Second) })
+
+	// Prepare 48h+ signed heartbeats at 60s intervals so node qualifies for D+1 cohort (>99% uptime).
+	hbs := makeHeartbeatRange("dev_zap_node_1", baseTime, now, 60*time.Second)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	wsURL := "ws://" + ln.Addr().String() + "/v1/network/zap/dev_zap_node_1"
+	conn, _, err := websocket.Dial(ctx, wsURL, nil)
+	if err != nil {
+		t.Fatalf("dial %s: %v", wsURL, err)
+	}
+	defer conn.CloseNow()
+
+	// 1. Send MethodNetAttach with IAM bearer in Cap.
+	attachPayload, _ := json.Marshal(CommunityNodeRegisterIn{
+		DeviceID:         "dev_zap_node_1",
+		ShareScope:       entitlement.CommunityShareScope,
+		PublicKey:        pubB64,
+		Backend:          string(entitlement.BackendMetal),
+		MemoryGB:         128,
+		OptedIn:          true,
+		ConsentSigned:    true,
+		BaseComputeScore: 10,
+		Heartbeats:       hbs,
+	})
+	attachFrame := rpc.BuildRequest(rpc.Call{Method: MethodNetAttach, PromiseID: 1, Cap: []byte("alice-tok"), Payload: attachPayload})
+	if err := conn.Write(ctx, websocket.MessageBinary, attachFrame); err != nil {
+		t.Fatalf("write attach: %v", err)
+	}
+
+	typ, ackRaw, err := conn.Read(ctx)
+	if err != nil || typ != websocket.MessageBinary {
+		t.Fatalf("read attach ack: typ=%v err=%v", typ, err)
+	}
+	ack, err := rpc.ParseResponse(ackRaw)
+	if err != nil || ack.Status != http.StatusOK || ack.PromiseID != 1 {
+		t.Fatalf("attach ack = %+v err=%v", ack, err)
+	}
+
+	// 2. Enqueue a task on the server -> verify INSTANT push over bidirectional ZAP (zero polling!).
+	cs, err := o.openCommunity()
+	if err != nil {
+		t.Fatalf("openCommunity: %v", err)
+	}
+	_, err = cs.EnqueueTask(ctx, entitlement.CommunityTask{
+		TaskID:           "task-zap-push-1",
+		Kind:             entitlement.TaskVerifierEval,
+		ModelID:          "zen7-35b-a3b",
+		ModelParamsB:     35,
+		RequiredMemoryGB: 24,
+		MinTier:          entitlement.Tier2GPU,
+		AllowedBackends:  []entitlement.ComputeBackend{entitlement.BackendMetal},
+		PayloadHash:      "sha256:abc123",
+		Priority:         10,
+	}, now)
+	if err != nil {
+		t.Fatalf("EnqueueTask: %v", err)
+	}
+	pushed := st.hub.PushMatching(ctx, cs, now)
+	if pushed != 1 {
+		t.Fatalf("PushMatching = %d, want 1", pushed)
+	}
+
+	typ, pushRaw, err := conn.Read(ctx)
+	if err != nil || typ != websocket.MessageBinary {
+		t.Fatalf("read push: typ=%v err=%v", typ, err)
+	}
+	pushRes, err := rpc.ParseResponse(pushRaw)
+	if err != nil || pushRes.Status != http.StatusOK || pushRes.PromiseID != 1 {
+		t.Fatalf("push response = %+v err=%v", pushRes, err)
+	}
+	if len(pushRes.Body) < 4 || binary.LittleEndian.Uint32(pushRes.Body[:4]) != MethodNetTaskPush {
+		t.Fatalf("unexpected push opcode: %x", pushRes.Body[:min(4, len(pushRes.Body))])
+	}
+	var lease CommunityTaskLeaseView
+	if err := json.Unmarshal(pushRes.Body[4:], &lease); err != nil {
+		t.Fatalf("unmarshal lease: %v", err)
+	}
+	if lease.TaskID != "task-zap-push-1" || lease.DeviceID != "dev_zap_node_1" {
+		t.Fatalf("unexpected lease: %+v", lease)
+	}
+
+	// 3. Submit signed Ed25519 receipt directly back over the SAME ZAP stream.
+	rcptPayload := entitlement.ReceiptPayload{
+		LeaseID:          lease.LeaseID,
+		TaskID:           lease.TaskID,
+		TaskKind:         entitlement.TaskVerifierEval,
+		DeviceID:         "dev_zap_node_1",
+		EpochDate:        lease.EpochDate,
+		Nonce:            lease.Nonce,
+		OutputDigest:     "sha256:out999",
+		VerifierPassed:   true,
+		VerifierPassRate: 1.0,
+		FrobeniusNorm:    1.25,
+		CosineSimilarity: 0.92,
+		IssuedAt:         now,
+	}
+	rcptID, sig, err := entitlement.SignReceipt(priv, rcptPayload)
+	if err != nil {
+		t.Fatalf("SignCommunityReceipt: %v", err)
+	}
+	submitIn, _ := json.Marshal(CommunityTaskSubmitIn{
+		ReceiptID: rcptID,
+		Payload: CommunityReceiptPayloadIn{
+			LeaseID:          rcptPayload.LeaseID,
+			TaskID:           rcptPayload.TaskID,
+			TaskKind:         string(rcptPayload.TaskKind),
+			DeviceID:         rcptPayload.DeviceID,
+			EpochDate:        rcptPayload.EpochDate,
+			Nonce:            rcptPayload.Nonce,
+			OutputDigest:     rcptPayload.OutputDigest,
+			VerifierPassed:   rcptPayload.VerifierPassed,
+			VerifierPassRate: rcptPayload.VerifierPassRate,
+			FrobeniusNorm:    rcptPayload.FrobeniusNorm,
+			CosineSimilarity: rcptPayload.CosineSimilarity,
+			IssuedAt:         rcptPayload.IssuedAt,
+		},
+		Signature: sig,
+	})
+	if err := conn.Write(ctx, websocket.MessageBinary, rpc.BuildRequest(rpc.Call{Method: MethodNetSubmit, PromiseID: 2, Payload: submitIn})); err != nil {
+		t.Fatalf("write submit: %v", err)
+	}
+
+	typ, subRaw, err := conn.Read(ctx)
+	if err != nil || typ != websocket.MessageBinary {
+		t.Fatalf("read submit ack: typ=%v err=%v", typ, err)
+	}
+	subRes, err := rpc.ParseResponse(subRaw)
+	if err != nil || subRes.Status != http.StatusOK || subRes.PromiseID != 2 {
+		t.Fatalf("submit ack = %+v err=%v", subRes, err)
+	}
+	var out CommunityTaskSubmitOut
+	if err := json.Unmarshal(subRes.Body, &out); err != nil {
+		t.Fatalf("unmarshal submit out: %v", err)
+	}
+	if !out.Accepted || out.Slashed || out.Evaluation.State != "committed_epoch" || len(out.ReceiptSHA256) != 64 {
+		t.Fatalf("expected accepted in committed_epoch, got %+v", out)
+	}
+}

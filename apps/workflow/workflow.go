@@ -187,6 +187,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	surf := &surface{}
 	h := zip.AdaptNetHTTP(surf)
 	g := app.Group("/v1/workflow")
+	// UNTYPED BY DESIGN: binary WebSocket upgrade carrying native bidirectional
+	// ZAP RPC envelopes (zap-proto.io/go/rpc) for zero-polling GPU worker wake push.
+	g.Raw(http.MethodGet, "/zap/:worker_id", wsZap)
 	g.Raw(zip.MethodAll, "", h)
 	g.Raw(zip.MethodAll, "/*", h)
 
@@ -415,6 +418,13 @@ func rebasedForOrg(srv *tasks.Embedded, h http.Handler) http.Handler {
 			r2.URL.RawPath = prefix + strings.TrimPrefix(r.URL.RawPath, "/v1/workflow")
 		}
 		h.ServeHTTP(w, r2)
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/activities") {
+			if org := tasksauth.OrgID(r.Context()); org != "" {
+				if parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/workflow/namespaces/"), "/"); len(parts) >= 2 && isLaneNS(parts[0]) {
+					wfHub.Notify(org, parts[0], "", "")
+				}
+			}
+		}
 	})
 }
 

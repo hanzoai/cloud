@@ -34,6 +34,11 @@ type state struct {
 	// Network zero-trust community scheduler and on-chain settlement outbox
 	// (community_store.go).
 	community *communityHolder
+	// hub holds live bidirectional ZAP sessions for connected Zen 8 community
+	// nodes so tasks and settlements push instantaneously with zero polling.
+	hub *communityZapHub
+	// zapVerifier overrides the IAM token validator in tests.
+	zapVerifier netZapVerifier
 	// now supplies the UTC clock for mesh heartbeat TTL, failover timestamps,
 	// and Zen 8 community scheduler evaluations.
 	now func() time.Time
@@ -81,6 +86,7 @@ func build(b cloud.Base) (state, error) {
 	st.mesh = cloud.NewOrgStore[*meshStore](b, "network", openMeshStore)
 	st.now = time.Now
 	st.community = newCommunityHolder(b.DataDir, b.Log, func() time.Time { return st.now().UTC() })
+	st.hub = newCommunityZapHub()
 	meshCloseMu.Lock()
 	meshCloseFn = func() error {
 		return errors.Join(st.mesh.CloseAll(), st.community.Close())
@@ -140,6 +146,9 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/tasks/submit", o.submitCommunityTask)
 	g.Get("/cohort", o.getCommunityCohort)
 	g.Get("/settlements", o.listNetworkSettlements)
+	// UNTYPED BY DESIGN: binary WebSocket upgrade carrying native bidirectional
+	// ZAP RPC envelopes (zap-proto.io/go/rpc) for zero-polling push dispatch.
+	g.Raw(http.MethodGet, "/zap/:device_id", o.wsZap)
 
 	g.Get("/:id", o.getNetwork)
 

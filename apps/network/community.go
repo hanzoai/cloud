@@ -915,6 +915,9 @@ func (o ops) enqueueCommunityTask(ctx context.Context, in *CommunityTaskEnqueueI
 	if err != nil {
 		return nil, communityZipError(err)
 	}
+	if o.s != nil && o.s.State.hub != nil {
+		o.s.State.hub.PushMatching(ctx, st, o.meshNow())
+	}
 
 	return &CommunityTaskView{
 		TaskID:           saved.TaskID,
@@ -1076,6 +1079,9 @@ func (o ops) submitCommunityTask(ctx context.Context, in *CommunityTaskSubmitIn)
 	if settlement != nil {
 		sv := toSettlementView(*settlement)
 		out.Settlement = &sv
+		if o.s != nil && o.s.State.hub != nil {
+			o.s.State.hub.PushSettlement(deviceID, sv)
+		}
 	}
 	return out, nil
 }
