@@ -77,6 +77,16 @@ func (q *txBoundQuery) Ancestor(ancestor orm.Key) orm.Query {
 	return &txBoundQuery{Query: q.Query.Ancestor(ancestor), tx: q.tx, kind: q.kind}
 }
 
+// After walks the kind in key order from the row after id (ormdb.Walker), which
+// is how the store reads a list longer than one page.
+func (q *txBoundQuery) After(id string) (orm.Query, error) {
+	walk, err := orm.After(q.Query, id)
+	if err != nil {
+		return nil, err
+	}
+	return &txBoundQuery{Query: walk, tx: q.tx, kind: q.kind}, nil
+}
+
 func (q *txBoundQuery) KeysOnly() orm.Query {
 	return &txBoundQuery{Query: q.Query.KeysOnly(), tx: q.tx, kind: q.kind}
 }
