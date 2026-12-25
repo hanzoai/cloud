@@ -24,6 +24,7 @@ import (
 	"hanzo.ai/cloud/sdk/network"
 	"hanzo.ai/cloud/sdk/object"
 	"hanzo.ai/cloud/sdk/plane"
+	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/readiness"
 	"hanzo.ai/cloud/sdk/role"
 	"hanzo.ai/cloud/sdk/spec"
@@ -423,7 +424,20 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 
 	// Register before any plugin catch-all. Individual plugins register their
 	// typed event projections on the same hub during UseAll.
-	deps.Streams = zapstream.New()
+	validator := cloud.NewTokenValidator(cfg.Discovery, cfg.DiscoveryClient)
+	deps.Streams = zapstream.NewAuthenticated(func(token string) (zapstream.Viewer, time.Time, bool) {
+		id, err := validator.Validate(token)
+		if err != nil || id.Subject == "" || id.Kind != principal.Person {
+			return zapstream.Viewer{}, time.Time{}, false
+		}
+		switch strings.ToLower(id.TokenType) {
+		case "access-token", "access_token", "bearer":
+		default:
+			return zapstream.Viewer{}, time.Time{}, false
+		}
+		// Workers operate only in the verified home org, without elevation.
+		return zapstream.Viewer{User: id.Subject, Name: id.Username, Org: id.Home()}, id.Expiry, true
+	})
 	zapstream.Mount(app, deps.Streams)
 	if err := cloud.UseAll(app, plugins, cfg, deps); err != nil {
 		return fmt.Errorf("mount: %w", err)

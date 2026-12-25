@@ -14,6 +14,7 @@ import (
 )
 
 const (
+	Auth             uint32 = 1
 	Ping             uint32 = 2
 	Subscribe        uint32 = 0x10
 	Unsubscribe      uint32 = 0x11
@@ -28,8 +29,8 @@ var le = binary.LittleEndian
 // Viewer is a snapshot of the verified request principal, never a retained
 // request context. A direct WebTransport session starts with no authority.
 type Viewer struct {
-	User, Org string
-	Super     bool
+	User, Org, Name string
+	Super, App      bool
 }
 
 // Event.JSON is evaluated only by the compatibility adapter. Data is the
@@ -51,6 +52,8 @@ type Open func(Viewer, uint64) (Stream, int)
 type Hub struct {
 	mu     sync.RWMutex
 	topics map[string]Open
+	verify Verify
+	attach map[uint32]Attach
 }
 
 func New() *Hub { return &Hub{topics: make(map[string]Open)} }
@@ -163,22 +166,30 @@ type active struct {
 	cancel  context.CancelFunc
 }
 type session struct {
-	hub    *Hub
-	who    Viewer
-	write  sendFunc
-	mu     sync.Mutex
-	subs   map[uint32]*active
-	closed bool
+	hub     *Hub
+	who     Viewer
+	write   sendFunc
+	mu      sync.Mutex
+	subs    map[uint32]*active
+	closed  bool
+	ctx     context.Context
+	cancel  context.CancelFunc
+	workers map[uint32]*binding
+	push    func(uint32, uint32, []byte) error
 }
 
-func (h *Hub) session(who Viewer, w sendFunc) *session {
-	return &session{hub: h, who: who, write: w, subs: make(map[uint32]*active)}
+func (h *Hub) session(who Viewer, w sendFunc, push func(uint32, uint32, []byte) error) *session {
+	return &session{hub: h, who: who, write: w, push: push, ctx: context.Background(), workers: make(map[uint32]*binding), subs: make(map[uint32]*active)}
 }
 
 func (s *session) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closed = true
+	if s.cancel != nil {
+		s.cancel()
+	}
+	clear(s.workers)
 	for _, a := range s.subs {
 		a.cancel()
 	}
@@ -196,16 +207,30 @@ func (s *session) receive(raw []byte) error {
 		return context.Canceled
 	}
 	reply := func(status uint32) error { return s.write(c.PromiseID, status, subscription{}, nil) }
-	if c.Method != Ping && c.Method != Subscribe && c.Method != Unsubscribe {
-		return reply(501)
+	if s.ctx.Err() != nil {
+		return reply(401)
 	}
-	if len(c.Cap) != 0 {
-		return reply(400)
+	for _, a := range s.workers {
+		if a.promise == c.PromiseID {
+			return reply(409)
+		}
 	}
 	for _, a := range s.subs {
 		if a.promise == c.PromiseID {
 			return reply(409)
 		}
+	}
+	if c.Method == Auth {
+		if len(c.Payload) != 0 {
+			return reply(400)
+		}
+		return reply(s.identify(c.Cap))
+	}
+	if c.Method != Ping && c.Method != Subscribe && c.Method != Unsubscribe {
+		return s.workerCall(c)
+	}
+	if len(c.Cap) != 0 {
+		return reply(400)
 	}
 	switch c.Method {
 	case Ping:
@@ -243,7 +268,7 @@ func (s *session) receive(raw []byte) error {
 	if err := reply(200); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(s.ctx)
 	a := &active{c.PromiseID, cancel}
 	s.subs[sub.id] = a
 	go func() {
@@ -254,7 +279,7 @@ func (s *session) receive(raw []byte) error {
 			}
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			if s.subs[sub.id] != a {
+			if s.subs[sub.id] != a || ctx.Err() != nil {
 				return context.Canceled
 			}
 			return s.write(a.promise, 200, sub, &e)

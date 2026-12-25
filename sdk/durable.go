@@ -221,7 +221,7 @@ func InstallDurableIngest(ctx context.Context, deps Deps, app string) {
 	if db != nil {
 		relay, hear = relayEvents(coord.Default(), app)
 	}
-	emb, err := tasksengine.Embed(ctx, durableConfig(sock, dataDir, db, durableNode(app), relay))
+	emb, err := tasksengine.Embed(ctx, durableConfig(sock, dataDir, db, durableNode(app), withWorkerWakes(relay)))
 	if err != nil {
 		if db != nil {
 			_ = db.Close()
@@ -340,6 +340,7 @@ func relayEvents(bus *coord.Coord, app string) (relay func(tasksengine.Event), h
 		return bus.Subscribe(subject, func(_ string, payload []byte) {
 			var ev tasksengine.Event
 			if json.Unmarshal(payload, &ev) == nil {
+				tasksWake(ev)
 				emb.Hear(ev)
 			}
 		}, nil)

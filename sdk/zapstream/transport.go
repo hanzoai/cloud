@@ -226,13 +226,18 @@ func (h *Hub) upgrade(c *zip.Ctx) error {
 				}
 			}
 		}()
-		s := h.session(who, func(p, status uint32, sub subscription, e *Event) error {
+		send := func(b []byte) error {
 			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			err := conn.WriteMessage(wsx.BinaryMessage, frame(p, status, sub, e))
+			err := conn.WriteMessage(wsx.BinaryMessage, b)
 			if err != nil {
 				_ = conn.Close()
 			}
 			return err
+		}
+		s := h.session(who, func(p, status uint32, sub subscription, e *Event) error {
+			return send(frame(p, status, sub, e))
+		}, func(p, status uint32, body []byte) error {
+			return send(rpc.BuildResponse(status, p, body))
 		})
 		defer s.close()
 		for {
@@ -260,7 +265,7 @@ func (h *Hub) WebTransport(sess *quic.Session) transport.Dispatch {
 					b = sub.event(make([]byte, 0, sub.size(*e)), *e)
 				}
 				return sess.Push(p, status, b)
-			})
+			}, sess.Push)
 			go func() { <-sess.Done(); s.close() }()
 		}
 		return nil, s.receive(raw)
