@@ -591,7 +591,7 @@ func validatedPrincipal(c *zip.Ctx, v *Boundary, selected string) (claims *idCla
 	// authenticated connection. A hit requires the same token bytes that
 	// validated, so this is a memo of the verification — not a second way to be
 	// trusted. See identity_cache.go.
-	claims, err := v.admitted(tok)
+	claims, err := v.admitted(c.Context(), tok)
 	if err != nil {
 		// A confined token is verified or refused, never nobody (confined.go).
 		if presentsConfined(tok) {
@@ -677,7 +677,7 @@ func (v *Boundary) Glance(c *zip.Ctx) Glance {
 		}
 		return Glance{}
 	}
-	if _, err := v.admitted(tok); err != nil {
+	if _, err := v.admitted(c.Context(), tok); err != nil {
 		return Glance{}
 	}
 	return Glance{Somebody: true}

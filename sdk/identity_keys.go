@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"context"
 	"crypto"
 	"encoding/base64"
 	"encoding/json"
@@ -15,14 +16,19 @@ import (
 
 // keyProbe tells a token no key verifies from a token whose keys could not be
 // had. The verifier's key cache answers both with no key, so when it does, the
-// issuer's key set is asked for once more here.
+// issuer's key set is asked for once more here: one question at a time per JWKS
+// URL, shared by every request that wants it, with no lock held while it runs.
+// The URLs are those the configured providers' documents name, so the map holds
+// no more than those.
 type keyProbe struct {
 	mu    sync.Mutex
-	asked map[string]keySet // by JWKS URL
+	asked map[string]*setAsk // by JWKS URL
 }
 
-// keySet is one answer from a JWKS URL; nil kids is no usable answer.
-type keySet struct {
+// setAsk is one question to one JWKS URL. at and kids are written before done is
+// closed; nil kids is no usable answer.
+type setAsk struct {
+	done chan struct{}
 	at   time.Time
 	kids map[string][]crypto.PublicKey
 }
@@ -30,31 +36,41 @@ type keySet struct {
 // probeEvery is the least time between two questions to one JWKS URL.
 const probeEvery = 10 * time.Second
 
-var probeClient = &http.Client{Timeout: 10 * time.Second}
+var probeClient = &http.Client{Timeout: 3 * time.Second}
 
-// unchecked reports whether raw, which found no key, was never really checked:
-// the key set at url cannot be had, or it holds the key raw names and the
-// verifier does not. A set that answers without that key refuses the token.
-func (p *keyProbe) unchecked(url, raw string) bool {
-	kid := claimedKid(raw)
-	if kid == "" {
+// keys is the set url publishes now, or nil when it cannot be had or ctx ends
+// first.
+func (p *keyProbe) keys(ctx context.Context, url string) map[string][]crypto.PublicKey {
+	p.mu.Lock()
+	a := p.asked[url]
+	if a == nil || a.stale() {
+		a = &setAsk{done: make(chan struct{})}
+		if p.asked == nil {
+			p.asked = map[string]*setAsk{}
+		}
+		p.asked[url] = a
+		go func() {
+			a.kids, a.at = fetchKeys(url), time.Now()
+			close(a.done)
+		}()
+	}
+	p.mu.Unlock()
+	select {
+	case <-a.done:
+		return a.kids
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+// stale reports an answer old enough to ask again.
+func (a *setAsk) stale() bool {
+	select {
+	case <-a.done:
+		return time.Since(a.at) >= probeEvery
+	default:
 		return false
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	set, ok := p.asked[url]
-	if !ok || time.Since(set.at) >= probeEvery {
-		set = keySet{kids: fetchKeys(url), at: time.Now()}
-		if p.asked == nil {
-			p.asked = map[string]keySet{}
-		}
-		p.asked[url] = set
-	}
-	if len(set.kids) == 0 {
-		return true
-	}
-	_, held := set.kids[kid]
-	return held
 }
 
 // fetchKeys is the usable keys url publishes, or nil.

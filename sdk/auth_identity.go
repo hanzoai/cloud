@@ -23,6 +23,7 @@ package cloud
 // key was accepted on a signature from another.
 
 import (
+	"context"
 	"crypto"
 	"encoding/base64"
 	"encoding/json"
@@ -35,8 +36,8 @@ import (
 	"sync"
 	"time"
 
-	"hanzo.ai/authz"
 	"github.com/golang-jwt/jwt/v5"
+	"hanzo.ai/authz"
 	"hanzo.ai/authz/edge"
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/principal"
@@ -319,8 +320,9 @@ func newBoundary(urls []string, client *http.Client, ttl time.Duration, opts ...
 // verify checks raw against the provider whose issuer it claims, including
 // sibling issuers registered in brand.AlsoIssuers (verified against the brand's
 // same JWKS). A claim no provider here owns is refused before any key is read;
-// a provider that has never published a document fails closed.
-func (v *Boundary) verify(raw string) (*authz.Claims, error) {
+// a provider that has never published a document fails closed. ctx bounds the
+// wait for a key set the verifier's cache did not answer with.
+func (v *Boundary) verify(ctx context.Context, raw string) (*authz.Claims, error) {
 	iss := claimedIssuer(raw)
 	if iss == "" {
 		return nil, fmt.Errorf("identity: issuer %q is not trusted", iss)
@@ -355,8 +357,24 @@ func (v *Boundary) verify(raw string) (*authz.Claims, error) {
 	}
 	v.vmu.Unlock()
 	claims, err := h.v.VerifyRaw(raw)
-	if errors.Is(err, jwt.ErrTokenUnverifiable) && v.probe.unchecked(doc.JWKSURI, raw) {
+	kid := claimedKid(raw)
+	if !errors.Is(err, jwt.ErrTokenUnverifiable) || kid == "" {
+		return claims, err
+	}
+	set := v.probe.keys(ctx, doc.JWKSURI)
+	if set == nil {
 		return nil, fmt.Errorf("%w: %w", errUnchecked, err)
+	}
+	if len(set[kid]) == 0 {
+		return nil, err
+	}
+	// The issuer publishes the key the token names, so the set just read decides.
+	claims, err = authz.Verify(raw, func(kid string) []crypto.PublicKey { return set[kid] }, []string{iss}, v.verifyOpts...)
+	if err == nil {
+		// It verified what the held verifier could not: that one's cache is behind.
+		v.vmu.Lock()
+		v.held[iss] = heldVerifier{jwks: doc.JWKSURI, v: edge.NewVerifier(doc.JWKSURI, []string{iss}, nil, v.jwksTTL, v.verifyOpts...)}
+		v.vmu.Unlock()
 	}
 	return claims, err
 }
@@ -809,6 +827,11 @@ func orgSlugs(orgs []authz.Membership) string {
 // issuer/audience/expiry and the scope vocabulary. Returns the claims on
 // success, an error otherwise.
 func (v *Boundary) validate(raw string) (*idClaims, error) {
+	return v.check(context.Background(), raw)
+}
+
+// check is validate for a request, whose ctx bounds the wait for a key set.
+func (v *Boundary) check(ctx context.Context, raw string) (*idClaims, error) {
 	// Everything a token has to prove is proved in ONE place. This function used to
 	// hold its own algorithm allowlist, its own key selection, its own issuer set
 	// comparison and its own expiry check — four opportunities to answer differently
@@ -828,7 +851,7 @@ func (v *Boundary) validate(raw string) (*idClaims, error) {
 	if presentsConfined(raw) {
 		return v.validateConfined(raw)
 	}
-	claims, err := v.verify(raw)
+	claims, err := v.verify(ctx, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -901,14 +924,14 @@ func addressedHere(aud []string) error {
 // admitted is tok verified: remembered when the same bytes verified before
 // (identity_cache.go), and asked where it is addressed on every use, so a
 // remembered verification holds no further than a fresh one.
-func (v *Boundary) admitted(tok string) (*idClaims, error) {
+func (v *Boundary) admitted(ctx context.Context, tok string) (*idClaims, error) {
 	if claims := v.claims.get(tok, time.Now()); claims != nil {
 		if err := addressedHere(claims.Audience); err != nil {
 			return nil, err
 		}
 		return claims, nil
 	}
-	claims, err := v.validate(tok)
+	claims, err := v.check(ctx, tok)
 	if err != nil {
 		return nil, err
 	}

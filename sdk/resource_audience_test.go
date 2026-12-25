@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -98,7 +99,7 @@ func TestOnlyAResourceThisBinaryPublishesIsACredentialHere(t *testing.T) {
 			t.Errorf("aud %q: err = %v, want accepted = %v", aud, err, ok)
 		}
 		// Remembered or not, the answer is the same.
-		if _, err := v.admitted(tok); (err == nil) != ok {
+		if _, err := v.admitted(context.Background(), tok); (err == nil) != ok {
 			t.Errorf("aud %q remembered: err = %v, want accepted = %v", aud, err, ok)
 		}
 	}
