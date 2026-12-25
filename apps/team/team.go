@@ -290,7 +290,7 @@ func useWith(app cloud.Router, deps cloud.Deps, s3 object.Blobs) error {
 	exposeTokenLazy(cfg.getServerSecret)
 
 	mounted = &cloud.Service[state]{Base: cloud.NewBase(deps, "team"), State: state{accounts: accounts, trans: trans, public: pub}}
-	log.Info("team mounted", "brand", cloud.Brand(), "iam", cfg.iamEndpoint, "client", cfg.iamClientID, "degraded", degraded)
+	log.Info("team mounted", "brand", cloud.Brand(), "iam", cfg.iamEndpoint, "client", cfg.iamClientID)
 	return nil
 }
 

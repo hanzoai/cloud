@@ -213,12 +213,12 @@ var untypedByDesign = map[string]string{
 
 	"POST /v1/team/account": "RAW-BODY TOLERANCE, and two more: (1) ORDER — an unparseable body " +
 		"answers HTTP 200 carrying a Status, `g.fail(c, statusError(\"bad request\"))` " +
-		"(account.go:722), where op.invoke decodes into In BEFORE the handler is entered and " +
+		"(account.go:752), where op.invoke decodes into In BEFORE the handler is entered and " +
 		"answers ErrBadRequest (zip typed.go:485-491), so error precedence would move; (2) SHAPE — " +
 		"`result` is a different type per verb (LoginInfo, a space list, a bool, RegionInfo), " +
 		"so one Out could only say `any`; (3) A SECOND KEY — the entitlement arm answers 402 with " +
-		"`\"upgradeUrl\": upgradeURL` (account.go:840) beside its error.",
-	"PUT /v1/team/account/cookie": "RAW-BODY TOLERANCE: `_ = c.Bind(&body)` (account.go:667) " +
+		"`\"upgradeUrl\": upgradeURL` (account.go:870) beside its error.",
+	"PUT /v1/team/account/cookie": "RAW-BODY TOLERANCE: `_ = c.Bind(&body)` (account.go:697) " +
 		"DISCARDS the decode error and the token falls back to the Authorization bearer, so an " +
 		"unparseable body SUCCEEDS — where op.invoke answers ErrBadRequest before the handler runs " +
 		"(zip typed.go:485-491).",
@@ -229,16 +229,16 @@ var untypedByDesign = map[string]string{
 		"a non-nil Out reaches c.JSON(out) at zip typed.go:567, putting a JSON body and a " +
 		"Content-Type on a redirect that carries neither (fiber redirect.go:328-335 writes exactly " +
 		"Location and the status). Its no-nonce arm also answers text/plain, " +
-		"`c.String(http.StatusInternalServerError, \"state\")` (account.go:412).",
+		"`c.String(http.StatusInternalServerError, \"state\")` (account.go:442).",
 	"GET /v1/team/account/auth/{provider}/callback": "TWO Set-Cookie HEADERS, which is a harder and " +
 		"WHOLLY DIFFERENT blocker from its sibling's: the success path clears the flow cookie, " +
-		"`g.setSessionCookie(c, stateCookie, \"\", -1)` (account.go:469), and sets the IAM token " +
-		"cookie, `g.setIAMTokenCookie(c, access)` (account.go:495). zip's HeaderCoder is " +
+		"`g.setSessionCookie(c, stateCookie, \"\", -1)` (account.go:499), and sets the IAM token " +
+		"cookie, `g.setIAMTokenCookie(c, access)` (account.go:525). zip's HeaderCoder is " +
 		"map[string]string (zip typed.go:258) written with a REPLACING c.Set (zip " +
 		"typed.go:557-558), so one key carries one value, and RFC 6265 §3 forbids folding two " +
 		"cookies into one header. This needs a header MULTIMAP, not a body capability. Its bounce " +
 		"also has a text/plain 500 arm, " +
-		"`c.String(http.StatusInternalServerError, \"bad front url\")` (account.go:1360).",
+		"`c.String(http.StatusInternalServerError, \"bad front url\")` (account.go:1399).",
 
 	"GET /v1/team/billing/ui": "BYTE REPLY: the embedded wallet page's bytes under a per-asset " +
 		"Content-Type, `c.Bytes(http.StatusOK, body)` (billing.go:203), while a typed op's only " +

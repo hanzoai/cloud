@@ -217,6 +217,16 @@ func (a *adminTeams) list(ctx context.Context, in *teamsIn) (*teamsOut, error) {
 		return &teamsOut{Status: adminErr, Msg: err.Error()}, nil
 	}
 	out := &teamsOut{Status: adminOK, Data: make([]teamRow, len(rows)), Total: adminTotal(total)}
+	baseCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stop := context.AfterFunc(c.Context(), cancel)
+	defer stop()
+	rowCtxs := make([]context.Context, len(rows))
+	for i, w := range rows {
+		out.Data[i] = rowOf(w)
+		who := zip.CallerOf(cloud.As(c, w.OwnerOrg))
+		rowCtxs[i] = zip.WithCaller(principal.WithActing(baseCtx, w.OwnerOrg), who)
+	}
 	var (
 		mu     sync.Mutex
 		wg     sync.WaitGroup
@@ -224,13 +234,12 @@ func (a *adminTeams) list(ctx context.Context, in *teamsIn) (*teamsOut, error) {
 		slots  = make(chan struct{}, rosterFanout)
 	)
 	for i, w := range rows {
-		out.Data[i] = rowOf(w)
 		wg.Add(1)
 		slots <- struct{}{}
-		go func(i int, w space) {
+		go func(i int, w space, rctx context.Context) {
 			defer wg.Done()
 			defer func() { <-slots }()
-			roster, err := a.accounts.rosterOf(cloud.As(c, w.OwnerOrg), w.OwnerOrg, w.UUID)
+			roster, err := a.accounts.rosterOf(rctx, w.OwnerOrg, w.UUID)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -240,7 +249,7 @@ func (a *adminTeams) list(ctx context.Context, in *teamsIn) (*teamsOut, error) {
 			n := len(roster)
 			out.Data[i].Members = &n
 			out.Data[i].OwnerName = nameIn(roster, w.Owner)
-		}(i, w)
+		}(i, w, rowCtxs[i])
 	}
 	wg.Wait()
 	if failed {
