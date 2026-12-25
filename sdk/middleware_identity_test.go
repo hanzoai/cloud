@@ -7,10 +7,9 @@ package cloud
 // ORG admin can never escalate to the SuperAdmin authority or another org.
 
 import (
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,12 +24,9 @@ import (
 const testIssuer = "https://test.iam"
 
 // jwksServer serves a single-key JWKS (kid=test-key) for pub.
-func jwksServer(t *testing.T, pub *mldsa65.PublicKey) *httptest.Server {
+func jwksServer(t *testing.T, pub *mldsa.PublicKey) *httptest.Server {
 	t.Helper()
-	body, err := json.Marshal(map[string]any{"keys": []map[string]any{{
-		"kty": "MLDSA", "kid": "test-key", "use": "sig", "alg": authz.AlgMLDSA65,
-		"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
-	}}})
+	body, err := json.Marshal(map[string]any{"keys": []any{authz.PublicJWK("test-key", pub)}})
 	if err != nil {
 		t.Fatalf("marshal jwks: %v", err)
 	}
@@ -42,7 +38,7 @@ func jwksServer(t *testing.T, pub *mldsa65.PublicKey) *httptest.Server {
 }
 
 // signWith signs claims with key, stamping kid=test-key.
-func signWith(t *testing.T, key *mldsa65.PrivateKey, c idClaims) string {
+func signWith(t *testing.T, key *mldsa.PrivateKey, c idClaims) string {
 	t.Helper()
 	// golang-jwt, the library IAM SIGNS with and hanzoai/authz verifies with. Minting
 	// with a different one certifies a reader nobody runs.
@@ -134,15 +130,15 @@ func bearer(tok string) func(*http.Request) {
 }
 
 func TestSanitizeIdentity(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	_, otherKey, err := mldsa65.GenerateKey(rand.Reader)
+	_, otherKey, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey2: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	future := time.Now().Add(time.Hour)
 	past := time.Now().Add(-time.Hour)
@@ -355,11 +351,11 @@ func TestSanitizeIdentity(t *testing.T) {
 // is what closes the same-tenant over-visibility gap: a plain member gets no bit, so
 // GuardScoped refuses it.
 func TestSanitizeIdentity_OrgAdminHeader(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	future := time.Now().Add(time.Hour)
 
@@ -465,11 +461,11 @@ func TestSanitizeIdentity_OrgAdminHeader(t *testing.T) {
 // X-User-Id is a UUID subject that fails that lookup. Both must be present and
 // distinct on the direct path.
 func TestSanitizeIdentity_StampsUserName(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 
 	c := tokenClaims("hanzo-console", "hanzo", "z@hanzo.ai", true, time.Now().Add(time.Hour)) // hanzo's admin: it acts in hanzo
@@ -503,11 +499,11 @@ func TestSanitizeIdentity_StampsUserName(t *testing.T) {
 // deleted on ingress and only the validated claim's username survives — it is an
 // authority header, not client input.
 func TestSanitizeIdentity_UserNameForgeryStripped(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 
 	c := tokenClaims("hanzo-console", "hanzo", "z@hanzo.ai", false, time.Now().Add(time.Hour))
@@ -568,9 +564,9 @@ func TestSanitizeIdentity_AnonPathHasNoUserId(t *testing.T) {
 // Focused validator unit tests: issuer, audience, expiry, signature, and a
 // missing issuer are all enforced.
 func TestIdentityValidator(t *testing.T) {
-	_, key, _ := mldsa65.GenerateKey(rand.Reader)
-	_, other, _ := mldsa65.GenerateKey(rand.Reader)
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	_, key, _ := GenerateKey()
+	_, other, _ := GenerateKey()
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	future := time.Now().Add(time.Hour)
 
@@ -649,11 +645,11 @@ func TestIdentityValidator(t *testing.T) {
 // "admin of my own org" scope (X-User-IsOrgAdmin), never a super gate on its own.
 // (A KMS machine principal is excluded separately — see TestKMSMachine*.)
 func TestSuperAdminGate_IsOwnerAdmin(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	app, got := newIdentityApp(t, v) // adminOrg = "admin"
 	future := time.Now().Add(time.Hour)
@@ -707,11 +703,11 @@ func TestSuperAdminGate_IsOwnerAdmin(t *testing.T) {
 // The bit is keyed on the EFFECTIVE org, so it describes the org the request acts
 // in: admin of your home org does not follow you into an org you merely belong to.
 func TestSanitizeIdentity_OrgAdminFromMembershipRole(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	future := time.Now().Add(time.Hour)
 
@@ -834,11 +830,11 @@ func asProgram(c idClaims) idClaims {
 // IAM signs the kind — so the cases below vary the audience precisely to show it
 // changes nothing.
 func TestMachineIsNeverMintedTheOrgAdminBit(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	future := time.Now().Add(time.Hour)
 
@@ -887,11 +883,11 @@ func TestMachineIsNeverMintedTheOrgAdminBit(t *testing.T) {
 // never reaches a handler: the waitlist bit is cloud's to set, so a pending user
 // cannot clear their own waitlist by naming it, with or without a credential.
 func TestSanitizeIdentity_ApprovalForgeryStripped(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	tok := signWith(t, key, tokenClaims("hanzo-console", "acme", "ada@acme.com", false, time.Now().Add(time.Hour)))
 

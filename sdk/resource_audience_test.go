@@ -3,10 +3,9 @@ package cloud
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/json"
 	"errors"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -28,11 +27,11 @@ import (
 func TestATokenForAnotherResourceIsNotACredentialHere(t *testing.T) {
 	t.Setenv("CLOUD_DOMAIN", "")
 	t.Setenv("CLOUD_BRAND", "")
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	future := time.Now().Add(time.Hour)
 	for aud, ok := range map[string]bool{
@@ -67,11 +66,11 @@ func TestATokenForAnotherResourceIsNotACredentialHere(t *testing.T) {
 func TestOnlyAResourceThisBinaryPublishesIsACredentialHere(t *testing.T) {
 	t.Setenv("CLOUD_DOMAIN", "")
 	t.Setenv("CLOUD_BRAND", "")
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	for aud, ok := range map[string]bool{
 		"https://mcp.hanzo.ai/v1/mcp":        true,
@@ -147,12 +146,12 @@ func TestOnlyAResourceThisBinaryPublishesIsACredentialHere(t *testing.T) {
 // while a token for the published MCP resource is a credential on any host.
 func TestASpoofedHostMakesNoTokenACredential(t *testing.T) {
 	t.Setenv("CLOUD_DOMAIN", "")
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
-	app.Use(SanitizeIdentity(newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)))
+	app.Use(SanitizeIdentity(newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)))
 	app.Use(zip.Handler(func(c *zip.Ctx) error { return c.JSON(http.StatusOK, c.User()) }))
 	who := func(host, aud, scope string) string {
 		c := tokenClaims(aud, "hanzo", "", false, time.Now().Add(time.Hour))
@@ -239,11 +238,11 @@ func TestAScopeThisAPIDoesNotGrantRefusesTheToken(t *testing.T) {
 		}
 	}
 
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	c := tokenClaims("hanzo-ci", "hanzo", "", false, time.Now().Add(time.Hour))
 	c.Scope = "openid write:package"
 	tok := signWith(t, key, c)
@@ -275,11 +274,11 @@ func TestARefusedScopeIsLoggedOncePerTokenWithoutTheToken(t *testing.T) {
 	luxlog.SetDefault(luxlog.NewWriter(&buf))
 	t.Cleanup(func() { luxlog.SetDefault(prev) })
 
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	mint := func(client string) string {
 		c := tokenClaims("https://api.hanzo.ai", "hanzo", "", false, time.Now().Add(time.Hour))
 		c.Azp = client

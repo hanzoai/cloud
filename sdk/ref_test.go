@@ -2,9 +2,8 @@ package cloud
 
 import (
 	"context"
-	"crypto/rand"
+	"crypto/mldsa"
 	"fmt"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,18 +24,18 @@ type refRig struct {
 	refs  *session.RefTable
 	owner string
 	path  string
-	key   *mldsa65.PrivateKey
+	key   *mldsa.PrivateKey
 	mu    sync.Mutex
 	seen  map[string]session.Ref // request id -> reference the child received
 }
 
 func newRefRig(t *testing.T) *refRig {
 	t.Helper()
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	r := &refRig{refs: session.NewRefTable(), key: key, seen: map[string]session.Ref{}}
 	for _, a := range manifest.Apps {
 		if len(a.Prefixes) > 0 && !strings.Contains(a.Prefixes[0], ":") {
@@ -121,7 +120,7 @@ func TestAnExpiredOrForeignTokenGetsNoReference(t *testing.T) {
 	if got := r.do(t, "old", r.token(t, "acme", time.Now().Add(-time.Hour)), nil); got != "" {
 		t.Fatalf("expired token got reference %q", got)
 	}
-	_, other, _ := mldsa65.GenerateKey(rand.Reader)
+	_, other, _ := GenerateKey()
 	bad := signWith(t, other, tokenClaims("hanzo-console", "acme", "a@x.io", false, time.Now().Add(time.Hour)))
 	if got := r.do(t, "foreign", bad, nil); got != "" {
 		t.Fatalf("token signed by another key got reference %q", got)
@@ -194,8 +193,8 @@ func TestTwoOrgsInterleavedEachKeepTheirOwn(t *testing.T) {
 // BenchmarkReferenceIssue measures a credentialed request through the host chain with and
 // without the reference middleware.
 func BenchmarkReferenceIssue(b *testing.B) {
-	_, key, _ := mldsa65.GenerateKey(rand.Reader)
-	v := newIdentityValidator(testIssuer, jwksServer(&testing.T{}, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	_, key, _ := GenerateKey()
+	v := newIdentityValidator(testIssuer, jwksServer(&testing.T{}, key.Public().(*mldsa.PublicKey)).URL, 0)
 	tok := signWith(&testing.T{}, key, tokenClaims("hanzo-console", "acme", "a@x.io", false, time.Now().Add(time.Hour)))
 	var path string
 	for _, a := range manifest.Apps {

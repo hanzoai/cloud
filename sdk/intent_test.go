@@ -2,8 +2,7 @@ package cloud
 
 import (
 	"context"
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"io"
 	"maps"
 	"net/http"
@@ -209,11 +208,11 @@ func TestTheBrowserSaysWhereAChangeCameFrom(t *testing.T) {
 // so there is no ambient authority to forge — while a live session cookie on the
 // same sibling-subdomain path is still refused 403.
 func TestNonSessionCookiesCarryNoAuthority(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	live := signWith(t, key, tokenClaims("hanzo-console", "hanzo", "ada@hanzo.ai", false, time.Now().Add(time.Hour)))
 	expired := signWith(t, key, tokenClaims("hanzo-console", "hanzo", "ada@hanzo.ai", false, time.Now().Add(-time.Hour)))
 

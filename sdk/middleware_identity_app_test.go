@@ -16,8 +16,7 @@ package cloud
 // picks it up.
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -32,7 +31,7 @@ import (
 // appToken signs a client_credentials token as IAM mints one: the client is the
 // subject ("<org>/<app>"), the sole audience, and the authorized party, with the
 // application's own organization in `owner` and no membership set.
-func appToken(t *testing.T, key *mldsa65.PrivateKey, app, owner string) string {
+func appToken(t *testing.T, key *mldsa.PrivateKey, app, owner string) string {
 	t.Helper()
 	c := idClaims{Owner: owner, Organization: owner, Azp: app, Type: authz.Program,
 		Issuer:    testIssuer,
@@ -75,13 +74,13 @@ func kindProbe(t *testing.T, v *Boundary, mutate func(*http.Request)) observed {
 	return got
 }
 
-func appValidator(t *testing.T) (*Boundary, *mldsa65.PrivateKey) {
+func appValidator(t *testing.T) (*Boundary, *mldsa.PrivateKey) {
 	t.Helper()
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	return newIdentityValidator(testIssuer, jwks.URL, 0), key
 }
 

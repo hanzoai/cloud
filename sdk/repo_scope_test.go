@@ -1,8 +1,7 @@
 package cloud
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"net/http"
 	"testing"
 	"time"
@@ -18,11 +17,11 @@ import (
 // interactive sessions, and given no KMS holder or billing account — solely by
 // standard OAuth scopes, with zero client/subject name matching.
 func TestRepoReadScopeConfinement(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	sessions := &TokenValidator{v: v}
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, DisableStartupMessage: true})
 	app.Use(SanitizeIdentity(v))

@@ -1,8 +1,7 @@
 package cloud
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"net/http"
 	"testing"
 	"time"
@@ -29,7 +28,7 @@ func billingClaims(owner, name, billingAccount string) idClaims {
 
 // identityProbe drives one request through SanitizeIdentity and reports the
 // X-Billing-Account-Id a downstream handler observes.
-func identityProbe(t *testing.T, key *mldsa65.PrivateKey, jwksURL string, tok string, mutate func(*http.Request)) string {
+func identityProbe(t *testing.T, key *mldsa.PrivateKey, jwksURL string, tok string, mutate func(*http.Request)) string {
 	t.Helper()
 	v := newIdentityValidator(testIssuer, jwksURL, 0)
 	var got string
@@ -51,11 +50,11 @@ func identityProbe(t *testing.T, key *mldsa65.PrivateKey, jwksURL string, tok st
 // TestSanitizeIdentity_MintsBillingAccountFromTheClaim: the signed claim reaches
 // the header the payer is read from — end to end, through a real validated token.
 func TestSanitizeIdentity_MintsBillingAccountFromTheClaim(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 
 	for _, tc := range []struct {
 		name           string
@@ -85,11 +84,11 @@ func TestSanitizeIdentity_MintsBillingAccountFromTheClaim(t *testing.T) {
 // that names its own payer must not be believed. The forged value is deleted on
 // ingress and the validated claim is minted over it.
 func TestSanitizeIdentity_ForgedBillingAccountIsStripped(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 
 	// A member of an org whose token says they pay for themselves, forging the
 	// header to name the org's POOLED account.
@@ -121,11 +120,11 @@ func TestSanitizeIdentity_ForgedBillingAccountIsStripped(t *testing.T) {
 // — and a forged copy on such a token is still stripped, never restored. Payer's
 // legacy rule answers for these, so they bill the account they always did.
 func TestSanitizeIdentity_NoClaimMintsNoBillingAccount(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 
 	tok := signWith(t, key, billingClaims("hanzo", "alice", "")) // pre-claim token
 
@@ -145,11 +144,11 @@ func TestSanitizeIdentity_NoClaimMintsNoBillingAccount(t *testing.T) {
 // TestSanitizeIdentity_AnonymousCarriesNoBillingAccount: no validated principal ⟹
 // no payer. An unauthenticated caller cannot name one.
 func TestSanitizeIdentity_AnonymousCarriesNoBillingAccount(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 
 	var got string

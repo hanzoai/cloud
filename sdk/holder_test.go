@@ -6,9 +6,8 @@ package cloud
 // a holder, and that the boundary is the only thing that ever writes one.
 
 import (
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/base64"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -131,11 +130,11 @@ func TestActorOfReadsTheVerifiedPayload(t *testing.T) {
 // The boundary mints the holder from the verified token and from nothing a
 // request carries.
 func TestTheBoundaryMintsTheHolder(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	exp := time.Now().Add(time.Hour)
 
 	op := machineClaims("hanzo-operator", "hanzo", exp)
@@ -211,11 +210,11 @@ type actClaims struct {
 // token at home is Signed, so the refusal is the switch and not the token; and a
 // member of acme whose home is another org is acme's person there.
 func TestSignedRefusesASuperAdminInAnotherOrg(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	exp := time.Now().Add(time.Hour)
 	z := tokenClaims("hanzo-console", authz.AdminOrg, "z@hanzo.ai", true, exp)
 	z.TokenType, z.PreferredUsername, z.Azp = "access-token", "z", "hanzo-console"

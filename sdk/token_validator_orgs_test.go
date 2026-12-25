@@ -6,8 +6,7 @@ package cloud
 // through the SAME validator the identity boundary uses.
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"testing"
 	"time"
 
@@ -18,11 +17,11 @@ import (
 // TestVerifiedIdentityCarriesOrgs proves a signed `orgs` claim is verified and
 // copied verbatim (order preserved, home first) into VerifiedIdentity.Orgs.
 func TestVerifiedIdentityCarriesOrgs(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := &TokenValidator{v: newIdentityValidator(testIssuer, jwks.URL, 0)}
 
 	claims := tokenClaims("hanzo-team", "maxpower", "dave@example.com", false, time.Now().Add(time.Hour))
@@ -49,11 +48,11 @@ func TestVerifiedIdentityCarriesOrgs(t *testing.T) {
 // TestVerifiedIdentityLegacyNoOrgs proves a token minted before the claim shipped
 // (no `orgs`) verifies with an empty set — the caller falls back to Owner.
 func TestVerifiedIdentityLegacyNoOrgs(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := &TokenValidator{v: newIdentityValidator(testIssuer, jwks.URL, 0)}
 
 	claims := tokenClaims("hanzo-team", "acme", "ada@example.com", false, time.Now().Add(time.Hour))
@@ -78,11 +77,11 @@ func TestVerifiedIdentityLegacyNoOrgs(t *testing.T) {
 // person's own org, and nothing else — not the application's `owner` claim, and
 // not a membership of the admin org held from a brand org.
 func TestVerifiedIdentitySuper(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := &TokenValidator{v: newIdentityValidator(testIssuer, jwks.URL, 0)}
 
 	for _, tc := range []struct {

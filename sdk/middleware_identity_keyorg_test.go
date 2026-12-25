@@ -9,9 +9,8 @@ package cloud
 // other is 403. These drive real keys through SanitizeIdentity against a stub IAM.
 
 import (
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/json"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -59,11 +58,11 @@ func iamOrgServer(t *testing.T, legacy bool, asked *atomic.Int32) *httptest.Serv
 
 func keyOrgApp(t *testing.T, legacy bool, asked *atomic.Int32) *zip.App {
 	t.Helper()
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("rsa: %v", err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	iam := iamOrgServer(t, legacy, asked)
 	v.keys = &iamKeys{base: iam.URL, auth: "Basic test", http: iam.Client(),
 		cache: NewCache[keyID, keyAnswer](time.Minute), refused: NewCache[keyID, keyAnswer](time.Minute)}

@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/authz"
 )
@@ -21,13 +20,13 @@ import (
 // TestPurePQDefaultAndLegacyOptIn proves the strict pure post-quantum default
 // across both TokenValidator and BoundaryOf:
 //  1. Default TokenValidator and BoundaryOf verify real MLDSA65 tokens against
-//     an {"kty":"MLDSA","alg":"MLDSA65","x":...} JWKS endpoint and reject
+//     an {"kty":"AKP","alg":"ML-DSA-65","pub":...} JWKS endpoint and reject
 //     classical RS256 and ES256 tokens fail-closed.
 //  2. Explicit opt-in (authz.WithLegacyClassicalCrypto /
 //     Config.AllowLegacyClassicalCrypto) consciously admits RS256 and ES256
 //     alongside MLDSA65.
 func TestPurePQDefaultAndLegacyOptIn(t *testing.T) {
-	pqPub, pqPriv, err := mldsa65.GenerateKey(rand.Reader)
+	pqPub, pqPriv, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("mldsa65 keygen: %v", err)
 	}
@@ -41,16 +40,13 @@ func TestPurePQDefaultAndLegacyOptIn(t *testing.T) {
 	}
 
 	b64u := base64.RawURLEncoding.EncodeToString
-	body, err := json.Marshal(map[string]any{"keys": []map[string]any{
-		{
-			"kty": "MLDSA", "alg": authz.AlgMLDSA65, "kid": "cert-hanzo-mldsa65", "use": "sig",
-			"x": b64u(pqPub.Bytes()),
-		},
-		{
+	body, err := json.Marshal(map[string]any{"keys": []any{
+		authz.PublicJWK("cert-hanzo-mldsa65", pqPub),
+		map[string]any{
 			"kty": "RSA", "alg": "RS256", "kid": "cert-hanzo-rsa", "use": "sig",
 			"n": b64u(rsaPriv.N.Bytes()), "e": b64u(big.NewInt(int64(rsaPriv.E)).Bytes()),
 		},
-		{
+		map[string]any{
 			"kty": "EC", "alg": "ES256", "kid": "cert-hanzo-ec", "use": "sig", "crv": "P-256",
 			"x": b64u(ecPriv.X.Bytes()), "y": b64u(ecPriv.Y.Bytes()),
 		},

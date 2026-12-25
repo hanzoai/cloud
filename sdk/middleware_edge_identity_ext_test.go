@@ -11,18 +11,17 @@ package cloud_test
 // bucket, a validated key to its own rate and its org's.
 
 import (
-	"crypto/rand"
-	"encoding/base64"
+	"crypto/mldsa"
 	"encoding/json"
 	"fmt"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
-	"hanzo.ai/cloud/sdk/oidctest"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"hanzo.ai/cloud/sdk/oidctest"
 
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/authz"
@@ -51,7 +50,7 @@ func chainApp(t *testing.T, perIP, orgRPM int, scopes map[string]string) (*zip.A
 type chain struct {
 	app      *zip.App
 	asked    *atomic.Int64
-	key      *mldsa65.PrivateKey
+	key      *mldsa.PrivateKey
 	boundary *cloud.Boundary
 }
 
@@ -59,11 +58,11 @@ type chain struct {
 // surface ScopeRateLimit exempts and a live transcript's push address.
 func chainOf(t *testing.T, perIP, orgRPM int, keys http.Handler) chain {
 	t.Helper()
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := cloud.GenerateKey()
 	if err != nil {
 		t.Fatalf("rsa: %v", err)
 	}
-	v := cloud.BoundaryOf(&cloud.Config{IAMIssuer: testIssuer, Discovery: testIssuer + cloud.WellKnown, DiscoveryClient: oidctest.Client(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL)})
+	v := cloud.BoundaryOf(&cloud.Config{IAMIssuer: testIssuer, Discovery: testIssuer + cloud.WellKnown, DiscoveryClient: oidctest.Client(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL)})
 	var asked atomic.Int64
 	iam := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
@@ -284,11 +283,11 @@ func TestAMemberKeyPastItsRateCostsNoLookups(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"ok","data":{"owner":"home","name":"bob","org":"acme","scope":"rate:minute:2","key":"` + row + `"}}`))
 	}))
 	t.Cleanup(srv.Close)
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := cloud.GenerateKey()
 	if err != nil {
 		t.Fatalf("rsa: %v", err)
 	}
-	v := cloud.BoundaryOf(&cloud.Config{IAMIssuer: testIssuer, Discovery: testIssuer + cloud.WellKnown, DiscoveryClient: oidctest.Client(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL)})
+	v := cloud.BoundaryOf(&cloud.Config{IAMIssuer: testIssuer, Discovery: testIssuer + cloud.WellKnown, DiscoveryClient: oidctest.Client(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL)})
 	v.FakeIAMKeys(srv.URL, srv.Client(), false)
 	pol := staticPol(t, edge.Policy{PerIPRPM: 3, WindowSec: 60})
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
@@ -587,12 +586,9 @@ func staticPol(t *testing.T, p edge.Policy) *edge.Store {
 const testIssuer = "https://test.iam"
 
 // jwksServer serves a single-key JWKS (kid=test-key) for pub.
-func jwksServer(t *testing.T, pub *mldsa65.PublicKey) *httptest.Server {
+func jwksServer(t *testing.T, pub *mldsa.PublicKey) *httptest.Server {
 	t.Helper()
-	body, err := json.Marshal(map[string]any{"keys": []map[string]any{{
-		"kty": "MLDSA", "kid": "test-key", "use": "sig", "alg": authz.AlgMLDSA65,
-		"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
-	}}})
+	body, err := json.Marshal(map[string]any{"keys": []any{authz.PublicJWK("test-key", pub)}})
 	if err != nil {
 		t.Fatalf("marshal jwks: %v", err)
 	}
@@ -604,7 +600,7 @@ func jwksServer(t *testing.T, pub *mldsa65.PublicKey) *httptest.Server {
 }
 
 // signWith signs claims with key, stamping kid=test-key.
-func signWith(t *testing.T, key *mldsa65.PrivateKey, c idClaims) string {
+func signWith(t *testing.T, key *mldsa.PrivateKey, c idClaims) string {
 	t.Helper()
 	// golang-jwt, the library IAM SIGNS with and hanzoai/authz verifies with. Minting
 	// with a different one certifies a reader nobody runs.
@@ -653,7 +649,7 @@ func tokenClaims(aud, owner, email string, isAdmin bool, exp time.Time) idClaims
 }
 
 // e2eToken mints a real RS256 bearer for one person in one org.
-func e2eToken(t *testing.T, key *mldsa65.PrivateKey, owner, name string, orgs ...string) string {
+func e2eToken(t *testing.T, key *mldsa.PrivateKey, owner, name string, orgs ...string) string {
 	t.Helper()
 	c := tokenClaims("hanzo-console", owner, name+"@"+owner+".io", false, time.Now().Add(time.Hour))
 	c.Name = name

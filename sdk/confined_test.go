@@ -6,11 +6,9 @@ package cloud
 // else; and it is verified or refused, never nobody.
 
 import (
-	"crypto/rand"
-	"encoding/base64"
+	"crypto/mldsa"
 	"encoding/json"
 	"errors"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -50,7 +48,7 @@ func delegatedFor(org, role string, exp time.Time) authz.Claims {
 
 // signed signs c with `act` beside it, as IAM does, under kid; authz.Claims has
 // no field for `act`, which is why the boundary reads it off the verified payload.
-func signed(t *testing.T, key *mldsa65.PrivateKey, kid string, c authz.Claims, act map[string]string) string {
+func signed(t *testing.T, key *mldsa.PrivateKey, kid string, c authz.Claims, act map[string]string) string {
 	t.Helper()
 	payload := struct {
 		authz.Claims
@@ -70,7 +68,7 @@ var cloudAct = map[string]string{"sub": cloudActor, "owner": "admin", "name": "h
 // keys are the rig's two signing keys: the one the public JWKS publishes (kid
 // test-key), and IAM's delegation key, which only fakeIAM serves, and only to
 // this deployment's own credential.
-type keys struct{ public, delegation *mldsa65.PrivateKey }
+type keys struct{ public, delegation *mldsa.PrivateKey }
 
 // delegated is a token the delegation key signed: what IAM's grant answers.
 func (k keys) delegated(t *testing.T, c authz.Claims) string {
@@ -95,13 +93,10 @@ type fakeIAM struct {
 	reads int             // delegation-key reads attempted
 }
 
-func serveIAM(t *testing.T, delegation *mldsa65.PublicKey) *fakeIAM {
+func serveIAM(t *testing.T, delegation *mldsa.PublicKey) *fakeIAM {
 	t.Helper()
 	f := &fakeIAM{dead: map[string]bool{}}
-	jwk := map[string]any{"keys": []map[string]any{{
-		"kty": "MLDSA", "kid": "cert-delegation", "use": "sig", "alg": authz.AlgMLDSA65,
-		"x": base64.RawURLEncoding.EncodeToString(delegation.Bytes()),
-	}}}
+	jwk := map[string]any{"keys": []any{authz.PublicJWK("cert-delegation", delegation)}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -156,15 +151,15 @@ type seenBy struct {
 func boundaryApp(t *testing.T, addrs [][2]string) (*zip.App, *audit.Recorder, *seenBy, keys, *Boundary, *fakeIAM) {
 	t.Helper()
 	var k keys
-	for _, p := range []**mldsa65.PrivateKey{&k.public, &k.delegation} {
-		_, key, err := mldsa65.GenerateKey(rand.Reader)
+	for _, p := range []**mldsa.PrivateKey{&k.public, &k.delegation} {
+		_, key, err := GenerateKey()
 		if err != nil {
 			t.Fatal(err)
 		}
 		*p = key
 	}
-	iam := serveIAM(t, k.delegation.Public().(*mldsa65.PublicKey))
-	v := newIdentityValidator(testIssuer, jwksServer(t, k.public.Public().(*mldsa65.PublicKey)).URL, 0)
+	iam := serveIAM(t, k.delegation.Public().(*mldsa.PublicKey))
+	v := newIdentityValidator(testIssuer, jwksServer(t, k.public.Public().(*mldsa.PublicKey)).URL, 0)
 	rec, err := audit.Open(t.TempDir(), "audit", nil)
 	if err != nil {
 		t.Fatalf("audit.Open: %v", err)
@@ -336,7 +331,7 @@ func TestDelegatedTokenIsVerifiedOrRefused(t *testing.T) {
 	app, _, seen, k, _, _ := boundaryApp(t, append(append([][2]string{}, modelAddrs...), otherAddrs...))
 	live := func(exp time.Time) authz.Claims { return delegatedFor("acme", "member", exp) }
 	hour := time.Now().Add(time.Hour)
-	_, other, _ := mldsa65.GenerateKey(rand.Reader)
+	_, other, _ := GenerateKey()
 	elsewhere := live(hour)
 	elsewhere.Audience = jwt.ClaimStrings{"https://admin.hanzo.ai"}
 	noOrg := live(hour)
@@ -542,7 +537,7 @@ func TestConfinedIsTheBoundarysVerdict(t *testing.T) {
 	if err := Confined(k.own(t, delegatedFor("acme", "member", time.Now().Add(time.Hour)), "openid")); err == nil {
 		t.Fatal("Confined vouched for a token that is not delegated")
 	}
-	_, other, _ := mldsa65.GenerateKey(rand.Reader)
+	_, other, _ := GenerateKey()
 	if err := Confined(signed(t, other, "cert-delegation", delegatedFor("acme", "member", time.Now().Add(time.Hour)), cloudAct)); err == nil {
 		t.Fatal("Confined vouched for a token under a stranger's key")
 	}

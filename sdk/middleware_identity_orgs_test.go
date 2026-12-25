@@ -4,8 +4,7 @@
 package cloud
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"net/http"
 	"testing"
 	"time"
@@ -22,11 +21,11 @@ import (
 // It is minted from the validated claims and from nothing else, so the table
 // below is also the forgery test: every case sends a client copy on top.
 func TestOrgsHeaderIsMintedFromClaims(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	future := time.Now().Add(time.Hour)
 
@@ -116,11 +115,11 @@ func TestOrgsHeaderMatchesTheEdge(t *testing.T) {
 // goes through the effective-org decision, which honours a selection only when
 // the signed set contains it.
 func TestOrgsHeaderGrantsNothing(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 
 	claims := tokenClaims("hanzo-cli", "some-app-org", "op@hanzo.ai", false, time.Now().Add(time.Hour))

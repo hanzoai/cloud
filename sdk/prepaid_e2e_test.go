@@ -34,9 +34,8 @@ package cloud
 
 import (
 	"context"
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/json"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"io"
 	"net"
 	"net/http"
@@ -134,7 +133,7 @@ func e2eCall(t *testing.T, base, method, path, tok string) (int, []byte) {
 }
 
 // e2eToken mints a real RS256 bearer for one person in one org.
-func e2eToken(t *testing.T, key *mldsa65.PrivateKey, owner, name string, orgs ...string) string {
+func e2eToken(t *testing.T, key *mldsa.PrivateKey, owner, name string, orgs ...string) string {
 	t.Helper()
 	c := tokenClaims("hanzo-console", owner, name+"@"+owner+".io", false, time.Now().Add(time.Hour))
 	c.Name = name
@@ -204,11 +203,11 @@ func TestMeterOverTheWire(t *testing.T) {
 }
 
 func resourceMeterOverTheWire(t *testing.T, p payer) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	led := e2eLedger(t)
 
 	const kind = "run"
@@ -381,11 +380,11 @@ func TestTheAddressCarriesBothHalves(t *testing.T) {
 // metered call carries no org: it is refused, nothing is served, and neither the
 // platform's pool nor the person's old wallet moves.
 func TestASignupOrgStrangerSpendsNothing(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	led := e2eLedger(t)
 	person := payer{ledger: "hanzo", account: "hanzo/stranger"}
 	pool := payer{ledger: "hanzo", account: "hanzo"}

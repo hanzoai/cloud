@@ -2,10 +2,9 @@ package cloud
 
 import (
 	"context"
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/json"
 	"errors"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -120,11 +119,11 @@ func TestLivenessNeverNegativeCachesInactive(t *testing.T) {
 // TestCallerIssuerAndTokenValidatorIssuer verifies that CallerIssuer reads the
 // validated bearer's iss claim and TokenValidator populates Issuer and BillingAccount.
 func TestCallerIssuerAndTokenValidatorIssuer(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	const issuer = "https://hanzo.ai"
 	tv := NewTokenValidator(issuer+WellKnown, fakeClient(issuer, jwks.URL))
 

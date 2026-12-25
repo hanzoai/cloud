@@ -6,8 +6,7 @@ package cloud
 // only for an impersonation.
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,7 +24,7 @@ type impClaims struct {
 	Imp bool              `json:"imp,omitempty"`
 }
 
-func signImp(t *testing.T, key *mldsa65.PrivateKey, c impClaims) string {
+func signImp(t *testing.T, key *mldsa.PrivateKey, c impClaims) string {
 	t.Helper()
 	tok := jwt.NewWithClaims(authz.SigningMethodMLDSA65, c)
 	tok.Header["kid"] = "test-key"
@@ -37,11 +36,11 @@ func signImp(t *testing.T, key *mldsa65.PrivateKey, c impClaims) string {
 }
 
 func TestTheBoundaryNamesTheOperatorOfAnImpersonation(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	ada := tokenClaims("hanzo-console", "acme", "ada@acme.test", false, time.Now().Add(time.Hour))
 	ada.TokenType, ada.PreferredUsername = "access-token", "ada"
 

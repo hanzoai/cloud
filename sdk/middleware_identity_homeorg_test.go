@@ -15,8 +15,7 @@ package cloud
 // org, which is exactly the shape production produces and the suite never did.
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -45,11 +44,11 @@ func crossAppClaims(appOrg, aud, userHome string, isAdmin bool, memberOf ...stri
 // and whether platform admin was granted.
 func orgFor(t *testing.T, claims idClaims, selected string) (org string, admin bool) {
 	t.Helper()
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("rsa key: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	tok := signWith(t, key, claims)
 

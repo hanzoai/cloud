@@ -7,9 +7,8 @@ package cloud
 
 import (
 	"context"
-	"crypto/rand"
+	"crypto/mldsa"
 	"errors"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -145,7 +144,7 @@ func TestTheTableNamesWhatASupportSessionMayNotChange(t *testing.T) {
 // a terminal handler that answers 200 for any address.
 type supportRig struct {
 	app     *zip.App
-	key     *mldsa65.PrivateKey
+	key     *mldsa.PrivateKey
 	trail   *audit.Recorder
 	reached atomic.Int32
 }
@@ -264,7 +263,7 @@ func TestASupportSessionsChargeDebitsNothing(t *testing.T) {
 
 func newSupportRig(t *testing.T) *supportRig {
 	t.Helper()
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("rsa: %v", err)
 	}
@@ -275,7 +274,7 @@ func newSupportRig(t *testing.T) *supportRig {
 	t.Cleanup(func() { _ = trail.Close() })
 	r := &supportRig{key: key, trail: trail}
 	r.app = zip.New(zip.Config{ReadBufferSize: 16 << 10})
-	r.app.Use(SanitizeIdentity(newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)))
+	r.app.Use(SanitizeIdentity(newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)))
 	r.app.Use(Bridge())
 	Witness(r.app, trail)
 	r.app.Use(zip.Handler(func(c *zip.Ctx) error {
@@ -424,7 +423,7 @@ func TestADelegatedCallCarriesTheOperator(t *testing.T) {
 	r := newSupportRig(t)
 	var delegated, plain atomic.Value
 	r.app = zip.New(zip.Config{ReadBufferSize: 16 << 10})
-	r.app.Use(SanitizeIdentity(newIdentityValidator(testIssuer, jwksServer(t, r.key.Public().(*mldsa65.PublicKey)).URL, 0)))
+	r.app.Use(SanitizeIdentity(newIdentityValidator(testIssuer, jwksServer(t, r.key.Public().(*mldsa.PublicKey)).URL, 0)))
 	r.app.Use(zip.Handler(func(c *zip.Ctx) error {
 		delegated.Store(principal.ActFrom(As(c, "acme")).Sub)
 		plain.Store(principal.ActFrom(As(c, "")).Sub)
@@ -452,7 +451,7 @@ func TestASupportSessionIsAskedAboutTheOperationADoorReached(t *testing.T) {
 	}
 	run := func(context.Context, *unit) (*unit, error) { return &unit{OK: true}, nil }
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
-	app.Use(SanitizeIdentity(newIdentityValidator(testIssuer, jwksServer(t, r.key.Public().(*mldsa65.PublicKey)).URL, 0)))
+	app.Use(SanitizeIdentity(newIdentityValidator(testIssuer, jwksServer(t, r.key.Public().(*mldsa.PublicKey)).URL, 0)))
 	app.Use(Bridge())
 	app.Authorize(Rule(nil, nil))
 	app.Group("/v1/account").Post("/keys", run)

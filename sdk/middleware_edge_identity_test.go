@@ -11,7 +11,7 @@ package cloud
 // bucket, a validated key to its own rate and its org's.
 
 import (
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -28,7 +28,7 @@ import (
 type chain struct {
 	app      *zip.App
 	asked    *atomic.Int64
-	key      *mldsa65.PrivateKey
+	key      *mldsa.PrivateKey
 	boundary *Boundary
 }
 

@@ -1,10 +1,8 @@
 package cloud
 
 import (
-	"crypto/rand"
-	"encoding/base64"
+	"crypto/mldsa"
 	"encoding/json"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -28,26 +26,23 @@ import (
 // the invariant gone any future widening of what reaches the JWKS becomes an
 // impersonation path silently.
 func TestTokenIsVerifiedByTheKeyItNamed(t *testing.T) {
-	_, named, err := mldsa65.GenerateKey(rand.Reader)
+	_, named, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, other, err := mldsa65.GenerateKey(rand.Reader)
+	_, other, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Two PLATFORM keys, both legitimately published — which is the real shape: key
 	// rotation is additive and each brand has its own cert.
-	jwk := func(kid string, pub *mldsa65.PublicKey) map[string]any {
-		return map[string]any{
-			"kty": "MLDSA", "kid": kid, "use": "sig", "alg": authz.AlgMLDSA65,
-			"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
-		}
+	jwk := func(kid string, pub *mldsa.PublicKey) authz.JWK {
+		return authz.PublicJWK(kid, pub)
 	}
-	body, _ := json.Marshal(map[string]any{"keys": []map[string]any{
-		jwk("cert-hanzo", named.Public().(*mldsa65.PublicKey)),
-		jwk("cert-lux", other.Public().(*mldsa65.PublicKey)),
+	body, _ := json.Marshal(map[string]any{"keys": []any{
+		jwk("cert-hanzo", named.Public().(*mldsa.PublicKey)),
+		jwk("cert-lux", other.Public().(*mldsa.PublicKey)),
 	}})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write(body)
@@ -56,7 +51,7 @@ func TestTokenIsVerifiedByTheKeyItNamed(t *testing.T) {
 
 	v := newIdentityValidator(testIssuer, srv.URL, 0)
 
-	sign := func(key *mldsa65.PrivateKey, kid string) string {
+	sign := func(key *mldsa.PrivateKey, kid string) string {
 		t.Helper()
 		c := tokenClaims("hanzo-console", "acme", "", false, time.Now().Add(time.Hour))
 		tok := jwt.NewWithClaims(authz.SigningMethodMLDSA65, c.Claims)

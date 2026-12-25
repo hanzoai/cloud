@@ -1,8 +1,7 @@
 package cloud
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"net/http"
 	"testing"
 	"time"
@@ -21,11 +20,11 @@ import (
 // This pins the wiring end to end: wherever cloud's home org equals the leaf's, the
 // org the boundary mints must be the one the leaf names.
 func TestOrgSwitchAgreesWithTheLeaf(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	future := time.Now().Add(time.Hour)
 

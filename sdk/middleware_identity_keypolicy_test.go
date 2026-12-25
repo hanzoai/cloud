@@ -11,9 +11,8 @@ package cloud
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
+	"crypto/mldsa"
 	"fmt"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -55,11 +54,11 @@ func iamPolicyServer(t *testing.T, scopes map[string]string, dead map[string]str
 // policyApp is the boundary in front of three capabilities' addresses.
 func policyApp(t *testing.T, scopes, dead map[string]string) *zip.App {
 	t.Helper()
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("rsa: %v", err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	iam := iamPolicyServer(t, scopes, dead)
 	v.keys = &iamKeys{base: iam.URL, auth: "Basic test", http: iam.Client(), cache: NewCache[keyID, keyAnswer](time.Minute)}
 
@@ -232,11 +231,11 @@ func TestCallersOnOneConnectionNeverShareAVerdict(t *testing.T) {
 // door reached: the call plane admits a restricted key to an operation it may
 // reach and refuses it one it may not, exactly as REST does.
 func TestARestrictedKeyIsAskedAboutTheOperationADoorReached(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("rsa: %v", err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	iam := iamPolicyServer(t, map[string]string{"sk-train": "product:train", "sk-all": ""}, nil)
 	v.keys = &iamKeys{base: iam.URL, auth: "Basic test", http: iam.Client(), cache: NewCache[keyID, keyAnswer](time.Minute)}
 
@@ -345,11 +344,11 @@ func TestAKeyIsNeverAnAdmin(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":"ok","data":{"owner":"acme","name":"alice","org":"acme","isAdmin":true,"scope":"","key":"k-row"}}`))
 	}))
 	t.Cleanup(iam.Close)
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("rsa: %v", err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	v.keys = &iamKeys{base: iam.URL, auth: "Basic test", http: iam.Client(), cache: NewCache[keyID, keyAnswer](time.Minute)}
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
 	app.Use(SanitizeIdentity(v))

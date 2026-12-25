@@ -23,12 +23,12 @@ package cloud
 
 import (
 	"context"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -62,7 +62,7 @@ const keyConsoleSecret = "console-key-secret"
 
 func newKeyIAM(t *testing.T) *keyIAM {
 	t.Helper()
-	_, signing, err := mldsa65.GenerateKey(rand.Reader)
+	_, signing, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,11 +175,11 @@ func (id *keyIAM) key(t *testing.T, org, name, holder string) string {
 // principal, so every request reads the holder's standing as it stands.
 func (id *keyIAM) boundary(t *testing.T) *zip.App {
 	t.Helper()
-	_, signing, err := mldsa65.GenerateKey(rand.Reader)
+	_, signing, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := newIdentityValidator(testIssuer, jwksServer(t, signing.Public().(*mldsa65.PublicKey)).URL, 0)
+	v := newIdentityValidator(testIssuer, jwksServer(t, signing.Public().(*mldsa.PublicKey)).URL, 0)
 	v.keys = &iamKeys{base: id.url, auth: id.auth, http: &http.Client{Timeout: 30 * time.Second},
 		cache: NewCache[keyID, keyAnswer](0), refused: NewCache[keyID, keyAnswer](0)}
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, Logger: luxlog.NewNoOpLogger()})

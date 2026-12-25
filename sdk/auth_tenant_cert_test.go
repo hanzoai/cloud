@@ -1,10 +1,8 @@
 package cloud
 
 import (
-	"crypto/rand"
-	"encoding/base64"
+	"crypto/mldsa"
 	"encoding/json"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -19,24 +17,21 @@ import (
 // platform's issuers and JWKS and nothing an organization publishes. Four pairings of issuer, kid
 // and key, through the real middleware.
 func TestATokenSignedByATenantCertIsRefusedAtTheBoundary(t *testing.T) {
-	_, platform, err := mldsa65.GenerateKey(rand.Reader)
+	_, platform, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, tenant, err := mldsa65.GenerateKey(rand.Reader)
+	_, tenant, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// The platform's JWKS: its own certs only. The tenant's key is in the org's
 	// JWKS, a document this boundary never reads.
-	jwk := func(kid string, pub *mldsa65.PublicKey) map[string]any {
-		return map[string]any{
-			"kty": "MLDSA", "kid": kid, "use": "sig", "alg": authz.AlgMLDSA65,
-			"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
-		}
+	jwk := func(kid string, pub *mldsa.PublicKey) authz.JWK {
+		return authz.PublicJWK(kid, pub)
 	}
-	body, _ := json.Marshal(map[string]any{"keys": []map[string]any{jwk("cert-hanzo", platform.Public().(*mldsa65.PublicKey))}})
+	body, _ := json.Marshal(map[string]any{"keys": []any{jwk("cert-hanzo", platform.Public().(*mldsa.PublicKey))}})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
 	defer srv.Close()
 
@@ -44,7 +39,7 @@ func TestATokenSignedByATenantCertIsRefusedAtTheBoundary(t *testing.T) {
 	app, got := newIdentityApp(t, v)
 
 	const tenantIssuer = "https://test.iam/acme"
-	sign := func(key *mldsa65.PrivateKey, kid, issuer string) string {
+	sign := func(key *mldsa.PrivateKey, kid, issuer string) string {
 		t.Helper()
 		c := tokenClaims("acme-portal", "acme", "dave@acme.io", false, time.Now().Add(time.Hour))
 		c.Issuer = issuer
@@ -86,25 +81,22 @@ func TestATokenSignedByATenantCertIsRefusedAtTheBoundary(t *testing.T) {
 // While the platform issuer moves the boundary trusts both platform issuers, each exactly, and
 // still no organization's: https://hanzo.ai/<org> is refused whoever signed it.
 func TestBothPlatformIssuersAuthenticateAndATenantIssuerDoesNot(t *testing.T) {
-	_, platform, err := mldsa65.GenerateKey(rand.Reader)
+	_, platform, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, tenant, err := mldsa65.GenerateKey(rand.Reader)
+	_, tenant, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	pub := platform.Public().(*mldsa65.PublicKey)
-	body, _ := json.Marshal(map[string]any{"keys": []map[string]any{{
-		"kty": "MLDSA", "kid": "cert-hanzo", "use": "sig", "alg": authz.AlgMLDSA65,
-		"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
-	}}})
+	pub := platform.Public().(*mldsa.PublicKey)
+	body, _ := json.Marshal(map[string]any{"keys": []any{authz.PublicJWK("cert-hanzo", pub)}})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
 	defer srv.Close()
 	v := newIdentityValidator("https://hanzo.ai", srv.URL, 0)
 	app, got := newIdentityApp(t, v)
 
-	sign := func(key *mldsa65.PrivateKey, kid, issuer string) string {
+	sign := func(key *mldsa.PrivateKey, kid, issuer string) string {
 		t.Helper()
 		c := tokenClaims("hanzo-cloud", "acme", "dave@acme.io", false, time.Now().Add(time.Hour))
 		c.Issuer = issuer

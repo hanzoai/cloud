@@ -13,8 +13,7 @@ package cloud
 // everywhere, and widening machine recognition must never reach it.
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"net/http"
 	"testing"
 	"time"
@@ -186,11 +185,11 @@ func TestATokenShapedLikeAMachineIsNotOneWithoutTheClaim(t *testing.T) {
 // whose anchor is its own org. Honouring only `switched` left the first org to
 // grant an application membership the one org it could never act in.
 func TestAnApplicationActsInEveryOrgThatGrantedIt(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 
 	c := machineClaims("hanzo-visor", "hanzo", time.Now().Add(time.Hour))

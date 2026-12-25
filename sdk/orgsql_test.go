@@ -12,7 +12,6 @@ package cloud
 import (
 	"database/sql"
 	"fmt"
-	"hanzo.ai/cloud/manifest"
 	"net"
 	"os"
 	"strings"
@@ -20,6 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"hanzo.ai/cloud/manifest"
 
 	"hanzo.ai/cloud/internal/driver/postgres"
 	"hanzo.ai/cloud/internal/sqltest"

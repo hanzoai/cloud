@@ -10,14 +10,14 @@ package cloud
 // vocabulary that a runner minted with another scope would sidestep.
 
 import (
-	"crypto/rand"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
+
 	"hanzo.ai/authz"
 	"zap-proto.io/zip"
 )
@@ -34,11 +34,11 @@ func runnerClaims(org string) idClaims {
 }
 
 func TestRunnerTokenIsNoSession(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey)).URL
 	v := newIdentityValidator(testIssuer, jwks, 0)
 
 	// The same claims without the marker are the person who administers acme: the

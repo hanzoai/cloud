@@ -12,9 +12,9 @@ package cloud
 // held that member's key-held records through it.
 
 import (
+	"crypto/mldsa"
 	"crypto/rand"
 	"fmt"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -60,13 +60,13 @@ func TestAKeyNamedAfterAColleaguesSubIsNotThem(t *testing.T) {
 		t.Fatalf("IAM refuses %q as a username; the attack needs it accepted", victim)
 	}
 
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The attacker's home key: IAM resolves it to hanzo/<victim's sub>.
 	v := keyValidator(t, "hanzo", victim)
-	nv := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	nv := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	v.sources, v.issuers, v.held = nv.sources, nv.issuers, nv.held
 
 	tc := tokenClaims("hanzo-console", "hanzo", "victim@example.test", false, time.Now().Add(time.Hour))
@@ -89,13 +89,13 @@ func TestAKeyNamedAfterAColleaguesSubIsNotThem(t *testing.T) {
 }
 
 func TestAnApplicationNamedAfterAMemberIsNotThem(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
 	// bob's key in acme, and the application acme's admin named "bob".
 	v := keyValidator(t, "acme", "bob")
-	nv := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa65.PublicKey)).URL, 0)
+	nv := newIdentityValidator(testIssuer, jwksServer(t, key.Public().(*mldsa.PublicKey)).URL, 0)
 	v.sources, v.issuers, v.held = nv.sources, nv.issuers, nv.held
 
 	appUser, appP := minted(t, v, appToken(t, key, "bob", "acme"))

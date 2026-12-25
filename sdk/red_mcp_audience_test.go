@@ -1,8 +1,7 @@
 package cloud
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"testing"
 	"time"
 )
@@ -15,11 +14,11 @@ import (
 // published door asks for is refused by the same binary that asked for it.
 func TestRedTheMCPDoorAcceptsTheTokenItsMetadataAsksFor(t *testing.T) {
 	t.Setenv("CLOUD_DOMAIN", "")
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	_, key, err := GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.Public().(*mldsa.PublicKey))
 	v := newIdentityValidator(testIssuer, jwks.URL, 0)
 	for _, aud := range []string{"https://mcp.hanzo.ai/v1/mcp", "https://api.hanzo.ai/v1/mcp"} {
 		c := tokenClaims(aud, "acme", "joe@acme.io", false, time.Now().Add(time.Hour))
