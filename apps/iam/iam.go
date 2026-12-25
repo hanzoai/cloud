@@ -318,7 +318,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// CLI from depending on whether a volume happened to be mounted.
 	stopRecovery()
 	setDegradedReason(nil)
-	readiness.UnregisterVitalProbe("iam")
+	// Keep serving liveness while excluding this replica from traffic.
+	// Successful activation replaces this probe and its cached result.
+	readiness.RegisterVitalProbe("iam", readiness.DefaultVitalProbeTTL, func(context.Context) error {
+		return errors.New("IAM activation pending")
+	})
 	liveDB.store(nil)
 	embeddedMu.Lock()
 	embeddedConn = nil
@@ -387,16 +391,17 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			log.Warn("iam first-boot setup token check failed", "err", err)
 		}
 
-		probeDB := db
-		readiness.RegisterVitalProbe("iam", readiness.DefaultVitalProbeTTL, func(pctx context.Context) error {
-			return probeIAMStore(pctx, probeDB)
-		})
 		embeddedMu.Lock()
 		embeddedConn = conn
 		pendingDB, pendingConn = nil, nil
 		dynDB.store(db)
 		liveDB.store(db)
 		embeddedMu.Unlock()
+		probeDB := db
+		readiness.RegisterVitalProbe("iam", readiness.DefaultVitalProbeTTL, func(pctx context.Context) error {
+			return probeIAMStore(pctx, probeDB)
+		})
+
 		setDegradedReason(nil)
 		return nil
 	}
@@ -408,11 +413,6 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		log.Error("iam degraded at boot — identity answers 503 and will self-heal in background (cloud stays up)",
 			"err", bootErr, "store", StorePath(dir))
 		setDegradedReason(bootErr)
-		// Keep serving liveness while excluding this replica from traffic.
-		// Successful activation replaces this probe and its cached result.
-		readiness.RegisterVitalProbe("iam", readiness.DefaultVitalProbeTTL, func(context.Context) error {
-			return errors.New("IAM activation pending")
-		})
 		startRecovery(log, activate)
 	}
 
