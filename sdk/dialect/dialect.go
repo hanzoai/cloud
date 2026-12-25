@@ -476,13 +476,11 @@ func RegisterMigrationScope(db *sql.DB, pool any, schema string) {
 	}, wp)
 }
 
-func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {
-	// Stateless serving replicas skip redundant advisory-locked DDL on schemas
-	// already populated by `/cloud migrate`, while brand-new tenant schemas
-	// created at runtime still run fn(tx) once and record themselves populated.
-	if d.postgres && locus.BootMigrateDisabled() && isBootMigrated(db) {
-		return nil
-	}
+// Migrate runs fn as described above. newest names the column added last to each
+// table the migration has grown since it was first released: a replica that leaves
+// populated schemas alone still runs fn on one that lacks any of them, so a store
+// made by an earlier release gets its new columns on its first open.
+func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error, newest ...Column) error {
 	var cacheKey migrationCacheKey
 	var hasScope bool
 	if d.postgres && db != nil && fn != nil {
@@ -501,6 +499,21 @@ func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) er
 	// or a grant already stands behind ctx, it runs under the "migrate" grant.
 	if session.RefOf(ctx) == "" && session.GrantOf(ctx) == "" {
 		ctx = session.AsSystem(ctx, "migrate")
+	}
+	// Stateless serving replicas skip redundant advisory-locked DDL on schemas
+	// already populated, unless one is behind; brand-new tenant schemas created at
+	// runtime still run fn(tx) once and record themselves populated.
+	if d.postgres && locus.BootMigrateDisabled() && isBootMigrated(db) {
+		behind, err := d.behind(ctx, db, newest)
+		if err != nil {
+			return err
+		}
+		if !behind {
+			if hasScope {
+				migratedSchemas.Store(cacheKey, struct{}{})
+			}
+			return nil
+		}
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -527,6 +540,23 @@ func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) er
 		markBootMigrated(db)
 	}
 	return nil
+}
+
+// Column is one column of one table.
+type Column struct{ Table, Name string }
+
+// behind reports whether the schema db is on lacks one of newest.
+func (d Dialect) behind(ctx context.Context, db *sql.DB, newest []Column) (bool, error) {
+	for _, c := range newest {
+		has, err := d.HasColumn(ctx, db, c.Table, c.Name)
+		if err != nil {
+			return false, fmt.Errorf("migrate: read %s.%s: %w", c.Table, c.Name, err)
+		}
+		if !has {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Unique reports whether err is an insert or update refused by a UNIQUE or PRIMARY KEY
