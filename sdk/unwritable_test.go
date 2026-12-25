@@ -1,18 +1,52 @@
 package cloud
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/hanzoai/pgx/v5/pgconn"
+	_ "github.com/hanzoai/pgx/v5/stdlib"
 	"zap-proto.io/zip"
+
+	"hanzo.ai/cloud/internal/sqltest"
 )
 
+// refusedWrite is what the store's own driver returns for a write the database
+// takes none of. CLOUD_TEST_SQL_DSN names the server.
+func refusedWrite(t *testing.T) error {
+	db, err := sql.Open("pgx", sqltest.Server(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.Exec("CREATE TABLE refused (id int)")
+	if err == nil {
+		t.Fatal("a read-only transaction took a write")
+	}
+	return err
+}
+
 func TestAWriteTheDatabaseRefusesIs503WithRetryAfter(t *testing.T) {
-	refused := &pgconn.PgError{Code: "25006", Message: "cannot execute INSERT in a read-only transaction"}
+	refused := refusedWrite(t)
+	var reply *pgconn.PgError
+	if !errors.As(refused, &reply) {
+		t.Fatalf("%T is not a reply from the store's driver", refused)
+	}
+	// The code is read off the error itself, not only off its text.
+	if codes := SQLStates(errors.Join(errors.New("first address"), fmt.Errorf("save: %w", refused))); !slices.Equal(codes, []string{"25006"}) {
+		t.Fatalf("SQLStates = %v", codes)
+	}
 	app := zip.New(zip.Config{ErrorHandler: ErrorHandler})
 	app.Use(RetryUnavailable())
 	for path, err := range map[string]error{

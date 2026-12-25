@@ -16,6 +16,7 @@ import (
 
 	"github.com/hanzoai/pgx/v5/pgconn"
 
+	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	luxlog "lux.network/log"
 )
@@ -33,7 +34,7 @@ var holdFirst, holdMax = time.Second, 15 * time.Second
 // every reply is read first: one refusal among them stops the boot. With no
 // reply at all it is the connection that failed.
 func unwritableStore(err error) bool {
-	if codes := replies(err); len(codes) > 0 {
+	if codes := cloud.SQLStates(err); len(codes) > 0 {
 		for _, code := range codes {
 			if !passes(code) {
 				return false
@@ -52,22 +53,6 @@ func unwritableStore(err error) bool {
 // resource (53), or the connection failed (08). Every other code is a refusal.
 func passes(code string) bool {
 	return code == "25006" || strings.HasPrefix(code, "57P") || strings.HasPrefix(code, "53") || strings.HasPrefix(code, "08")
-}
-
-// replies is the SQLSTATE of every server reply in err's tree.
-func replies(err error) (codes []string) {
-	switch e := err.(type) {
-	case nil:
-		return nil
-	case interface{ SQLState() string }: // a server's reply, from either driver
-		return []string{e.SQLState()}
-	case interface{ Unwrap() []error }:
-		for _, each := range e.Unwrap() {
-			codes = append(codes, replies(each)...)
-		}
-		return codes
-	}
-	return replies(errors.Unwrap(err))
 }
 
 // holdForTrail serves addr with nothing but "alive, not ready" until open

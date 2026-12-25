@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -82,7 +83,7 @@ func TestUnwritableStore(t *testing.T) {
 			if err == nil && c.code == "28P01" {
 				t.Skip("this server trusts the role without a password")
 			}
-			if codes := replies(err); len(codes) == 0 || codes[0] != c.code {
+			if codes := cloud.SQLStates(err); len(codes) == 0 || codes[0] != c.code {
 				t.Fatalf("err = %v, want SQLSTATE %s", err, c.code)
 			}
 			if got := unwritableStore(err); got != c.held {
@@ -93,17 +94,22 @@ func TestUnwritableStore(t *testing.T) {
 
 	// Several addresses: one that does not answer and one that refuses is a
 	// refusal; none answering is not.
-	port := base.Port()
+	// Where the server is, whichever way the DSN says it: a host or a socket.
+	server, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, port := server.Host, strconv.Itoa(int(server.Port))
 	for _, c := range []struct {
 		name, hosts, ports string
 		held               bool
 	}{
-		{"dead then refusing", base.Hostname() + "," + base.Hostname(), "1," + port, false},
-		{"all dead", base.Hostname() + "," + base.Hostname(), "1,2", true},
+		{"dead then refusing", host + "," + host, "1," + port, false},
+		{"all dead", host + "," + host, "1,2", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			conn, err := pgx.Connect(context.Background(), "host="+c.hosts+" port="+c.ports+
-				" user="+base.User.Username()+" dbname=hold_no_such_database sslmode=disable")
+				" user="+server.User+" dbname=hold_no_such_database sslmode=disable")
 			if err == nil {
 				_ = conn.Close(context.Background())
 				t.Fatal("connected")

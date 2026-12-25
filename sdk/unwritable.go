@@ -3,10 +3,10 @@ package cloud
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"zap-proto.io/zip"
 )
 
@@ -20,12 +20,29 @@ const retryAfter = 5
 // readOnlyState is PostgreSQL's read_only_sql_transaction.
 const readOnlyState = "25006"
 
+// SQLStates is the SQLSTATE of every server reply in err's tree. It asks each
+// error for its code rather than naming a driver's type, so a reply reads the same
+// whichever pgx made it; a joined error carries one for each address tried.
+func SQLStates(err error) (codes []string) {
+	switch e := err.(type) {
+	case nil:
+		return nil
+	case interface{ SQLState() string }:
+		return []string{e.SQLState()}
+	case interface{ Unwrap() []error }:
+		for _, each := range e.Unwrap() {
+			codes = append(codes, SQLStates(each)...)
+		}
+		return codes
+	}
+	return SQLStates(errors.Unwrap(err))
+}
+
 // unwritable classifies a write the database refused because it takes none.
 // The SQLSTATE is read off the error, and off its text where a layer in between
 // kept only that.
 func unwritable(err error) (*zip.HTTPError, bool) {
-	var pg *pgconn.PgError
-	if !(errors.As(err, &pg) && pg.Code == readOnlyState) && !strings.Contains(err.Error(), "SQLSTATE "+readOnlyState) {
+	if !slices.Contains(SQLStates(err), readOnlyState) && !strings.Contains(err.Error(), "SQLSTATE "+readOnlyState) {
 		return nil, false
 	}
 	return &zip.HTTPError{
