@@ -40,8 +40,6 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	return cloud.Use(app, deps, "domain", buildState, routes)
 }
 
-// state is the subsystem's data: the orchestrator plus the raw registrar (for the
-// health probe's Hello) and a logger.
 // opened is the ownership store Use opened; Shutdown closes it, which writes it
 // to its file.
 var opened *Holdings
@@ -56,6 +54,8 @@ func Shutdown() error {
 	return h.Close()
 }
 
+// state is the subsystem's data: the orchestrator plus the raw registrar (for the
+// health probe's Hello) and a logger.
 type state struct {
 	svc *Service
 	reg Registrar
