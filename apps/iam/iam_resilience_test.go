@@ -306,7 +306,7 @@ func TestIAMSelfHealsAfterTransientSigningTimeout(t *testing.T) {
 	failBoot.Store(false)
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if DB() != nil {
+		if DB() != nil && readiness.CheckVitalProbe(context.Background(), "iam") == "" {
 			break
 		}
 		time.Sleep(15 * time.Millisecond)
