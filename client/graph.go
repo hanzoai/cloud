@@ -44,6 +44,7 @@ import (
 	"hanzo.ai/cloud/openapi"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/zapmux"
 	"zap-proto.io/zip"
 )
 
@@ -74,9 +75,15 @@ func UseGraph(app *zip.App, path string, subsets func() ([]openapi.Part, error),
 			if err != nil {
 				return "", fmt.Errorf("the surface document would not compose: %w", err)
 			}
-			return withBase(ctx, at, s.sdl), nil
+			return withZapSurface(withBase(ctx, at, s.sdl)), nil
 		},
 		func(ctx context.Context, kind string, sel zip.Selection) (any, error) {
+			if sel.Name == "zap" {
+				if kind != "query" {
+					return nil, zip.ErrBadRequest(`"zap" is a query field`)
+				}
+				return zapmux.Default().Describe(), nil
+			}
 			if sel.Name == "base" {
 				return delegate(ctx, at, kind, sel)
 			}
@@ -86,6 +93,31 @@ func UseGraph(app *zip.App, path string, subsets func() ([]openapi.Part, error),
 			}
 			return s.resolve(ctx, kind, sel)
 		})
+}
+
+const zapSurfaceSDL = `
+type ZapEndpoints {
+  zap: String!
+  ws: String!
+  sse: String!
+  graphql: String!
+  mcp: String!
+}
+
+type ZapSurface {
+  wireVersion: Int!
+  endpoints: ZapEndpoints!
+  methods: [String!]!
+}
+`
+
+func withZapSurface(sdl string) string {
+	head := "type Query {\n"
+	field := "  \"\"\"Hanzo singular ZAP engine descriptor and transport endpoints (HIP-1501).\"\"\"\n  zap: ZapSurface!\n"
+	if i := strings.Index(sdl, head); i >= 0 {
+		return sdl[:i+len(head)] + field + sdl[i+len(head):] + zapSurfaceSDL
+	}
+	return sdl + "\ntype Query {\n" + field + "}\n" + zapSurfaceSDL
 }
 
 // surface is the dispatch and its printed SDL, built together from one document

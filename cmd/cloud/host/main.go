@@ -1204,9 +1204,11 @@ func health(app *zip.App) {
 		return c.JSON(http.StatusOK, body)
 	})
 
-	// /v1/zap is the single canonical first-party binary ZAP multiplexed endpoint
-	// (GET binary WS with permessage-deflate disabled, POST binary HTTP/2 RPC/stream).
+	// Mount all explicit ZAP transport adapters (/v1/zap, /v1/ws, /v1/sse) and bind
+	// MethodGraphQL (0x0020) + MethodMCP (0x0021) directly into the host's /v1/graphql
+	// and /v1/mcp engines so all five adapters project off one singular ZAP surface.
 	zapmux.Default().Mount(app)
+	zapmux.Default().BindHostAdapters(app)
 
 	app.Get("/readyz", func(ctx context.Context, _ *probeIn) (*probeOut, error) {
 		// Draining first: a pod on its way out is not ready regardless of what

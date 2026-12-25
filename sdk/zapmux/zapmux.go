@@ -58,6 +58,12 @@ const (
 	// SSEPath is the explicit HTTP/2 Server-Sent Events external compatibility endpoint.
 	SSEPath = "/v1/sse"
 
+	// GraphQLPath is the host-wide native GraphQL endpoint projected off the same surface.
+	GraphQLPath = "/v1/graphql"
+
+	// MCPPath is the host-wide native MCP endpoint projected off the same surface.
+	MCPPath = "/v1/mcp"
+
 	// ContentType is the binary ZAP HTTP/2 streaming media type.
 	ContentType = "application/x-zap"
 
@@ -70,6 +76,8 @@ const (
 	MethodUnsubscribe uint32 = 0x0011
 	MethodAck         uint32 = 0x0012
 	MethodEventPush   uint32 = 0x0013
+	MethodGraphQL     uint32 = 0x0020
+	MethodMCP         uint32 = 0x0021
 
 	maxFrameBytes = 16 << 20
 	pingInterval  = 30 * time.Second
@@ -93,6 +101,7 @@ type Session struct {
 	Who     cloud.VerifiedIdentity
 	Org     string
 	Subject string
+	Bearer  string
 	Push    PushFunc
 
 	mu     sync.Mutex
@@ -533,6 +542,7 @@ func (m *Mux) authenticate(capBytes []byte, pushFn PushFunc) (*Session, uint32, 
 		Who:     who,
 		Org:     org,
 		Subject: who.User,
+		Bearer:  string(capBytes),
 		Push:    pushFn,
 	}
 	return sess, http.StatusOK, nil

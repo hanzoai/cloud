@@ -17,15 +17,19 @@ const WIRE_VERSION         = 1
 const PATH                 = "/v1/zap"
 const WS_PATH              = "/v1/ws"
 const SSE_PATH             = "/v1/sse"
+const GRAPHQL_PATH         = "/v1/graphql"
+const MCP_PATH             = "/v1/mcp"
 const CONTENT_TYPE         = "application/x-zap"
 
-# Core multiplexed session & durable event bus (0x0001..0x00FF)
+# Core multiplexed session, durable event bus, and host surface adapters (0x0001..0x00FF)
 method AUTH                = 0x0001
 method PING                = 0x0002
 method SUBSCRIBE           = 0x0010
 method UNSUBSCRIBE         = 0x0011
 method ACK                 = 0x0012
 method EVENT_PUSH          = 0x0013
+method GRAPHQL             = 0x0020
+method MCP                 = 0x0021
 
 # Community / Decentralized Compute Network (0x0200..0x02FF)
 method NET_ATTACH          = 0x0200
@@ -81,6 +85,19 @@ struct EventPush {
   subId:      u32
   topic:      str
   payload:    bytes
+}
+
+struct GraphQLReq {
+  version:       u8
+  query:         str
+  operationName: str
+  variables:     bytes
+}
+
+struct MCPReq {
+  version:    u8
+  method:     str
+  params:     bytes
 }
 
 struct WfAttachReq {

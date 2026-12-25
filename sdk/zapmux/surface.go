@@ -1,0 +1,236 @@
+// Copyright © 2026 Hanzo AI. MIT License.
+
+package zapmux
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"time"
+
+	"zap-proto.io/go/rpc"
+	"zap-proto.io/zip"
+)
+
+// EndpointsDescriptor names the five explicit Cloud surface adapters backed by
+// the singular ZAP engine and composed service definitions.
+type EndpointsDescriptor struct {
+	Zap     string `json:"zap"`
+	WS      string `json:"ws"`
+	SSE     string `json:"sse"`
+	GraphQL string `json:"graphql"`
+	MCP     string `json:"mcp"`
+}
+
+// SurfaceDescriptor is the live singular ZAP surface metadata projected into
+// `/v1/graphql` (`query { zap { ... } }`) and discovery surfaces.
+type SurfaceDescriptor struct {
+	WireVersion int                 `json:"wireVersion"`
+	Endpoints   EndpointsDescriptor `json:"endpoints"`
+	Methods     []string            `json:"methods"`
+}
+
+// Describe returns the live singular ZAP surface descriptor for this Mux.
+func (m *Mux) Describe() SurfaceDescriptor {
+	seen := map[uint32]bool{
+		MethodAuth:        true,
+		MethodPing:        true,
+		MethodSubscribe:   true,
+		MethodUnsubscribe: true,
+		MethodAck:         true,
+		MethodEventPush:   true,
+		MethodGraphQL:     true,
+		MethodMCP:         true,
+	}
+	m.mu.RLock()
+	for id := range m.handlers {
+		seen[id] = true
+	}
+	m.mu.RUnlock()
+
+	ids := make([]uint32, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	methods := make([]string, len(ids))
+	for i, id := range ids {
+		methods[i] = fmt.Sprintf("0x%04x", id)
+	}
+	return SurfaceDescriptor{
+		WireVersion: int(WireVersion),
+		Endpoints: EndpointsDescriptor{
+			Zap:     Path,
+			WS:      WSPath,
+			SSE:     SSEPath,
+			GraphQL: GraphQLPath,
+			MCP:     MCPPath,
+		},
+		Methods: methods,
+	}
+}
+
+// EncodeGraphQLReqBin encodes MethodGraphQL (0x0020):
+// [u8 ver=1][u16 LE query_len][query][u16 LE op_len][operationName][u32 LE vars_len][variables_bytes].
+func EncodeGraphQLReqBin(query, operationName string, variables []byte) []byte {
+	qn, on := len(query), len(operationName)
+	if qn > 0xFFFF {
+		qn = 0xFFFF
+	}
+	if on > 0xFFFF {
+		on = 0xFFFF
+	}
+	out := make([]byte, 1+2+qn+2+on+4+len(variables))
+	out[0] = WireVersion
+	binary.LittleEndian.PutUint16(out[1:3], uint16(qn))
+	copy(out[3:3+qn], query[:qn])
+	off := 3 + qn
+	binary.LittleEndian.PutUint16(out[off:off+2], uint16(on))
+	copy(out[off+2:off+2+on], operationName[:on])
+	off += 2 + on
+	binary.LittleEndian.PutUint32(out[off:off+4], uint32(len(variables)))
+	copy(out[off+4:], variables)
+	return out
+}
+
+// DecodeGraphQLReqBin decodes MethodGraphQL (0x0020) returning a zero-copy
+// slice view into variables.
+func DecodeGraphQLReqBin(raw []byte) (query, operationName string, variables []byte, err error) {
+	if len(raw) < 9 || raw[0] != WireVersion {
+		return "", "", nil, errBadFrame
+	}
+	qn := int(binary.LittleEndian.Uint16(raw[1:3]))
+	if 3+qn+2 > len(raw) {
+		return "", "", nil, errBadFrame
+	}
+	query = string(raw[3 : 3+qn])
+	off := 3 + qn
+	on := int(binary.LittleEndian.Uint16(raw[off : off+2]))
+	if off+2+on+4 > len(raw) {
+		return "", "", nil, errBadFrame
+	}
+	operationName = string(raw[off+2 : off+2+on])
+	off += 2 + on
+	vn := int(binary.LittleEndian.Uint32(raw[off : off+4]))
+	if off+4+vn > len(raw) {
+		return "", "", nil, errBadFrame
+	}
+	return query, operationName, raw[off+4 : off+4+vn], nil
+}
+
+// EncodeMCPReqBin encodes MethodMCP (0x0021):
+// [u8 ver=1][u16 LE method_len][method][u32 LE params_len][params_bytes].
+func EncodeMCPReqBin(method string, params []byte) []byte {
+	mn := len(method)
+	if mn > 0xFFFF {
+		mn = 0xFFFF
+	}
+	out := make([]byte, 1+2+mn+4+len(params))
+	out[0] = WireVersion
+	binary.LittleEndian.PutUint16(out[1:3], uint16(mn))
+	copy(out[3:3+mn], method[:mn])
+	off := 3 + mn
+	binary.LittleEndian.PutUint32(out[off:off+4], uint32(len(params)))
+	copy(out[off+4:], params)
+	return out
+}
+
+// DecodeMCPReqBin decodes MethodMCP (0x0021) returning a zero-copy slice view
+// into params.
+func DecodeMCPReqBin(raw []byte) (method string, params []byte, err error) {
+	if len(raw) < 7 || raw[0] != WireVersion {
+		return "", nil, errBadFrame
+	}
+	mn := int(binary.LittleEndian.Uint16(raw[1:3]))
+	if 3+mn+4 > len(raw) {
+		return "", nil, errBadFrame
+	}
+	method = string(raw[3 : 3+mn])
+	off := 3 + mn
+	pn := int(binary.LittleEndian.Uint32(raw[off : off+4]))
+	if off+4+pn > len(raw) {
+		return "", nil, errBadFrame
+	}
+	return method, raw[off+4 : off+4+pn], nil
+}
+
+// BindHostAdapters wires MethodGraphQL (0x0020) and MethodMCP (0x0021) on m
+// directly into app's mounted `/v1/graphql` and `/v1/mcp` host handlers, so
+// any `/v1/zap` (QUIC WebTransport or HTTP/2) or `/v1/ws` client can invoke
+// the entire Cloud GraphQL schema and MCP tool catalog over its single shared
+// authenticated ZAP session with zero extra connections.
+func (m *Mux) BindHostAdapters(app *zip.App) {
+	if app == nil {
+		return
+	}
+
+	dispatchLocal := func(ctx context.Context, sess *Session, targetPath string, body []byte) ([]byte, uint32, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://cloud"+targetPath, bytes.NewReader(body))
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json")
+		if sess != nil && sess.Bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+sess.Bearer)
+		}
+		resp, err := app.Test(req, zip.TestConfig{Timeout: 15 * time.Second})
+		if err != nil {
+			return nil, http.StatusBadGateway, err
+		}
+		defer resp.Body.Close()
+		out, err := io.ReadAll(io.LimitReader(resp.Body, maxFrameBytes))
+		if err != nil {
+			return nil, http.StatusBadGateway, err
+		}
+		return out, uint32(resp.StatusCode), nil
+	}
+
+	m.Handle(MethodGraphQL, func(ctx context.Context, sess *Session, call rpc.Call) ([]byte, uint32, error) {
+		query, opName, varsRaw, err := DecodeGraphQLReqBin(call.Payload)
+		if err != nil || query == "" {
+			return nil, http.StatusBadRequest, errBadFrame
+		}
+		gqlReq := map[string]any{"query": query}
+		if opName != "" {
+			gqlReq["operationName"] = opName
+		}
+		if len(varsRaw) > 0 {
+			var vars map[string]any
+			if err := json.Unmarshal(varsRaw, &vars); err != nil {
+				return nil, http.StatusBadRequest, fmt.Errorf("zapmux: invalid graphql variables: %w", err)
+			}
+			gqlReq["variables"] = vars
+		}
+		body, err := json.Marshal(gqlReq)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+		return dispatchLocal(ctx, sess, GraphQLPath, body)
+	})
+
+	m.Handle(MethodMCP, func(ctx context.Context, sess *Session, call rpc.Call) ([]byte, uint32, error) {
+		method, paramsRaw, err := DecodeMCPReqBin(call.Payload)
+		if err != nil || method == "" {
+			return nil, http.StatusBadRequest, errBadFrame
+		}
+		rpcReq := map[string]any{
+			"jsonrpc": "2.0",
+			"id":      call.PromiseID,
+			"method":  method,
+		}
+		if len(paramsRaw) > 0 {
+			rpcReq["params"] = json.RawMessage(paramsRaw)
+		}
+		body, err := json.Marshal(rpcReq)
+		if err != nil {
+			return nil, http.StatusInternalServerError, err
+		}
+		return dispatchLocal(ctx, sess, MCPPath, body)
+	})
+}

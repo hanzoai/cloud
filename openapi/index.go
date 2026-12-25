@@ -174,8 +174,10 @@ func Discover(d *spec.Document) (*Root, map[string]*Index) {
 		Links: map[string]Link{
 			"self":        {Href: spec.RootPath},
 			"describedby": {Href: Path},
-			// The same surface as a query language. An endpoint nobody is told about is
-			// half-shipped, and this index is the one call a caller already makes.
+			// All five unified Cloud surface adapters backed by the singular ZAP engine (HIP-1501).
+			"zap":     {Href: "/v1/zap"},
+			"ws":      {Href: "/v1/ws"},
+			"sse":     {Href: "/v1/sse"},
 			"graphql": {Href: GraphPath},
 			"mcp":     {Href: mcp.Path},
 			// Where to authenticate, beside where to call. The MCP server 401s with a

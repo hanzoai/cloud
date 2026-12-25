@@ -18,6 +18,7 @@ import (
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/object"
+	"hanzo.ai/cloud/sdk/zapmux"
 	"zap-proto.io/zip"
 )
 
@@ -100,6 +101,7 @@ func isHostPath(path string) bool {
 	switch path {
 	case "", "/", "/healthz", "/health", "/readyz",
 		"/v1", "/v1/", "/v1/health", "/v1/openapi.json", "/v1/platform/capabilities",
+		zapmux.Path, zapmux.WSPath, zapmux.SSEPath,
 		"/v1/graphql", manifest.MCPPath, "/mcp":
 		return true
 	}

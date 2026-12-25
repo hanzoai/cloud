@@ -5,6 +5,8 @@ export const WIRE_VERSION = 1;
 export const PATH = "/v1/zap";
 export const WS_PATH = "/v1/ws";
 export const SSE_PATH = "/v1/sse";
+export const GRAPHQL_PATH = "/v1/graphql";
+export const MCP_PATH = "/v1/mcp";
 export const CONTENT_TYPE = "application/x-zap";
 
 export const Method = {
@@ -14,6 +16,8 @@ export const Method = {
   UNSUBSCRIBE: 0x0011,
   ACK: 0x0012,
   EVENT_PUSH: 0x0013,
+  GRAPHQL: 0x0020,
+  MCP: 0x0021,
   NET_ATTACH: 0x0200,
   NET_STATE: 0x0201,
   NET_TASK_PUSH: 0x0202,
@@ -285,6 +289,55 @@ export function decodeEventPush(raw: Uint8Array): EventPush {
     subId: r.u32(),
     topic: r.str(),
     payload: r.bytes(),
+  };
+}
+
+export interface GraphQLReq {
+  version: number;
+  query: string;
+  operationName: string;
+  variables: Uint8Array;
+}
+
+export function encodeGraphQLReq(v: GraphQLReq): Uint8Array {
+  const w = new BinWriter();
+  w.u8(v.version);
+  w.str(v.query);
+  w.str(v.operationName);
+  w.bytes(v.variables);
+  return w.finish();
+}
+
+export function decodeGraphQLReq(raw: Uint8Array): GraphQLReq {
+  const r = new BinReader(raw);
+  return {
+    version: r.u8(),
+    query: r.str(),
+    operationName: r.str(),
+    variables: r.bytes(),
+  };
+}
+
+export interface MCPReq {
+  version: number;
+  method: string;
+  params: Uint8Array;
+}
+
+export function encodeMCPReq(v: MCPReq): Uint8Array {
+  const w = new BinWriter();
+  w.u8(v.version);
+  w.str(v.method);
+  w.bytes(v.params);
+  return w.finish();
+}
+
+export function decodeMCPReq(raw: Uint8Array): MCPReq {
+  const r = new BinReader(raw);
+  return {
+    version: r.u8(),
+    method: r.str(),
+    params: r.bytes(),
   };
 }
 
