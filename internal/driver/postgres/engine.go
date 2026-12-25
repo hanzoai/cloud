@@ -39,8 +39,12 @@ func (engine) Open(ns namespace.Namespace, subsystem string) (*sql.DB, error) {
 	return onServer(DSN(), ns, subsystem)
 }
 
-// Address is the server DSN names, as a dial takes it.
+// Address is the server DSN names, as a dial takes it. A process that reaches the
+// server through its host has none: what its DSN names is a marker.
 func (engine) Address() (string, string, bool) {
+	if inSession() {
+		return "", "", false
+	}
 	cfg, err := pgx.ParseConfig(DSN())
 	if err != nil {
 		return "", "", false

@@ -37,3 +37,20 @@ func TestInSessionRequiresSessionMarker(t *testing.T) {
 		t.Fatal("inSession() = true without ZIP_ADDR")
 	}
 }
+
+// A child that reaches the server through its host has no address to wait for: the
+// host in its DSN is a marker, and dialling it only holds up the first request.
+func TestASessionHasNoAddress(t *testing.T) {
+	t.Setenv("ZIP_ADDR", "/tmp/sandbox.sock")
+	t.Setenv("ZIP_RUNTIME_DIR", t.TempDir())
+
+	t.Setenv(Env, manifest.SQLSessionMarker)
+	if network, address, ok := (engine{}).Address(); ok {
+		t.Fatalf("a session named %s %s", network, address)
+	}
+
+	t.Setenv(Env, "postgres://cloud@sql.example.com:5432/cloud?sslmode=require")
+	if _, address, ok := (engine{}).Address(); !ok || address != "sql.example.com:5432" {
+		t.Fatalf("a direct child's address = %q, %v", address, ok)
+	}
+}
