@@ -72,11 +72,15 @@ type FlowDAGResult struct {
 	Summary string `json:"summary,omitempty"`
 }
 
+// scheduledActivityTimeout outlasts the run's own limit, so a run that reaches
+// its limit ends by it and is recorded as that, not as a server that stopped.
+const scheduledActivityTimeout = timeoutRun + 30*time.Second
+
 // FlowDAGWorkflow executes one scheduled flow DAG tick on the shared
 // org-agnostic flow-runs worker. It is attempted once: its steps send and spend.
 func FlowDAGWorkflow(ctx workflow.Context, in FlowDAGInput) (FlowDAGResult, error) {
 	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: timeoutRun,
+		StartToCloseTimeout: scheduledActivityTimeout,
 		RetryPolicy: &temporal.RetryPolicy{
 			InitialInterval:    2 * time.Second,
 			BackoffCoefficient: 2.0,
@@ -117,7 +121,7 @@ func ExecuteFlowDAGActivity(ctx context.Context, in FlowDAGInput) (FlowDAGResult
 	if !ok || !w.Enabled {
 		return FlowDAGResult{FlowID: flowID, Status: "skipped"}, nil
 	}
-	return o.runScheduled(ctx, st, org, w, scheduledRunID(ctx, org), in.Input)
+	return o.runScheduled(ctx, st, org, w, scheduledRunID(ctx, org), in.Input, timeoutRun)
 }
 
 // scheduledRunID names the run of one tick, the same each time the engine hands
@@ -132,8 +136,9 @@ func scheduledRunID(ctx context.Context, org string) string {
 }
 
 // runScheduled records the tick, decides whether it may run, and runs it. A tick
-// handed out again — the server that had it stopped — runs nothing.
-func (o ops) runScheduled(ctx context.Context, st *flowStore, org string, w flowWorkflow, runID, input string) (FlowDAGResult, error) {
+// handed out again — the server that had it stopped — runs nothing. The steps
+// have limit to finish in.
+func (o ops) runScheduled(ctx context.Context, st *flowStore, org string, w flowWorkflow, runID, input string, limit time.Duration) (FlowDAGResult, error) {
 	failed := FlowDAGResult{RunID: runID, FlowID: w.ID, Status: runStatusFailed}
 	// A record is written even when the run's own context is already over.
 	keep := context.WithoutCancel(ctx)
@@ -205,7 +210,7 @@ func (o ops) runScheduled(ctx context.Context, st *flowStore, org string, w flow
 		}
 	}
 
-	runCtx, cancel := context.WithTimeout(withGrant(ctx, held), timeoutRun)
+	runCtx, cancel := context.WithTimeout(withGrant(ctx, held), limit)
 	defer cancel()
 	trace, runErr := o.executeUnified(runCtx, org, w.ID, g, compiled, &flowRun{
 		Flow:     w.ID,
@@ -223,6 +228,8 @@ func (o ops) runScheduled(ctx context.Context, st *flowStore, org string, w flow
 	switch {
 	case ctx.Err() != nil:
 		status, encoded = runStatusFailed, []byte(failure(interrupted))
+	case status == runStatusFailed && errors.Is(runCtx.Err(), context.DeadlineExceeded):
+		encoded = []byte(failure(overran(limit)))
 	case err != nil:
 		logged("the run's trace could not be encoded", err)
 		encoded = []byte(failure("the run's trace could not be recorded"))

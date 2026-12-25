@@ -67,6 +67,12 @@ const (
 	interrupted    = "the run was interrupted: the server running it stopped. Steps already done are not repeated"
 )
 
+// overran is what the record of a run says when its steps were still going at
+// its limit.
+func overran(limit time.Duration) string {
+	return fmt.Sprintf("the run reached its limit of %d s and was stopped. Steps already done are not repeated", int(limit.Seconds()))
+}
+
 // stampRunAs records on w the person its schedule runs as: the one signed in and
 // making this change. A change by anyone else — a key, a machine, a support
 // session — leaves nobody, so nothing ever runs under a name whose holder did not

@@ -398,6 +398,46 @@ func TestAScheduleThatCallsNothingOfOursNeedsNobody(t *testing.T) {
 
 // The engine hands a tick out again when the server that had it stops. Nothing
 // runs twice, and the run reads failed.
+// A run whose steps are still going at its limit says it reached the limit, and
+// the activity that carries it lasts longer, so it can say so.
+func TestARunAtItsLimitSaysSo(t *testing.T) {
+	if scheduledActivityTimeout != timeoutRun+30*time.Second {
+		t.Fatalf("the activity has %s for a run of %s", scheduledActivityTimeout, timeoutRun)
+	}
+	const want = "the run reached its limit of 305 s and was stopped. Steps already done are not repeated"
+	if got := overran(timeoutRun); got != want {
+		t.Fatalf("the record says %q, want %q", got, want)
+	}
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		stand(t)
+		app := signed(t)
+		release := make(chan struct{})
+		slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+		t.Cleanup(slow.Close)
+		t.Cleanup(func() { close(release) })
+		t.Setenv("HANZO_API_URL", slow.URL)
+		w := scheduled(t, app, "alice", true, graph(notify()))
+
+		o := ops{s: schedulerSvc}
+		st, err := o.storeForOrg("acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept, ok, err := st.GetWorkflow(context.Background(), "acme", w.ID)
+		if err != nil || !ok {
+			t.Fatalf("read flow: %v %v", ok, err)
+		}
+		limit := time.Second
+		if _, err := o.runScheduled(context.Background(), st, "acme", kept, "run-at-limit", "", limit); err != nil {
+			t.Logf("run: %v", err)
+		}
+		_, runs := stored(t, w.ID)
+		if len(runs) != 1 || runs[0].Status != runStatusFailed || !strings.Contains(runs[0].ResponseJSON, overran(limit)) {
+			t.Fatalf("runs = %+v, want one failed run saying %q", runs, overran(limit))
+		}
+	})
+}
+
 func TestATickHandedOutAgainRunsNothing(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		f := stand(t)
@@ -413,7 +453,7 @@ func TestATickHandedOutAgainRunsNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 		row, _ := stored(t, w.ID)
-		got, err := ops{s: schedulerSvc}.runScheduled(ctx, st, "acme", row, "run_tick", "")
+		got, err := ops{s: schedulerSvc}.runScheduled(ctx, st, "acme", row, "run_tick", "", timeoutRun)
 		if err != nil || got.Status != runStatusFailed || len(f.calls) != 0 {
 			t.Fatalf("second hand-out = %+v %v, calls %v", got, err, f.calls)
 		}

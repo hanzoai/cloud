@@ -361,7 +361,7 @@ const scheduledAction = "flow.schedule.run"
 
 // interruptedAfter is how long a scheduled run may read running: longer than any
 // run's own deadline.
-const interruptedAfter = timeoutRun + time.Minute
+const interruptedAfter = scheduledActivityTimeout + 30*time.Second
 
 // FailRun marks a run that still reads running as failed, saying why.
 func (s *flowStore) FailRun(ctx context.Context, org, runID, why string) error {
