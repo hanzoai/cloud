@@ -104,9 +104,50 @@ func visitor(ctx context.Context) forms.Client {
 	return forms.Client{IP: geo.IP(r), OptedOut: consent.OptedOut(r), Origin: strings.TrimSpace(r.Header("Origin"))}
 }
 
-// allow delegates HTTP rate limiting to hanzoai/gateway (ingress -> gateway -> cloud).
-func allow(_ context.Context, _, _ string, _ int, _ time.Duration) bool {
-	return true
+// windows counts submissions and views. The count is the deployment's, in its
+// KV; while the KV does not answer each pod counts its share of a limit in its
+// own process, so a limit is never off.
+var windows = cloud.NewWindow("form", 1, time.Hour)
+
+// perForm is how many submissions one form takes in a window from all addresses
+// together.
+const perForm = 600
+
+// allow spends one of limit per window for the address ip under name, counted
+// by addr.Buckets as the edge counts (an IPv6 address by its /64 and its /48),
+// and an address the host could not read in one shared bucket, never in none. A
+// submission the address may make then spends one of its form's perForm.
+func allow(ctx context.Context, name, ip string, limit int, window time.Duration) bool {
+	buckets := []addr.Bucket{{Key: name + "|-", Scale: 1}}
+	if ip != "" {
+		buckets = addr.Buckets(ip)
+		for i := range buckets {
+			buckets[i].Key = name + "|" + buckets[i].Key
+		}
+	}
+	if left, _ := windows.Spend(buckets, limit, window); left < 0 {
+		return false
+	}
+	id := answering(ctx)
+	if name != "form:response" || id == "" {
+		return true
+	}
+	left, _ := windows.Spend([]addr.Bucket{{Key: "form/" + id, Scale: 1}}, perForm, window)
+	return left >= 0
+}
+
+// answering is the public id of the form a request submits to, or "".
+func answering(ctx context.Context) string {
+	r, ok := cloud.Request(ctx)
+	if !ok {
+		return ""
+	}
+	rest, ok := strings.CutPrefix(r.Path(), forms.Prefix+"/public/")
+	id, ok2 := strings.CutSuffix(rest, "/responses")
+	if !ok || !ok2 || len(id) > 200 {
+		return ""
+	}
+	return id
 }
 
 // ── where records live ────────────────────────────────────────────────────────

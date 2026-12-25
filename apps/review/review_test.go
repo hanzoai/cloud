@@ -33,7 +33,7 @@ type rig struct {
 	uploads []string
 }
 
-func mount(t *testing.T) *rig {
+func mount(t *testing.T, with ...func(*Deps)) *rig {
 	t.Helper()
 	r := &rig{t: t, store: newMemory(), orders: map[string]*Order{}, allow: true}
 	d := Deps{
@@ -70,6 +70,9 @@ func mount(t *testing.T) *rig {
 			return out, nil
 		},
 		Now: func() time.Time { return time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC) },
+	}
+	for _, set := range with {
+		set(&d)
 	}
 	host := zip.New(zip.Config{BodyLimit: 1 << 20})
 	host.Use(zip.H(func(c *zip.Ctx) error {

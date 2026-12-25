@@ -82,12 +82,26 @@ func gateRun(s *cloud.Service[state], ctx context.Context, org string) (bool, er
 		}
 		return true, nil
 	}
+	return false, covers(s, ctx, org)
+}
+
+// standing refuses, before a tool runs for a caller who is not the org's own,
+// an org that could not be charged the fee the run would record.
+func standing(s *cloud.Service[state], ctx context.Context, org string) error {
+	if paid, err := paidPlan(ctx, s, org); err == nil && paid {
+		return nil
+	}
+	return covers(s, ctx, org)
+}
+
+// covers refuses an org that cannot cover one run's fee.
+func covers(s *cloud.Service[state], ctx context.Context, org string) error {
 	if err := authorize(ctx, s, org, runFee()); err != nil {
 		if errors.Is(err, context.Canceled) {
-			return false, err
+			return err
 		}
-		return false, &zip.HTTPError{Status: http.StatusPaymentRequired, Code: "paid_plan_required",
+		return &zip.HTTPError{Status: http.StatusPaymentRequired, Code: "paid_plan_required",
 			Msg: "automations run on a paid plan; upgrade to run this one"}
 	}
-	return false, nil
+	return nil
 }

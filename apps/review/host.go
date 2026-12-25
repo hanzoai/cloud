@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	addr "hanzo.ai/ai/address"
 	"hanzo.ai/authz"
 	"hanzo.ai/cloud/client"
 	autopeer "hanzo.ai/cloud/client/auto"
@@ -78,9 +79,24 @@ func visitor(ctx context.Context) string {
 	return geo.IP(r)
 }
 
-// allow delegates HTTP rate limiting to hanzoai/gateway (ingress -> gateway -> cloud).
-func allow(_ context.Context, _, _ string, _ int, _ time.Duration) bool {
-	return true
+// windows counts uploads, submissions and purchase checks. The count is the
+// deployment's, in its KV; while the KV does not answer each pod counts its
+// share of a limit in its own process, so a limit is never off.
+var windows = cloud.NewWindow("review", 1, time.Hour)
+
+// allow spends one of limit per window for the address ip under name, counted
+// by addr.Buckets as the edge counts (an IPv6 address by its /64 and its /48),
+// and an address the host could not read in one shared bucket, never in none.
+func allow(_ context.Context, name, ip string, limit int, window time.Duration) bool {
+	buckets := []addr.Bucket{{Key: name + "|-", Scale: 1}}
+	if ip != "" {
+		buckets = addr.Buckets(ip)
+		for i := range buckets {
+			buckets[i].Key = name + "|" + buckets[i].Key
+		}
+	}
+	left, _ := windows.Spend(buckets, limit, window)
+	return left >= 0
 }
 
 // planeBudget bounds one call to a sibling.

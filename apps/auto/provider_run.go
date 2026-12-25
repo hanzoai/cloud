@@ -39,6 +39,11 @@ func planeToolRun(ctx context.Context, in *client.ToolRunIn) (*client.ToolRunOut
 			return nil, zip.ErrBadRequest("tool run: args is not a JSON object")
 		}
 	}
+	if mounted != nil {
+		if err := standing(mounted, ctx, org); err != nil {
+			return nil, err
+		}
+	}
 	out, err := InvokeTool(ctx, org, in.Name, args)
 	switch {
 	case errors.Is(err, errUnknownTool):

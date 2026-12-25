@@ -127,3 +127,26 @@ func TestASkippedStartGivesItsRunBack(t *testing.T) {
 		}
 	})
 }
+
+// A tool run for an org's visitors asks the org's standing first: a paid plan
+// stands, and any other org must be able to cover the fee.
+func TestAToolForVisitorsAsksStandingFirst(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		newApp(t)
+		ctx := context.Background()
+		planned(t, true, &client.Allowance{Plan: "pro", Limit: 50}, true)
+		if err := standing(mounted, ctx, "acme"); err != nil {
+			t.Fatalf("a paid plan = %v", err)
+		}
+		planned(t, false, nil, false)
+		if err := standing(mounted, ctx, "acme"); err != nil {
+			t.Fatalf("an org with credit = %v", err)
+		}
+		planned(t, false, nil, true)
+		call := zip.WithCaller(ctx, zip.Caller{Org: "acme"})
+		_, err := planeToolRun(call, &client.ToolRunIn{Name: "shopify_find_order", Args: []byte(`{"number":"1001"}`)})
+		if he := refusal(t, err); he.Status != http.StatusPaymentRequired {
+			t.Fatalf("an org with no credit ran the tool: %+v", he)
+		}
+	})
+}
