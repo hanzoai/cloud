@@ -603,7 +603,7 @@ func TestBrandApexOrgPinned(t *testing.T) {
 	if !ok || !fp || slug != "gallery" {
 		t.Fatalf("siteSlug(gallery.hanzo.ai) = (%q,%v,%v), want (gallery,true,true)", slug, fp, ok)
 	}
-	if _, ok := s.resolveLivePinned(context.Background(), slug, fp); !ok {
+	if _, ok, _ := s.resolveLivePinned(context.Background(), slug, fp); !ok {
 		t.Fatal("first-party resolve failed")
 	}
 	if len(fr.orgCalls) != 1 || fr.orgCalls[0] != "hanzo/gallery" {
@@ -619,7 +619,7 @@ func TestBrandApexOrgPinned(t *testing.T) {
 	if !ok2 || fp2 || slug2 != "my-site" {
 		t.Fatalf("siteSlug(my-site.hanzo.app) = (%q,%v,%v), want (my-site,false,true)", slug2, fp2, ok2)
 	}
-	if _, ok := s.resolveLivePinned(context.Background(), slug2, fp2); !ok {
+	if _, ok, _ := s.resolveLivePinned(context.Background(), slug2, fp2); !ok {
 		t.Fatal("multi-tenant resolve failed")
 	}
 	if len(fr.calls) != 1 || fr.calls[0] != "my-site" {

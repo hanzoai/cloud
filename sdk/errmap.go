@@ -32,6 +32,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"hanzo.ai/cloud/sdk/brand"
@@ -287,6 +288,9 @@ func mapError(err error, host string) *zip.HTTPError {
 	if he, ok := unchecked(err); ok {
 		return he
 	}
+	if he, ok := unwritable(err); ok {
+		return he
+	}
 	// A provider's budget stop is its own class, decided by whoever read the
 	// provider's refusal: 503 budget_exhausted naming the layer that stopped
 	// (sdk/supply), so a client tells it from capacity, sign-in and a fault.
@@ -398,6 +402,9 @@ func ErrorHandler(c fiber.Ctx, err error) error {
 			challenge += ` resource_metadata="` + m + `"`
 		}
 		c.Set("WWW-Authenticate", challenge)
+	}
+	if out.Status == http.StatusServiceUnavailable && c.GetRespHeader("Retry-After") == "" {
+		c.Set("Retry-After", strconv.Itoa(retryAfter))
 	}
 	c.Status(out.Status)
 	return c.JSON(&out)

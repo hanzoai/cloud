@@ -477,7 +477,9 @@ func (c *schemaConnector) connectOnce(ctx context.Context) (driver.Conn, bool, e
 		}
 		// Run directly on the underlying backend so sqltest's application SQL
 		// observer does not see driver-internal search_path plumbing.
-		if err := b.execInternal(ctx, "SET search_path = "+c.quotedSchema); err != nil {
+		set, cancel := context.WithTimeout(ctx, opTimeout)
+		defer cancel()
+		if err := b.execInternal(set, "SET search_path = "+c.quotedSchema); err != nil {
 			_ = b.Close()
 			stale = true
 			return err

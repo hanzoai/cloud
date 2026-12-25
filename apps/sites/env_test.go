@@ -2,6 +2,7 @@ package sites
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	luxlog "lux.network/log"
@@ -43,8 +44,8 @@ func TestConfigFromEnvIsTheOnlyResolution(t *testing.T) {
 		t.Fatalf("the two mounts resolve different policy:\n edge  = %+v\n child = %+v", edge, child)
 	}
 
-	if want := []string{"hanzo.app", "hanzo.ai"}; !reflect.DeepEqual(edge.SelfDomains, want) {
-		t.Errorf("SelfDomains = %v, want %v — hanzo.ai missing makes api.hanzo.ai a custom-domain candidate", edge.SelfDomains, want)
+	if want := []string{"hanzo.app", "hanzo.ai"}; !reflect.DeepEqual(edge.SelfDomains[:2], want) {
+		t.Errorf("SelfDomains = %v, want %v first — hanzo.ai missing makes api.hanzo.ai a custom-domain candidate", edge.SelfDomains, want)
 	}
 	if edge.FirstPartyApex != "hanzo.ai" || edge.FirstPartyOrg != "hanzo" {
 		t.Errorf("first-party = %q/%q, want hanzo.ai/hanzo", edge.FirstPartyApex, edge.FirstPartyOrg)
@@ -63,6 +64,19 @@ func TestSelfDomainsCoverTheBrandApex(t *testing.T) {
 		}
 		if srv.customCandidate(h) {
 			t.Errorf("customCandidate(%q) = true — our own host entered the per-request binding lookup", h)
+		}
+	}
+	// One binary serves every brand, so each brand's sign-in and API hosts are ours.
+	for _, h := range []string{"hanzo.id", "lux.id", "zoolabs.id", "pars.id", "id.lux.network", "id.zoo.network",
+		"api.lux.network", "api.lux.cloud", "api.zoo.network", "api.zoo.cloud"} {
+		if !IsSelfHost(h) || srv.customCandidate(h) {
+			t.Errorf("%q waits for a site lookup and is a customer's to claim", h)
+		}
+	}
+	// A brand's other names may be published as sites.
+	for _, h := range []string{"lux.network", "zoo.network", "hanzo.network", "lux.exchange"} {
+		if IsSelfHost(h) {
+			t.Errorf("IsSelfHost(%q) = true: a site bound there would stop being served", h)
 		}
 	}
 	// A genuinely external domain must still be bindable, or custom domains break.
@@ -147,8 +161,8 @@ func TestConfigFromEnvDropsBlanks(t *testing.T) {
 	}
 	// An all-blank list is no list at all, so the derived default must still apply
 	// rather than leaving the brand apex out of the exclusion set.
-	if want := []string{"hanzo.app", "hanzo.ai"}; !reflect.DeepEqual(cfg.SelfDomains, want) {
-		t.Errorf("SelfDomains = %#v, want %v", cfg.SelfDomains, want)
+	if want := []string{"hanzo.app", "hanzo.ai"}; !reflect.DeepEqual(cfg.SelfDomains[:2], want) || slices.Contains(cfg.SelfDomains, "") {
+		t.Errorf("SelfDomains = %#v, want %v first and no blank", cfg.SelfDomains, want)
 	}
 }
 
@@ -161,8 +175,8 @@ func TestConfigFromEnvOverrides(t *testing.T) {
 	t.Setenv("CLOUD_SITES_FIRSTPARTY_ORG", "lux")
 
 	cfg := ConfigFromEnv("api.lux.network")
-	if want := []string{"lux.page", "lux.network"}; !reflect.DeepEqual(cfg.SelfDomains, want) {
-		t.Errorf("SelfDomains = %v, want %v", cfg.SelfDomains, want)
+	if want := []string{"lux.page", "lux.network"}; !reflect.DeepEqual(cfg.SelfDomains[:2], want) {
+		t.Errorf("SelfDomains = %v, want %v first", cfg.SelfDomains, want)
 	}
 	if cfg.Apex != "lux.page" || cfg.FirstPartyOrg != "lux" || cfg.FirstPartyApex != "lux.network" {
 		t.Errorf("overrides lost: %+v", cfg)

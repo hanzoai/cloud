@@ -27,7 +27,8 @@ func prepareZTDSN(dsn string) (string, bool) {
 	return norm, isZT
 }
 
-// configureZTDial wires the canonical hanzozt fabric dialer into cfg when its
+// configureZTDial gives cfg its dialer: the dead-peer limits of peer.go, and the
+// canonical hanzozt fabric dialer when its
 // host (or any fallback host) addresses a *.zt logical service. LookupFunc
 // short-circuits DNS for *.zt hosts so CoreDNS is never queried, and DialFunc
 // routes *.zt dials through ztDialFunc while non-ZT hosts keep pgx's dialer.
@@ -35,6 +36,7 @@ func configureZTDial(cfg *pgx.ConnConfig) {
 	if cfg == nil {
 		return
 	}
+	boundPeer(cfg)
 	hasZT := cloudzt.IsHost(cfg.Host)
 	for _, f := range cfg.Fallbacks {
 		if cloudzt.IsHost(f.Host) {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	authenticationv1 "k8s.io/api/authentication/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/kubernetes"
 )
 
 // ociPullRefreshParams configures the in-process oci-pull-refresh task that
@@ -41,7 +43,6 @@ type ociPullRefreshParams struct {
 var defaultOCIPullTargets = []string{
 	"hanzo:ghcr-secret",
 	"hanzo-build:ghcr-secret",
-	"hanzo-cd:ghcr-secret",
 	"hanzo-sandboxes:ghcr-secret",
 	"hanzo-sandboxes:registry-hanzo-ai",
 	"lux-mainnet:ghcr-secret",
@@ -198,46 +199,18 @@ func runOCIPullRefresh(ctx context.Context, raw json.RawMessage) (string, error)
 		return "", fmt.Errorf("marshal registry auth: %w", err)
 	}
 
+	// One target that cannot be written never keeps the others from their token.
+	var failed []error
 	refreshed := 0
 	preservedGHCR := 0
 	for _, target := range cfg.Targets {
-		ns, secName, ok := strings.Cut(strings.TrimSpace(target), ":")
-		if !ok || ns == "" || secName == "" {
-			return "", fmt.Errorf("invalid target %q (want namespace:secret)", target)
-		}
-		sec, err := cs.CoreV1().Secrets(ns).Get(ctx, secName, metav1.GetOptions{})
+		hasGHCR, err := patchPullSecret(ctx, cs, target, cfg.Registry, entryBytes)
 		if err != nil {
-			return "", fmt.Errorf("get secret %s/%s: %w", ns, secName, err)
+			failed = append(failed, err)
+			continue
 		}
-		doc := dockerConfigDoc{Auths: map[string]json.RawMessage{}}
-		if cur := sec.Data[".dockerconfigjson"]; len(cur) > 0 {
-			var parsed dockerConfigDoc
-			if json.Unmarshal(cur, &parsed) == nil && parsed.Auths != nil {
-				doc.Auths = parsed.Auths
-			}
-		}
-		if _, hasGHCR := doc.Auths["ghcr.io"]; hasGHCR {
+		if hasGHCR {
 			preservedGHCR++
-		}
-		doc.Auths[cfg.Registry] = entryBytes
-
-		merged, err := json.Marshal(doc)
-		if err != nil {
-			return "", fmt.Errorf("marshal dockerconfigjson for %s/%s: %w", ns, secName, err)
-		}
-		patch, err := json.Marshal(map[string]any{
-			"data": map[string]string{
-				".dockerconfigjson": base64.StdEncoding.EncodeToString(merged),
-			},
-		})
-		if err != nil {
-			return "", fmt.Errorf("marshal patch for %s/%s: %w", ns, secName, err)
-		}
-		if _, err := cs.CoreV1().Secrets(ns).Patch(
-			ctx, secName, types.StrategicMergePatchType, patch,
-			metav1.PatchOptions{FieldManager: "cloud-cron"},
-		); err != nil {
-			return "", fmt.Errorf("patch secret %s/%s: %w", ns, secName, err)
 		}
 		refreshed++
 	}
@@ -287,20 +260,61 @@ func runOCIPullRefresh(ctx context.Context, raw json.RawMessage) (string, error)
 		for _, target := range cfg.GitTargets {
 			ns, secName, ok := strings.Cut(strings.TrimSpace(target), ":")
 			if !ok || ns == "" || secName == "" {
-				return "", fmt.Errorf("invalid git target %q (want namespace:secret)", target)
+				failed = append(failed, fmt.Errorf("invalid git target %q (want namespace:secret)", target))
+				continue
 			}
 			if _, err := cs.CoreV1().Secrets(ns).Patch(
 				ctx, secName, types.StrategicMergePatchType, gitPatch,
 				metav1.PatchOptions{FieldManager: "cloud-cron"},
 			); err != nil {
-				return "", fmt.Errorf("patch git secret %s/%s: %w", ns, secName, err)
+				failed = append(failed, fmt.Errorf("patch git secret %s/%s: %w", ns, secName, err))
+				continue
 			}
 			gitRefreshed++
 		}
 	}
 
 	return fmt.Sprintf("refreshed %d secrets for %s (forge pre-flight 200, preserved ghcr.io on %d/%d, gitTargets=%d)",
-		refreshed, cfg.Registry, preservedGHCR, refreshed, gitRefreshed), nil
+		refreshed, cfg.Registry, preservedGHCR, refreshed, gitRefreshed), errors.Join(failed...)
+}
+
+// patchPullSecret writes the registry entry into one "namespace:secret" and keeps
+// the entries of every other registry. It reports whether ghcr.io was among them.
+func patchPullSecret(ctx context.Context, cs kubernetes.Interface, target, registry string, entry json.RawMessage) (bool, error) {
+	ns, name, ok := strings.Cut(strings.TrimSpace(target), ":")
+	if !ok || ns == "" || name == "" {
+		return false, fmt.Errorf("invalid target %q (want namespace:secret)", target)
+	}
+	sec, err := cs.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return false, fmt.Errorf("get secret %s/%s: %w", ns, name, err)
+	}
+	doc := dockerConfigDoc{Auths: map[string]json.RawMessage{}}
+	if cur := sec.Data[".dockerconfigjson"]; len(cur) > 0 {
+		var parsed dockerConfigDoc
+		if json.Unmarshal(cur, &parsed) == nil && parsed.Auths != nil {
+			doc.Auths = parsed.Auths
+		}
+	}
+	_, hasGHCR := doc.Auths["ghcr.io"]
+	doc.Auths[registry] = entry
+	merged, err := json.Marshal(doc)
+	if err != nil {
+		return false, fmt.Errorf("marshal dockerconfigjson for %s/%s: %w", ns, name, err)
+	}
+	patch, err := json.Marshal(map[string]any{
+		"data": map[string]string{".dockerconfigjson": base64.StdEncoding.EncodeToString(merged)},
+	})
+	if err != nil {
+		return false, fmt.Errorf("marshal patch for %s/%s: %w", ns, name, err)
+	}
+	if _, err := cs.CoreV1().Secrets(ns).Patch(
+		ctx, name, types.StrategicMergePatchType, patch,
+		metav1.PatchOptions{FieldManager: "cloud-cron"},
+	); err != nil {
+		return false, fmt.Errorf("patch secret %s/%s: %w", ns, name, err)
+	}
+	return hasGHCR, nil
 }
 
 func looksLikeJWT(s string) bool {
