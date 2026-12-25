@@ -29,6 +29,7 @@ func TestIAMHealthFailsClosedWithoutStore(t *testing.T) {
 	}
 	app := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
 	t.Setenv("CLOUD_DATA_DIR", notADir)
+	t.Cleanup(func() { _ = Shutdown() })
 	if err := Use(app, cloud.Deps{}); err != nil {
 		t.Fatalf("Use: %v", err)
 	}
@@ -257,10 +258,10 @@ func TestIAMSelfHealsAfterTransientSigningTimeout(t *testing.T) {
 	recoveryInitial = 15 * time.Millisecond
 	recoveryMax = 30 * time.Millisecond
 	t.Cleanup(func() {
+		_ = Shutdown()
 		signingVerify = origVerify
 		recoveryInitial = origInitial
 		recoveryMax = origMax
-		_ = Shutdown()
 		readiness.UnregisterVitalProbe("iam")
 	})
 
@@ -296,6 +297,9 @@ func TestIAMSelfHealsAfterTransientSigningTimeout(t *testing.T) {
 	if DB() != nil {
 		t.Fatal("DB() must be nil while IAM is degraded")
 	}
+	if readiness.CheckVitalProbes(context.Background())["iam"] == "" {
+		t.Fatal("host readiness must reject a replica waiting for signing keys")
+	}
 
 	// Clear the transient timeout; background recovery must self-heal the pod
 	// without a restart.
@@ -309,6 +313,9 @@ func TestIAMSelfHealsAfterTransientSigningTimeout(t *testing.T) {
 	}
 	if DB() == nil {
 		t.Fatal("IAM did not self-heal after transient signing timeout cleared")
+	}
+	if reason := readiness.CheckVitalProbe(context.Background(), "iam"); reason != "" {
+		t.Fatalf("activation left host readiness degraded: %s", reason)
 	}
 
 	resp, err = app.Test(httptest.NewRequest(http.MethodGet, "/v1/iam/.well-known/jwks", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
