@@ -82,7 +82,7 @@ func (p *podFS) stream(_ context.Context, _, pod string, argv []string, stdin io
 		}
 		return gw.Close()
 
-	case strings.Contains(line, "tar -xzf -"):
+	case strings.Contains(line, "-xzf -"):
 		p.mu.Unlock()
 		gr, err := gzip.NewReader(stdin)
 		if err != nil {

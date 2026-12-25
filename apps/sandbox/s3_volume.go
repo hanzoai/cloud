@@ -201,11 +201,14 @@ func (r *runtime) restoreS3Volume(ctx context.Context, m Sandbox, pref *s3Prefet
 	}
 
 	q := shellQuote(workdirFor(m.Class))
+	// --no-overwrite-dir prevents tar from attempting chmod/utime on the
+	// mountpoint "." itself (which kubelet creates owned by root:fsGroup 2777,
+	// so uid 1000 gets EPERM on utime/chmod of "." while freely writing inside).
 	var cmd []string
 	if len(hdr) >= 4 && hdr[0] == zstdMagic[0] && hdr[1] == zstdMagic[1] && hdr[2] == zstdMagic[2] && hdr[3] == zstdMagic[3] {
-		cmd = []string{"sh", "-c", "mkdir -p -- " + q + " && zstd -dc | tar -xf - -C " + q}
+		cmd = []string{"sh", "-c", "mkdir -p -- " + q + " && zstd -dc | tar --no-overwrite-dir --no-same-owner -xf - -C " + q}
 	} else {
-		cmd = []string{"sh", "-c", "mkdir -p -- " + q + " && tar -xzf - -C " + q}
+		cmd = []string{"sh", "-c", "mkdir -p -- " + q + " && tar --no-overwrite-dir --no-same-owner -xzf - -C " + q}
 	}
 
 	var stderr capped
