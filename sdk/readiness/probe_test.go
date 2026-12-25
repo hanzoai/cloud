@@ -212,3 +212,55 @@ func TestVitalProbe_MultipleProbesAndSingleCheck(t *testing.T) {
 		t.Fatalf("CheckVitalProbe(missing) = %q, want empty", reason)
 	}
 }
+
+func TestVitalProbe_StalledDriverCannotTrapWaiters(t *testing.T) {
+	prev := vitalProbeTimeout
+	vitalProbeTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { vitalProbeTimeout = prev })
+	var calls atomic.Int32
+	release := make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	defer unblock()
+	p := &vitalProbe{name: "iam", ttl: time.Minute, fn: func(context.Context) error {
+		if calls.Add(1) == 1 {
+			<-release
+		}
+		return nil
+	}}
+	result := make(chan string, 1)
+	go func() { result <- p.check(context.Background()) }()
+	select {
+	case reason := <-result:
+		if !strings.Contains(reason, "deadline exceeded") {
+			t.Fatalf("unexpected result %q", reason)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("first waiter hung")
+	}
+	p.mu.Lock()
+	call := p.inFlight
+	p.mu.Unlock()
+	if call == nil {
+		t.Fatal("lost track of hung worker")
+	}
+	for range 8 {
+		if p.check(context.Background()) == "" {
+			t.Fatal("stalled dependency reported ready")
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatal("spawned duplicate workers")
+	}
+	unblock()
+	<-call.done
+	if p.check(context.Background()) == "" {
+		t.Fatal("late success cached as healthy")
+	}
+	p.mu.Lock()
+	p.checkedAt = time.Time{}
+	p.mu.Unlock()
+	if got := p.check(context.Background()); got != "" {
+		t.Fatalf("probe failed to recover: %s", got)
+	}
+}
