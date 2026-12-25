@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"net"
 	"os"
 	"slices"
@@ -214,10 +215,13 @@ type zapStore struct {
 	patience  patience
 	promise   atomic.Uint32
 
-	mu      sync.Mutex // slots and turn
-	slots   []*lane
+	mu      sync.Mutex // what follows
+	slots   []slot
 	turn    int
-	dialing sync.Mutex // one caller dials at a time
+	left    map[*lane]struct{} // out of their slots, still carrying calls
+	changed chan struct{}      // closed when a dial ends
+	failure error              // why the last failed dial did
+	closes  int                // times Close ran: a dial begun before is dropped
 }
 
 var (
@@ -253,7 +257,9 @@ func openZAP(a Admin) (*zapStore, error) {
 		tlsCfg:    tlsCfg,
 		cap:       capBytes,
 		patience:  defaultPatience,
-		slots:     make([]*lane, max(1, transport.DefaultLanes())),
+		slots:     make([]slot, max(1, transport.DefaultLanes())),
+		left:      map[*lane]struct{}{},
+		changed:   make(chan struct{}),
 	}
 	return zs, nil
 }
@@ -276,21 +282,32 @@ func failed(err error) error { return wrap(decodeZAPError(err)) }
 // Close closes every connection. The next call dials again.
 func (s *zapStore) Close() error {
 	s.mu.Lock()
-	gone := slices.Clone(s.slots)
+	gone := slices.Collect(maps.Keys(s.left))
+	clear(s.left)
+	for _, at := range s.slots {
+		if at.lane != nil {
+			gone = append(gone, at.lane)
+		}
+	}
 	clear(s.slots)
+	s.closes++
+	close(s.changed)
+	s.changed = make(chan struct{})
 	s.mu.Unlock()
 	for _, l := range gone {
-		if l != nil {
-			l.close()
-		}
+		l.close()
 	}
 	return nil
 }
 
 // TLSState returns a live connection's Pure-PQ TLS state, or nil if there is none.
 func (s *zapStore) TLSState() *tls.ConnectionState {
-	if l, _ := s.pick(time.Time{}); l != nil {
-		return l.conn.TLS()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, at := range s.slots {
+		if at.lane != nil && !at.lane.conn.IsClosed() {
+			return at.lane.conn.TLS()
+		}
 	}
 	return nil
 }
