@@ -229,7 +229,9 @@ func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 		// drop, and a connection that resolves tables anywhere else is one tenant's
 		// SQL running in another's schema.
 		var got string
-		if err := conn.Conn.Conn().QueryRow(ctx, `SELECT current_schema()`).Scan(&got); err != nil {
+		check, cancel := context.WithTimeout(ctx, opTimeout)
+		defer cancel()
+		if err := conn.Conn.Conn().QueryRow(check, `SELECT current_schema()`).Scan(&got); err != nil {
 			_ = conn.Close()
 			return nil, err
 		}
@@ -303,7 +305,9 @@ func (c *slotConn) ResetSession(ctx context.Context) error {
 	c.since = time.Time{}
 	needResetSchema := c.sharedSchema != "" && !isSchemaCheckout(ctx)
 	c.mu.Unlock()
-	if err := c.Conn.ResetSession(ctx); err != nil {
+	ping, cancel := context.WithTimeout(ctx, pingWithin)
+	defer cancel()
+	if err := c.Conn.ResetSession(ping); err != nil {
 		return err
 	}
 	if needResetSchema {

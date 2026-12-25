@@ -677,7 +677,9 @@ func Stores(subsystem string) ([]string, error) {
 	if s.remote {
 		return remoteNames(msg{op: opStores, text: subsystem})
 	}
-	rows, err := s.admin.Query(`SELECT namespace FROM `+registry+` WHERE subsystem = $1 AND state = 'moved' ORDER BY namespace`, subsystem)
+	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
+	defer cancel()
+	rows, err := s.admin.QueryContext(ctx, `SELECT namespace FROM `+registry+` WHERE subsystem = $1 AND state = 'moved' ORDER BY namespace`, subsystem)
 	if err != nil {
 		return nil, fmt.Errorf("list %s stores: %w", subsystem, err)
 	}
@@ -705,7 +707,9 @@ func Subsystems(ns namespace.Namespace) ([]string, error) {
 	if s.remote {
 		return remoteNames(msg{op: opSubsystems, text: ns.String()})
 	}
-	rows, err := s.admin.Query(`SELECT subsystem FROM `+registry+` WHERE namespace = $1 ORDER BY subsystem`, ns.String())
+	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
+	defer cancel()
+	rows, err := s.admin.QueryContext(ctx, `SELECT subsystem FROM `+registry+` WHERE namespace = $1 ORDER BY subsystem`, ns.String())
 	if err != nil {
 		return nil, fmt.Errorf("list the stores of %s: %w", ns, err)
 	}
@@ -739,7 +743,9 @@ func Exists(ns namespace.Namespace, subsystem string) (bool, error) {
 		return remoteExists(ns, subsystem)
 	}
 	var one int
-	err = s.admin.QueryRow(`SELECT 1 FROM `+registry+` WHERE schema = $1 AND state = 'moved'`, schema).Scan(&one)
+	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
+	defer cancel()
+	err = s.admin.QueryRowContext(ctx, `SELECT 1 FROM `+registry+` WHERE schema = $1 AND state = 'moved'`, schema).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

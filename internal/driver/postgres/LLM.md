@@ -18,6 +18,18 @@ is in `sdk/locus`; `alias.go` spells it here. In the text below, `sqlpool.Org` i
 `locus.Open`, `sqlpool.Store` is `locus.Use`, `sqlpool.Open` is `locus.System`, and the rest
 of `sqlpool.X` is this package's `X` reached through `locus.X`.
 
+## A server that stops answering (`peer.go`)
+
+- Every connection's dialer: TCP keepalive (4 s quiet, 3 probes 2 s apart) and, on
+  Linux, `TCP_USER_TIMEOUT` of 10 s. A live server answers both whatever it is doing,
+  so long statements and LISTEN are untouched. A dial has 10 s unless the DSN says
+  `connect_timeout`.
+- A connection reused after more than 1 s idle is pinged with a 1 s deadline
+  (`pingWithin`).
+- A proxy that stays up and passes nothing on acknowledges everything, so the kernel
+  never sees it: only a deadline on the statement ends one already sent. A caller
+  that must not wait gives its context one.
+
 ## Prod state lives in hanzo-sql and hanzo-kv; the process holds none
 
 Production cloud is stateless: N replicas, RollingUpdate, no PVC. Every store is a
