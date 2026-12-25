@@ -122,8 +122,10 @@ func TestForeignPrefixFailsTheMount(t *testing.T) {
 	if err == nil {
 		t.Fatal("UseAll accepted a subsystem that asked for a prefix above its own")
 	}
-	if got := get(t, app, "/v1/neighbour/ping"); got != http.StatusOK {
-		t.Errorf("neighbour = %d, want 200 — a refused prefix reached another subsystem's route", got)
+	// A refused composition installs nothing of its wave, so the path answers
+	// neither the neighbour's route nor the one that reached for it.
+	if got := get(t, app, "/v1/neighbour/ping"); got != http.StatusNotFound {
+		t.Errorf("neighbour = %d, want 404: nothing of a refused composition serves", got)
 	}
 }
 
@@ -170,11 +172,11 @@ func TestAbsolutePathCannotEscapeAGate(t *testing.T) {
 	if err == nil {
 		t.Fatal("UseAll composed a route declared under another subsystem's prefix")
 	}
-	if got := get(t, app, "/v1/vault/secret"); got != http.StatusUnauthorized {
-		t.Errorf("/v1/vault/secret = %d, want 401", got)
-	}
-	if got := get(t, app, "/v1/vault/open"); got == http.StatusOK {
-		t.Errorf("/v1/vault/open = 200: the route serves, and no gate covers it")
+	// A refused composition installs nothing of its wave, and the boot fails.
+	for _, path := range []string{"/v1/vault/secret", "/v1/vault/open"} {
+		if got := get(t, app, path); got != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404: nothing of a refused composition serves", path, got)
+		}
 	}
 }
 

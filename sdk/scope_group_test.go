@@ -176,7 +176,9 @@ func TestGroupUseOutsideThePrefixesIsRefused(t *testing.T) {
 	if !strings.Contains(err.Error(), "/v1/neighbour") {
 		t.Errorf("error does not name the escape: %v", err)
 	}
-	if got := get(t, app, "/v1/neighbour/ping"); got != http.StatusOK {
-		t.Errorf("neighbour = %d, want 200 — the refused middleware was installed anyway", got)
+	// A refused composition installs nothing of its wave: the middleware that
+	// reached here is not installed, and neither is what it reached for.
+	if got := get(t, app, "/v1/neighbour/ping"); got != http.StatusNotFound {
+		t.Errorf("neighbour = %d, want 404: nothing of a refused composition serves", got)
 	}
 }
