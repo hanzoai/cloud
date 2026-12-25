@@ -17,6 +17,8 @@ import (
 
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
+
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
@@ -321,6 +323,20 @@ func defaultDisclosures() Disclosures {
 	}
 }
 
+// keySet is where the issuer publishes its keys, as its discovery document says,
+// or "" while that cannot be read.
+func keySet(issuer string) string {
+	d, err := cloud.DiscoveryFor(issuer+cloud.WellKnown, nil)
+	if err != nil {
+		return ""
+	}
+	doc, err := d.Document()
+	if err != nil {
+		return ""
+	}
+	return doc.JWKSURI
+}
+
 // config returns operator-configured public IAM OIDC metadata and honest
 // capability disclosures so the embedded FanClub UI can initiate PKCE sign-in.
 func (s *service) config(_ context.Context, _ *NoIn) (*ConfigOut, error) {
@@ -331,7 +347,7 @@ func (s *service) config(_ context.Context, _ *NoIn) (*ConfigOut, error) {
 		AuthorizationEndpoint: iss + "/v1/iam/oauth/authorize",
 		TokenEndpoint:         iss + "/v1/iam/oauth/token",
 		UserinfoEndpoint:      iss + "/v1/iam/oauth/userinfo",
-		JWKSURI:               iss + "/v1/iam/.well-known/jwks",
+		JWKSURI:               keySet(iss),
 		ClientID:              s.deps.ClientID,
 		AllowedRedirectURIs:   redirects,
 		Collections:           []string{CollectionMembers, CollectionProposals, CollectionAudit},
