@@ -42,7 +42,7 @@ func TestProbePathNamesARoute(t *testing.T) {
 // these are the hosts we know answer /v1/, and adding a host here is a decision
 // someone makes on purpose.
 func TestZipServicesAreProbedUnderV1(t *testing.T) {
-	zipHosts := []string{"cloud.hanzo.svc", "visor.hanzo.svc"}
+	zipHosts := []string{"cloud-http.zt", "visor.zt"}
 
 	for _, p := range fleetTargets {
 		u, err := url.Parse(p.URL)

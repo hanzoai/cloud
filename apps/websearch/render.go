@@ -72,7 +72,7 @@ func crawlURL() string {
 	if v := env.Or("CRAWL_URL", ""); v != "" {
 		return strings.TrimRight(v, "/")
 	}
-	return "http://crawl.hanzo.svc:11235"
+	return "http://crawl.zt:11235"
 }
 
 // renderTimeout bounds the escalation. A browser render costs seconds where a

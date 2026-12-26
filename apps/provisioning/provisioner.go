@@ -20,6 +20,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/cloud/sdk/text"
 )
 
@@ -55,10 +56,13 @@ func newRegistry(deps cloud.Deps) map[string]Provisioner {
 	}
 }
 
-var httpClient = &http.Client{Timeout: 30 * time.Second}
+var httpClient = &http.Client{
+	Timeout:   30 * time.Second,
+	Transport: cloudzt.HTTPTransport(nil),
+}
 
 // ----- Qdrant (vector) ------------------------------------------------------
-// env: CLOUD_VECTOR_ADMIN_URL (default http://vector.hanzo.svc:6333),
+// env: CLOUD_VECTOR_ADMIN_URL (default http://vector.zt:6333),
 //      CLOUD_VECTOR_ADMIN_KEY_REF (KMS ref, not the key), CLOUD_VECTOR_DEFAULT_DIM (1536), CLOUD_VECTOR_DISTANCE (Cosine)
 //
 // Qdrant has no per-collection credential; auth is the cluster api-key. The
@@ -74,7 +78,7 @@ type qdrantProvisioner struct {
 }
 
 func newQdrant(deps cloud.Deps) *qdrantProvisioner {
-	base := strings.TrimRight(env.Or("CLOUD_VECTOR_ADMIN_URL", "http://vector.hanzo.svc:6333"), "/")
+	base := strings.TrimRight(env.Or("CLOUD_VECTOR_ADMIN_URL", "http://vector.zt:6333"), "/")
 	host, port := hostPortFromURL(base, 6333)
 	return &qdrantProvisioner{
 		base:     base,
@@ -136,7 +140,7 @@ func (p *qdrantProvisioner) Drop(ctx context.Context, physical, _ string) error 
 }
 
 // ----- Meilisearch (search) -------------------------------------------------
-// env: CLOUD_SEARCH_ADMIN_URL (default http://search.hanzo.svc:7700), CLOUD_SEARCH_ADMIN_KEY
+// env: CLOUD_SEARCH_ADMIN_URL (default http://search.zt:7700), CLOUD_SEARCH_ADMIN_KEY
 //
 // Meilisearch authenticates with API keys (Bearer), not per-index passwords;
 // the logical resource is the index.
@@ -149,7 +153,7 @@ type meiliProvisioner struct {
 }
 
 func newMeili(deps cloud.Deps) *meiliProvisioner {
-	base := strings.TrimRight(env.Or("CLOUD_SEARCH_ADMIN_URL", "http://search.hanzo.svc:7700"), "/")
+	base := strings.TrimRight(env.Or("CLOUD_SEARCH_ADMIN_URL", "http://search.zt:7700"), "/")
 	host, port := hostPortFromURL(base, 7700)
 	return &meiliProvisioner{
 		base:  base,

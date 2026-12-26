@@ -75,7 +75,7 @@ func New() Admin {
 	explicitAdminEP := strings.TrimSpace(env.Or("S3_ADMIN_ENDPOINT", ""))
 	ep := explicitAdminEP
 	if ep == "" {
-		ep = "s3.hanzo.svc:9000"
+		ep = "s3-http.zt:9005"
 	}
 	zapEP := env.First("S3_ZAP_ENDPOINT", "S3_ZAP_ADDR")
 	if zapEP == "" {

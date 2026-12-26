@@ -433,7 +433,7 @@ func artifactPutBase(bucket, repo, tag string) string {
 	if strings.EqualFold(env.Or("S3_SECURE", "false"), "true") {
 		scheme = "https"
 	}
-	return scheme + "://" + env.Or("S3_ADMIN_ENDPOINT", "s3.hanzo.svc:9000") + "/" + bucket + "/" + repo + "/" + tag
+	return scheme + "://" + env.Or("S3_ADMIN_ENDPOINT", "s3-http.zt:9005") + "/" + bucket + "/" + repo + "/" + tag
 }
 
 // repoSlug reduces a validated clone URL to the <owner>/<repo> the publish path

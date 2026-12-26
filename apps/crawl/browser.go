@@ -32,6 +32,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/botauth"
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/outbound"
 
 	"hanzo.ai/cloud/sdk"
@@ -49,7 +50,10 @@ import (
 //
 // Two different trust classes, two clients: `client` dials wherever a caller
 // asked, so it is guarded; `service` dials one address WE configured.
-var service = &http.Client{Timeout: browserTimeout}
+var service = &http.Client{
+	Timeout:   browserTimeout,
+	Transport: cloudzt.HTTPTransport(nil),
+}
 
 // thinText is the markdown length under which a document is treated as not
 // really the page. Deliberately small: the cost of guessing wrong is one extra
@@ -80,7 +84,7 @@ func browserEndpoint() string {
 	if v := env.Or("CRAWL_URL", ""); v != "" {
 		return strings.TrimRight(v, "/")
 	}
-	return "http://crawl.hanzo.svc:11235"
+	return "http://crawl.zt:11235"
 }
 
 // thin reports whether a Page looks like an unrendered shell rather than the

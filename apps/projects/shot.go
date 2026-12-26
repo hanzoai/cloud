@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/cloud/sdk/principal"
 
 	"hanzo.ai/cloud/sdk"
@@ -95,10 +96,13 @@ func crawlURL() string {
 	if v := env.Or("CRAWL_URL", ""); v != "" {
 		return strings.TrimRight(v, "/")
 	}
-	return "http://crawl.hanzo.svc:11235"
+	return "http://crawl.zt:11235"
 }
 
-var shotClient = &http.Client{Timeout: shotTimeout}
+var shotClient = &http.Client{
+	Timeout:   shotTimeout,
+	Transport: cloudzt.HTTPTransport(nil),
+}
 
 // capture asks Crawl for one PNG of a URL. It returns nil when the service
 // cannot answer — the caller turns that into a 404, never into a placeholder.
