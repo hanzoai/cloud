@@ -64,7 +64,10 @@ type zapCoordBackend struct {
 	probing  bool
 }
 
-var _ coord.Backend = (*zapCoordBackend)(nil)
+var (
+	_ coord.Backend = (*zapCoordBackend)(nil)
+	_ coord.Valued  = (*zapCoordBackend)(nil)
+)
 
 func newZAPCoordBackend(rawURL string, openFor time.Duration) (*zapCoordBackend, error) {
 	opts, err := ParseZAPURL(rawURL)
@@ -345,8 +348,70 @@ func (b *zapCoordBackend) Close() {
 
 func (b *zapCoordBackend) Exact() bool { return true }
 
+// ---------------------------------------------------------------------------
+// coord.Valued over Pure-PQ mTLS 1.3 ZAP (enables zapmux / shared KV values)
+// ---------------------------------------------------------------------------
+
+func (b *zapCoordBackend) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	var val []byte
+	found := true
+	err := b.ask(ctx, func(ctx context.Context) error {
+		v, err := b.c.Get(ctx, key)
+		if errors.Is(err, ErrNotFound) {
+			found = false
+			return nil
+		}
+		val = v
+		return err
+	})
+	return val, found && err == nil, err
+}
+
+func (b *zapCoordBackend) Set(ctx context.Context, key string, val []byte, ttl time.Duration) error {
+	return b.ask(ctx, func(ctx context.Context) error {
+		return b.c.Set(ctx, key, val, ttl)
+	})
+}
+
+func (b *zapCoordBackend) Renew(ctx context.Context, key string, val []byte, ttl time.Duration) (bool, error) {
+	var n int64
+	err := b.ask(ctx, func(ctx context.Context) error {
+		rep, err := b.c.Eval(ctx, renewScriptSrc, []string{key}, string(val), strconv.FormatInt(max(ttl.Milliseconds(), 1), 10))
+		if err != nil {
+			return err
+		}
+		n, err = rep.Int64()
+		return err
+	})
+	return n == 1, err
+}
+
+func (b *zapCoordBackend) Release(ctx context.Context, key string, val []byte) error {
+	return b.ask(ctx, func(ctx context.Context) error {
+		_, err := b.c.Eval(ctx, releaseScriptSrc, []string{key}, string(val))
+		return err
+	})
+}
+
+func (b *zapCoordBackend) Ping(ctx context.Context) error {
+	return b.ask(ctx, func(ctx context.Context) error {
+		return b.c.Ping(ctx)
+	})
+}
+
 // Lua script sources shared with kv.go.
 const (
+	renewScriptSrc = `local v = redis.call('get', KEYS[1])
+if v == false or v == ARGV[1] then
+  redis.call('set', KEYS[1], ARGV[1], 'PX', ARGV[2])
+  return 1
+end
+return 0`
+
+	releaseScriptSrc = `if redis.call('get', KEYS[1]) == ARGV[1] then
+  return redis.call('del', KEYS[1])
+end
+return 0`
 	joinScriptSrc = `
 local t = redis.call('TIME')
 local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)

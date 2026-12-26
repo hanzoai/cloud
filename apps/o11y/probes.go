@@ -26,6 +26,7 @@ package o11y
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -192,6 +193,20 @@ const (
 	datastoreMTLSProbeURL      = "https://datastore.hanzo.svc:8443/ping"
 )
 
+func datastoreZAPDSN() string {
+	for _, k := range []string{
+		"O11Y_DATASTORE_DSN",
+		"O11Y_TELEMETRYSTORE_DATASTORE_DSN",
+		"DATASTORE_URL",
+		"DATASTORE_ADDR",
+	} {
+		if v := strings.TrimSpace(env.Or(k, "")); dsdriver.IsZAPURL(v) {
+			return v
+		}
+	}
+	return ""
+}
+
 func datastoreProbeURL() string {
 	if _, ok, err := dsdriver.ResolveTLSFiles(dsdriver.TLSOptions{Role: "o11y"}); err == nil && ok {
 		return datastoreMTLSProbeURL
@@ -211,28 +226,116 @@ func resolvedFleetTargets() []prober.Target {
 	return out
 }
 
+type probeTransportCacheKey struct {
+	zapDSN string
+	tlsDir string
+}
+
+var (
+	probeTransportMu     sync.Mutex
+	probeTransportKey    probeTransportCacheKey
+	probeTransportCached http.RoundTripper
+	probeDSZAPClient     *dsdriver.ZAPClient
+)
+
+func resetProbeTransportCache() {
+	probeTransportMu.Lock()
+	oldZAP := probeDSZAPClient
+	probeDSZAPClient = nil
+	probeTransportCached = nil
+	probeTransportKey = probeTransportCacheKey{}
+	probeTransportMu.Unlock()
+	if oldZAP != nil {
+		_ = oldZAP.Close()
+	}
+}
+
 func probeHTTPTransport() http.RoundTripper {
-	if _, ok, err := dsdriver.ResolveTLSFiles(dsdriver.TLSOptions{Role: "o11y"}); err == nil && ok {
-		if tlsCfg, _, berr := dsdriver.BuildTLSConfig(datastoreMTLSProbeURL, dsdriver.TLSOptions{Role: "o11y"}); berr == nil {
-			dsTr := http.DefaultTransport.(*http.Transport).Clone()
-			dsTr.TLSClientConfig = tlsCfg
-			return &datastoreProbeTransport{
+	zapDSN := datastoreZAPDSN()
+	tlsKey := env.First("O11Y_DATASTORE_TLS_DIR", "HANZO_DATASTORE_TLS_DIR") + "|" +
+		env.First("DATASTORE_ZAP_TLS_CERT", "HANZO_ZAP_TLS_CERT", "HANZO_PQ_TLS_DIR")
+	key := probeTransportCacheKey{zapDSN: zapDSN, tlsDir: tlsKey}
+
+	probeTransportMu.Lock()
+	if probeTransportCached != nil && probeTransportKey == key {
+		tr := probeTransportCached
+		probeTransportMu.Unlock()
+		return tr
+	}
+	probeTransportMu.Unlock()
+
+	var (
+		tr     http.RoundTripper = http.DefaultTransport
+		newZAP *dsdriver.ZAPClient
+	)
+	if zapDSN != "" {
+		if zc, err := dsdriver.OpenZAP(zapDSN); err == nil {
+			newZAP = zc
+			tr = &datastoreProbeTransport{
 				def: http.DefaultTransport,
-				ds:  dsTr,
+				zap: zc,
 			}
 		}
 	}
-	return http.DefaultTransport
+	if newZAP == nil {
+		if _, ok, err := dsdriver.ResolveTLSFiles(dsdriver.TLSOptions{Role: "o11y"}); err == nil && ok {
+			if tlsCfg, _, berr := dsdriver.BuildTLSConfig(datastoreMTLSProbeURL, dsdriver.TLSOptions{Role: "o11y"}); berr == nil {
+				dsTr := http.DefaultTransport.(*http.Transport).Clone()
+				dsTr.TLSClientConfig = tlsCfg
+				tr = &datastoreProbeTransport{
+					def: http.DefaultTransport,
+					ds:  dsTr,
+				}
+			}
+		}
+	}
+
+	probeTransportMu.Lock()
+	if probeTransportCached != nil && probeTransportKey == key {
+		existing := probeTransportCached
+		probeTransportMu.Unlock()
+		if newZAP != nil {
+			_ = newZAP.Close()
+		}
+		return existing
+	}
+	oldZAP := probeDSZAPClient
+	probeDSZAPClient = newZAP
+	probeTransportKey = key
+	probeTransportCached = tr
+	probeTransportMu.Unlock()
+	if oldZAP != nil {
+		_ = oldZAP.Close()
+	}
+	return tr
 }
 
 type datastoreProbeTransport struct {
 	def http.RoundTripper
 	ds  http.RoundTripper
+	zap *dsdriver.ZAPClient
 }
 
 func (t *datastoreProbeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req != nil && req.URL != nil && req.URL.Scheme == "https" && strings.HasPrefix(req.URL.Hostname(), "datastore") {
-		return t.ds.RoundTrip(req)
+	if req != nil && req.URL != nil && strings.HasPrefix(req.URL.Hostname(), "datastore") {
+		if t.zap != nil {
+			if err := t.zap.Ping(req.Context()); err != nil {
+				return nil, err
+			}
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Status:     "200 OK",
+				Proto:      "ZAP/1.0",
+				ProtoMajor: 1,
+				ProtoMinor: 0,
+				Header:     http.Header{"Content-Type": {"text/plain; charset=utf-8"}, "X-Hanzo-Transport": {"zap+pq"}},
+				Body:       io.NopCloser(strings.NewReader("Ok.\n")),
+				Request:    req,
+			}, nil
+		}
+		if t.ds != nil && req.URL.Scheme == "https" {
+			return t.ds.RoundTrip(req)
+		}
 	}
 	return t.def.RoundTrip(req)
 }
@@ -462,4 +565,5 @@ func stopProbes() {
 	if p != nil {
 		p.Stop()
 	}
+	resetProbeTransportCache()
 }

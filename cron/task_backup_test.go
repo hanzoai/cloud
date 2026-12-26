@@ -7,22 +7,35 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/mldsa"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
+	"fmt"
 	"io"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	kvdriver "hanzo.ai/cloud/internal/driver/kv/zapclient"
 	"hanzo.ai/cloud/sdk/object"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 	luxlog "lux.network/log"
+	"zap-proto.io/go/transport"
 )
 
 // corruptingStore wraps a real object.Store and tampers with readback bytes
@@ -343,5 +356,255 @@ func TestGitStandbySyncGitBackupAndSyntheticQualify(t *testing.T) {
 	_ = scBody.Close()
 	if !strings.HasPrefix(string(scRaw), hex.EncodeToString(sum[:])) {
 		t.Fatalf("sidecar sha mismatch: %q", string(scRaw))
+	}
+}
+
+func TestS3BackupArchiveAndWALVerifyNativeStore(t *testing.T) {
+	primary := &object.Local{Dir: t.TempDir()}
+	archive := &object.Local{Dir: t.TempDir()}
+	oldPrimary, oldArchive := openBackupStore, openArchiveStore
+	openBackupStore = func() (object.Store, error) { return primary, nil }
+	openArchiveStore = func(ep string) (object.Store, error) {
+		if ep == "" {
+			return nil, nil
+		}
+		return archive, nil
+	}
+	t.Cleanup(func() { openBackupStore, openArchiveStore = oldPrimary, oldArchive })
+
+	ctx := context.Background()
+	_ = primary.Ensure(ctx, "uploads")
+	_, _ = primary.Put(ctx, "uploads", "doc.bin", strings.NewReader("hello-archive"), 13, object.Put{ContentType: "application/octet-stream"})
+
+	rawParams, _ := json.Marshal(s3BackupParams{
+		ArchiveEndpoint: "zt://s3-archive",
+		ArchiveBucket:   "hanzo-s3-mirror",
+	})
+	summary1, err := runS3Backup(ctx, rawParams)
+	if err != nil {
+		t.Fatalf("runS3Backup (sync 1): %v", err)
+	}
+	if !strings.Contains(summary1, "1 buckets, 1 objects") {
+		t.Fatalf("summary1 = %q", summary1)
+	}
+	// Verify object was replicated via object.Store (not hs3.Client).
+	body, err := archive.Open(ctx, "hanzo-s3-mirror", "uploads/doc.bin", object.Get{})
+	if err != nil {
+		t.Fatalf("archive open: %v", err)
+	}
+	got, _ := io.ReadAll(body)
+	_ = body.Close()
+	if string(got) != "hello-archive" {
+		t.Fatalf("archive payload = %q, want hello-archive", got)
+	}
+
+	// Verify WAL segment readback via object.Store.
+	rawWAL := []byte("wal-segment-bytes-0123456789")
+	var gzBuf bytes.Buffer
+	gz := gzip.NewWriter(&gzBuf)
+	_, _ = gz.Write(rawWAL)
+	_ = gz.Close()
+	compBytes := gzBuf.Bytes()
+	rawSum := sha256.Sum256(rawWAL)
+	compSum := sha256.Sum256(compBytes)
+
+	_ = archive.Ensure(ctx, "hanzo-sql-backups")
+	walKey := "wal-pg19/0000000100000042000000AB.gz"
+	_, _ = archive.Put(ctx, "hanzo-sql-backups", walKey, bytes.NewReader(compBytes), int64(len(compBytes)), object.Put{})
+	sidecar := fmt.Sprintf("%s %s %d\n", hex.EncodeToString(compSum[:]), hex.EncodeToString(rawSum[:]), len(rawWAL))
+	_, _ = archive.Put(ctx, "hanzo-sql-backups", walKey+".sha256", strings.NewReader(sidecar), int64(len(sidecar)), object.Put{})
+
+	gotComp, err := verifyArchivedWAL(ctx, "zt://s3-archive", "hanzo-sql-backups", "wal-pg19", "0000000100000042000000AB")
+	if err != nil {
+		t.Fatalf("verifyArchivedWAL: %v", err)
+	}
+	if gotComp != hex.EncodeToString(compSum[:]) {
+		t.Fatalf("verifyArchivedWAL sha = %q, want %q", gotComp, hex.EncodeToString(compSum[:]))
+	}
+}
+
+func TestStoredStatusRoutesInternalS3OverNativeStore(t *testing.T) {
+	store := &object.Local{Dir: t.TempDir()}
+	oldStore := openBackupStore
+	openBackupStore = func() (object.Store, error) { return store, nil }
+	t.Cleanup(func() { openBackupStore = oldStore })
+
+	ctx := context.Background()
+	_ = store.Ensure(ctx, "hanzo-backup")
+	doc := `{"name":"sql-backup","at":"2026-12-26T10:00:00Z","bytes":4096,"sha256":"abcdef012345","note":"zap"}`
+	_, _ = store.Put(ctx, "hanzo-backup", "status/sql-backup.json", strings.NewReader(doc), int64(len(doc)), object.Put{})
+
+	// Internal S3 URL must route through openBackupStore (native ZAP) rather than HTTP.
+	t.Setenv("BACKUP_STATUS_URL", "http://s3.hanzo.svc:9000/hanzo-backup/status")
+	got := stored(ctx, "sql-backup")
+	if got == nil || got.Bytes != 4096 || got.Note != "zap" {
+		t.Fatalf("stored(internal S3 URL) = %+v, want bytes=4096 note=zap", got)
+	}
+}
+
+func TestKVBackupOverPurePQZAP(t *testing.T) {
+	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "cron-kv-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.Public(), caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caParsed, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
+	caPool := x509.NewCertPool()
+	caPool.AddCert(caParsed)
+
+	issue := func(serial int64, cn string, eku x509.ExtKeyUsage) (tls.Certificate, []byte, []byte) {
+		key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			Subject:      pkix.Name{CommonName: cn},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
+			ExtKeyUsage:  []x509.ExtKeyUsage{eku},
+			DNSNames:     []string{"localhost"},
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, caParsed, key.Public(), caKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: parsed},
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+			pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	}
+	srvCert, _, _ := issue(2, "kv.hanzo.svc", x509.ExtKeyUsageServerAuth)
+	_, cliCertPEM, cliKeyPEM := issue(3, "cloud.hanzo.svc", x509.ExtKeyUsageClientAuth)
+
+	tlsDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(tlsDir, "ca.crt"), caPEM, 0o600)
+	_ = os.WriteFile(filepath.Join(tlsDir, "tls.crt"), cliCertPEM, 0o600)
+	_ = os.WriteFile(filepath.Join(tlsDir, "tls.key"), cliKeyPEM, 0o600)
+	t.Setenv(kvdriver.EnvHanzoPQTLSDIR, tlsDir)
+
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pqLn := transport.WrapPurePQListener(rawLn, &tls.Config{
+		Certificates: []tls.Certificate{srvCert},
+		ClientCAs:    caPool,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+	})
+	defer pqLn.Close()
+
+	buildResp := func(status uint32, body []byte) []byte {
+		const hdrSz = 16
+		total := (hdrSz + 20 + len(body) + 7) &^ 7
+		buf := make([]byte, total)
+		copy(buf[0:4], "ZAP\x00")
+		binary.LittleEndian.PutUint16(buf[4:6], 1)
+		binary.LittleEndian.PutUint32(buf[8:12], hdrSz)
+		binary.LittleEndian.PutUint32(buf[12:16], uint32(total))
+		binary.LittleEndian.PutUint32(buf[hdrSz:], status)
+		binary.LittleEndian.PutUint32(buf[hdrSz+4:], uint32(int32(20-4)))
+		binary.LittleEndian.PutUint32(buf[hdrSz+8:], uint32(len(body)))
+		copy(buf[hdrSz+20:], body)
+		return buf
+	}
+
+	go func() {
+		for {
+			c, err := pqLn.Accept()
+			if err != nil {
+				return
+			}
+			go func(nc net.Conn) {
+				defer nc.Close()
+				tc, ok := nc.(*tls.Conn)
+				if !ok || tc.Handshake() != nil {
+					return
+				}
+				for {
+					frame, err := kvdriver.ReadZAPKVFrame(tc)
+					if err != nil {
+						return
+					}
+					root := binary.LittleEndian.Uint32(frame[8:12])
+					bodyPos := root + 12
+					rel := int32(binary.LittleEndian.Uint32(frame[bodyPos : bodyPos+4]))
+					blen := binary.LittleEndian.Uint32(frame[bodyPos+4 : bodyPos+8])
+					abs := int64(bodyPos) + int64(rel)
+					var req struct {
+						Cmd  string   `json:"cmd"`
+						Args []string `json:"args"`
+					}
+					_ = json.Unmarshal(frame[abs:abs+int64(blen)], &req)
+					var resp []byte
+					switch strings.ToUpper(req.Cmd) {
+					case "DBSIZE":
+						resp = []byte(`{"result":2}`)
+					case "SCAN":
+						resp = []byte(`{"result":["0",["k1","k2"]]}`)
+					case "DUMP":
+						resp = []byte(fmt.Sprintf(`{"result":"dump-%s"}`, req.Args[0]))
+					case "PTTL":
+						resp = []byte(`{"result":30000}`)
+					default:
+						resp = []byte(`{"error":"unexpected cmd"}`)
+					}
+					if _, err := tc.Write(buildResp(200, resp)); err != nil {
+						return
+					}
+				}
+			}(c)
+		}
+	}()
+
+	dst := filepath.Join(t.TempDir(), "kv-zap.jsonl.gz")
+	count, err := dumpKVToFile(context.Background(), kvBackupParams{
+		KVURL:     "zap+pq://" + pqLn.Addr().String(),
+		ScanBatch: 100,
+	}, "20261226-120000", dst)
+	if err != nil {
+		t.Fatalf("dumpKVToFile(zap+pq): %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("count = %d, want 2", count)
+	}
+	f, err := os.Open(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	gzr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(gzr)
+	_ = gzr.Close()
+	if !strings.Contains(string(raw), `"hanzo-kv-dump-v1"`) || !strings.Contains(string(raw), `"k1"`) || !strings.Contains(string(raw), `"k2"`) {
+		t.Fatalf("unexpected zap kv dump contents: %s", string(raw))
 	}
 }

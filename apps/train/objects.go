@@ -129,28 +129,62 @@ func sse(seal string) (encrypt.ServerSide, error) {
 // headers. Those are properties of the S3 protocol that local disk has no analogue
 // for, so train refuses where no S3 is configured, as it did before.
 type bucket struct {
-	admin s3driver.Admin
-	name  string
-	once  sync.Once
-	err   error
+	admin   s3driver.Admin
+	name    string
+	once    sync.Once
+	err     error
+	mu      sync.Mutex
+	store   object.Store
+	cli     *s3.Client
 }
 
 func newBucket() *bucket {
 	return &bucket{admin: s3driver.New(), name: env.Or("TRAIN_BUCKET", "hanzo-train")}
 }
 
+// objectStore returns the cached native object.Store (Pure-PQ mTLS 1.3 ZAP
+// :18901 for internal Hanzo S3, or HTTP adapter for external BYO S3). Used for
+// all non-SSE operations (ready, read, serve, remove, abort) to bypass HTTP/XML
+// and SigV4 overhead completely.
+func (b *bucket) objectStore() (object.Store, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.store != nil {
+		return b.store, nil
+	}
+	st, err := s3driver.Open(b.admin)
+	if err != nil {
+		return nil, err
+	}
+	b.store = st
+	return st, nil
+}
+
+// client returns the cached *s3.Client for SSE-KMS and checksum operations
+// (parts, verify, write), which rides the shared Pure-PQ ZAP bridge on internal
+// Hanzo S3.
+func (b *bucket) client() (*s3.Client, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.cli != nil {
+		return b.cli, nil
+	}
+	cli, err := b.admin.Client()
+	if err != nil {
+		return nil, err
+	}
+	b.cli = cli
+	return cli, nil
+}
+
 func (b *bucket) ready(ctx context.Context) error {
 	b.once.Do(func() {
-		cli, err := b.admin.Client()
+		st, err := b.objectStore()
 		if err != nil {
 			b.err = err
 			return
 		}
-		ok, err := cli.BucketExists(ctx, b.name)
-		if err == nil && !ok {
-			err = cli.MakeBucket(ctx, b.name, s3.MakeBucketOptions{Region: b.admin.Region()})
-		}
-		b.err = err
+		b.err = st.Ensure(ctx, b.name)
 	})
 	return b.err
 }
@@ -211,7 +245,7 @@ func (b *bucket) grant(ctx context.Context, key, sum string, size int64, mime, s
 // parts opens a multipart upload, sealed under the org's key from its start, and
 // presigns a PUT for each partBytes range.
 func (b *bucket) parts(ctx context.Context, public *s3.Client, key string, size int64, mime string, enc encrypt.ServerSide) (*upload, error) {
-	cli, err := b.admin.Client()
+	cli, err := b.client()
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +296,7 @@ func (b *bucket) complete(ctx context.Context, cli *s3.Client, key, id string) e
 }
 
 func (b *bucket) verify(ctx context.Context, key, sum string, size int64, id, seal string) error {
-	cli, err := b.admin.Client()
+	cli, err := b.client()
 	if err != nil {
 		return err
 	}
@@ -323,11 +357,11 @@ func (b *bucket) remove(ctx context.Context, key string, ids []string) error {
 	if err := b.abort(ctx, key, ids); err != nil {
 		return err
 	}
-	cli, err := b.admin.Client()
+	st, err := b.objectStore()
 	if err != nil {
 		return err
 	}
-	if err := cli.RemoveObject(ctx, b.name, key, s3.RemoveObjectOptions{}); err != nil && s3.ToErrorResponse(err).Code != "NoSuchKey" {
+	if err := st.Remove(ctx, b.name, key); err != nil && !object.NoKey(err) {
 		return err
 	}
 	return nil
@@ -339,13 +373,12 @@ func (b *bucket) abort(ctx context.Context, key string, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	cli, err := b.admin.Client()
+	st, err := b.objectStore()
 	if err != nil {
 		return err
 	}
-	core := s3.Core{Client: cli}
 	for _, id := range ids {
-		if err := core.AbortMultipartUpload(ctx, b.name, key, id); err != nil && s3.ToErrorResponse(err).Code != "NoSuchUpload" {
+		if err := st.Abort(ctx, b.name, key, id); err != nil && !object.NoUpload(err) {
 			return err
 		}
 	}
@@ -362,27 +395,19 @@ func (b *bucket) drop(ctx context.Context, cli *s3.Client, key string) error {
 }
 
 func (b *bucket) serve(ctx context.Context, key, org, sum string) error {
-	cli, err := b.admin.Client()
+	st, err := b.objectStore()
 	if err != nil {
 		return err
 	}
-	ok, err := cli.BucketExists(ctx, models)
-	if err == nil && !ok {
-		err = cli.MakeBucket(ctx, models, s3.MakeBucketOptions{Region: b.admin.Region()})
+	if err := st.Ensure(ctx, models); err != nil {
+		return err
 	}
+	body, err := st.Open(ctx, b.name, key, object.Get{})
 	if err != nil {
 		return err
 	}
-	obj, err := cli.GetObject(ctx, b.name, key, s3.GetObjectOptions{})
-	if err != nil {
-		return err
-	}
-	defer obj.Close()
-	info, err := obj.Stat()
-	if err != nil {
-		return err
-	}
-	_, err = cli.PutObject(ctx, models, "capabilities/"+org+"/"+sum, obj, info.Size, s3.PutObjectOptions{ContentType: tarType})
+	defer body.Close()
+	_, err = st.Put(ctx, models, "capabilities/"+org+"/"+sum, body, body.Info.Size, object.Put{ContentType: tarType})
 	return err
 }
 
@@ -394,7 +419,7 @@ func (b *bucket) write(ctx context.Context, key string, data []byte, mime, seal 
 	if err != nil {
 		return err
 	}
-	cli, err := b.admin.Client()
+	cli, err := b.client()
 	if err != nil {
 		return err
 	}
@@ -404,20 +429,19 @@ func (b *bucket) write(ctx context.Context, key string, data []byte, mime, seal 
 }
 
 func (b *bucket) read(ctx context.Context, key string) ([]byte, error) {
-	cli, err := b.admin.Client()
+	st, err := b.objectStore()
 	if err != nil {
 		return nil, err
 	}
-	obj, err := cli.GetObject(ctx, b.name, key, s3.GetObjectOptions{})
+	body, err := st.Open(ctx, b.name, key, object.Get{})
 	if err != nil {
+		if object.NoKey(err) || object.NoBucket(err) {
+			return nil, errMissing
+		}
 		return nil, err
 	}
-	defer obj.Close()
-	data, err := io.ReadAll(obj)
-	if err != nil && s3.ToErrorResponse(err).Code == "NoSuchKey" {
-		return nil, errMissing
-	}
-	return data, err
+	defer body.Close()
+	return io.ReadAll(body)
 }
 
 func (b *bucket) link(ctx context.Context, key string) (string, error) {

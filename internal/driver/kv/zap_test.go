@@ -475,6 +475,38 @@ func (s *mockKVZAPServer) dispatch(frame []byte) (uint32, []byte) {
 				}
 			}
 			return 200, []byte(fmt.Sprintf(`{"result":%d}`, removed))
+		case "EVAL":
+			// Minimal Lua script emulation for renewScriptSrc and releaseScriptSrc.
+			if len(req.Args) < 4 {
+				return 400, []byte(`{"error":"wrong number of arguments"}`)
+			}
+			script := req.Args[0]
+			key := req.Args[2]
+			val := req.Args[3]
+			switch {
+			case strings.Contains(script, "redis.call('set', KEYS[1], ARGV[1], 'PX', ARGV[2])"):
+				cur, ok := s.getLocked(key)
+				if !ok || cur == val {
+					var exp time.Time
+					if len(req.Args) >= 5 {
+						if ms, err := strconv.ParseInt(req.Args[4], 10, 64); err == nil && ms > 0 {
+							exp = time.Now().Add(time.Duration(ms) * time.Millisecond)
+						}
+					}
+					s.strings[key] = kvEntry{val: val, expire: exp}
+					return 200, []byte(`{"result":1}`)
+				}
+				return 200, []byte(`{"result":0}`)
+			case strings.Contains(script, "return redis.call('del', KEYS[1])"):
+				cur, ok := s.getLocked(key)
+				if ok && cur == val {
+					delete(s.strings, key)
+					return 200, []byte(`{"result":1}`)
+				}
+				return 200, []byte(`{"result":0}`)
+			default:
+				return 400, []byte(`{"error":"unsupported eval script in mock"}`)
+			}
 		default:
 			return 400, []byte(`{"error":"unknown command"}`)
 		}
@@ -919,5 +951,63 @@ func TestKVCoordBackendDispatchesZAPURL(t *testing.T) {
 		if err != nil || ok2 {
 			t.Fatalf("Once(%s) repeat = %v, %v; want false", scheme, ok2, err)
 		}
+	}
+}
+
+func TestKVZAPCoordValuedAndZTParsing(t *testing.T) {
+	if !IsZAPURL("zap+pq+zt://kv") || !IsZAPURL("zap+purepq+zt://kv") || !IsZAPURL("zap+pq://kv.zt") {
+		t.Fatal("IsZAPURL must recognize ZT ZAP schemes")
+	}
+	opts, err := ParseZAPURL("zap+pq+zt://kv")
+	if err != nil {
+		t.Fatalf("ParseZAPURL(zap+pq+zt://kv): %v", err)
+	}
+	if opts.Addr != "kv.zt:9653" {
+		t.Fatalf("ParseZAPURL(zap+pq+zt://kv) Addr = %q, want kv.zt:9653", opts.Addr)
+	}
+
+	_, caPool, serverCert, _, tlsDir := generateMLDSAPKI(t)
+	srv := startMockKVZAPServer(t, serverCert, caPool, false, true)
+	t.Setenv(envHanzoPQTLSDIR, tlsDir)
+
+	b, err := newZAPCoordBackend("zap+pq://"+srv.addr(), time.Second)
+	if err != nil {
+		t.Fatalf("newZAPCoordBackend: %v", err)
+	}
+	defer b.Close()
+
+	ctx := context.Background()
+	if err := b.Ping(ctx); err != nil {
+		t.Fatalf("Ping: %v", err)
+	}
+	if _, found, err := b.Get(ctx, "val:zapmux:org1"); err != nil || found {
+		t.Fatalf("Get missing = (%v, %v), want (false, nil)", found, err)
+	}
+	if err := b.Set(ctx, "val:zapmux:org1", []byte("cursor-42"), time.Minute); err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	got, found, err := b.Get(ctx, "val:zapmux:org1")
+	if err != nil || !found || string(got) != "cursor-42" {
+		t.Fatalf("Get = (%q, %v, %v), want (cursor-42, true, nil)", got, found, err)
+	}
+	// Renew succeeds for current holder and refuses another holder.
+	if ok, err := b.Renew(ctx, "val:zapmux:org1", []byte("cursor-42"), time.Minute); err != nil || !ok {
+		t.Fatalf("Renew same holder = (%v, %v), want (true, nil)", ok, err)
+	}
+	if ok, err := b.Renew(ctx, "val:zapmux:org1", []byte("other-pod"), time.Minute); err != nil || ok {
+		t.Fatalf("Renew foreign holder = (%v, %v), want (false, nil)", ok, err)
+	}
+	// Release ignores foreign holder and deletes for current holder.
+	if err := b.Release(ctx, "val:zapmux:org1", []byte("other-pod")); err != nil {
+		t.Fatalf("Release foreign holder: %v", err)
+	}
+	if _, found, err := b.Get(ctx, "val:zapmux:org1"); err != nil || !found {
+		t.Fatalf("foreign Release deleted key: (%v, %v)", found, err)
+	}
+	if err := b.Release(ctx, "val:zapmux:org1", []byte("cursor-42")); err != nil {
+		t.Fatalf("Release owner: %v", err)
+	}
+	if _, found, err := b.Get(ctx, "val:zapmux:org1"); err != nil || found {
+		t.Fatalf("Get after owner Release = (%v, %v), want (false, nil)", found, err)
 	}
 }

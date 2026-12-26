@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/hanzoai/pgx/v5"
-	hs3 "github.com/hanzos3/go"
 	"hanzo.ai/cloud/internal/driver/pq"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/object"
 )
 
 type sqlBackupParams struct {
@@ -272,10 +272,14 @@ func isValidWALSegment(seg string) bool {
 // and its companion .sha256 ("<compressed_sha> <raw_sha> <raw_bytes>"), then
 // verifies both compressed and gunzipped SHA-256 digests and exact byte length.
 func verifyArchivedWAL(ctx context.Context, archiveEndpoint, bucket, walPrefix, segment string) (string, error) {
-	cli, err := openArchiveS3Client(archiveEndpoint)
+	store, err := openArchiveStore(archiveEndpoint)
 	if err != nil {
 		return "", err
 	}
+	if store == nil {
+		return "", fmt.Errorf("archive store not configured for %q", archiveEndpoint)
+	}
+	defer closeStore(store)
 	key := walPrefix + "/" + segment + ".gz"
 	shaKey := key + ".sha256"
 
@@ -283,7 +287,7 @@ func verifyArchivedWAL(ctx context.Context, archiveEndpoint, bucket, walPrefix, 
 	var wantSize int64
 	var lastErr error
 	for attempt := 0; attempt < 15; attempt++ {
-		obj, err := cli.GetObject(ctx, bucket, shaKey, hs3.GetObjectOptions{})
+		obj, err := store.Open(ctx, bucket, shaKey, object.Get{})
 		if err == nil {
 			raw, rerr := io.ReadAll(io.LimitReader(obj, 4096))
 			_ = obj.Close()
@@ -314,7 +318,7 @@ func verifyArchivedWAL(ctx context.Context, archiveEndpoint, bucket, walPrefix, 
 		return "", fmt.Errorf("fetch %s: %w", shaKey, lastErr)
 	}
 
-	obj, err := cli.GetObject(ctx, bucket, key, hs3.GetObjectOptions{})
+	obj, err := store.Open(ctx, bucket, key, object.Get{})
 	if err != nil {
 		return "", fmt.Errorf("get %s: %w", key, err)
 	}

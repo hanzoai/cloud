@@ -1,20 +1,35 @@
 package o11y
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/binary"
+	"encoding/pem"
 	"errors"
+	"io"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/o11y/pkg/prober"
 	"lux.network/metric"
+	"zap-proto.io/go/transport"
 )
 
 // Every entry has to be a name plus an absolute http(s) address. prober.New rejects
@@ -651,5 +666,149 @@ func TestProbeCycleLandsTheGaugeInTheRegistryEncoding(t *testing.T) {
 				want[0], want[1], out)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestDatastoreProbeUsesPurePQZAPAndCachesTransport(t *testing.T) {
+	t.Cleanup(resetProbeTransportCache)
+	resetProbeTransportCache()
+
+	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "o11y-probe-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.Public(), caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caParsed, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
+	caPool := x509.NewCertPool()
+	caPool.AddCert(caParsed)
+
+	issue := func(serial int64, cn string, eku x509.ExtKeyUsage) (tls.Certificate, []byte, []byte) {
+		key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			Subject:      pkix.Name{CommonName: cn},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
+			ExtKeyUsage:  []x509.ExtKeyUsage{eku},
+			DNSNames:     []string{"localhost"},
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, caParsed, key.Public(), caKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: parsed},
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+			pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	}
+	srvCert, _, _ := issue(2, "datastore.hanzo.svc", x509.ExtKeyUsageServerAuth)
+	_, cliCertPEM, cliKeyPEM := issue(3, "o11y.hanzo.svc", x509.ExtKeyUsageClientAuth)
+
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "ca.crt"), caPEM, 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "tls.crt"), cliCertPEM, 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "tls.key"), cliKeyPEM, 0o600)
+
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pqLn := transport.WrapPurePQListener(rawLn, &tls.Config{
+		Certificates: []tls.Certificate{srvCert},
+		ClientCAs:    caPool,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+	})
+	defer pqLn.Close()
+
+	var pings atomic.Int64
+	go func() {
+		for {
+			c, err := pqLn.Accept()
+			if err != nil {
+				return
+			}
+			go func(nc net.Conn) {
+				defer nc.Close()
+				tc, ok := nc.(*tls.Conn)
+				if !ok || tc.Handshake() != nil {
+					return
+				}
+				br := bufio.NewReader(tc)
+				for {
+					var hdr [8]byte
+					if _, err := io.ReadFull(br, hdr[:]); err != nil {
+						return
+					}
+					words := binary.LittleEndian.Uint32(hdr[4:8])
+					seg := make([]byte, uint64(words)*8)
+					if _, err := io.ReadFull(br, seg); err != nil {
+						return
+					}
+					which := binary.LittleEndian.Uint16(seg[8:10])
+					switch which {
+					case 8: // Bootstrap
+						qid := binary.LittleEndian.Uint32(seg[24:28])
+						_, _ = tc.Write(o11yCapReturn(qid, 1))
+					case 2: // Call
+						qid := binary.LittleEndian.Uint32(seg[24:28])
+						pings.Add(1)
+						_, _ = tc.Write(o11yQueryReturn(qid, []byte("1\n")))
+					}
+				}
+			}(c)
+		}
+	}()
+
+	t.Setenv("HANZO_PQ_TLS_DIR", dir)
+	t.Setenv("O11Y_DATASTORE_DSN", "zap+pq://"+pqLn.Addr().String()+"/event")
+
+	tr1 := probeHTTPTransport()
+	tr2 := probeHTTPTransport()
+	if tr1 != tr2 {
+		t.Fatal("probeHTTPTransport must cache transport across calls")
+	}
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, datastorePlaintextProbeURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := tr1.RoundTrip(req)
+	if err != nil {
+		t.Fatalf("RoundTrip(datastore probe via ZAP): %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("X-Hanzo-Transport") != "zap+pq" {
+		t.Fatalf("unexpected probe response: status=%d transport=%q", resp.StatusCode, resp.Header.Get("X-Hanzo-Transport"))
+	}
+	if pings.Load() != 1 {
+		t.Fatalf("ZAP pings = %d, want 1", pings.Load())
 	}
 }
