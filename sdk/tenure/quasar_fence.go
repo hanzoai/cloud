@@ -38,8 +38,8 @@ type QuasarLeaseStore interface {
 }
 
 // NewQuasarKineStore constructs a Quasar/Kine lease store backed by
-// hanzo.ai/ha/kine.Store. Whenever cfg.TLSConfig is non-nil, kine pins TLS 1.3
-// + X25519MLKEM768 via kine.PQTLSConfig; when cfg.RequirePQ is true and
+// hanzo.ai/ha/kine.Store. Whenever cfg.TLSConfig is non-nil, kine pins Pure-PQ
+// TLS 1.3 + ML-KEM-1024 via kine.PQTLSConfig; when cfg.RequirePQ is true and
 // cfg.TLSConfig is nil (without a custom Dial), operations fail closed with
 // kine.ErrPQConfigRequired.
 func NewQuasarKineStore(cfg kine.Config) *kine.Store {
