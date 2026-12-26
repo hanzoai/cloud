@@ -99,6 +99,43 @@ func New() Admin {
 	}
 }
 
+// NewForEndpoint builds an Admin targeting an explicit S3 endpoint (such as
+// BACKUP_ARCHIVE_ENDPOINT = "http://s3-archive.hanzo.svc:9005", "zt://s3-archive",
+// "zap+pq://s3-archive.hanzo.svc:18911", or an external BYO-S3 URL) using the
+// shared S3_ADMIN_* credentials and region. Internal Hanzo S3 endpoints
+// unconditionally select native Pure-PQ mTLS 1.3 ZAP (:18901 / :18911);
+// external BYO-S3 endpoints stay on the HTTP(S) adapter.
+func NewForEndpoint(endpoint string) Admin {
+	raw := strings.TrimSpace(endpoint)
+	lower := strings.ToLower(raw)
+	secure := env.Bool("S3_SECURE", false)
+	switch {
+	case strings.HasPrefix(lower, "https://"):
+		secure = true
+	case strings.HasPrefix(lower, "http://"):
+		secure = false
+	}
+	var zapEP string
+	switch {
+	case hasZAPScheme(raw):
+		zapEP = raw
+	default:
+		if derived, ok := internalHanzoZAPEndpoint(raw); ok {
+			zapEP = derived
+		}
+	}
+	return Admin{
+		endpoint:       hostOnly(raw),
+		zapEndpoint:    zapEP,
+		publicEndpoint: hostOnly(publicHost()),
+		ak:             env.Or("S3_ADMIN_ACCESS_KEY", ""),
+		sk:             env.Or("S3_ADMIN_SECRET_KEY", ""),
+		secure:         secure,
+		publicSecure:   env.Bool("S3_PUBLIC_SECURE", true),
+		region:         env.Or("S3_REGION", "us-east-1"),
+	}
+}
+
 // InternalZAPEndpoint maps internal Hanzo S3 service endpoints (both *.zt
 // fabric names like s3.zt / s3-http.zt / s3-ha.zt / s3-archive.zt and
 // in-cluster s3*.hanzo.svc* hostnames, plus virtual-hosted <bucket>.<host>
@@ -138,7 +175,7 @@ func internalHanzoZAPEndpoint(raw string) (string, bool) {
 		case "s3-archive.zt":
 			return "zt://s3-archive", true
 		case "s3.hanzo.svc", "s3.hanzo.svc.cluster.local":
-			if port == "" || port == "9000" {
+			if port == "" || port == "9000" || port == "9005" {
 				port = "18901"
 			}
 			return zapSchemePQ + net.JoinHostPort(base, port), true
@@ -147,7 +184,7 @@ func internalHanzoZAPEndpoint(raw string) (string, bool) {
 			target := "s3." + strings.TrimPrefix(base, "s3-ha.")
 			return zapSchemePQ + net.JoinHostPort(target, "18901"), true
 		case "s3-archive.hanzo.svc", "s3-archive.hanzo.svc.cluster.local":
-			if port == "" || port == "9000" {
+			if port == "" || port == "9000" || port == "9005" {
 				port = "18911"
 			}
 			return zapSchemePQ + net.JoinHostPort(base, port), true
@@ -210,7 +247,7 @@ func (a Admin) Client() (*hs3.Client, error) {
 		return nil, fmt.Errorf("s3: S3_ADMIN_ACCESS_KEY/SECRET_KEY not set")
 	}
 	if a.ZAPConfigured() {
-		zs, err := openZAP(a)
+		bridge, err := cachedZAPBridgeForAdmin(a)
 		if err != nil {
 			return nil, err
 		}
@@ -227,7 +264,7 @@ func (a Admin) Client() (*hs3.Client, error) {
 			Secure:       false,
 			Region:       a.region,
 			BucketLookup: hs3.BucketLookupPath,
-			Transport:    wrapHTTPTransportForStore(tr, zs),
+			Transport:    wrapHTTPTransport(tr, bridge),
 		})
 	}
 	endpoint := hostOnly(a.endpoint)

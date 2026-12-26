@@ -14,10 +14,9 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
-	hs3 "github.com/hanzos3/go"
-	"github.com/hanzos3/go/pkg/credentials"
 	s3driver "hanzo.ai/cloud/internal/driver/s3"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/object"
@@ -28,44 +27,71 @@ const (
 	defaultBackupRetention    = 48
 )
 
-// openBackupStore resolves the primary S3 object store (sts/s3 via s3-ha /
-// Pure-PQ ZAP). Swappable in unit tests.
+type backupStoreCacheKey struct {
+	admin s3driver.Admin
+	tls   string
+}
+
+var (
+	backupStoreMu     sync.Mutex
+	backupStoreKey    backupStoreCacheKey
+	backupStoreCached object.Store
+)
+
+// openBackupStore resolves and caches the primary S3 object store (sts/s3 via
+// Pure-PQ mTLS 1.3 ZAP, or external BYO-S3 adapter). Caching prevents opening
+// fresh Pure-PQ TLS lanes on every backup status read or task tick. Swappable
+// in unit tests.
 var openBackupStore = func() (object.Store, error) {
 	a := s3driver.New()
 	if !a.Configured() {
 		return nil, fmt.Errorf("backup store: S3_ADMIN_ACCESS_KEY/SECRET_KEY not configured")
 	}
-	return s3driver.Open(a)
+	key := backupStoreCacheKey{
+		admin: a,
+		tls: env.First("S3_ZAP_TLS_CERT", "HANZO_ZAP_TLS_CERT") + "|" +
+			env.First("S3_ZAP_TLS_CA", "HANZO_ZAP_TLS_CA") + "|" +
+			env.First("HANZO_PQ_TLS_DIR"),
+	}
+	backupStoreMu.Lock()
+	defer backupStoreMu.Unlock()
+	if backupStoreCached != nil && backupStoreKey == key {
+		return backupStoreCached, nil
+	}
+	st, err := s3driver.Open(a)
+	if err != nil {
+		return nil, err
+	}
+	if backupStoreCached != nil {
+		closeStore(backupStoreCached)
+	}
+	backupStoreKey = key
+	backupStoreCached = st
+	return st, nil
 }
 
-// openArchiveS3Client opens an explicit HTTP(S) S3 client (e.g. s3-archive)
-// when an archive endpoint is configured. Returns nil, nil when endpoint is empty.
-func openArchiveS3Client(endpoint string) (*hs3.Client, error) {
+// openArchiveStore opens an object.Store for an explicit archive S3 endpoint
+// (e.g. s3-archive.hanzo.svc:9005, zt://s3-archive, zap+pq://s3-archive:18911,
+// or an external BYO-S3 URL). Internal Hanzo S3 archive endpoints speak native
+// binary Pure-PQ ZAP (:18911) directly with zero HTTP/XML/SigV4 overhead;
+// external BYO-S3 URLs keep the HTTP S3 adapter. Returns nil, nil when endpoint
+// is empty. Swappable in unit tests.
+var openArchiveStore = func(endpoint string) (object.Store, error) {
 	ep := strings.TrimSpace(endpoint)
 	if ep == "" {
 		return nil, nil
 	}
-	secure := false
-	switch {
-	case strings.HasPrefix(ep, "https://"):
-		secure = true
-		ep = strings.TrimPrefix(ep, "https://")
-	case strings.HasPrefix(ep, "http://"):
-		ep = strings.TrimPrefix(ep, "http://")
-	}
-	ep = strings.TrimRight(ep, "/")
-	ak := env.Or("S3_ADMIN_ACCESS_KEY", "")
-	sk := env.Or("S3_ADMIN_SECRET_KEY", "")
-	if ak == "" || sk == "" {
+	a := s3driver.NewForEndpoint(ep)
+	if !a.Configured() {
 		return nil, fmt.Errorf("archive s3: S3_ADMIN_ACCESS_KEY/SECRET_KEY not configured")
 	}
-	region := env.Or("S3_REGION", "us-east-1")
-	return hs3.New(ep, &hs3.Options{
-		Creds:        credentials.NewStaticV4(ak, sk, ""),
-		Secure:       secure,
-		Region:       region,
-		BucketLookup: hs3.BucketLookupPath,
-	})
+	return s3driver.Open(a)
+}
+
+func closeStore(s object.Store) {
+	if cl, ok := s.(io.Closer); ok && cl != nil {
+		_ = cl.Close()
+	}
 }
 
 func backupStamp() string {
@@ -250,18 +276,23 @@ func writeBackupStatus(ctx context.Context, store object.Store, statusBucket, na
 }
 
 // readStoredStatusFromS3 reads status/<name>.json directly from the primary S3
-// backup store when BACKUP_STATUS_URL is not configured.
+// backup store over native Pure-PQ ZAP when BACKUP_STATUS_URL is not configured
+// (or addresses an internal Hanzo S3 host).
 func readStoredStatusFromS3(ctx context.Context, name string) *Stored {
+	return readStoredStatusFromBucket(ctx, defaultBackupStatusBucket, "status/"+name+".json")
+}
+
+func readStoredStatusFromBucket(ctx context.Context, bucket, key string) *Stored {
 	store, err := openBackupStore()
 	if err != nil || store == nil {
 		return nil
 	}
 	rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	body, err := store.Open(rctx, defaultBackupStatusBucket, "status/"+name+".json", object.Get{})
+	body, err := store.Open(rctx, bucket, key, object.Get{})
 	if err != nil {
 		if !errors.Is(err, object.ErrNoKey) && !errors.Is(err, object.ErrNoBucket) {
-			activityLog().Debug("cron: read backup status from s3", "name", name, "err", err)
+			activityLog().Debug("cron: read backup status from s3", "bucket", bucket, "key", key, "err", err)
 		}
 		return nil
 	}

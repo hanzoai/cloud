@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	hs3 "github.com/hanzos3/go"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/object"
 )
@@ -99,14 +98,13 @@ func runS3Backup(ctx context.Context, raw json.RawMessage) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	archiveCli, err := openArchiveS3Client(cfg.ArchiveEndpoint)
+	archiveStore, err := openArchiveStore(cfg.ArchiveEndpoint)
 	if err != nil {
 		return "", err
 	}
-	if archiveCli != nil {
-		if exists, err := archiveCli.BucketExists(ctx, cfg.ArchiveBucket); err == nil && !exists {
-			_ = archiveCli.MakeBucket(ctx, cfg.ArchiveBucket, hs3.MakeBucketOptions{Region: env.Or("S3_REGION", "us-east-1")})
-		}
+	if archiveStore != nil {
+		defer closeStore(archiveStore)
+		_ = archiveStore.Ensure(ctx, cfg.ArchiveBucket)
 	}
 
 	skip := make(map[string]bool, len(cfg.SkipBuckets))
@@ -149,11 +147,11 @@ func runS3Backup(ctx context.Context, raw json.RawMessage) (string, error) {
 			}
 			fmt.Fprintf(catHash, "%s\t%d\t%s\n", info.Key, info.Size, info.ETag)
 
-			if archiveCli != nil && syncRemaining > 0 && info.Size <= 64<<20 {
+			if archiveStore != nil && syncRemaining > 0 && info.Size <= 64<<20 {
 				dstKey := b.Name + "/" + info.Key
-				st, serr := archiveCli.StatObject(ctx, cfg.ArchiveBucket, dstKey, hs3.StatObjectOptions{})
+				st, serr := archiveStore.Stat(ctx, cfg.ArchiveBucket, dstKey)
 				if serr != nil || st.Size != info.Size {
-					if cerr := copyObjectToArchive(ctx, store, archiveCli, b.Name, info.Key, cfg.ArchiveBucket, dstKey, info.Size); cerr != nil {
+					if cerr := copyObjectToArchive(ctx, store, archiveStore, b.Name, info.Key, cfg.ArchiveBucket, dstKey, info.Size); cerr != nil {
 						return "", cerr
 					}
 					inv.Synced++
@@ -208,7 +206,7 @@ func isEphemeralS3Key(key string) bool {
 		strings.HasSuffix(key, ".tmp")
 }
 
-func copyObjectToArchive(ctx context.Context, src object.Store, dst *hs3.Client, srcBucket, srcKey, dstBucket, dstKey string, size int64) error {
+func copyObjectToArchive(ctx context.Context, src, dst object.Store, srcBucket, srcKey, dstBucket, dstKey string, size int64) error {
 	body, err := src.Open(ctx, srcBucket, srcKey, object.Get{})
 	if err != nil {
 		return fmt.Errorf("archive mirror open %s/%s: %w", srcBucket, srcKey, err)
@@ -216,7 +214,7 @@ func copyObjectToArchive(ctx context.Context, src object.Store, dst *hs3.Client,
 	defer body.Close()
 
 	h := sha256.New()
-	info, err := dst.PutObject(ctx, dstBucket, dstKey, io.TeeReader(body, h), size, hs3.PutObjectOptions{
+	info, err := dst.Put(ctx, dstBucket, dstKey, io.TeeReader(body, h), size, object.Put{
 		ContentType: body.Info.ContentType,
 	})
 	if err != nil {

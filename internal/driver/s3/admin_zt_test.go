@@ -93,7 +93,11 @@ func TestInternalZAPEndpointMapping(t *testing.T) {
 		{"s3-archive.zt:9005", "zt://s3-archive", true},
 		{"zt://s3-archive", "zt://s3-archive", true},
 		{"s3.hanzo.svc:9000", "zap+pq://s3.hanzo.svc:18901", true},
+		{"s3.hanzo.svc:9005", "zap+pq://s3.hanzo.svc:18901", true},
 		{"s3-ha.hanzo.svc.cluster.local:9005", "zap+pq://s3.hanzo.svc.cluster.local:18901", true},
+		{"s3-archive.hanzo.svc:9000", "zap+pq://s3-archive.hanzo.svc:18911", true},
+		{"s3-archive.hanzo.svc:9005", "zap+pq://s3-archive.hanzo.svc:18911", true},
+		{"http://s3-archive.hanzo.svc:9005", "zap+pq://s3-archive.hanzo.svc:18911", true},
 		{"s3.amazonaws.com", "", false},
 		{"https://s3.us-west-2.amazonaws.com", "", false},
 		{"127.0.0.1:9000", "", false},
@@ -122,6 +126,25 @@ func TestInternalZAPEndpointMapping(t *testing.T) {
 	ext := New()
 	if ext.ZAPConfigured() {
 		t.Fatalf("external BYO S3 must not force ZAP, got %q", ext.ZAPEndpoint())
+	}
+
+	// NewForEndpoint maps internal archive endpoints directly to Pure-PQ ZAP
+	// (:18911 / zt://s3-archive) while preserving external BYO-S3 on HTTP(S).
+	archCases := []struct {
+		ep      string
+		wantZAP string
+		wantOn  bool
+	}{
+		{"http://s3-archive.hanzo.svc:9005", "zap+pq://s3-archive.hanzo.svc:18911", true},
+		{"zt://s3-archive", "zt://s3-archive", true},
+		{"zap+pq://s3-archive.hanzo.svc:18911", "zap+pq://s3-archive.hanzo.svc:18911", true},
+		{"https://s3.amazonaws.com", "", false},
+	}
+	for _, tc := range archCases {
+		got := NewForEndpoint(tc.ep)
+		if got.ZAPConfigured() != tc.wantOn || got.ZAPEndpoint() != tc.wantZAP {
+			t.Errorf("NewForEndpoint(%q) = (ZAP=%v, ep=%q), want (%v, %q)", tc.ep, got.ZAPConfigured(), got.ZAPEndpoint(), tc.wantOn, tc.wantZAP)
+		}
 	}
 }
 
@@ -294,6 +317,23 @@ func TestInternalS3CallersRouteOverPurePQZAPZeroHTTP(t *testing.T) {
 	}
 	if err := fsys.Delete("uploads/hello.txt"); err != nil {
 		t.Fatalf("filesystem.Delete: %v", err)
+	}
+
+	// Repeated Admin.Client() calls must reuse the cached ZAP bridge instead of
+	// leaking a fresh zapStore + http.Server goroutine per call.
+	bridgeMu.Lock()
+	beforeBridges := len(bridgeCache)
+	bridgeMu.Unlock()
+	for i := 0; i < 5; i++ {
+		if _, err := adm.Client(); err != nil {
+			t.Fatalf("Admin.Client[%d]: %v", i, err)
+		}
+	}
+	bridgeMu.Lock()
+	afterBridges := len(bridgeCache)
+	bridgeMu.Unlock()
+	if afterBridges != beforeBridges {
+		t.Fatalf("Admin.Client() leaked bridges: before=%d after=%d", beforeBridges, afterBridges)
 	}
 
 	// Verify EVERY wire dial targeted native ZAP service "s3" — zero "s3-http" dials!

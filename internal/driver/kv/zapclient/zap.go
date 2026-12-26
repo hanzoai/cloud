@@ -74,13 +74,17 @@ func (e *ZAPServerError) Error() string {
 }
 
 // IsZAPURL reports whether raw names a Hanzo KV Pure-PQ ZAP endpoint
-// (zap://, zap+pq://, or zap+purepq://). Non-ZAP URLs (redis://, rediss://,
-// kv://, kvs://) return false and stay on the RESP driver for safe rollout.
+// (zap://, zap+pq://, zap+purepq://, zap+zt://, zap+pq+zt://, or
+// zap+purepq+zt://). Non-ZAP URLs (redis://, rediss://, kv://, kvs://) return
+// false and stay on the RESP driver for safe rollout.
 func IsZAPURL(raw string) bool {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	return strings.HasPrefix(s, "zap://") ||
 		strings.HasPrefix(s, "zap+pq://") ||
-		strings.HasPrefix(s, "zap+purepq://")
+		strings.HasPrefix(s, "zap+purepq://") ||
+		strings.HasPrefix(s, "zap+zt://") ||
+		strings.HasPrefix(s, "zap+pq+zt://") ||
+		strings.HasPrefix(s, "zap+purepq+zt://")
 }
 
 // ZAPOptions configures a Pure-PQ mTLS 1.3 Hanzo KV ZAP client.
@@ -112,6 +116,9 @@ func ParseZAPURL(rawURL string) (ZAPOptions, error) {
 	host := u.Hostname()
 	if host == "" {
 		return ZAPOptions{}, fmt.Errorf("kv zap: missing host in %q", rawURL)
+	}
+	if svc, ok := cloudzt.ServiceName(s); ok && !cloudzt.IsHost(host) {
+		host = svc + ".zt"
 	}
 	port := u.Port()
 	if port == "" {
@@ -220,7 +227,11 @@ func buildPurePQClientTLS(opts ZAPOptions) (*tls.Config, error) {
 		if opts.ServerName != "" {
 			base.ServerName = opts.ServerName
 		} else if host, _, err := net.SplitHostPort(opts.Addr); err == nil && host != "" {
-			base.ServerName = host
+			if cloudzt.IsHost(host) && len(base.Certificates) > 0 {
+				base.ServerName = cloudzt.MeshServerName(host, base.Certificates[0])
+			} else {
+				base.ServerName = host
+			}
 		}
 	}
 	// Unconditional Pure-PQ TLS 1.3 (MLKEM1024 + FIPS 204 ML-DSA).
@@ -315,8 +326,19 @@ func (c *ZAPClient) dialPurePQ(ctx context.Context) (*tls.Conn, error) {
 	if c.closed.Load() {
 		return nil, transport.ErrClosed
 	}
-	dialer := &net.Dialer{Timeout: c.timeout}
-	raw, err := dialer.DialContext(ctx, "tcp", c.addr)
+	var (
+		raw net.Conn
+		err error
+	)
+	host, _, splitErr := net.SplitHostPort(c.addr)
+	if splitErr == nil && cloudzt.IsHost(host) {
+		dialCtx, cancel := context.WithTimeout(ctx, c.timeout)
+		raw, err = cloudzt.DialContext(dialCtx, host)
+		cancel()
+	} else {
+		dialer := &net.Dialer{Timeout: c.timeout}
+		raw, err = dialer.DialContext(ctx, "tcp", c.addr)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("kv zap dial %s: %w", c.addr, err)
 	}

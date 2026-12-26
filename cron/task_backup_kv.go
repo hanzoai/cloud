@@ -9,12 +9,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	kvc "github.com/hanzokv/go/v9"
+	kvdriver "hanzo.ai/cloud/internal/driver/kv/zapclient"
 	"hanzo.ai/cloud/internal/driver/pq"
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 type kvBackupParams struct {
@@ -109,6 +112,9 @@ func runKVBackup(ctx context.Context, raw json.RawMessage) (string, error) {
 func dumpKVToFile(ctx context.Context, cfg kvBackupParams, stamp, dstPath string) (int, error) {
 	if cfg.KVURL == "" {
 		return 0, fmt.Errorf("kv-backup: KV_URL not configured")
+	}
+	if kvdriver.IsZAPURL(cfg.KVURL) {
+		return dumpKVToFileZAP(ctx, cfg, stamp, dstPath)
 	}
 	opt, err := parseBackupKVURL(cfg.KVURL)
 	if err != nil {
@@ -211,6 +217,128 @@ func dumpKVToFile(ctx context.Context, cfg kvBackupParams, stamp, dstPath string
 	return count, out.Sync()
 }
 
+func dumpKVToFileZAP(ctx context.Context, cfg kvBackupParams, stamp, dstPath string) (int, error) {
+	opts, err := kvdriver.ParseZAPURL(cfg.KVURL)
+	if err != nil {
+		return 0, fmt.Errorf("parse KV_URL (zap): %w", err)
+	}
+	opts.Timeout = 30 * time.Second
+	zc, err := kvdriver.NewZAPClient(opts)
+	if err != nil {
+		return 0, fmt.Errorf("open KV zap client: %w", err)
+	}
+	defer zc.Close()
+
+	dbSizeRep, err := zc.Do(ctx, "DBSIZE")
+	if err != nil {
+		return 0, fmt.Errorf("KV ZAP DBSIZE: %w", err)
+	}
+	dbSize, _ := dbSizeRep.Int64()
+
+	out, err := os.Create(dstPath)
+	if err != nil {
+		return 0, err
+	}
+	defer out.Close()
+
+	gz := gzip.NewWriter(out)
+	enc := json.NewEncoder(gz)
+	if err := enc.Encode(kvDumpHeader{
+		Format:  "hanzo-kv-dump-v1",
+		Stamp:   stamp,
+		At:      time.Now().UTC().Format(time.RFC3339),
+		DBSize:  dbSize,
+		Version: 1,
+	}); err != nil {
+		_ = gz.Close()
+		return 0, err
+	}
+
+	var cursor uint64
+	seen := make(map[string]struct{})
+	count := 0
+	scanCount := strconv.FormatInt(cfg.ScanBatch, 10)
+	for {
+		rep, err := zc.Do(ctx, "SCAN", strconv.FormatUint(cursor, 10), "MATCH", "*", "COUNT", scanCount)
+		if err != nil {
+			_ = gz.Close()
+			return 0, fmt.Errorf("KV ZAP SCAN: %w", err)
+		}
+		next, keys, err := decodeZAPScanReply(rep.Raw)
+		if err != nil {
+			_ = gz.Close()
+			return 0, fmt.Errorf("KV ZAP SCAN decode: %w", err)
+		}
+		for _, k := range keys {
+			if _, dup := seen[k]; dup {
+				continue
+			}
+			seen[k] = struct{}{}
+			dumpRep, derr := zc.Do(ctx, "DUMP", k)
+			if derr != nil {
+				_ = gz.Close()
+				return 0, fmt.Errorf("KV ZAP DUMP %q: %w", k, derr)
+			}
+			if string(dumpRep.Raw) == "null" {
+				continue // key expired between SCAN and DUMP
+			}
+			val, serr := dumpRep.String()
+			if serr != nil {
+				_ = gz.Close()
+				return 0, fmt.Errorf("KV ZAP DUMP %q decode: %w", k, serr)
+			}
+			var pttlMS int64
+			if pttlRep, perr := zc.Do(ctx, "PTTL", k); perr == nil {
+				if n, nerr := pttlRep.Int64(); nerr == nil && n > 0 {
+					pttlMS = n
+				}
+			}
+			if err := enc.Encode(kvDumpRecord{
+				Key:    k,
+				PTTLMS: pttlMS,
+				Dump:   base64.StdEncoding.EncodeToString([]byte(val)),
+			}); err != nil {
+				_ = gz.Close()
+				return 0, err
+			}
+			count++
+		}
+		cursor = next
+		if cursor == 0 {
+			break
+		}
+	}
+	if err := gz.Close(); err != nil {
+		return 0, err
+	}
+	return count, out.Sync()
+}
+
+func decodeZAPScanReply(raw json.RawMessage) (uint64, []string, error) {
+	var parts []json.RawMessage
+	if err := json.Unmarshal(raw, &parts); err != nil || len(parts) != 2 {
+		return 0, nil, fmt.Errorf("unexpected SCAN reply %s", string(raw))
+	}
+	var cursor uint64
+	var curStr string
+	if err := json.Unmarshal(parts[0], &curStr); err == nil {
+		v, err := strconv.ParseUint(curStr, 10, 64)
+		if err != nil {
+			return 0, nil, fmt.Errorf("invalid SCAN cursor %q: %w", curStr, err)
+		}
+		cursor = v
+	} else if err := json.Unmarshal(parts[0], &cursor); err != nil {
+		return 0, nil, fmt.Errorf("invalid SCAN cursor %s: %w", string(parts[0]), err)
+	}
+	var keys []string
+	if string(parts[1]) != "null" {
+		if err := json.Unmarshal(parts[1], &keys); err != nil {
+			return 0, nil, fmt.Errorf("invalid SCAN keys: %w", err)
+		}
+	}
+	return cursor, keys, nil
+}
+
 func parseBackupKVURL(raw string) (*kvc.Options, error) {
 	norm := strings.TrimSpace(raw)
 	// github.com/hanzokv/go/v9 expects kv:// or kvs:// schemes.
@@ -220,9 +348,13 @@ func parseBackupKVURL(raw string) (*kvc.Options, error) {
 	case strings.HasPrefix(norm, "rediss://"):
 		norm = "kvs://" + strings.TrimPrefix(norm, "rediss://")
 	}
-	opt, err := kvc.ParseURL(norm)
+	normURL, _, isZT := cloudzt.NormalizeURL(norm, "kv", "6381")
+	opt, err := kvc.ParseURL(normURL)
 	if err != nil {
 		return nil, err
+	}
+	if isZT {
+		opt.Dialer = cloudzt.DialAddr
 	}
 	if opt.TLSConfig != nil {
 		tlsCfg, err := pq.EnforceTLS(opt.TLSConfig)

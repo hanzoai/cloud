@@ -38,13 +38,6 @@ func WrapHTTPTransport(tr *http.Transport) *http.Transport {
 	return wrapHTTPTransport(tr, nil)
 }
 
-func wrapHTTPTransportForStore(tr *http.Transport, store *zapStore) *http.Transport {
-	if store == nil {
-		return WrapHTTPTransport(tr)
-	}
-	return wrapHTTPTransport(tr, newZAPBridge(store))
-}
-
 func wrapHTTPTransport(tr *http.Transport, dedicated *zapBridge) *http.Transport {
 	ztTR := cloudzt.HTTPTransport(tr)
 	baseDial := ztTR.DialContext
@@ -97,28 +90,19 @@ func ResetZAPBridgeForTest() {
 	}
 }
 
-func cachedZAPBridge(targetZAP string) (*zapBridge, error) {
-	zapEP := targetZAP
-	if override := env.First("S3_ZAP_ENDPOINT", "S3_ZAP_ADDR"); override != "" {
-		if !strings.Contains(strings.ToLower(targetZAP), "s3-archive") || strings.Contains(strings.ToLower(override), "s3-archive") {
-			zapEP = override
-		}
+func cachedZAPBridgeForAdmin(a Admin) (*zapBridge, error) {
+	if !a.Configured() {
+		return nil, fmt.Errorf("s3: S3_ADMIN_ACCESS_KEY/SECRET_KEY not set")
 	}
-	ak := env.First("S3_ADMIN_ACCESS_KEY", "S3_ACCESS_KEY")
-	sk := env.First("S3_ADMIN_SECRET_KEY", "S3_SECRET_KEY")
-	if ak == "" || sk == "" {
-		return nil, fmt.Errorf("s3 zap bridge: S3_ADMIN_ACCESS_KEY/S3_ACCESS_KEY not set for %s", zapEP)
-	}
-	region := env.Or("S3_REGION", "us-east-1")
 	certFile, keyFile, caFile, serverName, err := resolveZAPTLSEnv()
 	if err != nil {
 		return nil, err
 	}
 	key := bridgeCacheKey{
-		zapEP:      zapEP,
-		ak:         ak,
-		sk:         sk,
-		region:     region,
+		zapEP:      a.zapEndpoint,
+		ak:         a.ak,
+		sk:         a.sk,
+		region:     a.region,
 		certFile:   certFile,
 		keyFile:    keyFile,
 		caFile:     caFile,
@@ -131,13 +115,7 @@ func cachedZAPBridge(targetZAP string) (*zapBridge, error) {
 	}
 	bridgeMu.Unlock()
 
-	zs, err := openZAP(Admin{
-		endpoint:    targetZAP,
-		zapEndpoint: zapEP,
-		ak:          ak,
-		sk:          sk,
-		region:      region,
-	})
+	zs, err := openZAP(a)
 	if err != nil {
 		return nil, err
 	}
@@ -152,6 +130,27 @@ func cachedZAPBridge(targetZAP string) (*zapBridge, error) {
 	bridgeCache[key] = nb
 	bridgeMu.Unlock()
 	return nb, nil
+}
+
+func cachedZAPBridge(targetZAP string) (*zapBridge, error) {
+	zapEP := targetZAP
+	if override := env.First("S3_ZAP_ENDPOINT", "S3_ZAP_ADDR"); override != "" {
+		if !strings.Contains(strings.ToLower(targetZAP), "s3-archive") || strings.Contains(strings.ToLower(override), "s3-archive") {
+			zapEP = override
+		}
+	}
+	ak := env.First("S3_ADMIN_ACCESS_KEY", "S3_ACCESS_KEY")
+	sk := env.First("S3_ADMIN_SECRET_KEY", "S3_SECRET_KEY")
+	if ak == "" || sk == "" {
+		return nil, fmt.Errorf("s3 zap bridge: S3_ADMIN_ACCESS_KEY/S3_ACCESS_KEY not set for %s", zapEP)
+	}
+	return cachedZAPBridgeForAdmin(Admin{
+		endpoint:    targetZAP,
+		zapEndpoint: zapEP,
+		ak:          ak,
+		sk:          sk,
+		region:      env.Or("S3_REGION", "us-east-1"),
+	})
 }
 
 // pipeListener feeds in-memory net.Pipe connections to an in-process

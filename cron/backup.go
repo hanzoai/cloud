@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	s3driver "hanzo.ai/cloud/internal/driver/s3"
 	"hanzo.ai/cloud/sdk/env"
 	tasksengine "hanzo.ai/tasks/pkg/tasks"
 )
@@ -182,9 +183,25 @@ var statusClient = &http.Client{Timeout: 3 * time.Second}
 
 // stored reads the report of one backup from BACKUP_STATUS_URL when set, or
 // directly from the S3 backup status bucket (hanzo-backup/status/<name>.json)
-// written by in-process backup tasks. No report is nil, never a zero size.
+// over native Pure-PQ ZAP. When BACKUP_STATUS_URL targets an internal Hanzo S3
+// endpoint (e.g. http://s3.hanzo.svc:9000/hanzo-backup/status), it bypasses
+// HTTP/JSON polling and reads via the native Pure-PQ ZAP store directly.
 func stored(ctx context.Context, name string) *Stored {
 	if base := strings.TrimRight(env.Or("BACKUP_STATUS_URL", ""), "/"); base != "" {
+		if u, err := url.Parse(base); err == nil && u.Host != "" {
+			if _, internalS3 := s3driver.InternalZAPEndpoint(u.Host); internalS3 {
+				trimmed := strings.TrimPrefix(u.Path, "/")
+				bucket, prefix, _ := strings.Cut(trimmed, "/")
+				if bucket == "" {
+					bucket = defaultBackupStatusBucket
+				}
+				key := name + ".json"
+				if prefix != "" {
+					key = strings.Trim(prefix, "/") + "/" + key
+				}
+				return readStoredStatusFromBucket(ctx, bucket, key)
+			}
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/%s.json", base, url.PathEscape(name)), nil)
 		if err == nil {
 			resp, err := statusClient.Do(req)
