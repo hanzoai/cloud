@@ -5,12 +5,15 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/once"
 	"zap-proto.io/zip"
 )
@@ -58,6 +61,15 @@ type peerOnceRecord struct {
 	Error     string `json:"error,omitempty"`
 }
 
+// neutralSubject is the subject of a neutral message sent as an email.
+const neutralSubject = "Your verification code"
+
+// home is the org this deployment itself is, whose account carries a neutral
+// message for an org that holds none.
+func home() string {
+	return strings.TrimSpace(env.Or("IAM_ORG", env.Or("CLOUD_BRAND", brand.Default)))
+}
+
 // send delivers one message and answers with the provider that carried it.
 //
 // It funnels into the SAME sendReal path the HTTP handler and every in-process
@@ -71,6 +83,11 @@ type peerOnceRecord struct {
 // provider receipt without contacting the provider again, changed payloads are
 // refused with 409, and ambiguous post-open failures or crashed in-flight claims
 // return 409 idempotency_key_stuck rather than blindly resending.
+//
+// An org with no account on the channel sends nothing, except a message that has a
+// Neutral wording: home's account carries that wording, and no word of the org's.
+// Without it nobody could sign up to an application of an org that has not set up
+// mail. An org whose account refuses the message still answers that refusal.
 //
 // Every field is required except the subject, and a missing one is refused rather
 // than defaulted. An empty org is the important one: notify resolves the provider
@@ -96,6 +113,17 @@ func send(ctx context.Context, s *service, in *client.Send) (*client.Sent, error
 	}
 	if strings.TrimSpace(in.Body) == "" {
 		return nil, zip.Errorf(400, "notify: a body is required")
+	}
+
+	if in.Neutral != "" {
+		if _, err := s.pick(ctx, org, channel); errors.Is(err, errNoAccount) {
+			own := *in
+			own.Body, own.Text = in.Neutral, ""
+			if channel == "email" {
+				own.Subject = neutralSubject
+			}
+			in, org = &own, home()
+		}
 	}
 
 	key, err := once.Clean("Idempotency-Key", in.IdempotencyKey)

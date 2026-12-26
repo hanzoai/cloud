@@ -114,7 +114,7 @@ type sender struct{}
 // A message IAM designed for an email client goes as notify's HTML body with IAM's
 // text as its plain-text part; every other message is its text alone, as before.
 func (sender) Send(ctx context.Context, m iamserver.Message) error {
-	in := client.Send{Org: m.Org, To: m.To, Subject: m.Subject, Body: m.Body}
+	in := client.Send{Org: m.Org, To: m.To, Subject: m.Subject, Body: m.Body, Neutral: m.Neutral}
 	if m.HTML != "" {
 		in.Body, in.Text = m.HTML, m.Body
 	}

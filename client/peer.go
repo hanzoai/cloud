@@ -2017,6 +2017,7 @@ type Send struct {
 	Subject        string `json:"subject,omitempty"`         // carried on email only
 	Body           string `json:"body"`                      // the message, sent verbatim; an email's body is HTML
 	Text           string `json:"text,omitempty"`            // email only: the same message as plain text, sent beside the HTML body
+	Neutral        string `json:"neutral,omitempty"`         // a verification code in words no org wrote: what the deployment's own org sends when Org holds no account on the channel
 	IdempotencyKey string `json:"idempotency_key,omitempty"` // optional stable effect key enforced at-most-once via notify_keys (sdk/once)
 }
 

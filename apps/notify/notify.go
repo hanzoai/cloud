@@ -475,8 +475,19 @@ func (s *service) pick(ctx context.Context, org, channel string) (string, error)
 			return addr, nil
 		}
 	}
-	return "", fmt.Errorf("notify: no %s provider configured for org %q", channel, org)
+	return "", noAccount{channel: channel, org: org}
 }
+
+// errNoAccount is the refusal for an org that holds no account on a channel.
+var errNoAccount = errors.New("no account")
+
+type noAccount struct{ channel, org string }
+
+func (e noAccount) Error() string {
+	return fmt.Sprintf("notify: no %s provider configured for org %q", e.channel, e.org)
+}
+
+func (noAccount) Is(target error) bool { return target == errNoAccount }
 
 // creds resolves a provider's credential bag from KMS ONLY — never env, never
 // plaintext, never logged. Each key is read from cloud's embedded KMS
