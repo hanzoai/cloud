@@ -20,7 +20,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/oauth2"
-	"hanzo.ai/cloud/internal/sqltest"
+	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/principal"
