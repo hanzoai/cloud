@@ -97,7 +97,7 @@ require (
 	hanzo.ai/fabric v0.1.1
 	hanzo.ai/form v0.1.6
 	hanzo.ai/framework v0.1.15
-	hanzo.ai/ha v1.1.4
+	hanzo.ai/ha v1.3.1
 	hanzo.ai/iam v1.34.254
 	hanzo.ai/kafka v1.3.8
 	hanzo.ai/kms v0.159.13
@@ -106,7 +106,7 @@ require (
 	hanzo.ai/o11y v1.5.112
 	hanzo.ai/orm v0.6.58
 	hanzo.ai/outbound v1.0.1
-	hanzo.ai/pubsub v1.5.8
+	hanzo.ai/pubsub v1.5.9
 	hanzo.ai/reward v0.1.10
 	// The object store plugin/s3 embeds. Only that binary links it — the host
 	// imports no subsystem, and this require does not change what cmd/cloud links.
