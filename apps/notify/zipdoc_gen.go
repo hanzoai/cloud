@@ -28,6 +28,7 @@ func init() {
 			"Send.body":            "the message, sent verbatim; an email's body is HTML",
 			"Send.channel":         "\"sms\" or \"email\"",
 			"Send.idempotency_key": "optional stable effect key enforced at-most-once via notify_keys (sdk/once)",
+			"Send.neutral":         "a verification code in words no org wrote: what the deployment's own org sends when Org holds no account on the channel",
 			"Send.org":             "the tenant to send as; notify resolves ITS provider credential",
 			"Send.subject":         "carried on email only",
 			"Send.text":            "email only: the same message as plain text, sent beside the HTML body",

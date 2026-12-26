@@ -138,13 +138,6 @@ func init() {
 			"Synced.noOp":        "NoOp is true when native was already at that tip.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/sync POST /git/mirror", zip.Doc{
-		Description: "Declares (Enabled) or withdraws (!Enabled) one outbound mirror\ntarget on a repo of the CALLER's org, idempotently either way.\n\nIt declares the target and nothing more: the pushing happens on the next\nadvance of that repository, so a target that exists is a fact about the repo\nrather than a job somebody has to keep running. EnsureMirror is the same func\nthe in-process controller exposes, so a URL crossing the plane passes the\nidentical gate — https, no userinfo, on the outbound allowlist — and a remote\ncaller cannot declare a push a local one could not.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
-		Fields: map[string]string{
-			"MirrorIn.enabled": "Enabled registers the target when true and removes it when false.",
-			"MirrorIn.url":     "URL is the outbound target to push to.",
-		},
-	})
 	zip.Describe("hanzo.ai/cloud/apps/sync POST /git/status", zip.Doc{
 		Description: "Reports which of the named repos the forge holds for the CALLER's\norg and which a prior advance left in conflict.\n\nThe app that DRAWS the repo list is integrations (it has the provider's\ncatalogue of what could be imported); the app that knows what WAS is this one.\n\nThe reply is a SLICE, not a map: a map cannot cross this wire, so each row\ncarries the name it answers for. A name with nothing to say is ABSENT rather\nthan a false row — the caller reads absence as not-imported, which is the same\nvalue the in-process leg's zero entry yields, so neither leg can be told from\nthe other by its result.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
 		Fields: map[string]string{
@@ -153,6 +146,13 @@ func init() {
 			"RepoStatus.lastSyncedAt": "LastSyncedAt is unix seconds of the last import/sync; 0 means never.",
 			"StatusIn.names":          "Names are the repo names to report on.",
 			"StatusIn.project":        "Project is the sub-scope; empty means the org's default store.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/sync POST /sync/mirror", zip.Doc{
+		Description: "Declares (Enabled) or withdraws (!Enabled) one outbound mirror\ntarget on a repo of the CALLER's org, idempotently either way.\n\nIt declares the target and nothing more: the pushing happens on the next\nadvance of that repository, so a target that exists is a fact about the repo\nrather than a job somebody has to keep running. EnsureMirror is the same func\nthe in-process controller exposes, so a URL crossing the plane passes the\nidentical gate — https, no userinfo, on the outbound allowlist — and a remote\ncaller cannot declare a push a local one could not.\n\nA named handler, not a closure, so zipdoc can lift this prose into the registry.",
+		Fields: map[string]string{
+			"MirrorIn.enabled": "Enabled registers the target when true and removes it when false.",
+			"MirrorIn.url":     "URL is the outbound target to push to.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/sync POST /sync/run", zip.Doc{

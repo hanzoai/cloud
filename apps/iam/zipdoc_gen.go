@@ -173,5 +173,8 @@ func init() {
 			"Lapse.held":      "Held says IAM holds a live (undeleted) record for the subject.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/iam POST /iam/voided", zip.Doc{
+		Description: "Answers for the subject it is given: the boundary asks about a token\nbefore anybody is a caller.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/iam POST /v1/iam/setup", zip.Doc{})
 }

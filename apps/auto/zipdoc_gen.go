@@ -477,6 +477,24 @@ func init() {
 			"starterPage.data": "Data is the starters.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/inbox/approvals", zip.Doc{
+		Description: "Lists org approval requests backed by automations_approvals.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/inbox/approvals/:id", zip.Doc{
+		Description: "Retrieves one authoritative approval request by ID.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/inbox/counts", zip.Doc{
+		Description: "Returns live unread, pending authoritative approval, and urgent counts.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/inbox/items", zip.Doc{
+		Description: "Returns filtered, paginated Unified Inbox items for the caller's org.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/inbox/items/:id", zip.Doc{
+		Description: "Returns a single Unified Inbox item by ID.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/inbox/overview", zip.Doc{
+		Description: "Returns a single-call Hanzo Inbox overview with counts, items, and approvals.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/auto/automations/:id", zip.Doc{
 		Description: "Changes an automation, for the person it runs as: any field\nit was created with, and\n`enabled`, which arms or disarms its schedule. A field the request omits is\nleft alone; `project` or `model` sent as null (or \"\") clears it. Any change\nbut `enabled` makes the caller the person it runs as from then on. A draft is\nfinished by saving its `instructions`: it becomes an automation in place, on\nunless `enabled` says otherwise.",
 		Fields: map[string]string{
@@ -532,6 +550,9 @@ func init() {
 			"patchFlowIn.publishedVersionId": "PublishedVersionID pins the version runs execute. It must name a version OF\nTHIS FLOW; empty clears the pin, so runs take the latest version again.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1","folderId":"ops"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/inbox/items/:id", zip.Doc{
+		Description: "Updates mutable fields on a Unified Inbox item.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /auto/approval/consume", zip.Doc{
 		Description: "Is the internal plane handler for client.AutoApprovalConsume.\nBoth tenant and caller subject come strictly from the verified caller context\n(cloud.RequireCaller), never from payload fields or org-only anonymous contexts.",
@@ -618,6 +639,12 @@ func init() {
 			"ToolRunIn.args": "Args is the action's input, as a JSON object.",
 			"ToolRunIn.name": "Name is the tool's name, connector and action joined by \"_\", e.g.\nshopify_find_order.",
 		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /inbox/approvals/create", zip.Doc{
+		Description: "Handles internal peer calls to\ninbox_plane_create_approval (POST /inbox/approvals/create), creating an\nauthoritative HIP-1452 approval in automations_approvals and projecting it\ninto Unified Inbox.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /inbox/items/emit", zip.Doc{
+		Description: "Handles internal peer calls to inbox_plane_emit_item\n(POST /inbox/items/emit), replacing INC apps/inbox's plane emitter.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/automations", zip.Doc{
 		Description: "Creates an automation and arms its schedule. It runs as the\ncaller: their Dev run, in this org, each time it fires. `name` and\n`instructions` are required; no `schedule` runs it only on demand, no\n`permissions` is ask: it proposes what it would do and changes nothing, and\n`enabled: false` creates it off, its schedule unarmed.",
@@ -1074,6 +1101,33 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/runs/:id/resume", zip.Doc{
-		Description: "Is the decision on a run's approval step: it releases the run parked on\na `core.wait_for_approval` waitpoint, or denies it.\n\nWHO MAY DECIDE is approverFor (approval.go): a person on their own sign-in\n(principal.Signed) — never an application, an id_token, a delegated run token, a\nsupport session, an API key or a SuperAdmin switched into the org — who is an admin of the\nrun's org (or the one person the step names), and never the requester: not the\nrun's person, not who pressed Run, not its flow's person. A caller who is none of\nthese gets 403 only when they are the requester (or an admin the step did not name);\nanyone else who may not see the run (an ordinary member, a key, an application, an\nid_token, a delegate, another org's caller) is told it does not exist, 404. A run an\napplication requested opens no approval at all (approval_flow.go): the run fails.\n\nWHAT IT DECIDES is the run's open approval record, presented as\n`?approval=<id>&digest=<sha256>`: the id and digest the approver was shown. With\nneither, an authorized approver is answered 428 with the record (operation, target,\nthe canonical parameters and their digest, expiry, policy version) and\nnothing is decided. The parameters are the run's own snapshot of what will run,\nrendered with its trigger payload and earlier outputs.\n`&decision=deny` refuses it. A digest that is not the record's is 409, a request past\nits expiry is 410, a request already decided or made under another policy version is\n409: the first decision wins and nothing later changes it.\n\nThe body, if any, is an ARBITRARY JSON value — an object, an array, a string, a\nnumber, null — and is the approver's note, kept with the decision and handed to the\nsteps after the approval as `payload` of the waitpoint's output\n(`{{approve.payload}}`) beside `approved`, `by` and `approval`. It decides nothing.\n\nUNTYPED, because the body and the address pull the In in opposite directions and it\ncan only answer to one of them.\n\nThe payload is an ARBITRARY JSON value. zip's invoke unmarshals into the In BEFORE\nthe handler runs, so a struct In turns every non-object payload into a 400. The\nobvious repair is a non-struct In (`any` accepts all six shapes), and it trades the\n400 for something quieter: bindURL walks a STRUCT only, so an `any` In never\nreceives :id, GetRun is asked for the empty id, and EVERY resume answers 404 — with\nno 400 anywhere to show for it. That is why TestResumeAcceptsAnyJSONValue pins the\naddressing (a seeded run and an unknown one must answer differently) and not only\nthe acceptance: acceptance alone is green through that retype, verified.\n\nThe size bound is measured on the RAW received bytes before any parse, which is the\nonly place it can be measured — a decoded value has no byte count of its own. That\none IS reachable from a typed op via cloud.Request(ctx), so it is not the blocker.\n\nOne retype looks like it beats both and does not: a STRUCT In holding an id field\nplus an UnmarshalJSON that swallows the whole body. Nothing can fail it, and bindURL\nstill binds :id, so the REST wire is preserved exactly — measured. What it gives up\nis everything typing was for. A tools/call and a ZAP by-name call carry every\nargument in ONE JSON object and bind no path from it, so an In that discards its own\nkeys never receives the address: the tool answers \"run not found\" for a run that\nexists, while the published schema advertises a body of {\"id\": string} this route has\nnever accepted. TestOpsAddressThroughArgumentsAlone is the pin; the four REST pins\nstay green through it, which is why that fifth one exists.",
+		Description: "Is the decision on a run's approval step: it releases the run parked on\na `core.wait_for_approval` waitpoint, or denies it.\n\nWHO MAY DECIDE is approverFor (approval.go): a person on their own sign-in\n(principal.Signed) — never an application, an id_token, a delegated run token, a\nsupport session, an API key or a SuperAdmin switched into the org — who is an admin of the\nrun's org (or the one person the step names), and never the requester: not the\nrun's person, not who pressed Run, not its flow's person. A caller who is none of\nthese gets 403 only when they are the requester (or an admin the step did not name);\nanyone else who may not see the run (an ordinary member, a key, an application, an\nid_token, a delegate, another org's caller) is told it does not exist, 404. A run an\napplication requested opens no approval at all (approval_flow.go): the run fails.\n\nWHAT IT DECIDES is the run's open approval record, presented as\n`?approval=<id>&digest=<sha256>`: the id and digest the approver was shown. With\nneither, an authorized approver is answered 428 with the record (operation, target,\nthe canonical parameters and their digest, expiry, policy version) and\nnothing is decided. The parameters are the run's own snapshot of what will run,\nrendered with its trigger payload and earlier outputs.\n`&decision=deny` refuses it. A digest that is not the record's is 409, a request past\nits expiry is 410, a request already decided or made under another policy version is\n409: the first decision wins and nothing later changes it.\n\nThe body, if any, is an ARBITRARY JSON value — an object, an array, a string, a\nnumber, null — and is the approver's note, kept with the decision and handed to the\nsteps after the approval as `payload` of the waitpoint's output\n(`{{approve.payload}}`) beside `approved`, `by` and `approval`. It decides nothing.\n\nUNTYPED, because the body and the address pull the In in opposite directions and it\ncan only answer to one of them.\n\nThe payload is an ARBITRARY JSON value. zip's invoke unmarshals into the In BEFORE\nthe handler runs, so a struct In turns every non-object payload into a 400. The\nobvious repair is a non-struct In (`any` accepts all six shapes), and it trades the\n400 for something quieter: bindURL walks a STRUCT only, so an `any` In never\nreceives :id, GetRun is asked for the empty id, and EVERY resume answers 404 — with\nno 400 anywhere to show for it. That is why TestResumeAcceptsAnyJSONValue pins the\naddressing (a seeded run and an unknown one must answer differently) and not only\nthe acceptance: acceptance alone is green through that retype, verified.\n\nThe size bound is measured on the RAW received bytes before any parse, which is the\nonly place it can be measured — a decoded value has no byte count of its own. That\none IS reachable from a typed op via the raw request, so it is not the blocker.\n\nOne retype looks like it beats both and does not: a STRUCT In holding an id field\nplus an UnmarshalJSON that swallows the whole body. Nothing can fail it, and bindURL\nstill binds :id, so the REST wire is preserved exactly — measured. What it gives up\nis everything typing was for. A tools/call and a ZAP by-name call carry every\nargument in ONE JSON object and bind no path from it, so an In that discards its own\nkeys never receives the address: the tool answers \"run not found\" for a run that\nexists, while the published schema advertises a body of {\"id\": string} this route has\nnever accepted. TestOpsAddressThroughArgumentsAlone is the pin; the four REST pins\nstay green through it, which is why that fifth one exists.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/approvals", zip.Doc{
+		Description: "Creates a pending HIP-1452 approval and projects it into Unified Inbox.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/approvals/:id/cancel", zip.Doc{
+		Description: "Cancels a pending approval request (requester or signed org admin).",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/approvals/:id/consume", zip.Doc{
+		Description: "Delegates directly to consumeInboxApproval so both\n/v1/inbox/approvals/:id/consume and /v1/auto/inbox/:id/consume share one\natomic single-use approved -> consumed transaction in automations_approvals.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/approvals/:id/decide", zip.Doc{
+		Description: "Atomically approves or rejects a pending approval via\napps/auto's existing approveInboxCard / denyInboxCard state machine.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/approvals/:id/revise", zip.Doc{
+		Description: "Implements Edit & Approve safely by superseding the\nprior pending approval and opening a new policy-reviewed pending revision.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/items", zip.Doc{
+		Description: "Ingests a new item into the caller's org Unified Inbox.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/items/:id/resolve", zip.Doc{
+		Description: "Marks a Unified Inbox item resolved and read.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/items/:id/snooze", zip.Doc{
+		Description: "Sets an inbox item's state to snoozed until the requested deadline.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/requests", zip.Doc{
+		Description: "Creates a cross-device hardware dispatch approval\n(`kind: \"device_dispatch\"`) and projects a linked Unified Inbox item.",
 	})
 }

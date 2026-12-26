@@ -24,6 +24,7 @@ func init() {
 			"Stored.bytes":       "Bytes is the size of the copy.",
 			"Stored.free":        "Free and Total are the archive drive's bytes, from the job that can see it.",
 			"Stored.note":        "Note is one line about it.",
+			"Stored.sha256":      "SHA256 is the verified digest of the stored backup artifact, when recorded.",
 			"backupList.backups": "Backups holds one row per scheduled backup, by name.",
 		},
 	})

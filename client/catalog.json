@@ -4767,7 +4767,7 @@
   },
   {
    "id": "get_link",
-   "doc": "Lists your linked accounts and the devices they sit on.\n\nIt answers the caller's own links plus a devices projection of the same rows\nfolded per machine — the cross-machine \"AI Providers / Accounts\" view. A\ndevice is a projection, not a stored entity: its labels come from its\nmost-recently-seen account, so there is no device to create and none to\ngarbage-collect. Revoked links are INCLUDED rather than dropped, because a\nlogged-out account keeps its usage history and audit trail. Scoped to the\ncaller: a validated principal and a non-empty org, else 403.",
+   "doc": "Lists your linked accounts and the devices they sit on.\n\nIt answers the caller's own links plus a devices projection of the same rows\nfolded per machine — the cross-machine \"AI Providers / Accounts\" view. With\n`scope=team` or `scope=all`, it also includes active (`status='linked'`) links\nin the same org whose `share_scope` is `team` or `org`, marking `owned: false`\non teammates' links. Private links of teammates and links from other orgs are\nnever returned. Revoked own links are INCLUDED rather than dropped, because a\nlogged-out account keeps its usage history and audit trail. Scoped to the\ncaller: a validated principal and a non-empty org, else 403.",
    "read": true
   },
   {
@@ -4799,6 +4799,10 @@
    "id": "get_link_usage_summary",
    "doc": "Shows plan consumption and Hanzo spend side by side.\n\nIt answers the global usage board over one window: the caller's own linked\naccounts, metered from each provider's own login, alongside their org's\nHanzo-routed inference. These come from different ledgers and mean different\nthings, so every row is LABELLED by source, by scope and by availability, and\nTHE TWO ARE NEVER SUMMED — a plan's percentage is not money, and a provider's\nown spend is not a Hanzo charge. The rows sit side by side and say what they\nare.\n\nOne resolver fixes the window for both halves, so the two sets always cover\nthe same period. range is one of 1h, 24h, 7d or 30d and defaults to 24h;\nanything else is 400 rather than a silent substitution. A ledger that cannot\nanswer reports available:false instead of a zero that would read as \"no usage\".",
    "read": true
+  },
+  {
+   "id": "patch_link_by_id_share",
+   "doc": "Updates the opt-in sharing scope (`private`, `team`, or `org`) of\none of the caller's own linked accounts.\n\nStrictly owner-only: another user's or another org's id answers 404 so cross-scope\nprobes cannot confirm existence. Sharing is opt-in and defaults to `private`."
   },
   {
    "id": "post_link",

@@ -10,11 +10,10 @@ import (
 
 func init() {
 	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/keys/:id", zip.Doc{
-		Description: "Removes a key; a push or fetch with it fails from the next connection.\nAnswers 204. The person who registered it or an org admin may remove it; any\nother caller, and an id that is not this org's, is not found.",
+		Description: "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
 		Fields: map[string]string{
 			"keyRef.id": "ID is the key's identifier, from the :id path segment.",
 		},
-		Example: json.RawMessage(`{"id":"key_7c2e"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/git DELETE /v1/git/repos/:name", zip.Doc{
 		Description: "Removes a repo's metadata and purges its storage. Answers 204 with\nno body. The metadata row is the source of truth for existence, so a storage\npurge that fails is logged and the delete still succeeds — and a second call\nis a 404, not a second delete. A repository this app does not hold is looked\nfor where getRepo looks next, the org's made workspace on the forge, so a\ncustomer's own repository (or the copy a GitHub link made there) is one a\ndelete can reach, as their list already shows it.",
@@ -184,7 +183,7 @@ func init() {
 		Example: json.RawMessage(`{"group":"lux","page":1,"limit":20}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/keys", zip.Doc{
-		Description: "Reads the keys the caller may see: their own, or every key of the org\nfor an org admin. `repo` narrows to one repository's deploy keys.",
+		Description: "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
 		Fields: map[string]string{
 			"keyList.data":        "Data holds the keys.",
 			"keyListQuery.repo":   "Repo narrows to one repository's deploy keys.",
@@ -735,7 +734,7 @@ func init() {
 		Description: "Serves POST /git-upload-pack — the clone/fetch phase. The RESPONSE\nis the packfile (potentially multi-GB), so it STREAMS: the request body feeds\n`git upload-pack --stateless-rpc` stdin and git's stdout is handed to fasthttp\nas the response body — no pack bytes are buffered in this process.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/keys", zip.Doc{
-		Description: "Registers an SSH public key: the caller's own, or — with `repo` — a deploy\nkey for one repository. Answers 201. A key already registered anywhere is a 409,\nand a repository outside the caller's scope is not found. Deploy keys are an\nadmin's to register; a user key authenticates its owner into this org only.",
+		Description: "Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.",
 		Fields: map[string]string{
 			"keyIn.key":           "Key is the public key as one authorized_keys line (\"ssh-ed25519 AAAA… comment\"). Required.",
 			"keyIn.readOnly":      "ReadOnly limits a deploy key to fetching. Ignored for a user key.",
@@ -750,7 +749,6 @@ func init() {
 			"keyView.repo":        "Repo is the repository a deploy key is bound to; empty for a user key.",
 			"keyView.title":       "Title is the label given at registration.",
 		},
-		Example: json.RawMessage(`{"title":"laptop","key":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… me@laptop"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/git POST /v1/git/link", zip.Doc{
 		Description: "Links every repository of the caller's org that holds no history\nhere and names no link to github.com/<owner>/<name>, where GitHub lets the\ncaller read it. A repository with no such namesake is listed and left alone,\nand one holding history here is listed and never touched. Nothing is fetched:\na linked repository's cache fills on its first read. Org admins only.",
