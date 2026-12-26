@@ -121,6 +121,11 @@
       "url": "/.well-known/agent-skills/_catalog/index.json"
     },
     {
+      "name": "cd",
+      "skill_count": 10,
+      "url": "/.well-known/agent-skills/_cd/index.json"
+    },
+    {
       "name": "channel",
       "skill_count": 4,
       "url": "/.well-known/agent-skills/_channel/index.json"
@@ -189,11 +194,6 @@
       "name": "decisions",
       "skill_count": 1,
       "url": "/.well-known/agent-skills/_decisions/index.json"
-    },
-    {
-      "name": "deploy",
-      "skill_count": 10,
-      "url": "/.well-known/agent-skills/_deploy/index.json"
     },
     {
       "name": "destination",
@@ -277,7 +277,7 @@
     },
     {
       "name": "finance",
-      "skill_count": 14,
+      "skill_count": 19,
       "url": "/.well-known/agent-skills/_finance/index.json"
     },
     {
@@ -332,7 +332,7 @@
     },
     {
       "name": "iam",
-      "skill_count": 33,
+      "skill_count": 35,
       "url": "/.well-known/agent-skills/_iam/index.json"
     },
     {
@@ -382,7 +382,7 @@
     },
     {
       "name": "link",
-      "skill_count": 4,
+      "skill_count": 5,
       "url": "/.well-known/agent-skills/_link/index.json"
     },
     {
@@ -427,7 +427,7 @@
     },
     {
       "name": "node",
-      "skill_count": 2,
+      "skill_count": 3,
       "url": "/.well-known/agent-skills/_node/index.json"
     },
     {
@@ -482,7 +482,7 @@
     },
     {
       "name": "provider",
-      "skill_count": 12,
+      "skill_count": 13,
       "url": "/.well-known/agent-skills/_provider/index.json"
     },
     {
@@ -507,7 +507,7 @@
     },
     {
       "name": "research",
-      "skill_count": 22,
+      "skill_count": 26,
       "url": "/.well-known/agent-skills/_research/index.json"
     },
     {
@@ -539,6 +539,11 @@
       "name": "sbom",
       "skill_count": 2,
       "url": "/.well-known/agent-skills/_sbom/index.json"
+    },
+    {
+      "name": "science",
+      "skill_count": 9,
+      "url": "/.well-known/agent-skills/_science/index.json"
     },
     {
       "name": "security",
@@ -699,9 +704,14 @@
       "name": "x402",
       "skill_count": 2,
       "url": "/.well-known/agent-skills/_x402/index.json"
+    },
+    {
+      "name": "zoo",
+      "skill_count": 9,
+      "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 794,
+  "skill_count": 826,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Hanzo surface..",
@@ -1922,6 +1932,89 @@
       "url": "/.well-known/agent-skills/catalog_catalog/SKILL.md"
     },
     {
+      "description": "Read cd account: Compatibility answer the console UI asks before enabling its buttons.",
+      "digest": "sha256:cc8bfd92884d25fe6b120f1a31a9b5cec95446bcc71ecf51e1b043def2ae2143",
+      "name": "cd_account",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_account/SKILL.md"
+    },
+    {
+      "description": "Read cd applications: Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (declar",
+      "digest": "sha256:4c01406681e7f86a9d964d87f57b1cf50976a4c5e28b9c9b9418c84d7ba0758c",
+      "name": "cd_applications",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_applications/SKILL.md",
+      "works": [
+        "engineering"
+      ]
+    },
+    {
+      "description": "Read cd clusters: Returns the argocd ClusterList of the destinations the caller's applications reconcile into: one entry per distinct destination server, carrying the count of applications reconciling into it..",
+      "digest": "sha256:9fc34eefe262e57e76c113c2ff417b3499012a1511c182b513099cad741a9cc6",
+      "name": "cd_clusters",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_clusters/SKILL.md"
+    },
+    {
+      "description": "Read cd health: Reports whether this deployment can observe the delivery plane..",
+      "digest": "sha256:b5ebd804ed1dbaa5ff86549132687bee427fdf8ab695ce62773766cceff6eae5",
+      "name": "cd_health",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_health/SKILL.md"
+    },
+    {
+      "description": "Read cd live: Answers, for each service, what it is running and whether that is what universe says it should run..",
+      "digest": "sha256:2c2af3cf574f05ccfc0b3488fa3382f542b5fa4c435bb49cd17646fbe5046546",
+      "name": "cd_live",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_live/SKILL.md"
+    },
+    {
+      "description": "Read cd login: Start the sign-in round trip for this console.",
+      "digest": "sha256:4f446b9903c40b8deb5ec78061f05e65e2232985485fb33338fe529766bfec86",
+      "name": "cd_login",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_login/SKILL.md"
+    },
+    {
+      "description": "Read cd projects: Returns the argocd AppProjectList this console groups and filters applications by..",
+      "digest": "sha256:bd1192e30cdd9099fb3b1911c2ca19abc34a2afe84576877c9f5abf50e0bde43",
+      "name": "cd_projects",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_projects/SKILL.md"
+    },
+    {
+      "description": "Read cd release: Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether univ",
+      "digest": "sha256:70545ac3c588a74deaeeda49ac79a1f801455f7110ae1d6f10ea518d4d5c98eb",
+      "name": "cd_release",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_release/SKILL.md"
+    },
+    {
+      "description": "Read cd session: Answers \"is this browser signed in, and if not where does it sign in?\" — the dashboard SPA's bootstrap question, and the only route on this plane that answers for an anonymous caller..",
+      "digest": "sha256:752c3b9674ba65a788f741740b62568404dafa62d51c3fdcd6fa62ac7b9c4f97",
+      "name": "cd_session",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_session/SKILL.md"
+    },
+    {
+      "description": "Read cd stream: Live application fleet updates as Server-Sent Events, Live resource tree for one application, as Server-Sent Events.",
+      "digest": "sha256:87028e2c1f960931b430286df886eac70ddbf2b3a7ece541e02a2d8ebd05d858",
+      "name": "cd_stream",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_stream/SKILL.md"
+    },
+    {
       "description": "Read channel analytics: Returns post delivery counts and upstream engagement metrics for one social channel..",
       "digest": "sha256:40ed2e1d67973e18b2d6585147df7948d8752d44cb225083f0ad382ad7816597",
       "name": "channel_analytics",
@@ -2527,7 +2620,7 @@
     },
     {
       "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's gpu-jobs render queue,",
-      "digest": "sha256:5366ab045e4c44c7e8a56ac062e32d96f04a1192c4ada4e4d5ebb1a897ec1cd4",
+      "digest": "sha256:4b61b7db7449ae6c25fd2e0375b10d260c7e3426abf44c5817f9c113a5982a7b",
       "name": "compute_fleet",
       "service": "compute",
       "type": "skill-md",
@@ -2826,89 +2919,6 @@
       "url": "/.well-known/agent-skills/decisions_corrections/SKILL.md"
     },
     {
-      "description": "Read deploy account: Compatibility answer the console UI asks before enabling its buttons.",
-      "digest": "sha256:c31716d7674c685e1838712d2e646f89a3d36960c10e1782199cd793403cc019",
-      "name": "deploy_account",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_account/SKILL.md"
-    },
-    {
-      "description": "Read deploy applications: Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (de",
-      "digest": "sha256:fd331d882c0d0162e714897be98cd34313ceaae878cb88afe7387778e96a8cbd",
-      "name": "deploy_applications",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_applications/SKILL.md",
-      "works": [
-        "engineering"
-      ]
-    },
-    {
-      "description": "Read deploy clusters: Returns the argocd ClusterList of the destinations the caller's applications reconcile into: one entry per distinct destination server, carrying the count of applications reconciling into it..",
-      "digest": "sha256:658f884d5a3fde81bd63c7a8c3f2e083734214f79bdd43a856f834a21b1e46c8",
-      "name": "deploy_clusters",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_clusters/SKILL.md"
-    },
-    {
-      "description": "Read deploy health: Reports whether this deployment can observe the delivery plane..",
-      "digest": "sha256:7c27bdd13b6186b7c083fb24e73fd47cdaac53a108d33b60a92719c95a279cb7",
-      "name": "deploy_health",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_health/SKILL.md"
-    },
-    {
-      "description": "Read deploy live: Answers, for each service, what it is running and whether that is what universe says it should run..",
-      "digest": "sha256:30fcbc20d49de888ab227aab6690f696dd76fabd0c3f77a587f0c1e19a591066",
-      "name": "deploy_live",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_live/SKILL.md"
-    },
-    {
-      "description": "Read deploy login: Start the sign-in round trip for this console.",
-      "digest": "sha256:488db4955cc90b13a70c160d8dd2938b64014a7ba5ef64c5512860ea05a968e6",
-      "name": "deploy_login",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_login/SKILL.md"
-    },
-    {
-      "description": "Read deploy projects: Returns the argocd AppProjectList this console groups and filters applications by..",
-      "digest": "sha256:6e9951d57aa44fd4164fec0799ec9e118d134c9f0a38da6210e017d979585e4f",
-      "name": "deploy_projects",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_projects/SKILL.md"
-    },
-    {
-      "description": "Read deploy release: Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether ",
-      "digest": "sha256:4263ddd1d85b767cc9736ac9568b52aa123f10db092f41adf1c20a2bc47de791",
-      "name": "deploy_release",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_release/SKILL.md"
-    },
-    {
-      "description": "Read deploy session: Answers \"is this browser signed in, and if not where does it sign in?\" — the dashboard SPA's bootstrap question, and the only route on this plane that answers for an anonymous caller..",
-      "digest": "sha256:a24fb0abe5f416048ba9ffc84ab71a13e318fb4104f9b766328789e1b718a727",
-      "name": "deploy_session",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_session/SKILL.md"
-    },
-    {
-      "description": "Read deploy stream: Live application fleet updates as Server-Sent Events, Live resource tree for one application, as Server-Sent Events.",
-      "digest": "sha256:22d45d845f206f58c06b6c8832a6daeb91b9a64f28e59fafb622ebab0e61049e",
-      "name": "deploy_stream",
-      "service": "deploy",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/deploy_stream/SKILL.md"
-    },
-    {
       "description": "Read destination destination: Reports every destination this deployment can forward to, each with the caller org's connection state: whether it is connected, whether it is enabled, whether a credential resolves right now, and the config fields the console renders for it., Reports",
       "digest": "sha256:590836e93b014401d028df429e250dad4ff6412896db4addf65e327a2d0c951e",
       "name": "destination_destination",
@@ -3177,7 +3187,7 @@
     },
     {
       "description": "Read eval scores: Is the score events your org has recorded, narrowed by any of name, runName and traceId..",
-      "digest": "sha256:3ca8734f9668b90b45f2cb3d0e7b5a91bbd31b302e23b71cca122faece99b6d3",
+      "digest": "sha256:9fe568ebd92b48b3ccf1f5bdc9aa1705a281e3170f3258b7354d79aec0aee460",
       "name": "eval_scores",
       "service": "eval",
       "type": "skill-md",
@@ -3188,7 +3198,7 @@
     },
     {
       "description": "Read eval traces: Is the traces behind your evaluations — one per model call an evaluation made, carrying its input, output, model and timing — narrowed by any of sessionId, runName and datasetName..",
-      "digest": "sha256:18f0cddae062b3973f31285e02ccf583c846c2ecaf76293a4560ab79df7eff13",
+      "digest": "sha256:35923554b30b9edeb754988d39991afaf16bde242d936718d8d9312b04c89cdb",
       "name": "eval_traces",
       "service": "eval",
       "type": "skill-md",
@@ -3328,7 +3338,7 @@
     },
     {
       "description": "Read finance accounts: Returns the org's chart of accounts — the seeded fixed chart every posting key in the ledger refers to..",
-      "digest": "sha256:2eba72d310c7d0379585bb14311be1f726cbdfc66fc9a1d58566f9a49af26f0b",
+      "digest": "sha256:f44d2653c35eb465e854b6d1e67df7779d4b1debbba093ce6f66dd29ca8e103d",
       "name": "finance_accounts",
       "service": "finance",
       "type": "skill-md",
@@ -3336,11 +3346,27 @@
     },
     {
       "description": "Read finance bank: Returns the org's normalized bank transactions, newest first — every row the import and connector paths have ingested, with its amount in exact cents, its direction, and whether it has been matched to a voucher yet., Returns the org's unmatched bank inflows and",
-      "digest": "sha256:171ee545d32d48f1335c7047e34b84a9412dc01aaf7962a566f821f91ba76d6c",
+      "digest": "sha256:6203643405ecfff0f06009c48609e3450a3927c0a1dca6970134c8d0d125d69e",
       "name": "finance_bank",
       "service": "finance",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/finance_bank/SKILL.md"
+    },
+    {
+      "description": "Read finance close: Computes the live Agentic Month-End Close Readiness Checklist for a YYYY-MM period: Trial Balance proof, Balance Sheet equation proof, 5900 Uncategorized balance and count, unreconciled bank transactions, open inbox documents, ledger anomalies, due active sche",
+      "digest": "sha256:1be184f947d204545321383f5c993775f38ca5c4b4a0ecdaea4fe1223396d967",
+      "name": "finance_close",
+      "service": "finance",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/finance_close/SKILL.md"
+    },
+    {
+      "description": "Read finance consolidated: Executes full ASC 810 multi-entity holding-company consolidation for the caller's org over an optional (from, to] window: reads standalone P&L and Balance Sheet for the parent and every >= 51%-owned subsidiary (explicitly excluding < 51% minority affili",
+      "digest": "sha256:3165efb867479d0065d50795183b70cdde0360bf114525d8c0466edad180d13b",
+      "name": "finance_consolidated",
+      "service": "finance",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/finance_consolidated/SKILL.md"
     },
     {
       "description": "Read finance contribution: Returns what one reference earned and cost in the caller's own books: revenue, refunds, cloud cost and any other cost actually posted under it, summed in whole cents from the vouchers already in the ledger, each component naming the vouchers it came fro",
@@ -3349,6 +3375,22 @@
       "service": "finance",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/finance_contribution/SKILL.md"
+    },
+    {
+      "description": "Read finance diligence: Assembles a single atomic Republic Reg CF financial diligence bundle over the caller's own ledger: Trial Balance, accrual P&L, Balance Sheet, deterministic SaaS metrics, Asset/Liability/Equity registers, Month-End Close status & certificate, full GL audit-",
+      "digest": "sha256:35cdec80d9cde9ea82ecadf5251c26647c3706eb691cdf9d7eaaf28c3cf465a9",
+      "name": "finance_diligence",
+      "service": "finance",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/finance_diligence/SKILL.md"
+    },
+    {
+      "description": "Read finance entities: Returns every legal entity registered in the caller's holding-company hierarchy, including ownership percentage in basis points, ASC 810 consolidation eligibility (parent or >= 51% ownership), and accounting source tags..",
+      "digest": "sha256:a0022695ef2392d467f3db0de35ecad4cf7c1bf688ba1ed336c69814337ef539",
+      "name": "finance_entities",
+      "service": "finance",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/finance_entities/SKILL.md"
     },
     {
       "description": "Read finance export: Returns the complete financial package for the caller's org over (from, to]: the trial balance, the P&L, the balance sheet, and the GL detail behind them — the four statements a tax preparer or an investor asks for, assembled from the one ledger in a single r",
@@ -3360,7 +3402,7 @@
     },
     {
       "description": "Read finance gl: Returns the org's most recent GL Entry rows, newest first..",
-      "digest": "sha256:1c50954bfabeee6d6ea28fe2199ec97ba0558a7f8477fd83439be5055bc85eb0",
+      "digest": "sha256:a7c94e89d03e2ab9995558539adcdb1dfb1771675a2b420b5e5339023c3b80f1",
       "name": "finance_gl",
       "service": "finance",
       "type": "skill-md",
@@ -3368,7 +3410,7 @@
     },
     {
       "description": "Read finance inbox: Returns the org's open document queue — everything uploaded but not yet booked, newest first, each with its extracted summary and the confidence the scanner resolved its category at..",
-      "digest": "sha256:b19f4df29dbf23ed40cb364de67c9d04fd4a80d5932d29cb463f468ef4fed1e0",
+      "digest": "sha256:fa69cf2e0150e630d171c3e44769c9b55cf3e4425c25c2ba14356141b0602034",
       "name": "finance_inbox",
       "service": "finance",
       "type": "skill-md",
@@ -3379,7 +3421,7 @@
     },
     {
       "description": "Read finance metrics: Returns the org's deterministic SaaS-metrics snapshot over an optional (from, to] window — MRR, ARR, revenue, COGS, burn, gross margin, net income, cash, deferred revenue, monthly burn and runway — as raw int64-cent figures AND the same figures already forma",
-      "digest": "sha256:1e0b659a47d25c5b1ac6401d097abeb2b3e387e072e91e343cd51758f74de6f0",
+      "digest": "sha256:351ee5d2eb1a2f59d7da55716f41459866775e13bc5799cbf29acea69873a427",
       "name": "finance_metrics",
       "service": "finance",
       "type": "skill-md",
@@ -3390,7 +3432,7 @@
     },
     {
       "description": "Read finance pnl: Returns the org's accrual-basis Profit & Loss over an optional (from, to] window of RFC3339 posting times: recognized revenue, matched cost, and the net..",
-      "digest": "sha256:112f2905c36f4dfac3f3ef283142c83e96a786d5bf6c0c5532841edeca77a129",
+      "digest": "sha256:ee6d3fc9f6c2156ef634f1cdbc1e4c480d4d534e879eee5931ac8c4755cd6cf8",
       "name": "finance_pnl",
       "service": "finance",
       "type": "skill-md",
@@ -3401,7 +3443,7 @@
     },
     {
       "description": "Read finance position: Returns the org's Balance Sheet as of `to` (empty = all time), with the Assets == Liabilities + Equity equation proof..",
-      "digest": "sha256:386707cd542cbd93bc8349d60e91fb08bcaca3c1fae0e002818673cf83f61fe7",
+      "digest": "sha256:b6cfb2cdcd2e95bfb9fbe15983dfa6d925cd39875166ab4861541fe0d4581fe8",
       "name": "finance_position",
       "service": "finance",
       "type": "skill-md",
@@ -3412,7 +3454,7 @@
     },
     {
       "description": "Read finance questions: Returns the clarifying questions the caller's own recent GL raises — the unusual postings a founder should look at (outliers, reversals, round-offs, uncosted revenue, an overdrawn wallet), sharpest first..",
-      "digest": "sha256:79c60fdea5c1f5fe43516a8f37865056d7d35f1ad2084927147b3248612fe30c",
+      "digest": "sha256:141db87097beb753c109cadff63f4efebc9b7a8c2ed7528b6a50ecf187f1204b",
       "name": "finance_questions",
       "service": "finance",
       "type": "skill-md",
@@ -3420,11 +3462,19 @@
     },
     {
       "description": "Read finance rules: Returns the org's auto-categorization rules, highest priority first..",
-      "digest": "sha256:9f77a1fca025c4fb7f6b9807bd207745a3edb8ad7b8bc8f8d1d3a6e9a40a41f2",
+      "digest": "sha256:bd775cf5b997c7131e51afb9891b19fb3d3d8a3cbc304576315664205213be2d",
       "name": "finance_rules",
       "service": "finance",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/finance_rules/SKILL.md"
+    },
+    {
+      "description": "Read finance schedules: Returns all automated accrual, prepaid amortization, depreciation, and deferred-revenue schedules persisted for the caller's org..",
+      "digest": "sha256:88f3a4e873501122315647b918f8bde053eb97865ae9a2b121974bc6378409ab",
+      "name": "finance_schedules",
+      "service": "finance",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/finance_schedules/SKILL.md"
     },
     {
       "description": "Read finance transactions: Returns the org's booked ledger as a single-line register, newest first: one row per voucher, with its date, description, vendor, category, source and amount in exact cents..",
@@ -3436,7 +3486,7 @@
     },
     {
       "description": "Read finance trial: Returns the org's trial balance over an optional [from, to] window of RFC3339 posting times, including the opening/closing columns and the TotalDebit == TotalCredit proof that the books balance..",
-      "digest": "sha256:d8b1df199677e12064b592bc3fe2e340b063e9c86fa1040c64966be4ab7c4a91",
+      "digest": "sha256:c7fc6deabaf14a75dc6d86263b6c55f1a6026e1cc1e43faf86b2e373dd22a0b4",
       "name": "finance_trial",
       "service": "finance",
       "type": "skill-md",
@@ -3444,7 +3494,7 @@
     },
     {
       "description": "Read finance vendors: Returns the org's vendor book: each canonical vendor, the alias spellings a receipt may print it under, and the expense account new bills from it default to..",
-      "digest": "sha256:2c73aafa501d080163deb78751e8c1e3f8dfa582e442402d7db439e45cbc21b0",
+      "digest": "sha256:01585a82313e836e37c8a9d7379fddc55d858ccc0e478f3b63264c649ebf2223",
       "name": "finance_vendors",
       "service": "finance",
       "type": "skill-md",
@@ -3966,12 +4016,28 @@
       "url": "/.well-known/agent-skills/iam_linked-accounts/SKILL.md"
     },
     {
+      "description": "Read iam login: Lists the factors a held sign-in may be answered with, which of them has a code out, and a masked destination for each..",
+      "digest": "sha256:431ca494ce7138494f5f9e9f3dcd929aa09fa5b43daffc4d9a4628b1434c4ae2",
+      "name": "iam_login",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_login/SKILL.md"
+    },
+    {
       "description": "Read iam memberships: Answers either question about who belongs where: which organizations one person can act in, or who can act in one organization..",
       "digest": "sha256:d751c64a12de8c847e5c14fdee877d2b650df878282923346aca1d45d37a8128",
       "name": "iam_memberships",
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_memberships/SKILL.md"
+    },
+    {
+      "description": "Read iam mfa: Reads the second step a held sign-in is waiting on, from the challenge cookie the sign-in page holds: its kind, and the factors it may be answered with — preferred first, each saying whether a code is already out and showing a masked destination..",
+      "digest": "sha256:140eb25e185eb08249b600e623f098906d30f8fc1cc4f5041be80e9b5fbc15d1",
+      "name": "iam_mfa",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_mfa/SKILL.md"
     },
     {
       "description": "Read iam oauth: Starts a sign-in — the address you send a browser to, and the beginning of every OAuth and OpenID Connect flow., Completes the round-trip: it resolves and burns the single-use transaction (checking expiry + browser binding), exchanges and verifies the IdP response",
@@ -4079,7 +4145,7 @@
     },
     {
       "description": "Read iam users: Returns a page of the people in an organization, with the total so you can page through the rest., Returns one person in your organization, addressed by their username or by their email address..",
-      "digest": "sha256:97f12d54cdd8f2b6716ebd5c1285f024c4a83693e497147dab7db8eddf9765fc",
+      "digest": "sha256:47281fe23ffa8f104a77b00652984ae7719e365d88c406053ee1faf9da6a68d5",
       "name": "iam_users",
       "service": "iam",
       "type": "skill-md",
@@ -4110,8 +4176,8 @@
       "url": "/.well-known/agent-skills/iam_webauthn-credentials/SKILL.md"
     },
     {
-      "description": "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Returns the OpenID Connect discovery document — the one UR",
-      "digest": "sha256:93478dfa9014be83ac7621cd9ee61ac467202cce0da45c57776c44e6ba3ccd47",
+      "description": "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Publishes the public keys that verify the tokens issued he",
+      "digest": "sha256:55698e0c08598620dfc2b6a62a9bc3fe0d7106b34d43092641afc3c3999e425e",
       "name": "iam_well-known",
       "service": "iam",
       "type": "skill-md",
@@ -4443,6 +4509,14 @@
       "url": "/.well-known/agent-skills/library_unowned/SKILL.md"
     },
     {
+      "description": "Read link activity: Reads the caller's own pilot counters at a fixed watermark..",
+      "digest": "sha256:d94cb33d18ce457faac307abed3999eb74b4b1bf522b84991bd33f70c6d76d33",
+      "name": "link_activity",
+      "service": "link",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/link_activity/SKILL.md"
+    },
+    {
       "description": "Read link devices: Shows one machine: its accounts, usage and live sessions..",
       "digest": "sha256:58205fe9560f1ac6486f05591a74d5f65f1aa252f0aa52cf94791c3a2fb8914c",
       "name": "link_devices",
@@ -4452,7 +4526,7 @@
     },
     {
       "description": "Read link link: Lists your linked accounts and the devices they sit on., Reads one linked account..",
-      "digest": "sha256:4b21def5600bfd351bef7b5e6bae172b2f9218c8184609209029ef4412454c79",
+      "digest": "sha256:9be3900aefc74261a900de3297a30386d66daf884304d0e7f654b93be0955158",
       "name": "link_link",
       "service": "link",
       "type": "skill-md",
@@ -4759,6 +4833,14 @@
       "service": "node",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/node_node/SKILL.md"
+    },
+    {
+      "description": "Read node si at home: Returns the canonical HIP-0310 §6.1 hanzo-open-ai-market-rates/v1 7-resource reference rate schedule used by SI @ Home nodes and PoUI verifiers., Returns the HIP-0310 / ZIP-0095 SI @ Home & Uniform-Subspace Evo public relay status, canonical Hanzo Mainnet (c",
+      "digest": "sha256:bdec7908085a284014f19c61501e4d75f2ee4e0f86e0d415501fdfb4d5cd2868",
+      "name": "node_si-at-home",
+      "service": "node",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/node_si-at-home/SKILL.md"
     },
     {
       "description": "Read notify health: Reports that the notify send surface is mounted..",
@@ -5791,6 +5873,14 @@
       "url": "/.well-known/agent-skills/provider_provider/SKILL.md"
     },
     {
+      "description": "Read provider quickbooks: Queries the connected QuickBooks Online company's Chart of Accounts (`SELECT * FROM Account MAXRESULTS 1000`) using the org's KMS-custodied OAuth credential, automatically rotating expiring access tokens before calling Intuit., Lists every QuickBooks Onl",
+      "digest": "sha256:81d64c0287f6fea65355e5c3afb02c8d74a2f0d944e40b73d962f564febea631",
+      "name": "provider_quickbooks",
+      "service": "provider",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/provider_quickbooks/SKILL.md"
+    },
+    {
       "description": "Read provider slack: Lists Slack conversations for the caller's connected workspace., Read one Slack file's bytes., Install the Hanzo app into a Slack workspace.",
       "digest": "sha256:3a7b785336610ab86d936ce1413093cf6c42c503ef4f56df24fc27ca37eff996",
       "name": "provider_slack",
@@ -6002,12 +6092,28 @@
       ]
     },
     {
+      "description": "Read research correlate: Aggregates and ranks research runs and experiments by (agent_model, agent_harness), computing mean/min/max score, delta and percent improvement vs baseline, pass rate, count, cost, and duration..",
+      "digest": "sha256:a8555cbbb2e82b44acefd1407a6a6f22c3ac590d1bba8ef954886d60006e1a93",
+      "name": "research_correlate",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_correlate/SKILL.md"
+    },
+    {
       "description": "Read research decisions: Answers every version of the org's decisions, newest first, each with its ordinal and the version it supersedes..",
       "digest": "sha256:655a86b239a42fdf37d7ae130fa27a7070584d3b2295903a7a65f48388f70b6a",
       "name": "research_decisions",
       "service": "research",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/research_decisions/SKILL.md"
+    },
+    {
+      "description": "Read research dispatch: Returns the durable state, scheduler_id, and Science Ledger receipt for one managed science dispatch job..",
+      "digest": "sha256:05ee0467ce97e68294d126bbc0819e22404a2b8cead6ffd37d873f77b74233a5",
+      "name": "research_dispatch",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_dispatch/SKILL.md"
     },
     {
       "description": "Read research evaluations: Answers the org's evaluations, newest first, the latest filing of each Evaluation Run..",
@@ -6029,8 +6135,16 @@
       ]
     },
     {
+      "description": "Read research expected runs: Returns registered expected runs reconciled against the org's canonical runs, reporting which expected runs are complete, missing, partial, inconsistent, unknown, mismatched, or untagged..",
+      "digest": "sha256:0d8457b3a134f9a39b172d7efa42e2b614bb3e16537d6cf2b897b9cb56fb164e",
+      "name": "research_expected-runs",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_expected-runs/SKILL.md"
+    },
+    {
       "description": "Read research experiments: Returns the caller org's CANONICAL experiments — the deterministic deduped view over the versioned history., Returns every retained version of an experiment stable id (`?id=<stable_id>`), ordered ascending by server `seq` so anyone can audit that a `pla",
-      "digest": "sha256:578b31292a21a0fcce29c990c4624e20921ab8661ea43f70f8bae778ceef26b5",
+      "digest": "sha256:8517534e35d573957e65156d77c7d0a30222065f62936153b9b941913b3e264a",
       "name": "research_experiments",
       "service": "research",
       "type": "skill-md",
@@ -6075,6 +6189,14 @@
       "url": "/.well-known/agent-skills/research_promotions/SKILL.md"
     },
     {
+      "description": "Read research receipts: Lists the run receipts the ledger holds for the caller's project, newest first: the artifacts filed as kind result whose bytes are JSON naming a hanzo-run-receipt schema..",
+      "digest": "sha256:90b82d20212b9be9c6c144c5f6bf96347512ec00ebd4067248c5d3f1d0a82f16",
+      "name": "research_receipts",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_receipts/SKILL.md"
+    },
+    {
       "description": "Read research regressions: Returns the org's canonical HIP-1404 RegressionRecords newest-first..",
       "digest": "sha256:8be1a6a04384ee5dbf2e92bc4c2ffd75ad829ccfa92b0db92c58ec743acabb41",
       "name": "research_regressions",
@@ -6084,7 +6206,7 @@
     },
     {
       "description": "Read research runs: Returns the caller org's recorded executions with their derived completion..",
-      "digest": "sha256:7ae1aa0bee6793ea495abcbf6270f8026d891978342f36654af0163294172a1c",
+      "digest": "sha256:1034ab0765ac499303a1297b0314c8ea7d3bbd78e52c87a5f81b341469abe86d",
       "name": "research_runs",
       "service": "research",
       "type": "skill-md",
@@ -6115,7 +6237,7 @@
     },
     {
       "description": "Read research summary: Returns the caller org overview summary — counts of experiments, evidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown, and recent verdicts..",
-      "digest": "sha256:77f2fe78d28a5b479ac36dc5e877e0ab483cb4e13637e0ac383468ce2fd630fc",
+      "digest": "sha256:6a555a92d07e85a615da844a9b9bfde172293596346140d2f00919d95530d162",
       "name": "research_summary",
       "service": "research",
       "type": "skill-md",
@@ -6307,6 +6429,78 @@
       "service": "sbom",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/sbom_sbom/SKILL.md"
+    },
+    {
+      "description": "Read science benchmarks: Returns the canonical model-agnostic Hanzo Science benchmark specifications (including recursive-si-v1 with its 6 tracks, 6 ablation arms, and efficiency/attribution schema)., Returns one canonical Hanzo Science benchmark specification by id..",
+      "digest": "sha256:a0a63e5fabd81c4575d37d425598b0008ef0ab71fd21e2004bb3cf919fa3dbc7",
+      "name": "science_benchmarks",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_benchmarks/SKILL.md"
+    },
+    {
+      "description": "Read science credits: Returns the symmetric scientific discovery credit leaderboard, awarding equal 1:1 weight to confirmed_improvements and falsification_discoveries (contradicted_claim, leaked_holdout, contamination_finding, negative_control, verified_audit) so auditor and expe",
+      "digest": "sha256:4fdb99a03dde4c792d0a23de742eb89d67a51c1f460e0f009917a65a060f5f65",
+      "name": "science_credits",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_credits/SKILL.md"
+    },
+    {
+      "description": "Read science health: Reports liveness of the /v1/science composition surface..",
+      "digest": "sha256:5ea12d17978efcc01ad1fbb5ed17e8e70710e172cb48c77abc32934abbaeb6d8",
+      "name": "science_health",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_health/SKILL.md"
+    },
+    {
+      "description": "Read science operations: Returns append-only science operation pointers filtered by program, runId, studyId, benchmarkId, candidateId, kind, or status..",
+      "digest": "sha256:573b2f3f510064a38fb3436f99bbd54d9aaae9e46e8d76f6e3ef0351dc74fbcd",
+      "name": "science_operations",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_operations/SKILL.md"
+    },
+    {
+      "description": "Read science programs: Returns every Hanzo Science program for the caller's org and project, overlaying tenant customizations onto the canonical eight default programs., Returns one Hanzo Science program by slug..",
+      "digest": "sha256:c2d192f8b2a5bc497d4cd1f070273a5e15090a4f14e130ef9ade1f3acd1092e4",
+      "name": "science_programs",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_programs/SKILL.md"
+    },
+    {
+      "description": "Read science protocols: Returns all canonical model-agnostic Hanzo Science autopilot protocol specifications (including surgical-1by1-autopilot-v1)., Returns one canonical Hanzo Science autopilot protocol specification by id..",
+      "digest": "sha256:5b897077dfcf965b623d4cb6acb738c76b3313f9f515deb346d6ff300b7e8efe",
+      "name": "science_protocols",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_protocols/SKILL.md"
+    },
+    {
+      "description": "Read science runs: Returns the complete cross-surface lineage for one shared run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation..",
+      "digest": "sha256:97db06f20084d32f19177859a4b46934bcaabffcfd17953a177f930e284ebd03",
+      "name": "science_runs",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_runs/SKILL.md"
+    },
+    {
+      "description": "Read science studies: Lists scientific studies in the caller's org and project., Returns one study definition by id., Reconciles a study's pre-registered expected runs against all append-only operations recorded for it, preserving failed and partial runs visibly..",
+      "digest": "sha256:0b9e49e794add56855af11899b68b1abe28248d5f8b3e6f53a1b0ce680aa0fa7",
+      "name": "science_studies",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_studies/SKILL.md"
+    },
+    {
+      "description": "Read science topology: Returns the Unified Hanzo Science composition map linking the nine canonical operations (design..publish) onto the eight existing Hanzo APIs with zero duplicate evidence databases..",
+      "digest": "sha256:03448ef03ee84ba74d85e5b8a26573d90f660855016d86c9633bbafaec3f1eab",
+      "name": "science_topology",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_topology/SKILL.md"
     },
     {
       "description": "Read security findings: Is the org's findings — rule, severity, path, line, masked preview and fingerprint — newest first, across scans or within one., Returns a single finding: which rule fired, where (path and line), the masked preview and the SHA-256 fingerprint of the secret ",
@@ -7106,7 +7300,7 @@
     },
     {
       "description": "Read wallet wallet: Returns the caller org's wallets, newest first, optionally NARROWED within the org by project, agent or account., Returns one of the caller org's wallets: its scope, custody kind, tier, chain and on-chain address..",
-      "digest": "sha256:f9906253523dbde7b10fd465b83182586a5603d7a73315e70a69f127b8543fe9",
+      "digest": "sha256:4bb6866c41ffa193a412642d2660f01c6e1190971ae8afc62d95df4434f8aca8",
       "name": "wallet_wallet",
       "service": "wallet",
       "type": "skill-md",
@@ -7251,6 +7445,78 @@
       "service": "x402",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/x402_settlements/SKILL.md"
+    },
+    {
+      "description": "Read zoo chain: Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links..",
+      "digest": "sha256:704a17a6f999facf650baf72d134301ddbecb536654baba9ad8a14dc34b1cd16",
+      "name": "zoo_chain",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_chain/SKILL.md"
+    },
+    {
+      "description": "Read zoo commons: Returns the unified zoo.network Open Network Social Commons feed across all shareable AI artifact kinds (weight, mem, agent, dataset, policy, system, study)., Returns one Open Network Social Commons artifact by ID..",
+      "digest": "sha256:f1164beb075a5307a627e1392deb4c403735e96a8e2f348550d0e6566c11cfe6",
+      "name": "zoo_commons",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_commons/SKILL.md"
+    },
+    {
+      "description": "Read zoo datasets: Indexes training & evaluation datasets referenced across visible research studies, benchmarks, runs, and artifacts..",
+      "digest": "sha256:fb8d7f52e708b5fcc62d72527d3120a5698338cf8525fea7284791aca09c5682",
+      "name": "zoo_datasets",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_datasets/SKILL.md"
+    },
+    {
+      "description": "Read zoo federated: Returns open network federated training & DSO status (ZIP-0410 / ZIP-0423), honestly distinguishing spec_and_reference from live_rounds..",
+      "digest": "sha256:d0121321c72b70d23561dffbf92c3e4ad4eb3164c53af876facc1fe02969706b",
+      "name": "zoo_federated",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_federated/SKILL.md"
+    },
+    {
+      "description": "Read zoo health: Reports liveness of /v1/zoo and live readiness of its composed upstream sources (research, models, and chain)..",
+      "digest": "sha256:b4f60de230376cb70ad05bd12aad2360a9f4fa81d727da7a6c935ce9c3518114",
+      "name": "zoo_health",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_health/SKILL.md"
+    },
+    {
+      "description": "Read zoo memory banks: Returns cross-model Shared Memory Banks mountable across compatible Zoo models and monetizable on zoo.network., Returns one Shared Memory Bank by ID, enforcing scope visibility..",
+      "digest": "sha256:3c8afa8bb01b095c1612a3d74a6f288996a45e9b4452d442bf71715f0611382b",
+      "name": "zoo_memory-banks",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_memory-banks/SKILL.md"
+    },
+    {
+      "description": "Read zoo models: Returns every model in the Model Zoo with real benchmark scores, strictly measured 0..100 radar axes (null when unmeasured), telemetry, and compatible shared memory banks., Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, and",
+      "digest": "sha256:5003d8dcd5abb6cbc62757eab96084e9f47f79be8a8fd1873ac7a53e8f973656",
+      "name": "zoo_models",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_models/SKILL.md"
+    },
+    {
+      "description": "Read zoo overview: Returns the aggregated Zoo summary across models, studies, runs, datasets, verified discoveries, Satori milestones, federated DSO status, shared memory banks / social commons, and live chain state..",
+      "digest": "sha256:2bf18869233e8a447b3398a5baa3d4fcaf01800698e12450c09790935ff830ac",
+      "name": "zoo_overview",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_overview/SKILL.md"
+    },
+    {
+      "description": "Read zoo runs: Provides a filterable, cursor-paginated explorer across all visible training, evolution, inference, systems, memory, federated, and benchmark runs..",
+      "digest": "sha256:bf2ce5d9252e5deb70af79ba7613a58a5ce3ae5b1cb253019a09c30328ec31b8",
+      "name": "zoo_runs",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_runs/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

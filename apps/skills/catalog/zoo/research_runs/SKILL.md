@@ -20,13 +20,18 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
+| `agent_harness` | query | no | string | AgentHarness narrows to runs executed by one or more comma-separated agent harnesses. |
+| `agent_model` | query | no | string | AgentModel narrows to runs executed by one or more comma-separated agent models. |
 | `benchmark` | query | no | string | Benchmark narrows to the runs measured against these tasks: one, or several separated by commas, any of which a run may have measured. |
+| `candidate` | query | no | string | Candidate narrows to the runs that name one candidate_id (sha256:<hex>): the runs the promotion gate reads for it. |
 | `category` | query | no | string | Category keeps, of each run's measures, those whose category is one of these (comma-separated) or lies under one: `vs-claude-code` keeps `vs-claude-code/search`. It narrows a run's measures and never drops the run. |
 | `completion` | query | no | string | Completion narrows by the DERIVED completion: complete, partial, inconsistent or unknown. `partial` is the query that finds runs whose numbers were published before they finished. Anything outside those four is refused rather than quietly matching nothing. |
 | `cursor` | query | no | string | Cursor continues a listing: pass back the previous page's `next`, with the same query. Omit it for the first page. |
+| `experiment_group` | query | no | string | ExperimentGroup narrows to runs belonging to one head-to-head experiment_group. |
 | `id` | query | no | string | ID narrows to the runs with these ids: one, which is how a single run is read, or several separated by commas, any of which a run may carry. |
 | `key` | query | no | string | Key narrows to the runs of one measurement identity — the derived `key` a run carries, which a client computes the same way before it spends. A complete run here is a measurement already paid for. |
 | `limit` | query | no | integer | Limit is how many runs one page carries, 1 to 200. Absent or 0, it is 100: a listing longer than that is read by its `next`. |
+| `mcp_client` | query | no | string | MCPClient narrows to runs submitted via a specific MCP client identifier. |
 | `metric` | query | no | string | Metric keeps, of each run's measures, those whose metric is one of these (comma-separated). It narrows a run's measures and never drops the run. |
 | `org` | query | no | string | Org is the org whose runs a caller with no org of its own reads, and then only the runs that org granted public. A caller with an org reads its own, and this is not consulted. |
 | `project` | query | no | string | Project narrows to one project. Empty reads the org's whole set. |

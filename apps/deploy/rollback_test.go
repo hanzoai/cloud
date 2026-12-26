@@ -149,7 +149,7 @@ func call(t *testing.T, s *cloud.Service[state], method, path, body string, head
 
 func rollbackTo(revision string) string { return `{"revision":"` + revision + `"}` }
 
-const siteSyncPath = "/v1/deploy/applications/site-hanzo-ai/sync"
+const siteSyncPath = "/v1/cd/applications/site-hanzo-ai/sync"
 
 // A site is an application of its own org: listed, read and described for its
 // members (and a SuperAdmin acting in that org), and not found for anyone else.
@@ -157,15 +157,15 @@ func TestAnOrgsSitesAreItsApplications(t *testing.T) {
 	standInSites(t)
 	s := fakeService(hanzoGit())
 
-	code, body := call(t, s, http.MethodGet, "/v1/deploy/applications", "", hanzoMember, nil)
+	code, body := call(t, s, http.MethodGet, "/v1/cd/applications", "", hanzoMember, nil)
 	if code != http.StatusOK || !strings.Contains(body, `"name":"site-hanzo-ai"`) {
 		t.Fatalf("list as a hanzo member = %d, want site-hanzo-ai in %s", code, body)
 	}
-	if code, body := call(t, s, http.MethodGet, "/v1/deploy/applications", "", acmeMember, nil); code != http.StatusOK || strings.Contains(body, "site-hanzo-ai") {
+	if code, body := call(t, s, http.MethodGet, "/v1/cd/applications", "", acmeMember, nil); code != http.StatusOK || strings.Contains(body, "site-hanzo-ai") {
 		t.Fatalf("list as another org = %d %s, want no hanzo site", code, body)
 	}
 
-	code, body = call(t, s, http.MethodGet, "/v1/deploy/applications/site-hanzo-ai", "", hanzoMember, nil)
+	code, body = call(t, s, http.MethodGet, "/v1/cd/applications/site-hanzo-ai", "", hanzoMember, nil)
 	if code != http.StatusOK {
 		t.Fatalf("read = %d %s", code, body)
 	}
@@ -181,7 +181,7 @@ func TestAnOrgsSitesAreItsApplications(t *testing.T) {
 	}
 
 	for _, suffix := range readsOfAnApp {
-		path := "/v1/deploy/applications/site-hanzo-ai" + suffix
+		path := "/v1/cd/applications/site-hanzo-ai" + suffix
 		for who, h := range map[string]map[string]string{"hanzo member": hanzoMember, "SuperAdmin in hanzo": superInHanzo} {
 			if code, body := call(t, s, http.MethodGet, path, "", h, nil); code != http.StatusOK {
 				t.Errorf("GET %s as %s = %d %s, want 200", path, who, code, body)
@@ -193,7 +193,7 @@ func TestAnOrgsSitesAreItsApplications(t *testing.T) {
 			}
 		}
 	}
-	if code, body := call(t, s, http.MethodGet, "/v1/deploy/applications/site-hanzo-ai/revisions/"+relGood+"/metadata", "", hanzoMember, nil); code != http.StatusOK || !strings.Contains(body, "v977") {
+	if code, body := call(t, s, http.MethodGet, "/v1/cd/applications/site-hanzo-ai/revisions/"+relGood+"/metadata", "", hanzoMember, nil); code != http.StatusOK || !strings.Contains(body, "v977") {
 		t.Fatalf("metadata of the earlier release = %d %s, want deployment v977", code, body)
 	}
 }
@@ -243,10 +243,10 @@ func TestARollbackOutsideItsGrantIsRefused(t *testing.T) {
 	}{
 		{"a site syncs only to a revision", siteSyncPath, "", hanzoMember, nil, http.StatusBadRequest},
 		{"another org's site is not found", siteSyncPath, rollbackTo(relGood), acmeMember, nil, http.StatusNotFound},
-		{"a site the org does not hold is not found", "/v1/deploy/applications/site-nope/sync", rollbackTo(relGood), hanzoMember, nil, http.StatusNotFound},
+		{"a site the org does not hold is not found", "/v1/cd/applications/site-nope/sync", rollbackTo(relGood), hanzoMember, nil, http.StatusNotFound},
 		{"an unvalidated caller is refused", siteSyncPath, rollbackTo(relGood), map[string]string{"X-Org-Id": "hanzo"}, nil, http.StatusForbidden},
-		{"a member may not roll back a CD Application", "/v1/deploy/applications/hanzo-git/sync", rollbackTo("1111aaaa"), hanzoMember, nil, http.StatusForbidden},
-		{"a member may not sync a CD Application", "/v1/deploy/applications/hanzo-git/sync", "", hanzoMember, nil, http.StatusForbidden},
+		{"a member may not roll back a CD Application", "/v1/cd/applications/hanzo-git/sync", rollbackTo("1111aaaa"), hanzoMember, nil, http.StatusForbidden},
+		{"a member may not sync a CD Application", "/v1/cd/applications/hanzo-git/sync", "", hanzoMember, nil, http.StatusForbidden},
 		{"a key limited to sync may not roll back", siteSyncPath, rollbackTo(relGood), hanzoMember, keyOf("product:deploy", "deploy:sync"), http.StatusForbidden},
 		{"a revision longer than any is a 400", siteSyncPath, rollbackTo(strings.Repeat("a", maxRevisionLen+1)), hanzoMember, nil, http.StatusBadRequest},
 	} {
@@ -275,7 +275,7 @@ func TestAKeyLimitedToRollbackReadsAndRollsBackOnly(t *testing.T) {
 	bot := key("product:deploy", "deploy:rollback")
 	asKey := map[string]string{"X-User-Id": "hanzo/grok-bot-iam", "X-Org-Id": "hanzo"}
 
-	if code, body := call(t, s, http.MethodGet, "/v1/deploy/applications", "", asKey, &bot); code != http.StatusOK || !strings.Contains(body, "site-hanzo-ai") {
+	if code, body := call(t, s, http.MethodGet, "/v1/cd/applications", "", asKey, &bot); code != http.StatusOK || !strings.Contains(body, "site-hanzo-ai") {
 		t.Fatalf("list = %d %s, want the org's sites", code, body)
 	}
 	if code, body := call(t, s, http.MethodPost, siteSyncPath, rollbackTo(relGood), asKey, &bot); code != http.StatusOK {
@@ -286,8 +286,8 @@ func TestAKeyLimitedToRollbackReadsAndRollsBackOnly(t *testing.T) {
 	}
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodPost, siteSyncPath, ""},                             // a sync is not a rollback
-		{http.MethodPost, "/v1/deploy/applications/hanzo-git/sync", ""}, // nor a CD sync
-		{http.MethodGet, "/v1/deploy/settings", ""},                     // nor the console's configuration
+		{http.MethodPost, "/v1/cd/applications/hanzo-git/sync", ""}, // nor a CD sync
+		{http.MethodGet, "/v1/cd/settings", ""},                     // nor the console's configuration
 	} {
 		if code, body := call(t, s, tc.method, tc.path, tc.body, asKey, &bot); code != http.StatusForbidden {
 			t.Errorf("%s %s = %d %s, want 403", tc.method, tc.path, code, body)
@@ -314,10 +314,10 @@ func TestACDApplicationRollsBackToAnEarlierCommit(t *testing.T) {
 		}, "status", "history")
 		return app
 	}
-	gitSync := "/v1/deploy/applications/hanzo-git/sync"
+	gitSync := "/v1/cd/applications/hanzo-git/sync"
 
 	s := fakeService(manual())
-	code, body := call(t, s, http.MethodGet, "/v1/deploy/applications/hanzo-git", "", superHeaders, nil)
+	code, body := call(t, s, http.MethodGet, "/v1/cd/applications/hanzo-git", "", superHeaders, nil)
 	var read argoApp
 	if code != http.StatusOK || json.Unmarshal([]byte(body), &read) != nil {
 		t.Fatalf("read = %d %s", code, body)
@@ -352,7 +352,7 @@ func TestACDApplicationRollsBackToAnEarlierCommit(t *testing.T) {
 	}
 	// An App CR keeps no history, so it has nothing to roll back to.
 	cr := fakeService(appCR("App", "hanzo", "iam", "u1", "ghcr.io/hanzoai/iam", "v1", "Running", 1, 1))
-	if code, body := call(t, cr, http.MethodPost, "/v1/deploy/applications/iam/sync", rollbackTo("v0"), superHeaders, nil); code != http.StatusConflict {
+	if code, body := call(t, cr, http.MethodPost, "/v1/cd/applications/iam/sync", rollbackTo("v0"), superHeaders, nil); code != http.StatusConflict {
 		t.Fatalf("App CR rollback = %d %s, want 409", code, body)
 	}
 }

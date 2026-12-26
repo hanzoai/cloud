@@ -20,6 +20,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
+| `entity` | query | no | string | Entity optionally selects an isolated legal entity ledger under the org (e.g. "hanzo-industries" or "hanzo-ai"). Empty reads the org's default ledger. |
 | `sandbox` | query | no | string | Sandbox reads the org's SANDBOX ledger when it is exactly "true"; anything else reads the live one. |
 
 ## Response

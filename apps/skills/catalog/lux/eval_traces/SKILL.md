@@ -20,10 +20,14 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
+| `benchmarkId` | query | no | string | BenchmarkID narrows to traces linked to one benchmark id. |
+| `candidateId` | query | no | string | CandidateID narrows to traces linked to one evolution candidate id. |
 | `datasetName` | query | no | string | Dataset narrows to the calls made against one dataset. |
 | `limit` | query | no | integer | Limit caps the rows returned. It defaults to 100 and is capped at 500; a non-positive or unparseable value falls back to the default rather than failing, because a typo about paging is not a reason to refuse a read. |
+| `runId` | query | no | string | RunID narrows to traces linked to one shared execution run id. |
 | `runName` | query | no | string | RunName narrows to the calls one run made. |
 | `sessionId` | query | no | string | SessionID narrows to one session, which for an evaluation is one run. |
+| `studyId` | query | no | string | StudyID narrows to traces linked to one study id. |
 
 ## Response
 

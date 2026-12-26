@@ -11,7 +11,7 @@ import (
 
 // App is the peer's name, which is also the socket it answers on. It is the
 // ONE place this package spells it.
-const App = "deploy"
+const App = "cd"
 
 // Ops is every op this peer answers, in the spelling the wire uses.
 //

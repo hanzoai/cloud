@@ -1,4 +1,4 @@
-// stream.go — GET /v1/deploy/stream/applications: the ArgoCD applications watch
+// stream.go — GET /v1/cd/stream/applications: the ArgoCD applications watch
 // as Server-Sent Events. The applications view opens this the moment it loads and
 // keeps it open for live fleet updates; a 404 here makes the SPA error-toast.
 //
@@ -48,13 +48,13 @@ type streamResult struct {
 	Result applicationWatchEvent `json:"result"`
 }
 
-// dashStreamApps is GET /v1/deploy/stream/applications — the applications watch as
+// dashStreamApps is GET /v1/cd/stream/applications — the applications watch as
 // SSE. Tenant-scoped (resolveScope): a SuperAdmin streams the whole fleet, a validated
 // org member streams ONLY its own org's apps; anyone else 403s. 503 when no cluster
 // client is configured.
 func dashStreamApps(s *cloud.Service[state], c *zip.Ctx) error {
 	// readiness BEFORE the scope gate: the readiness of the cluster client is already
-	// public via /v1/deploy/health, and the direct-call fail-closed test asserts the 503.
+	// public via /v1/cd/health, and the direct-call fail-closed test asserts the 503.
 	if err := ready(s); err != nil {
 		return err
 	}

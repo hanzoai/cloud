@@ -1,0 +1,88 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "base_url": "https://api.zoo.ngo",
+  "brand": "zoo",
+  "generated_by": "plugin/gen-skills",
+  "issuer": "https://zoolabs.id",
+  "mcp": {
+    "description": "Model Context Protocol over JSON-RPC 2.0 — one POST per message, stateless, protocol revision 2026-07-28. tools/list answers without a credential with one tool per subsystem (its operations in the \"op\" enum) plus \"describe\", which returns one operation's input schema. tools/call names a subsystem tool and carries {\"op\": <operation>, \"input\": <its arguments>}; it takes the same bearer the REST API does, and a call that carries none is answered 401 with a WWW-Authenticate header naming the resource metadata at /.well-known/oauth-protected-resource, which names the authorization server to sign in at. The tool surface is the public contract: the operator's admin product is not offered, and a name that would disclose a secret or mutate an identity is withheld — the list says how many, under _meta.",
+    "method": "POST",
+    "url": "https://api.zoo.ngo/v1/mcp"
+  },
+  "skill_count": 9,
+  "skills": [
+    {
+      "description": "Read science benchmarks: Returns the canonical model-agnostic Zoo Science benchmark specifications (including recursive-si-v1 with its 6 tracks, 6 ablation arms, and efficiency/attribution schema)., Returns one canonical Zoo Science benchmark specification by id..",
+      "digest": "sha256:0166fd82a5a1a8586428e406a64b5eba40e540036b61d6f3125148019cbd3439",
+      "name": "science_benchmarks",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_benchmarks/SKILL.md"
+    },
+    {
+      "description": "Read science credits: Returns the symmetric scientific discovery credit leaderboard, awarding equal 1:1 weight to confirmed_improvements and falsification_discoveries (contradicted_claim, leaked_holdout, contamination_finding, negative_control, verified_audit) so auditor and expe",
+      "digest": "sha256:f80e3e6a889c3866cd1b5dbfc82a663cf24db6369fc3d874bf38bf1bc94f9e3a",
+      "name": "science_credits",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_credits/SKILL.md"
+    },
+    {
+      "description": "Read science health: Reports liveness of the /v1/science composition surface..",
+      "digest": "sha256:01354477fffcf6dd0ec11971f7a78fe0216d58d18bb40067204358578de8d185",
+      "name": "science_health",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_health/SKILL.md"
+    },
+    {
+      "description": "Read science operations: Returns append-only science operation pointers filtered by program, runId, studyId, benchmarkId, candidateId, kind, or status..",
+      "digest": "sha256:02f19a6ea81425dbe14fba6cbfeda30e3e7d60a02897302fc76d442c355e69a2",
+      "name": "science_operations",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_operations/SKILL.md"
+    },
+    {
+      "description": "Read science programs: Returns every Zoo Science program for the caller's org and project, overlaying tenant customizations onto the canonical eight default programs., Returns one Zoo Science program by slug..",
+      "digest": "sha256:b59829394a8b3de0e7ad0885d2da7f5caf445e91f376917b28ff39a737f47625",
+      "name": "science_programs",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_programs/SKILL.md"
+    },
+    {
+      "description": "Read science protocols: Returns all canonical model-agnostic Zoo Science autopilot protocol specifications (including surgical-1by1-autopilot-v1)., Returns one canonical Zoo Science autopilot protocol specification by id..",
+      "digest": "sha256:b4223d647f2ed55c828dd830a6812d46a9e05e653dc1acc931dd2053b9b0c55a",
+      "name": "science_protocols",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_protocols/SKILL.md"
+    },
+    {
+      "description": "Read science runs: Returns the complete cross-surface lineage for one shared run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation..",
+      "digest": "sha256:1cb2694055520e894fc6b67f618215fc0afda558eca443d879ad0f748fa4ce3b",
+      "name": "science_runs",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_runs/SKILL.md"
+    },
+    {
+      "description": "Read science studies: Lists scientific studies in the caller's org and project., Returns one study definition by id., Reconciles a study's pre-registered expected runs against all append-only operations recorded for it, preserving failed and partial runs visibly..",
+      "digest": "sha256:b9bcfa64c1bf4c02a603a9f2c84d76c7b5faa629b84b6adf7520bd5c788b903f",
+      "name": "science_studies",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_studies/SKILL.md"
+    },
+    {
+      "description": "Read science topology: Returns the Unified Zoo Science composition map linking the nine canonical operations (design..publish) onto the eight existing Zoo APIs with zero duplicate evidence databases..",
+      "digest": "sha256:3aadd30661930cfe79e244b13f402071b87235a9af131f94961ebcd51d893eac",
+      "name": "science_topology",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_topology/SKILL.md"
+    }
+  ],
+  "spec_version": "8.0.0"
+}

@@ -23,6 +23,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 |---|---|---|---|---|
 | `name` | path | yes | string |  |
 | `owner` | path | yes | string |  |
+| `confirmed` | query | no | boolean | Confirmed narrows the page to the accounts whose address a code proved (User.Confirmed): what a leaderboard filters on to count people. |
 | `email` | query | no | string | Email narrows the page to the accounts carrying one address. Looking a person up by their address is a QUERY over the collection, not an item read: an address is not the natural key, two rows in one org can carry one, and a caller that gets a page SEES both — where a single-item read would have to choose, and choosing is how somebody joins a team under a colleague's identity. |
 | `isAdmin` | query | no | boolean | IsAdmin narrows the page to the org's admins: the accounts that live in it with the org-admin flag. Admins by membership are on the org's roster, GET /v1/iam/memberships?org=, with role admin or owner. The SuperAdmins are the people of the admin org, GET /v1/iam/users?owner=admin, which only a SuperAdmin reads. |
 | `limit` | query | no | integer |  |

@@ -1,4 +1,4 @@
-// scope.go — the TENANT SCOPE of a /v1/deploy request, and the IAM-owned project
+// scope.go — the TENANT SCOPE of a /v1/cd request, and the IAM-owned project
 // reflection.
 //
 // This plane was SuperAdmin-only: it listed App CRs across ALL platform
@@ -56,7 +56,7 @@ const (
 	projectLabel = "app.kubernetes.io/part-of"
 )
 
-// scope is the resolved tenant view of a /v1/deploy request. A SuperAdmin sees the
+// scope is the resolved tenant view of a /v1/cd request. A SuperAdmin sees the
 // WHOLE fleet (org == "", superAdmin == true); a normal org sees ONLY its own rows
 // (org == its injective slug, superAdmin == false).
 type scope struct {
@@ -108,7 +108,7 @@ func resolveScope(c *zip.Ctx) (scope, bool) {
 // scope, and it is always the same value: forbidden(). The PRESENTATION — a
 // browser NAVIGATION is bounced to sign-in, because a 403 page with no way to
 // sign in is a dead end, while every API/XHR call keeps its 403 — belongs to the
-// one middleware every /v1/deploy route passes through: bounce.
+// one middleware every /v1/cd route passes through: bounce.
 //
 // They were braided together in a single refuse(c) that only a handler holding
 // the request could call. A typed op holds no request, so keeping them braided
@@ -136,7 +136,7 @@ func navigating(c *zip.Ctx) bool {
 
 // bounce turns a REFUSED browser navigation into the sign-in redirect, and leaves
 // every other answer alone. Installed once, on the root and confined by path to
-// the /v1/deploy prefixes this subsystem declares (routes, deploy.go), so it
+// the /v1/cd prefixes this subsystem declares (routes, deploy.go), so it
 // covers the typed ops and the raw handlers with one rule.
 //
 // It reads the ANSWER, not the caller: a 403 is the only thing it reshapes, and

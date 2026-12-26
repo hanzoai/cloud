@@ -1,18 +1,18 @@
-// dashboard.go — the ArgoCD-UI-compatible projection API at /v1/deploy/*,
+// dashboard.go — the ArgoCD-UI-compatible projection API at /v1/cd/*,
 // fed the App-CR projection (projection.go). NO argocd api-server, NO
 // repo-server, NO redis, NO stored Application/AppProject CRD — every response
 // is synthesized from our operator App CRs. The FRONTEND is NOT here: the
 // monochrome dashboard ships as the `hanzoai/spa`-based `cd-ui` App CR served at
 // cd.hanzo.ai/ (base-href /); this plane is only the same-origin API it calls (no /api/, no inner /v1):
 //
-//	GET  /v1/deploy/settings          → AuthSettings (auth disabled; IAM gates at the edge)
-//	GET  /v1/deploy/session/userinfo  → {loggedIn:true,...}
-//	GET  /v1/deploy/version              → VersionMessage
-//	GET  /v1/deploy/account/can-i/*   → {"value":"yes"}
-//	GET  /v1/deploy/applications                          → ApplicationList (projected)
-//	GET  /v1/deploy/applications/{name}                   → Application (projected)
-//	GET  /v1/deploy/applications/{name}/resource-tree     → ApplicationTree
-//	POST /v1/deploy/applications/{name}/sync              → sync the application, or roll it back
+//	GET  /v1/cd/settings          → AuthSettings (auth disabled; IAM gates at the edge)
+//	GET  /v1/cd/session/userinfo  → {loggedIn:true,...}
+//	GET  /v1/cd/version              → VersionMessage
+//	GET  /v1/cd/account/can-i/*   → {"value":"yes"}
+//	GET  /v1/cd/applications                          → ApplicationList (projected)
+//	GET  /v1/cd/applications/{name}                   → Application (projected)
+//	GET  /v1/cd/applications/{name}/resource-tree     → ApplicationTree
+//	POST /v1/cd/applications/{name}/sync              → sync the application, or roll it back
 //
 // SECURITY — TENANT-SCOPED reads, SuperAdmin-only writes, fail-closed (scope.go):
 // the READ projections (applications list/detail/resource-tree, clusters, projects,
@@ -53,8 +53,8 @@ import (
 // dashPrefix is the API base the monochrome dashboard SPA calls. The FE itself
 // is NOT served here — it ships as the `hanzoai/spa`-based `cd-ui` App CR served
 // at cd.hanzo.ai/ (base-href /); this cloud plane is ONLY the IAM-gated
-// projection API at cd.hanzo.ai/v1/deploy/*, same-origin with the SPA (no CORS).
-const dashPrefix = "/v1/deploy"
+// projection API at cd.hanzo.ai/v1/cd/*, same-origin with the SPA (no CORS).
+const dashPrefix = "/v1/cd"
 
 // registerDashboardRoutes wires the ArgoCD-UI-compatible API surface (no FE —
 // the SPA is a separate hanzoai/spa App). Called from routes() (deploy.go), which
@@ -95,7 +95,7 @@ func registerDashboardRoutes(app cloud.Router, s *cloud.Service[state]) {
 	// plane's: its route is a fiber WILDCARD (argocd asks about a
 	// resource/action/subresource triple, which is several segments), and zip's
 	// Template returns a pattern holding no ':' UNCHANGED (address.go:61-64), so a
-	// typed op would publish "/v1/deploy/account/can-i/*" while cloud's translate
+	// typed op would publish "/v1/cd/account/can-i/*" while cloud's translate
 	// renders the LIVE route as "{wildcard1}" (openapi/openapi.go:807-823). The two
 	// readings then name different paths and openapi.Fold refuses the whole
 	// document (openapi/openapi.go:699-705, "has no live route") — so this app
@@ -132,9 +132,9 @@ func registerDashboardRoutes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/projects", o.projects)
 
 	// The CD plane's own state (gitops.go) — the git source it polls, the commit it
-	// last applied, and its deploy history. Fleet infrastructure with no tenant
-	// dimension, so SuperAdmin-only rather than scope-resolved.
-	g.Get("/gitops", o.gitops)
+	// last applied, and its deploy history. Mounted at the flat root GET /v1/cd
+	// beside /v1/ci and /v1/git.
+	g.Get("", o.gitops)
 	// What each service runs (live.go): its images, the commit each was built
 	// from, the universe commit CD applied, and CD's verdicts. Scoped as gitops is.
 	g.Get("/live", o.live)
@@ -260,7 +260,7 @@ type consoleSettings struct {
 	// App CRs in the platform namespaces, never declared in an arbitrary one.
 	AppsInAnyNamespaceEnabled bool `json:"appsInAnyNamespaceEnabled"`
 	// DexConfig carries no connectors. This console does not run Dex; its sign-in is
-	// GET /v1/deploy/login, which is an IAM authorization-code round trip.
+	// GET /v1/cd/login, which is an IAM authorization-code round trip.
 	DexConfig struct {
 		// Connectors is always empty.
 		Connectors []deployEmpty `json:"connectors"`
@@ -291,7 +291,7 @@ type consoleSettings struct {
 	KustomizeVersions []string `json:"kustomizeVersions"`
 	// OidcConfig is always null. The SPA's own OIDC flow is deliberately not
 	// configured — identity is owned by Hanzo IAM at the edge and minted for this
-	// host by GET /v1/deploy/login.
+	// host by GET /v1/cd/login.
 	OidcConfig *deployEmpty `json:"oidcConfig"`
 	// Plugins is always empty: this plane loads no argocd config-management plugins.
 	Plugins []deployEmpty `json:"plugins"`
@@ -309,7 +309,7 @@ type consoleSettings struct {
 	// Url is the console's public origin, https://cd.hanzo.ai.
 	Url string `json:"url"`
 	// UserLoginsDisabled is true: the SPA must not render its own username/password
-	// form. Signing in goes through IAM, at GET /v1/deploy/login.
+	// form. Signing in goes through IAM, at GET /v1/cd/login.
 	UserLoginsDisabled bool `json:"userLoginsDisabled"`
 }
 
@@ -319,7 +319,7 @@ type consoleSettings struct {
 // Every value is a CONSTANT of this projection rather than configuration read
 // from anywhere: the SPA's own login form is reported disabled and its OIDC
 // config null because Hanzo IAM owns identity at the edge and this console's
-// sign-in is GET /v1/deploy/login, and every argocd feature the projection does
+// sign-in is GET /v1/cd/login, and every argocd feature the projection does
 // not implement — status badges, Dex connectors, config-management plugins,
 // kustomize versions, the exec terminal, apps-in-any-namespace, the hydrator,
 // sync-with-replace — is reported off. Platform SuperAdmin only.

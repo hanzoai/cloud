@@ -22,11 +22,12 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | yes | string | ID is the link to act on, from the path. It is scoped to the caller, so another user's or org's id is a 404. |
+| `scope` | query | no | string |  |
 
 ## Response
 
 - `/v1/link` → `link.linkList` object with fields: `devices`, `links`.
-- `/v1/link/{id}` → `link.linkView` object with fields: `account`, `billing`, `createdAt`, `host`, `id`, `kind`, `lastSeen`, `machine`, `os`, `plan`, `provider`, `status`.
+- `/v1/link/{id}` → `link.linkView` object with fields: `account`, `billing`, `createdAt`, `host`, `id`, `kind`, `lastSeen`, `machine`, `os`, `owned`, `plan`, `provider`.
 
 ## Example
 

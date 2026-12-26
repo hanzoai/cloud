@@ -247,7 +247,7 @@ var fleetPlugins = []cloud.Plugin{
 		Shutdown: cloud.CtxShutdown(x402.Shutdown),
 	},
 	{
-		Name:       "deploy",
+		Name:       "cd",
 		Price:      cloud.Free,
 		Use:        deploy.Use,
 		OwnsHealth: true,

@@ -12,28 +12,28 @@ import (
 	"zap-proto.io/zip"
 )
 
-// TestDeployRoutesRequireAdmin (RED LOW-2): every mounted /v1/deploy route EXCEPT
+// TestDeployRoutesRequireAdmin (RED LOW-2): every mounted /v1/cd route EXCEPT
 // the public health probe must 403 without X-User-IsAdmin=true, and must NOT 403
-// with it. This guards the guard: a future refactor that adds an /v1/deploy or
-// /v1/deploy/ui route without wrapping it in guard() breaks this test.
+// with it. This guards the guard: a future refactor that adds an /v1/cd or
+// /v1/cd/ui route without wrapping it in guard() breaks this test.
 func TestDeployRoutesRequireAdmin(t *testing.T) {
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	routes(app, fakeService()) // the COMPLETE surface: native + engine + dashboard
 
 	guarded := []struct{ method, path string }{
 		// engine
-		{"POST", "/v1/deploy/reconcile"},
-		// projection API — clean /v1/deploy/<resource> (no /api/, no inner /v1)
-		{"GET", "/v1/deploy/settings"},
-		{"GET", "/v1/deploy/version"},
-		{"GET", "/v1/deploy/account/can-i/applications/get/x"},
-		{"GET", "/v1/deploy/applications"},
-		{"GET", "/v1/deploy/applications/cloud"},
-		{"GET", "/v1/deploy/applications/cloud/resource-tree"},
-		{"POST", "/v1/deploy/applications/cloud/sync"},
+		{"POST", "/v1/cd/reconcile"},
+		// projection API — clean /v1/cd/<resource> (no /api/, no inner /v1)
+		{"GET", "/v1/cd/settings"},
+		{"GET", "/v1/cd/version"},
+		{"GET", "/v1/cd/account/can-i/applications/get/x"},
+		{"GET", "/v1/cd/applications"},
+		{"GET", "/v1/cd/applications/cloud"},
+		{"GET", "/v1/cd/applications/cloud/resource-tree"},
+		{"POST", "/v1/cd/applications/cloud/sync"},
 		// destination clusters + AppProjects (the applications view's side lists)
-		{"GET", "/v1/deploy/clusters"},
-		{"GET", "/v1/deploy/projects"},
+		{"GET", "/v1/cd/clusters"},
+		{"GET", "/v1/cd/projects"},
 	}
 	for _, r := range guarded {
 		// WITHOUT admin → 403 (the guard, fail-closed).
@@ -61,12 +61,12 @@ func TestDeployRoutesRequireAdmin(t *testing.T) {
 	}
 
 	// The health probe is DELIBERATELY public (liveness without a JWT) — never 403.
-	resp, err := app.Test(httptest.NewRequest("GET", "/v1/deploy/health", nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+	resp, err := app.Test(httptest.NewRequest("GET", "/v1/cd/health", nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("health: %v", err)
 	}
 	if resp.StatusCode == http.StatusForbidden {
-		t.Error("/v1/deploy/health must stay public (probe-able without a JWT)")
+		t.Error("/v1/cd/health must stay public (probe-able without a JWT)")
 	}
 	_ = resp.Body.Close()
 
@@ -75,9 +75,9 @@ func TestDeployRoutesRequireAdmin(t *testing.T) {
 	// nothing: /login only redirects, /callback refuses anything but a token this
 	// deployment verifies for a member of the admin org.
 	for _, r := range []struct{ method, path string }{
-		{"GET", "/v1/deploy/login"},
-		{"GET", "/v1/deploy/callback"},
-		{"POST", "/v1/deploy/logout"},
+		{"GET", "/v1/cd/login"},
+		{"GET", "/v1/cd/callback"},
+		{"POST", "/v1/cd/logout"},
 	} {
 		resp, err := app.Test(httptest.NewRequest(r.method, r.path, nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 		if err != nil {
@@ -92,14 +92,14 @@ func TestDeployRoutesRequireAdmin(t *testing.T) {
 
 	// Logout must NOT be reachable as a GET: it changes state, and a cross-site
 	// top-level navigation carries a SameSite=Lax cookie.
-	resp, err = app.Test(httptest.NewRequest("GET", "/v1/deploy/logout", nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+	resp, err = app.Test(httptest.NewRequest("GET", "/v1/cd/logout", nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("GET logout: %v", err)
 	}
 	code := resp.StatusCode
 	_ = resp.Body.Close()
 	if code != http.StatusMethodNotAllowed && code != http.StatusNotFound {
-		t.Errorf("GET /v1/deploy/logout = %d, want 404/405 (logout is POST-only)", code)
+		t.Errorf("GET /v1/cd/logout = %d, want 404/405 (logout is POST-only)", code)
 	}
 }
 
@@ -111,7 +111,7 @@ func TestUserInfoIsPublicBootstrap(t *testing.T) {
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	routes(app, fakeService())
 
-	resp, err := app.Test(httptest.NewRequest("GET", "/v1/deploy/session/userinfo", nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+	resp, err := app.Test(httptest.NewRequest("GET", "/v1/cd/session/userinfo", nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("userinfo: %v", err)
 	}
@@ -127,8 +127,8 @@ func TestUserInfoIsPublicBootstrap(t *testing.T) {
 	if body["loggedIn"] != false {
 		t.Errorf("anonymous loggedIn = %v, want false", body["loggedIn"])
 	}
-	if body["loginUrl"] != "/v1/deploy/login" {
-		t.Errorf("loginUrl = %v, want /v1/deploy/login", body["loginUrl"])
+	if body["loginUrl"] != "/v1/cd/login" {
+		t.Errorf("loginUrl = %v, want /v1/cd/login", body["loginUrl"])
 	}
 	// No identity may leak to an anonymous caller — not even an empty placeholder.
 	for _, k := range []string{"username", "iss", "groups", "email", "org", "logoutUrl"} {
@@ -144,7 +144,7 @@ func TestUserInfoIsPublicBootstrap(t *testing.T) {
 	}
 
 	// A SuperAdmin gets the real identity on the same route.
-	req := httptest.NewRequest("GET", "/v1/deploy/session/userinfo", nil)
+	req := httptest.NewRequest("GET", "/v1/cd/session/userinfo", nil)
 	req.Header.Set("X-User-IsAdmin", "true")
 	req.Header.Set("X-User-Id", "cto")
 	resp2, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})

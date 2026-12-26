@@ -312,7 +312,7 @@ func TestTriggerDeduplicationAndPruneFuse(t *testing.T) {
 
 // TestReconcileEndpoint_SuperAdminFailClosedAndMultiCR verifies SuperAdmin
 // fail-closed gating, multi-CR reconciliation, ?source=<name> filtering,
-// fallback when no CRs exist, and GET /v1/deploy/gitops integration.
+// fallback when no CRs exist, and GET /v1/cd integration.
 func TestReconcileEndpoint_SuperAdminFailClosedAndMultiCR(t *testing.T) {
 	s := fakeServiceWithEngine(
 		cdAppCR("universe-iam", "hanzo-cd", "hanzo-platform",
@@ -361,27 +361,27 @@ func TestReconcileEndpoint_SuperAdminFailClosedAndMultiCR(t *testing.T) {
 		"anonymous":  {},
 		"org member": {"X-User-Id": "u1", "X-Org-Id": "hanzo"},
 	} {
-		resp := post("/v1/deploy/reconcile", hdr)
+		resp := post("/v1/cd/reconcile", hdr)
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusForbidden {
-			t.Fatalf("%s POST /v1/deploy/reconcile = %d, want 403", label, resp.StatusCode)
+			t.Fatalf("%s POST /v1/cd/reconcile = %d, want 403", label, resp.StatusCode)
 		}
 	}
 
 	// 2. SuperAdmin gets 503 when DEPLOY_ENGINE_ENABLED is off.
 	t.Setenv("DEPLOY_ENGINE_ENABLED", "false")
-	resp := post("/v1/deploy/reconcile", map[string]string{"X-User-IsAdmin": "true"})
+	resp := post("/v1/cd/reconcile", map[string]string{"X-User-IsAdmin": "true"})
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("disabled SuperAdmin POST /v1/deploy/reconcile = %d, want 503", resp.StatusCode)
+		t.Fatalf("disabled SuperAdmin POST /v1/cd/reconcile = %d, want 503", resp.StatusCode)
 	}
 
 	// 3. SuperAdmin reconciles all discovered CRs.
 	t.Setenv("DEPLOY_ENGINE_ENABLED", "true")
-	resp = post("/v1/deploy/reconcile", map[string]string{"X-User-IsAdmin": "true"})
+	resp = post("/v1/cd/reconcile", map[string]string{"X-User-IsAdmin": "true"})
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("SuperAdmin POST /v1/deploy/reconcile = %d, want 200", resp.StatusCode)
+		t.Fatalf("SuperAdmin POST /v1/cd/reconcile = %d, want 200", resp.StatusCode)
 	}
 	var agg reconcileReport
 	if err := json.NewDecoder(resp.Body).Decode(&agg); err != nil {
@@ -396,7 +396,7 @@ func TestReconcileEndpoint_SuperAdminFailClosedAndMultiCR(t *testing.T) {
 
 	// 4. Single-source reconcile via ?source=universe-iam.
 	syncedNames = nil
-	respOne := post("/v1/deploy/reconcile?source=universe-iam", map[string]string{"X-User-IsAdmin": "true"})
+	respOne := post("/v1/cd/reconcile?source=universe-iam", map[string]string{"X-User-IsAdmin": "true"})
 	defer respOne.Body.Close()
 	if respOne.StatusCode != http.StatusOK {
 		t.Fatalf("POST ?source=universe-iam = %d, want 200", respOne.StatusCode)
@@ -410,14 +410,14 @@ func TestReconcileEndpoint_SuperAdminFailClosedAndMultiCR(t *testing.T) {
 	}
 
 	// 5. Unknown ?source returns 404.
-	respMissing := post("/v1/deploy/reconcile?source=nonexistent", map[string]string{"X-User-IsAdmin": "true"})
+	respMissing := post("/v1/cd/reconcile?source=nonexistent", map[string]string{"X-User-IsAdmin": "true"})
 	respMissing.Body.Close()
 	if respMissing.StatusCode != http.StatusNotFound {
 		t.Fatalf("POST ?source=nonexistent = %d, want 404", respMissing.StatusCode)
 	}
 
-	// 6. GET /v1/deploy/gitops surfaces the embedded reconcile state seamlessly.
-	body := getJSON(t, s, "/v1/deploy/gitops")
+	// 6. GET /v1/cd surfaces the embedded reconcile state seamlessly.
+	body := getJSON(t, s, "/v1/cd")
 	if body["installed"] != true {
 		t.Fatalf("gitops installed = %v, want true", body["installed"])
 	}
@@ -440,7 +440,7 @@ func TestReconcileEndpoint_SuperAdminFailClosedAndMultiCR(t *testing.T) {
 		}
 	}
 	if !foundIAM {
-		t.Fatal("universe-iam missing from GET /v1/deploy/gitops")
+		t.Fatal("universe-iam missing from GET /v1/cd")
 	}
 }
 

@@ -363,7 +363,7 @@ var productStems = []string{
 	"lsp",       // …and the live language server beside it
 	"search",    //
 	"git",       // source control
-	"deploy",    // ship it
+	"cd",        // ship it
 	"exec",      // run it
 	"project",   // …and the things shipped
 	"websearch", //

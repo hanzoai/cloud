@@ -2,9 +2,9 @@ package deploy
 
 // The documented list must return the applications that exist.
 //
-// GET /v1/deploy/applications projected `hanzo.ai/v1` App CRs, and the production
+// GET /v1/cd/applications projected `hanzo.ai/v1` App CRs, and the production
 // cluster holds ZERO of them; the 328 applications actually deployed are
-// `apps.hanzo.ai/v1alpha1` Applications, reachable only through /v1/deploy/gitops.
+// `apps.hanzo.ai/v1alpha1` Applications, reachable only through /v1/cd.
 // The endpoint an operator reaches for answered `items: []` — a complete, correct,
 // useless answer.
 
@@ -21,13 +21,13 @@ import (
 	"hanzo.ai/cloud/sdk"
 )
 
-// listApplicationsAs drives GET /v1/deploy/applications with the given identity
+// listApplicationsAs drives GET /v1/cd/applications with the given identity
 // headers and returns status + decoded body.
 func listApplicationsAs(t *testing.T, s *cloud.Service[state], headers map[string]string) (int, map[string]any) {
 	t.Helper()
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	routes(app, s)
-	req := httptest.NewRequest("GET", "/v1/deploy/applications", nil)
+	req := httptest.NewRequest("GET", "/v1/cd/applications", nil)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -117,7 +117,7 @@ func TestApplicationsDoesNotWidenForATenant(t *testing.T) {
 
 // TestApplicationsWithoutTheCDCRDIsNotAnError pins that a cluster with no Hanzo CD
 // contributes nothing rather than failing the request — the same treatment
-// /v1/deploy/gitops gives an absent CRD.
+// /v1/cd gives an absent CRD.
 func TestApplicationsWithoutTheCDCRDIsNotAnError(t *testing.T) {
 	s := fakeService() // no CD Applications at all
 	status, body := listApplicationsAs(t, s, map[string]string{"X-User-IsAdmin": "true"})
@@ -131,8 +131,8 @@ func TestApplicationsWithoutTheCDCRDIsNotAnError(t *testing.T) {
 
 // TestApplicationsAndGitOpsExposeOrgAuthorizedCDAppsWithStrictTenantIsolation
 // pins that an org-authorized caller in "hanzo" sees the CD Applications in the
-// namespace the platform derived for it (tenant-hanzo) on /v1/deploy/applications,
-// /v1/deploy/applications/{name}, and /v1/deploy/gitops without requiring
+// namespace the platform derived for it (tenant-hanzo) on /v1/cd/applications,
+// /v1/cd/applications/{name}, and /v1/cd without requiring
 // X-User-IsAdmin, never the platform's own namespace hanzo, which only shares its
 // name, and that another tenant ("acme") sees none of them.
 func TestApplicationsAndGitOpsExposeOrgAuthorizedCDAppsWithStrictTenantIsolation(t *testing.T) {
@@ -154,26 +154,26 @@ func TestApplicationsAndGitOpsExposeOrgAuthorizedCDAppsWithStrictTenantIsolation
 		t.Fatalf("hanzo org caller saw %v, want [cloud iam]", names)
 	}
 
-	// 2. Detail view /v1/deploy/applications/cloud works for "hanzo" org caller and 404s for "acme".
-	resp := getAs(t, s, "/v1/deploy/applications/cloud", map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "u-grok"})
+	// 2. Detail view /v1/cd/applications/cloud works for "hanzo" org caller and 404s for "acme".
+	resp := getAs(t, s, "/v1/cd/applications/cloud", map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "u-grok"})
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("hanzo GET /v1/deploy/applications/cloud = %d, want 200", resp.StatusCode)
+		t.Fatalf("hanzo GET /v1/cd/applications/cloud = %d, want 200", resp.StatusCode)
 	}
 	_ = resp.Body.Close()
 
-	respAcme := getAs(t, s, "/v1/deploy/applications/cloud", map[string]string{"X-Org-Id": "acme", "X-User-Id": "u-acme"})
+	respAcme := getAs(t, s, "/v1/cd/applications/cloud", map[string]string{"X-Org-Id": "acme", "X-User-Id": "u-acme"})
 	if respAcme.StatusCode != http.StatusNotFound {
-		t.Fatalf("acme GET /v1/deploy/applications/cloud = %d, want 404 (strict tenant isolation)", respAcme.StatusCode)
+		t.Fatalf("acme GET /v1/cd/applications/cloud = %d, want 404 (strict tenant isolation)", respAcme.StatusCode)
 	}
 	_ = respAcme.Body.Close()
 
-	// 3. /v1/deploy/gitops returns "hanzo"'s CD applications to "hanzo" and empty to "acme".
-	gitopsHanzo := jsonBody(t, getAs(t, s, "/v1/deploy/gitops", map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "u-grok"}))
+	// 3. /v1/cd returns "hanzo"'s CD applications to "hanzo" and empty to "acme".
+	gitopsHanzo := jsonBody(t, getAs(t, s, "/v1/cd", map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "u-grok"}))
 	if apps, _ := gitopsHanzo["applications"].([]any); len(apps) != 2 {
-		t.Fatalf("hanzo GET /v1/deploy/gitops applications = %v, want 2", apps)
+		t.Fatalf("hanzo GET /v1/cd applications = %v, want 2", apps)
 	}
-	gitopsAcme := jsonBody(t, getAs(t, s, "/v1/deploy/gitops", map[string]string{"X-Org-Id": "acme", "X-User-Id": "u-acme"}))
+	gitopsAcme := jsonBody(t, getAs(t, s, "/v1/cd", map[string]string{"X-Org-Id": "acme", "X-User-Id": "u-acme"}))
 	if apps, _ := gitopsAcme["applications"].([]any); len(apps) != 0 {
-		t.Fatalf("acme GET /v1/deploy/gitops leaked applications = %v, want 0", apps)
+		t.Fatalf("acme GET /v1/cd leaked applications = %v, want 0", apps)
 	}
 }

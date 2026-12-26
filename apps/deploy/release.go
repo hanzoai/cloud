@@ -1,6 +1,6 @@
 package deploy
 
-// release.go — GET /v1/deploy/release: why a service is, or is not, live.
+// release.go — GET /v1/cd/release: why a service is, or is not, live.
 //
 // A release of a service moves through facts that each have one home, and this
 // reads every one where it is kept rather than keeping any of them:

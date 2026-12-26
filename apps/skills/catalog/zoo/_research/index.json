@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 22,
+  "skill_count": 26,
   "skills": [
     {
       "description": "Read research actions: Answers the org's actions, newest first, each in its latest state with its hash..",
@@ -71,12 +71,28 @@
       ]
     },
     {
+      "description": "Read research correlate: Aggregates and ranks research runs and experiments by (agent_model, agent_harness), computing mean/min/max score, delta and percent improvement vs baseline, pass rate, count, cost, and duration..",
+      "digest": "sha256:2066946b7d74f9fe8522c08dc873a3cb528a8c543f4231b498a20e62a3b08720",
+      "name": "research_correlate",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_correlate/SKILL.md"
+    },
+    {
       "description": "Read research decisions: Answers every version of the org's decisions, newest first, each with its ordinal and the version it supersedes..",
       "digest": "sha256:ad644f82db6e67b98b016f81988e6e150157b6802e6515a6b69284d9e5c9b2ff",
       "name": "research_decisions",
       "service": "research",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/research_decisions/SKILL.md"
+    },
+    {
+      "description": "Read research dispatch: Returns the durable state, scheduler_id, and Science Ledger receipt for one managed science dispatch job..",
+      "digest": "sha256:5dc55fd35d8820035fc76399c40bbfc9d17ae2c51fd884d635a3847f6ecaa9be",
+      "name": "research_dispatch",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_dispatch/SKILL.md"
     },
     {
       "description": "Read research evaluations: Answers the org's evaluations, newest first, the latest filing of each Evaluation Run..",
@@ -98,8 +114,16 @@
       ]
     },
     {
+      "description": "Read research expected runs: Returns registered expected runs reconciled against the org's canonical runs, reporting which expected runs are complete, missing, partial, inconsistent, unknown, mismatched, or untagged..",
+      "digest": "sha256:a6f4e8dc4b7c93f2344b6bb893c47c1e20e6af020c0352938501a9263fae6c77",
+      "name": "research_expected-runs",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_expected-runs/SKILL.md"
+    },
+    {
       "description": "Read research experiments: Returns the caller org's CANONICAL experiments — the deterministic deduped view over the versioned history., Returns every retained version of an experiment stable id (`?id=<stable_id>`), ordered ascending by server `seq` so anyone can audit that a `pla",
-      "digest": "sha256:eeac4eb13b26b528a59f2b78b0734ce5a3d34c5022e028038d59556dc2125193",
+      "digest": "sha256:74138c0ff53389f0d6e1b66d2440e41dd871ef82754a4984a564ab01c67fd228",
       "name": "research_experiments",
       "service": "research",
       "type": "skill-md",
@@ -144,6 +168,14 @@
       "url": "/.well-known/agent-skills/research_promotions/SKILL.md"
     },
     {
+      "description": "Read research receipts: Lists the run receipts the ledger holds for the caller's project, newest first: the artifacts filed as kind result whose bytes are JSON naming a hanzo-run-receipt schema..",
+      "digest": "sha256:e4806858ed0c5b591295fb4bad210e1d258ede55e118b40d8ff37e0107ba2546",
+      "name": "research_receipts",
+      "service": "research",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/research_receipts/SKILL.md"
+    },
+    {
       "description": "Read research regressions: Returns the org's canonical HIP-1404 RegressionRecords newest-first..",
       "digest": "sha256:dd9714f4ffed0e83249ecf54b206557629df28ecae4b5aae7f12c451d288ee4f",
       "name": "research_regressions",
@@ -153,7 +185,7 @@
     },
     {
       "description": "Read research runs: Returns the caller org's recorded executions with their derived completion..",
-      "digest": "sha256:8c060c3d792c9815bfe3bb97b7f2132be16a4799d3bc46d1f3f706bd1cb904c0",
+      "digest": "sha256:6040db118c961b932fe4989a874fc0814bb8c5eff818aa93a2de37a9629187e6",
       "name": "research_runs",
       "service": "research",
       "type": "skill-md",
@@ -184,7 +216,7 @@
     },
     {
       "description": "Read research summary: Returns the caller org overview summary — counts of experiments, evidence, studies, runs, and benchmarks, active run count, total cost, verdict breakdown, and recent verdicts..",
-      "digest": "sha256:3d2a1ffbc37bc44de0a5004cc2d17c03898257ddf189232fc88139183ce95f01",
+      "digest": "sha256:b34edb1dc1616b58af80cca92caa9e91a170c59b30f3052ef10d2c3eedf1da0e",
       "name": "research_summary",
       "service": "research",
       "type": "skill-md",

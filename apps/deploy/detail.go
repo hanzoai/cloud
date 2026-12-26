@@ -187,7 +187,7 @@ type treeResult struct {
 	Result argoTree `json:"result"`
 }
 
-// dashStreamResourceTree is GET /v1/deploy/stream/applications/:name/resource-tree — the
+// dashStreamResourceTree is GET /v1/cd/stream/applications/:name/resource-tree — the
 // LIVE ApplicationTree as SSE. TENANT-SCOPED: resolveScope + findNamespace run BEFORE any
 // emission (a cross-tenant name 404s with no SSE opened, an unvalidated caller 403s), then
 // the tree is emitted once and refreshed on the keep-alive interval, honoring ctx cancel.

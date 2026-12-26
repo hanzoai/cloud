@@ -3,7 +3,7 @@
 // the cloud binary reconciles git → cluster the way the retired argocd
 // application-controller did — three-way merge (server-side apply), scoped
 // prune, drift-correction, health, sync status — with NO separate argocd
-// process and NO redis. It is the write/reconcile half of /v1/deploy; the
+// process and NO redis. It is the write/reconcile half of /v1/cd; the
 // existing routes are the read/visualize half.
 //
 // The apply-set is scoped by a tracking LABEL (deploy.hanzo.ai/instance): the

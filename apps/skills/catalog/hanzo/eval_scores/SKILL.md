@@ -20,9 +20,13 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
+| `benchmarkId` | query | no | string | BenchmarkID narrows to scores linked to one benchmark id. |
+| `candidateId` | query | no | string | CandidateID narrows to scores linked to one evolution candidate id. |
 | `limit` | query | no | integer | Limit caps the rows returned. It defaults to 100 and is capped at 500; a non-positive or unparseable value falls back to the default rather than failing, because a typo about paging is not a reason to refuse a read. |
 | `name` | query | no | string | Name narrows to one score name. |
+| `runId` | query | no | string | RunID narrows to scores linked to one shared execution run id. |
 | `runName` | query | no | string | RunName narrows to the scores of one run. |
+| `studyId` | query | no | string | StudyID narrows to scores linked to one study id. |
 | `traceId` | query | no | string | TraceID narrows to the scores on one model call. |
 
 ## Response

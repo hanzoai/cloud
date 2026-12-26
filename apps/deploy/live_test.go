@@ -70,7 +70,7 @@ func TestLiveAnswersWhatEachServiceRuns(t *testing.T) {
 		liveApp("hanzo-kms", "hanzo", "6fdba8f7b9", []any{"ghcr.io/hanzoai/kms:v0.9.1@" + kmsDigest, "docker.io/library/busybox:1.36"}, nil),
 	)
 
-	out := decodeLive(t, getAs(t, s, "/v1/deploy/live", map[string]string{"X-User-IsAdmin": "true"}))
+	out := decodeLive(t, getAs(t, s, "/v1/cd/live", map[string]string{"X-User-IsAdmin": "true"}))
 	if !out.Installed || len(out.Services) != 2 {
 		t.Fatalf("live = %+v", out)
 	}
@@ -109,7 +109,7 @@ func TestLiveAnswersWhatEachServiceRuns(t *testing.T) {
 	if n := reads.Load(); n != 2 {
 		t.Fatalf("%d registry reads, want 2 (cloud and kms; never busybox)", n)
 	}
-	decodeLive(t, getAs(t, s, "/v1/deploy/live", map[string]string{"X-User-IsAdmin": "true"}))
+	decodeLive(t, getAs(t, s, "/v1/cd/live", map[string]string{"X-User-IsAdmin": "true"}))
 	if n := reads.Load(); n != 2 {
 		t.Fatalf("%d registry reads after a second request, want still 2", n)
 	}
@@ -136,17 +136,17 @@ func TestLiveIsScopedToTheCallersOrg(t *testing.T) {
 	}
 	// hanzo-cloud runs in the platform namespace hanzo, which only shares the
 	// org's name: the org hanzo is shown nothing of it.
-	if got := names(decodeLive(t, getAs(t, s, "/v1/deploy/live", orgHeaders("hanzo")))); len(got) != 0 {
+	if got := names(decodeLive(t, getAs(t, s, "/v1/cd/live", orgHeaders("hanzo")))); len(got) != 0 {
 		t.Fatalf("hanzo saw %v, want none of the platform namespace", got)
 	}
-	if got := names(decodeLive(t, getAs(t, s, "/v1/deploy/live", orgHeaders("acme")))); len(got) != 1 || got[0] != "acme-shop" {
+	if got := names(decodeLive(t, getAs(t, s, "/v1/cd/live", orgHeaders("acme")))); len(got) != 1 || got[0] != "acme-shop" {
 		t.Fatalf("acme saw %v, want [acme-shop]", got)
 	}
-	if got := names(decodeLive(t, getAs(t, s, "/v1/deploy/live", orgHeaders("globex")))); len(got) != 0 {
+	if got := names(decodeLive(t, getAs(t, s, "/v1/cd/live", orgHeaders("globex")))); len(got) != 0 {
 		t.Fatalf("an unrelated tenant saw %v, want none", got)
 	}
 	for _, h := range []map[string]string{nil, {"X-Org-Id": "hanzo"}} {
-		resp := getAs(t, s, "/v1/deploy/live", h)
+		resp := getAs(t, s, "/v1/cd/live", h)
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("GET as %v = %d, want 403", h, resp.StatusCode)
@@ -157,7 +157,7 @@ func TestLiveIsScopedToTheCallersOrg(t *testing.T) {
 // A fleet with nothing deployed is an empty list, never null.
 func TestLiveOfAnEmptyFleetIsAnEmptyList(t *testing.T) {
 	stubLabels(t, nil)
-	out := decodeLive(t, getAs(t, fakeService(), "/v1/deploy/live", map[string]string{"X-User-IsAdmin": "true"}))
+	out := decodeLive(t, getAs(t, fakeService(), "/v1/cd/live", map[string]string{"X-User-IsAdmin": "true"}))
 	if !out.Installed || out.Services == nil || len(out.Services) != 0 {
 		t.Fatalf("live = %+v; want installed with an empty list", out)
 	}

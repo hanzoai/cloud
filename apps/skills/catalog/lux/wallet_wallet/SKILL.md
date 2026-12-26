@@ -29,7 +29,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 ## Response
 
 - `/v1/wallet` → `wallet.walletList` object with fields: `wallets`.
-- `/v1/wallet/{id}` → `wallet.Wallet` object with fields: `accountId`, `address`, `agent`, `chain`, `createdAt`, `custody`, `financeAccount`, `id`, `name`, `org`, `project`, `tier`.
+- `/v1/wallet/{id}` → `wallet.Wallet` object with fields: `accountId`, `address`, `agent`, `chain`, `createdAt`, `custody`, `financeAccount`, `id`, `name`, `org`, `pq_protected`, `pq_public_key`.
 
 ## Example
 

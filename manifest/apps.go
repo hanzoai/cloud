@@ -284,7 +284,7 @@ var Apps = []App{
 	{Name: "link", Prefixes: []string{"/v1/link"}, Embedded: true, Lazy: true},
 	{Name: "wallet", Prefixes: []string{"/v1/wallet"}, Embedded: true},
 	{Name: "x402", Prefixes: []string{"/v1/x402"}, Embedded: true},
-	{Name: "deploy", Prefixes: []string{"/v1/deploy/account/can-i", "/v1/deploy/applications", "/v1/deploy/callback", "/v1/deploy/clusters", "/v1/deploy/gitops", "/v1/deploy/health", "/v1/deploy/live", "/v1/deploy/login", "/v1/deploy/logout", "/v1/deploy/projects", "/v1/deploy/reconcile", "/v1/deploy/release", "/v1/deploy/session/userinfo", "/v1/deploy/settings", "/v1/deploy/stream/applications", "/v1/deploy/version"}, Embedded: true},
+	{Name: "cd", Pkg: "deploy", Prefixes: []string{"/v1/cd"}, Embedded: true},
 	{Name: "function", Pkg: "functions", Prefixes: []string{"/v1/function"}, Embedded: true, Lazy: true},
 	// THE BOARD: projects, the work items on them, the filters that make a board.
 	// A row here IS a task, so the address is the word — singular, like /v1/tool

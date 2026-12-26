@@ -181,7 +181,7 @@ func twoTenantFleet() *cloud.Service[state] {
 // labeled its org, in its tenant namespace — and the projection surfaces the org label.
 func TestDashAppList_OrgSeesOnlyItsApps(t *testing.T) {
 	s := twoTenantFleet()
-	resp := getAs(t, s, "/v1/deploy/applications", orgHeaders("acme"))
+	resp := getAs(t, s, "/v1/cd/applications", orgHeaders("acme"))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("acme /applications = %d, want 200", resp.StatusCode)
 	}
@@ -203,14 +203,14 @@ func TestDashAppList_CrossOrgIsolation(t *testing.T) {
 	s := twoTenantFleet()
 
 	// bravo sees only bravo.
-	bravo := appNames(jsonBody(t, getAs(t, s, "/v1/deploy/applications", orgHeaders("bravo"))))
+	bravo := appNames(jsonBody(t, getAs(t, s, "/v1/cd/applications", orgHeaders("bravo"))))
 	if !bravo["bravo-web"] || bravo["acme-web"] || bravo["acme-api"] || bravo["cloud"] {
 		t.Fatalf("bravo sees non-bravo apps (CROSS-ORG LEAK): %v", bravo)
 	}
 
 	// bravo forging X-Org-Id: acme WITHOUT a validated principal (no X-User-Id) ⇒ 403,
 	// never acme's fleet.
-	resp := getAs(t, s, "/v1/deploy/applications", map[string]string{"X-Org-Id": "acme"})
+	resp := getAs(t, s, "/v1/cd/applications", map[string]string{"X-Org-Id": "acme"})
 	if resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("forged X-Org-Id:acme (no principal) = %d, want 403", resp.StatusCode)
 	}
@@ -221,7 +221,7 @@ func TestDashAppList_CrossOrgIsolation(t *testing.T) {
 // fleet (the scanOrder namespaces) exactly as before — the e2e 108/109 contract.
 func TestDashAppList_SuperAdminSeesFleet(t *testing.T) {
 	s := twoTenantFleet()
-	names := appNames(jsonBody(t, getAs(t, s, "/v1/deploy/applications", map[string]string{"X-User-IsAdmin": "true"})))
+	names := appNames(jsonBody(t, getAs(t, s, "/v1/cd/applications", map[string]string{"X-User-IsAdmin": "true"})))
 	if !names["cloud"] {
 		t.Fatalf("SuperAdmin missing the fleet's system app: %v", names)
 	}
@@ -231,7 +231,7 @@ func TestDashAppList_SuperAdminSeesFleet(t *testing.T) {
 // returns a clean 404 — never confirmed to exist (no cross-tenant oracle).
 func TestDashApp_CrossOrgAppIdIs404(t *testing.T) {
 	s := twoTenantFleet()
-	for _, route := range []string{"/v1/deploy/applications/acme-web", "/v1/deploy/applications/acme-web/resource-tree"} {
+	for _, route := range []string{"/v1/cd/applications/acme-web", "/v1/cd/applications/acme-web/resource-tree"} {
 		resp := getAs(t, s, route, orgHeaders("bravo"))
 		if resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("bravo GET %s = %d, want 404 (acme's app must be invisible)", route, resp.StatusCode)
@@ -239,7 +239,7 @@ func TestDashApp_CrossOrgAppIdIs404(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 	// acme reaches its own app.
-	resp := getAs(t, s, "/v1/deploy/applications/acme-web", orgHeaders("acme"))
+	resp := getAs(t, s, "/v1/cd/applications/acme-web", orgHeaders("acme"))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("acme GET its own app = %d, want 200", resp.StatusCode)
 	}
@@ -250,7 +250,7 @@ func TestDashApp_CrossOrgAppIdIs404(t *testing.T) {
 // counts ONLY its own apps, and still leaks no cluster credential.
 func TestDashClusters_OrgCountsOnlyItsApps(t *testing.T) {
 	s := twoTenantFleet()
-	body := jsonBody(t, getAs(t, s, "/v1/deploy/clusters", orgHeaders("acme")))
+	body := jsonBody(t, getAs(t, s, "/v1/cd/clusters", orgHeaders("acme")))
 	items, _ := body["items"].([]any)
 	if len(items) != 1 {
 		t.Fatalf("acme clusters = %v, want exactly one (in-cluster)", items)
@@ -273,12 +273,12 @@ func TestDashClusters_OrgCountsOnlyItsApps(t *testing.T) {
 func TestDashReads_FailClosedOnUnvalidatedOrg(t *testing.T) {
 	s := twoTenantFleet()
 	readRoutes := []string{
-		"/v1/deploy/applications",
-		"/v1/deploy/applications/acme-web",
-		"/v1/deploy/applications/acme-web/resource-tree",
-		"/v1/deploy/clusters",
-		"/v1/deploy/projects",
-		"/v1/deploy/stream/applications",
+		"/v1/cd/applications",
+		"/v1/cd/applications/acme-web",
+		"/v1/cd/applications/acme-web/resource-tree",
+		"/v1/cd/clusters",
+		"/v1/cd/projects",
+		"/v1/cd/stream/applications",
 	}
 	for _, r := range readRoutes {
 		// Forged org, no validated principal (no X-User-Id).
@@ -334,7 +334,7 @@ func TestDashProjects_OrgNeverSeesCrossOrgAppProjects(t *testing.T) {
 		orgAppCR("tenant-acme", "acme-web", "acme", "storefront"),
 		appProjectCR("team-secret", "https://git.hanzo.ai/team-secret/*"), // a cross-org real AppProject CR
 	)
-	body := jsonBody(t, getAs(t, s, "/v1/deploy/projects", orgHeaders("acme")))
+	body := jsonBody(t, getAs(t, s, "/v1/cd/projects", orgHeaders("acme")))
 	items, _ := body["items"].([]any)
 	names := map[string]bool{}
 	for _, it := range items {

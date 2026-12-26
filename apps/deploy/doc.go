@@ -1,7 +1,7 @@
 // Package deploy is Hanzo CD: see what each app is running, sync it, and roll
 // back a bad release.
 //
-// It is the GitOps plane at /v1/deploy — observe the operator-managed fleet
+// It is the GitOps plane at /v1/cd — observe the operator-managed fleet
 // (applications, resource tree, per-object health, live diff, logs), and
 // reconcile it (sync, git → cluster with prune-safe self-heal).
 //
@@ -13,17 +13,17 @@
 // and it does so at the ArgoCD dashboard's own addresses, because the console that
 // consumes it is that dashboard (dashboard.go):
 //
-//	GET  /v1/deploy/applications                    — the fleet list: name, declared
+//	GET  /v1/cd/applications                    — the fleet list: name, declared
 //	                                                  version, health, sync, per app.
-//	GET  /v1/deploy/applications/{name}             — one app, with its resource list.
-//	GET  /v1/deploy/applications/{name}/resource-tree — the owned-resource tree
+//	GET  /v1/cd/applications/{name}             — one app, with its resource list.
+//	GET  /v1/cd/applications/{name}/resource-tree — the owned-resource tree
 //	                                                  (ownerRef edges) with per-node
 //	                                                  health + sync.
-//	POST /v1/deploy/applications/{name}/sync        — sync the application now (SuperAdmin).
-//	GET  /v1/deploy/gitops                          — the CD plane's own Applications.
-//	GET  /v1/deploy/live                            — what each service runs: images,
+//	POST /v1/cd/applications/{name}/sync        — sync the application now (SuperAdmin).
+//	GET  /v1/cd                          — the CD plane's own Applications.
+//	GET  /v1/cd/live                            — what each service runs: images,
 //	                                                  build commit, applied commit.
-//	POST /v1/deploy/reconcile                       — render the configured git source
+//	POST /v1/cd/reconcile                       — render the configured git source
 //	                                                  and apply it, once (engine_mount.go).
 //
 // SECURITY — the projection READS are TENANT-SCOPED and the WRITES stay SuperAdmin-

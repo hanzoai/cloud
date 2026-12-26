@@ -54,7 +54,7 @@ func TestGitOpsPlane(t *testing.T) {
 		cdHistory(131, "5b8a8c95", "2026-07-25T21:31:09Z"),
 		cdHistory(132, "88f35c42", "2026-07-25T21:44:10Z"),
 	}))
-	body := getJSON(t, s, "/v1/deploy/gitops")
+	body := getJSON(t, s, "/v1/cd")
 
 	if body["installed"] != true {
 		t.Fatalf("installed = %v, want true", body["installed"])
@@ -99,7 +99,7 @@ func TestGitOpsHistoryCap(t *testing.T) {
 		h = append(h, cdHistory(int64(i), "rev", "2026-07-25T21:44:10Z"))
 	}
 	s := fakeService(cdApp("universe-crs", "https://github.com/hanzoai/universe", "rev", "Synced", "Healthy", h))
-	body := getJSON(t, s, "/v1/deploy/gitops")
+	body := getJSON(t, s, "/v1/cd")
 	a := body["applications"].([]any)[0].(map[string]any)
 	if got := len(a["history"].([]any)); got != gitOpsHistoryMax {
 		t.Fatalf("history length = %d, want the cap %d", got, gitOpsHistoryMax)
@@ -112,20 +112,20 @@ func TestGitOpsGuarded(t *testing.T) {
 	s := fakeService()
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	routes(app, s)
-	resp, err := app.Test(httptest.NewRequest("GET", "/v1/deploy/gitops", nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+	resp, err := app.Test(httptest.NewRequest("GET", "/v1/cd", nil), zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
 	if err != nil {
-		t.Fatalf("GET /v1/deploy/gitops: %v", err)
+		t.Fatalf("GET /v1/cd: %v", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("anonymous GET /v1/deploy/gitops = %d, want 403", resp.StatusCode)
+		t.Fatalf("anonymous GET /v1/cd = %d, want 403", resp.StatusCode)
 	}
 }
 
 // TestGitOpsEmptyFleet: no Applications is an empty list on an INSTALLED plane —
 // distinct from "no CD here", which the SPA renders differently.
 func TestGitOpsEmptyFleet(t *testing.T) {
-	body := getJSON(t, fakeService(), "/v1/deploy/gitops")
+	body := getJSON(t, fakeService(), "/v1/cd")
 	if body["installed"] != true {
 		t.Fatalf("installed = %v, want true (CRD served, zero apps)", body["installed"])
 	}

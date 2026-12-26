@@ -1,0 +1,99 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "base_url": "https://api.lux.network",
+  "brand": "lux",
+  "generated_by": "plugin/gen-skills",
+  "issuer": "https://lux.id",
+  "mcp": {
+    "description": "Model Context Protocol over JSON-RPC 2.0 — one POST per message, stateless, protocol revision 2026-07-28. tools/list answers without a credential with one tool per subsystem (its operations in the \"op\" enum) plus \"describe\", which returns one operation's input schema. tools/call names a subsystem tool and carries {\"op\": <operation>, \"input\": <its arguments>}; it takes the same bearer the REST API does, and a call that carries none is answered 401 with a WWW-Authenticate header naming the resource metadata at /.well-known/oauth-protected-resource, which names the authorization server to sign in at. The tool surface is the public contract: the operator's admin product is not offered, and a name that would disclose a secret or mutate an identity is withheld — the list says how many, under _meta.",
+    "method": "POST",
+    "url": "https://api.lux.network/v1/mcp"
+  },
+  "skill_count": 10,
+  "skills": [
+    {
+      "description": "Read cd account: Compatibility answer the console UI asks before enabling its buttons.",
+      "digest": "sha256:b3efb11b8a0807b596af6059321c1dfedcfb6417f334937298e07a4e6c141497",
+      "name": "cd_account",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_account/SKILL.md"
+    },
+    {
+      "description": "Read cd applications: Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (declar",
+      "digest": "sha256:822015c22078808b26f57a58efb6b14f36f107bccda3b7015fe951fe9d9f801a",
+      "name": "cd_applications",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_applications/SKILL.md",
+      "works": [
+        "engineering"
+      ]
+    },
+    {
+      "description": "Read cd clusters: Returns the argocd ClusterList of the destinations the caller's applications reconcile into: one entry per distinct destination server, carrying the count of applications reconciling into it..",
+      "digest": "sha256:28b9164babbeadcb445da4cc4a869cb76135468dc2cb08f1eabfe050f4183170",
+      "name": "cd_clusters",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_clusters/SKILL.md"
+    },
+    {
+      "description": "Read cd health: Reports whether this deployment can observe the delivery plane..",
+      "digest": "sha256:aa385ab5262c791c609f7d9ec38a29e319d8a39dfe224806fc73610077bfb11f",
+      "name": "cd_health",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_health/SKILL.md"
+    },
+    {
+      "description": "Read cd live: Answers, for each service, what it is running and whether that is what universe says it should run..",
+      "digest": "sha256:8f7ed43ecb677a4be076e5330b0337c34d803f31533560857be32d4bf8d6451c",
+      "name": "cd_live",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_live/SKILL.md"
+    },
+    {
+      "description": "Read cd login: Start the sign-in round trip for this console.",
+      "digest": "sha256:4b87602cb2d4ffc04f47e726c41825cb5f4711fbeb98afcd148ee681d903d86c",
+      "name": "cd_login",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_login/SKILL.md"
+    },
+    {
+      "description": "Read cd projects: Returns the argocd AppProjectList this console groups and filters applications by..",
+      "digest": "sha256:e8a738a48f623a2a14ae2885e1e847dfefbddb01217236a4043bb59ce6dc13a1",
+      "name": "cd_projects",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_projects/SKILL.md"
+    },
+    {
+      "description": "Read cd release: Answers why a service is, or is not, live: for the newest versions claimed in its source repository, the commit each names, whether the pipeline's runs on it passed and which jobs failed with the lines that say why, whether an image of it was smoked, whether univ",
+      "digest": "sha256:d7772d1f628a1260ca52b12521c911236722d200fef77095695b6dd706572739",
+      "name": "cd_release",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_release/SKILL.md"
+    },
+    {
+      "description": "Read cd session: Answers \"is this browser signed in, and if not where does it sign in?\" — the dashboard SPA's bootstrap question, and the only route on this plane that answers for an anonymous caller..",
+      "digest": "sha256:18faf9afaf1c4621b9b7769b7589ffd788db3142c4a54732834b3ea03b212ba4",
+      "name": "cd_session",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_session/SKILL.md"
+    },
+    {
+      "description": "Read cd stream: Live application fleet updates as Server-Sent Events, Live resource tree for one application, as Server-Sent Events.",
+      "digest": "sha256:d9a0c0d70783a6185e031f8da95853b71a4d4bfe02eb1026f9c82cad16d6c7b7",
+      "name": "cd_stream",
+      "service": "cd",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/cd_stream/SKILL.md"
+    }
+  ],
+  "spec_version": "8.0.0"
+}

@@ -23,8 +23,12 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | yes | string | ID is the URL-escaped experiment stable id bound from the path segment `:id`. |
+| `agent_harness` | query | no | string | AgentHarness narrows to experiments executed by one or more comma-separated agent harnesses. |
+| `agent_model` | query | no | string | AgentModel narrows to experiments executed by one or more comma-separated agent models. |
+| `experiment_group` | query | no | string | ExperimentGroup narrows to experiments sharing one head-to-head experiment_group identifier. |
 | `id` | query | no | string | ID is the experiment's stable id (e.g. "policy-eval:subject:task/run"). Required. |
 | `kind` | query | no | string | Kind narrows to one discriminator: benchmark, kernel-perf, training, ablation or policy-eval. |
+| `mcp_client` | query | no | string | MCPClient narrows to experiments submitted via a specific MCP client identifier. |
 | `project` | query | no | string | Project narrows to one project. Empty reads the org's whole set across projects. |
 | `tag` | query | no | string | Tag narrows to experiments carrying this canonicalized tag string. |
 

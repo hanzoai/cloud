@@ -20,6 +20,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
+| `entity` | query | no | string | Entity optionally selects an isolated legal entity ledger under the org for standalone entity statements (e.g. "hanzo-ai"). Empty reads the org's default ledger. |
 | `from` | query | no | string | From is the RFC3339 start of the window, exclusive. Empty means all time. |
 | `sandbox` | query | no | string | Sandbox reads the org's SANDBOX ledger when it is exactly "true". |
 | `to` | query | no | string | To is the RFC3339 end of the window, inclusive. Empty means up to now. |

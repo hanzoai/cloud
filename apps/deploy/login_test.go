@@ -102,13 +102,13 @@ func TestGuardRefusesNonAdmin(t *testing.T) {
 	routes(app, fakeService())
 
 	// API call (no Accept, the shape every API client and the existing e2e sends).
-	resp := do(t, app, httptest.NewRequest("GET", "/v1/deploy/applications", nil))
+	resp := do(t, app, httptest.NewRequest("GET", "/v1/cd/applications", nil))
 	if resp.StatusCode != http.StatusForbidden {
 		t.Errorf("API call without admin = %d, want 403", resp.StatusCode)
 	}
 
 	// XHR that asks for HTML must STILL be 403 — Sec-Fetch-Dest decides.
-	req := httptest.NewRequest("GET", "/v1/deploy/applications", nil)
+	req := httptest.NewRequest("GET", "/v1/cd/applications", nil)
 	req.Header.Set("Accept", "text/html")
 	req.Header.Set("Sec-Fetch-Dest", "empty")
 	if resp := do(t, app, req); resp.StatusCode != http.StatusForbidden {
@@ -116,7 +116,7 @@ func TestGuardRefusesNonAdmin(t *testing.T) {
 	}
 
 	// Browser navigation → 302 to the sign-in page, carrying where to come back to.
-	req = httptest.NewRequest("GET", "/v1/deploy/applications?env=main", nil)
+	req = httptest.NewRequest("GET", "/v1/cd/applications?env=main", nil)
 	req.Header.Set("Sec-Fetch-Dest", "document")
 	req.Header.Set("Accept", "text/html")
 	resp = do(t, app, req)
@@ -130,12 +130,12 @@ func TestGuardRefusesNonAdmin(t *testing.T) {
 	if loc.Path != loginPath {
 		t.Errorf("redirect path = %q, want %q", loc.Path, loginPath)
 	}
-	if got := loc.Query().Get("returnTo"); got != "/v1/deploy/applications?env=main" {
+	if got := loc.Query().Get("returnTo"); got != "/v1/cd/applications?env=main" {
 		t.Errorf("returnTo = %q, want the originating path+query", got)
 	}
 
 	// A mutation is refused with 403, never redirected.
-	req = httptest.NewRequest("POST", "/v1/deploy/applications/cloud/sync", nil)
+	req = httptest.NewRequest("POST", "/v1/cd/applications/cloud/sync", nil)
 	req.Header.Set("Sec-Fetch-Dest", "document")
 	req.Header.Set("Accept", "text/html")
 	if resp := do(t, app, req); resp.StatusCode != http.StatusForbidden {
@@ -175,7 +175,7 @@ func TestRandomTokenIsUnique(t *testing.T) {
 func TestLoginRedirectsToIAM(t *testing.T) {
 	app, _ := signinApp(t, "https://iam.test")
 
-	req := httptest.NewRequest("GET", "/v1/deploy/login?returnTo=/applications", nil)
+	req := httptest.NewRequest("GET", "/v1/cd/login?returnTo=/applications", nil)
 	req.Host = "cd.hanzo.ai"
 	req.Header.Set("X-Forwarded-Proto", "https")
 	resp := do(t, app, req)
@@ -197,7 +197,7 @@ func TestLoginRedirectsToIAM(t *testing.T) {
 	if q.Get("response_type") != "code" {
 		t.Errorf("response_type = %q, want code", q.Get("response_type"))
 	}
-	if q.Get("redirect_uri") != "https://cd.hanzo.ai/v1/deploy/callback" {
+	if q.Get("redirect_uri") != "https://cd.hanzo.ai/v1/cd/callback" {
 		t.Errorf("redirect_uri = %q", q.Get("redirect_uri"))
 	}
 	if q.Get("code_challenge_method") != "S256" {
@@ -231,7 +231,7 @@ func TestLoginRedirectsToIAM(t *testing.T) {
 // completed sign-in land off-host.
 func TestLoginRejectsOffHostReturnTo(t *testing.T) {
 	app, _ := signinApp(t, "https://iam.test")
-	req := httptest.NewRequest("GET", "/v1/deploy/login?returnTo=https://evil.example/steal", nil)
+	req := httptest.NewRequest("GET", "/v1/cd/login?returnTo=https://evil.example/steal", nil)
 	req.Host = "cd.hanzo.ai"
 	resp := do(t, app, req)
 	f, _ := flowFrom(t, resp)
@@ -248,14 +248,14 @@ func TestCallbackRequiresMatchingState(t *testing.T) {
 	app, iam := signinApp(t, "")
 
 	// No flow cookie at all.
-	resp := do(t, app, httptest.NewRequest("GET", "/v1/deploy/callback?code=c&state=s", nil))
+	resp := do(t, app, httptest.NewRequest("GET", "/v1/cd/callback?code=c&state=s", nil))
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("callback with no flow cookie = %d, want 400", resp.StatusCode)
 	}
 	assertNoSession(t, resp)
 
 	// Flow cookie present, but the returned state is someone else's.
-	req := httptest.NewRequest("GET", "/v1/deploy/callback?code=c&state=attacker-state", nil)
+	req := httptest.NewRequest("GET", "/v1/cd/callback?code=c&state=attacker-state", nil)
 	req.AddCookie(&http.Cookie{Name: flowCookie, Value: encodeFlow(flow{Nonce: "real-nonce", Verifier: "v", Return: "/"})})
 	resp = do(t, app, req)
 	if resp.StatusCode != http.StatusBadRequest {
@@ -264,7 +264,7 @@ func TestCallbackRequiresMatchingState(t *testing.T) {
 	assertNoSession(t, resp)
 
 	// A garbage cookie is not a flow.
-	req = httptest.NewRequest("GET", "/v1/deploy/callback?code=c&state=x", nil)
+	req = httptest.NewRequest("GET", "/v1/cd/callback?code=c&state=x", nil)
 	req.AddCookie(&http.Cookie{Name: flowCookie, Value: "!!!not-base64!!!"})
 	if resp := do(t, app, req); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("callback with corrupt flow cookie = %d, want 400", resp.StatusCode)
@@ -382,7 +382,7 @@ func TestSignInFailsClosedWithoutPublicOrigin(t *testing.T) {
 	routes(app, svc)
 
 	// A forged Host must NOT be adopted as the origin.
-	req := httptest.NewRequest("GET", "/v1/deploy/login", nil)
+	req := httptest.NewRequest("GET", "/v1/cd/login", nil)
 	req.Host = "evil.example"
 	req.Header.Set("X-Forwarded-Proto", "http")
 	resp := do(t, app, req)
@@ -398,7 +398,7 @@ func TestSignInFailsClosedWithoutPublicOrigin(t *testing.T) {
 	}
 
 	// The callback refuses for the same reason, and mints nothing.
-	cb := httptest.NewRequest("GET", "/v1/deploy/callback?code=c&state=s", nil)
+	cb := httptest.NewRequest("GET", "/v1/cd/callback?code=c&state=s", nil)
 	cb.Host = "evil.example"
 	resp = do(t, app, cb)
 	if resp.StatusCode != http.StatusServiceUnavailable {
@@ -411,7 +411,7 @@ func TestSignInFailsClosedWithoutPublicOrigin(t *testing.T) {
 func TestLogoutClearsSession(t *testing.T) {
 	app, _ := signinApp(t, "https://iam.test")
 
-	resp := do(t, app, httptest.NewRequest("POST", "/v1/deploy/logout", nil))
+	resp := do(t, app, httptest.NewRequest("POST", "/v1/cd/logout", nil))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("logout = %d, want 200", resp.StatusCode)
 	}
@@ -426,8 +426,8 @@ func TestLogoutClearsSession(t *testing.T) {
 	}
 
 	// A cross-site top-level navigation must not be able to sign anyone out.
-	if resp := do(t, app, httptest.NewRequest("GET", "/v1/deploy/logout", nil)); resp.StatusCode == http.StatusOK {
-		t.Error("GET /v1/deploy/logout succeeded; logout must be POST-only")
+	if resp := do(t, app, httptest.NewRequest("GET", "/v1/cd/logout", nil)); resp.StatusCode == http.StatusOK {
+		t.Error("GET /v1/cd/logout succeeded; logout must be POST-only")
 	}
 }
 
@@ -514,7 +514,7 @@ func TestCallbackMintsSessionForSuperAdmin(t *testing.T) {
 	if iam.form.Get("grant_type") != "authorization_code" {
 		t.Errorf("grant_type = %q", iam.form.Get("grant_type"))
 	}
-	if iam.form.Get("redirect_uri") != "https://cd.hanzo.ai/v1/deploy/callback" {
+	if iam.form.Get("redirect_uri") != "https://cd.hanzo.ai/v1/cd/callback" {
 		t.Errorf("exchange redirect_uri = %q, must match the authorize one byte for byte", iam.form.Get("redirect_uri"))
 	}
 }
@@ -636,13 +636,13 @@ func signinApp(t *testing.T, issuer string) (*zip.App, *fakeIAM) {
 // back, i.e. exactly what a browser does.
 func completeSignin(t *testing.T, app *zip.App) *http.Response {
 	t.Helper()
-	req := httptest.NewRequest("GET", "/v1/deploy/login?returnTo=/applications", nil)
+	req := httptest.NewRequest("GET", "/v1/cd/login?returnTo=/applications", nil)
 	req.Host = "cd.hanzo.ai"
 	start := do(t, app, req)
 	_, cookie := flowFrom(t, start)
 
 	loc, _ := url.Parse(start.Header.Get("Location"))
-	cb := httptest.NewRequest("GET", "/v1/deploy/callback?code=the-code&state="+url.QueryEscape(loc.Query().Get("state")), nil)
+	cb := httptest.NewRequest("GET", "/v1/cd/callback?code=the-code&state="+url.QueryEscape(loc.Query().Get("state")), nil)
 	cb.Host = "cd.hanzo.ai"
 	cb.AddCookie(&http.Cookie{Name: flowCookie, Value: cookie.Value})
 	return do(t, app, cb)

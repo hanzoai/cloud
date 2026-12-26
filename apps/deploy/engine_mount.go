@@ -1,7 +1,7 @@
 // engine_mount.go wires the embedded gitops-engine (source_git.go) into the
-// /v1/deploy surface: CR-driven multi-universe GitOps reconciliation from
+// /v1/cd surface: CR-driven multi-universe GitOps reconciliation from
 // apps.hanzo.ai/v1alpha1 Application CRs, leader-elected via coord.RunAsLeader,
-// event-driven on git pushes, and SuperAdmin-gated on POST /v1/deploy/reconcile.
+// event-driven on git pushes, and SuperAdmin-gated on POST /v1/cd/reconcile.
 //
 // Each universe (hanzo, lux, zoo) declares and manages strictly its own
 // Application CRs and AppProject fences — zero new env vars, zero cross-universe
@@ -193,7 +193,7 @@ func matchTriggeredSources(all []SourceSpec, repos map[string]string, names []st
 }
 
 // embeddedSourceState records the embedded engine's last reconcile outcome for
-// one source so GET /v1/deploy/gitops serves live status with zero hanzocd pods.
+// one source so GET /v1/cd serves live status with zero hanzocd pods.
 type embeddedSourceState struct {
 	spec         SourceSpec
 	revision     string
@@ -546,7 +546,7 @@ func (ec *engineController) runScheduledPass(ctx context.Context, s *cloud.Servi
 // takes (routes(), deploy.go). Declared on the `cloud.Router` interface instead,
 // zipdoc refuses outright and the op ships with no prose.
 func registerEngineRoutes(app cloud.Router, s *cloud.Service[state]) {
-	app.Group("/v1/deploy/reconcile").Post("", ops{s: s}.reconcile)
+	app.Group("/v1/cd/reconcile").Post("", ops{s: s}.reconcile)
 }
 
 // reconcileRequest optionally narrows a reconcile to one named Application CR.

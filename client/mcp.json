@@ -342,6 +342,22 @@
    "get_catalog"
   ]
  },
+ "cd": {
+  "ops": [
+   "get_cd_applications",
+   "get_cd_applications_by_name",
+   "get_cd_applications_by_name_resource-tree",
+   "get_cd_applications_by_name_revisions_by_revision_metadata",
+   "get_cd_applications_by_name_syncwindows",
+   "get_cd_clusters",
+   "get_cd_health",
+   "get_cd_live",
+   "get_cd_projects",
+   "get_cd_release",
+   "get_cd_session_userinfo",
+   "post_cd_logout"
+  ]
+ },
  "ci": {
   "ops": [
    "get_ci_dependencies",
@@ -619,22 +635,6 @@
    "riskDeleteDataset",
    "riskExportDataset",
    "riskMaterializeDataset"
-  ]
- },
- "deploy": {
-  "ops": [
-   "get_deploy_applications",
-   "get_deploy_applications_by_name",
-   "get_deploy_applications_by_name_resource-tree",
-   "get_deploy_applications_by_name_revisions_by_revision_metadata",
-   "get_deploy_applications_by_name_syncwindows",
-   "get_deploy_clusters",
-   "get_deploy_health",
-   "get_deploy_live",
-   "get_deploy_projects",
-   "get_deploy_release",
-   "get_deploy_session_userinfo",
-   "post_deploy_logout"
   ]
  },
  "destination": {
@@ -1220,6 +1220,7 @@
    "get_link_usage",
    "get_link_usage_accounts",
    "get_link_usage_summary",
+   "patch_link_by_id_share",
    "post_link",
    "post_link_devices_by_machine_revoke",
    "post_link_usage"

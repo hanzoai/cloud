@@ -43,29 +43,29 @@ func TestAnOrgNamedLikeAPlatformNamespaceSeesNothingInIt(t *testing.T) {
 	}
 
 	for _, name := range []string{"zen", "zen-gateway", "zen-engine", "zen-api", "gateway", "engine"} {
-		resp := getAs(t, s, "/v1/deploy/applications/"+name, zen)
+		resp := getAs(t, s, "/v1/cd/applications/"+name, zen)
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusNotFound {
-			t.Errorf("org zen GET /v1/deploy/applications/%s = %d, want 404", name, resp.StatusCode)
+			t.Errorf("org zen GET /v1/cd/applications/%s = %d, want 404", name, resp.StatusCode)
 		}
 	}
 
 	for _, name := range []string{"zen-site", "site"} {
-		resp := getAs(t, s, "/v1/deploy/applications/"+name, zen)
+		resp := getAs(t, s, "/v1/cd/applications/"+name, zen)
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			t.Errorf("org zen GET /v1/deploy/applications/%s = %d, want 200 for its own", name, resp.StatusCode)
+			t.Errorf("org zen GET /v1/cd/applications/%s = %d, want 200 for its own", name, resp.StatusCode)
 		}
 	}
 
-	gitops := jsonBody(t, getAs(t, s, "/v1/deploy/gitops", zen))
+	gitops := jsonBody(t, getAs(t, s, "/v1/cd", zen))
 	if apps, _ := gitops["applications"].([]any); len(apps) != 1 {
-		t.Fatalf("org zen GET /v1/deploy/gitops = %v, want only its own application", apps)
+		t.Fatalf("org zen GET /v1/cd = %v, want only its own application", apps)
 	}
 
-	live := decodeLive(t, getAs(t, s, "/v1/deploy/live", zen))
+	live := decodeLive(t, getAs(t, s, "/v1/cd/live", zen))
 	if len(live.Services) != 1 || live.Services[0].Name != "zen-site" {
-		t.Fatalf("org zen GET /v1/deploy/live = %+v, want only zen-site", live.Services)
+		t.Fatalf("org zen GET /v1/cd/live = %+v, want only zen-site", live.Services)
 	}
 
 	// A SuperAdmin still sees the whole plane.

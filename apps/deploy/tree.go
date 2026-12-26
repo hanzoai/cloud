@@ -1,4 +1,4 @@
-// tree.go — GET /v1/deploy/{name}/tree: the owned-resource tree for one
+// tree.go — GET /v1/cd/{name}/tree: the owned-resource tree for one
 // Application, the ArgoCD ApplicationTree shape (a FLAT node list with parentRefs
 // edges; the console renders the DAG). The root is the Service CR; depth-1 nodes
 // are the operator-owned Deployment/Service/Ingress/HPA/PDB/ConfigMap; depth-2 are

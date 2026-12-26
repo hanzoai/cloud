@@ -9,8 +9,16 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 4,
+  "skill_count": 5,
   "skills": [
+    {
+      "description": "Read link activity: Reads the caller's own pilot counters at a fixed watermark..",
+      "digest": "sha256:d94cb33d18ce457faac307abed3999eb74b4b1bf522b84991bd33f70c6d76d33",
+      "name": "link_activity",
+      "service": "link",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/link_activity/SKILL.md"
+    },
     {
       "description": "Read link devices: Shows one machine: its accounts, usage and live sessions..",
       "digest": "sha256:58205fe9560f1ac6486f05591a74d5f65f1aa252f0aa52cf94791c3a2fb8914c",
@@ -21,7 +29,7 @@
     },
     {
       "description": "Read link link: Lists your linked accounts and the devices they sit on., Reads one linked account..",
-      "digest": "sha256:4b21def5600bfd351bef7b5e6bae172b2f9218c8184609209029ef4412454c79",
+      "digest": "sha256:9be3900aefc74261a900de3297a30386d66daf884304d0e7f654b93be0955158",
       "name": "link_link",
       "service": "link",
       "type": "skill-md",

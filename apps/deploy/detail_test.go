@@ -19,7 +19,7 @@ func TestDashSyncWindows_TenantScoped(t *testing.T) {
 	s := twoTenantFleet()
 
 	// own app → 200 with the exact permissive-empty shape.
-	body := jsonBody(t, getAs(t, s, "/v1/deploy/applications/acme-web/syncwindows", orgHeaders("acme")))
+	body := jsonBody(t, getAs(t, s, "/v1/cd/applications/acme-web/syncwindows", orgHeaders("acme")))
 	if body["canSync"] != true {
 		t.Fatalf("canSync = %v, want true", body["canSync"])
 	}
@@ -31,20 +31,20 @@ func TestDashSyncWindows_TenantScoped(t *testing.T) {
 	}
 
 	// cross-tenant name → 404 (bravo cannot read acme's app's sync windows).
-	if r := getAs(t, s, "/v1/deploy/applications/acme-web/syncwindows", orgHeaders("bravo")); r.StatusCode != http.StatusNotFound {
+	if r := getAs(t, s, "/v1/cd/applications/acme-web/syncwindows", orgHeaders("bravo")); r.StatusCode != http.StatusNotFound {
 		t.Fatalf("bravo→acme syncwindows = %d, want 404", r.StatusCode)
 		_ = r.Body.Close()
 	}
 
 	// SuperAdmin reads a fleet app.
-	if r := getAs(t, s, "/v1/deploy/applications/cloud/syncwindows", map[string]string{"X-User-IsAdmin": "true"}); r.StatusCode != http.StatusOK {
+	if r := getAs(t, s, "/v1/cd/applications/cloud/syncwindows", map[string]string{"X-User-IsAdmin": "true"}); r.StatusCode != http.StatusOK {
 		t.Fatalf("admin cloud syncwindows = %d, want 200", r.StatusCode)
 		_ = r.Body.Close()
 	}
 
 	// unvalidated / forged org → 403 (fail closed), and empty org too.
 	for _, h := range []map[string]string{{"X-Org-Id": "acme"}, {"X-User-Id": "u"}} {
-		if r := getAs(t, s, "/v1/deploy/applications/acme-web/syncwindows", h); r.StatusCode != http.StatusForbidden {
+		if r := getAs(t, s, "/v1/cd/applications/acme-web/syncwindows", h); r.StatusCode != http.StatusForbidden {
 			t.Fatalf("unvalidated syncwindows (%v) = %d, want 403", h, r.StatusCode)
 			_ = r.Body.Close()
 		}
@@ -61,7 +61,7 @@ func TestDashRevisionMetadata_TenantScoped(t *testing.T) {
 	s := twoTenantFleet()
 
 	// own app, explicit revision → message echoes the revision, date is populated.
-	body := jsonBody(t, getAs(t, s, "/v1/deploy/applications/acme-web/revisions/sha-abc123/metadata", orgHeaders("acme")))
+	body := jsonBody(t, getAs(t, s, "/v1/cd/applications/acme-web/revisions/sha-abc123/metadata", orgHeaders("acme")))
 	if body["date"] == nil || body["date"] == "" {
 		t.Fatalf("date = %v, want a non-empty models.Time", body["date"])
 	}
@@ -70,23 +70,23 @@ func TestDashRevisionMetadata_TenantScoped(t *testing.T) {
 	}
 
 	// HEAD → message resolves to the CR's declared image tag ("v1" from the fixture).
-	head := jsonBody(t, getAs(t, s, "/v1/deploy/applications/acme-web/revisions/HEAD/metadata", orgHeaders("acme")))
+	head := jsonBody(t, getAs(t, s, "/v1/cd/applications/acme-web/revisions/HEAD/metadata", orgHeaders("acme")))
 	if head["message"] != "v1" {
 		t.Fatalf("HEAD message = %v, want the declared tag v1", head["message"])
 	}
 
 	// cross-tenant → 404.
-	if r := getAs(t, s, "/v1/deploy/applications/acme-web/revisions/HEAD/metadata", orgHeaders("bravo")); r.StatusCode != http.StatusNotFound {
+	if r := getAs(t, s, "/v1/cd/applications/acme-web/revisions/HEAD/metadata", orgHeaders("bravo")); r.StatusCode != http.StatusNotFound {
 		t.Fatalf("bravo→acme revision metadata = %d, want 404", r.StatusCode)
 		_ = r.Body.Close()
 	}
 
 	// SuperAdmin reads a fleet app; unvalidated fails closed.
-	if r := getAs(t, s, "/v1/deploy/applications/cloud/revisions/HEAD/metadata", map[string]string{"X-User-IsAdmin": "true"}); r.StatusCode != http.StatusOK {
+	if r := getAs(t, s, "/v1/cd/applications/cloud/revisions/HEAD/metadata", map[string]string{"X-User-IsAdmin": "true"}); r.StatusCode != http.StatusOK {
 		t.Fatalf("admin cloud revision metadata = %d, want 200", r.StatusCode)
 		_ = r.Body.Close()
 	}
-	if r := getAs(t, s, "/v1/deploy/applications/acme-web/revisions/HEAD/metadata", map[string]string{"X-Org-Id": "acme"}); r.StatusCode != http.StatusForbidden {
+	if r := getAs(t, s, "/v1/cd/applications/acme-web/revisions/HEAD/metadata", map[string]string{"X-Org-Id": "acme"}); r.StatusCode != http.StatusForbidden {
 		t.Fatalf("unvalidated revision metadata = %d, want 403", r.StatusCode)
 		_ = r.Body.Close()
 	}
@@ -101,12 +101,12 @@ func TestDashStreamResourceTree_ScopeGateBeforeEmission(t *testing.T) {
 	s := twoTenantFleet()
 
 	// forged org (no validated principal) → 403, no stream.
-	if r := getAs(t, s, "/v1/deploy/stream/applications/acme-web/resource-tree", map[string]string{"X-Org-Id": "acme"}); r.StatusCode != http.StatusForbidden {
+	if r := getAs(t, s, "/v1/cd/stream/applications/acme-web/resource-tree", map[string]string{"X-Org-Id": "acme"}); r.StatusCode != http.StatusForbidden {
 		t.Fatalf("forged-org tree stream = %d, want 403", r.StatusCode)
 		_ = r.Body.Close()
 	}
 	// cross-tenant name → 404, no stream.
-	if r := getAs(t, s, "/v1/deploy/stream/applications/acme-web/resource-tree", orgHeaders("bravo")); r.StatusCode != http.StatusNotFound {
+	if r := getAs(t, s, "/v1/cd/stream/applications/acme-web/resource-tree", orgHeaders("bravo")); r.StatusCode != http.StatusNotFound {
 		t.Fatalf("bravo→acme tree stream = %d, want 404", r.StatusCode)
 		_ = r.Body.Close()
 	}

@@ -4,7 +4,7 @@
 // namespace; a platform application is a Hanzo CD Application (apps.hanzo.ai/
 // v1alpha1), which is what the estate actually runs; a site (`site-<slug>`) is
 // published to the projects app and served by the sites edge (sites.go). Every
-// operation under /v1/deploy/applications/{name} resolves through here, so get,
+// operation under /v1/cd/applications/{name} resolves through here, so get,
 // resource-tree, syncwindows, revision metadata, the resource-tree stream and sync
 // cannot disagree about which applications exist for a caller.
 

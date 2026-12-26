@@ -14,7 +14,7 @@
     "git_runs",
     "code_ask",
     "code_search",
-    "deploy_applications",
+    "cd_applications",
     "ci_runs",
     "project_deployments",
     "sandbox_sandbox"

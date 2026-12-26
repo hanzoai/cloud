@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 2,
+  "skill_count": 3,
   "skills": [
     {
       "description": "Read node connect: The socket a bot node dials and holds open to become invokable..",
@@ -26,6 +26,14 @@
       "service": "node",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/node_node/SKILL.md"
+    },
+    {
+      "description": "Read node si at home: Returns the canonical HIP-0310 §6.1 hanzo-open-ai-market-rates/v1 7-resource reference rate schedule used by SI @ Home nodes and PoUI verifiers., Returns the HIP-0310 / ZIP-0095 SI @ Home & Uniform-Subspace Evo public relay status, canonical Zoo Mainnet (cha",
+      "digest": "sha256:6369bad362aaa10f99e038c2b2eef557ae31d47113bbd8717ee827b7a4a7b100",
+      "name": "node_si-at-home",
+      "service": "node",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/node_si-at-home/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

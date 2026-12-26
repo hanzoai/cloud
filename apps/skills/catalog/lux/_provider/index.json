@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 12,
+  "skill_count": 13,
   "skills": [
     {
       "description": "Read provider callback: OAuth return for any connector.",
@@ -66,6 +66,14 @@
       "service": "provider",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/provider_provider/SKILL.md"
+    },
+    {
+      "description": "Read provider quickbooks: Queries the connected QuickBooks Online company's Chart of Accounts (`SELECT * FROM Account MAXRESULTS 1000`) using the org's KMS-custodied OAuth credential, automatically rotating expiring access tokens before calling Intuit., Lists every QuickBooks Onl",
+      "digest": "sha256:8a4a2d7950e1303934417491192f8745e818e552c1c8a03bcbd8ee4f9b6680aa",
+      "name": "provider_quickbooks",
+      "service": "provider",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/provider_quickbooks/SKILL.md"
     },
     {
       "description": "Read provider slack: Lists Slack conversations for the caller's connected workspace., Read one Slack file's bytes., Install the Lux app into a Slack workspace.",

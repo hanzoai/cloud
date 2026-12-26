@@ -1,0 +1,88 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "base_url": "https://api.lux.network",
+  "brand": "lux",
+  "generated_by": "plugin/gen-skills",
+  "issuer": "https://lux.id",
+  "mcp": {
+    "description": "Model Context Protocol over JSON-RPC 2.0 — one POST per message, stateless, protocol revision 2026-07-28. tools/list answers without a credential with one tool per subsystem (its operations in the \"op\" enum) plus \"describe\", which returns one operation's input schema. tools/call names a subsystem tool and carries {\"op\": <operation>, \"input\": <its arguments>}; it takes the same bearer the REST API does, and a call that carries none is answered 401 with a WWW-Authenticate header naming the resource metadata at /.well-known/oauth-protected-resource, which names the authorization server to sign in at. The tool surface is the public contract: the operator's admin product is not offered, and a name that would disclose a secret or mutate an identity is withheld — the list says how many, under _meta.",
+    "method": "POST",
+    "url": "https://api.lux.network/v1/mcp"
+  },
+  "skill_count": 9,
+  "skills": [
+    {
+      "description": "Read science benchmarks: Returns the canonical model-agnostic Lux Science benchmark specifications (including recursive-si-v1 with its 6 tracks, 6 ablation arms, and efficiency/attribution schema)., Returns one canonical Lux Science benchmark specification by id..",
+      "digest": "sha256:9deee5a61f2f693d943cf673e8e17cce7b5f455b8a8ee405029e5cd175369967",
+      "name": "science_benchmarks",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_benchmarks/SKILL.md"
+    },
+    {
+      "description": "Read science credits: Returns the symmetric scientific discovery credit leaderboard, awarding equal 1:1 weight to confirmed_improvements and falsification_discoveries (contradicted_claim, leaked_holdout, contamination_finding, negative_control, verified_audit) so auditor and expe",
+      "digest": "sha256:abb4ac1746c70406a0b469e0975c1a823d82ab087f11923f2ff9be6ffab22b6a",
+      "name": "science_credits",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_credits/SKILL.md"
+    },
+    {
+      "description": "Read science health: Reports liveness of the /v1/science composition surface..",
+      "digest": "sha256:d2ee863253ac9f66227f65d4509f22896232bdcd38cac6d403c612295d271a74",
+      "name": "science_health",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_health/SKILL.md"
+    },
+    {
+      "description": "Read science operations: Returns append-only science operation pointers filtered by program, runId, studyId, benchmarkId, candidateId, kind, or status..",
+      "digest": "sha256:6f09a6385653ea122d12cd525c3b0c380ac3c5cb32a174f2c0f1a0f0d53fd7c8",
+      "name": "science_operations",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_operations/SKILL.md"
+    },
+    {
+      "description": "Read science programs: Returns every Lux Science program for the caller's org and project, overlaying tenant customizations onto the canonical eight default programs., Returns one Lux Science program by slug..",
+      "digest": "sha256:6dad90216d6988750dfd267d262ff6cea7052c7d160c32025e4b55398a5530d6",
+      "name": "science_programs",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_programs/SKILL.md"
+    },
+    {
+      "description": "Read science protocols: Returns all canonical model-agnostic Lux Science autopilot protocol specifications (including surgical-1by1-autopilot-v1)., Returns one canonical Lux Science autopilot protocol specification by id..",
+      "digest": "sha256:152e031940cb1a0c3d204490ad43609920c87f9f64dc91f730e3d6d82f0fb7f7",
+      "name": "science_protocols",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_protocols/SKILL.md"
+    },
+    {
+      "description": "Read science runs: Returns the complete cross-surface lineage for one shared run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation..",
+      "digest": "sha256:b191a2843db89d30d142ca8123995c16e5abd2ad08d3b822a892bf224533a9f9",
+      "name": "science_runs",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_runs/SKILL.md"
+    },
+    {
+      "description": "Read science studies: Lists scientific studies in the caller's org and project., Returns one study definition by id., Reconciles a study's pre-registered expected runs against all append-only operations recorded for it, preserving failed and partial runs visibly..",
+      "digest": "sha256:4f82137a07d9212aadf0a011847fb055ef2f0cf19c8cdbee1e59d68a2b8c0681",
+      "name": "science_studies",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_studies/SKILL.md"
+    },
+    {
+      "description": "Read science topology: Returns the Unified Lux Science composition map linking the nine canonical operations (design..publish) onto the eight existing Lux APIs with zero duplicate evidence databases..",
+      "digest": "sha256:4fdf001b73e78a1c93eae42a955e6175f17270bc7605944308e2ae7e1d8706fb",
+      "name": "science_topology",
+      "service": "science",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/science_topology/SKILL.md"
+    }
+  ],
+  "spec_version": "8.0.0"
+}

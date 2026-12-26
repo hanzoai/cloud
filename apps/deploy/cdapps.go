@@ -2,14 +2,14 @@ package deploy
 
 // The applications an operator actually has.
 //
-// /v1/deploy/applications is the documented list, and for the whole estate it
+// /v1/cd/applications is the documented list, and for the whole estate it
 // listed nothing. It projects `hanzo.ai/v1` App CRs, of which the production
 // cluster holds ZERO — the CRD is served, and nothing has ever created an
 // instance of it (this package's own pin.go and release.go both record hitting
 // that: "The CRD kind exists, but there has never been a `cloud` CR for it to
 // patch"). The 328 applications that ARE deployed are `apps.hanzo.ai/v1alpha1`
 // Applications, reconciled by Hanzo CD, and they were reachable only through
-// /v1/deploy/gitops.
+// /v1/cd.
 //
 // So an operator asking the obvious endpoint the obvious question got `items:
 // []`, correctly and uselessly. Two kinds, one word, and the documented one was
@@ -26,7 +26,7 @@ package deploy
 //
 // So the tenant path is untouched — an org member reads its own namespace and its
 // own org's CRs, and gains nothing here — and a platform SuperAdmin additionally
-// gets the CD plane folded in. That is the same source /v1/deploy/gitops reads,
+// gets the CD plane folded in. That is the same source /v1/cd reads,
 // under the same superAdmin fact, so no CR becomes visible to anyone who could not
 // already read it: this widens the ENDPOINT, never the audience.
 //
@@ -47,7 +47,7 @@ import (
 
 // cdApplications lists the CD plane's Applications visible to sc, projected into
 // the same argoApp the rest of this list carries. An absent CRD is not an error —
-// a cluster without Hanzo CD simply contributes nothing, exactly as /v1/deploy/
+// a cluster without Hanzo CD simply contributes nothing, exactly as /v1/cd/
 // gitops treats it.
 func (o ops) cdApplications(ctx context.Context, sc scope) ([]argoApp, error) {
 	list, err := o.s.State.dyn.Resource(k8s.CDApplications).Namespace("").List(ctx, metav1.ListOptions{})
@@ -98,7 +98,7 @@ func (o ops) cdObject(ctx context.Context, sc scope, name string) (*unstructured
 
 // projectCDApp maps one observed CD Application onto argoApp. It reuses
 // observeGitOpsApp — the ONE reading of a CD Application in this package — so the
-// list and /v1/deploy/gitops can never disagree about an application's sync state,
+// list and /v1/cd can never disagree about an application's sync state,
 // health, or the revision it has applied.
 func projectCDApp(g GitOpsApp, raw *unstructured.Unstructured) argoApp {
 	return argoApp{

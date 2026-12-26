@@ -79,7 +79,7 @@ type state struct {
 	engine    *engineController
 }
 
-// Mount wires /v1/deploy/* onto app. Every handler gates on principal.Super first.
+// Mount wires /v1/cd/* onto app. Every handler gates on principal.Super first.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	return cloud.Use(app, deps, "deploy",
 		func(b cloud.Base) (state, error) { return build(b, newOAuth(deps)) }, routes)
@@ -92,11 +92,11 @@ func build(b cloud.Base, o oauth) (state, error) {
 	dyn, cs, err := newClients()
 	if err != nil {
 		st.initErr = err.Error()
-		b.Log.Warn("kubernetes client unavailable; /v1/deploy endpoints will fail closed", "err", err)
+		b.Log.Warn("kubernetes client unavailable; /v1/cd endpoints will fail closed", "err", err)
 	} else {
 		st.dyn, st.clientset = dyn, cs
 	}
-	b.Log.Info("deploy control plane mounted", "prefix", "/v1/deploy", "k8s", st.dyn != nil,
+	b.Log.Info("cd control plane mounted", "prefix", "/v1/cd", "k8s", st.dyn != nil,
 		"brand", b.Brand, "env", b.Env, "iam", o.issuer, "client", o.clientID, "adminOrg", authz.AdminOrg)
 	return st, nil
 }
@@ -172,7 +172,7 @@ func init() {
 			"client configured is 503.")
 }
 
-// routes registers the /v1/deploy/* surface. Every observing/mutating route is
+// routes registers the /v1/cd/* surface. Every observing/mutating route is
 // SuperAdmin-gated; the health probe is public (real k8s reachability).
 //
 // The first statement is bounce, which turns a REFUSED browser navigation into the
@@ -190,11 +190,11 @@ func init() {
 // node of its own: each Group call makes a fresh node, so it stood beside — not
 // above — the node dashboard.go creates for its leaves, and zip judges the node,
 // not the path, so it refuses to compose middleware no route beneath it can reach.
-// Deploy declares its subtree as an explicit list of /v1/deploy/<resource> paths
-// rather than /v1/deploy itself, and that list covers every route registered here:
+// Deploy declares its subtree as an explicit list of /v1/cd/<resource> paths
+// rather than /v1/cd itself, and that list covers every route registered here:
 // health, login, callback, logout, reconcile, and the dashboard's settings,
 // session/userinfo, version, account/can-i, applications, stream/applications,
-// clusters, projects, gitops and live. What the change drops is /v1/deploy paths with no
+// clusters, projects, gitops and live. What the change drops is /v1/cd paths with no
 // route, which answer 404 — and bounce reshapes a 403 and nothing else, so their
 // answer is what it was.
 func routes(app cloud.Router, s *cloud.Service[state]) {
@@ -221,7 +221,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// the route grants nothing and reports booleans only — never the raw client
 	// error, which can disclose the apiserver address or an RBAC detail — so the
 	// same answer is safe on every surface a typed op reaches.
-	app.Group("/v1/deploy/health").Get("", ops{s: s}.health, zip.WithStatus(http.StatusOK, http.StatusServiceUnavailable))
+	app.Group("/v1/cd/health").Get("", ops{s: s}.health, zip.WithStatus(http.StatusOK, http.StatusServiceUnavailable))
 	// Sign-in — necessarily public: these three routes ARE how a browser gets an
 	// authenticated principal for this host. They grant nothing themselves; the
 	// session they mint is an IAM JWT the identity boundary re-verifies on every
@@ -249,20 +249,20 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// (login.go) and setting the session cookie — while HeaderCoder is a
 	// map[string]string written with c.Set (typed.go:558), which REPLACES rather
 	// than appends. One of the two cookies would simply not be sent.
-	app.Group("/v1/deploy/login").Raw(http.MethodGet, "", cloud.Handle(s, login))
-	app.Group("/v1/deploy/callback").Raw(http.MethodGet, "", cloud.Handle(s, callback))
+	app.Group("/v1/cd/login").Raw(http.MethodGet, "", cloud.Handle(s, login))
+	app.Group("/v1/cd/callback").Raw(http.MethodGet, "", cloud.Handle(s, callback))
 	// Signing out is a TYPED op: POST, not GET, because it changes state and a
 	// state-changing GET is reachable by a cross-site top-level navigation that a
 	// SameSite=Lax cookie still rides. The Set-Cookie that ENDS the session is
 	// declared here rather than written from inside the handler, which is what puts
 	// the route's whole effect in the document instead of in a side channel. See
 	// EndDeploySession in login.go.
-	app.Group("/v1/deploy/logout").Post("", ops{s: s}.logout, zip.WithResponseHeader("Set-Cookie"))
+	app.Group("/v1/cd/logout").Post("", ops{s: s}.logout, zip.WithResponseHeader("Set-Cookie"))
 	// Engine (write) reconcile — the embedded gitops-engine that reconciles
 	// each universe's own Application CRs. Gated by DEPLOY_ENGINE_ENABLED; see engine_mount.go.
 	registerEngineRoutes(app, s)
 	startReconciler(app, s)
-	// The deploy API at /v1/deploy/<resource> (no /api/ prefix, no inner /v1) —
+	// The deploy API at /v1/cd/<resource> (no /api/ prefix, no inner /v1) —
 	// the App-CR projection the monochrome dashboard SPA (cd-ui) consumes. This
 	// IS the deploy API; the FE is the separate hanzoai/spa cd-ui App.
 	registerDashboardRoutes(app, s)
@@ -282,7 +282,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 // adding the conjunct here alone would give the console two admin rules.
 //
 // The SHAPE of the refusal is not decided here: the gate states the DECISION
-// (forbidden), and the one middleware every /v1/deploy route passes through
+// (forbidden), and the one middleware every /v1/cd route passes through
 // (bounce, scope.go) is what sends a browser NAVIGATION to the sign-in page
 // instead of handing it a 403 it cannot act on. Splitting the two is what let the
 // typed ops beside these raw handlers keep the identical wire — see scope.go.

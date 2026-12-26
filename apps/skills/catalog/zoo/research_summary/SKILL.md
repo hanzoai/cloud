@@ -24,7 +24,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/research/summary` → `research.ResearchSummary` object with fields: `active_runs`, `benchmarks`, `cost_usd`, `evidence`, `evidence_versions`, `experiments`, `experiments_retained`, `project`, `projects`, `recent_verdicts`, `runs`, `studies`.
+- `/v1/research/summary` → `research.ResearchSummary` object with fields: `active_runs`, `benchmarks`, `confirmed_improvements`, `cost_usd`, `evidence`, `evidence_versions`, `experiments`, `experiments_retained`, `falsification_breakdown`, `falsification_discoveries`, `project`, `projects`.
 
 ## Example
 

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "base_url": "https://api.hanzo.ai",
+  "brand": "hanzo",
+  "generated_by": "plugin/gen-skills",
+  "issuer": "https://hanzo.ai",
+  "mcp": {
+    "description": "Model Context Protocol over JSON-RPC 2.0 — one POST per message, stateless, protocol revision 2026-07-28. tools/list answers without a credential with one tool per subsystem (its operations in the \"op\" enum) plus \"describe\", which returns one operation's input schema. tools/call names a subsystem tool and carries {\"op\": <operation>, \"input\": <its arguments>}; it takes the same bearer the REST API does, and a call that carries none is answered 401 with a WWW-Authenticate header naming the resource metadata at /.well-known/oauth-protected-resource, which names the authorization server to sign in at. The tool surface is the public contract: the operator's admin product is not offered, and a name that would disclose a secret or mutate an identity is withheld — the list says how many, under _meta.",
+    "method": "POST",
+    "url": "https://api.hanzo.ai/v1/mcp"
+  },
+  "skill_count": 9,
+  "skills": [
+    {
+      "description": "Read zoo chain: Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links..",
+      "digest": "sha256:704a17a6f999facf650baf72d134301ddbecb536654baba9ad8a14dc34b1cd16",
+      "name": "zoo_chain",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_chain/SKILL.md"
+    },
+    {
+      "description": "Read zoo commons: Returns the unified zoo.network Open Network Social Commons feed across all shareable AI artifact kinds (weight, mem, agent, dataset, policy, system, study)., Returns one Open Network Social Commons artifact by ID..",
+      "digest": "sha256:f1164beb075a5307a627e1392deb4c403735e96a8e2f348550d0e6566c11cfe6",
+      "name": "zoo_commons",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_commons/SKILL.md"
+    },
+    {
+      "description": "Read zoo datasets: Indexes training & evaluation datasets referenced across visible research studies, benchmarks, runs, and artifacts..",
+      "digest": "sha256:fb8d7f52e708b5fcc62d72527d3120a5698338cf8525fea7284791aca09c5682",
+      "name": "zoo_datasets",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_datasets/SKILL.md"
+    },
+    {
+      "description": "Read zoo federated: Returns open network federated training & DSO status (ZIP-0410 / ZIP-0423), honestly distinguishing spec_and_reference from live_rounds..",
+      "digest": "sha256:d0121321c72b70d23561dffbf92c3e4ad4eb3164c53af876facc1fe02969706b",
+      "name": "zoo_federated",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_federated/SKILL.md"
+    },
+    {
+      "description": "Read zoo health: Reports liveness of /v1/zoo and live readiness of its composed upstream sources (research, models, and chain)..",
+      "digest": "sha256:b4f60de230376cb70ad05bd12aad2360a9f4fa81d727da7a6c935ce9c3518114",
+      "name": "zoo_health",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_health/SKILL.md"
+    },
+    {
+      "description": "Read zoo memory banks: Returns cross-model Shared Memory Banks mountable across compatible Zoo models and monetizable on zoo.network., Returns one Shared Memory Bank by ID, enforcing scope visibility..",
+      "digest": "sha256:3c8afa8bb01b095c1612a3d74a6f288996a45e9b4452d442bf71715f0611382b",
+      "name": "zoo_memory-banks",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_memory-banks/SKILL.md"
+    },
+    {
+      "description": "Read zoo models: Returns every model in the Model Zoo with real benchmark scores, strictly measured 0..100 radar axes (null when unmeasured), telemetry, and compatible shared memory banks., Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, and",
+      "digest": "sha256:5003d8dcd5abb6cbc62757eab96084e9f47f79be8a8fd1873ac7a53e8f973656",
+      "name": "zoo_models",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_models/SKILL.md"
+    },
+    {
+      "description": "Read zoo overview: Returns the aggregated Zoo summary across models, studies, runs, datasets, verified discoveries, Satori milestones, federated DSO status, shared memory banks / social commons, and live chain state..",
+      "digest": "sha256:2bf18869233e8a447b3398a5baa3d4fcaf01800698e12450c09790935ff830ac",
+      "name": "zoo_overview",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_overview/SKILL.md"
+    },
+    {
+      "description": "Read zoo runs: Provides a filterable, cursor-paginated explorer across all visible training, evolution, inference, systems, memory, federated, and benchmark runs..",
+      "digest": "sha256:bf2ce5d9252e5deb70af79ba7613a58a5ce3ae5b1cb253019a09c30328ec31b8",
+      "name": "zoo_runs",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_runs/SKILL.md"
+    }
+  ],
+  "spec_version": "8.0.0"
+}

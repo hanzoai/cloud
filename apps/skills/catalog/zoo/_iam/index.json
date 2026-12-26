@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 33,
+  "skill_count": 35,
   "skills": [
     {
       "description": "Read iam account: Returns the signed-in person's own account and the organization they belong to — what a console reads to draw the account menu..",
@@ -108,12 +108,28 @@
       "url": "/.well-known/agent-skills/iam_linked-accounts/SKILL.md"
     },
     {
+      "description": "Read iam login: Lists the factors a held sign-in may be answered with, which of them has a code out, and a masked destination for each..",
+      "digest": "sha256:b2f4dca43960e4fe322c76a5c09c208095d92e4531b2f6110538e1dfbd2e13d8",
+      "name": "iam_login",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_login/SKILL.md"
+    },
+    {
       "description": "Read iam memberships: Answers either question about who belongs where: which organizations one person can act in, or who can act in one organization..",
       "digest": "sha256:5bc480744f5a77dc95b5320da8b5dc89bd29d1da581446566766be93b4365339",
       "name": "iam_memberships",
       "service": "iam",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/iam_memberships/SKILL.md"
+    },
+    {
+      "description": "Read iam mfa: Reads the second step a held sign-in is waiting on, from the challenge cookie the sign-in page holds: its kind, and the factors it may be answered with — preferred first, each saying whether a code is already out and showing a masked destination..",
+      "digest": "sha256:cee1011eb2034ad7852f31e0a51aa6609f2d4ec3dec21763edc9c7237ec29690",
+      "name": "iam_mfa",
+      "service": "iam",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/iam_mfa/SKILL.md"
     },
     {
       "description": "Read iam oauth: Starts a sign-in — the address you send a browser to, and the beginning of every OAuth and OpenID Connect flow., Completes the round-trip: it resolves and burns the single-use transaction (checking expiry + browser binding), exchanges and verifies the IdP response",
@@ -221,7 +237,7 @@
     },
     {
       "description": "Read iam users: Returns a page of the people in an organization, with the total so you can page through the rest., Returns one person in your organization, addressed by their username or by their email address..",
-      "digest": "sha256:fc0e6ac1e849afcb59ecf0cd4fcf35ec5395c474ae1af878c375e1808e492c46",
+      "digest": "sha256:cb16346fefd5acef38fd37786064bf02bbb98744ae1746e68462fa7b48999c8e",
       "name": "iam_users",
       "service": "iam",
       "type": "skill-md",
@@ -252,8 +268,8 @@
       "url": "/.well-known/agent-skills/iam_webauthn-credentials/SKILL.md"
     },
     {
-      "description": "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Returns the OpenID Connect discovery document — the one UR",
-      "digest": "sha256:4c57644a2539e173213d091457b35d0b63ad67b44ca6a4a4b9a0dc2e8b47b66d",
+      "description": "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Publishes the public keys that verify the tokens issued he",
+      "digest": "sha256:e6647846318a7ab332951c638bae843059c57eadc0f0421da80f02b74cf9cb15",
       "name": "iam_well-known",
       "service": "iam",
       "type": "skill-md",

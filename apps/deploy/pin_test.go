@@ -98,7 +98,7 @@ func TestLiveConvergedRolloutNamesWhatItRollsBackTo(t *testing.T) {
 			cdHistory(3, "r3", "2026-11-08T00:00:00Z"),
 		}))
 
-	row := serviceNamed(t, decodeLive(t, getAs(t, s, "/v1/deploy/live", map[string]string{"X-User-IsAdmin": "true"})), "hanzo-cloud")
+	row := serviceNamed(t, decodeLive(t, getAs(t, s, "/v1/cd/live", map[string]string{"X-User-IsAdmin": "true"})), "hanzo-cloud")
 	if row.Declared == nil || row.Declared.Tag != "v2" || row.Declared.Digest != cloudDigest {
 		t.Fatalf("declared = %+v", row.Declared)
 	}
@@ -124,7 +124,7 @@ func TestLiveRolloutInProgressNamesEveryDisagreement(t *testing.T) {
 		[]any{"ghcr.io/hanzoai/cloud:v2@" + cloudDigest},
 		[]any{cdHistory(1, "r1", "2026-11-07T00:00:00Z")}))
 
-	row := serviceNamed(t, decodeLive(t, getAs(t, s, "/v1/deploy/live", map[string]string{"X-User-IsAdmin": "true"})), "hanzo-cloud")
+	row := serviceNamed(t, decodeLive(t, getAs(t, s, "/v1/cd/live", map[string]string{"X-User-IsAdmin": "true"})), "hanzo-cloud")
 	if row.Converged || !reflect.DeepEqual(row.Drift, []string{"image", "sync", "health"}) {
 		t.Fatalf("converged = %v drift = %v, want image, sync, health", row.Converged, row.Drift)
 	}
@@ -147,7 +147,7 @@ func TestLiveFailedRolloutIsDegradedAlone(t *testing.T) {
 	s := fakeService(pinnedApp("hanzo-cloud", "r1", "Synced", "Degraded",
 		[]any{"ghcr.io/hanzoai/cloud:v2@" + cloudDigest}, nil))
 
-	row := serviceNamed(t, decodeLive(t, getAs(t, s, "/v1/deploy/live", map[string]string{"X-User-IsAdmin": "true"})), "hanzo-cloud")
+	row := serviceNamed(t, decodeLive(t, getAs(t, s, "/v1/cd/live", map[string]string{"X-User-IsAdmin": "true"})), "hanzo-cloud")
 	if row.Converged || !reflect.DeepEqual(row.Drift, []string{"health"}) {
 		t.Fatalf("converged = %v drift = %v, want health alone", row.Converged, row.Drift)
 	}
@@ -165,7 +165,7 @@ func TestLiveDriftBetweenPinAndPods(t *testing.T) {
 	s := fakeService(pinnedApp("hanzo-cloud", "r1", "Synced", "Healthy",
 		[]any{"ghcr.io/hanzoai/cloud:v1@" + cloudDigest}, nil))
 
-	row := serviceNamed(t, decodeLive(t, getAs(t, s, "/v1/deploy/live", map[string]string{"X-User-IsAdmin": "true"})), "hanzo-cloud")
+	row := serviceNamed(t, decodeLive(t, getAs(t, s, "/v1/cd/live", map[string]string{"X-User-IsAdmin": "true"})), "hanzo-cloud")
 	if row.Converged || !reflect.DeepEqual(row.Drift, []string{"image"}) {
 		t.Fatalf("converged = %v drift = %v, want image alone", row.Converged, row.Drift)
 	}
@@ -189,7 +189,7 @@ func TestLiveUnreadAndUnpinnedServices(t *testing.T) {
 		stray,
 	)
 
-	out := decodeLive(t, getAs(t, s, "/v1/deploy/live", map[string]string{"X-User-IsAdmin": "true"}))
+	out := decodeLive(t, getAs(t, s, "/v1/cd/live", map[string]string{"X-User-IsAdmin": "true"}))
 	if cloud := serviceNamed(t, out, "hanzo-cloud"); cloud.Converged || cloud.Declared != nil || !reflect.DeepEqual(cloud.Drift, []string{"unread"}) {
 		t.Fatalf("unread row = %+v", cloud)
 	}
@@ -244,7 +244,7 @@ func TestLiveCommitQuery(t *testing.T) {
 		for i, a := range apps {
 			objs[i] = a
 		}
-		return decodeLive(t, getAs(t, fakeService(objs...), "/v1/deploy/live?"+q, admin))
+		return decodeLive(t, getAs(t, fakeService(objs...), "/v1/cd/live?"+q, admin))
 	}
 	want := func(got Live, live *bool) {
 		t.Helper()
@@ -270,7 +270,7 @@ func TestLiveCommitQuery(t *testing.T) {
 	want(ask("commit=b37f1d7", cloud, private), &yes)
 
 	for _, bad := range []string{"commit=b37f1d", "commit=nothex12", "commit=b37f1d7%20"} {
-		resp := getAs(t, fakeService(cloud), "/v1/deploy/live?"+bad, admin)
+		resp := getAs(t, fakeService(cloud), "/v1/cd/live?"+bad, admin)
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("GET ?%s = %d, want 400", bad, resp.StatusCode)
@@ -289,7 +289,7 @@ func TestLiveServiceQueryReadsOnlyThatService(t *testing.T) {
 		pinnedApp("hanzo-cloud", "r1", "Synced", "Healthy", []any{"ghcr.io/hanzoai/cloud:v1@" + cloudDigest}, nil),
 		pinnedApp("hanzo-kms", "r1", "Synced", "Healthy", nil, nil),
 	)
-	out := decodeLive(t, getAs(t, s, "/v1/deploy/live?service=hanzo-cloud", map[string]string{"X-User-IsAdmin": "true"}))
+	out := decodeLive(t, getAs(t, s, "/v1/cd/live?service=hanzo-cloud", map[string]string{"X-User-IsAdmin": "true"}))
 	if len(out.Services) != 1 || !out.Services[0].Converged {
 		t.Fatalf("live = %+v", out)
 	}

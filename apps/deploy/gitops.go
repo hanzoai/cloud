@@ -1,4 +1,4 @@
-// gitops.go — GET /v1/deploy/gitops: the CD plane's OWN state, read from Hanzo
+// gitops.go — GET /v1/cd: the CD plane's OWN state, read from Hanzo
 // CD's Application CRs (apps.hanzo.ai/v1alpha1, k8s.CDApplications).
 //
 // This is deliberately NOT another workload board. Every other read in this
@@ -176,7 +176,7 @@ type GitOpsPlane struct {
 // Read-only, and platform SuperAdmin only: the CD plane is fleet infrastructure
 // with no tenant dimension. This view observes CD and never drives it — the sync
 // policy is automated with self-heal, and the actionable verb an operator has is
-// the per-application reconcile at POST /v1/deploy/applications/{name}/sync.
+// the per-application reconcile at POST /v1/cd/applications/{name}/sync.
 func (o ops) gitops(ctx context.Context, _ *cloud.Unit) (*GitOpsPlane, error) {
 	sc, err := scopeOf(ctx)
 	if err != nil {

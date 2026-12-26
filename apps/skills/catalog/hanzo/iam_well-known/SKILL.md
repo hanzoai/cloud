@@ -1,7 +1,7 @@
 ---
 name: iam_well-known
 version: "8.0.0"
-description: "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Returns the OpenID Connect discovery document — the one UR"
+description: "Read iam well known: Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours., Publishes the public keys that verify the tokens issued he"
 ---
 
 # Hanzo · IAM · well known
@@ -15,12 +15,14 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 ## Endpoints
 
 - `GET https://api.hanzo.ai/v1/iam/.well-known/jwks` — Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours.
+- `GET https://api.hanzo.ai/v1/iam/.well-known/jwks.json` — Publishes the public keys that verify the tokens issued here — the one URL you point a service at so it can check a token itself, offline, without calling back and without holding any secret of ours.
 - `GET https://api.hanzo.ai/v1/iam/.well-known/oauth-authorization-server` — Returns the OpenID Connect discovery document — the one URL you point a standards-compliant client at so it can find every other endpoint on its own, instead of you configuring them by hand.
 - `GET https://api.hanzo.ai/v1/iam/.well-known/openid-configuration` — Returns the OpenID Connect discovery document — the one URL you point a standards-compliant client at so it can find every other endpoint on its own, instead of you configuring them by hand.
 
 ## Response
 
 - `/v1/iam/.well-known/jwks` → JSON object.
+- `/v1/iam/.well-known/jwks.json` → JSON object.
 - `/v1/iam/.well-known/oauth-authorization-server` → JSON object.
 - `/v1/iam/.well-known/openid-configuration` → JSON object.
 

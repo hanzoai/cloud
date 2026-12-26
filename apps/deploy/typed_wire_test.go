@@ -80,31 +80,31 @@ func TestBootstrapReadsAreByteIdentical(t *testing.T) {
 		`"kustomizeVersions":[],"oidcConfig":null,"plugins":[],"statusBadgeEnabled":false,` +
 		`"statusBadgeRootUrl":"","syncWithReplaceAllowed":false,"uiBannerContent":"",` +
 		`"uiCssURL":"","url":"https://cd.hanzo.ai","userLoginsDisabled":true}`
-	if code, got := probe(t, s, adminGET("/v1/deploy/settings")); code != http.StatusOK || got != wantSettings {
-		t.Errorf("GET /v1/deploy/settings = %d %s\n                        want 200 %s", code, got, wantSettings)
+	if code, got := probe(t, s, adminGET("/v1/cd/settings")); code != http.StatusOK || got != wantSettings {
+		t.Errorf("GET /v1/cd/settings = %d %s\n                        want 200 %s", code, got, wantSettings)
 	}
 
 	// userinfo, signed in. groups MUST be [] and loginUrl MUST be absent — which is
 	// why the model carries *[]string rather than []string with omitempty.
-	req := adminGET("/v1/deploy/session/userinfo")
+	req := adminGET("/v1/cd/session/userinfo")
 	req.Header.Set("X-User-Id", "u-1")
-	const wantUser = `{"groups":[],"iss":"argocd","loggedIn":true,"logoutUrl":"/v1/deploy/logout","username":"u-1"}`
+	const wantUser = `{"groups":[],"iss":"argocd","loggedIn":true,"logoutUrl":"/v1/cd/logout","username":"u-1"}`
 	if code, got := probe(t, s, req); code != http.StatusOK || got != wantUser {
 		t.Errorf("GET userinfo (admin) = %d %s\n                 want 200 %s", code, got, wantUser)
 	}
 
 	// userinfo, anonymous. loggedIn + loginUrl and NOTHING else — no groups key.
-	const wantAnon = `{"loggedIn":false,"loginUrl":"/v1/deploy/login"}`
-	code, got := probe(t, s, httptest.NewRequest(http.MethodGet, "/v1/deploy/session/userinfo", nil))
+	const wantAnon = `{"loggedIn":false,"loginUrl":"/v1/cd/login"}`
+	code, got := probe(t, s, httptest.NewRequest(http.MethodGet, "/v1/cd/session/userinfo", nil))
 	if code != http.StatusOK || got != wantAnon {
 		t.Errorf("GET userinfo (anon) = %d %s\n                want 200 %s", code, got, wantAnon)
 	}
 
 	// version — PascalCase keys, all five always present, BuildDate is a timestamp
 	// so it is compared by shape rather than by value.
-	code, got = probe(t, s, adminGET("/v1/deploy/version"))
+	code, got = probe(t, s, adminGET("/v1/cd/version"))
 	if code != http.StatusOK {
-		t.Fatalf("GET /v1/deploy/version = %d %s", code, got)
+		t.Fatalf("GET /v1/cd/version = %d %s", code, got)
 	}
 	var version map[string]any
 	if err := json.Unmarshal([]byte(got), &version); err != nil {
@@ -129,7 +129,7 @@ func TestRefusalIsA403AndANavigationIsBounced(t *testing.T) {
 	s := fakeService()
 	// One typed op (settings), one raw handler (the applications SSE stream), so
 	// the rule is proven on both sides of the client.
-	for _, path := range []string{"/v1/deploy/settings", "/v1/deploy/applications", "/v1/deploy/stream/applications"} {
+	for _, path := range []string{"/v1/cd/settings", "/v1/cd/applications", "/v1/cd/stream/applications"} {
 		// An XHR keeps its 403, body included.
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Header.Set("X-Requested-With", "XMLHttpRequest")
@@ -170,10 +170,10 @@ func TestCrossTenantNameIsNotFoundNotForbidden(t *testing.T) {
 	s := fakeService(cr)
 
 	for _, path := range []string{
-		"/v1/deploy/applications/billing",
-		"/v1/deploy/applications/billing/resource-tree",
-		"/v1/deploy/applications/billing/syncwindows",
-		"/v1/deploy/applications/billing/revisions/HEAD/metadata",
+		"/v1/cd/applications/billing",
+		"/v1/cd/applications/billing/resource-tree",
+		"/v1/cd/applications/billing/syncwindows",
+		"/v1/cd/applications/billing/revisions/HEAD/metadata",
 	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Header.Set("X-Requested-With", "XMLHttpRequest")
@@ -185,7 +185,7 @@ func TestCrossTenantNameIsNotFoundNotForbidden(t *testing.T) {
 	}
 
 	// And the owner still reads it.
-	req := httptest.NewRequest(http.MethodGet, "/v1/deploy/applications/billing", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/cd/applications/billing", nil)
 	req.Header.Set("X-User-Id", "u-1")
 	req.Header.Set("X-Org-Id", "acme")
 	if code, body := probe(t, s, req); code != http.StatusOK {
@@ -193,7 +193,7 @@ func TestCrossTenantNameIsNotFoundNotForbidden(t *testing.T) {
 	}
 
 	// A name that is not a DNS-1123 label is refused before any cluster read.
-	bad := httptest.NewRequest(http.MethodGet, "/v1/deploy/applications/NOT_A_LABEL", nil)
+	bad := httptest.NewRequest(http.MethodGet, "/v1/cd/applications/NOT_A_LABEL", nil)
 	bad.Header.Set("X-User-IsAdmin", "true")
 	if code, body := probe(t, s, bad); code != http.StatusBadRequest {
 		t.Errorf("GET a malformed name = %d %s, want 400", code, body)
@@ -222,11 +222,11 @@ func TestTheBodylessPostsKeepTheirWire(t *testing.T) {
 		admin bool
 		want  int
 	}{
-		{"/v1/deploy/logout", false, http.StatusOK},                       // clears the cookie regardless
-		{"/v1/deploy/reconcile", true, http.StatusServiceUnavailable},     // engine disabled
-		{"/v1/deploy/reconcile", false, http.StatusForbidden},             // the gate answers FIRST
-		{"/v1/deploy/applications/iam/sync", true, http.StatusOK},         // reconcile requested
-		{"/v1/deploy/applications/iam/sync", false, http.StatusForbidden}, // the gate answers FIRST
+		{"/v1/cd/logout", false, http.StatusOK},                       // clears the cookie regardless
+		{"/v1/cd/reconcile", true, http.StatusServiceUnavailable},     // engine disabled
+		{"/v1/cd/reconcile", false, http.StatusForbidden},             // the gate answers FIRST
+		{"/v1/cd/applications/iam/sync", true, http.StatusOK},         // reconcile requested
+		{"/v1/cd/applications/iam/sync", false, http.StatusForbidden}, // the gate answers FIRST
 	} {
 		req := httptest.NewRequest(http.MethodPost, tc.path, nil)
 		req.Header.Set("X-Requested-With", "XMLHttpRequest")
@@ -258,9 +258,9 @@ func TestTheBodylessPostsKeepTheirWire(t *testing.T) {
 func TestAMalformedBodyIsTheOneAnswerThatMoved(t *testing.T) {
 	s := fakeService(appCR("App", "hanzo", "iam", "u1", "ghcr.io/hanzoai/iam", "v1", "Running", 1, 1))
 	for _, path := range []string{
-		"/v1/deploy/logout",
-		"/v1/deploy/reconcile",
-		"/v1/deploy/applications/iam/sync",
+		"/v1/cd/logout",
+		"/v1/cd/reconcile",
+		"/v1/cd/applications/iam/sync",
 	} {
 		for _, admin := range []bool{true, false} {
 			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{not json"))
@@ -296,8 +296,8 @@ func TestAMalformedBodyIsTheOneAnswerThatMoved(t *testing.T) {
 // the mutation a check on the anonymous caller alone cannot see.
 func TestTheWritesAreShutToANonAdminOnTheToolPlane(t *testing.T) {
 	tools := []struct{ tool, args string }{
-		{"post_deploy_applications_by_name_sync", `{"name":"iam"}`},
-		{"post_deploy_reconcile", `{}`},
+		{"post_cd_applications_by_name_sync", `{"name":"iam"}`},
+		{"post_cd_reconcile", `{}`},
 	}
 	callers := map[string]map[string]string{
 		"anonymous":  {},
@@ -368,7 +368,7 @@ func TestSignOutClearsTheSessionCookieVerbatim(t *testing.T) {
 	if got := resp.Header.Get("Set-Cookie"); got != wantCookie {
 		t.Errorf("Set-Cookie = %q\n           want %q", got, wantCookie)
 	}
-	const wantBody = `{"loggedIn":false,"loginUrl":"/v1/deploy/login"}`
+	const wantBody = `{"loggedIn":false,"loginUrl":"/v1/cd/login"}`
 	if resp.StatusCode != http.StatusOK || string(body) != wantBody {
 		t.Errorf("POST %s = %d %s, want 200 %s", logoutPath, resp.StatusCode, body, wantBody)
 	}
@@ -471,25 +471,25 @@ func TestEveryTypedOpIsInTheDocumentWithProse(t *testing.T) {
 	}
 
 	typed := []string{
-		"GET /v1/deploy/applications",
-		"GET /v1/deploy/applications/{name}",
-		"GET /v1/deploy/applications/{name}/resource-tree",
-		"GET /v1/deploy/applications/{name}/revisions/{revision}/metadata",
-		"GET /v1/deploy/applications/{name}/syncwindows",
-		"GET /v1/deploy/clusters",
+		"GET /v1/cd/applications",
+		"GET /v1/cd/applications/{name}",
+		"GET /v1/cd/applications/{name}/resource-tree",
+		"GET /v1/cd/applications/{name}/revisions/{revision}/metadata",
+		"GET /v1/cd/applications/{name}/syncwindows",
+		"GET /v1/cd/clusters",
 		// Converted when zip's WithStatus became variadic: this probe answers 200 or
 		// 503 over ONE shape, and the ANSWER states which (StatusCoder). Its old entry
 		// in the ledger cited "WithStatus refuses a non-2xx by design", which was true
 		// at the zip of the day and is false at the pinned one — the exact shape of
 		// stale reason this file's two-ledger sum exists to surface.
-		"GET /v1/deploy/health",
-		"GET /v1/deploy/gitops",
-		"GET /v1/deploy/live",
-		"GET /v1/deploy/release",
-		"GET /v1/deploy/projects",
-		"GET /v1/deploy/session/userinfo",
-		"GET /v1/deploy/settings",
-		"GET /v1/deploy/version",
+		"GET /v1/cd/health",
+		"GET /v1/cd",
+		"GET /v1/cd/live",
+		"GET /v1/cd/release",
+		"GET /v1/cd/projects",
+		"GET /v1/cd/session/userinfo",
+		"GET /v1/cd/settings",
+		"GET /v1/cd/version",
 		// The four bodyless POSTs. Their entry read "zip decodes the body before the
 		// handler and 400s an unparseable one; this route reads none" — half true at
 		// the pin, and the half that expired is the one that mattered: op.invoke
@@ -502,9 +502,9 @@ func TestEveryTypedOpIsInTheDocumentWithProse(t *testing.T) {
 		// reached by POST /mcp and by the by-name call plane, neither of which runs
 		// route middleware, so leaving guard() wrapped around the route would have
 		// published an unguarded alias of three fleet-mutating admin writes.
-		"POST /v1/deploy/applications/{name}/sync",
-		"POST /v1/deploy/logout",
-		"POST /v1/deploy/reconcile",
+		"POST /v1/cd/applications/{name}/sync",
+		"POST /v1/cd/logout",
+		"POST /v1/cd/reconcile",
 	}
 	// untypedByDesign is the CLOSED list of addresses that stay raw handlers, each
 	// with the wire fact that keeps it there, re-derived from the PINNED zip
@@ -515,28 +515,28 @@ func TestEveryTypedOpIsInTheDocumentWithProse(t *testing.T) {
 	// the cost was measured: a fleet-wide scan for gated apps reported this package,
 	// which holds one of the strongest ledgers in the tree, as having none.
 	untypedByDesign := map[string]string{
-		"GET /v1/deploy/account/can-i/{wildcard1}": "a fiber WILDCARD path. zip's Template returns a pattern " +
-			"holding no ':' unchanged (address.go:61-64), so the typed registry publishes '/v1/deploy/account/" +
+		"GET /v1/cd/account/can-i/{wildcard1}": "a fiber WILDCARD path. zip's Template returns a pattern " +
+			"holding no ':' unchanged (address.go:61-64), so the typed registry publishes '/v1/cd/account/" +
 			"can-i/*' while cloud's translate renders the live route '{wildcard1}' (openapi/openapi.go:807-823); " +
 			"Fold then finds no live route at zip's key and refuses the WHOLE document (openapi/openapi.go:" +
 			"699-705). Naming three params instead breaks the compat contract the console calls: argocd asks " +
 			"can-i/{resource}/{action}/{subresource} and the subresource is routinely two segments.",
-		"GET /v1/deploy/login": "its success is a 302 carrying a Location, a Set-Cookie and NO BODY. The " +
+		"GET /v1/cd/login": "its success is a 302 carrying a Location, a Set-Cookie and NO BODY. The " +
 			"recorded reason — that WithStatus refuses a non-2xx — is FALSE at the pin (it is variadic and " +
 			"takes 100..599, typed.go:154-168), and WithResponseHeader + HeaderCoder (typed.go:230-258) " +
 			"declare both headers. What blocks it is the body: headers are written only for a NON-NIL Out " +
 			"(a nil one takes the early return at typed.go:543-551), and the REST arm then ends in c.JSON(out) " +
 			"(typed.go:567) — so declaring Location forces a JSON body and Content-Type over a 302 that carries " +
 			"neither today (fiber v3 redirect.go:328-335 sets Location and status and writes nothing).",
-		"GET /v1/deploy/callback": "login's body problem, plus one it does not have: callback writes TWO " +
+		"GET /v1/cd/callback": "login's body problem, plus one it does not have: callback writes TWO " +
 			"Set-Cookie headers on one response — it clears the single-use flow cookie and sets the session " +
 			"cookie (login.go) — while HeaderCoder is a map[string]string written with c.Set (typed.go:558), " +
 			"which REPLACES. One of the two cookies would simply not be sent.",
-		"GET /v1/deploy/stream/applications": "an unbounded text/event-stream written frame by frame with " +
+		"GET /v1/cd/stream/applications": "an unbounded text/event-stream written frame by frame with " +
 			"c.SendStreamWriter (stream.go), which lives on *zip.Ctx (zip ctx.go:178-180) — a value a typed op " +
 			"never receives, because its REST arm ends at one marshalled Out (typed.go:567). v1.36.3 registers " +
 			"only Get/Post/Put/Patch/Delete[In,Out] (typed.go:85-108) and has no streaming registrar.",
-		"GET /v1/deploy/stream/applications/{name}/resource-tree": "an unbounded text/event-stream, as above " +
+		"GET /v1/cd/stream/applications/{name}/resource-tree": "an unbounded text/event-stream, as above " +
 			"(detail.go).",
 	}
 

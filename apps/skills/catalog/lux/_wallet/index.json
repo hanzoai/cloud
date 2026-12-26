@@ -21,7 +21,7 @@
     },
     {
       "description": "Read wallet wallet: Returns the caller org's wallets, newest first, optionally NARROWED within the org by project, agent or account., Returns one of the caller org's wallets: its scope, custody kind, tier, chain and on-chain address..",
-      "digest": "sha256:c368293e9f9d611c71d3e23ddab4b7b7d7608cbc11b98cf8fefb218ce9620a06",
+      "digest": "sha256:131c6499382a29b65bee6b8af6d70a02ae2b087b80072f0a45fee3f75b777470",
       "name": "wallet_wallet",
       "service": "wallet",
       "type": "skill-md",

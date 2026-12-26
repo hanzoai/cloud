@@ -1,11 +1,11 @@
 package deploy
 
-// live.go — GET /v1/deploy/live: which image, and which commit, each service is
+// live.go — GET /v1/cd/live: which image, and which commit, each service is
 // running, as Hanzo CD itself reports it, and whether that is what it is pinned to.
 //
 // Every fact here is CD's own except two. The images are status.summary.images,
 // which CD collects from the live pods it manages; the commit applied, the sync
-// and health verdicts and the deploy history are the same reads /v1/deploy/gitops
+// and health verdicts and the deploy history are the same reads /v1/cd
 // makes (observeGitOpsApp). CD does not hold the commit an image was BUILT from,
 // which only the registry knows (revision.go), nor the image a service is PINNED
 // to, which is a value in the universe files CD renders (pin.go).
@@ -45,7 +45,7 @@ type Live struct {
 	Live *bool `json:"live,omitempty"`
 }
 
-// liveQuery narrows GET /v1/deploy/live.
+// liveQuery narrows GET /v1/cd/live.
 type liveQuery struct {
 	// Service lists one service, by the name it is listed under. Empty lists them all.
 	Service string `query:"service" json:"service,omitempty"`
@@ -136,7 +136,7 @@ type Image struct {
 // is read from the universe files the Application names, at the commits CD
 // names. A value the registry or the repository has not yet answered is left out
 // of this answer and read again on the next. Read-only, and scoped exactly as
-// /v1/deploy/gitops is: a SuperAdmin sees every Application, a validated org
+// /v1/cd is: a SuperAdmin sees every Application, a validated org
 // member only its own org's, anyone else 403s.
 //
 // installed is false — with a reason and an empty list — when the CD CRD is not
@@ -213,7 +213,7 @@ func (o ops) liveWithScope(ctx context.Context, sc scope, in *liveQuery) (*Live,
 }
 
 // running reads one Application. Everything but the images comes from the one
-// reading of an Application this package has, so this row and /v1/deploy/gitops
+// reading of an Application this package has, so this row and /v1/cd
 // cannot disagree about it.
 func running(g GitOpsApp, cr *unstructured.Unstructured) Running {
 	ns, _, _ := unstructured.NestedString(cr.Object, "spec", "destination", "namespace")

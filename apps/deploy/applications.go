@@ -1,4 +1,4 @@
-// applications.go — GET /v1/deploy/applications: the fleet list. Each operator
+// applications.go — GET /v1/cd/applications: the fleet list. Each operator
 // Service CR is one Application row: its declared image version, the running
 // version observed from the live Deployment, the reconciled health, and the sync
 // verdict (declared == running ⇒ Synced, else OutOfSync). The console renders this

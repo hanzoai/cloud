@@ -165,7 +165,7 @@ func TestReleaseSaysWhereTheTrainStopped(t *testing.T) {
 	s := fakeService(pinnedApp("hanzo-cloud", "r9", "Synced", "Healthy",
 		[]any{"ghcr.io/hanzo-inc/cloud:v8.5.1129@" + digest}, nil))
 
-	out := decodeRelease(t, getAs(t, s, "/v1/deploy/release?service=hanzo-cloud", superInHanzo))
+	out := decodeRelease(t, getAs(t, s, "/v1/cd/release?service=hanzo-cloud", superInHanzo))
 	if out.Repo != "hanzo-inc/cloud" || out.Live == nil || out.Live.Commit != sha1129 || out.Pinned == nil || out.Pinned.Tag != "v8.5.1129" {
 		t.Fatalf("release = %+v", out)
 	}
@@ -216,11 +216,11 @@ func TestReleaseIsScopedLikeLive(t *testing.T) {
 		org  string
 		want int
 	}{
-		{"/v1/deploy/release?service=hanzo-cloud", "globex", http.StatusNotFound},
+		{"/v1/cd/release?service=hanzo-cloud", "globex", http.StatusNotFound},
 		// The platform namespace hanzo only shares the org's name.
-		{"/v1/deploy/release?service=hanzo-cloud", "hanzo", http.StatusNotFound},
-		{"/v1/deploy/release?service=hanzo-site&repo=someone/else", "hanzo", http.StatusForbidden},
-		{"/v1/deploy/release", "hanzo", http.StatusBadRequest},
+		{"/v1/cd/release?service=hanzo-cloud", "hanzo", http.StatusNotFound},
+		{"/v1/cd/release?service=hanzo-site&repo=someone/else", "hanzo", http.StatusForbidden},
+		{"/v1/cd/release", "hanzo", http.StatusBadRequest},
 	} {
 		resp := getAs(t, s, c.path, orgHeaders(c.org))
 		_ = resp.Body.Close()

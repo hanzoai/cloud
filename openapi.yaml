@@ -19223,6 +19223,1022 @@ components:
           format: int64
           type: integer
       type: object
+    cd.Built:
+      properties:
+        commit:
+          description: Commit is the source commit.
+          type: string
+        failed:
+          description: |-
+            Failed are the jobs that failed in the runs on the commit that count, with
+            the lines of each log that say what failed.
+          items:
+            $ref: '#/components/schemas/cd.FailedJob'
+          type: array
+        number:
+          description: Number is that run's number in the repository, as the forge's
+            page shows it.
+          format: int64
+          type: integer
+        run:
+          description: |-
+            Run is the newest run on the commit, by its id on the forge, as `hanzo git
+            runs get` takes it with the repository.
+          format: int64
+          type: integer
+        state:
+          description: |-
+            State answers "is this commit green?": passed, failed, running, queued or
+            none, over the latest attempt of each workflow on it. A superseded attempt
+            counts only for a job of it that ran and did not pass (forge.Speaks): it
+            can fail the commit, never pass it.
+          type: string
+        url:
+          description: URL is that run's page on the forge.
+          type: string
+      type: object
+    cd.FailedJob:
+      properties:
+        failing:
+          description: |-
+            Failing are the lines of its log that say what failed: a failing test and
+            what it reported, a failing package, a panic, a diagnostic, an annotated
+            error. Read for the head and the versions newer than the pin, six logs a
+            request; absent otherwise, and for a job that wrote no log of its own — a
+            reusable workflow's caller, whose own jobs are listed beside it.
+          items:
+            type: string
+          type: array
+        fault:
+          description: Fault is why the job's log could not be read; the rest of the
+            answer stands.
+          type: string
+        id:
+          description: ID is the job's id on the forge.
+          format: int64
+          type: integer
+        name:
+          description: Name is the job's name in the workflow.
+          type: string
+        run:
+          description: Run is the forge id of the run the job is in, as `hanzo git
+            runs logs` takes it.
+          format: int64
+          type: integer
+      type: object
+    cd.Image:
+      properties:
+        commit:
+          description: |-
+            Commit is the source commit the image was built from — its
+            org.opencontainers.image.revision label — where the registry answers it:
+            a digest-pinned image in one of our registries that this deployment can
+            read. Absent means unknown, never "built from nothing".
+          type: string
+        digest:
+          description: Digest is the sha256 of the bytes, when the reference is pinned
+            by one.
+          type: string
+        ref:
+          description: Ref is the reference exactly as the pods run it.
+          type: string
+        repo:
+          description: |-
+            Repo is the repository that commit is in — the image's
+            org.opencontainers.image.source label, as the build wrote it — where the
+            registry answers it. Absent as Commit is.
+          type: string
+        repository:
+          description: Repository is the reference without its tag or digest.
+          type: string
+        tag:
+          description: Tag is the release name, when the reference carries one.
+          type: string
+      type: object
+    cd.Live:
+      properties:
+        installed:
+          description: |-
+            Installed is whether this cluster serves the CD Application CRD at all.
+            False is a fact about the cluster, not a failure of the request.
+          type: boolean
+        live:
+          description: |-
+            Live answers the commit query: whether any listed service runs an image
+            built from that commit. Absent when no commit was asked, and when it cannot
+            be told: an image whose build commit the registry did not answer, such as a
+            private one this deployment holds no credential for, could be the one.
+          type: boolean
+        reason:
+          description: Reason says why the plane is absent. Empty when Installed.
+          type: string
+        services:
+          description: |-
+            Services is every visible Application the query keeps, ordered by namespace
+            then name. Empty, never null.
+          items:
+            $ref: '#/components/schemas/cd.Running'
+          type: array
+      type: object
+    cd.Release:
+      properties:
+        drift:
+          description: Drift names what disagrees between the pin and the pods, as
+            live does.
+          items:
+            type: string
+          type: array
+        head:
+          $ref: '#/components/schemas/cd.Built'
+          description: Head is the default branch's tip and what ran on it.
+        health:
+          description: |-
+            Health is CD's verdict on the objects it manages: Healthy, Progressing,
+            Degraded, Suspended, Missing or Unknown.
+          type: string
+        live:
+          $ref: '#/components/schemas/cd.Image'
+          description: |-
+            Live is the service's image of Repo its pods run now, with the commit it
+            was built from where the registry answers it.
+        pinned:
+          $ref: '#/components/schemas/cd.Image'
+          description: Pinned is the image universe pins the service to.
+        repo:
+          description: Repo is the forge repository it is built from, owner/name.
+          type: string
+        service:
+          description: Service is the service asked about.
+          type: string
+        stuck:
+          description: |-
+            Stuck says in one sentence where the newest claimed version stopped on its
+            way to live, and what is live instead. Empty when the newest claimed
+            version is the one live.
+          type: string
+        sync:
+          description: 'Sync is CD''s verdict on git against the cluster: Synced,
+            OutOfSync or Unknown.'
+          type: string
+        versions:
+          description: |-
+            Versions are the newest claimed versions, newest first, with the pinned
+            and the live one among them.
+          items:
+            $ref: '#/components/schemas/cd.Version'
+          type: array
+      type: object
+    cd.Running:
+      properties:
+        converged:
+          description: 'Converged is whether nothing disagrees: Drift is empty.'
+          type: boolean
+        declared:
+          $ref: '#/components/schemas/cd.Image'
+          description: |-
+            Declared is the image the service's values files pin at Revision: what
+            universe says it should run. Absent for a service CD renders from plain
+            manifests, one that pins no image, and one whose files could not be read
+            (Drift says unread).
+        drift:
+          description: |-
+            Drift names what disagrees, from: image, the pods do not run the declared
+            tag and digest; sync, CD's verdict is not Synced; health, CD's verdict is not
+            Healthy; unread, the declaration could not be read so agreement is unproven.
+            Empty, never null, when converged.
+          items:
+            type: string
+          type: array
+        health:
+          description: |-
+            Health is CD's verdict on the objects it manages: Healthy, Progressing,
+            Degraded, Suspended, Missing or Unknown.
+          type: string
+        images:
+          description: |-
+            Images are the images the service's pods are running now, as CD collected
+            them from the live pods. Two of one repository is a rollout in progress.
+          items:
+            $ref: '#/components/schemas/cd.Image'
+          type: array
+        name:
+          description: |-
+            Name is the CD Application's name, which the fleet mints as
+            <namespace>-<app>.
+          type: string
+        namespace:
+          description: Namespace is where the service's workloads run (spec.destination.namespace).
+          type: string
+        previous:
+          $ref: '#/components/schemas/cd.Image'
+          description: |-
+            Previous is the image CD deployed before the one it deployed last: the
+            newest earlier deploy in CD's history whose pin differs, which is what a
+            rollback returns to. Deploys that changed something else are passed over.
+            Absent when CD's history, which it bounds itself, holds no earlier image.
+        repoURL:
+          description: RepoURL is the git repository CD applies this service from,
+            usually universe.
+          type: string
+        revision:
+          description: |-
+            Revision is the commit of that repository CD last applied. Empty means it
+            has applied none.
+          type: string
+        sync:
+          description: 'Sync is CD''s verdict on git against the cluster: Synced,
+            OutOfSync or Unknown.'
+          type: string
+        syncedAt:
+          description: |-
+            SyncedAt is when CD last finished applying a revision, RFC 3339. Empty when
+            it never has.
+          type: string
+      type: object
+    cd.Version:
+      properties:
+        commit:
+          description: Commit is the source commit.
+          type: string
+        failed:
+          description: |-
+            Failed are the jobs that failed in the runs on the commit that count, with
+            the lines of each log that say what failed.
+          items:
+            $ref: '#/components/schemas/cd.FailedJob'
+          type: array
+        live:
+          description: Live is whether the service's pods run it.
+          type: boolean
+        number:
+          description: Number is that run's number in the repository, as the forge's
+            page shows it.
+          format: int64
+          type: integer
+        pinned:
+          description: Pinned is whether universe pins the service to it.
+          type: boolean
+        run:
+          description: |-
+            Run is the newest run on the commit, by its id on the forge, as `hanzo git
+            runs get` takes it with the repository.
+          format: int64
+          type: integer
+        smoked:
+          description: |-
+            Smoked are the image digests the pipeline booted and recorded at the
+            version's commit (refs/tags/smoked/sha256-<digest>). Empty means no image of
+            it was ever proven to boot, so nothing may pin it.
+          items:
+            type: string
+          type: array
+        state:
+          description: |-
+            State answers "is this commit green?": passed, failed, running, queued or
+            none, over the latest attempt of each workflow on it. A superseded attempt
+            counts only for a job of it that ran and did not pass (forge.Speaks): it
+            can fail the commit, never pass it.
+          type: string
+        tag:
+          description: Tag is the version, such as v8.5.1131.
+          type: string
+        url:
+          description: URL is that run's page on the forge.
+          type: string
+      type: object
+    cd.argoApp:
+      properties:
+        apiVersion:
+          description: |-
+            APIVersion is the constant "argoproj.io/v1alpha1" — the shape, not the source.
+            These are projections of operator App CRs and Hanzo CD Applications; no
+            argoproj.io object is stored anywhere behind this plane.
+          type: string
+        kind:
+          description: Kind is the constant "Application".
+          type: string
+        metadata:
+          $ref: '#/components/schemas/cd.argoMeta'
+          description: Metadata is the projected object's identity.
+        spec:
+          $ref: '#/components/schemas/cd.argoSpec'
+          description: |-
+            Spec is the desired state: where it comes from, where it lands, what project
+            it belongs to.
+        status:
+          $ref: '#/components/schemas/cd.argoStatus'
+          description: |-
+            Status is what was observed: the sync verdict, the health, and the owned
+            objects when this is a detail read.
+      type: object
+    cd.argoAppList:
+      properties:
+        apiVersion:
+          description: APIVersion is the constant "argoproj.io/v1alpha1".
+          type: string
+        items:
+          description: |-
+            Items is one entry per operator App CR the caller may see — its own org's, or
+            every platform namespace's for a SuperAdmin — followed, for a SuperAdmin
+            only, by every Hanzo CD Application in the cluster. Empty (never null) rather
+            than absent when the caller owns nothing.
+          items:
+            $ref: '#/components/schemas/cd.argoApp'
+          type: array
+        kind:
+          description: Kind is the constant "ApplicationList".
+          type: string
+        metadata:
+          $ref: '#/components/schemas/cd.argoListMeta'
+          description: Metadata is the list envelope the SPA expects; it carries no
+            resume point.
+      type: object
+    cd.argoCluster:
+      properties:
+        connectionState:
+          $ref: '#/components/schemas/cd.argoConnectionState'
+          description: ConnectionState is whether the destination is reachable.
+        info:
+          $ref: '#/components/schemas/cd.argoClusterInfo'
+          description: |-
+            Info is the connection state again plus the count of applications targeting
+            this destination.
+        name:
+          description: |-
+            Name is what the Destination column shows: "in-cluster" for this cluster,
+            otherwise whatever spec.destination.name declares, falling back to the server
+            URL when it declares none.
+          type: string
+        server:
+          description: |-
+            Server is the destination's API URL, and the key the list is deduplicated by.
+            https://kubernetes.default.svc is this cluster.
+          type: string
+      type: object
+    cd.argoClusterInfo:
+      properties:
+        applicationsCount:
+          description: |-
+            ApplicationsCount is how many of THE CALLER'S applications reconcile into
+            this cluster, so a tenant sees its own count and a SuperAdmin the fleet's. It
+            is zero for the in-cluster destination when the caller owns nothing, since
+            that destination is listed whether or not anything targets it.
+          format: int64
+          type: integer
+        connectionState:
+          $ref: '#/components/schemas/cd.argoConnectionState'
+          description: |-
+            ConnectionState repeats the cluster's own connection state, which is where
+            ArgoCD's UI reads it from on this object.
+        serverVersion:
+          description: |-
+            ServerVersion is the kubernetes version of the destination. Always absent:
+            nothing here queries the API server for it.
+          type: string
+      type: object
+    cd.argoClusterList:
+      properties:
+        items:
+          description: |-
+            Items is one entry per distinct destination server, in first-seen order with
+            the in-cluster destination first. Never empty: an empty fleet still has the
+            one cluster it would deploy into.
+          items:
+            $ref: '#/components/schemas/cd.argoCluster'
+          type: array
+        metadata:
+          $ref: '#/components/schemas/cd.argoListMeta'
+          description: Metadata is the list envelope the SPA expects; it carries no
+            resume point.
+      type: object
+    cd.argoConnectionState:
+      properties:
+        attemptedAt:
+          description: |-
+            AttemptedAt is when the connection was last probed. Always absent: nothing is
+            probed, and a fabricated timestamp would claim a check that never ran.
+          type: string
+        message:
+          description: Message is why a connection failed. Always absent, since none
+            does.
+          type: string
+        status:
+          description: |-
+            Status is ArgoCD's ConnectionStatus — Successful, Failed or Unknown. Always
+            Successful here: the destination is the cluster this process is already
+            running in, so it is reachable by construction and there is no credential to
+            probe.
+          type: string
+      type: object
+    cd.argoDestination:
+      properties:
+        name:
+          description: ArgoCD allows a destination by cluster name; omitted for the
+            in-cluster projection.
+          type: string
+        namespace:
+          description: |-
+            Namespace is where in that cluster the workload lands. "*" on a project's
+            destination fence means any namespace.
+          type: string
+        server:
+          description: |-
+            Server is the cluster API URL the application reconciles into. Everything
+            this plane projects lands in the cluster it runs in, so it is
+            https://kubernetes.default.svc — except on a project's destination fence,
+            where "*" means any cluster.
+          type: string
+      type: object
+    cd.argoGroupKind:
+      properties:
+        group:
+          description: |-
+            Group is the API group a project admits, "*" for any. Empty names the core
+            group.
+          type: string
+        kind:
+          description: Kind is the kind it admits, "*" for any.
+          type: string
+      type: object
+    cd.argoHealth:
+      properties:
+        message:
+          description: |-
+            Message is why the status is what it is — "Running: no replicas ready",
+            "iam: CrashLoopBackOff". A Healthy object carries one too ("Running: all
+            replicas ready"), so this is not a failure signal. Always absent on a CD row,
+            which reports no health message.
+          type: string
+        status:
+          description: |-
+            Status is the ArgoCD health vocabulary, Capitalized: Healthy, Progressing,
+            Degraded, Suspended, Missing or Unknown. For an App CR it is derived per
+            object from what the operator reconciled (a workload with every replica ready
+            is Healthy, one scaled to zero is Suspended, a crash-looping pod is
+            Degraded); for a CD row it is the verdict CD wrote.
+          type: string
+      type: object
+    cd.argoHistory:
+      properties:
+        deployedAt:
+          description: DeployedAt is when it was deployed, RFC 3339.
+          type: string
+        id:
+          description: |-
+            ID numbers the entry: CD's own history id for a CD row, the deployment's
+            version for a site.
+          format: int64
+          type: integer
+        revision:
+          description: |-
+            Revision is what was deployed — a commit for a CD row, a kept release for a
+            site — and what a sync names to roll back to it.
+          type: string
+      type: object
+    cd.argoInfoItem:
+      properties:
+        name:
+          description: |-
+            Name is the chip's label. The only one this projection produces is
+            "Image Tag".
+          type: string
+        value:
+          description: Value is the chip's value — for "Image Tag", the tag the node
+            runs.
+          type: string
+      type: object
+    cd.argoListMeta:
+      properties:
+        resourceVersion:
+          description: |-
+            ResourceVersion is the k8s list version a watch would resume from. Always
+            empty: every list on this plane is COMPUTED per request rather than read from
+            one etcd revision, so there is no point to resume from. The live view is the
+            SSE stream, not a resumed watch.
+          type: string
+      type: object
+    cd.argoMeta:
+      properties:
+        creationTimestamp:
+          description: |-
+            CreationTimestamp is when the source object was created, RFC 3339 to the
+            second. Empty for a synthesized project.
+          type: string
+        labels:
+          additionalProperties:
+            type: string
+          description: |-
+            Labels are the labels this projection puts on the row, not the source
+            object's full label set. An application projected from an App CR carries
+            hanzo.ai/instance (its name), hanzo.ai/env (main, test or dev, from the
+            namespace it was read from) and hanzo.ai/org when the CR declares a tenant. A
+            Hanzo CD Application carries the CR's own labels verbatim. A project
+            reflected from IAM carries hanzo.ai/org alone.
+          type: object
+        name:
+          description: |-
+            Name is the projected object's name: the App CR's metadata.name for an
+            application, the CD Application's name for a CD row, and the IAM project name
+            for a project.
+          type: string
+        namespace:
+          description: |-
+            Namespace is the namespace the source object was read from — the tenant or
+            platform namespace for an App CR, CD's controller namespace for a CD row.
+            Empty for a project synthesized here, which lives in no namespace.
+          type: string
+        uid:
+          description: |-
+            UID is the k8s metadata.uid of the source object, which is what the SPA keys
+            a row on across refreshes. Empty for a synthesized project — there is no
+            object to take one from.
+          type: string
+      type: object
+    cd.argoNode:
+      properties:
+        createdAt:
+          description: |-
+            CreatedAt is the object's creationTimestamp, RFC 3339 UTC to the second.
+            Absent when the object carries none.
+          type: string
+        group:
+          description: |-
+            Group is the object's API group: empty for the core group (Pod, Service,
+            ConfigMap), otherwise apps, networking.k8s.io, autoscaling or policy — and
+            hanzo.ai for the App CR at the root.
+          type: string
+        health:
+          $ref: '#/components/schemas/cd.argoHealth'
+          description: |-
+            Health is the node's own derived health. Always present on a node of this
+            tree; a kind with no health signal of its own reports Healthy, since a
+            ConfigMap existing IS its healthy state.
+        images:
+          description: |-
+            Images are the container images running on this node. Always absent — the tag
+            travels as the "Image Tag" chip in Info instead, which is where the SPA reads
+            it on a node.
+          items:
+            type: string
+          type: array
+        info:
+          description: |-
+            Info are the chips shown on the node. At most one: the image tag — the
+            RUNNING tag on a Deployment, ReplicaSet or Pod, and the DECLARED tag on the
+            App CR at the root. Absent on a node that carries no image at all.
+          items:
+            $ref: '#/components/schemas/cd.argoInfoItem'
+          type: array
+        kind:
+          description: |-
+            Kind is the object kind. The root is the App CR; below it come Deployment,
+            ReplicaSet, Pod, Service, Ingress, HorizontalPodAutoscaler,
+            PodDisruptionBudget and ConfigMap. Never Secret — the walk does not visit
+            them, so no materialized environment can reach the tree.
+          type: string
+        name:
+          description: Name is the object's metadata.name.
+          type: string
+        namespace:
+          description: |-
+            Namespace is the namespace the walk ran in, the same for every node of one
+            tree.
+          type: string
+        parentRefs:
+          description: |-
+            ParentRefs are the node's edges UPWARD, which is how the SPA draws the DAG
+            from this flat list. Exactly one entry where present: a depth-1 object points
+            at the App CR, a ReplicaSet at its Deployment, a Pod at its ReplicaSet (or at
+            the Deployment whose selector matches it, when the ReplicaSet is gone).
+            Absent on the root.
+          items:
+            $ref: '#/components/schemas/cd.argoResourceRef'
+          type: array
+        resourceVersion:
+          description: |-
+            ResourceVersion is the k8s version a watch would resume from. Always empty:
+            the tree is rebuilt from live reads on every request, including on every
+            frame of the SSE stream, so there is no revision to resume from.
+          type: string
+        uid:
+          description: |-
+            UID is the object's metadata.uid. Absent on a PARENT reference, which
+            addresses its target by kind and name rather than by identity.
+          type: string
+        version:
+          description: |-
+            Version is the object's API version as the live object reports it: v1 for
+            every kind the walk reaches except the HorizontalPodAutoscaler, which is
+            autoscaling/v2.
+          type: string
+      type: object
+    cd.argoProject:
+      properties:
+        apiVersion:
+          description: |-
+            APIVersion is the constant "argoproj.io/v1alpha1". A project here is an IAM
+            resource wearing that shape; no argoproj.io object is stored behind it.
+          type: string
+        kind:
+          description: Kind is the constant "AppProject".
+          type: string
+        metadata:
+          $ref: '#/components/schemas/cd.argoMeta'
+          description: |-
+            Metadata is the project's identity: its name is the key an application's
+            spec.project matches, and is the same string an App CR carries in its
+            app.kubernetes.io/part-of label.
+        spec:
+          $ref: '#/components/schemas/cd.argoProjectSpec'
+          description: Spec is the fence the SPA displays — repos, destinations, admitted
+            kinds.
+        status:
+          $ref: '#/components/schemas/cd.argoProjectStat'
+          description: |-
+            Status is always the empty object. A project has no reconciled state here;
+            the field exists because the SPA reads it.
+      type: object
+    cd.argoProjectList:
+      properties:
+        items:
+          description: |-
+            Items is the projects visible to the caller — its own organization's, or
+            every organization's for a SuperAdmin. A project named "default" is always
+            present and is prepended when IAM does not carry one, because that is what an
+            application with no project label groups under.
+          items:
+            $ref: '#/components/schemas/cd.argoProject'
+          type: array
+        metadata:
+          $ref: '#/components/schemas/cd.argoListMeta'
+          description: Metadata is the list envelope the SPA expects; it carries no
+            resume point.
+      type: object
+    cd.argoProjectSpec:
+      properties:
+        clusterResourceWhitelist:
+          description: |-
+            ClusterResourceWhitelist are the cluster-scoped kinds it may create —
+            [{group:"*", kind:"*"}] on a synthesized project.
+          items:
+            $ref: '#/components/schemas/cd.argoGroupKind'
+          type: array
+        description:
+          description: |-
+            Description is the project's human label: the IAM project's display name, or
+            its description when it has no display name. Absent when IAM carries neither.
+          type: string
+        destinations:
+          description: |-
+            Destinations are the cluster/namespace pairs it may write to — a single
+            {server:"*", namespace:"*"} on a synthesized project, for the same reason.
+          items:
+            $ref: '#/components/schemas/cd.argoDestination'
+          type: array
+        sourceRepos:
+          description: |-
+            SourceRepos are the git repos applications in this project may pull from.
+            ["*"] for every project this plane synthesizes or reflects from IAM: the
+            boundary that actually holds on this platform is the IAM org, resolved before
+            a row is ever projected, so the projected fence is deliberately permissive
+            and is NOT an authorization statement.
+          items:
+            type: string
+          type: array
+      type: object
+    cd.argoProjectStat:
+      properties: {}
+      type: object
+    cd.argoResourceRef:
+      properties:
+        group:
+          description: |-
+            Group is the object's API group: empty for the core group (Pod, Service,
+            ConfigMap), otherwise apps, networking.k8s.io, autoscaling or policy — and
+            hanzo.ai for the App CR at the root.
+          type: string
+        kind:
+          description: |-
+            Kind is the object kind. The root is the App CR; below it come Deployment,
+            ReplicaSet, Pod, Service, Ingress, HorizontalPodAutoscaler,
+            PodDisruptionBudget and ConfigMap. Never Secret — the walk does not visit
+            them, so no materialized environment can reach the tree.
+          type: string
+        name:
+          description: Name is the object's metadata.name.
+          type: string
+        namespace:
+          description: |-
+            Namespace is the namespace the walk ran in, the same for every node of one
+            tree.
+          type: string
+        uid:
+          description: |-
+            UID is the object's metadata.uid. Absent on a PARENT reference, which
+            addresses its target by kind and name rather than by identity.
+          type: string
+        version:
+          description: |-
+            Version is the object's API version as the live object reports it: v1 for
+            every kind the walk reaches except the HorizontalPodAutoscaler, which is
+            autoscaling/v2.
+          type: string
+      type: object
+    cd.argoResourceStatus:
+      properties:
+        group:
+          description: |-
+            Group is the object's API group: empty for the core group (Pod, Service,
+            ConfigMap), otherwise apps, networking.k8s.io, autoscaling or policy — and
+            hanzo.ai for the App CR itself.
+          type: string
+        health:
+          $ref: '#/components/schemas/cd.argoHealth'
+          description: |-
+            Health is this object's own health, derived from its live state by the same
+            rule the resource tree uses.
+        kind:
+          description: |-
+            Kind is the object kind — App, Deployment, ReplicaSet, Pod, Service, Ingress,
+            HorizontalPodAutoscaler, PodDisruptionBudget, ConfigMap. Never Secret: the
+            walk that produces these does not visit them.
+          type: string
+        name:
+          description: Name is the object's metadata.name.
+          type: string
+        namespace:
+          description: |-
+            Namespace is the namespace the object was found in — the same one for every
+            entry of an application, since the walk is confined to it.
+          type: string
+        status:
+          description: |-
+            Status is the APPLICATION's sync verdict repeated on every row, not a
+            per-object one. The operator owns these children, so no child has a desired
+            state of its own to compare against.
+          type: string
+        version:
+          description: |-
+            Version is the object's API version as the live object reports it: v1 for
+            every kind here except the HorizontalPodAutoscaler, which is autoscaling/v2.
+          type: string
+      type: object
+    cd.argoRevisionMetadata:
+      properties:
+        author:
+          description: |-
+            Author is the commit author. Always absent: an App CR pins an IMAGE, so this
+            process has no commit to read one from and will not invent one.
+          type: string
+        date:
+          description: |-
+            Date is when the App CR was created, RFC 3339 UTC — the only real timestamp
+            there is here. It is NOT the date of the revision asked for.
+          type: string
+        message:
+          description: |-
+            Message is the revision asked for, echoed back — not a commit message. The
+            empty revision and "HEAD" resolve to the image tag the CR declares
+            (spec.image.tag), and anything longer than 256 characters is truncated to it.
+          type: string
+        signatureInfo:
+          description: |-
+            SignatureInfo is the GPG verification result for the revision. Always absent:
+            nothing here verifies a signature, and an empty field says so rather than
+            implying an unsigned commit.
+          type: string
+        tags:
+          description: |-
+            Tags are the git tags pointing at the revision. Always absent, for the same
+            reason as Author.
+          items:
+            type: string
+          type: array
+      type: object
+    cd.argoSource:
+      properties:
+        path:
+          description: |-
+            Path is the directory within RepoURL. Display-only alongside a display-only
+            RepoURL; CD's own value for a CD row.
+          type: string
+        repoURL:
+          description: |-
+            RepoURL is the git repository the desired state comes from. For an
+            application projected from an App CR it is the fleet manifest repo and is
+            DISPLAY ONLY — an App CR pins an image, and nothing is rendered from this
+            repo to produce it. For a CD row it is the repo CD actually polls.
+          type: string
+        targetRevision:
+          description: |-
+            TargetRevision is the git ref tracked there — a branch such as "main".
+            Display-only for a projected App CR; the ref CD tracks for a CD row.
+          type: string
+      type: object
+    cd.argoSpec:
+      properties:
+        destination:
+          $ref: '#/components/schemas/cd.argoDestination'
+          description: |-
+            Destination is which cluster and namespace it lands in. Zero-valued on a CD
+            row: this projection reports CD's source, not its destination.
+        project:
+          description: |-
+            Project is the AppProject this application is grouped and filtered under. For
+            an App CR it is the app.kubernetes.io/part-of label — the IAM project name —
+            falling back to "default" when the CR carries no such label.
+          type: string
+        source:
+          $ref: '#/components/schemas/cd.argoSource'
+          description: Source is where the desired state is declared.
+      type: object
+    cd.argoStatus:
+      properties:
+        health:
+          $ref: '#/components/schemas/cd.argoHealth'
+          description: Health is the application's reconciled health.
+        history:
+          description: |-
+            History is the revisions the application was deployed at, OLDEST first as
+            argocd orders it: what a sync may name to roll back to. Only the read of ONE
+            application answers it — a CD row's deploy log and a site's kept releases;
+            an App CR keeps none.
+          items:
+            $ref: '#/components/schemas/cd.argoHistory'
+          type: array
+        reconciledAt:
+          description: |-
+            ReconciledAt is when the desired state was last compared against the cluster,
+            RFC 3339. Empty for an App CR — the projection derives its verdict at read
+            time and nothing records a comparison — and CD's own status.reconciledAt for
+            a CD row.
+          type: string
+        resources:
+          description: |-
+            Resources are the objects the application owns. EMPTY on the list — filling
+            it would walk the cluster once per row — and populated only by the read of
+            ONE application, which is what makes that the detail view.
+          items:
+            $ref: '#/components/schemas/cd.argoResourceStatus'
+          type: array
+        summary:
+          $ref: '#/components/schemas/cd.argoSummary'
+          description: 'Summary is the small aggregate the list column renders: the
+            images.'
+        sync:
+          $ref: '#/components/schemas/cd.argoSyncStatus'
+          description: Sync is the declared-versus-running verdict and what it was
+            reached against.
+      type: object
+    cd.argoSummary:
+      properties:
+        images:
+          description: |-
+            Images are the container images the application runs. One entry for an App
+            CR, built from its spec.image as "repository:tag" — the bare repository when
+            it declares no tag, and absent when it declares neither. Absent on a CD row,
+            which tracks commits rather than images.
+          items:
+            type: string
+          type: array
+      type: object
+    cd.argoSyncStatus:
+      properties:
+        revision:
+          description: |-
+            Revision is what Status was reached against. For an App CR that is the
+            declared IMAGE TAG, not a commit — the CR is image-pinned. For a CD row it is
+            the commit CD last applied.
+          type: string
+        status:
+          description: |-
+            Status is the ArgoCD sync vocabulary, Capitalized: Synced, OutOfSync or
+            Unknown. For an App CR it compares the tag the CR DECLARES against the tag
+            the cluster's Deployment is RUNNING — equal is Synced, both known and
+            different is OutOfSync, either unknown is Unknown. For a CD row it is CD's
+            own git-versus-cluster verdict.
+          type: string
+      type: object
+    cd.argoSyncWindows:
+      properties:
+        activeWindows:
+          description: |-
+            ActiveWindows are the sync windows in force right now. Always null: this
+            platform declares none, so nothing is ever in force.
+          items: {}
+          type: array
+        assignedWindows:
+          description: |-
+            AssignedWindows are the windows configured for this application at all,
+            whether or not currently in force. Always null, for the same reason.
+          items: {}
+          type: array
+        canSync:
+          description: |-
+            CanSync is whether a sync would be permitted at this moment. Always true —
+            with no windows there is nothing to deny it. A caller must not read this as
+            "a sync will succeed"; it only means no window is blocking one.
+          type: boolean
+      type: object
+    cd.argoTree:
+      properties:
+        hosts:
+          description: |-
+            Hosts is ArgoCD's per-node machine inventory. Always empty: this plane
+            projects applications and serves no cluster-node view.
+          items: {}
+          type: array
+        nodes:
+          description: |-
+            Nodes is the FLAT node list, root first: the App CR, then the objects the
+            operator owns, then their ReplicaSets and Pods. The hierarchy is in
+            ParentRefs, not in the ordering.
+          items:
+            $ref: '#/components/schemas/cd.argoNode'
+          type: array
+        orphanedNodes:
+          description: |-
+            OrphanedNodes are objects in the namespace belonging to no application.
+            Always empty: this walk reaches an object only THROUGH ownership from the App
+            CR, so it can never hold one that is orphaned.
+          items:
+            $ref: '#/components/schemas/cd.argoNode'
+          type: array
+      type: object
+    cd.deployHealth:
+      properties:
+        crd:
+          description: |-
+            CRD reports whether the App custom resource is served and listable. Absent
+            when the apiserver was unreachable, because then it is unknown rather than
+            false.
+          type: boolean
+        k8s:
+          description: |-
+            K8s reports whether the Kubernetes API is reachable. Absent when the probe
+            did not get far enough to find out.
+          type: boolean
+        service:
+          description: |-
+            Service names the subsystem answering, so a probe response is attributable
+            when several are collected together.
+          type: string
+        status:
+          description: |-
+            Status is `ok` when this deployment can serve the delivery plane, and
+            `degraded` otherwise. It agrees with the HTTP status by construction — see
+            StatusCode.
+          type: string
+      type: object
+    cd.sessionEnded:
+      properties:
+        loggedIn:
+          description: |-
+            LoggedIn is always false — this is the answer to having just signed out, so
+            it states the resulting session state rather than reporting the request's
+            outcome. It is not omitempty: false is the whole answer.
+          type: boolean
+        loginUrl:
+          description: |-
+            LoginURL is where to sign in again. Always present, because a caller that
+            has just signed out is exactly the caller who needs it.
+          type: string
+      type: object
+    cd.sessionUser:
+      properties:
+        groups:
+          description: |-
+            Groups is the caller's group list, always empty here: this console
+            authorizes on the platform SuperAdmin fact alone, not on argocd RBAC groups.
+            Absent for an anonymous caller.
+          items:
+            type: string
+          type: array
+        iss:
+          description: |-
+            Iss is the token issuer as the SPA expects to see it — the literal "argocd",
+            so the UI never triggers an SSO redirect of its own. Absent for an anonymous
+            caller.
+          type: string
+        loggedIn:
+          description: LoggedIn reports whether this browser holds a session this
+            console accepts.
+          type: boolean
+        loginUrl:
+          description: LoginURL is where an anonymous caller signs in. Absent once
+            signed in.
+          type: string
+        logoutUrl:
+          description: LogoutURL is where a signed-in caller ends the session. Absent
+            when anonymous.
+          type: string
+        username:
+          description: |-
+            Username is the validated principal's user ID — the opaque gateway id, which
+            is what argocd's UI renders as the signed-in user here — or "admin" when the
+            principal carries none. Absent when anonymous.
+          type: string
+      type: object
     ci.ArtifactDetail:
       properties:
         contentType:
@@ -26547,1018 +27563,6 @@ components:
         ref:
           type: string
         review:
-          type: string
-      type: object
-    deploy.Built:
-      properties:
-        commit:
-          description: Commit is the source commit.
-          type: string
-        failed:
-          description: |-
-            Failed are the jobs that failed in the runs on the commit that count, with
-            the lines of each log that say what failed.
-          items:
-            $ref: '#/components/schemas/deploy.FailedJob'
-          type: array
-        number:
-          description: Number is that run's number in the repository, as the forge's
-            page shows it.
-          format: int64
-          type: integer
-        run:
-          description: |-
-            Run is the newest run on the commit, by its id on the forge, as `hanzo git
-            runs get` takes it with the repository.
-          format: int64
-          type: integer
-        state:
-          description: |-
-            State answers "is this commit green?": passed, failed, running, queued or
-            none, over the latest attempt of each workflow on it.
-          type: string
-        url:
-          description: URL is that run's page on the forge.
-          type: string
-      type: object
-    deploy.FailedJob:
-      properties:
-        failing:
-          description: |-
-            Failing are the lines of its log that say what failed: a failing test and
-            what it reported, a failing package, a panic, a diagnostic, an annotated
-            error. Read for the head and the versions newer than the pin, six logs a
-            request; absent otherwise, and for a job that wrote no log of its own — a
-            reusable workflow's caller, whose own jobs are listed beside it.
-          items:
-            type: string
-          type: array
-        fault:
-          description: Fault is why the job's log could not be read; the rest of the
-            answer stands.
-          type: string
-        id:
-          description: ID is the job's id on the forge.
-          format: int64
-          type: integer
-        name:
-          description: Name is the job's name in the workflow.
-          type: string
-        run:
-          description: Run is the forge id of the run the job is in, as `hanzo git
-            runs logs` takes it.
-          format: int64
-          type: integer
-      type: object
-    deploy.Image:
-      properties:
-        commit:
-          description: |-
-            Commit is the source commit the image was built from — its
-            org.opencontainers.image.revision label — where the registry answers it:
-            a digest-pinned image in one of our registries that this deployment can
-            read. Absent means unknown, never "built from nothing".
-          type: string
-        digest:
-          description: Digest is the sha256 of the bytes, when the reference is pinned
-            by one.
-          type: string
-        ref:
-          description: Ref is the reference exactly as the pods run it.
-          type: string
-        repo:
-          description: |-
-            Repo is the repository that commit is in — the image's
-            org.opencontainers.image.source label, as the build wrote it — where the
-            registry answers it. Absent as Commit is.
-          type: string
-        repository:
-          description: Repository is the reference without its tag or digest.
-          type: string
-        tag:
-          description: Tag is the release name, when the reference carries one.
-          type: string
-      type: object
-    deploy.Live:
-      properties:
-        installed:
-          description: |-
-            Installed is whether this cluster serves the CD Application CRD at all.
-            False is a fact about the cluster, not a failure of the request.
-          type: boolean
-        live:
-          description: |-
-            Live answers the commit query: whether any listed service runs an image
-            built from that commit. Absent when no commit was asked, and when it cannot
-            be told: an image whose build commit the registry did not answer, such as a
-            private one this deployment holds no credential for, could be the one.
-          type: boolean
-        reason:
-          description: Reason says why the plane is absent. Empty when Installed.
-          type: string
-        services:
-          description: |-
-            Services is every visible Application the query keeps, ordered by namespace
-            then name. Empty, never null.
-          items:
-            $ref: '#/components/schemas/deploy.Running'
-          type: array
-      type: object
-    deploy.Release:
-      properties:
-        drift:
-          description: Drift names what disagrees between the pin and the pods, as
-            live does.
-          items:
-            type: string
-          type: array
-        head:
-          $ref: '#/components/schemas/deploy.Built'
-          description: Head is the default branch's tip and what ran on it.
-        health:
-          description: |-
-            Health is CD's verdict on the objects it manages: Healthy, Progressing,
-            Degraded, Suspended, Missing or Unknown.
-          type: string
-        live:
-          $ref: '#/components/schemas/deploy.Image'
-          description: |-
-            Live is the service's image of Repo its pods run now, with the commit it
-            was built from where the registry answers it.
-        pinned:
-          $ref: '#/components/schemas/deploy.Image'
-          description: Pinned is the image universe pins the service to.
-        repo:
-          description: Repo is the forge repository it is built from, owner/name.
-          type: string
-        service:
-          description: Service is the service asked about.
-          type: string
-        stuck:
-          description: |-
-            Stuck says in one sentence where the newest claimed version stopped on its
-            way to live, and what is live instead. Empty when the newest claimed
-            version is the one live.
-          type: string
-        sync:
-          description: 'Sync is CD''s verdict on git against the cluster: Synced,
-            OutOfSync or Unknown.'
-          type: string
-        versions:
-          description: |-
-            Versions are the newest claimed versions, newest first, with the pinned
-            and the live one among them.
-          items:
-            $ref: '#/components/schemas/deploy.Version'
-          type: array
-      type: object
-    deploy.Running:
-      properties:
-        converged:
-          description: 'Converged is whether nothing disagrees: Drift is empty.'
-          type: boolean
-        declared:
-          $ref: '#/components/schemas/deploy.Image'
-          description: |-
-            Declared is the image the service's values files pin at Revision: what
-            universe says it should run. Absent for a service CD renders from plain
-            manifests, one that pins no image, and one whose files could not be read
-            (Drift says unread).
-        drift:
-          description: |-
-            Drift names what disagrees, from: image, the pods do not run the declared
-            tag and digest; sync, CD's verdict is not Synced; health, CD's verdict is not
-            Healthy; unread, the declaration could not be read so agreement is unproven.
-            Empty, never null, when converged.
-          items:
-            type: string
-          type: array
-        health:
-          description: |-
-            Health is CD's verdict on the objects it manages: Healthy, Progressing,
-            Degraded, Suspended, Missing or Unknown.
-          type: string
-        images:
-          description: |-
-            Images are the images the service's pods are running now, as CD collected
-            them from the live pods. Two of one repository is a rollout in progress.
-          items:
-            $ref: '#/components/schemas/deploy.Image'
-          type: array
-        name:
-          description: |-
-            Name is the CD Application's name, which the fleet mints as
-            <namespace>-<app>.
-          type: string
-        namespace:
-          description: Namespace is where the service's workloads run (spec.destination.namespace).
-          type: string
-        previous:
-          $ref: '#/components/schemas/deploy.Image'
-          description: |-
-            Previous is the image CD deployed before the one it deployed last: the
-            newest earlier deploy in CD's history whose pin differs, which is what a
-            rollback returns to. Deploys that changed something else are passed over.
-            Absent when CD's history, which it bounds itself, holds no earlier image.
-        repoURL:
-          description: RepoURL is the git repository CD applies this service from,
-            usually universe.
-          type: string
-        revision:
-          description: |-
-            Revision is the commit of that repository CD last applied. Empty means it
-            has applied none.
-          type: string
-        sync:
-          description: 'Sync is CD''s verdict on git against the cluster: Synced,
-            OutOfSync or Unknown.'
-          type: string
-        syncedAt:
-          description: |-
-            SyncedAt is when CD last finished applying a revision, RFC 3339. Empty when
-            it never has.
-          type: string
-      type: object
-    deploy.Version:
-      properties:
-        commit:
-          description: Commit is the source commit.
-          type: string
-        failed:
-          description: |-
-            Failed are the jobs that failed in the runs on the commit that count, with
-            the lines of each log that say what failed.
-          items:
-            $ref: '#/components/schemas/deploy.FailedJob'
-          type: array
-        live:
-          description: Live is whether the service's pods run it.
-          type: boolean
-        number:
-          description: Number is that run's number in the repository, as the forge's
-            page shows it.
-          format: int64
-          type: integer
-        pinned:
-          description: Pinned is whether universe pins the service to it.
-          type: boolean
-        run:
-          description: |-
-            Run is the newest run on the commit, by its id on the forge, as `hanzo git
-            runs get` takes it with the repository.
-          format: int64
-          type: integer
-        smoked:
-          description: |-
-            Smoked are the image digests the pipeline booted and recorded at the
-            version's commit (refs/tags/smoked/sha256-<digest>). Empty means no image of
-            it was ever proven to boot, so nothing may pin it.
-          items:
-            type: string
-          type: array
-        state:
-          description: |-
-            State answers "is this commit green?": passed, failed, running, queued or
-            none, over the latest attempt of each workflow on it.
-          type: string
-        tag:
-          description: Tag is the version, such as v8.5.1131.
-          type: string
-        url:
-          description: URL is that run's page on the forge.
-          type: string
-      type: object
-    deploy.argoApp:
-      properties:
-        apiVersion:
-          description: |-
-            APIVersion is the constant "argoproj.io/v1alpha1" — the shape, not the source.
-            These are projections of operator App CRs and Hanzo CD Applications; no
-            argoproj.io object is stored anywhere behind this plane.
-          type: string
-        kind:
-          description: Kind is the constant "Application".
-          type: string
-        metadata:
-          $ref: '#/components/schemas/deploy.argoMeta'
-          description: Metadata is the projected object's identity.
-        spec:
-          $ref: '#/components/schemas/deploy.argoSpec'
-          description: |-
-            Spec is the desired state: where it comes from, where it lands, what project
-            it belongs to.
-        status:
-          $ref: '#/components/schemas/deploy.argoStatus'
-          description: |-
-            Status is what was observed: the sync verdict, the health, and the owned
-            objects when this is a detail read.
-      type: object
-    deploy.argoAppList:
-      properties:
-        apiVersion:
-          description: APIVersion is the constant "argoproj.io/v1alpha1".
-          type: string
-        items:
-          description: |-
-            Items is one entry per operator App CR the caller may see — its own org's, or
-            every platform namespace's for a SuperAdmin — followed, for a SuperAdmin
-            only, by every Hanzo CD Application in the cluster. Empty (never null) rather
-            than absent when the caller owns nothing.
-          items:
-            $ref: '#/components/schemas/deploy.argoApp'
-          type: array
-        kind:
-          description: Kind is the constant "ApplicationList".
-          type: string
-        metadata:
-          $ref: '#/components/schemas/deploy.argoListMeta'
-          description: Metadata is the list envelope the SPA expects; it carries no
-            resume point.
-      type: object
-    deploy.argoCluster:
-      properties:
-        connectionState:
-          $ref: '#/components/schemas/deploy.argoConnectionState'
-          description: ConnectionState is whether the destination is reachable.
-        info:
-          $ref: '#/components/schemas/deploy.argoClusterInfo'
-          description: |-
-            Info is the connection state again plus the count of applications targeting
-            this destination.
-        name:
-          description: |-
-            Name is what the Destination column shows: "in-cluster" for this cluster,
-            otherwise whatever spec.destination.name declares, falling back to the server
-            URL when it declares none.
-          type: string
-        server:
-          description: |-
-            Server is the destination's API URL, and the key the list is deduplicated by.
-            https://kubernetes.default.svc is this cluster.
-          type: string
-      type: object
-    deploy.argoClusterInfo:
-      properties:
-        applicationsCount:
-          description: |-
-            ApplicationsCount is how many of THE CALLER'S applications reconcile into
-            this cluster, so a tenant sees its own count and a SuperAdmin the fleet's. It
-            is zero for the in-cluster destination when the caller owns nothing, since
-            that destination is listed whether or not anything targets it.
-          format: int64
-          type: integer
-        connectionState:
-          $ref: '#/components/schemas/deploy.argoConnectionState'
-          description: |-
-            ConnectionState repeats the cluster's own connection state, which is where
-            ArgoCD's UI reads it from on this object.
-        serverVersion:
-          description: |-
-            ServerVersion is the kubernetes version of the destination. Always absent:
-            nothing here queries the API server for it.
-          type: string
-      type: object
-    deploy.argoClusterList:
-      properties:
-        items:
-          description: |-
-            Items is one entry per distinct destination server, in first-seen order with
-            the in-cluster destination first. Never empty: an empty fleet still has the
-            one cluster it would deploy into.
-          items:
-            $ref: '#/components/schemas/deploy.argoCluster'
-          type: array
-        metadata:
-          $ref: '#/components/schemas/deploy.argoListMeta'
-          description: Metadata is the list envelope the SPA expects; it carries no
-            resume point.
-      type: object
-    deploy.argoConnectionState:
-      properties:
-        attemptedAt:
-          description: |-
-            AttemptedAt is when the connection was last probed. Always absent: nothing is
-            probed, and a fabricated timestamp would claim a check that never ran.
-          type: string
-        message:
-          description: Message is why a connection failed. Always absent, since none
-            does.
-          type: string
-        status:
-          description: |-
-            Status is ArgoCD's ConnectionStatus — Successful, Failed or Unknown. Always
-            Successful here: the destination is the cluster this process is already
-            running in, so it is reachable by construction and there is no credential to
-            probe.
-          type: string
-      type: object
-    deploy.argoDestination:
-      properties:
-        name:
-          description: ArgoCD allows a destination by cluster name; omitted for the
-            in-cluster projection.
-          type: string
-        namespace:
-          description: |-
-            Namespace is where in that cluster the workload lands. "*" on a project's
-            destination fence means any namespace.
-          type: string
-        server:
-          description: |-
-            Server is the cluster API URL the application reconciles into. Everything
-            this plane projects lands in the cluster it runs in, so it is
-            https://kubernetes.default.svc — except on a project's destination fence,
-            where "*" means any cluster.
-          type: string
-      type: object
-    deploy.argoGroupKind:
-      properties:
-        group:
-          description: |-
-            Group is the API group a project admits, "*" for any. Empty names the core
-            group.
-          type: string
-        kind:
-          description: Kind is the kind it admits, "*" for any.
-          type: string
-      type: object
-    deploy.argoHealth:
-      properties:
-        message:
-          description: |-
-            Message is why the status is what it is — "Running: no replicas ready",
-            "iam: CrashLoopBackOff". A Healthy object carries one too ("Running: all
-            replicas ready"), so this is not a failure signal. Always absent on a CD row,
-            which reports no health message.
-          type: string
-        status:
-          description: |-
-            Status is the ArgoCD health vocabulary, Capitalized: Healthy, Progressing,
-            Degraded, Suspended, Missing or Unknown. For an App CR it is derived per
-            object from what the operator reconciled (a workload with every replica ready
-            is Healthy, one scaled to zero is Suspended, a crash-looping pod is
-            Degraded); for a CD row it is the verdict CD wrote.
-          type: string
-      type: object
-    deploy.argoHistory:
-      properties:
-        deployedAt:
-          description: DeployedAt is when it was deployed, RFC 3339.
-          type: string
-        id:
-          description: |-
-            ID numbers the entry: CD's own history id for a CD row, the deployment's
-            version for a site.
-          format: int64
-          type: integer
-        revision:
-          description: |-
-            Revision is what was deployed — a commit for a CD row, a kept release for a
-            site — and what a sync names to roll back to it.
-          type: string
-      type: object
-    deploy.argoInfoItem:
-      properties:
-        name:
-          description: |-
-            Name is the chip's label. The only one this projection produces is
-            "Image Tag".
-          type: string
-        value:
-          description: Value is the chip's value — for "Image Tag", the tag the node
-            runs.
-          type: string
-      type: object
-    deploy.argoListMeta:
-      properties:
-        resourceVersion:
-          description: |-
-            ResourceVersion is the k8s list version a watch would resume from. Always
-            empty: every list on this plane is COMPUTED per request rather than read from
-            one etcd revision, so there is no point to resume from. The live view is the
-            SSE stream, not a resumed watch.
-          type: string
-      type: object
-    deploy.argoMeta:
-      properties:
-        creationTimestamp:
-          description: |-
-            CreationTimestamp is when the source object was created, RFC 3339 to the
-            second. Empty for a synthesized project.
-          type: string
-        labels:
-          additionalProperties:
-            type: string
-          description: |-
-            Labels are the labels this projection puts on the row, not the source
-            object's full label set. An application projected from an App CR carries
-            hanzo.ai/instance (its name), hanzo.ai/env (main, test or dev, from the
-            namespace it was read from) and hanzo.ai/org when the CR declares a tenant. A
-            Hanzo CD Application carries the CR's own labels verbatim. A project
-            reflected from IAM carries hanzo.ai/org alone.
-          type: object
-        name:
-          description: |-
-            Name is the projected object's name: the App CR's metadata.name for an
-            application, the CD Application's name for a CD row, and the IAM project name
-            for a project.
-          type: string
-        namespace:
-          description: |-
-            Namespace is the namespace the source object was read from — the tenant or
-            platform namespace for an App CR, CD's controller namespace for a CD row.
-            Empty for a project synthesized here, which lives in no namespace.
-          type: string
-        uid:
-          description: |-
-            UID is the k8s metadata.uid of the source object, which is what the SPA keys
-            a row on across refreshes. Empty for a synthesized project — there is no
-            object to take one from.
-          type: string
-      type: object
-    deploy.argoNode:
-      properties:
-        createdAt:
-          description: |-
-            CreatedAt is the object's creationTimestamp, RFC 3339 UTC to the second.
-            Absent when the object carries none.
-          type: string
-        group:
-          description: |-
-            Group is the object's API group: empty for the core group (Pod, Service,
-            ConfigMap), otherwise apps, networking.k8s.io, autoscaling or policy — and
-            hanzo.ai for the App CR at the root.
-          type: string
-        health:
-          $ref: '#/components/schemas/deploy.argoHealth'
-          description: |-
-            Health is the node's own derived health. Always present on a node of this
-            tree; a kind with no health signal of its own reports Healthy, since a
-            ConfigMap existing IS its healthy state.
-        images:
-          description: |-
-            Images are the container images running on this node. Always absent — the tag
-            travels as the "Image Tag" chip in Info instead, which is where the SPA reads
-            it on a node.
-          items:
-            type: string
-          type: array
-        info:
-          description: |-
-            Info are the chips shown on the node. At most one: the image tag — the
-            RUNNING tag on a Deployment, ReplicaSet or Pod, and the DECLARED tag on the
-            App CR at the root. Absent on a node that carries no image at all.
-          items:
-            $ref: '#/components/schemas/deploy.argoInfoItem'
-          type: array
-        kind:
-          description: |-
-            Kind is the object kind. The root is the App CR; below it come Deployment,
-            ReplicaSet, Pod, Service, Ingress, HorizontalPodAutoscaler,
-            PodDisruptionBudget and ConfigMap. Never Secret — the walk does not visit
-            them, so no materialized environment can reach the tree.
-          type: string
-        name:
-          description: Name is the object's metadata.name.
-          type: string
-        namespace:
-          description: |-
-            Namespace is the namespace the walk ran in, the same for every node of one
-            tree.
-          type: string
-        parentRefs:
-          description: |-
-            ParentRefs are the node's edges UPWARD, which is how the SPA draws the DAG
-            from this flat list. Exactly one entry where present: a depth-1 object points
-            at the App CR, a ReplicaSet at its Deployment, a Pod at its ReplicaSet (or at
-            the Deployment whose selector matches it, when the ReplicaSet is gone).
-            Absent on the root.
-          items:
-            $ref: '#/components/schemas/deploy.argoResourceRef'
-          type: array
-        resourceVersion:
-          description: |-
-            ResourceVersion is the k8s version a watch would resume from. Always empty:
-            the tree is rebuilt from live reads on every request, including on every
-            frame of the SSE stream, so there is no revision to resume from.
-          type: string
-        uid:
-          description: |-
-            UID is the object's metadata.uid. Absent on a PARENT reference, which
-            addresses its target by kind and name rather than by identity.
-          type: string
-        version:
-          description: |-
-            Version is the object's API version as the live object reports it: v1 for
-            every kind the walk reaches except the HorizontalPodAutoscaler, which is
-            autoscaling/v2.
-          type: string
-      type: object
-    deploy.argoProject:
-      properties:
-        apiVersion:
-          description: |-
-            APIVersion is the constant "argoproj.io/v1alpha1". A project here is an IAM
-            resource wearing that shape; no argoproj.io object is stored behind it.
-          type: string
-        kind:
-          description: Kind is the constant "AppProject".
-          type: string
-        metadata:
-          $ref: '#/components/schemas/deploy.argoMeta'
-          description: |-
-            Metadata is the project's identity: its name is the key an application's
-            spec.project matches, and is the same string an App CR carries in its
-            app.kubernetes.io/part-of label.
-        spec:
-          $ref: '#/components/schemas/deploy.argoProjectSpec'
-          description: Spec is the fence the SPA displays — repos, destinations, admitted
-            kinds.
-        status:
-          $ref: '#/components/schemas/deploy.argoProjectStat'
-          description: |-
-            Status is always the empty object. A project has no reconciled state here;
-            the field exists because the SPA reads it.
-      type: object
-    deploy.argoProjectList:
-      properties:
-        items:
-          description: |-
-            Items is the projects visible to the caller — its own organization's, or
-            every organization's for a SuperAdmin. A project named "default" is always
-            present and is prepended when IAM does not carry one, because that is what an
-            application with no project label groups under.
-          items:
-            $ref: '#/components/schemas/deploy.argoProject'
-          type: array
-        metadata:
-          $ref: '#/components/schemas/deploy.argoListMeta'
-          description: Metadata is the list envelope the SPA expects; it carries no
-            resume point.
-      type: object
-    deploy.argoProjectSpec:
-      properties:
-        clusterResourceWhitelist:
-          description: |-
-            ClusterResourceWhitelist are the cluster-scoped kinds it may create —
-            [{group:"*", kind:"*"}] on a synthesized project.
-          items:
-            $ref: '#/components/schemas/deploy.argoGroupKind'
-          type: array
-        description:
-          description: |-
-            Description is the project's human label: the IAM project's display name, or
-            its description when it has no display name. Absent when IAM carries neither.
-          type: string
-        destinations:
-          description: |-
-            Destinations are the cluster/namespace pairs it may write to — a single
-            {server:"*", namespace:"*"} on a synthesized project, for the same reason.
-          items:
-            $ref: '#/components/schemas/deploy.argoDestination'
-          type: array
-        sourceRepos:
-          description: |-
-            SourceRepos are the git repos applications in this project may pull from.
-            ["*"] for every project this plane synthesizes or reflects from IAM: the
-            boundary that actually holds on this platform is the IAM org, resolved before
-            a row is ever projected, so the projected fence is deliberately permissive
-            and is NOT an authorization statement.
-          items:
-            type: string
-          type: array
-      type: object
-    deploy.argoProjectStat:
-      properties: {}
-      type: object
-    deploy.argoResourceRef:
-      properties:
-        group:
-          description: |-
-            Group is the object's API group: empty for the core group (Pod, Service,
-            ConfigMap), otherwise apps, networking.k8s.io, autoscaling or policy — and
-            hanzo.ai for the App CR at the root.
-          type: string
-        kind:
-          description: |-
-            Kind is the object kind. The root is the App CR; below it come Deployment,
-            ReplicaSet, Pod, Service, Ingress, HorizontalPodAutoscaler,
-            PodDisruptionBudget and ConfigMap. Never Secret — the walk does not visit
-            them, so no materialized environment can reach the tree.
-          type: string
-        name:
-          description: Name is the object's metadata.name.
-          type: string
-        namespace:
-          description: |-
-            Namespace is the namespace the walk ran in, the same for every node of one
-            tree.
-          type: string
-        uid:
-          description: |-
-            UID is the object's metadata.uid. Absent on a PARENT reference, which
-            addresses its target by kind and name rather than by identity.
-          type: string
-        version:
-          description: |-
-            Version is the object's API version as the live object reports it: v1 for
-            every kind the walk reaches except the HorizontalPodAutoscaler, which is
-            autoscaling/v2.
-          type: string
-      type: object
-    deploy.argoResourceStatus:
-      properties:
-        group:
-          description: |-
-            Group is the object's API group: empty for the core group (Pod, Service,
-            ConfigMap), otherwise apps, networking.k8s.io, autoscaling or policy — and
-            hanzo.ai for the App CR itself.
-          type: string
-        health:
-          $ref: '#/components/schemas/deploy.argoHealth'
-          description: |-
-            Health is this object's own health, derived from its live state by the same
-            rule the resource tree uses.
-        kind:
-          description: |-
-            Kind is the object kind — App, Deployment, ReplicaSet, Pod, Service, Ingress,
-            HorizontalPodAutoscaler, PodDisruptionBudget, ConfigMap. Never Secret: the
-            walk that produces these does not visit them.
-          type: string
-        name:
-          description: Name is the object's metadata.name.
-          type: string
-        namespace:
-          description: |-
-            Namespace is the namespace the object was found in — the same one for every
-            entry of an application, since the walk is confined to it.
-          type: string
-        status:
-          description: |-
-            Status is the APPLICATION's sync verdict repeated on every row, not a
-            per-object one. The operator owns these children, so no child has a desired
-            state of its own to compare against.
-          type: string
-        version:
-          description: |-
-            Version is the object's API version as the live object reports it: v1 for
-            every kind here except the HorizontalPodAutoscaler, which is autoscaling/v2.
-          type: string
-      type: object
-    deploy.argoRevisionMetadata:
-      properties:
-        author:
-          description: |-
-            Author is the commit author. Always absent: an App CR pins an IMAGE, so this
-            process has no commit to read one from and will not invent one.
-          type: string
-        date:
-          description: |-
-            Date is when the App CR was created, RFC 3339 UTC — the only real timestamp
-            there is here. It is NOT the date of the revision asked for.
-          type: string
-        message:
-          description: |-
-            Message is the revision asked for, echoed back — not a commit message. The
-            empty revision and "HEAD" resolve to the image tag the CR declares
-            (spec.image.tag), and anything longer than 256 characters is truncated to it.
-          type: string
-        signatureInfo:
-          description: |-
-            SignatureInfo is the GPG verification result for the revision. Always absent:
-            nothing here verifies a signature, and an empty field says so rather than
-            implying an unsigned commit.
-          type: string
-        tags:
-          description: |-
-            Tags are the git tags pointing at the revision. Always absent, for the same
-            reason as Author.
-          items:
-            type: string
-          type: array
-      type: object
-    deploy.argoSource:
-      properties:
-        path:
-          description: |-
-            Path is the directory within RepoURL. Display-only alongside a display-only
-            RepoURL; CD's own value for a CD row.
-          type: string
-        repoURL:
-          description: |-
-            RepoURL is the git repository the desired state comes from. For an
-            application projected from an App CR it is the fleet manifest repo and is
-            DISPLAY ONLY — an App CR pins an image, and nothing is rendered from this
-            repo to produce it. For a CD row it is the repo CD actually polls.
-          type: string
-        targetRevision:
-          description: |-
-            TargetRevision is the git ref tracked there — a branch such as "main".
-            Display-only for a projected App CR; the ref CD tracks for a CD row.
-          type: string
-      type: object
-    deploy.argoSpec:
-      properties:
-        destination:
-          $ref: '#/components/schemas/deploy.argoDestination'
-          description: |-
-            Destination is which cluster and namespace it lands in. Zero-valued on a CD
-            row: this projection reports CD's source, not its destination.
-        project:
-          description: |-
-            Project is the AppProject this application is grouped and filtered under. For
-            an App CR it is the app.kubernetes.io/part-of label — the IAM project name —
-            falling back to "default" when the CR carries no such label.
-          type: string
-        source:
-          $ref: '#/components/schemas/deploy.argoSource'
-          description: Source is where the desired state is declared.
-      type: object
-    deploy.argoStatus:
-      properties:
-        health:
-          $ref: '#/components/schemas/deploy.argoHealth'
-          description: Health is the application's reconciled health.
-        history:
-          description: |-
-            History is the revisions the application was deployed at, OLDEST first as
-            argocd orders it: what a sync may name to roll back to. Only the read of ONE
-            application answers it — a CD row's deploy log and a site's kept releases;
-            an App CR keeps none.
-          items:
-            $ref: '#/components/schemas/deploy.argoHistory'
-          type: array
-        reconciledAt:
-          description: |-
-            ReconciledAt is when the desired state was last compared against the cluster,
-            RFC 3339. Empty for an App CR — the projection derives its verdict at read
-            time and nothing records a comparison — and CD's own status.reconciledAt for
-            a CD row.
-          type: string
-        resources:
-          description: |-
-            Resources are the objects the application owns. EMPTY on the list — filling
-            it would walk the cluster once per row — and populated only by the read of
-            ONE application, which is what makes that the detail view.
-          items:
-            $ref: '#/components/schemas/deploy.argoResourceStatus'
-          type: array
-        summary:
-          $ref: '#/components/schemas/deploy.argoSummary'
-          description: 'Summary is the small aggregate the list column renders: the
-            images.'
-        sync:
-          $ref: '#/components/schemas/deploy.argoSyncStatus'
-          description: Sync is the declared-versus-running verdict and what it was
-            reached against.
-      type: object
-    deploy.argoSummary:
-      properties:
-        images:
-          description: |-
-            Images are the container images the application runs. One entry for an App
-            CR, built from its spec.image as "repository:tag" — the bare repository when
-            it declares no tag, and absent when it declares neither. Absent on a CD row,
-            which tracks commits rather than images.
-          items:
-            type: string
-          type: array
-      type: object
-    deploy.argoSyncStatus:
-      properties:
-        revision:
-          description: |-
-            Revision is what Status was reached against. For an App CR that is the
-            declared IMAGE TAG, not a commit — the CR is image-pinned. For a CD row it is
-            the commit CD last applied.
-          type: string
-        status:
-          description: |-
-            Status is the ArgoCD sync vocabulary, Capitalized: Synced, OutOfSync or
-            Unknown. For an App CR it compares the tag the CR DECLARES against the tag
-            the cluster's Deployment is RUNNING — equal is Synced, both known and
-            different is OutOfSync, either unknown is Unknown. For a CD row it is CD's
-            own git-versus-cluster verdict.
-          type: string
-      type: object
-    deploy.argoSyncWindows:
-      properties:
-        activeWindows:
-          description: |-
-            ActiveWindows are the sync windows in force right now. Always null: this
-            platform declares none, so nothing is ever in force.
-          items: {}
-          type: array
-        assignedWindows:
-          description: |-
-            AssignedWindows are the windows configured for this application at all,
-            whether or not currently in force. Always null, for the same reason.
-          items: {}
-          type: array
-        canSync:
-          description: |-
-            CanSync is whether a sync would be permitted at this moment. Always true —
-            with no windows there is nothing to deny it. A caller must not read this as
-            "a sync will succeed"; it only means no window is blocking one.
-          type: boolean
-      type: object
-    deploy.argoTree:
-      properties:
-        hosts:
-          description: |-
-            Hosts is ArgoCD's per-node machine inventory. Always empty: this plane
-            projects applications and serves no cluster-node view.
-          items: {}
-          type: array
-        nodes:
-          description: |-
-            Nodes is the FLAT node list, root first: the App CR, then the objects the
-            operator owns, then their ReplicaSets and Pods. The hierarchy is in
-            ParentRefs, not in the ordering.
-          items:
-            $ref: '#/components/schemas/deploy.argoNode'
-          type: array
-        orphanedNodes:
-          description: |-
-            OrphanedNodes are objects in the namespace belonging to no application.
-            Always empty: this walk reaches an object only THROUGH ownership from the App
-            CR, so it can never hold one that is orphaned.
-          items:
-            $ref: '#/components/schemas/deploy.argoNode'
-          type: array
-      type: object
-    deploy.deployHealth:
-      properties:
-        crd:
-          description: |-
-            CRD reports whether the App custom resource is served and listable. Absent
-            when the apiserver was unreachable, because then it is unknown rather than
-            false.
-          type: boolean
-        k8s:
-          description: |-
-            K8s reports whether the Kubernetes API is reachable. Absent when the probe
-            did not get far enough to find out.
-          type: boolean
-        service:
-          description: |-
-            Service names the subsystem answering, so a probe response is attributable
-            when several are collected together.
-          type: string
-        status:
-          description: |-
-            Status is `ok` when this deployment can serve the delivery plane, and
-            `degraded` otherwise. It agrees with the HTTP status by construction — see
-            StatusCode.
-          type: string
-      type: object
-    deploy.sessionEnded:
-      properties:
-        loggedIn:
-          description: |-
-            LoggedIn is always false — this is the answer to having just signed out, so
-            it states the resulting session state rather than reporting the request's
-            outcome. It is not omitempty: false is the whole answer.
-          type: boolean
-        loginUrl:
-          description: |-
-            LoginURL is where to sign in again. Always present, because a caller that
-            has just signed out is exactly the caller who needs it.
-          type: string
-      type: object
-    deploy.sessionUser:
-      properties:
-        groups:
-          description: |-
-            Groups is the caller's group list, always empty here: this console
-            authorizes on the platform SuperAdmin fact alone, not on argocd RBAC groups.
-            Absent for an anonymous caller.
-          items:
-            type: string
-          type: array
-        iss:
-          description: |-
-            Iss is the token issuer as the SPA expects to see it — the literal "argocd",
-            so the UI never triggers an SSO redirect of its own. Absent for an anonymous
-            caller.
-          type: string
-        loggedIn:
-          description: LoggedIn reports whether this browser holds a session this
-            console accepts.
-          type: boolean
-        loginUrl:
-          description: LoginURL is where an anonymous caller signs in. Absent once
-            signed in.
-          type: string
-        logoutUrl:
-          description: LogoutURL is where a signed-in caller ends the session. Absent
-            when anonymous.
-          type: string
-        username:
-          description: |-
-            Username is the validated principal's user ID — the opaque gateway id, which
-            is what argocd's UI renders as the signed-in user here — or "admin" when the
-            principal carries none. Absent when anonymous.
           type: string
       type: object
     destination.DestinationField:
@@ -114880,6 +114884,589 @@ paths:
       x-app: catalog
       x-public: true
       x-tool: true
+  /v1/cd/applications:
+    get:
+      description: |-
+        Returns the fleet as an argocd ApplicationList: one
+        projected Application per operator App CR, carrying the image tag the CR
+        DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled
+        health, and the sync verdict those two produce (declared == running ⇒ Synced,
+        both known and different ⇒ OutOfSync, either unknown ⇒ Unknown).
+
+        It is TENANT-SCOPED: a platform SuperAdmin reads every platform namespace, a
+        validated org member reads only its own org's tenant namespace and only the App
+        CRs labelled with its org, and anyone else is refused. A cross-tenant CR is
+        never projected into an answer. The CD Applications the caller may see follow,
+        then the sites of the caller's org (or the org a SuperAdmin acts in), each
+        named site-<slug>; sites the projects app cannot answer for are left out.
+      operationId: get_cd_applications
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.argoAppList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Returns the fleet as an argocd ApplicationList: one projected Application
+        per operator App CR, carrying the image tag the CR DECLARES, the tag actually
+        RUNNING in the cluster''s Deployment, the reconciled health, and the sync
+        verdict those two produce (declared == running ⇒ Synced, both known and different
+        ⇒ OutOfSync, either unknown ⇒ Unknown).'
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/applications/{name}:
+    get:
+      description: |-
+        Returns ONE projected argocd Application by name, with
+        status.resources filled in from its reconciled resource tree — which is what
+        makes it the detail view rather than a row of the list.
+
+        A CD Application and a site (site-<slug>) also carry status.history: the
+        revisions they were deployed at, which a sync names to roll back to.
+
+        It is TENANT-SCOPED, and a name that belongs to another org is reported NOT
+        FOUND rather than refused: a 403 would confirm the application exists, so the
+        route would become a cross-tenant existence oracle. A name that is not a
+        DNS-1123 label is a 400 before any cluster read.
+      operationId: get_cd_applications_by_name
+      parameters:
+      - description: |-
+          Name is the application to read, from the path. It must be a DNS-1123 label
+          (lowercase alphanumerics and hyphens, starting and ending alphanumeric) —
+          every operator App CR's metadata.name satisfies that, and anything else is a
+          400 rather than a lookup.
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.argoApp'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns ONE projected argocd Application by name, with status.resources
+        filled in from its reconciled resource tree — which is what makes it the detail
+        view rather than a row of the list.
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/applications/{name}/resource-tree:
+    get:
+      description: |-
+        Returns one application's argocd ApplicationTree: the
+        objects the operator reconciled from its App CR, reached by ownerRef — the
+        Deployment and, under it, the ReplicaSet and Pods, plus the Service, Ingress,
+        HorizontalPodAutoscaler, PodDisruptionBudget and ConfigMaps it owns — each node
+        carrying its parent edges and its health.
+
+        Secrets are DELIBERATELY not walked, so no materialized environment can ever
+        appear in the tree. Tenant-scoped exactly like the application read: another
+        org's name is not found, a malformed name is a 400.
+      operationId: get_cd_applications_by_name_resource-tree
+      parameters:
+      - description: |-
+          Name is the application to read, from the path. It must be a DNS-1123 label
+          (lowercase alphanumerics and hyphens, starting and ending alphanumeric) —
+          every operator App CR's metadata.name satisfies that, and anything else is a
+          400 rather than a lookup.
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.argoTree'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Returns one application''s argocd ApplicationTree: the objects the
+        operator reconciled from its App CR, reached by ownerRef — the Deployment
+        and, under it, the ReplicaSet and Pods, plus the Service, Ingress, HorizontalPodAutoscaler,
+        PodDisruptionBudget and ConfigMaps it owns — each node carrying its parent
+        edges and its health.'
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/applications/{name}/revisions/{revision}/metadata:
+    get:
+      description: |-
+        Returns the argocd RevisionMetadata for one revision
+        of one application — what the detail view shows beside a revision.
+
+        An App CR is IMAGE-pinned rather than commit-pinned: the deploy names an image
+        tag, and the git source this projection reports is the display-only manifest
+        repo, not the application's own source. Nothing in this process can read a
+        commit's author or message for an arbitrary revision. So rather than 404 (which
+        the SPA turns into an error toast) or invent a git author, it answers the
+        HONEST minimum: date is when the App CR was created, message is the revision
+        asked for — with the empty revision and "HEAD" resolving to the image tag the
+        CR declares — and author is empty. An over-long revision is truncated before it
+        is echoed back.
+
+        Tenant-scoped exactly like the application read.
+      operationId: get_cd_applications_by_name_revisions_by_revision_metadata
+      parameters:
+      - description: Name is the application to read, from the path. It must be a
+          DNS-1123 label.
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      - description: |-
+          Revision is the revision to describe, from the path. The empty revision and
+          "HEAD" both mean "whatever this application currently declares".
+        in: path
+        name: revision
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.argoRevisionMetadata'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the argocd RevisionMetadata for one revision of one application
+        — what the detail view shows beside a revision.
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/applications/{name}/syncwindows:
+    get:
+      description: |-
+        Returns one application's argocd
+        ApplicationSyncWindowState — the answer to "is anything blocking a sync of this
+        application right now?".
+
+        This platform runs NO sync windows, so the answer is always the permissive
+        empty one: canSync true, with no active and no assigned windows. The
+        application is still resolved first, so a name that is not the caller's is not
+        found rather than handed the static body — the endpoint discloses nothing about
+        another tenant's fleet.
+      operationId: get_cd_applications_by_name_syncwindows
+      parameters:
+      - description: |-
+          Name is the application to read, from the path. It must be a DNS-1123 label
+          (lowercase alphanumerics and hyphens, starting and ending alphanumeric) —
+          every operator App CR's metadata.name satisfies that, and anything else is a
+          400 rather than a lookup.
+        in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.argoSyncWindows'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns one application's argocd ApplicationSyncWindowState — the answer
+        to "is anything blocking a sync of this application right now?".
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/clusters:
+    get:
+      description: |-
+        Returns the argocd ClusterList of the destinations the
+        caller's applications reconcile into: one entry per distinct destination
+        server, carrying the count of applications reconciling into it. The in-cluster
+        destination is always present, so an empty fleet still answers one cluster, and
+        no cluster credential can appear — the projected type physically has no config
+        field.
+
+        It is TENANT-SCOPED and reads the SAME App CRs the applications list reads: a
+        platform SuperAdmin counts the whole fleet, a validated org member counts only
+        its own org's applications, anyone else is refused.
+      operationId: get_cd_clusters
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.argoClusterList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Returns the argocd ClusterList of the destinations the caller''s applications
+        reconcile into: one entry per distinct destination server, carrying the count
+        of applications reconciling into it.'
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/health:
+    get:
+      description: |-
+        Reports whether this deployment can observe the delivery plane.
+
+        200 only when the Kubernetes API answers AND the App custom resource is served;
+        503 with the same shape otherwise, naming which half failed. It reports BOOLEANS
+        and never the underlying error, because the route is unauthenticated — liveness
+        must be probe-able without a token — and a raw client error can disclose the
+        apiserver address or an RBAC detail. That detail is logged server-side instead.
+      operationId: get_cd_health
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.deployHealth'
+          description: ok
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.deployHealth'
+          description: service unavailable
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Reports whether this deployment can observe the delivery plane.
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/live:
+    get:
+      description: |-
+        Answers, for each service, what it is running and whether that is what
+        universe says it should run.
+
+        For every Hanzo CD Application the caller may see: the images its live pods run
+        (tag, digest, and the source commit and repository each was built from where
+        the registry answers it), the universe commit CD last applied, CD's sync and
+        health verdicts, when it last synced, the image its values files pin at that
+        commit, whether the two agree and which of them does not, and the image CD
+        deployed before this one.
+
+        `service` lists one service. `commit` — at least seven hex characters of a sha
+        — adds a top-level `live`: whether any listed service runs an image built from
+        that commit. Together they answer "is commit X live for service Y", and a
+        service's `previous` is where to roll back to.
+
+        It reads CD's own state and derives nothing CD already says. The declared image
+        is read from the universe files the Application names, at the commits CD
+        names. A value the registry or the repository has not yet answered is left out
+        of this answer and read again on the next. Read-only, and scoped exactly as
+        /v1/cd is: a SuperAdmin sees every Application, a validated org
+        member only its own org's, anyone else 403s.
+
+        installed is false — with a reason and an empty list — when the CD CRD is not
+        served in this cluster.
+      operationId: get_cd_live
+      parameters:
+      - description: Service lists one service, by the name it is listed under. Empty
+          lists them all.
+        in: query
+        name: service
+        required: false
+        schema:
+          type: string
+      - description: |-
+          Commit asks whether the listed services run an image built from this source
+          commit: at least seven hex characters of its sha, matched as a prefix.
+        in: query
+        name: commit
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.Live'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Answers, for each service, what it is running and whether that is what
+        universe says it should run.
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/login:
+    get:
+      description: |-
+        Redirects the browser to IAM's authorize endpoint, having minted a nonce and a PKCE verifier into a short-lived, single-use flow cookie. The nonce comes back as `state` and is what proves the code belongs to the round trip THIS browser started; the verifier never appears in the address bar.
+
+        Necessarily public — this is how a browser gets a principal for this host in the first place — and it grants nothing by itself. An optional `returnTo` names where to land afterwards and is run through the open-redirect guard, so only a same-host path survives. A deployment with no sign-in configured answers 503 rather than redirecting nowhere.
+      operationId: get_cd_login
+      summary: Start the sign-in round trip for this console
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+  /v1/cd/logout:
+    post:
+      description: |-
+        Ends the console session on this host.
+
+        It clears this console's session cookie and answers the signed-out state with
+        the sign-in URL to start again. IAM's own session is untouched — this ends the
+        console session only, so signing back in may not prompt for credentials.
+
+        It is a POST because it CHANGES STATE. As a GET it was reachable by a
+        cross-site top-level navigation, which a SameSite=Lax cookie still rides, so
+        any page could sign a SuperAdmin out; a POST is not carried cross-site by that
+        cookie. It reads no request body and takes no argument: the session it ends is
+        the one the request already carries.
+      operationId: post_cd_logout
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.sessionEnded'
+          description: ok
+          headers:
+            Set-Cookie:
+              description: Set by POST /v1/cd/logout.
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Ends the console session on this host.
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/projects:
+    get:
+      description: |-
+        Returns the argocd AppProjectList this console groups and
+        filters applications by. Projects are owned by Hanzo IAM rather than by argocd,
+        so they are REFLECTED read-only from the IAM project store and nothing is
+        persisted here: a validated org member gets its own organization's projects and
+        a platform SuperAdmin gets every organization's.
+
+        A SuperAdmin whose IAM store is not reachable falls back to the real
+        argoproj.io AppProject CRs when that CRD is served, and otherwise to one
+        permissive synthesized project per distinct project name the App CRs declare.
+        A project named "default" is always present, because that is what an App CR
+        carrying no project label projects to.
+      operationId: get_cd_projects
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.argoProjectList'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Returns the argocd AppProjectList this console groups and filters applications
+        by.
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/release:
+    get:
+      description: |-
+        Answers why a service is, or is not, live: for the newest versions
+        claimed in its source repository, the commit each names, whether the
+        pipeline's runs on it passed and which jobs failed with the lines that say
+        why, whether an image of it was smoked, whether universe pins it, and whether
+        it is what the pods run — and stuck, one sentence saying where the newest
+        version stopped.
+
+        The service is scoped exactly as live is; its source repository is read off
+        the image it runs unless repo names it, and is read from the forge as the
+        caller, in a namespace the caller's org owns.
+      operationId: get_cd_release
+      parameters:
+      - description: Service is the service, by the name live lists it under, such
+          as hanzo-cloud.
+        example: hanzo-cloud
+        in: query
+        name: service
+        required: false
+        schema:
+          type: string
+      - description: |-
+          Repo is the forge repository the service is built from, owner/name. Empty
+          reads it off the image the service runs.
+        in: query
+        name: repo
+        required: false
+        schema:
+          type: string
+      - description: |-
+          Versions is how many of the newest claimed versions to read; 0 is 3, and 10
+          is the ceiling. The pinned and the live version are read as well.
+        in: query
+        name: versions
+        required: false
+        schema:
+          format: int64
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.Release'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: 'Answers why a service is, or is not, live: for the newest versions
+        claimed in its source repository, the commit each names, whether the pipeline''s
+        runs on it passed and which jobs failed with the lines that say why, whether
+        an image of it was smoked, whether universe pins it, and whether it is what
+        the pods run — and stuck, one sentence saying where the newest version stopped.'
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/session/userinfo:
+    get:
+      description: |-
+        Answers "is this browser signed in, and if not where does it
+        sign in?" — the dashboard SPA's bootstrap question, and the only route on this
+        plane that answers for an anonymous caller.
+
+        The anonymous answer carries loggedIn:false and a URL and NOTHING else: no
+        username, no org, no groups, no issuer, no hint about who the caller might be or
+        what exists in the cluster. Answering it costs nothing (the caller already knows
+        whether it holds a cookie) and withholding it costs the whole sign-in journey.
+
+        The predicate is the platform SuperAdmin fact — the SAME one every other route
+        here gates on, minted from a validated principal whose org is the reserved admin
+        org — so a validated-but-not-SuperAdmin caller is reported as NOT signed in,
+        which is the truth as this console defines it: they cannot use it.
+      operationId: get_cd_session_userinfo
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/cd.sessionUser'
+          description: ok
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/problem-details'
+          description: refused
+      summary: Answers "is this browser signed in, and if not where does it sign in?"
+        — the dashboard SPA's bootstrap question, and the only route on this plane
+        that answers for an anonymous caller.
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+      x-tool: true
+  /v1/cd/stream/applications:
+    get:
+      description: |-
+        Holds the connection open as text/event-stream and pushes one watch event per application change. It opens with an `ADDED` frame for every application currently present — the same projection the applications list serves, so a client renders a complete fleet from the stream alone — and then forwards `ADDED`, `MODIFIED` and `DELETED` as they happen, with a keep-alive every 25 seconds that is also how a vanished client is noticed and its watch torn down.
+
+        Read-only and TENANT-SCOPED, fail-closed: a platform SuperAdmin streams the whole fleet, a validated org member streams only its own org's applications, anyone else gets 403 and no stream. No cluster client configured is 503. If the deployment is not granted the watch verb the stream degrades to keep-alives only — the initial state still renders, it simply stops updating — rather than failing the connection.
+      operationId: get_cd_stream_applications
+      summary: Live application fleet updates as Server-Sent Events
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
+  /v1/cd/stream/applications/{name}/resource-tree:
+    get:
+      description: |-
+        Holds the connection open as text/event-stream and pushes the application's whole resource tree — its live child objects and each one's derived health — once immediately and again on every keep-alive tick, so a client always has a current picture without polling. The refresh IS the keep-alive: it is a cheap rebuild rather than a watch, so there is no multi-resource watch to leak.
+
+        TENANT-SCOPED and fail-closed BEFORE the stream opens, which is the rule that matters: the caller's scope and the application's namespace are resolved first, so an unvalidated caller gets a plain 403 and an application belonging to another tenant gets a plain 404 — never an opened stream that emits nothing. A SuperAdmin reaches the whole fleet, an org member only its own org's applications. No cluster client configured is 503.
+      operationId: get_cd_stream_applications_by_name_resource-tree
+      parameters:
+      - in: path
+        name: name
+        required: true
+        schema:
+          type: string
+      summary: Live resource tree for one application, as Server-Sent Events
+      tags:
+      - cd
+      x-app: cd
+      x-public: true
   /v1/channel:
     get:
       description: |-
@@ -132842,589 +133429,6 @@ paths:
       x-app: ai
       x-public: true
       x-tool: true
-  /v1/deploy/applications:
-    get:
-      description: |-
-        Returns the fleet as an argocd ApplicationList: one
-        projected Application per operator App CR, carrying the image tag the CR
-        DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled
-        health, and the sync verdict those two produce (declared == running ⇒ Synced,
-        both known and different ⇒ OutOfSync, either unknown ⇒ Unknown).
-
-        It is TENANT-SCOPED: a platform SuperAdmin reads every platform namespace, a
-        validated org member reads only its own org's tenant namespace and only the App
-        CRs labelled with its org, and anyone else is refused. A cross-tenant CR is
-        never projected into an answer. The CD Applications the caller may see follow,
-        then the sites of the caller's org (or the org a SuperAdmin acts in), each
-        named site-<slug>; sites the projects app cannot answer for are left out.
-      operationId: get_deploy_applications
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.argoAppList'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: 'Returns the fleet as an argocd ApplicationList: one projected Application
-        per operator App CR, carrying the image tag the CR DECLARES, the tag actually
-        RUNNING in the cluster''s Deployment, the reconciled health, and the sync
-        verdict those two produce (declared == running ⇒ Synced, both known and different
-        ⇒ OutOfSync, either unknown ⇒ Unknown).'
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/applications/{name}:
-    get:
-      description: |-
-        Returns ONE projected argocd Application by name, with
-        status.resources filled in from its reconciled resource tree — which is what
-        makes it the detail view rather than a row of the list.
-
-        A CD Application and a site (site-<slug>) also carry status.history: the
-        revisions they were deployed at, which a sync names to roll back to.
-
-        It is TENANT-SCOPED, and a name that belongs to another org is reported NOT
-        FOUND rather than refused: a 403 would confirm the application exists, so the
-        route would become a cross-tenant existence oracle. A name that is not a
-        DNS-1123 label is a 400 before any cluster read.
-      operationId: get_deploy_applications_by_name
-      parameters:
-      - description: |-
-          Name is the application to read, from the path. It must be a DNS-1123 label
-          (lowercase alphanumerics and hyphens, starting and ending alphanumeric) —
-          every operator App CR's metadata.name satisfies that, and anything else is a
-          400 rather than a lookup.
-        in: path
-        name: name
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.argoApp'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns ONE projected argocd Application by name, with status.resources
-        filled in from its reconciled resource tree — which is what makes it the detail
-        view rather than a row of the list.
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/applications/{name}/resource-tree:
-    get:
-      description: |-
-        Returns one application's argocd ApplicationTree: the
-        objects the operator reconciled from its App CR, reached by ownerRef — the
-        Deployment and, under it, the ReplicaSet and Pods, plus the Service, Ingress,
-        HorizontalPodAutoscaler, PodDisruptionBudget and ConfigMaps it owns — each node
-        carrying its parent edges and its health.
-
-        Secrets are DELIBERATELY not walked, so no materialized environment can ever
-        appear in the tree. Tenant-scoped exactly like the application read: another
-        org's name is not found, a malformed name is a 400.
-      operationId: get_deploy_applications_by_name_resource-tree
-      parameters:
-      - description: |-
-          Name is the application to read, from the path. It must be a DNS-1123 label
-          (lowercase alphanumerics and hyphens, starting and ending alphanumeric) —
-          every operator App CR's metadata.name satisfies that, and anything else is a
-          400 rather than a lookup.
-        in: path
-        name: name
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.argoTree'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: 'Returns one application''s argocd ApplicationTree: the objects the
-        operator reconciled from its App CR, reached by ownerRef — the Deployment
-        and, under it, the ReplicaSet and Pods, plus the Service, Ingress, HorizontalPodAutoscaler,
-        PodDisruptionBudget and ConfigMaps it owns — each node carrying its parent
-        edges and its health.'
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/applications/{name}/revisions/{revision}/metadata:
-    get:
-      description: |-
-        Returns the argocd RevisionMetadata for one revision
-        of one application — what the detail view shows beside a revision.
-
-        An App CR is IMAGE-pinned rather than commit-pinned: the deploy names an image
-        tag, and the git source this projection reports is the display-only manifest
-        repo, not the application's own source. Nothing in this process can read a
-        commit's author or message for an arbitrary revision. So rather than 404 (which
-        the SPA turns into an error toast) or invent a git author, it answers the
-        HONEST minimum: date is when the App CR was created, message is the revision
-        asked for — with the empty revision and "HEAD" resolving to the image tag the
-        CR declares — and author is empty. An over-long revision is truncated before it
-        is echoed back.
-
-        Tenant-scoped exactly like the application read.
-      operationId: get_deploy_applications_by_name_revisions_by_revision_metadata
-      parameters:
-      - description: Name is the application to read, from the path. It must be a
-          DNS-1123 label.
-        in: path
-        name: name
-        required: true
-        schema:
-          type: string
-      - description: |-
-          Revision is the revision to describe, from the path. The empty revision and
-          "HEAD" both mean "whatever this application currently declares".
-        in: path
-        name: revision
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.argoRevisionMetadata'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns the argocd RevisionMetadata for one revision of one application
-        — what the detail view shows beside a revision.
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/applications/{name}/syncwindows:
-    get:
-      description: |-
-        Returns one application's argocd
-        ApplicationSyncWindowState — the answer to "is anything blocking a sync of this
-        application right now?".
-
-        This platform runs NO sync windows, so the answer is always the permissive
-        empty one: canSync true, with no active and no assigned windows. The
-        application is still resolved first, so a name that is not the caller's is not
-        found rather than handed the static body — the endpoint discloses nothing about
-        another tenant's fleet.
-      operationId: get_deploy_applications_by_name_syncwindows
-      parameters:
-      - description: |-
-          Name is the application to read, from the path. It must be a DNS-1123 label
-          (lowercase alphanumerics and hyphens, starting and ending alphanumeric) —
-          every operator App CR's metadata.name satisfies that, and anything else is a
-          400 rather than a lookup.
-        in: path
-        name: name
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.argoSyncWindows'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns one application's argocd ApplicationSyncWindowState — the answer
-        to "is anything blocking a sync of this application right now?".
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/clusters:
-    get:
-      description: |-
-        Returns the argocd ClusterList of the destinations the
-        caller's applications reconcile into: one entry per distinct destination
-        server, carrying the count of applications reconciling into it. The in-cluster
-        destination is always present, so an empty fleet still answers one cluster, and
-        no cluster credential can appear — the projected type physically has no config
-        field.
-
-        It is TENANT-SCOPED and reads the SAME App CRs the applications list reads: a
-        platform SuperAdmin counts the whole fleet, a validated org member counts only
-        its own org's applications, anyone else is refused.
-      operationId: get_deploy_clusters
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.argoClusterList'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: 'Returns the argocd ClusterList of the destinations the caller''s applications
-        reconcile into: one entry per distinct destination server, carrying the count
-        of applications reconciling into it.'
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/health:
-    get:
-      description: |-
-        Reports whether this deployment can observe the delivery plane.
-
-        200 only when the Kubernetes API answers AND the App custom resource is served;
-        503 with the same shape otherwise, naming which half failed. It reports BOOLEANS
-        and never the underlying error, because the route is unauthenticated — liveness
-        must be probe-able without a token — and a raw client error can disclose the
-        apiserver address or an RBAC detail. That detail is logged server-side instead.
-      operationId: get_deploy_health
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.deployHealth'
-          description: ok
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.deployHealth'
-          description: service unavailable
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Reports whether this deployment can observe the delivery plane.
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/live:
-    get:
-      description: |-
-        Answers, for each service, what it is running and whether that is what
-        universe says it should run.
-
-        For every Hanzo CD Application the caller may see: the images its live pods run
-        (tag, digest, and the source commit and repository each was built from where
-        the registry answers it), the universe commit CD last applied, CD's sync and
-        health verdicts, when it last synced, the image its values files pin at that
-        commit, whether the two agree and which of them does not, and the image CD
-        deployed before this one.
-
-        `service` lists one service. `commit` — at least seven hex characters of a sha
-        — adds a top-level `live`: whether any listed service runs an image built from
-        that commit. Together they answer "is commit X live for service Y", and a
-        service's `previous` is where to roll back to.
-
-        It reads CD's own state and derives nothing CD already says. The declared image
-        is read from the universe files the Application names, at the commits CD
-        names. A value the registry or the repository has not yet answered is left out
-        of this answer and read again on the next. Read-only, and scoped exactly as
-        /v1/deploy/gitops is: a SuperAdmin sees every Application, a validated org
-        member only its own org's, anyone else 403s.
-
-        installed is false — with a reason and an empty list — when the CD CRD is not
-        served in this cluster.
-      operationId: get_deploy_live
-      parameters:
-      - description: Service lists one service, by the name it is listed under. Empty
-          lists them all.
-        in: query
-        name: service
-        required: false
-        schema:
-          type: string
-      - description: |-
-          Commit asks whether the listed services run an image built from this source
-          commit: at least seven hex characters of its sha, matched as a prefix.
-        in: query
-        name: commit
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.Live'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Answers, for each service, what it is running and whether that is what
-        universe says it should run.
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/login:
-    get:
-      description: |-
-        Redirects the browser to IAM's authorize endpoint, having minted a nonce and a PKCE verifier into a short-lived, single-use flow cookie. The nonce comes back as `state` and is what proves the code belongs to the round trip THIS browser started; the verifier never appears in the address bar.
-
-        Necessarily public — this is how a browser gets a principal for this host in the first place — and it grants nothing by itself. An optional `returnTo` names where to land afterwards and is run through the open-redirect guard, so only a same-host path survives. A deployment with no sign-in configured answers 503 rather than redirecting nowhere.
-      operationId: get_deploy_login
-      summary: Start the sign-in round trip for this console
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-  /v1/deploy/logout:
-    post:
-      description: |-
-        Ends the console session on this host.
-
-        It clears this console's session cookie and answers the signed-out state with
-        the sign-in URL to start again. IAM's own session is untouched — this ends the
-        console session only, so signing back in may not prompt for credentials.
-
-        It is a POST because it CHANGES STATE. As a GET it was reachable by a
-        cross-site top-level navigation, which a SameSite=Lax cookie still rides, so
-        any page could sign a SuperAdmin out; a POST is not carried cross-site by that
-        cookie. It reads no request body and takes no argument: the session it ends is
-        the one the request already carries.
-      operationId: post_deploy_logout
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.sessionEnded'
-          description: ok
-          headers:
-            Set-Cookie:
-              description: Set by POST /v1/deploy/logout.
-              schema:
-                type: string
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Ends the console session on this host.
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/projects:
-    get:
-      description: |-
-        Returns the argocd AppProjectList this console groups and
-        filters applications by. Projects are owned by Hanzo IAM rather than by argocd,
-        so they are REFLECTED read-only from the IAM project store and nothing is
-        persisted here: a validated org member gets its own organization's projects and
-        a platform SuperAdmin gets every organization's.
-
-        A SuperAdmin whose IAM store is not reachable falls back to the real
-        argoproj.io AppProject CRs when that CRD is served, and otherwise to one
-        permissive synthesized project per distinct project name the App CRs declare.
-        A project named "default" is always present, because that is what an App CR
-        carrying no project label projects to.
-      operationId: get_deploy_projects
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.argoProjectList'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns the argocd AppProjectList this console groups and filters applications
-        by.
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/release:
-    get:
-      description: |-
-        Answers why a service is, or is not, live: for the newest versions
-        claimed in its source repository, the commit each names, whether the
-        pipeline's runs on it passed and which jobs failed with the lines that say
-        why, whether an image of it was smoked, whether universe pins it, and whether
-        it is what the pods run — and stuck, one sentence saying where the newest
-        version stopped.
-
-        The service is scoped exactly as live is; its source repository is read off
-        the image it runs unless repo names it, and is read from the forge as the
-        caller, in a namespace the caller's org owns.
-      operationId: get_deploy_release
-      parameters:
-      - description: Service is the service, by the name live lists it under, such
-          as hanzo-cloud.
-        example: hanzo-cloud
-        in: query
-        name: service
-        required: false
-        schema:
-          type: string
-      - description: |-
-          Repo is the forge repository the service is built from, owner/name. Empty
-          reads it off the image the service runs.
-        in: query
-        name: repo
-        required: false
-        schema:
-          type: string
-      - description: |-
-          Versions is how many of the newest claimed versions to read; 0 is 3, and 10
-          is the ceiling. The pinned and the live version are read as well.
-        in: query
-        name: versions
-        required: false
-        schema:
-          format: int64
-          type: integer
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.Release'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: 'Answers why a service is, or is not, live: for the newest versions
-        claimed in its source repository, the commit each names, whether the pipeline''s
-        runs on it passed and which jobs failed with the lines that say why, whether
-        an image of it was smoked, whether universe pins it, and whether it is what
-        the pods run — and stuck, one sentence saying where the newest version stopped.'
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/session/userinfo:
-    get:
-      description: |-
-        Answers "is this browser signed in, and if not where does it
-        sign in?" — the dashboard SPA's bootstrap question, and the only route on this
-        plane that answers for an anonymous caller.
-
-        The anonymous answer carries loggedIn:false and a URL and NOTHING else: no
-        username, no org, no groups, no issuer, no hint about who the caller might be or
-        what exists in the cluster. Answering it costs nothing (the caller already knows
-        whether it holds a cookie) and withholding it costs the whole sign-in journey.
-
-        The predicate is the platform SuperAdmin fact — the SAME one every other route
-        here gates on, minted from a validated principal whose org is the reserved admin
-        org — so a validated-but-not-SuperAdmin caller is reported as NOT signed in,
-        which is the truth as this console defines it: they cannot use it.
-      operationId: get_deploy_session_userinfo
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/deploy.sessionUser'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Answers "is this browser signed in, and if not where does it sign in?"
-        — the dashboard SPA's bootstrap question, and the only route on this plane
-        that answers for an anonymous caller.
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-      x-tool: true
-  /v1/deploy/stream/applications:
-    get:
-      description: |-
-        Holds the connection open as text/event-stream and pushes one watch event per application change. It opens with an `ADDED` frame for every application currently present — the same projection the applications list serves, so a client renders a complete fleet from the stream alone — and then forwards `ADDED`, `MODIFIED` and `DELETED` as they happen, with a keep-alive every 25 seconds that is also how a vanished client is noticed and its watch torn down.
-
-        Read-only and TENANT-SCOPED, fail-closed: a platform SuperAdmin streams the whole fleet, a validated org member streams only its own org's applications, anyone else gets 403 and no stream. No cluster client configured is 503. If the deployment is not granted the watch verb the stream degrades to keep-alives only — the initial state still renders, it simply stops updating — rather than failing the connection.
-      operationId: get_deploy_stream_applications
-      summary: Live application fleet updates as Server-Sent Events
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
-  /v1/deploy/stream/applications/{name}/resource-tree:
-    get:
-      description: |-
-        Holds the connection open as text/event-stream and pushes the application's whole resource tree — its live child objects and each one's derived health — once immediately and again on every keep-alive tick, so a client always has a current picture without polling. The refresh IS the keep-alive: it is a cheap rebuild rather than a watch, so there is no multi-resource watch to leak.
-
-        TENANT-SCOPED and fail-closed BEFORE the stream opens, which is the rule that matters: the caller's scope and the application's namespace are resolved first, so an unvalidated caller gets a plain 403 and an application belonging to another tenant gets a plain 404 — never an opened stream that emits nothing. A SuperAdmin reaches the whole fleet, an org member only its own org's applications. No cluster client configured is 503.
-      operationId: get_deploy_stream_applications_by_name_resource-tree
-      parameters:
-      - in: path
-        name: name
-        required: true
-        schema:
-          type: string
-      summary: Live resource tree for one application, as Server-Sent Events
-      tags:
-      - deploy
-      x-app: deploy
-      x-public: true
   /v1/destination:
     get:
       description: |-
@@ -209503,6 +209507,9 @@ tags:
 - description: Package catalog is one place to browse every project, app and site
     built here.
   name: catalog
+- description: 'Package deploy is Hanzo CD: see what each app is running, sync it,
+    and roll back a bad release.'
+  name: cd
 - description: Package ci mounts the CI dashboard as a capability of this binary.
   name: ci
 - description: 'Package cloudflare is your Cloudflare account, managed from Hanzo:
@@ -209538,9 +209545,6 @@ tags:
     is a VERSIONED, IMMUTABLE snapshot of one tenant''s own event surface, and this
     is where it is declared, materialised, described, exported and disposed of.'
   name: dataset
-- description: 'Package deploy is Hanzo CD: see what each app is running, sync it,
-    and roll back a bad release.'
-  name: deploy
 - description: Package destinations is your events forwarded to the ad and analytics
     tools you use.
   name: destination

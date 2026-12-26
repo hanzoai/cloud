@@ -4,14 +4,14 @@
 // projection of our operator `App` CRs shaped as ArgoCD `Application`s. There is
 // NO stored Application/AppProject CRD — each App CR IS projected on the fly, its
 // resource tree + health synthesized from the SAME readers the native
-// /v1/deploy routes use (listAppCRs/getAppCR/buildTree/resourceHealth), with no
+// /v1/cd routes use (listAppCRs/getAppCR/buildTree/resourceHealth), with no
 // repo-server and no redis. App CRs stay the single source of truth; the
 // Application shape exists only at this API layer.
 //
 // These `argo*` types are the MINIMAL ArgoCD v1alpha1 JSON the React app renders
 // (list + detail + tree). Distinct from the native `Application` (applications.go)
-// which backs the native /v1/deploy/applications surface — this backs the
-// ArgoCD-UI-compatible /v1/deploy/* surface (dashboard.go; no /api/, no inner /v1).
+// which backs the native /v1/cd/applications surface — this backs the
+// ArgoCD-UI-compatible /v1/cd/* surface (dashboard.go; no /api/, no inner /v1).
 
 package deploy
 

@@ -1,6 +1,6 @@
 // login.go — the sign-in round trip for the deploy plane at cd.hanzo.ai.
 //
-// THE PROBLEM. Every /v1/deploy route is SuperAdmin-gated on principal.Super, which
+// THE PROBLEM. Every /v1/cd route is SuperAdmin-gated on principal.Super, which
 // SanitizeIdentity mints ONLY from a validated IAM principal whose org IS the
 // reserved admin org. The dashboard SPA is served at cd.hanzo.ai/ and calls this
 // plane same-origin — but the IAM session cookie is minted host-only on hanzo.ai,
@@ -8,9 +8,9 @@
 // cd.hanzo.ai. With no sign-in of its own the whole surface 403s and there is no
 // way in. This file IS the way in.
 //
-//	GET /v1/deploy/login    — start: redirect into IAM's authorize endpoint
-//	GET /v1/deploy/callback — finish: exchange the code, mint the session cookie
-//	GET /v1/deploy/logout   — clear the session cookie
+//	GET /v1/cd/login    — start: redirect into IAM's authorize endpoint
+//	GET /v1/cd/callback — finish: exchange the code, mint the session cookie
+//	GET /v1/cd/logout   — clear the session cookie
 //
 // WHAT IT MINTS — NOT A SECOND SESSION MECHANISM. The callback stores the IAM
 // access-token JWT in the `__Host-hanzo_iam_token` cookie: the FIRST name in
@@ -70,7 +70,7 @@ import (
 
 const (
 	// loginPath / callbackPath / logoutPath are the three routes of the round trip.
-	// /v1/deploy/<resource>, like the rest of the plane — never an /api/ prefix.
+	// /v1/cd/<resource>, like the rest of the plane — never an /api/ prefix.
 	loginPath    = dashPrefix + "/login"
 	callbackPath = dashPrefix + "/callback"
 	logoutPath   = dashPrefix + "/logout"

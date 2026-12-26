@@ -56,7 +56,7 @@ func TestDashClustersEndpoint(t *testing.T) {
 		appCR("App", "hanzo", "cloud", "u1", "ghcr.io/hanzoai/cloud", "v1", "Running", 1, 1),
 		appCR("App", "hanzo", "iam", "u2", "ghcr.io/hanzoai/iam", "v1", "Running", 1, 1),
 	)
-	body := getJSON(t, s, "/v1/deploy/clusters")
+	body := getJSON(t, s, "/v1/cd/clusters")
 
 	items, ok := body["items"].([]any)
 	if !ok || len(items) != 1 {
@@ -87,7 +87,7 @@ func TestDashClustersEndpoint(t *testing.T) {
 // synthesizes the distinct App-CR project set (default always present).
 func TestDashProjectsEndpoint_Synthesizes(t *testing.T) {
 	s := fakeService(appCR("App", "hanzo", "cloud", "u1", "ghcr.io/hanzoai/cloud", "v1", "Running", 1, 1))
-	body := getJSON(t, s, "/v1/deploy/projects")
+	body := getJSON(t, s, "/v1/cd/projects")
 
 	items, ok := body["items"].([]any)
 	if !ok || len(items) == 0 {
@@ -111,7 +111,7 @@ func TestDashProjectsEndpoint_PrefersRealCRs(t *testing.T) {
 		appCR("App", "hanzo", "cloud", "u1", "ghcr.io/hanzoai/cloud", "v1", "Running", 1, 1),
 		appProjectCR("team-a", "https://git.hanzo.ai/team-a/*"),
 	)
-	body := getJSON(t, s, "/v1/deploy/projects")
+	body := getJSON(t, s, "/v1/cd/projects")
 	items := body["items"].([]any)
 	names := map[string]bool{}
 	for _, it := range items {
@@ -137,7 +137,7 @@ func TestDashProjectsEndpoint_PrefersRealCRs(t *testing.T) {
 func TestNewRoutesRequireAdmin(t *testing.T) {
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	routes(app, fakeService())
-	for _, path := range []string{"/v1/deploy/clusters", "/v1/deploy/projects", "/v1/deploy/stream/applications"} {
+	for _, path := range []string{"/v1/cd/clusters", "/v1/cd/projects", "/v1/cd/stream/applications"} {
 		// EventSource sends Accept: text/event-stream + Sec-Fetch-Dest: empty, so a
 		// non-admin gets a 403 (not the browser-document redirect) — assert both.
 		req := httptest.NewRequest("GET", path, nil)
@@ -162,7 +162,7 @@ func TestNewRoutesRequireAdmin(t *testing.T) {
 // the writer eagerly on SendStreamWriter — see setStreamHeaders).
 func TestStreamSetsSSEHeaders(t *testing.T) {
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	c := app.TestCtx("GET", "/v1/deploy/stream/applications")
+	c := app.TestCtx("GET", "/v1/cd/stream/applications")
 	setStreamHeaders(c)
 	resp := c.Fiber().Response()
 	if ct := string(resp.Header.Peek("Content-Type")); ct != "text/event-stream" {
@@ -184,7 +184,7 @@ func TestStreamSetsSSEHeaders(t *testing.T) {
 func TestStreamFailsClosedWithoutCluster(t *testing.T) {
 	noK8s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{initErr: "no kubeconfig"}}
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	c := app.TestCtx("GET", "/v1/deploy/stream/applications")
+	c := app.TestCtx("GET", "/v1/cd/stream/applications")
 	err := dashStreamApps(noK8s, c)
 	if err == nil {
 		t.Fatal("dashStreamApps with no cluster client = nil error, want 503")

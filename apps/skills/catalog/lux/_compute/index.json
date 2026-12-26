@@ -21,7 +21,7 @@
     },
     {
       "description": "Read compute fleet: Returns every compute unit the caller's org has, from every source, each carrying its latest utilization: agent run-targets, the BYO machines that dialed in, attached BYO clusters and Visor-provisioned machines., Returns the caller org's gpu-jobs render queue,",
-      "digest": "sha256:e7761de6be216ec9cb9414dde09fb44ba9a3d46f80a41afabb3faacb6170b42c",
+      "digest": "sha256:85d230572da98f5b144e6f1c133784ca1e1c1add6eb643668c893b9a47234400",
       "name": "compute_fleet",
       "service": "compute",
       "type": "skill-md",
