@@ -8,11 +8,10 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"sort"
-	"time"
 
+	"github.com/valyala/fasthttp"
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/zip"
 )
@@ -170,26 +169,38 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 		return
 	}
 
-	dispatchLocal := func(ctx context.Context, sess *Session, targetPath string, body []byte) ([]byte, uint32, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://cloud"+targetPath, bytes.NewReader(body))
-		if err != nil {
-			return nil, http.StatusInternalServerError, err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json")
+	dispatchLocal := func(_ context.Context, sess *Session, targetPath string, body []byte) ([]byte, uint32, error) {
+		r := fasthttp.AcquireRequest()
+		defer fasthttp.ReleaseRequest(r)
+		r.SetHost("cloud")
+		r.Header.SetMethod(http.MethodPost)
+		r.URI().SetPath(targetPath)
+		r.Header.SetContentType("application/json")
+		r.Header.Set("Accept", "application/json")
 		if sess != nil && sess.Bearer != "" {
-			req.Header.Set("Authorization", "Bearer "+sess.Bearer)
+			r.Header.Set("Authorization", "Bearer "+sess.Bearer)
 		}
-		resp, err := app.Test(req, zip.TestConfig{Timeout: 15 * time.Second})
-		if err != nil {
-			return nil, http.StatusBadGateway, err
+		r.SetBody(body)
+
+		var rc fasthttp.RequestCtx
+		rc.Init(r, nil, nil)
+		app.Fiber().Handler()(&rc)
+		if rc.Response.IsBodyStream() {
+			var buf bytes.Buffer
+			if err := rc.Response.BodyWriteTo(&buf); err != nil {
+				return nil, http.StatusBadGateway, err
+			}
+			out := buf.Bytes()
+			if len(out) > maxFrameBytes {
+				out = out[:maxFrameBytes]
+			}
+			return append([]byte(nil), out...), uint32(rc.Response.StatusCode()), nil
 		}
-		defer resp.Body.Close()
-		out, err := io.ReadAll(io.LimitReader(resp.Body, maxFrameBytes))
-		if err != nil {
-			return nil, http.StatusBadGateway, err
+		out := rc.Response.Body()
+		if len(out) > maxFrameBytes {
+			out = out[:maxFrameBytes]
 		}
-		return out, uint32(resp.StatusCode), nil
+		return append([]byte(nil), out...), uint32(rc.Response.StatusCode()), nil
 	}
 
 	m.Handle(MethodGraphQL, func(ctx context.Context, sess *Session, call rpc.Call) ([]byte, uint32, error) {

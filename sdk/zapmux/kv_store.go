@@ -8,6 +8,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"time"
@@ -27,7 +28,40 @@ const (
 	DefaultTicketTTL = 5 * time.Minute
 )
 
-var ticketMagic = []byte{'Z', 'P', 'T', '1'}
+var (
+	ticketMagic    = []byte{'Z', 'P', 'T', '1'}
+	ticketB64Magic = []byte("WlBUM") // base64url prefix of "ZPT1"
+)
+
+// EncodeTicketHeader encodes a raw binary "ZPT1" session ticket as unpadded
+// base64url for `X-Zap-Ticket` or `Authorization: Bearer <ticket>`.
+func EncodeTicketHeader(raw []byte) string {
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// DecodeTicket returns raw binary "ZPT1..." bytes from either a raw binary cap
+// frame (zero-copy fast path) or a base64url-encoded HTTP header ticket.
+func DecodeTicket(raw []byte) ([]byte, bool) {
+	if bytes.HasPrefix(raw, ticketMagic) {
+		return raw, true
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if bytes.HasPrefix(trimmed, ticketMagic) {
+		return trimmed, true
+	}
+	if bytes.HasPrefix(trimmed, ticketB64Magic) {
+		if dec, err := base64.RawURLEncoding.DecodeString(string(trimmed)); err == nil && bytes.HasPrefix(dec, ticketMagic) {
+			return dec, true
+		}
+	}
+	return nil, false
+}
+
+// IsTicket reports whether raw is a "ZPT1" stateless session ticket.
+func IsTicket(raw []byte) bool {
+	_, ok := DecodeTicket(raw)
+	return ok
+}
 
 // ValueStore is the minimal KV persistence contract satisfied directly by
 // `*coord.Values` (backed by production `KV_URL` Valkey / Hanzo KV).
@@ -130,9 +164,11 @@ func (m *Mux) issueTicketAt(sess *Session, exp time.Time) ([]byte, error) {
 }
 
 // VerifyTicket validates a "ZPT1" stateless AES-256-GCM session ticket in
-// sub-microsecond local time with zero IAM/OIDC/KV roundtrips.
+// sub-microsecond local time with zero IAM/OIDC/KV roundtrips. Accepts both
+// raw binary "ZPT1..." frames and HTTP-header-safe encoded tickets.
 func (m *Mux) VerifyTicket(raw []byte) (cloud.VerifiedIdentity, uint64, bool) {
-	if !bytes.HasPrefix(raw, ticketMagic) {
+	raw, ok := DecodeTicket(raw)
+	if !ok {
 		return cloud.VerifiedIdentity{}, 0, false
 	}
 	aead := m.activeTicketAEAD()

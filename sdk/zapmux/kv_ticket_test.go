@@ -3,15 +3,31 @@
 package zapmux
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"errors"
+	"io"
+	"math/big"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
+	luxlog "lux.network/log"
 	"zap-proto.io/go/rpc"
+	"zap-proto.io/go/transport"
+	"zap-proto.io/go/transport/quic"
+	"zap-proto.io/zip"
 
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
@@ -195,5 +211,205 @@ func BenchmarkStatelessTicketVerify(b *testing.B) {
 		if _, _, ok := m.VerifyTicket(ticket); !ok {
 			b.Fatal("verify failed")
 		}
+	}
+}
+
+func testSelfSignedTLSConfig(t *testing.T) (*tls.Config, *x509.CertPool) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		DNSNames:     []string{"localhost"},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	return &tls.Config{
+		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
+		MinVersion:   tls.VersionTLS13,
+	}, pool
+}
+
+// TestTicketAuthAllTransports verifies that stateless "ZPT1" session tickets
+// work end-to-end via BOTH `Authorization: Bearer <ticket>` AND `X-Zap-Ticket`
+// across POST /v1/zap (HTTP/2), GET /v1/ws (binary WS), QUIC WebTransport
+// /v1/zap, and GET /v1/sse — even when the IAM verifier is completely offline.
+func TestTicketAuthAllTransports(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+
+	issuer := New()
+	if err := issuer.SetTicketKey(key); err != nil {
+		t.Fatal(err)
+	}
+	rawTicket, err := issuer.IssueTicket(&Session{
+		ID: 77, Org: "hanzo", Subject: "z",
+		Who: cloud.VerifiedIdentity{
+			Subject: "usr-z", User: "z", Owner: "hanzo", Super: true,
+			Orgs: []iam.OrgRef{{Org: "hanzo", Role: "member"}},
+		},
+	}, DefaultTicketTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hdrTicket := EncodeTicketHeader(rawTicket)
+
+	// Target pod has IAM verifier completely offline: ONLY "ZPT1" tickets succeed.
+	m := New()
+	m.SetVerifier(rejectAllVerifier{})
+	if err := m.SetTicketKey(key); err != nil {
+		t.Fatal(err)
+	}
+	m.Handle(0x0410, func(_ context.Context, sess *Session, call rpc.Call) ([]byte, uint32, error) {
+		return []byte(sess.Org + ":" + sess.Subject + ":" + string(call.Payload)), http.StatusOK, nil
+	})
+
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	m.Mount(app)
+	f := app.Fiber()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = f.Listener(ln) }()
+	t.Cleanup(func() { _ = f.ShutdownWithTimeout(time.Second) })
+	addr := ln.Addr().String()
+
+	cases := []struct {
+		name   string
+		header string
+		value  string
+	}{
+		{"Bearer", "Authorization", "Bearer " + hdrTicket},
+		{"X-Zap-Ticket", TicketHeader, hdrTicket},
+	}
+
+	// 1. POST /v1/zap (HTTP/2 binary RPC)
+	for _, tc := range cases {
+		t.Run("HTTP/"+tc.name, func(t *testing.T) {
+			env := rpc.BuildRequest(rpc.Call{Method: 0x0410, PromiseID: 1, Payload: []byte("http-ok")})
+			req, _ := http.NewRequest(http.MethodPost, "http://"+addr+Path, bytes.NewReader(env))
+			req.Header.Set("Content-Type", ContentType)
+			req.Header.Set(tc.header, tc.value)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			parsed, err := rpc.ParseResponse(body)
+			if err != nil || parsed.Status != http.StatusOK || string(parsed.Body) != "hanzo:z:http-ok" {
+				t.Fatalf("POST /v1/zap (%s) = %+v body=%q err=%v", tc.name, parsed, string(parsed.Body), err)
+			}
+		})
+	}
+
+	// 2. GET /v1/ws (binary WebSocket upgrade headers -> empty Cap on first frame)
+	for _, tc := range cases {
+		t.Run("WS/"+tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			hdr := http.Header{}
+			hdr.Set(tc.header, tc.value)
+			conn, _, err := websocket.Dial(ctx, "ws://"+addr+WSPath, &websocket.DialOptions{HTTPHeader: hdr})
+			if err != nil {
+				t.Fatalf("dial /v1/ws (%s): %v", tc.name, err)
+			}
+			defer conn.CloseNow()
+
+			env := rpc.BuildRequest(rpc.Call{Method: 0x0410, PromiseID: 2, Payload: []byte("ws-ok")})
+			if err := conn.Write(ctx, websocket.MessageBinary, env); err != nil {
+				t.Fatal(err)
+			}
+			_, raw, err := conn.Read(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := rpc.ParseResponse(raw)
+			if err != nil || parsed.Status != http.StatusOK || string(parsed.Body) != "hanzo:z:ws-ok" {
+				t.Fatalf("WS (%s) = %+v body=%q err=%v", tc.name, parsed, string(parsed.Body), err)
+			}
+		})
+	}
+
+	// 3. QUIC WebTransport /v1/zap (CONNECT headers -> empty Cap on first frame)
+	srvTLS, roots := testSelfSignedTLSConfig(t)
+	wtHandler := m.WebTransportHandler()
+	wtSrv, err := quic.ListenWebTransport("127.0.0.1:0", srvTLS, Path, func(r *http.Request, sess *quic.Session) transport.Dispatch {
+		return wtHandler(r, sess)
+	})
+	if err != nil {
+		t.Fatalf("ListenWebTransport: %v", err)
+	}
+	t.Cleanup(func() { _ = wtSrv.Close() })
+
+	for _, tc := range cases {
+		t.Run("WT/"+tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			hdr := http.Header{}
+			hdr.Set(tc.header, tc.value)
+			st, done, err := quic.DialWebTransport(ctx, "https://"+wtSrv.Addr().String()+Path,
+				&tls.Config{RootCAs: roots, ServerName: "localhost"}, hdr)
+			if err != nil {
+				t.Fatalf("DialWebTransport (%s): %v", tc.name, err)
+			}
+			defer func() { _ = done() }()
+
+			env := rpc.BuildRequest(rpc.Call{Method: 0x0410, PromiseID: 3, Payload: []byte("wt-ok")})
+			if err := quic.WriteEnvelope(st, env); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := quic.ReadEnvelope(st)
+			if err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := rpc.ParseResponse(raw)
+			if err != nil || parsed.Status != http.StatusOK || string(parsed.Body) != "hanzo:z:wt-ok" {
+				t.Fatalf("WT (%s) = %+v body=%q err=%v", tc.name, parsed, string(parsed.Body), err)
+			}
+		})
+	}
+
+	// 4. GET /v1/sse with X-Zap-Ticket
+	m.Publish("hanzo", "ticket.test", []byte("sse-ok"))
+	sseCtx, sseCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer sseCancel()
+	sseReq, _ := http.NewRequestWithContext(sseCtx, http.MethodGet, "http://"+addr+SSEPath+"?topic=ticket.test", nil)
+	sseReq.Header.Set(TicketHeader, hdrTicket)
+	sseReq.Header.Set("Last-Event-ID", "0")
+	sseResp, err := http.DefaultClient.Do(sseReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sseResp.Body.Close()
+	if sseResp.StatusCode != http.StatusOK || !strings.HasPrefix(sseResp.Header.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("SSE with X-Zap-Ticket = %d ct=%q", sseResp.StatusCode, sseResp.Header.Get("Content-Type"))
+	}
+	sc := bufio.NewScanner(sseResp.Body)
+	if !sc.Scan() || !strings.HasPrefix(sc.Text(), ": connected") {
+		t.Fatalf("SSE expected connected comment, got %q", sc.Text())
+	}
+
+	// 5. Direct in-process Invoke (zero fasthttp, zero JSON)
+	gotBody, gotStatus, err := m.Invoke(context.Background(), &Session{Org: "hanzo", Subject: "z"}, rpc.Call{
+		Method: 0x0410, Payload: []byte("direct-ok"),
+	})
+	if err != nil || gotStatus != http.StatusOK || string(gotBody) != "hanzo:z:direct-ok" {
+		t.Fatalf("Invoke = (%q, %d, %v)", string(gotBody), gotStatus, err)
 	}
 }

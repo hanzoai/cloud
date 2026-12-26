@@ -146,6 +146,11 @@ func Resolve(d *spec.Document, at At) zip.Resolver {
 			}
 			return nil, zip.ErrBadRequest(fmt.Sprintf("%q is a %s field; this operation is a %s", sel.Name, want, kind))
 		}
+		// Direct ZAP fast path: if a ZAP-registered handler owns this operation,
+		// dispatch natively in-process without fasthttp or JSON serialization.
+		if res, ok, derr := zapmux.Default().DispatchDirect(ctx, kind, sel.Name, sel.Args, relayed(ctx)); ok {
+			return res, derr
+		}
 		path, err := address(f, sel.Args)
 		if err != nil {
 			return nil, err

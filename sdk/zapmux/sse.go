@@ -47,12 +47,14 @@ func writeSSEEvent(w *bufio.Writer, seq uint64, topic string, payload []byte) er
 // Filter: `?topic=<topic>` (defaults to `*` for all tenant events).
 // Replay: `Last-Event-ID: <seq>` header or `?cursor=<seq>` query parameter.
 func (m *Mux) handleSSE(c *zip.Ctx) error {
-	rawToken := ""
-	if auth := string(c.Fiber().Request().Header.Peek("Authorization")); strings.HasPrefix(auth, "Bearer ") {
-		rawToken = strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
-	}
-	if rawToken == "" {
-		rawToken = strings.TrimSpace(c.Fiber().Query("access_token"))
+	hdrReq := &c.Fiber().Request().Header
+	rawCap := extractAuthCap(string(hdrReq.Peek("Authorization")), string(hdrReq.Peek(TicketHeader)))
+	if len(rawCap) == 0 {
+		if q := strings.TrimSpace(c.Fiber().Query("ticket")); q != "" {
+			rawCap = []byte(q)
+		} else if q := strings.TrimSpace(c.Fiber().Query("access_token")); q != "" {
+			rawCap = []byte(q)
+		}
 	}
 
 	topic := strings.TrimSpace(c.Fiber().Query("topic"))
@@ -94,7 +96,7 @@ func (m *Mux) handleSSE(c *zip.Ctx) error {
 		return nil
 	}
 
-	sess, code, msg := m.authenticate([]byte(rawToken), pushFn)
+	sess, code, msg := m.authenticate(rawCap, pushFn)
 	if code != http.StatusOK {
 		return c.Fiber().Status(int(code)).Send(msg)
 	}

@@ -28,7 +28,6 @@
 package zapmux
 
 import (
-	"bytes"
 	"context"
 	"crypto/cipher"
 	"encoding/binary"
@@ -68,6 +67,10 @@ const (
 
 	// ContentType is the binary ZAP HTTP/2 streaming media type.
 	ContentType = "application/x-zap"
+
+	// TicketHeader carries a stateless "ZPT1" session resumption ticket on HTTP/2,
+	// WebSocket upgrade, SSE, and QUIC WebTransport CONNECT requests.
+	TicketHeader = "X-Zap-Ticket"
 
 	WireVersion byte = 1
 
@@ -158,6 +161,10 @@ func (s *Session) closeHooks() {
 // envelope with call.PromiseID; if status == 0, the handler already pushed its reply.
 type Handler func(ctx context.Context, sess *Session, call rpc.Call) (body []byte, status uint32, err error)
 
+// DirectHandler serves a named surface/GraphQL operation directly in-process
+// over the singular ZAP engine without fasthttp or JSON relay overhead.
+type DirectHandler func(ctx context.Context, kind string, args map[string]any, headers http.Header) (any, error)
+
 // Broadcaster optionally fans out published events across Cloud replicas
 // (e.g., via KV pubsub / NATS / Quasar ZAP). Process-local subscribers always
 // receive events directly; setting a Broadcaster enables HA cross-replica delivery.
@@ -187,6 +194,7 @@ type Mux struct {
 	mu       sync.RWMutex
 	handlers map[uint32]Handler
 	ranges   []methodRange
+	direct   map[string]DirectHandler
 
 	verifier   Verifier
 	valOnce    sync.Once
@@ -220,6 +228,7 @@ func Default() *Mux { return defaultMux }
 func New() *Mux {
 	return &Mux{
 		handlers: make(map[uint32]Handler),
+		direct:   make(map[string]DirectHandler),
 		logCap:   defaultLogCap,
 		logs:     make(map[string][]Event),
 		subs:     make(map[string]map[*subEntry]bool),
@@ -271,6 +280,48 @@ func (m *Mux) HandleRange(min, max uint32, fn Handler) {
 	m.mu.Lock()
 	m.ranges = append(m.ranges, methodRange{min: min, max: max, fn: fn})
 	m.mu.Unlock()
+}
+
+// HandleDirect registers an in-process surface/GraphQL operation directly on
+// the ZAP mux so host resolvers (e.g. client/graph.go) invoke it natively
+// without allocating a fasthttp request or round-tripping JSON.
+func (m *Mux) HandleDirect(opName string, fn DirectHandler) {
+	if opName == "" {
+		return
+	}
+	m.mu.Lock()
+	if m.direct == nil {
+		m.direct = make(map[string]DirectHandler)
+	}
+	if fn == nil {
+		delete(m.direct, opName)
+	} else {
+		m.direct[opName] = fn
+	}
+	m.mu.Unlock()
+}
+
+// DispatchDirect runs a registered direct operation if one exists for opName.
+// Returns (result, true, err) when handled directly; (nil, false, nil) otherwise.
+func (m *Mux) DispatchDirect(ctx context.Context, kind, opName string, args map[string]any, headers http.Header) (any, bool, error) {
+	m.mu.RLock()
+	fn := m.direct[opName]
+	m.mu.RUnlock()
+	if fn == nil {
+		return nil, false, nil
+	}
+	res, err := fn(ctx, kind, args, headers)
+	return res, true, err
+}
+
+// Invoke dispatches one binary ZAP RPC call directly in-process with zero
+// envelope framing, zero fasthttp, and zero JSON overhead.
+func (m *Mux) Invoke(ctx context.Context, sess *Session, call rpc.Call) ([]byte, uint32, error) {
+	h := m.lookup(call.Method)
+	if h == nil {
+		return nil, http.StatusNotFound, errors.New("unknown ZAP method")
+	}
+	return h(ctx, sess, call)
 }
 
 func (m *Mux) lookup(method uint32) Handler {
@@ -556,12 +607,29 @@ func EncodeAuthAckBin(sessID uint64, org, subject string) []byte {
 
 // ---- Unified Envelope Dispatch (Shared Across WS, HTTP/2 Streaming, WebTransport) ----
 
+// extractAuthCap extracts a ZAP authentication capability (IAM bearer or
+// stateless "ZPT1" session ticket) from HTTP transport headers.
+// X-Zap-Ticket takes precedence over Authorization: Bearer when both are set.
+func extractAuthCap(authHeader, ticketHeader string) []byte {
+	if t := strings.TrimSpace(ticketHeader); t != "" {
+		return []byte(t)
+	}
+	authHeader = strings.TrimSpace(authHeader)
+	if len(authHeader) >= 7 && strings.EqualFold(authHeader[:7], "Bearer ") {
+		if b := strings.TrimSpace(authHeader[7:]); b != "" {
+			return []byte(b)
+		}
+	}
+	return nil
+}
+
 func (m *Mux) authenticate(capBytes []byte, pushFn PushFunc) (*Session, uint32, []byte) {
 	if len(capBytes) == 0 {
 		return nil, http.StatusUnauthorized, []byte("IAM bearer required in cap")
 	}
-	// Fast path (~400 ns): stateless cross-pod AES-256-GCM ZAP session resumption ticket.
-	if bytes.HasPrefix(capBytes, ticketMagic) {
+	// Fast path (~400 ns): stateless cross-pod AES-256-GCM ZAP session resumption ticket
+	// (accepts raw binary "ZPT1..." frames and HTTP-header-safe base64url/"ZPT1.<b64>").
+	if IsTicket(capBytes) {
 		who, sessID, ok := m.VerifyTicket(capBytes)
 		if !ok {
 			return nil, http.StatusUnauthorized, []byte("invalid or expired ZAP session ticket")
@@ -700,8 +768,11 @@ func (m *Mux) Mount(app *zip.App) {
 
 // WebTransportHandler returns a transport.Dispatch factory for mounting `/v1/zap`
 // on a ML-KEM-1024 QUIC WebTransport listener (`https://zap.hanzo.ai/v1/zap`).
+// Supports authentication via first-frame Cap OR HTTP/3 CONNECT headers
+// (`Authorization: Bearer <token|ticket>` or `X-Zap-Ticket: <ticket>`).
 func (m *Mux) WebTransportHandler() func(*http.Request, *quic.Session) transport.Dispatch {
 	return func(r *http.Request, sess *quic.Session) transport.Dispatch {
+		headerCap := extractAuthCap(r.Header.Get("Authorization"), r.Header.Get(TicketHeader))
 		r.Header.Del("Origin")
 		var (
 			mu    sync.Mutex
@@ -725,16 +796,23 @@ func (m *Mux) WebTransportHandler() func(*http.Request, *quic.Session) transport
 			defer cancel()
 			mu.Lock()
 			defer mu.Unlock()
+			if state == nil && len(call.Cap) == 0 && len(headerCap) > 0 {
+				call.Cap = headerCap
+			}
 			resp, _ := m.dispatch(ctx, &state, call, sess.Push)
 			return resp, nil
 		}
 	}
 }
 
-// handleWS serves `GET /v1/zap` over binary WebSocket (permessage-deflate disabled).
+// handleWS serves `GET /v1/ws` over binary WebSocket (permessage-deflate disabled).
+// Accepts IAM bearer or stateless "ZPT1" tickets via first-frame Cap OR upgrade
+// headers (`Authorization: Bearer <token|ticket>` or `X-Zap-Ticket: <ticket>`).
 func (m *Mux) handleWS(c *zip.Ctx) error {
+	hdr := &c.Fiber().Request().Header
+	headerCap := extractAuthCap(string(hdr.Peek("Authorization")), string(hdr.Peek(TicketHeader)))
 	return wsx.Upgrade(func(conn *wsx.Conn) error {
-		m.runWSSession(conn)
+		m.runWSSession(conn, headerCap)
 		return nil
 	}, wsx.Config{
 		CheckOrigin:       func(*fasthttp.RequestCtx) bool { return true },
@@ -742,7 +820,7 @@ func (m *Mux) handleWS(c *zip.Ctx) error {
 	})(c)
 }
 
-func (m *Mux) runWSSession(conn *wsx.Conn) {
+func (m *Mux) runWSSession(conn *wsx.Conn, headerCap []byte) {
 	done := make(chan struct{})
 	defer close(done)
 
@@ -803,6 +881,9 @@ func (m *Mux) runWSSession(conn *wsx.Conn) {
 			_ = pushFn(0, http.StatusBadRequest, []byte("invalid ZAP request envelope"))
 			continue
 		}
+		if sess == nil && len(call.Cap) == 0 && len(headerCap) > 0 {
+			call.Cap = headerCap
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		resp, closeAfter := m.dispatch(ctx, &sess, call, pushFn)
 		cancel()
@@ -840,11 +921,10 @@ func (m *Mux) handleHTTPBinary(c *zip.Ctx) error {
 	if err != nil {
 		return zip.ErrBadRequest("zap: invalid binary ZAP request envelope")
 	}
-	// If Authorization: Bearer header is supplied and Cap is empty, use it.
+	// If Cap is empty, accept X-Zap-Ticket or Authorization: Bearer <token|ticket>.
 	if len(call.Cap) == 0 {
-		if auth := string(c.Fiber().Request().Header.Peek("Authorization")); strings.HasPrefix(auth, "Bearer ") {
-			call.Cap = []byte(strings.TrimSpace(strings.TrimPrefix(auth, "Bearer ")))
-		}
+		hdr := &c.Fiber().Request().Header
+		call.Cap = extractAuthCap(string(hdr.Peek("Authorization")), string(hdr.Peek(TicketHeader)))
 	}
 
 	var sess *Session
