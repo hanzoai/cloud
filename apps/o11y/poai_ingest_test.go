@@ -105,8 +105,8 @@ func testSignedComputeReceipt(t *testing.T, network, model string) (poaireceipt.
 		IssuedAtUnix: time.Now().Unix(),
 		Nonce:        "nonce-001",
 	}
-	if err := poaireceipt.SignV2(sk, pk, &rcpt); err != nil {
-		t.Fatalf("SignV2: %v", err)
+	if err := poaireceipt.Sign(sk, pk, &rcpt); err != nil {
+		t.Fatalf("Sign: %v", err)
 	}
 	row := poaireceipt.ComputeReceiptRow{
 		IngestedAtUnix: time.Now().Unix(),

@@ -71,7 +71,7 @@ type CommunityNodeRegisterIn struct {
 	// ShareScope declares the device's sharing scope and MUST equal "network".
 	ShareScope string `json:"share_scope"`
 	// PublicKey is the device's 1952-byte FIPS 204 ML-DSA-65 public key encoded
-	// as base64url or base64, used to verify hanzo-receipt-v2 work receipts.
+	// as base64url or base64, used to verify hanzo-receipt-v1 work receipts.
 	PublicKey string `json:"public_key"`
 	// Backend is the device's compute backend: metal, cuda, rocm, wgpu,
 	// ios-metal, or cpu.
@@ -315,7 +315,7 @@ type CommunityTaskLeaseView struct {
 }
 
 // CommunityReceiptPayloadIn is the canonical signed payload covered by the
-// device's FIPS 204 ML-DSA-65 hanzo-receipt-v2 signature.
+// device's FIPS 204 ML-DSA-65 hanzo-receipt-v1 signature.
 type CommunityReceiptPayloadIn struct {
 	// LeaseID is the active lease identifier being fulfilled.
 	LeaseID string `json:"lease_id"`
@@ -351,7 +351,7 @@ type CommunityTaskSubmitIn struct {
 	// Payload is the canonical receipt structure signed by the device's ML-DSA-65 key.
 	Payload CommunityReceiptPayloadIn `json:"payload"`
 	// Signature is the base64url/base64 FIPS 204 ML-DSA-65 signature over
-	// "hanzo-receipt-v2:" + sha256(canonical(Payload)).
+	// "hanzo-receipt-v1:" + sha256(canonical(Payload)).
 	Signature string `json:"signature"`
 	// ObservedFrobeniusNorm optionally carries an independent verifier norm
 	// measurement to detect norm spoofing.

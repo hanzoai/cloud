@@ -41,7 +41,7 @@ const (
 	DefaultTier1CPUMaxModelParamsB = 8.0
 	DefaultTier2GPUMaxModelParamsB = 35.0
 	receiptSigDomain               = "hanzo-community-receipt/1"
-	// CommunityPoAINetwork is the canonical network tag in poaireceipt.ComputeReceipt v2.
+	// CommunityPoAINetwork is the canonical network tag in poaireceipt.ComputeReceipt v1.
 	CommunityPoAINetwork = "hanzo-community"
 	// ReceiptSigAlgMLDSA65 aliases poaireceipt.SigAlgMLDSA65 ("ml-dsa-65").
 	ReceiptSigAlgMLDSA65 = poaireceipt.SigAlgMLDSA65
@@ -447,12 +447,12 @@ func derivePoAINodeID(pubRaw []byte) string {
 	return "node-" + hex.EncodeToString(d[:8])
 }
 
-// BuildPoAIReceiptV2 projects a community work receipt onto the single canonical
-// hanzo.ai/o11y/pkg/poaireceipt.ComputeReceipt v2 wire schema (version=2,
-// sig_alg="ml-dsa-65", preimageV2 + "hanzo-receipt-v2:" + payload_sha256).
+// BuildPoAIReceipt projects a community work receipt onto the single canonical
+// hanzo.ai/o11y/pkg/poaireceipt.ComputeReceipt v1 wire schema (version=1,
+// sig_alg="ml-dsa-65", preimage + "hanzo-receipt-v1:" + payload_sha256).
 // ModelHash carries the 64-hex SHA-256 of CanonicalReceiptPayload(p) so every
-// scheduler field is cryptographically bound under poaireceipt.VerifyV2.
-func BuildPoAIReceiptV2(pubKeyB64 string, p ReceiptPayload) (poaireceipt.ComputeReceipt, string, error) {
+// scheduler field is cryptographically bound under poaireceipt.Verify.
+func BuildPoAIReceipt(pubKeyB64 string, p ReceiptPayload) (poaireceipt.ComputeReceipt, string, error) {
 	canonical, err := CanonicalReceiptPayload(p)
 	if err != nil {
 		return poaireceipt.ComputeReceipt{}, "", err
@@ -473,7 +473,7 @@ func BuildPoAIReceiptV2(pubKeyB64 string, p ReceiptPayload) (poaireceipt.Compute
 		model = "community:task"
 	}
 	r := poaireceipt.ComputeReceipt{
-		Version:      poaireceipt.ReceiptVersionV2,
+		Version:      poaireceipt.ReceiptVersion,
 		SigAlg:       poaireceipt.SigAlgMLDSA65,
 		NodeID:       derivePoAINodeID(pubRaw),
 		PublicKeyB64: base64.StdEncoding.EncodeToString(pubRaw),
@@ -491,7 +491,7 @@ func BuildPoAIReceiptV2(pubKeyB64 string, p ReceiptPayload) (poaireceipt.Compute
 	return r, modelHash, nil
 }
 
-// ComputeReceiptID returns the canonical v2 receipt identifier `rcpt-<sha256[:16]>`.
+// ComputeReceiptID returns the canonical v1 receipt identifier `rcpt-<sha256[:16]>`.
 func ComputeReceiptID(canonical []byte) string {
 	sum := sha256.Sum256(canonical)
 	return "rcpt-" + hex.EncodeToString(sum[:])[:16]
@@ -546,9 +546,9 @@ func DecodeMLDSA65Signature(b64 string) ([]byte, error) {
 	return raw, nil
 }
 
-// SignReceipt signs p via the single canonical hanzo.ai/o11y/pkg/poaireceipt.SignV2
-// (FIPS 204 ML-DSA-65 over preimageV2 + "hanzo-receipt-v2:" + payload_sha256)
-// and returns the canonical v2 ReceiptID and base64url ML-DSA-65 signature.
+// SignReceipt signs p via the single canonical hanzo.ai/o11y/pkg/poaireceipt.Sign
+// (FIPS 204 ML-DSA-65 over preimage + "hanzo-receipt-v1:" + payload_sha256)
+// and returns the canonical v1 ReceiptID and base64url ML-DSA-65 signature.
 func SignReceipt(priv *mldsa65.PrivateKey, p ReceiptPayload) (receiptID string, sigB64 string, err error) {
 	if priv == nil {
 		return "", "", ErrInvalidSignature
@@ -561,11 +561,11 @@ func SignReceipt(priv *mldsa65.PrivateKey, p ReceiptPayload) (receiptID string, 
 	if err != nil {
 		return "", "", err
 	}
-	r, _, err := BuildPoAIReceiptV2(pubB64, p)
+	r, _, err := BuildPoAIReceipt(pubB64, p)
 	if err != nil {
 		return "", "", err
 	}
-	if err := poaireceipt.SignV2(priv, pk, &r); err != nil {
+	if err := poaireceipt.Sign(priv, pk, &r); err != nil {
 		return "", "", ErrInvalidSignature
 	}
 	sigRaw, err := base64.StdEncoding.DecodeString(r.SignatureB64)
@@ -575,11 +575,11 @@ func SignReceipt(priv *mldsa65.PrivateKey, p ReceiptPayload) (receiptID string, 
 	return r.ReceiptID, base64.RawURLEncoding.EncodeToString(sigRaw), nil
 }
 
-// VerifyPoAIReceiptV2 is the single canonical receipt verifier delegating
-// directly to hanzo.ai/o11y/pkg/poaireceipt.VerifyV2 (zero duplicate verifier
+// VerifyPoAIReceipt is the single canonical receipt verifier delegating
+// directly to hanzo.ai/o11y/pkg/poaireceipt.Verify (zero duplicate verifier
 // logic across apps/o11y and apps/network).
-func VerifyPoAIReceiptV2(pubKeyB64 string, p ReceiptPayload, receiptID, sigB64 string) (poaireceipt.ComputeReceipt, error) {
-	r, _, err := BuildPoAIReceiptV2(pubKeyB64, p)
+func VerifyPoAIReceipt(pubKeyB64 string, p ReceiptPayload, receiptID, sigB64 string) (poaireceipt.ComputeReceipt, error) {
+	r, _, err := BuildPoAIReceipt(pubKeyB64, p)
 	if err != nil {
 		return poaireceipt.ComputeReceipt{}, err
 	}
@@ -587,10 +587,10 @@ func VerifyPoAIReceiptV2(pubKeyB64 string, p ReceiptPayload, receiptID, sigB64 s
 	if err != nil {
 		return poaireceipt.ComputeReceipt{}, ErrInvalidSignature
 	}
-	// Populate the deterministic v2 preimage digest & signature in standard base64
-	// so poaireceipt.VerifyV2 independently re-hashes preimageV2 and verifies ML-DSA-65.
+	// Populate the deterministic v1 preimage digest & signature in standard base64
+	// so poaireceipt.Verify independently re-hashes preimage and verifies ML-DSA-65.
 	preimage := strings.Join([]string{
-		"hanzo-receipt-v2",
+		"hanzo-receipt-v1",
 		r.SigAlg,
 		r.NodeID,
 		r.Network,
@@ -615,7 +615,7 @@ func VerifyPoAIReceiptV2(pubKeyB64 string, p ReceiptPayload, receiptID, sigB64 s
 	r.SignatureB64 = base64.StdEncoding.EncodeToString(sigRaw)
 
 	allowedNodes := map[string]string{r.NodeID: r.PublicKeyB64}
-	if err := poaireceipt.VerifyV2(&r, CommunityPoAINetwork, 0, 0, allowedNodes, nil); err != nil {
+	if err := poaireceipt.Verify(&r, CommunityPoAINetwork, 0, 0, allowedNodes, nil); err != nil {
 		if errors.Is(err, poaireceipt.ErrTampered) && r.ReceiptID != expectedID {
 			return r, ErrInvalidReceiptID
 		}
@@ -1080,7 +1080,7 @@ func (s *CommunityScheduler) applySlashLocked(
 }
 
 // SubmitReceipt verifies the canonical FIPS 204 ML-DSA-65 signed receipt
-// (`rcpt-<sha256[:16]>` under `"hanzo-receipt-v2:" + payloadSHA256`), non-replay
+// (`rcpt-<sha256[:16]>` under `"hanzo-receipt-v1:" + payloadSHA256`), non-replay
 // nonce, active lease match, deterministic verifier pass, and Frobenius norm /
 // cosine poisoning bounds.
 //
@@ -1109,11 +1109,11 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 	nonce := strings.TrimSpace(req.Payload.Nonce)
 	leaseID := strings.TrimSpace(req.Payload.LeaseID)
 
-	// 1. Replay fraud check: a cryptographically valid poaireceipt v2 ML-DSA-65
+	// 1. Replay fraud check: a cryptographically valid poaireceipt v1 ML-DSA-65
 	// receipt reusing an already-consumed nonce is irrefutable fault evidence.
 	if nonce != "" {
 		if _, replayed := s.consumedNonces[nonce]; replayed {
-			vr, err := VerifyPoAIReceiptV2(node.PublicKey, req.Payload, req.ReceiptID, req.Signature)
+			vr, err := VerifyPoAIReceipt(node.PublicKey, req.Payload, req.ReceiptID, req.Signature)
 			if err != nil {
 				return nil, err
 			}
@@ -1158,8 +1158,8 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 		return s.applySlashLocked(node, SlashReasonNaNInfPoisoning, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, proof, "non-finite observed frobenius norm", now), nil
 	}
 
-	// 4. Canonical v2 receipt verification via hanzo.ai/o11y/pkg/poaireceipt.VerifyV2.
-	vr, err := VerifyPoAIReceiptV2(node.PublicKey, req.Payload, req.ReceiptID, req.Signature)
+	// 4. Canonical v1 receipt verification via hanzo.ai/o11y/pkg/poaireceipt.Verify.
+	vr, err := VerifyPoAIReceipt(node.PublicKey, req.Payload, req.ReceiptID, req.Signature)
 	if err != nil {
 		if errors.Is(err, ErrInvalidPublicKey) {
 			return nil, err
@@ -1167,9 +1167,9 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 		if errors.Is(err, ErrInvalidReceiptID) {
 			// Verify the underlying signature over the expected receipt_id first so
 			// receipt_id tampering is distinguished cleanly from forged signature.
-			if vrSig, serr := VerifyPoAIReceiptV2(node.PublicKey, req.Payload, "", req.Signature); serr == nil {
+			if vrSig, serr := VerifyPoAIReceipt(node.PublicKey, req.Payload, "", req.Signature); serr == nil {
 				proof := ComputeFaultProofSHA256(SlashReasonForgedReceipt, deviceID, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, vrSig.PayloadSHA256, req.Signature, node.PublicKey)
-				return s.applySlashLocked(node, SlashReasonForgedReceipt, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, proof, "receipt_id mismatch with canonical v2 digest", now), nil
+				return s.applySlashLocked(node, SlashReasonForgedReceipt, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, proof, "receipt_id mismatch with canonical v1 digest", now), nil
 			}
 		}
 		payloadSHA := vr.PayloadSHA256
@@ -1182,12 +1182,12 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 			rcptID = req.ReceiptID
 		}
 		proof := ComputeFaultProofSHA256(SlashReasonForgedSignature, deviceID, al.lease.LeaseID, al.lease.TaskID, rcptID, payloadSHA, req.Signature, node.PublicKey)
-		return s.applySlashLocked(node, SlashReasonForgedSignature, al.lease.LeaseID, al.lease.TaskID, rcptID, proof, "poaireceipt.VerifyV2 ml-dsa-65 verification failed", now), nil
+		return s.applySlashLocked(node, SlashReasonForgedSignature, al.lease.LeaseID, al.lease.TaskID, rcptID, proof, "poaireceipt.Verify ml-dsa-65 verification failed", now), nil
 	}
 	expectedID := vr.ReceiptID
 	payloadSHA := vr.PayloadSHA256
 
-	// Signature is cryptographically bound to node's ML-DSA-65 private key via poaireceipt.VerifyV2.
+	// Signature is cryptographically bound to node's ML-DSA-65 private key via poaireceipt.Verify.
 	if nonce == "" ||
 		al.lease.TaskID != req.Payload.TaskID ||
 		al.lease.TaskKind != req.Payload.TaskKind ||

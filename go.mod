@@ -103,7 +103,7 @@ require (
 	hanzo.ai/kms v0.159.13
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
-	hanzo.ai/o11y v1.5.109
+	hanzo.ai/o11y v1.5.112
 	hanzo.ai/orm v0.6.58
 	hanzo.ai/outbound v1.0.1
 	hanzo.ai/pubsub v1.5.8
