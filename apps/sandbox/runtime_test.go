@@ -45,7 +45,7 @@ func TestRuntimeForAsksTheVolumeNotTheClass(t *testing.T) {
 			{"legacy preference", "visor", "", dev, shared, ""},
 			{"legacy preference with project", "kata-fc", "", execVol, shared, ""},
 			{"explicit hanzo-vm", "visor", "hanzo-vm", dev, hanzoVMClass, ""},
-			{"explicit kvm", "visor", "kvm", dev, kvmClass, ""},
+			{"retired kvm alias refused", "visor", "kvm", dev, "", "is not one we run"},
 			{"retired kata-fc refused", "", "kata-fc", dev, "", "is not one we run"},
 			{"retired kata-fc on scratch refused", "", "kata-fc", keeps, "", "is not one we run"},
 			{"retired kata-clh refused", "", "kata-clh", keeps, "", "is not one we run"},

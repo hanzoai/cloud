@@ -56,7 +56,7 @@ type Spec struct {
 	Class   string
 	Project string
 	Image   string
-	// Runtime requires kata-clh unless kata-fc is enabled for standard scratch leases.
+	// Runtime requires canonical "hanzo-vm" if set. Visor, runsc, and Kata are retired.
 	Runtime string
 	TTLSec  int
 	// Cluster names one of the org's ATTACHED clusters to run the lease on,
@@ -224,9 +224,6 @@ func acquire(s *Service, ctx context.Context, org string, payer account.Account,
 			if classErr != nil {
 				return Sandbox{}, zip.ErrBadRequest(classErr.Error())
 			}
-			if spec.Runtime == "" && isNativeVM(m.Runtime) {
-				required = m.Runtime
-			}
 			if m.Runtime != required {
 				return Sandbox{}, zip.Errorf(http.StatusConflict, "sandbox uses an obsolete runtime, end it and request a new lease")
 			}
@@ -360,9 +357,9 @@ func acquire(s *Service, ctx context.Context, org string, payer account.Account,
 		volume = diskName(id)
 	}
 
-	// Reject incompatible requests before billing. Prefer native hanzo-vm
-	// automatically when reachable, or RuntimeClass kvm / visor (on kvm-isolated
-	// native hanzo-vm nodes). Legacy Kata runtimes are retired.
+	// Reject incompatible requests before billing. Every sandbox runs on the
+	// single canonical native hanzo-vm runtime (ZAP daemon or RuntimeClass
+	// hanzo-vm on hanzo.ai/kvm=true nodes). Visor, runsc, and Kata are retired.
 	boundary, err := rt.resolveRuntime(ctx, Sandbox{Volume: volume, Network: network}, spec.Runtime)
 	if err != nil {
 		return Sandbox{}, zip.ErrBadRequest(err.Error())
@@ -370,7 +367,7 @@ func acquire(s *Service, ctx context.Context, org string, payer account.Account,
 	if cluster != "" && !rt.installed(ctx, boundary) {
 		return Sandbox{}, zip.Errorf(http.StatusBadRequest, "cluster %q needs runtime class %q with a matching handler", cluster, boundary)
 	}
-	if cluster == "" && rt.dyn != nil && isNativeVM(boundary) && !rt.installed(ctx, boundary) {
+	if cluster == "" && rt.dyn != nil && !rt.installed(ctx, boundary) {
 		return Sandbox{}, zip.Errorf(http.StatusServiceUnavailable, "%s runtime requires reachable hanzo-vm ZAP daemon or RuntimeClass %s with nodeSelector hanzo.ai/kvm=true", boundary, boundary)
 	}
 

@@ -268,9 +268,6 @@ func (k *k8sClient) createBuildJob(ctx context.Context, job *unstructured.Unstru
 	pod := podSpec(job.Object)
 	pod["runtimeClassName"] = runtimeClass
 	if sel, ok := pod["nodeSelector"].(map[string]any); ok {
-		delete(sel, microVMNodeLabel)
-		delete(sel, kvmNodeLabel)
-		delete(sel, kvmIsolatedLabel)
 		for k, v := range microVMNodeSelectorFor(runtimeClass) {
 			sel[k] = v
 		}

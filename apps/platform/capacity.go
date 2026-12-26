@@ -76,17 +76,6 @@ const (
 	// short spike, so a size from light runs alone would kill a heavier job of
 	// the same labels.
 	floorMem = 8 << 30
-	// visorBaselineCPU, visorBaselineMem, visorFloorMem, and visorBurstMem size
-	// gVisor runners on L1 KVM-isolated nodes, where there is no nested guest VM
-	// reserving fixed RAM upfront: 1 CPU core guaranteed default (bursting up to
-	// baselineCPULimit) and a 1 GiB floor / 2 GiB baseline request so 13-16 GiB
-	// amd64 nodes like evo and van can schedule runners alongside core services,
-	// while still bursting memory limits up to 16 GiB on larger nodes like dgx
-	// so heavy builds do not OOMKill at 2 GiB.
-	visorBaselineCPU = 1000 // millicores
-	visorBaselineMem = 2 << 30
-	visorFloorMem    = 1 << 30
-	visorBurstMem    = 16 << 30
 	// floorCPU is the least CPU a runner with history asks, so a workload that
 	// idled once is not placed with nothing.
 	floorCPU = 250
@@ -688,8 +677,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	if err != nil {
 		return v, fmt.Errorf("runtime classes: %w", err)
 	}
-	// Every RuntimeClass whose handler is a native Hanzo VM microVM boots a guest at
-	// its pod's limit (kvm / hanzo-vm). Legacy Kata handlers are retired.
+	// Every RuntimeClass whose handler is canonical native hanzo-vm boots a guest at
+	// its pod's limit. Visor, runsc, and legacy Kata handlers are retired.
 	classes, err := k.dyn.Resource(k8s.RuntimeClasses).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return v, fmt.Errorf("runtime classes: %w", err)
@@ -699,7 +688,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	for i := range classes.Items {
 		c := &classes.Items[i]
 		handler, _ := c.Object["handler"].(string)
-		vm[c.GetName()] = handler == kvmRuntime || handler == hanzoVMRuntime
+		vm[c.GetName()] = handler == hanzoVMRuntime
 		if c.GetName() == targetRuntime {
 			rc = c
 		}
@@ -1074,33 +1063,17 @@ type placement struct {
 	selector map[string]string // labels a node must carry: the microVM label and the runtime class's selector
 	tolerate []toleration      // the runner's tolerations and the runtime class's
 	overhead amount            // the runtime class's overhead, which the scheduler and the quota add to the pod
-	visor    bool              // true when running gVisor on L1 KVM-isolated nodes (no nested guest VM RAM floor)
 	bounds   bounds
 	quotas   []quota          // the namespace's quotas that count this runner
 	runs     map[string][]run // the workload's finished runs by arch, newest first
 	policy   policy
 }
 
-func (pl placement) baseCPU() int64 {
-	if pl.visor {
-		return visorBaselineCPU
-	}
-	return baselineCPU
-}
+func (pl placement) baseCPU() int64 { return baselineCPU }
 
-func (pl placement) baseMem() int64 {
-	if pl.visor {
-		return visorBaselineMem
-	}
-	return baselineMem
-}
+func (pl placement) baseMem() int64 { return baselineMem }
 
-func (pl placement) minMem() int64 {
-	if pl.visor {
-		return visorFloorMem
-	}
-	return floorMem
-}
+func (pl placement) minMem() int64 { return floorMem }
 
 // choice is where a runner goes and what it asks for there.
 type choice struct {
@@ -1179,21 +1152,7 @@ func (pl placement) size(n node) (shape, amount, string, int) {
 		top.lim = top.lim.min(q.hard.lim.sub(pl.overhead))
 	}
 	runs := pl.runs[n.labels["kubernetes.io/arch"]]
-	burstMem := int64(0)
-	if pl.visor {
-		// gVisor is a user-space kernel (unlike Kata microVMs which pre-allocate
-		// their full guest limit), so allow memory limits to burst up to
-		// visorBurstMem while clamping to the node's remaining limitRoom so
-		// smaller nodes (evo/van) still place cleanly.
-		avail := max(0, pl.limitRoom(n)-n.limits-pl.overhead.mem) &^ (mi - 1)
-		burstMem = min(visorBurstMem, avail)
-		// A previous build may have used otherwise idle cores. Keep its burst
-		// limit but fit the request beside serving pods, never shrinking a
-		// heavy job below the baseline just to fill a fractional slot.
-		freeCPU := pl.room(n).cpu - n.held.cpu - pl.overhead.cpu
-		top.req.cpu = min(top.req.cpu, max(visorBaselineCPU, freeCPU))
-	}
-	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), pl.baseMem(), pl.minMem(), burstMem)
+	sh, floor := sizeFor(runs, top, pl.bounds, pl.policy.headroom, pl.baseCPU(), pl.baseMem(), pl.minMem(), 0)
 	clamped := ""
 	for _, q := range pl.quotas {
 		left := q.hard.lim.sub(q.used.lim).sub(pl.overhead)
@@ -1342,9 +1301,6 @@ func (pl placement) place(nodes []node) (choice, error) {
 // the cluster v reads.
 func (v view) placement(nd need, priority string, p policy, runs map[string][]run) placement {
 	selector := map[string]string{microVMNodeLabelFor(v.runtime.name): "true"}
-	if v.runtime.name == visorRuntime {
-		selector[kvmIsolatedLabel] = "true"
-	}
 	for k, val := range v.runtime.selector {
 		selector[k] = val
 	}
@@ -1356,7 +1312,6 @@ func (v view) placement(nd need, priority string, p policy, runs map[string][]ru
 	}
 	return placement{
 		need: nd, selector: selector, overhead: v.runtime.overhead,
-		visor:    v.runtime.name == visorRuntime,
 		tolerate: append(runnerTolerations(), v.runtime.tolerate...),
 		bounds:   v.bounds, quotas: quotas, runs: runs, policy: p,
 	}

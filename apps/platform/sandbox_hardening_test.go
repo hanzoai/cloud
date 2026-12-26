@@ -160,20 +160,20 @@ func TestCIRunnerPodHardeningAndFactoryPrefix(t *testing.T) {
 		wantRunnerLb string
 	}{
 		{
-			name:         "factory provider prefers native kvm microVM over visor",
+			name:         "factory provider uses canonical hanzo-vm over visor",
 			provider:     "factory",
 			wantPrefix:   "runner-factory-",
-			classes:      []string{"visor", kvmRuntime},
-			wantRuntime:  kvmRuntime,
+			classes:      []string{"visor", hanzoVMRuntime},
+			wantRuntime:  hanzoVMRuntime,
 			labels:       []string{"linux-amd64"},
 			wantRunnerLb: "factory",
 		},
 		{
-			name:         "legacy forge provider maps to runner-factory- prefix and prefers native kvm",
+			name:         "legacy forge provider maps to runner-factory- prefix and uses canonical hanzo-vm",
 			provider:     "forge",
 			wantPrefix:   "runner-factory-",
-			classes:      []string{"visor", kvmRuntime},
-			wantRuntime:  kvmRuntime,
+			classes:      []string{"visor", hanzoVMRuntime},
+			wantRuntime:  hanzoVMRuntime,
 			labels:       []string{"linux-arm64"},
 			wantRunnerLb: "forge",
 		},
@@ -276,7 +276,7 @@ func TestBuildKitAndArtifactPodHardening(t *testing.T) {
 		assertHardenedPod(t, "artifact-build", job, microVMRuntime, "")
 	})
 
-	t.Run("launchDirectBuild requires native Hanzo VM runtime (zero Kata)", func(t *testing.T) {
+	t.Run("launchDirectBuild requires canonical hanzo-vm runtime (zero visor/runsc/kata)", func(t *testing.T) {
 		for _, tc := range []struct {
 			name        string
 			classes     []runtime.Object
@@ -284,16 +284,17 @@ func TestBuildKitAndArtifactPodHardening(t *testing.T) {
 			wantRuntime string
 			wantErr     bool
 		}{
-			{"prefers native kvm over visor", []runtime.Object{mkRuntimeClass("visor"), mkRuntimeClass(kvmRuntime)}, "", kvmRuntime, false},
+			{"prefers canonical hanzo-vm over visor", []runtime.Object{mkRuntimeClass("visor"), mkRuntimeClass(hanzoVMRuntime)}, "", hanzoVMRuntime, false},
 			{"refuses visor only when unset", []runtime.Object{mkRuntimeClass("visor")}, "", "", true},
 			{"refuses microvm alias only", []runtime.Object{mkRuntimeClass("microvm")}, "", "", true},
-			{"accepts explicit visor on kvm-isolated native hanzo-vm nodes", []runtime.Object{mkRuntimeClass("visor")}, "visor", "visor", false},
-			{"refuses explicit microvm alias", []runtime.Object{mkRuntimeClass("microvm"), mkRuntimeClass(kvmRuntime)}, "microvm", "", true},
+			{"refuses retired visor even when present", []runtime.Object{mkRuntimeClass("visor")}, "visor", "", true},
+			{"refuses retired runsc even when present", []runtime.Object{mkRuntimeClass("runsc")}, "runsc", "", true},
+			{"refuses explicit microvm alias", []runtime.Object{mkRuntimeClass("microvm"), mkRuntimeClass(hanzoVMRuntime)}, "microvm", "", true},
 			{"refuses legacy kata-clh even when present", []runtime.Object{mkRuntimeClass("kata-clh")}, "kata-clh", "", true},
 			{"refuses legacy kata-fc even when present", []runtime.Object{mkRuntimeClass("kata-fc")}, "kata-fc", "", true},
-			{"accepts explicit kvm", []runtime.Object{mkRuntimeClass(kvmRuntime)}, kvmRuntime, kvmRuntime, false},
+			{"refuses legacy kvm alias", []runtime.Object{mkRuntimeClass("kvm")}, "kvm", "", true},
 			{"accepts explicit hanzo-vm", []runtime.Object{mkRuntimeClass(hanzoVMRuntime)}, hanzoVMRuntime, hanzoVMRuntime, false},
-			{"refuses missing hanzo-vm override", []runtime.Object{mkRuntimeClass(kvmRuntime)}, hanzoVMRuntime, "", true},
+			{"refuses missing hanzo-vm override", []runtime.Object{mkRuntimeClass("visor")}, hanzoVMRuntime, "", true},
 			{"refuses launch when no sandbox runtime installed", nil, "", "", true},
 			{"refuses forbidden runc override", []runtime.Object{mkRuntimeClass("visor")}, "runc", "", true},
 			{"refuses forbidden qemu override", []runtime.Object{mkRuntimeClass("visor")}, "kata-qemu", "", true},
@@ -322,12 +323,12 @@ func TestBuildKitAndArtifactPodHardening(t *testing.T) {
 	})
 }
 
-func TestSandboxRuntimeRejectsUnprotectedAndKata(t *testing.T) {
+func TestSandboxRuntimeRejectsUnprotectedAndRetired(t *testing.T) {
 	ctx := context.Background()
-	for _, bad := range []string{"runc", "default", "default-runc", "qemu", "kata-qemu", "kata-clh", "kata-fc", "gvisor", "microvm", "unknown"} {
+	for _, bad := range []string{"runc", "runsc", "visor", "kvm", "default", "default-runc", "qemu", "kata-qemu", "kata-clh", "kata-fc", "gvisor", "microvm", "unknown"} {
 		t.Run("runner/"+bad, func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, bad)
-			s := runnerService(t, kvmRuntime, bad)
+			s := runnerService(t, hanzoVMRuntime, bad)
 			if _, err := launch(s, ctx, cloud.JobEvent{
 				Org: "hanzo", Provider: "factory", Repo: "hanzoai/cloud", ID: 123,
 				Labels: []string{"linux-amd64"}, URL: "https://factory.hanzo.ai", Token: "tok",
@@ -347,7 +348,7 @@ func TestSandboxRuntimeFailsClosedBeforeCreation(t *testing.T) {
 		lookupFails bool
 	}{
 		{"wrong handler", "runc", false},
-		{"unavailable API", kvmRuntime, true},
+		{"unavailable API", hanzoVMRuntime, true},
 		{"missing handler", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -355,7 +356,7 @@ func TestSandboxRuntimeFailsClosedBeforeCreation(t *testing.T) {
 			t.Setenv(buildRuntimeEnv, "")
 			t.Setenv(runnerRuntimeEnv, "")
 			s := runnerService(t)
-			rc := mkRuntimeClass(kvmRuntime)
+			rc := mkRuntimeClass(hanzoVMRuntime)
 			if tc.handler == "" {
 				delete(rc.Object, "handler")
 			} else {
@@ -597,7 +598,7 @@ func TestRootlessBuildkitOnlyInsideKata(t *testing.T) {
 func TestCreateBuildJobRefusesHostReach(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv(buildRuntimeEnv, "")
-	k := fakeK8sRaw(mkRuntimeClass(kvmRuntime))
+	k := fakeK8sRaw(mkRuntimeClass(hanzoVMRuntime))
 	job := k.buildJobSpec(estate, "pf-runner-off", "bld_off", "hanzo", "runner", "push-hanzoai", "",
 		[]any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
 	pod := podSpec(job.Object)
@@ -618,19 +619,21 @@ func TestCreateBuildJobRefusesHostReach(t *testing.T) {
 	}
 }
 
-func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
-	t.Run("desiredSandboxRuntime allows explicit visor on both runner and build env and refuses Kata", func(t *testing.T) {
-		t.Setenv(runnerRuntimeEnv, "visor")
-		t.Setenv(buildRuntimeEnv, "visor")
-		got, err := desiredSandboxRuntime(runnerRuntimeEnv)
-		if err != nil || got != visorRuntime {
-			t.Fatalf("runnerRuntimeEnv=visor: got (%q, %v), want (%q, nil)", got, err, visorRuntime)
+func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
+	t.Run("desiredSandboxRuntime admits only canonical hanzo-vm and refuses retired runtimes", func(t *testing.T) {
+		for _, val := range []string{"", hanzoVMRuntime} {
+			t.Setenv(runnerRuntimeEnv, val)
+			t.Setenv(buildRuntimeEnv, val)
+			got, err := desiredSandboxRuntime(runnerRuntimeEnv)
+			if err != nil || got != hanzoVMRuntime {
+				t.Fatalf("runnerRuntimeEnv=%q: got (%q, %v), want (%q, nil)", val, got, err, hanzoVMRuntime)
+			}
+			gotBuild, err := desiredSandboxRuntime(buildRuntimeEnv)
+			if err != nil || gotBuild != hanzoVMRuntime {
+				t.Fatalf("buildRuntimeEnv=%q: got (%q, %v), want (%q, nil)", val, gotBuild, err, hanzoVMRuntime)
+			}
 		}
-		gotBuild, err := desiredSandboxRuntime(buildRuntimeEnv)
-		if err != nil || gotBuild != visorRuntime {
-			t.Fatalf("buildRuntimeEnv=visor: got (%q, %v), want (%q, nil)", gotBuild, err, visorRuntime)
-		}
-		for _, retired := range []string{"kata-clh", "kata-fc"} {
+		for _, retired := range []string{"visor", "runsc", "gvisor", "kvm", "kata-clh", "kata-fc", "runc"} {
 			t.Setenv(runnerRuntimeEnv, retired)
 			t.Setenv(buildRuntimeEnv, retired)
 			if g, err := desiredSandboxRuntime(runnerRuntimeEnv); err == nil || g != "" {
@@ -642,14 +645,14 @@ func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
 		}
 	})
 
-	t.Run("visor nodeSelector requires both hanzo.ai/visor and kvm-isolated", func(t *testing.T) {
-		sel := microVMNodeSelectorFor(visorRuntime)
-		if sel[visorNodeLabel] != "true" || sel[kvmIsolatedLabel] != "true" || len(sel) != 2 {
-			t.Fatalf("microVMNodeSelectorFor(visor) = %v, want visor + kvm-isolated", sel)
+	t.Run("hanzo-vm nodeSelector requires hanzo.ai/kvm=true", func(t *testing.T) {
+		sel := microVMNodeSelectorFor(hanzoVMRuntime)
+		if sel[microVMNodeLabel] != "true" || len(sel) != 1 {
+			t.Fatalf("microVMNodeSelectorFor(hanzo-vm) = %v, want %s=true", sel, microVMNodeLabel)
 		}
 	})
 
-	t.Run("SANDBOX_APPARMOR_PROFILE=Unconfined omits appArmorProfile for restricted PSA + L1-KVM visor", func(t *testing.T) {
+	t.Run("SANDBOX_APPARMOR_PROFILE=Unconfined omits appArmorProfile and non-hanzo-vm refuses relaxation", func(t *testing.T) {
 		t.Setenv("SANDBOX_APPARMOR_PROFILE", "Unconfined")
 		podSC := hardenedPodSecurityContext(runnerUID, runnerGID, true)
 		ctrSC := hardenedContainerSecurityContext(runnerUID, runnerGID)
@@ -660,7 +663,7 @@ func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
 			t.Fatalf("expected container appArmorProfile omitted when SANDBOX_APPARMOR_PROFILE=Unconfined, got %v", ctrSC["appArmorProfile"])
 		}
 		pod := map[string]any{
-			"runtimeClassName": visorRuntime,
+			"runtimeClassName": hanzoVMRuntime,
 			"securityContext":  podSC,
 			"containers": []any{
 				map[string]any{
@@ -671,108 +674,21 @@ func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
 			},
 		}
 		if err := microVMOnly(pod); err != nil {
-			t.Fatalf("confined visor runner with omitted appArmorProfile refused: %v", err)
+			t.Fatalf("confined hanzo-vm runner with omitted appArmorProfile refused: %v", err)
 		}
-		// Seccomp Unconfined must still be refused on visor.
+		// Seccomp Unconfined must be refused on any retired runtime class.
+		pod["runtimeClassName"] = "visor"
 		c := pod["containers"].([]any)[0].(map[string]any)
 		c["securityContext"].(map[string]any)["seccompProfile"] = map[string]any{"type": "Unconfined"}
 		if err := microVMOnly(pod); err == nil {
-			t.Fatal("expected seccompProfile Unconfined on visor to remain refused")
+			t.Fatal("expected seccompProfile Unconfined on retired visor to be refused")
 		}
 	})
 
-	t.Run("visor sizing places amd64 runners on 15 GiB KVM-isolated nodes with 1 CPU default", func(t *testing.T) {
-		v := view{
-			runtime: runtimeClass{name: visorRuntime},
-			bounds:  bounds{max: boundless, pod: boundless, ratio: boundless},
-			nodes: []node{{
-				name: "evo",
-				labels: map[string]string{
-					"kubernetes.io/arch": "amd64",
-					visorNodeLabel:       "true",
-					kvmIsolatedLabel:     "true",
-				},
-				alloc: amount{cpu: 7250, mem: 15816 * mi, disk: 95 * gi},
-				held:  amount{cpu: 3960, mem: 8950 * mi, disk: 20 * gi},
-				used:  amount{cpu: 2000, mem: 6000 * mi, disk: 20 * gi},
-				other: 8950 * mi,
-			}},
-		}
+	t.Run("hanzo-vm sizing keeps full microVM memory request=limit=baselineMem", func(t *testing.T) {
 		p := policy{reserve: 15, headroom: 25}
-		pl := v.placement(need{arch: "amd64"}, runnerPriorityClass, p, nil)
-		ch, err := pl.place(v.nodes)
-		if err != nil {
-			t.Fatalf("visor placement on evo-sized node failed: %v", err)
-		}
-		if ch.node != "evo" || ch.shape.req.cpu != visorBaselineCPU || ch.shape.req.mem != visorBaselineMem {
-			t.Fatalf("got choice %+v, want node=evo cpu=%dm mem=%d", ch, visorBaselineCPU, visorBaselineMem)
-		}
-		free, why := v.room(p)
-		if free < 2 {
-			t.Fatalf("expected room for >= 2 visor runners on evo-sized node, got %d (%s)", free, why)
-		}
-	})
-
-	t.Run("visor memory bursts to 16 GiB on dgx while staying schedulable on evo and leaving kata unchanged", func(t *testing.T) {
-		p := policy{reserve: 15, headroom: 25}
-
-		dgx := node{
-			name: "dgx",
-			labels: map[string]string{
-				"kubernetes.io/arch": "arm64",
-				visorNodeLabel:       "true",
-				kvmIsolatedLabel:     "true",
-			},
-			alloc: amount{cpu: 16000, mem: 44 * gi, disk: 500 * gi},
-			held:  amount{cpu: 2000, mem: 9 * gi, disk: 40 * gi},
-			used:  amount{cpu: 1500, mem: 8 * gi, disk: 40 * gi},
-			other: 9 * gi,
-		}
-		vDGX := view{
-			runtime: runtimeClass{name: visorRuntime},
-			bounds:  bounds{max: boundless, pod: boundless, ratio: boundless},
-			nodes:   []node{dgx},
-		}
-		chDGX, err := vDGX.placement(need{arch: "arm64"}, runnerPriorityClass, p, nil).place(vDGX.nodes)
-		if err != nil {
-			t.Fatalf("visor placement on dgx-sized node failed: %v", err)
-		}
-		if chDGX.node != "dgx" || chDGX.shape.req.mem != visorBaselineMem || chDGX.shape.lim.mem != visorBurstMem {
-			t.Fatalf("dgx visor choice = %+v, want node=dgx req.mem=%d (2 GiB) lim.mem=%d (16 GiB)",
-				chDGX, visorBaselineMem, visorBurstMem)
-		}
-
-		evo := node{
-			name: "evo",
-			labels: map[string]string{
-				"kubernetes.io/arch": "amd64",
-				visorNodeLabel:       "true",
-				kvmIsolatedLabel:     "true",
-			},
-			alloc: amount{cpu: 7250, mem: 15 * gi, disk: 95 * gi},
-			held:  amount{cpu: 3000, mem: 9 * gi, disk: 20 * gi},
-			used:  amount{cpu: 2000, mem: 6 * gi, disk: 20 * gi},
-			other: 9 * gi,
-		}
-		vEvo := view{
-			runtime: runtimeClass{name: visorRuntime},
-			bounds:  bounds{max: boundless, pod: boundless, ratio: boundless},
-			nodes:   []node{evo},
-		}
-		chEvo, err := vEvo.placement(need{arch: "amd64"}, runnerPriorityClass, p, nil).place(vEvo.nodes)
-		if err != nil {
-			t.Fatalf("visor placement on 15 GiB evo-sized node failed: %v", err)
-		}
-		if chEvo.node != "evo" || chEvo.shape.req.mem != visorBaselineMem {
-			t.Fatalf("evo visor choice = %+v, want node=evo req.mem=%d (2 GiB)", chEvo, visorBaselineMem)
-		}
-		if chEvo.shape.lim.mem < visorBaselineMem || chEvo.shape.lim.mem > 4*gi {
-			t.Fatalf("evo visor lim.mem = %d, want clamped between 2 GiB and 4 GiB", chEvo.shape.lim.mem)
-		}
-
-		// kata-clh stays 100% unchanged: req.mem == lim.mem == baselineMem (16 GiB).
-		kataNode := node{
-			name: "dgx-kata",
+		vmNode := node{
+			name: "dgx-vm",
 			labels: map[string]string{
 				"kubernetes.io/arch":                "arm64",
 				microVMNodeLabelFor(microVMRuntime): "true",
@@ -782,17 +698,17 @@ func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
 			used:  amount{cpu: 1500, mem: 8 * gi, disk: 40 * gi},
 			other: 9 * gi,
 		}
-		vKata := view{
+		v := view{
 			runtime: runtimeClass{name: microVMRuntime},
 			bounds:  bounds{max: boundless, pod: boundless, ratio: boundless},
-			nodes:   []node{kataNode},
+			nodes:   []node{vmNode},
 		}
-		chKata, err := vKata.placement(need{arch: "arm64"}, runnerPriorityClass, p, nil).place(vKata.nodes)
+		ch, err := v.placement(need{arch: "arm64"}, runnerPriorityClass, p, nil).place(v.nodes)
 		if err != nil {
-			t.Fatalf("kata placement on dgx-sized node failed: %v", err)
+			t.Fatalf("hanzo-vm placement on dgx-sized node failed: %v", err)
 		}
-		if chKata.shape.req.mem != baselineMem || chKata.shape.lim.mem != baselineMem {
-			t.Fatalf("kata choice = %+v, want req.mem=lim.mem=%d", chKata, baselineMem)
+		if ch.shape.req.mem != baselineMem || ch.shape.lim.mem != baselineMem {
+			t.Fatalf("hanzo-vm choice = %+v, want req.mem=lim.mem=%d", ch, baselineMem)
 		}
 	})
 
@@ -810,39 +726,4 @@ func TestRunnerVisorOptInRequiresKVMIsolatedNode(t *testing.T) {
 			t.Fatalf("refused reply: got %v, want ErrRunnerRefused", refErr)
 		}
 	})
-}
-
-func TestVisorRunnerFitsHistoricalCPUOnBusyNode(t *testing.T) {
-	n := node{
-		name:   "evo",
-		labels: map[string]string{"kubernetes.io/arch": "amd64", visorNodeLabel: "true", kvmIsolatedLabel: "true"},
-		alloc:  amount{cpu: 7250, mem: 15 * gi, disk: 95 * gi},
-		held:   amount{cpu: 3960, mem: 8 * gi, disk: 20 * gi}, other: 8 * gi,
-	}
-	v := view{runtime: runtimeClass{name: visorRuntime}, bounds: bounds{max: boundless, pod: boundless, ratio: boundless}}
-	p := policy{reserve: 20, headroom: 25}
-	runs := map[string][]run{"amd64": {{cpu: 4374, peak: 5000, mem: 700 * mi}}}
-	pl := v.placement(need{arch: "amd64"}, runnerPriorityClass, p, runs)
-	pl.overhead.cpu = 100
-	ch, err := pl.place([]node{n})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ch.shape.req.cpu != 1740 || ch.shape.lim.cpu < baselineCPULimit {
-		t.Fatalf("runner should fit the remaining CPU after overhead and retain its burst limit: %+v", ch.shape)
-	}
-	n.held.cpu = 4800
-	if _, err := pl.place([]node{n}); err == nil {
-		t.Fatal("must not squeeze a heavy job below the baseline CPU request")
-	}
-	n.held.cpu = 0
-	ch, err = pl.place([]node{n})
-	if err != nil || ch.shape.req.cpu != 5467 {
-		t.Fatalf("roomy node lost its learned request: %+v %v", ch, err)
-	}
-	n.held.cpu = 3960
-	runs["amd64"][0].mem = 10 * gi
-	if _, err := pl.place([]node{n}); err == nil {
-		t.Fatal("CPU sizing bypassed the memory requirement")
-	}
 }

@@ -2,71 +2,40 @@ package sandbox
 
 import (
 	"fmt"
-	"os"
 	"strings"
 )
 
 const (
 	hanzoVMClass = "hanzo-vm"
-	kvmClass     = "kvm" // backward-compatible alias for hanzo-vm
-	visorClass   = "visor"
 	shared       = hanzoVMClass
 )
 
 func isNativeVM(name string) bool {
-	return name == hanzoVMClass || name == kvmClass
+	return name == hanzoVMClass
 }
 
-func isOptInRuntime(name string) bool {
-	return isNativeVM(name) || name == visorClass
-}
-
-// Native hanzo-vm is the default microVM runtime for every sandbox lease.
-// Operators on L1 hardware-KVM-isolated native hanzo-vm k3s nodes (carrying
-// hanzo.ai.node-restriction.kubernetes.io/kvm-isolated=true) may opt into
-// SANDBOX_RUNTIME=visor for double isolation (L1 native hanzo-vm KVM + gVisor
-// Sentry), or SANDBOX_RUNTIME=kvm for the hanzo-container RuntimeClass.
-// Legacy Kata classes (kata-clh, kata-fc) are retired and never selected.
+// Native hanzo-vm is the single canonical microVM runtime for every sandbox
+// lease. Visor, runsc, and legacy Kata classes (kata-clh, kata-fc) are retired
+// and never selected.
 func leaseClass(_, _ string) string {
-	if rt := strings.TrimSpace(os.Getenv("SANDBOX_RUNTIME")); isOptInRuntime(rt) {
-		return rt
-	}
 	return hanzoVMClass
 }
 
-// resolvedLeaseClass returns the microVM class pinned for a specific sandbox
-// lease: native hanzo-vm (or backward-compatible kvm alias) when the lease
-// selected it, otherwise the deployment's configured leaseClass.
-func resolvedLeaseClass(m Sandbox) string {
-	if isNativeVM(m.Runtime) {
-		return m.Runtime
-	}
-	return leaseClass(m.Volume, m.Network)
+// resolvedLeaseClass returns the canonical hanzo-vm class pinned for every
+// sandbox lease.
+func resolvedLeaseClass(_ Sandbox) string {
+	return hanzoVMClass
 }
 
-func requestedClass(volume, network, want string) (string, error) {
-	required := leaseClass(volume, network)
+func requestedClass(_, _, want string) (string, error) {
 	want = strings.TrimSpace(want)
-	if want == "" || want == required {
-		return required, nil
+	if want == "" || want == hanzoVMClass {
+		return hanzoVMClass, nil
 	}
-	if isNativeVM(want) {
-		return want, nil
-	}
-	return "", fmt.Errorf("runtime %q is not one we run for this lease (Kata is retired), use %s", want, required)
+	return "", fmt.Errorf("runtime %q is not one we run for this lease (visor/runsc/kata are retired), use %s", want, hanzoVMClass)
 }
 
-func leaseSelector(required string) map[string]any {
-	labelKey := "hanzo.ai/" + required
-	if required == hanzoVMClass {
-		// Native hanzo-vm schedules onto KVM-qualified nodes carrying hanzo.ai/kvm=true.
-		labelKey = "hanzo.ai/kvm"
-	}
-	selector := map[string]any{"kubernetes.io/os": "linux", labelKey: "true"}
-	if required == visorClass {
-		// Opt-in visor sandboxes require L1 hardware-KVM-isolated native hanzo-vm
-		// nodes so workloads run inside a dedicated hypervisor boundary + gVisor.
-		selector["hanzo.ai.node-restriction.kubernetes.io/kvm-isolated"] = "true"
-	}
-	return selector
+func leaseSelector(_ string) map[string]any {
+	// Native hanzo-vm schedules onto KVM-qualified nodes carrying hanzo.ai/kvm=true.
+	return map[string]any{"kubernetes.io/os": "linux", "hanzo.ai/kvm": "true"}
 }

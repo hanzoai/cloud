@@ -207,10 +207,12 @@ func TestAskingForTheNodesKernelOverHTTPDoesNotGetIt(t *testing.T) {
 			// so 503 is "the request was fine", and it is what makes every 400 above
 			// a statement about the runtime rather than about the request at large.
 			{"the control: no runtime named", "acme", `{"class":"exec"}`, http.StatusServiceUnavailable},
-			{"a legacy runtime", "acme", `{"class":"exec","runtime":"visor"}`, http.StatusBadRequest},
-			{"the explicit allowed boundary", "acme", `{"class":"exec","runtime":"kata-clh"}`, http.StatusServiceUnavailable},
-			{"the canonical kvm boundary", "acme", `{"class":"exec","runtime":"kvm"}`, http.StatusServiceUnavailable},
-			{"the canonical kvm boundary with a project volume", "acme", `{"class":"dev","project":"p","runtime":"kvm"}`, http.StatusServiceUnavailable},
+			{"a legacy visor runtime", "acme", `{"class":"exec","runtime":"visor"}`, http.StatusBadRequest},
+			{"a legacy runsc runtime", "acme", `{"class":"exec","runtime":"runsc"}`, http.StatusBadRequest},
+			{"a retired kata-clh runtime", "acme", `{"class":"exec","runtime":"kata-clh"}`, http.StatusBadRequest},
+			{"a retired kvm alias", "acme", `{"class":"exec","runtime":"kvm"}`, http.StatusBadRequest},
+			{"the canonical hanzo-vm boundary", "acme", `{"class":"exec","runtime":"hanzo-vm"}`, http.StatusServiceUnavailable},
+			{"the canonical hanzo-vm boundary with a project volume", "acme", `{"class":"dev","project":"p","runtime":"hanzo-vm"}`, http.StatusServiceUnavailable},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				if code := ask(t, app, c.org, "u-"+c.org, c.body); code != c.want {

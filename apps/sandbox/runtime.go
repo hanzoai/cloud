@@ -1,9 +1,9 @@
 // runtime.go — the Kubernetes half: what a sandbox IS in the cluster, and the
 // one channel into it.
 //
-// Leases use kata-clh by default. SANDBOX_KATA_FC=true requires kata-fc
-// for standard scratch leases only. Each placement verifies the RuntimeClass
-// handler on the selected cluster before creating any pod or project disk.
+// Leases use canonical native hanzo-vm. Each placement verifies the hanzo-vm
+// ZAP daemon or RuntimeClass handler on the selected cluster before creating
+// any pod or project disk. Visor, runsc, and legacy Kata runtimes are retired.
 // The installer's inventory is separate from the lease policy.
 // There is no os/exec in this file and there must never be. It creates
 // Kubernetes objects and streams bytes to the apiserver.
@@ -482,14 +482,11 @@ func (r *runtime) archOf(image string) []string {
 	return nil
 }
 
-// The node installer's inventory includes legacy handlers for diagnostics.
-// Lease admission uses only the class pinned below.
+// The node installer's inventory includes the node-owned runtime for diagnostics.
+// Lease admission uses only canonical hanzo-vm.
 var runtimes = map[string]struct{ kernel, shares bool }{
 	"runc":     {shares: true},
-	"gvisor":   {kernel: true, shares: true},
-	"visor":    {kernel: true, shares: true},
 	"hanzo-vm": {kernel: true, shares: true},
-	"kvm":      {kernel: true, shares: true},
 }
 
 // bare identifies the node-owned kernel for inventory reporting only.
@@ -506,25 +503,10 @@ func (r *runtime) runtimeFor(m Sandbox, want, _ string) (string, error) {
 	return requestedClass(m.Volume, m.Network, want)
 }
 
-// resolveRuntime chooses the native Hanzo VM runtime for a new sandbox lease.
-// When the caller leaves want empty:
-//  1. Prefer native hanzo-vm automatically whenever the ZAP daemon (/run/hanzo/vm.sock
-//     or zt://vm) is reachable, or when RuntimeClass/hanzo-vm is installed.
-//  2. Otherwise honor canonical RuntimeClass/kvm if installed.
-//  3. Otherwise use the deployment's configured SANDBOX_RUNTIME (hanzo-vm, kvm,
-//     or visor on kvm-isolated native hanzo-vm nodes). Legacy Kata runtimes are retired.
-func (r *runtime) resolveRuntime(ctx context.Context, m Sandbox, want string) (string, error) {
-	if strings.TrimSpace(want) == "" {
-		if r.vm != nil && r.vm.Ping(ctx) == nil {
-			return hanzoVMClass, nil
-		}
-		if r.installed(ctx, hanzoVMClass) {
-			return hanzoVMClass, nil
-		}
-		if r.installed(ctx, kvmClass) {
-			return kvmClass, nil
-		}
-	}
+// resolveRuntime selects the single canonical native hanzo-vm runtime for every
+// sandbox lease. Visor, runsc, and legacy Kata runtimes are retired and refused
+// fail-closed.
+func (r *runtime) resolveRuntime(_ context.Context, m Sandbox, want string) (string, error) {
 	return r.runtimeFor(m, want, "")
 }
 
@@ -564,7 +546,7 @@ func (r *runtime) installed(ctx context.Context, name string) bool {
 				return false
 			}
 			if isNativeVM(name) {
-				// Native hanzo-vm / kvm RuntimeClass must select KVM-qualified nodes.
+				// Native hanzo-vm RuntimeClass must select KVM-qualified nodes.
 				value, _, err := unstructured.NestedString(rc.Object, "scheduling", "nodeSelector", "hanzo.ai/kvm")
 				return err == nil && value == "true"
 			}

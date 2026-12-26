@@ -116,109 +116,95 @@ func TestZeroTrustUsesNativeHanzoVM(t *testing.T) {
 	}
 }
 
-func TestKVMRuntimePlacementVerification(t *testing.T) {
+func TestHanzoVMRuntimePlacementVerification(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name, handler, label string
 		valid                bool
 	}{
-		{"missing hanzo.ai/kvm selector", kvmClass, "", false},
-		{"false hanzo.ai/kvm selector", kvmClass, "false", false},
+		{"missing hanzo.ai/kvm selector", hanzoVMClass, "", false},
+		{"false hanzo.ai/kvm selector", hanzoVMClass, "false", false},
 		{"wrong handler runc", "runc", "true", false},
+		{"wrong handler runsc", "runsc", "true", false},
+		{"wrong handler visor", "visor", "true", false},
 		{"wrong handler kata-clh", "kata-clh", "true", false},
-		{"valid kvm handler and selector", kvmClass, "true", true},
+		{"valid hanzo-vm handler and selector", hanzoVMClass, "true", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sel map[string]any
 			if tc.label != "" {
 				sel = map[string]any{"hanzo.ai/kvm": tc.label}
 			}
-			rc := runtimeClass(kvmClass, sel, nil)
+			rc := runtimeClass(hanzoVMClass, sel, nil)
 			rc.Object["handler"] = tc.handler
 			r := &runtime{dyn: fakeClasses(rc)}
-			if got := r.installed(ctx, kvmClass); got != tc.valid {
-				t.Fatalf("installed(kvm) = %v, want %v", got, tc.valid)
+			if got := r.installed(ctx, hanzoVMClass); got != tc.valid {
+				t.Fatalf("installed(hanzo-vm) = %v, want %v", got, tc.valid)
 			}
 		})
 	}
 
-	// Pod spec for a kvm lease pins runtimeClassName=kvm and hanzo.ai/kvm=true.
+	// Pod spec for a hanzo-vm lease pins runtimeClassName=hanzo-vm and hanzo.ai/kvm=true.
 	r := &runtime{}
-	m := Sandbox{ID: "kvm_1", Org: "acme", Class: "dev", Volume: "m-acme-p-1", Runtime: kvmClass, Pod: "kvm-pod"}
+	m := Sandbox{ID: "vm_1", Org: "acme", Class: "dev", Volume: "m-acme-p-1", Runtime: hanzoVMClass, Pod: "vm-pod"}
 	obj := r.podSpec(m, cred{}).Object
 	gotRC, _, _ := unstructured.NestedString(obj, "spec", "runtimeClassName")
 	gotLabel, _, _ := unstructured.NestedString(obj, "spec", "nodeSelector", "hanzo.ai/kvm")
-	if gotRC != kvmClass || gotLabel != "true" {
-		t.Fatalf("kvm podSpec class=%q selector=%q, want kvm / true", gotRC, gotLabel)
+	if gotRC != hanzoVMClass || gotLabel != "true" {
+		t.Fatalf("hanzo-vm podSpec class=%q selector=%q, want hanzo-vm / true", gotRC, gotLabel)
 	}
 
-	// Running pod downgraded off kvm is rejected by waitRunning.
+	// Running pod downgraded off hanzo-vm is rejected by waitRunning.
 	pod := runningPod(m.Pod)
 	pod.Object["spec"] = map[string]any{"runtimeClassName": "kata-clh"}
 	if err := fakeRuntime(pod).waitRunning(ctx, m); err == nil {
-		t.Fatal("accepted running pod downgraded from kvm to kata-clh")
+		t.Fatal("accepted running pod downgraded from hanzo-vm to kata-clh")
 	}
-	pod.Object["spec"] = map[string]any{"runtimeClassName": kvmClass}
+	pod.Object["spec"] = map[string]any{"runtimeClassName": hanzoVMClass}
 	if err := fakeRuntime(pod).waitRunning(ctx, m); err != nil {
-		t.Fatalf("waitRunning on valid kvm pod: %v", err)
+		t.Fatalf("waitRunning on valid hanzo-vm pod: %v", err)
 	}
 
-	// place refuses kvm when RuntimeClass/kvm lacks hanzo.ai/kvm=true.
-	rcNoLabel := runtimeClass(kvmClass, nil, nil)
+	// place refuses hanzo-vm when RuntimeClass/hanzo-vm lacks hanzo.ai/kvm=true.
+	rcNoLabel := runtimeClass(hanzoVMClass, nil, nil)
 	if err := (&runtime{dyn: fakeClasses(rcNoLabel)}).place(ctx, m, cred{}); err == nil {
-		t.Fatal("place accepted kvm without hanzo.ai/kvm=true nodeSelector")
+		t.Fatal("place accepted hanzo-vm without hanzo.ai/kvm=true nodeSelector")
 	}
 }
 
-func TestKVMAutoSelectionAndNativeFallback(t *testing.T) {
+func TestHanzoVMCanonicalSelectionAndFailClosed(t *testing.T) {
 	ctx := context.Background()
 	cases := []struct {
 		name    string
 		sandbox Sandbox
-		wantFB  string
 	}{
-		{"scratch default", Sandbox{Class: "exec"}, hanzoVMClass},
-		{"persistent project volume", Sandbox{Class: "dev", Volume: "m-acme-p-1"}, hanzoVMClass},
-		{"zero trust network", Sandbox{Class: "exec", Network: networkZT}, hanzoVMClass},
-		{"volume plus zero trust", Sandbox{Class: "dev", Volume: "m-acme-p-1", Network: networkZT}, hanzoVMClass},
+		{"scratch default", Sandbox{Class: "exec"}},
+		{"persistent project volume", Sandbox{Class: "dev", Volume: "m-acme-p-1"}},
+		{"zero trust network", Sandbox{Class: "exec", Network: networkZT}},
+		{"volume plus zero trust", Sandbox{Class: "dev", Volume: "m-acme-p-1", Network: networkZT}},
 	}
 
-	// Cluster WITH valid RuntimeClass/kvm installed auto-selects "kvm".
-	kvmRC := runtimeClass(kvmClass, map[string]any{"hanzo.ai/kvm": "true"}, nil)
-	rWithKVM := &runtime{dyn: fakeClasses(kvmRC)}
-	for _, tc := range cases {
-		t.Run("installed_kvm/"+tc.name, func(t *testing.T) {
-			t.Setenv("SANDBOX_RUNTIME", "")
-			got, err := rWithKVM.resolveRuntime(ctx, tc.sandbox, "")
-			if err != nil || got != kvmClass {
-				t.Fatalf("resolveRuntime(kvm installed) = (%q, %v), want (%q, nil)", got, err, kvmClass)
-			}
-			// Explicit hanzo-vm request is respected.
-			gotExplicit, err := rWithKVM.resolveRuntime(ctx, tc.sandbox, hanzoVMClass)
-			if err != nil || gotExplicit != hanzoVMClass {
-				t.Fatalf("resolveRuntime(explicit %s) = (%q, %v), want (%q, nil)", hanzoVMClass, gotExplicit, err, hanzoVMClass)
-			}
-		})
-	}
-
-	// Cluster WITHOUT RuntimeClass/kvm defaults to native hanzo-vm and refuses Kata/runc.
-	unqualifiedKVM := runtimeClass(kvmClass, nil, nil)
+	vmRC := runtimeClass(hanzoVMClass, map[string]any{"hanzo.ai/kvm": "true"}, nil)
 	for _, cluster := range []struct {
 		name string
 		rt   *runtime
 	}{
-		{"no_kvm_class", &runtime{dyn: fakeClasses()}},
-		{"unqualified_kvm_class", &runtime{dyn: fakeClasses(unqualifiedKVM)}},
+		{"installed_hanzo_vm", &runtime{dyn: fakeClasses(vmRC)}},
+		{"no_classes", &runtime{dyn: fakeClasses()}},
 		{"nil_dyn", &runtime{}},
 	} {
 		for _, tc := range cases {
-			t.Run("fallback_"+cluster.name+"/"+tc.name, func(t *testing.T) {
+			t.Run(cluster.name+"/"+tc.name, func(t *testing.T) {
 				t.Setenv("SANDBOX_RUNTIME", "")
 				got, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, "")
-				if err != nil || got != tc.wantFB {
-					t.Fatalf("resolveRuntime(fallback) = (%q, %v), want (%q, nil)", got, err, tc.wantFB)
+				if err != nil || got != hanzoVMClass {
+					t.Fatalf("resolveRuntime(\"\") = (%q, %v), want (%q, nil)", got, err, hanzoVMClass)
 				}
-				for _, bad := range []string{"runc", "kata-clh", "kata-fc"} {
+				gotExplicit, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, hanzoVMClass)
+				if err != nil || gotExplicit != hanzoVMClass {
+					t.Fatalf("resolveRuntime(%s) = (%q, %v), want (%q, nil)", hanzoVMClass, gotExplicit, err, hanzoVMClass)
+				}
+				for _, bad := range []string{"visor", "runsc", "kvm", "runc", "kata-clh", "kata-fc"} {
 					if res, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, bad); err == nil || res != "" {
 						t.Fatalf("resolveRuntime(%s) = (%q, %v), want refusal", bad, res, err)
 					}

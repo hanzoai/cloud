@@ -14,25 +14,19 @@ import (
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 )
 
-// All platform CI and build Jobs require a native Hanzo VM isolation boundary:
-// canonical kvm / hanzo-vm (backed by hanzo-container / hanzoai/vm) or visor on
-// L1 hardware-KVM-isolated hanzo-vm k3s nodes (carrying
-// hanzo.ai.node-restriction.kubernetes.io/kvm-isolated=true).
-// Legacy Kata runtimes (kata-clh, kata-fc) are retired and refused fail-closed.
-// Existing runtime settings are assertions. A stale setting must stop the
-// launch instead of opting out of the required runtime.
+// All platform CI and build Jobs require the single canonical native Hanzo VM
+// isolation boundary: "hanzo-vm" (backed by hanzo-container / hanzoai/vm on
+// KVM-qualified nodes carrying hanzo.ai/kvm=true).
+// Visor, runsc/gVisor, and legacy Kata runtimes (kata-clh, kata-fc) are retired
+// and refused fail-closed. Existing runtime settings are assertions; a stale
+// setting must stop the launch instead of opting out of the required runtime.
 const (
 	runnerRuntimeEnv       = "CLOUD_RUNNER_RUNTIME_CLASS"
 	legacyRunnerRuntimeEnv = "RUNNER_RUNTIME"
 	buildRuntimeEnv        = "CLOUD_BUILD_RUNTIME_CLASS"
 	hanzoVMRuntime         = "hanzo-vm"
-	kvmRuntime             = "kvm"
-	kvmNodeLabel           = "hanzo.ai/kvm"
-	microVMRuntime         = kvmRuntime
-	microVMNodeLabel       = kvmNodeLabel
-	visorRuntime           = "visor"
-	visorNodeLabel         = "hanzo.ai/visor"
-	kvmIsolatedLabel       = "hanzo.ai.node-restriction.kubernetes.io/kvm-isolated"
+	microVMRuntime         = hanzoVMRuntime
+	microVMNodeLabel       = "hanzo.ai/kvm"
 
 	// runnerUID/runnerGID match the non-root "runner" user baked into git-runner images.
 	runnerUID = int64(1001)
@@ -44,34 +38,21 @@ const (
 )
 
 // microVMNodeLabelFor returns the converged node qualification label paired
-// with rc ("hanzo.ai/kvm" for kvm/hanzo-vm, "hanzo.ai/visor" for visor).
-func microVMNodeLabelFor(rc string) string {
-	switch rc {
-	case visorRuntime:
-		return visorNodeLabel
-	default:
-		return kvmNodeLabel
-	}
+// with canonical hanzo-vm ("hanzo.ai/kvm").
+func microVMNodeLabelFor(_ string) string {
+	return microVMNodeLabel
 }
 
-// microVMNodeSelectorFor returns the pod nodeSelector required for rc.
-// Visor CI runners and builds must additionally pin L1 hardware-KVM-isolated
-// native hanzo-vm nodes (hanzo.ai.node-restriction.kubernetes.io/kvm-isolated=true)
-// for double isolation.
-func microVMNodeSelectorFor(rc string) map[string]any {
-	sel := map[string]any{microVMNodeLabelFor(rc): "true"}
-	if rc == visorRuntime {
-		sel[kvmIsolatedLabel] = "true"
-	}
-	return sel
+// microVMNodeSelectorFor returns the pod nodeSelector required for canonical
+// hanzo-vm pods.
+func microVMNodeSelectorFor(_ string) map[string]any {
+	return map[string]any{microVMNodeLabel: "true"}
 }
 
 // desiredSandboxRuntime resolves the requested native Hanzo VM RuntimeClass from
 // envVar (and RUNNER_RUNTIME as an alias for CLOUD_RUNNER_RUNTIME_CLASS). Empty
-// selects canonical "kvm" (backed by hanzo-container / hanzoai/vm); explicit
-// "hanzo-vm" opts into the direct hanzo-vm RuntimeClass; explicit "visor" opts
-// into double-isolated L1 hardware-KVM hanzo-vm nodes running visor. Legacy Kata
-// runtimes (kata-clh, kata-fc) and any other value are refused fail-closed.
+// or explicit "hanzo-vm" selects canonical "hanzo-vm". Visor, runsc, legacy Kata
+// runtimes (kata-clh, kata-fc), and any other value are refused fail-closed.
 func desiredSandboxRuntime(envVar string) (string, error) {
 	selected := strings.TrimSpace(os.Getenv(envVar))
 	source := envVar
@@ -87,14 +68,10 @@ func desiredSandboxRuntime(envVar string) (string, error) {
 		}
 	}
 	switch selected {
-	case "", kvmRuntime:
-		return kvmRuntime, nil
-	case hanzoVMRuntime:
+	case "", hanzoVMRuntime:
 		return hanzoVMRuntime, nil
-	case visorRuntime:
-		return visorRuntime, nil
 	default:
-		return "", fmt.Errorf("%s must be %q, %q, or %q (Kata is retired), refusing %q", source, kvmRuntime, hanzoVMRuntime, visorRuntime, selected)
+		return "", fmt.Errorf("%s must be %q (visor/runsc/kata are retired), refusing %q", source, hanzoVMRuntime, selected)
 	}
 }
 
@@ -219,22 +196,16 @@ func rootlessContext() map[string]any {
 // whose Dockerfile is the fabric's own, runs with it (buildJobSpec).
 const processSandboxOff = "--oci-worker-no-process-sandbox"
 
-// microVMClasses are the native Hanzo VM RuntimeClasses that may relax a
-// container, by name: kvm or hanzo-vm (backed by hanzo-container / hanzoai/vm)
-// that schedule only on KVM-isolated nodes. Visor pods may relax only when they
-// also pin L1 hardware-KVM-isolated native hanzo-vm nodes via nodeSelector
-// hanzo.ai.node-restriction.kubernetes.io/kvm-isolated=true. Legacy Kata classes
+// microVMClasses is the single canonical native Hanzo VM RuntimeClass that may
+// relax a container: "hanzo-vm" (backed by hanzo-container / hanzoai/vm)
+// scheduling only on KVM-qualified nodes. Visor, runsc, and legacy Kata classes
 // (kata-clh, kata-fc) are retired and never admitted.
 var microVMClasses = map[string]bool{
-	kvmRuntime:     true,
 	hanzoVMRuntime: true,
 }
 
-func isNativeMicroVMPod(spec corev1.PodSpec, class string) bool {
-	if microVMClasses[class] {
-		return true
-	}
-	return class == visorRuntime && spec.NodeSelector[kvmIsolatedLabel] == "true"
+func isNativeMicroVMPod(_ corev1.PodSpec, class string) bool {
+	return microVMClasses[class]
 }
 
 // rootlessCaps is everything a container may add, and only inside a microVM: the
@@ -312,8 +283,8 @@ func microVMOnly(pod map[string]any) error {
 		case never != "":
 			return fmt.Errorf("container %s %s, which no runtime may run", c.name, never)
 		case inVM != "" && !isNativeMicroVMPod(spec, class):
-			return fmt.Errorf("container %s %s, which only a native Hanzo VM (%s, %s, or %s on a kvm-isolated node) may run; runtimeClassName is %q",
-				c.name, inVM, kvmRuntime, hanzoVMRuntime, visorRuntime, class)
+			return fmt.Errorf("container %s %s, which only native Hanzo VM (%s) may run; runtimeClassName is %q",
+				c.name, inVM, hanzoVMRuntime, class)
 		}
 	}
 	return nil

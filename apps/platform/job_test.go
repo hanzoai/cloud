@@ -184,18 +184,20 @@ func quotaService(t *testing.T, q *unstructured.Unstructured) *cloud.Service[sta
 	return clusterService(t, []string{microVMRuntime}, append(lanNodes(), q)...)
 }
 
-// A runner needs Kata. A cluster without it gets no Job at all — a Job
-// naming a missing class gets no pod and holds a runner slot until its deadline.
-func TestARunnerRequiresKata(t *testing.T) {
+// A runner needs canonical hanzo-vm. A cluster without it gets no Job at all —
+// a Job naming a missing class gets no pod and holds a runner slot until its deadline.
+func TestARunnerRequiresHanzoVM(t *testing.T) {
 	t.Setenv(runnerRuntimeEnv, "")
 	for _, c := range []struct {
 		have []string
 		ok   bool
 	}{
-		{[]string{kvmRuntime}, true},
+		{[]string{hanzoVMRuntime}, true},
+		{[]string{"kvm"}, false},
 		{[]string{"kata-clh"}, false},
 		{[]string{"kata-fc"}, false},
 		{[]string{"gvisor", "visor"}, false},
+		{[]string{"runsc"}, false},
 		{[]string{"microvm"}, false},
 		{[]string{"gvisor"}, false},
 		{nil, false},
@@ -207,7 +209,7 @@ func TestARunnerRequiresKata(t *testing.T) {
 		})
 		if !c.ok {
 			if err == nil {
-				t.Fatalf("%v: a cluster without native kvm runtime must refuse the launch, got Job %q", c.have, name)
+				t.Fatalf("%v: a cluster without native hanzo-vm runtime must refuse the launch, got Job %q", c.have, name)
 			}
 			continue
 		}
@@ -219,25 +221,25 @@ func TestARunnerRequiresKata(t *testing.T) {
 			t.Fatalf("job not created: %v", err)
 		}
 		spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-		if spec["runtimeClassName"] != kvmRuntime {
-			t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], kvmRuntime)
+		if spec["runtimeClassName"] != hanzoVMRuntime {
+			t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], hanzoVMRuntime)
 		}
 	}
 }
 
-func TestRunnerRuntimeKVMOptInAndFailClosed(t *testing.T) {
-	kvmNodes := func() []runtime.Object {
+func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
+	vmNodes := func() []runtime.Object {
 		return []runtime.Object{
-			testNode("dgx", "arm64", "20", "117.7Gi", map[string]any{kvmNodeLabel: "true"}),
-			testNode("evo", "amd64", "29", "98Gi", map[string]any{kvmNodeLabel: "true", gpuLabel: "amd"}),
+			testNode("dgx", "arm64", "20", "117.7Gi", map[string]any{microVMNodeLabel: "true"}),
+			testNode("evo", "amd64", "29", "98Gi", map[string]any{microVMNodeLabel: "true", gpuLabel: "amd"}),
 		}
 	}
 	for _, envKey := range []string{legacyRunnerRuntimeEnv, runnerRuntimeEnv} {
-		t.Run(envKey+"=kvm allowed when RuntimeClass kvm installed", func(t *testing.T) {
+		t.Run(envKey+"=hanzo-vm allowed when RuntimeClass hanzo-vm installed", func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
 			t.Setenv(legacyRunnerRuntimeEnv, "")
-			t.Setenv(envKey, kvmRuntime)
-			s := clusterService(t, []string{kvmRuntime}, kvmNodes()...)
+			t.Setenv(envKey, hanzoVMRuntime)
+			s := clusterService(t, []string{hanzoVMRuntime}, vmNodes()...)
 			name, err := launch(s, context.Background(), cloud.JobEvent{
 				Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 77,
 				Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
@@ -250,34 +252,34 @@ func TestRunnerRuntimeKVMOptInAndFailClosed(t *testing.T) {
 				t.Fatalf("get job: %v", err)
 			}
 			spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-			if spec["runtimeClassName"] != kvmRuntime {
-				t.Fatalf("runtimeClassName = %v, want %s", spec["runtimeClassName"], kvmRuntime)
+			if spec["runtimeClassName"] != hanzoVMRuntime {
+				t.Fatalf("runtimeClassName = %v, want %s", spec["runtimeClassName"], hanzoVMRuntime)
 			}
 			sel, _, _ := unstructured.NestedStringMap(spec, "nodeSelector")
-			if sel[kvmNodeLabel] != "true" {
-				t.Fatalf("nodeSelector = %v, want %s=true", sel, kvmNodeLabel)
+			if sel[microVMNodeLabel] != "true" {
+				t.Fatalf("nodeSelector = %v, want %s=true", sel, microVMNodeLabel)
 			}
 		})
 
-		t.Run(envKey+"=kvm refused when RuntimeClass kvm missing", func(t *testing.T) {
+		t.Run(envKey+"=hanzo-vm refused when RuntimeClass hanzo-vm missing", func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
 			t.Setenv(legacyRunnerRuntimeEnv, "")
-			t.Setenv(envKey, kvmRuntime)
-			s := clusterService(t, []string{visorRuntime}, kvmNodes()...)
+			t.Setenv(envKey, hanzoVMRuntime)
+			s := clusterService(t, []string{"visor"}, vmNodes()...)
 			if _, err := launch(s, context.Background(), cloud.JobEvent{
 				Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 78,
 				Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
 			}); err == nil {
-				t.Fatal("expected launch refusal when kvm RuntimeClass is absent")
+				t.Fatal("expected launch refusal when hanzo-vm RuntimeClass is absent")
 			}
 		})
 
-		for _, bad := range []string{"runc", "kata-clh", "kata-fc", "gvisor", "unknown"} {
+		for _, bad := range []string{"runc", "runsc", "visor", "kvm", "kata-clh", "kata-fc", "gvisor", "unknown"} {
 			t.Run(envKey+"="+bad+" refused", func(t *testing.T) {
 				t.Setenv(runnerRuntimeEnv, "")
 				t.Setenv(legacyRunnerRuntimeEnv, "")
 				t.Setenv(envKey, bad)
-				s := clusterService(t, []string{kvmRuntime, hanzoVMRuntime, bad}, kvmNodes()...)
+				s := clusterService(t, []string{hanzoVMRuntime, bad}, vmNodes()...)
 				if _, err := launch(s, context.Background(), cloud.JobEvent{
 					Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 79,
 					Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
@@ -289,9 +291,9 @@ func TestRunnerRuntimeKVMOptInAndFailClosed(t *testing.T) {
 	}
 
 	t.Run("conflicting CLOUD_RUNNER_RUNTIME_CLASS and RUNNER_RUNTIME refused", func(t *testing.T) {
-		t.Setenv(runnerRuntimeEnv, kvmRuntime)
-		t.Setenv(legacyRunnerRuntimeEnv, hanzoVMRuntime)
-		s := clusterService(t, []string{kvmRuntime, hanzoVMRuntime}, kvmNodes()...)
+		t.Setenv(runnerRuntimeEnv, hanzoVMRuntime)
+		t.Setenv(legacyRunnerRuntimeEnv, "visor")
+		s := clusterService(t, []string{hanzoVMRuntime, "visor"}, vmNodes()...)
 		if _, err := launch(s, context.Background(), cloud.JobEvent{
 			Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 80,
 			Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
@@ -322,8 +324,8 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 		t.Fatalf("job not created: %v", err)
 	}
 	spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-	if spec["runtimeClassName"] != kvmRuntime {
-		t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], kvmRuntime)
+	if spec["runtimeClassName"] != hanzoVMRuntime {
+		t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], hanzoVMRuntime)
 	}
 	c := spec["containers"].([]any)[0].(map[string]any)
 	if c["image"] != defaultRunnerImage {
@@ -650,7 +652,7 @@ func TestLaunchPinsAnUnnamedJobToTheRoomiestNode(t *testing.T) {
 	}
 	tmpl, _, _ := unstructured.NestedMap(job.Object, "spec", "template")
 	spec := tmpl["spec"].(map[string]any)
-	if sel, _, _ := unstructured.NestedStringMap(spec, "nodeSelector"); len(sel) != 1 || sel[kvmNodeLabel] != "true" {
+	if sel, _, _ := unstructured.NestedStringMap(spec, "nodeSelector"); len(sel) != 1 || sel[microVMNodeLabel] != "true" {
 		t.Fatalf("nodeSelector %v: a job that names no platform runs on either native Hanzo VM architecture", spec["nodeSelector"])
 	}
 	// dgx has the most room left for a job that asks no accelerator: evo has more
@@ -1332,15 +1334,11 @@ func measuredLAN() []runtime.Object {
 			"tolerations":  []any{map[string]any{"key": "dedicated", "operator": "Equal", "value": "code-exec", "effect": "NoSchedule"}},
 		},
 	}}
-	// hanzo-vm, the native Hanzo VM RuntimeClass beside kvm.
-	hvm := rc.DeepCopy()
-	hvm.SetName(hanzoVMRuntime)
-	hvm.Object["handler"] = hanzoVMRuntime
 	quota := runnerQuota(map[string]any{"pods": "26", "requests.cpu": "80", "requests.memory": "192Gi", "limits.cpu": "192", "limits.memory": "512Gi"})
 	return []runtime.Object{
 		testNode("van", "amd64", "54500m", "57341064Ki", kvm),
 		testNode("dgx", "arm64", "20", "123404088Ki", kvm),
-		evo, serving, rc, hvm, quota, liveLimits(),
+		evo, serving, rc, quota, liveLimits(),
 	}
 }
 
