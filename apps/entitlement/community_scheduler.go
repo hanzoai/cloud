@@ -4,7 +4,6 @@ package entitlement
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -21,6 +20,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"hanzo.ai/o11y/pkg/poaireceipt"
 )
 
 // CommunityShareScope is the sole device share_scope value that opts a device's
@@ -39,6 +41,10 @@ const (
 	DefaultTier1CPUMaxModelParamsB = 8.0
 	DefaultTier2GPUMaxModelParamsB = 35.0
 	receiptSigDomain               = "hanzo-community-receipt/1"
+	// CommunityPoAINetwork is the canonical network tag in poaireceipt.ComputeReceipt v2.
+	CommunityPoAINetwork = "hanzo-community"
+	// ReceiptSigAlgMLDSA65 aliases poaireceipt.SigAlgMLDSA65 ("ml-dsa-65").
+	ReceiptSigAlgMLDSA65 = poaireceipt.SigAlgMLDSA65
 )
 
 // Sentinel errors returned by the community task scheduler.
@@ -54,13 +60,13 @@ var (
 	ErrCohortNotOpen         = errors.New("community: node is locked for UTC D+1 cohort; no mid-epoch pop-on")
 	ErrNoMatchingTask        = errors.New("community: no pending typed task matches device tier and backend")
 	ErrUnsupportedBackend    = errors.New("community: unsupported compute backend")
-	ErrInvalidPublicKey      = errors.New("community: invalid ed25519 public key")
+	ErrInvalidPublicKey      = errors.New("community: invalid ml-dsa-65 public key")
 	ErrModelTooLargeForTier  = errors.New("community: task model or memory exceeds device tier limit")
 	ErrLeaseNotFound         = errors.New("community: active lease not found")
 	ErrLeaseExpired          = errors.New("community: task lease expired")
 	ErrLeaseMismatch         = errors.New("community: receipt does not match active lease")
 	ErrReplayNonce           = errors.New("community: replay nonce detected")
-	ErrInvalidSignature      = errors.New("community: invalid ed25519 receipt signature")
+	ErrInvalidSignature      = errors.New("community: invalid ml-dsa-65 receipt signature")
 	ErrInvalidReceiptID      = errors.New("community: receipt_id does not match canonical payload digest")
 )
 
@@ -428,48 +434,242 @@ func CanonicalReceiptPayload(p ReceiptPayload) ([]byte, error) {
 	return []byte(b.String()), nil
 }
 
-// ComputeReceiptID returns the canonical receipt identifier `rcpt-<sha256[:16]>`.
+func parseEpochUint32(epochDate string) uint32 {
+	digits := strings.ReplaceAll(strings.TrimSpace(epochDate), "-", "")
+	if v, err := strconv.ParseUint(digits, 10, 32); err == nil && v > 0 {
+		return uint32(v)
+	}
+	return 1
+}
+
+func derivePoAINodeID(pubRaw []byte) string {
+	d := sha256.Sum256(pubRaw)
+	return "node-" + hex.EncodeToString(d[:8])
+}
+
+// BuildPoAIReceiptV2 projects a community work receipt onto the single canonical
+// hanzo.ai/o11y/pkg/poaireceipt.ComputeReceipt v2 wire schema (version=2,
+// sig_alg="ml-dsa-65", preimageV2 + "hanzo-receipt-v2:" + payload_sha256).
+// ModelHash carries the 64-hex SHA-256 of CanonicalReceiptPayload(p) so every
+// scheduler field is cryptographically bound under poaireceipt.VerifyV2.
+func BuildPoAIReceiptV2(pubKeyB64 string, p ReceiptPayload) (poaireceipt.ComputeReceipt, string, error) {
+	canonical, err := CanonicalReceiptPayload(p)
+	if err != nil {
+		return poaireceipt.ComputeReceipt{}, "", err
+	}
+	pubRaw, err := decodeBase64KeyOrSig(pubKeyB64, mldsa65.PublicKeySize)
+	if err != nil {
+		return poaireceipt.ComputeReceipt{}, "", ErrInvalidPublicKey
+	}
+	payloadSum := sha256.Sum256(canonical)
+	modelHash := hex.EncodeToString(payloadSum[:])
+
+	workloadID := strings.TrimSpace(p.LeaseID)
+	if workloadID == "" {
+		workloadID = "lease-unknown"
+	}
+	model := strings.ToLower(strings.TrimSpace(string(p.TaskKind))) + ":" + strings.TrimSpace(p.TaskID)
+	if strings.Trim(model, ":") == "" {
+		model = "community:task"
+	}
+	r := poaireceipt.ComputeReceipt{
+		Version:      poaireceipt.ReceiptVersionV2,
+		SigAlg:       poaireceipt.SigAlgMLDSA65,
+		NodeID:       derivePoAINodeID(pubRaw),
+		PublicKeyB64: base64.StdEncoding.EncodeToString(pubRaw),
+		Network:      CommunityPoAINetwork,
+		WorkloadID:   workloadID,
+		Model:        model,
+		ModelHash:    modelHash,
+		InputTokens:  1,
+		OutputTokens: 1,
+		ComputeMs:    1,
+		Epoch:        parseEpochUint32(p.EpochDate),
+		IssuedAtUnix: p.IssuedAt.UTC().Unix(),
+		Nonce:        strings.TrimSpace(p.Nonce),
+	}
+	return r, modelHash, nil
+}
+
+// ComputeReceiptID returns the canonical v2 receipt identifier `rcpt-<sha256[:16]>`.
 func ComputeReceiptID(canonical []byte) string {
 	sum := sha256.Sum256(canonical)
 	return "rcpt-" + hex.EncodeToString(sum[:])[:16]
 }
 
-// SignReceipt produces the canonical receipt ID and unpadded base64url Ed25519
-// signature over CanonicalReceiptPayload(p).
-func SignReceipt(priv ed25519.PrivateKey, p ReceiptPayload) (receiptID string, sigB64 string, err error) {
-	if len(priv) != ed25519.PrivateKeySize {
+// EncodeMLDSA65PublicKey encodes a FIPS 204 ML-DSA-65 public key as unpadded base64url.
+func EncodeMLDSA65PublicKey(pk *mldsa65.PublicKey) (string, error) {
+	if pk == nil {
+		return "", ErrInvalidPublicKey
+	}
+	raw, err := pk.MarshalBinary()
+	if err != nil || len(raw) != mldsa65.PublicKeySize {
+		return "", ErrInvalidPublicKey
+	}
+	return base64.RawURLEncoding.EncodeToString(raw), nil
+}
+
+func decodeBase64KeyOrSig(b64 string, wantLen int) ([]byte, error) {
+	s := strings.TrimSpace(b64)
+	if s == "" {
+		return nil, errors.New("empty")
+	}
+	if raw, err := base64.RawURLEncoding.DecodeString(s); err == nil && len(raw) == wantLen && base64.RawURLEncoding.EncodeToString(raw) == s {
+		return raw, nil
+	}
+	if raw, err := base64.StdEncoding.DecodeString(s); err == nil && len(raw) == wantLen && base64.StdEncoding.EncodeToString(raw) == s {
+		return raw, nil
+	}
+	return nil, errors.New("invalid base64 length")
+}
+
+// DecodeMLDSA65PublicKey decodes a 1952-byte FIPS 204 ML-DSA-65 public key
+// (unpadded base64url or standard base64 matching hanzo.ai/o11y/pkg/poaireceipt).
+func DecodeMLDSA65PublicKey(b64 string) (*mldsa65.PublicKey, error) {
+	raw, err := decodeBase64KeyOrSig(b64, mldsa65.PublicKeySize)
+	if err != nil {
+		return nil, ErrInvalidPublicKey
+	}
+	var pk mldsa65.PublicKey
+	if err := pk.UnmarshalBinary(raw); err != nil {
+		return nil, ErrInvalidPublicKey
+	}
+	return &pk, nil
+}
+
+// DecodeMLDSA65Signature decodes a 3309-byte FIPS 204 ML-DSA-65 signature.
+func DecodeMLDSA65Signature(b64 string) ([]byte, error) {
+	raw, err := decodeBase64KeyOrSig(b64, mldsa65.SignatureSize)
+	if err != nil {
+		return nil, ErrInvalidSignature
+	}
+	return raw, nil
+}
+
+// SignReceipt signs p via the single canonical hanzo.ai/o11y/pkg/poaireceipt.SignV2
+// (FIPS 204 ML-DSA-65 over preimageV2 + "hanzo-receipt-v2:" + payload_sha256)
+// and returns the canonical v2 ReceiptID and base64url ML-DSA-65 signature.
+func SignReceipt(priv *mldsa65.PrivateKey, p ReceiptPayload) (receiptID string, sigB64 string, err error) {
+	if priv == nil {
 		return "", "", ErrInvalidSignature
 	}
-	canonical, err := CanonicalReceiptPayload(p)
+	pk, ok := priv.Public().(*mldsa65.PublicKey)
+	if !ok || pk == nil {
+		return "", "", ErrInvalidPublicKey
+	}
+	pubB64, err := EncodeMLDSA65PublicKey(pk)
 	if err != nil {
 		return "", "", err
 	}
-	sig := ed25519.Sign(priv, canonical)
-	return ComputeReceiptID(canonical), base64.RawURLEncoding.EncodeToString(sig), nil
+	r, _, err := BuildPoAIReceiptV2(pubB64, p)
+	if err != nil {
+		return "", "", err
+	}
+	if err := poaireceipt.SignV2(priv, pk, &r); err != nil {
+		return "", "", ErrInvalidSignature
+	}
+	sigRaw, err := base64.StdEncoding.DecodeString(r.SignatureB64)
+	if err != nil {
+		return "", "", ErrInvalidSignature
+	}
+	return r.ReceiptID, base64.RawURLEncoding.EncodeToString(sigRaw), nil
+}
+
+// VerifyPoAIReceiptV2 is the single canonical receipt verifier delegating
+// directly to hanzo.ai/o11y/pkg/poaireceipt.VerifyV2 (zero duplicate verifier
+// logic across apps/o11y and apps/network).
+func VerifyPoAIReceiptV2(pubKeyB64 string, p ReceiptPayload, receiptID, sigB64 string) (poaireceipt.ComputeReceipt, error) {
+	r, _, err := BuildPoAIReceiptV2(pubKeyB64, p)
+	if err != nil {
+		return poaireceipt.ComputeReceipt{}, err
+	}
+	sigRaw, err := DecodeMLDSA65Signature(sigB64)
+	if err != nil {
+		return poaireceipt.ComputeReceipt{}, ErrInvalidSignature
+	}
+	// Populate the deterministic v2 preimage digest & signature in standard base64
+	// so poaireceipt.VerifyV2 independently re-hashes preimageV2 and verifies ML-DSA-65.
+	preimage := strings.Join([]string{
+		"hanzo-receipt-v2",
+		r.SigAlg,
+		r.NodeID,
+		r.Network,
+		r.WorkloadID,
+		r.Model,
+		r.ModelHash,
+		strconv.FormatUint(r.InputTokens, 10),
+		strconv.FormatUint(r.OutputTokens, 10),
+		strconv.FormatUint(r.ComputeMs, 10),
+		strconv.FormatUint(uint64(r.Epoch), 10),
+		strconv.FormatInt(r.IssuedAtUnix, 10),
+		r.Nonce,
+	}, "\n")
+	sum := sha256.Sum256([]byte(preimage))
+	r.PayloadSHA256 = hex.EncodeToString(sum[:])
+	expectedID := "rcpt-" + r.PayloadSHA256[:16]
+	if strings.TrimSpace(receiptID) == "" {
+		r.ReceiptID = expectedID
+	} else {
+		r.ReceiptID = strings.TrimSpace(receiptID)
+	}
+	r.SignatureB64 = base64.StdEncoding.EncodeToString(sigRaw)
+
+	allowedNodes := map[string]string{r.NodeID: r.PublicKeyB64}
+	if err := poaireceipt.VerifyV2(&r, CommunityPoAINetwork, 0, 0, allowedNodes, nil); err != nil {
+		if errors.Is(err, poaireceipt.ErrTampered) && r.ReceiptID != expectedID {
+			return r, ErrInvalidReceiptID
+		}
+		return r, ErrInvalidSignature
+	}
+	return r, nil
+}
+
+// ComputeFaultProofSHA256 commits to verifiable cryptographic fault evidence
+// (reason, offending identity, lease, payload digest, signature, and public key)
+// required before any stake slash is recorded.
+func ComputeFaultProofSHA256(reason Zen8SlashReason, deviceID, leaseID, taskID, receiptID, payloadSHA256, sigB64, pubKeyB64 string) string {
+	h := sha256.New()
+	for _, part := range []string{
+		"hanzo-fault-proof-v1",
+		string(reason),
+		strings.TrimSpace(deviceID),
+		strings.TrimSpace(leaseID),
+		strings.TrimSpace(taskID),
+		strings.TrimSpace(receiptID),
+		strings.TrimSpace(payloadSHA256),
+		strings.TrimSpace(sigB64),
+		strings.TrimSpace(pubKeyB64),
+	} {
+		_, _ = h.Write([]byte(part))
+		_, _ = h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // SubmitReceiptRequest submits a signed receipt for a leased community task.
 type SubmitReceiptRequest struct {
 	ReceiptID             string         `json:"receipt_id"`
 	Payload               ReceiptPayload `json:"payload"`
-	Signature             string         `json:"signature"` // Ed25519 sig, unpadded base64url
+	Signature             string         `json:"signature"` // FIPS 204 ML-DSA-65 sig, base64url/base64
 	ObservedFrobeniusNorm *float64       `json:"observed_frobenius_norm,omitempty"`
 	Now                   time.Time      `json:"now,omitempty"`
 }
 
-// SlashEvent records an emitted deterministic Byzantine slash (10%-25%).
+// SlashEvent records an emitted deterministic Byzantine slash (10%-25%) backed
+// by verifiable cryptographic fault evidence.
 type SlashEvent struct {
-	DeviceID       string            `json:"device_id"`
-	OwnerSubject   string            `json:"owner_subject"`
-	OrgID          string            `json:"org_id"`
-	LeaseID        string            `json:"lease_id,omitempty"`
-	TaskID         string            `json:"task_id,omitempty"`
-	ReceiptID      string            `json:"receipt_id,omitempty"`
-	Decision       Zen8SlashDecision `json:"decision"`
-	StakeAmount    float64           `json:"stake_amount"`
-	SlashedAmount  float64           `json:"slashed_amount"`
-	OccurredAt     time.Time         `json:"occurred_at"`
-	DiagnosticNote string            `json:"diagnostic_note,omitempty"`
+	DeviceID         string            `json:"device_id"`
+	OwnerSubject     string            `json:"owner_subject"`
+	OrgID            string            `json:"org_id"`
+	LeaseID          string            `json:"lease_id,omitempty"`
+	TaskID           string            `json:"task_id,omitempty"`
+	ReceiptID        string            `json:"receipt_id,omitempty"`
+	FaultProofSHA256 string            `json:"fault_proof_sha256"`
+	Decision         Zen8SlashDecision `json:"decision"`
+	StakeAmount      float64           `json:"stake_amount"`
+	SlashedAmount    float64           `json:"slashed_amount"`
+	OccurredAt       time.Time         `json:"occurred_at"`
+	DiagnosticNote   string            `json:"diagnostic_note,omitempty"`
 }
 
 // SubmitOutcome is the server-authoritative result of SubmitReceipt.
@@ -554,6 +754,7 @@ type CommunityScheduler struct {
 	tasks          map[string]*queuedTask
 	taskOrder      []string
 	leases         map[string]*activeLease
+	expiredLeases  map[string]string // leaseID -> deviceID (expired leases never slash)
 	consumedNonces map[string]string // nonce -> deviceID
 	slashLog       []SlashEvent
 	seq            int64
@@ -584,24 +785,9 @@ func NewCommunityScheduler(cfg CommunitySchedulerConfig) *CommunityScheduler {
 		nodes:          make(map[string]*CommunityNode),
 		tasks:          make(map[string]*queuedTask),
 		leases:         make(map[string]*activeLease),
+		expiredLeases:  make(map[string]string),
 		consumedNonces: make(map[string]string),
 	}
-}
-
-func decodeEd25519PublicKey(b64 string) (ed25519.PublicKey, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(b64)
-	if err != nil || len(raw) != ed25519.PublicKeySize || base64.RawURLEncoding.EncodeToString(raw) != b64 {
-		return nil, ErrInvalidPublicKey
-	}
-	return ed25519.PublicKey(raw), nil
-}
-
-func decodeEd25519Signature(b64 string) ([]byte, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(b64)
-	if err != nil || len(raw) != ed25519.SignatureSize || base64.RawURLEncoding.EncodeToString(raw) != b64 {
-		return nil, ErrInvalidSignature
-	}
-	return raw, nil
 }
 
 func randomHex(nBytes int) (string, error) {
@@ -613,8 +799,8 @@ func randomHex(nBytes int) (string, error) {
 }
 
 // RegisterNode registers or updates a community node's public compute profile.
-// Fail-closed: rejects any device whose share_scope != "network", invalid Ed25519
-// public key, or unsupported backend.
+// Fail-closed: rejects any device whose share_scope != "network", invalid
+// FIPS 204 ML-DSA-65 public key, or unsupported backend.
 func (s *CommunityScheduler) RegisterNode(node CommunityNode) error {
 	deviceID := strings.TrimSpace(node.Device.DeviceID)
 	if deviceID == "" {
@@ -624,7 +810,7 @@ func (s *CommunityScheduler) RegisterNode(node CommunityNode) error {
 	if scope != CommunityShareScope {
 		return ErrNotNetworkScoped
 	}
-	if _, err := decodeEd25519PublicKey(node.PublicKey); err != nil {
+	if _, err := DecodeMLDSA65PublicKey(node.PublicKey); err != nil {
 		return err
 	}
 	backend := normalizeBackend(node.Backend)
@@ -711,11 +897,15 @@ func (s *CommunityScheduler) EnqueueTask(task CommunityTask) error {
 }
 
 func (s *CommunityScheduler) reclaimExpiredLocked(now time.Time) {
+	if s.expiredLeases == nil {
+		s.expiredLeases = make(map[string]string)
+	}
 	for leaseID, al := range s.leases {
 		if !now.Before(al.lease.ExpiresAt) {
 			if qt, ok := s.tasks[al.lease.TaskID]; ok && qt.leasedBy == leaseID && !qt.completed {
 				qt.leasedBy = ""
 			}
+			s.expiredLeases[leaseID] = al.lease.DeviceID
 			delete(s.leases, leaseID)
 		}
 	}
@@ -836,7 +1026,7 @@ func (s *CommunityScheduler) LeaseTask(req LeaseRequest) (*TaskLease, error) {
 func (s *CommunityScheduler) applySlashLocked(
 	node *CommunityNode,
 	reason Zen8SlashReason,
-	leaseID, taskID, receiptID, note string,
+	leaseID, taskID, receiptID, faultProofSHA256, note string,
 	now time.Time,
 ) *SubmitOutcome {
 	decision := EvaluateSlash(reason)
@@ -851,17 +1041,18 @@ func (s *CommunityScheduler) applySlashLocked(
 	}
 
 	ev := SlashEvent{
-		DeviceID:       node.Device.DeviceID,
-		OwnerSubject:   node.Device.OwnerSubject,
-		OrgID:          node.Device.OrgID,
-		LeaseID:        leaseID,
-		TaskID:         taskID,
-		ReceiptID:      receiptID,
-		Decision:       decision,
-		StakeAmount:    node.Device.StakeAmount,
-		SlashedAmount:  decision.SlashedAmount(node.Device.StakeAmount),
-		OccurredAt:     now,
-		DiagnosticNote: note,
+		DeviceID:         node.Device.DeviceID,
+		OwnerSubject:     node.Device.OwnerSubject,
+		OrgID:            node.Device.OrgID,
+		LeaseID:          leaseID,
+		TaskID:           taskID,
+		ReceiptID:        receiptID,
+		FaultProofSHA256: faultProofSHA256,
+		Decision:         decision,
+		StakeAmount:      node.Device.StakeAmount,
+		SlashedAmount:    decision.SlashedAmount(node.Device.StakeAmount),
+		OccurredAt:       now,
+		DiagnosticNote:   note,
 	}
 	s.slashLog = append(s.slashLog, ev)
 
@@ -888,16 +1079,15 @@ func (s *CommunityScheduler) applySlashLocked(
 	}
 }
 
-// SubmitReceipt verifies the canonical Ed25519-signed receipt (`rcpt-<sha256[:16]>`),
-// non-replay nonce, active lease match, deterministic verifier pass, and Frobenius
-// norm / cosine poisoning bounds.
+// SubmitReceipt verifies the canonical FIPS 204 ML-DSA-65 signed receipt
+// (`rcpt-<sha256[:16]>` under `"hanzo-receipt-v2:" + payloadSHA256`), non-replay
+// nonce, active lease match, deterministic verifier pass, and Frobenius norm /
+// cosine poisoning bounds.
 //
-// On pass: records the verified work receipt and advances the contributor through
-// EvaluateZen8Contributor (unlocking "zen8-beta" + ComputeSIWeight credit after
-// 48h / >99% availability across Stage 1 + committed D+1 epoch).
-//
-// On tamper / poison / replay / forged signature: invokes EvaluateSlash, forfeits
-// epoch credit, revokes "zen8-beta", and records a 10%-25% SlashEvent.
+// Fault-proof slashing invariant: network partitions, transient timeouts, and
+// expired or evicted leases NEVER slash a node (returning ErrLeaseExpired or
+// ErrLeaseNotFound). Every slash requires verifiable cryptographic fault
+// evidence committed to FaultProofSHA256.
 func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOutcome, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -916,69 +1106,106 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 		return nil, ErrNodeSlashed
 	}
 
-	// 1. Check NaN/Inf poisoning before canonicalization so poisoned floats trigger a 25% fraud slash.
-	if !isFinite(req.Payload.FrobeniusNorm) || !isFinite(req.Payload.CosineSimilarity) || !isFinite(req.Payload.VerifierPassRate) {
-		return s.applySlashLocked(node, SlashReasonNaNInfPoisoning, req.Payload.LeaseID, req.Payload.TaskID, req.ReceiptID, "non-finite metric in receipt", now), nil
-	}
-	if req.ObservedFrobeniusNorm != nil && !isFinite(*req.ObservedFrobeniusNorm) {
-		return s.applySlashLocked(node, SlashReasonNaNInfPoisoning, req.Payload.LeaseID, req.Payload.TaskID, req.ReceiptID, "non-finite observed frobenius norm", now), nil
-	}
-
-	// 2. Canonical payload digest (`rcpt-<sha256[:16]>`) and Ed25519 signature check.
-	canonical, err := CanonicalReceiptPayload(req.Payload)
-	if err != nil {
-		return s.applySlashLocked(node, SlashReasonForgedReceipt, req.Payload.LeaseID, req.Payload.TaskID, req.ReceiptID, err.Error(), now), nil
-	}
-	expectedID := ComputeReceiptID(canonical)
-	if req.ReceiptID != "" && req.ReceiptID != expectedID {
-		return s.applySlashLocked(node, SlashReasonForgedReceipt, req.Payload.LeaseID, req.Payload.TaskID, req.ReceiptID, "receipt_id mismatch with canonical payload digest", now), nil
-	}
-
-	pub, err := decodeEd25519PublicKey(node.PublicKey)
-	if err != nil {
-		return nil, err
-	}
-	sig, err := decodeEd25519Signature(req.Signature)
-	if err != nil || !ed25519.Verify(pub, canonical, sig) {
-		return s.applySlashLocked(node, SlashReasonForgedSignature, req.Payload.LeaseID, req.Payload.TaskID, expectedID, "ed25519 signature verification failed", now), nil
-	}
-
-	// 3. Non-replay nonce check (after verifying it came from this device's key).
 	nonce := strings.TrimSpace(req.Payload.Nonce)
-	if nonce == "" {
-		return s.applySlashLocked(node, SlashReasonForgedReceipt, req.Payload.LeaseID, req.Payload.TaskID, expectedID, "empty nonce", now), nil
-	}
-	if _, replayed := s.consumedNonces[nonce]; replayed {
-		return s.applySlashLocked(node, SlashReasonReplayFraud, req.Payload.LeaseID, req.Payload.TaskID, expectedID, "replayed lease nonce", now), nil
+	leaseID := strings.TrimSpace(req.Payload.LeaseID)
+
+	// 1. Replay fraud check: a cryptographically valid poaireceipt v2 ML-DSA-65
+	// receipt reusing an already-consumed nonce is irrefutable fault evidence.
+	if nonce != "" {
+		if _, replayed := s.consumedNonces[nonce]; replayed {
+			vr, err := VerifyPoAIReceiptV2(node.PublicKey, req.Payload, req.ReceiptID, req.Signature)
+			if err != nil {
+				return nil, err
+			}
+			proof := ComputeFaultProofSHA256(SlashReasonReplayFraud, deviceID, leaseID, req.Payload.TaskID, vr.ReceiptID, vr.PayloadSHA256, req.Signature, node.PublicKey)
+			return s.applySlashLocked(node, SlashReasonReplayFraud, leaseID, req.Payload.TaskID, vr.ReceiptID, proof, "replayed lease nonce signed by device key", now), nil
+		}
 	}
 
-	// 4. Active lease match & expiry check.
-	al, ok := s.leases[req.Payload.LeaseID]
+	// 2. Active lease check BEFORE slashing: expired or missing/evicted leases
+	// (e.g. network partition or transient timeout) NEVER trigger a stake slash.
+	al, ok := s.leases[leaseID]
 	if !ok {
-		return s.applySlashLocked(node, SlashReasonForgedReceipt, req.Payload.LeaseID, req.Payload.TaskID, expectedID, "unknown lease_id", now), nil
-	}
-	if al.lease.DeviceID != node.Device.DeviceID ||
-		al.lease.TaskID != req.Payload.TaskID ||
-		al.lease.TaskKind != req.Payload.TaskKind ||
-		al.lease.Nonce != nonce ||
-		al.lease.EpochDate != req.Payload.EpochDate {
-		return s.applySlashLocked(node, SlashReasonForgedReceipt, req.Payload.LeaseID, req.Payload.TaskID, expectedID, "receipt fields do not match issued lease", now), nil
+		if _, expired := s.expiredLeases[leaseID]; expired {
+			return nil, ErrLeaseExpired
+		}
+		return nil, ErrLeaseNotFound
 	}
 	if now.After(al.lease.ExpiresAt) {
 		if qt, ok := s.tasks[al.lease.TaskID]; ok && qt.leasedBy == al.lease.LeaseID && !qt.completed {
 			qt.leasedBy = ""
 		}
+		if s.expiredLeases == nil {
+			s.expiredLeases = make(map[string]string)
+		}
+		s.expiredLeases[al.lease.LeaseID] = al.lease.DeviceID
 		delete(s.leases, al.lease.LeaseID)
 		return nil, ErrLeaseExpired
+	}
+	if al.lease.DeviceID != node.Device.DeviceID {
+		return nil, ErrLeaseMismatch
+	}
+
+	// 3. NaN/Inf poisoning on an active lease bound to this device.
+	if !isFinite(req.Payload.FrobeniusNorm) || !isFinite(req.Payload.CosineSimilarity) || !isFinite(req.Payload.VerifierPassRate) {
+		rawSum := sha256.Sum256([]byte(fmt.Sprintf("%+v", req.Payload)))
+		proof := ComputeFaultProofSHA256(SlashReasonNaNInfPoisoning, deviceID, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, hex.EncodeToString(rawSum[:]), req.Signature, node.PublicKey)
+		return s.applySlashLocked(node, SlashReasonNaNInfPoisoning, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, proof, "non-finite metric in receipt", now), nil
+	}
+	if req.ObservedFrobeniusNorm != nil && !isFinite(*req.ObservedFrobeniusNorm) {
+		rawSum := sha256.Sum256([]byte(fmt.Sprintf("%+v", req.Payload)))
+		proof := ComputeFaultProofSHA256(SlashReasonNaNInfPoisoning, deviceID, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, hex.EncodeToString(rawSum[:]), req.Signature, node.PublicKey)
+		return s.applySlashLocked(node, SlashReasonNaNInfPoisoning, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, proof, "non-finite observed frobenius norm", now), nil
+	}
+
+	// 4. Canonical v2 receipt verification via hanzo.ai/o11y/pkg/poaireceipt.VerifyV2.
+	vr, err := VerifyPoAIReceiptV2(node.PublicKey, req.Payload, req.ReceiptID, req.Signature)
+	if err != nil {
+		if errors.Is(err, ErrInvalidPublicKey) {
+			return nil, err
+		}
+		if errors.Is(err, ErrInvalidReceiptID) {
+			// Verify the underlying signature over the expected receipt_id first so
+			// receipt_id tampering is distinguished cleanly from forged signature.
+			if vrSig, serr := VerifyPoAIReceiptV2(node.PublicKey, req.Payload, "", req.Signature); serr == nil {
+				proof := ComputeFaultProofSHA256(SlashReasonForgedReceipt, deviceID, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, vrSig.PayloadSHA256, req.Signature, node.PublicKey)
+				return s.applySlashLocked(node, SlashReasonForgedReceipt, al.lease.LeaseID, al.lease.TaskID, req.ReceiptID, proof, "receipt_id mismatch with canonical v2 digest", now), nil
+			}
+		}
+		payloadSHA := vr.PayloadSHA256
+		if payloadSHA == "" {
+			rawSum := sha256.Sum256([]byte(fmt.Sprintf("%+v", req.Payload)))
+			payloadSHA = hex.EncodeToString(rawSum[:])
+		}
+		rcptID := vr.ReceiptID
+		if rcptID == "" {
+			rcptID = req.ReceiptID
+		}
+		proof := ComputeFaultProofSHA256(SlashReasonForgedSignature, deviceID, al.lease.LeaseID, al.lease.TaskID, rcptID, payloadSHA, req.Signature, node.PublicKey)
+		return s.applySlashLocked(node, SlashReasonForgedSignature, al.lease.LeaseID, al.lease.TaskID, rcptID, proof, "poaireceipt.VerifyV2 ml-dsa-65 verification failed", now), nil
+	}
+	expectedID := vr.ReceiptID
+	payloadSHA := vr.PayloadSHA256
+
+	// Signature is cryptographically bound to node's ML-DSA-65 private key via poaireceipt.VerifyV2.
+	if nonce == "" ||
+		al.lease.TaskID != req.Payload.TaskID ||
+		al.lease.TaskKind != req.Payload.TaskKind ||
+		al.lease.Nonce != nonce ||
+		al.lease.EpochDate != req.Payload.EpochDate {
+		proof := ComputeFaultProofSHA256(SlashReasonForgedReceipt, deviceID, al.lease.LeaseID, al.lease.TaskID, expectedID, payloadSHA, req.Signature, node.PublicKey)
+		return s.applySlashLocked(node, SlashReasonForgedReceipt, al.lease.LeaseID, al.lease.TaskID, expectedID, proof, "signed receipt fields do not match issued lease", now), nil
 	}
 
 	// 5. Norm spoofing, Frobenius norm cap, cosine poisoning, and deterministic verifier checks.
 	if req.Payload.FrobeniusNorm < 0 {
-		return s.applySlashLocked(node, SlashReasonNormSpoofing, al.lease.LeaseID, al.lease.TaskID, expectedID, "negative frobenius norm", now), nil
+		proof := ComputeFaultProofSHA256(SlashReasonNormSpoofing, deviceID, al.lease.LeaseID, al.lease.TaskID, expectedID, payloadSHA, req.Signature, node.PublicKey)
+		return s.applySlashLocked(node, SlashReasonNormSpoofing, al.lease.LeaseID, al.lease.TaskID, expectedID, proof, "negative frobenius norm", now), nil
 	}
 	if req.ObservedFrobeniusNorm != nil {
 		if *req.ObservedFrobeniusNorm < 0 || math.Abs(*req.ObservedFrobeniusNorm-req.Payload.FrobeniusNorm) > s.cfg.NormSpoofTolerance {
-			return s.applySlashLocked(node, SlashReasonNormSpoofing, al.lease.LeaseID, al.lease.TaskID, expectedID, "claimed frobenius norm diverges from verifier measurement", now), nil
+			proof := ComputeFaultProofSHA256(SlashReasonNormSpoofing, deviceID, al.lease.LeaseID, al.lease.TaskID, expectedID, payloadSHA, req.Signature, node.PublicKey)
+			return s.applySlashLocked(node, SlashReasonNormSpoofing, al.lease.LeaseID, al.lease.TaskID, expectedID, proof, "claimed frobenius norm diverges from verifier measurement", now), nil
 		}
 	}
 	maxNorm := al.task.MaxFrobeniusNorm
@@ -986,7 +1213,8 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 		maxNorm = s.cfg.MaxFrobeniusNorm
 	}
 	if req.Payload.FrobeniusNorm > maxNorm {
-		return s.applySlashLocked(node, SlashReasonNormExceedsCap, al.lease.LeaseID, al.lease.TaskID, expectedID, fmt.Sprintf("frobenius_norm %.4f > %.4f", req.Payload.FrobeniusNorm, maxNorm), now), nil
+		proof := ComputeFaultProofSHA256(SlashReasonNormExceedsCap, deviceID, al.lease.LeaseID, al.lease.TaskID, expectedID, payloadSHA, req.Signature, node.PublicKey)
+		return s.applySlashLocked(node, SlashReasonNormExceedsCap, al.lease.LeaseID, al.lease.TaskID, expectedID, proof, fmt.Sprintf("frobenius_norm %.4f > %.4f", req.Payload.FrobeniusNorm, maxNorm), now), nil
 	}
 
 	minCos := al.task.MinCosineSimilarity
@@ -994,7 +1222,8 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 		minCos = s.cfg.MinCosineSimilarity
 	}
 	if req.Payload.CosineSimilarity < minCos || req.Payload.CosineSimilarity > 1.0001 || req.Payload.CosineSimilarity < -1.0001 {
-		return s.applySlashLocked(node, SlashReasonCosineOutlier, al.lease.LeaseID, al.lease.TaskID, expectedID, fmt.Sprintf("cosine_similarity %.4f outside [%.4f, 1.0]", req.Payload.CosineSimilarity, minCos), now), nil
+		proof := ComputeFaultProofSHA256(SlashReasonCosineOutlier, deviceID, al.lease.LeaseID, al.lease.TaskID, expectedID, payloadSHA, req.Signature, node.PublicKey)
+		return s.applySlashLocked(node, SlashReasonCosineOutlier, al.lease.LeaseID, al.lease.TaskID, expectedID, proof, fmt.Sprintf("cosine_similarity %.4f outside [%.4f, 1.0]", req.Payload.CosineSimilarity, minCos), now), nil
 	}
 
 	minPass := al.task.MinVerifierPassRate
@@ -1002,7 +1231,8 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 		minPass = s.cfg.MinVerifierPassRate
 	}
 	if !req.Payload.VerifierPassed || req.Payload.VerifierPassRate < minPass {
-		return s.applySlashLocked(node, SlashReasonLowVerifierPassRate, al.lease.LeaseID, al.lease.TaskID, expectedID, fmt.Sprintf("verifier_passed=%v pass_rate=%.4f < %.4f", req.Payload.VerifierPassed, req.Payload.VerifierPassRate, minPass), now), nil
+		proof := ComputeFaultProofSHA256(SlashReasonLowVerifierPassRate, deviceID, al.lease.LeaseID, al.lease.TaskID, expectedID, payloadSHA, req.Signature, node.PublicKey)
+		return s.applySlashLocked(node, SlashReasonLowVerifierPassRate, al.lease.LeaseID, al.lease.TaskID, expectedID, proof, fmt.Sprintf("verifier_passed=%v pass_rate=%.4f < %.4f", req.Payload.VerifierPassed, req.Payload.VerifierPassRate, minPass), now), nil
 	}
 
 	// 6. Verified pass: consume nonce, close lease, mark task complete, append Zen8WorkReceipt.
@@ -1329,6 +1559,7 @@ func (s *CommunityScheduler) RestoreSnapshot(snap CommunitySnapshot) {
 	}
 
 	s.leases = make(map[string]*activeLease, len(snap.Leases))
+	s.expiredLeases = make(map[string]string)
 	for _, al := range snap.Leases {
 		t := al.Task
 		t.AllowedBackends = slices.Clone(al.Task.AllowedBackends)

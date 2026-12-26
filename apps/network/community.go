@@ -70,8 +70,8 @@ type CommunityNodeRegisterIn struct {
 	OwnerSubject string `json:"owner_subject,omitempty"`
 	// ShareScope declares the device's sharing scope and MUST equal "network".
 	ShareScope string `json:"share_scope"`
-	// PublicKey is the device's 32-byte Ed25519 public key encoded as unpadded
-	// base64url, used to verify hanzo-community-receipt/1 work receipts.
+	// PublicKey is the device's 1952-byte FIPS 204 ML-DSA-65 public key encoded
+	// as base64url or base64, used to verify hanzo-receipt-v2 work receipts.
 	PublicKey string `json:"public_key"`
 	// Backend is the device's compute backend: metal, cuda, rocm, wgpu,
 	// ios-metal, or cpu.
@@ -108,7 +108,7 @@ type CommunityNodeView struct {
 	OwnerSubject string `json:"owner_subject"`
 	// ShareScope is the validated sharing scope ("network").
 	ShareScope string `json:"share_scope"`
-	// PublicKey is the device's unpadded base64url Ed25519 public key.
+	// PublicKey is the device's FIPS 204 ML-DSA-65 public key.
 	PublicKey string `json:"public_key"`
 	// Backend is the normalized compute backend (metal, cuda, rocm, wgpu,
 	// ios-metal, or cpu).
@@ -315,7 +315,7 @@ type CommunityTaskLeaseView struct {
 }
 
 // CommunityReceiptPayloadIn is the canonical signed payload covered by the
-// device's Ed25519 hanzo-community-receipt/1 signature.
+// device's FIPS 204 ML-DSA-65 hanzo-receipt-v2 signature.
 type CommunityReceiptPayloadIn struct {
 	// LeaseID is the active lease identifier being fulfilled.
 	LeaseID string `json:"lease_id"`
@@ -343,15 +343,15 @@ type CommunityReceiptPayloadIn struct {
 	IssuedAt time.Time `json:"issued_at"`
 }
 
-// CommunityTaskSubmitIn submits an Ed25519-signed work receipt for an active
-// task lease.
+// CommunityTaskSubmitIn submits a FIPS 204 ML-DSA-65 signed work receipt
+// for an active task lease.
 type CommunityTaskSubmitIn struct {
 	// ReceiptID is the canonical receipt identifier `rcpt-<sha256[:16]>`.
 	ReceiptID string `json:"receipt_id"`
-	// Payload is the canonical receipt structure signed by the device's Ed25519 key.
+	// Payload is the canonical receipt structure signed by the device's ML-DSA-65 key.
 	Payload CommunityReceiptPayloadIn `json:"payload"`
-	// Signature is the unpadded base64url Ed25519 signature over the canonical
-	// hanzo-community-receipt/1 serialization of Payload.
+	// Signature is the base64url/base64 FIPS 204 ML-DSA-65 signature over
+	// "hanzo-receipt-v2:" + sha256(canonical(Payload)).
 	Signature string `json:"signature"`
 	// ObservedFrobeniusNorm optionally carries an independent verifier norm
 	// measurement to detect norm spoofing.
@@ -381,6 +381,9 @@ type CommunitySlashDecisionView struct {
 	SlashFraction float64 `json:"slash_fraction"`
 	// SlashedAmount is the exact stake amount slashed for this violation.
 	SlashedAmount float64 `json:"slashed_amount"`
+	// FaultProofSHA256 is the 64-hex SHA-256 commitment to the verifiable
+	// cryptographic fault evidence supporting this slash.
+	FaultProofSHA256 string `json:"fault_proof_sha256"`
 }
 
 // CommunityTaskSubmitOut is the server-authoritative outcome of submitting a
@@ -526,14 +529,21 @@ type NetworkSettlementView struct {
 	SlashedAmount float64 `json:"slashed_amount,omitempty"`
 	// SlashReason is the deterministic Byzantine violation category for slash records.
 	SlashReason string `json:"slash_reason,omitempty"`
+	// FaultProofSHA256 is the 64-hex SHA-256 commitment to verifiable
+	// cryptographic fault evidence (required for all slash records).
+	FaultProofSHA256 string `json:"fault_proof_sha256,omitempty"`
 	// ReceiptID is the canonical work receipt identifier (`rcpt-<sha256[:16]>`).
 	ReceiptID string `json:"receipt_id,omitempty"`
 	// ReceiptSHA256 is the full 64-hex-character SHA-256 digest of the canonical receipt payload.
 	ReceiptSHA256 string `json:"receipt_sha256"`
 	// Status is the outbox relay state: "pending" or "settled".
 	Status string `json:"status"`
-	// TxHash is the on-chain settlement transaction hash once acknowledged.
+	// TxHash is the on-chain settlement transaction hash once observed or finalized.
 	TxHash string `json:"tx_hash,omitempty"`
+	// FinalizedBlock is the confirmed L1 finalized block height (> 0 required for "settled").
+	FinalizedBlock uint64 `json:"finalized_block,omitempty"`
+	// FinalityProof is the 0x-prefixed 64-hex finalized block hash or finality proof digest.
+	FinalityProof string `json:"finality_proof,omitempty"`
 	// AckedBy is the SuperAdmin subject that acknowledged on-chain settlement.
 	AckedBy string `json:"acked_by,omitempty"`
 	// CreatedAt is the UTC timestamp when the settlement record was enqueued.
@@ -550,12 +560,18 @@ type NetworkSettlementList struct {
 }
 
 // NetworkSettlementAckIn acknowledges on-chain relay of a pending settlement
-// record with its confirmed transaction hash. SuperAdmin only.
+// record. Transitioning status to "settled" requires verified on-chain finality
+// (`finalized_block > 0` and a valid 0x-prefixed 64-hex `finality_proof`); bare
+// unconfirmed transaction hashes are recorded as "pending". SuperAdmin only.
 type NetworkSettlementAckIn struct {
-	// SettlementID is the deterministic settlement identifier (`stl-<hex>`) to mark settled.
+	// SettlementID is the deterministic settlement identifier (`stl-<hex>`) to update.
 	SettlementID string `json:"settlement_id"`
-	// TxHash is the confirmed 0x-prefixed 64-hex-character on-chain transaction hash.
+	// TxHash is the 0x-prefixed 64-hex-character on-chain transaction hash.
 	TxHash string `json:"tx_hash"`
+	// FinalizedBlock is the confirmed L1 finalized block height (> 0 required to mark settled).
+	FinalizedBlock uint64 `json:"finalized_block,omitempty"`
+	// FinalityProof is the 0x-prefixed 64-hex finalized block hash or finality proof digest.
+	FinalityProof string `json:"finality_proof,omitempty"`
 }
 
 // ---- Authorization & Helpers ----
@@ -611,6 +627,9 @@ func communityZipError(err error) error {
 		return zip.ErrConflict(err.Error())
 	case errors.Is(err, entitlement.ErrInvalidSignature):
 		return zip.ErrUnauthorized(err.Error())
+	case errors.Is(err, errMissingFaultProof),
+		errors.Is(err, errInvalidFinalityProof):
+		return zip.ErrBadRequest(err.Error())
 	case strings.Contains(err.Error(), "duplicate task_id"):
 		return zip.ErrConflict(err.Error())
 	default:
@@ -657,14 +676,17 @@ func toSettlementView(r SettlementRecord) NetworkSettlementView {
 		Availability:    r.Availability,
 		StakeAmount:     r.StakeAmount,
 		StakeMultiplier: r.StakeMultiplier,
-		SlashBPS:        r.SlashBPS,
-		SlashedAmount:   r.SlashedAmount,
-		SlashReason:     r.SlashReason,
-		ReceiptID:       r.ReceiptID,
-		ReceiptSHA256:   r.ReceiptSHA256,
-		Status:          r.Status,
-		TxHash:          r.TxHash,
-		AckedBy:         r.AckedBy,
+		SlashBPS:         r.SlashBPS,
+		SlashedAmount:    r.SlashedAmount,
+		SlashReason:      r.SlashReason,
+		FaultProofSHA256: r.FaultProofSHA256,
+		ReceiptID:        r.ReceiptID,
+		ReceiptSHA256:    r.ReceiptSHA256,
+		Status:           r.Status,
+		TxHash:           r.TxHash,
+		FinalizedBlock:   r.FinalizedBlock,
+		FinalityProof:    r.FinalityProof,
+		AckedBy:          r.AckedBy,
 		CreatedAt:       r.CreatedAt,
 		SettledAt:       r.SettledAt,
 	}
@@ -1061,8 +1083,10 @@ func (o ops) submitCommunityTask(ctx context.Context, in *CommunityTaskSubmitIn)
 	}
 	if outcome.SlashDecision != nil {
 		slashedAmt := 0.0
+		faultProof := ""
 		if outcome.SlashEvent != nil {
 			slashedAmt = outcome.SlashEvent.SlashedAmount
+			faultProof = outcome.SlashEvent.FaultProofSHA256
 		}
 		out.SlashDecision = &CommunitySlashDecisionView{
 			Reason:               string(outcome.SlashDecision.Reason),
@@ -1074,6 +1098,7 @@ func (o ops) submitCommunityTask(ctx context.Context, in *CommunityTaskSubmitIn)
 			SlashBPS:             outcome.SlashDecision.SlashBPS,
 			SlashFraction:        outcome.SlashDecision.SlashFraction,
 			SlashedAmount:        slashedAmt,
+			FaultProofSHA256:     faultProof,
 		}
 	}
 	if settlement != nil {
@@ -1172,13 +1197,15 @@ func (o ops) listNetworkSettlements(ctx context.Context, in *NetworkSettlementQu
 	return &NetworkSettlementList{Settlements: out}, nil
 }
 
-// ackNetworkSettlement marks a pending on-chain settlement record as settled
-// with its confirmed transaction hash.
+// ackNetworkSettlement records an on-chain transaction hash and verified
+// finality proof for a pending settlement record.
 //
 // SuperAdmin only: gated both by the /v1/admin/network route group and inside
 // the op via principal.SuperFrom. Fail-closed on empty or malformed tx_hash
-// (requires 0x + 64 hex chars). Idempotent when called repeatedly with the same
-// tx_hash, and returns 409 Conflict if already settled under a different hash.
+// (requires 0x + 64 hex chars). Transitioning to "settled" requires verified
+// finality (`finalized_block > 0` and valid 0x + 64 hex `finality_proof`); bare
+// unconfirmed tx hashes remain "pending". Idempotent on matching finality and
+// returns 409 Conflict if already acknowledged with conflicting tx/finality data.
 func (o ops) ackNetworkSettlement(ctx context.Context, in *NetworkSettlementAckIn) (*NetworkSettlementView, error) {
 	who := cloud.Who(ctx)
 	if !principal.SuperFrom(ctx) {
@@ -1204,7 +1231,7 @@ func (o ops) ackNetworkSettlement(ctx context.Context, in *NetworkSettlementAckI
 	}
 
 	actor := strings.TrimSpace(who.User)
-	rec, err := st.AckSettlement(ctx, settlementID, in.TxHash, actor, o.meshNow())
+	rec, err := st.AckSettlement(ctx, settlementID, in.TxHash, in.FinalizedBlock, in.FinalityProof, actor, o.meshNow())
 	if err != nil {
 		return nil, communityZipError(err)
 	}
@@ -1212,10 +1239,13 @@ func (o ops) ackNetworkSettlement(ctx context.Context, in *NetworkSettlementAckI
 	if o.s.State.trail != nil {
 		_ = o.audit(ctx, ackSettlementAction, rec.SettlementID, rec.OrgID, actor, true,
 			audit.Outcome{Result: "allow", Status: http.StatusOK}, map[string]any{
-				"settlement_id": rec.SettlementID,
-				"tx_hash":       rec.TxHash,
-				"chain_id":      rec.ChainID,
-				"kind":          rec.Kind,
+				"settlement_id":   rec.SettlementID,
+				"tx_hash":         rec.TxHash,
+				"finalized_block": rec.FinalizedBlock,
+				"finality_proof":  rec.FinalityProof,
+				"status":          rec.Status,
+				"chain_id":        rec.ChainID,
+				"kind":            rec.Kind,
 			})
 	}
 

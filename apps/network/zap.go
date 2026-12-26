@@ -210,9 +210,10 @@ func codeToTaskKind(c byte) entitlement.TaskKind {
 	}
 }
 
-// EncodeNetAttachBin encodes a node attach payload in pure little-endian binary ZAP.
+// EncodeNetAttachBin encodes a node attach payload (including FIPS 204 ML-DSA-65
+// public key) in pure little-endian binary ZAP.
 func EncodeNetAttachBin(in CommunityNodeRegisterIn) []byte {
-	w := newBinWriter(128 + len(in.Heartbeats)*9)
+	w := newBinWriter(3072 + len(in.Heartbeats)*9)
 	w.u8(netZapWireVersion)
 	var flags byte
 	if in.OptedIn {
@@ -565,9 +566,10 @@ func DecodeNetTaskPushBin(payload []byte) (CommunityTaskLeaseView, error) {
 	}, nil
 }
 
-// EncodeNetSubmitBin encodes a signed Ed25519 receipt submission in pure binary ZAP.
+// EncodeNetSubmitBin encodes a FIPS 204 ML-DSA-65 signed receipt submission
+// (0x0203) in pure binary ZAP.
 func EncodeNetSubmitBin(in CommunityTaskSubmitIn) []byte {
-	w := newBinWriter(256)
+	w := newBinWriter(5120)
 	w.u8(netZapWireVersion)
 	w.u8(taskKindToCode(entitlement.TaskKind(in.Payload.TaskKind)))
 	var flags byte

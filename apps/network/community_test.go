@@ -1,16 +1,17 @@
 package network
 
 import (
-	"crypto/ed25519"
+	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"hanzo.ai/cloud/apps/entitlement"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
@@ -20,17 +21,23 @@ import (
 
 type communityKeypair struct {
 	pubB64 string
-	priv   ed25519.PrivateKey
+	pub    *mldsa65.PublicKey
+	priv   *mldsa65.PrivateKey
 }
 
 func newCommunityKeypair(t *testing.T) communityKeypair {
 	t.Helper()
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	pub, priv, err := mldsa65.GenerateKey(rand.Reader)
 	if err != nil {
-		t.Fatalf("ed25519 keygen: %v", err)
+		t.Fatalf("mldsa65 keygen: %v", err)
+	}
+	pubB64, err := entitlement.EncodeMLDSA65PublicKey(pub)
+	if err != nil {
+		t.Fatalf("EncodeMLDSA65PublicKey: %v", err)
 	}
 	return communityKeypair{
-		pubB64: base64.RawURLEncoding.EncodeToString(pub),
+		pubB64: pubB64,
+		pub:    pub,
 		priv:   priv,
 	}
 }
@@ -85,7 +92,7 @@ func makeHeartbeatRange(deviceID string, start, end time.Time, step time.Duratio
 	return out
 }
 
-func signCommunityReceipt(t *testing.T, priv ed25519.PrivateKey, p CommunityReceiptPayloadIn) (string, string) {
+func signCommunityReceipt(t *testing.T, priv *mldsa65.PrivateKey, p CommunityReceiptPayloadIn) (string, string) {
 	t.Helper()
 	id, sig, err := entitlement.SignReceipt(priv, entitlement.ReceiptPayload{
 		LeaseID:          p.LeaseID,
@@ -461,7 +468,11 @@ func TestCommunityEndToEndLifecycleSettlementAndTierCaps(t *testing.T) {
 		t.Fatalf("globex expected 0 settlements, got %d", len(globexList.Settlements))
 	}
 
-	// POST /v1/admin/network/settlements/ack: fail-closed on malformed tx_hash, idempotent on same hash, 409 on conflict.
+	// POST /v1/admin/network/settlements/ack:
+	// - fail-closed on malformed tx_hash or finality_proof
+	// - bare unconfirmed tx_hash (finalized_block=0 or missing finality_proof) remains PENDING (never settled!)
+	// - verified finality (finalized_block > 0 + valid finality_proof) transitions to SETTLED
+	// - idempotent on matching finality, 409 Conflict on mismatch
 	for _, badHash := range []string{"", "0x1234", "not-hex", "0x" + "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"} {
 		code, _ = meshReq(t, app, http.MethodPost, "/v1/admin/network/settlements/ack", asSuper(), NetworkSettlementAckIn{
 			SettlementID: stl1.SettlementID, TxHash: badHash,
@@ -471,20 +482,47 @@ func TestCommunityEndToEndLifecycleSettlementAndTierCaps(t *testing.T) {
 		}
 	}
 	txHash1 := "0xABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+	finalityProof1 := "0x9999888877776666555544443333222211110000aaaabbbbccccddddeeeeffff"
+
+	// Bare unconfirmed tx_hash MUST stay pending (SettledAt == nil, FinalizedBlock == 0).
 	code, raw = meshReq(t, app, http.MethodPost, "/v1/admin/network/settlements/ack", asSuper(), NetworkSettlementAckIn{
 		SettlementID: stl1.SettlementID, TxHash: txHash1,
 	})
 	if code != http.StatusOK {
-		t.Fatalf("ack settlement1 = %d: %s", code, raw)
+		t.Fatalf("ack bare tx_hash = %d: %s", code, raw)
+	}
+	var pendingAck NetworkSettlementView
+	_ = json.Unmarshal(raw, &pendingAck)
+	if pendingAck.Status != SettlementStatusPending || pendingAck.SettledAt != nil || pendingAck.FinalizedBlock != 0 ||
+		pendingAck.TxHash != "0xabcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" {
+		t.Fatalf("bare unconfirmed tx_hash must remain pending, got %+v", pendingAck)
+	}
+
+	// Malformed finality_proof fails closed with 400.
+	code, _ = meshReq(t, app, http.MethodPost, "/v1/admin/network/settlements/ack", asSuper(), NetworkSettlementAckIn{
+		SettlementID: stl1.SettlementID, TxHash: txHash1, FinalizedBlock: 10042, FinalityProof: "not-a-proof",
+	})
+	if code != http.StatusBadRequest {
+		t.Fatalf("ack malformed finality_proof = %d, want 400", code)
+	}
+
+	// Confirmed finality (FinalizedBlock > 0 + valid FinalityProof) transitions to settled.
+	code, raw = meshReq(t, app, http.MethodPost, "/v1/admin/network/settlements/ack", asSuper(), NetworkSettlementAckIn{
+		SettlementID: stl1.SettlementID, TxHash: txHash1, FinalizedBlock: 10042, FinalityProof: finalityProof1,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("ack finalized settlement1 = %d: %s", code, raw)
 	}
 	var acked NetworkSettlementView
 	_ = json.Unmarshal(raw, &acked)
-	if acked.Status != SettlementStatusSettled || acked.TxHash != "0xabcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" || acked.SettledAt == nil {
+	if acked.Status != SettlementStatusSettled ||
+		acked.TxHash != "0xabcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" ||
+		acked.FinalizedBlock != 10042 || acked.FinalityProof != finalityProof1 || acked.SettledAt == nil {
 		t.Fatalf("unexpected acked view: %+v", acked)
 	}
-	// Idempotent replay with same tx_hash returns 200.
+	// Idempotent replay with same tx_hash + finality returns 200.
 	code, _ = meshReq(t, app, http.MethodPost, "/v1/admin/network/settlements/ack", asSuper(), NetworkSettlementAckIn{
-		SettlementID: stl1.SettlementID, TxHash: txHash1,
+		SettlementID: stl1.SettlementID, TxHash: txHash1, FinalizedBlock: 10042, FinalityProof: finalityProof1,
 	})
 	if code != http.StatusOK {
 		t.Fatalf("idempotent ack = %d, want 200", code)
@@ -492,9 +530,17 @@ func TestCommunityEndToEndLifecycleSettlementAndTierCaps(t *testing.T) {
 	// Conflicting tx_hash returns 409 Conflict.
 	code, _ = meshReq(t, app, http.MethodPost, "/v1/admin/network/settlements/ack", asSuper(), NetworkSettlementAckIn{
 		SettlementID: stl1.SettlementID, TxHash: "0x1111111111111111111111111111111111111111111111111111111111111111",
+		FinalizedBlock: 10042, FinalityProof: finalityProof1,
 	})
 	if code != http.StatusConflict {
 		t.Fatalf("conflicting tx_hash ack = %d, want 409", code)
+	}
+	// Conflicting finality block returns 409 Conflict.
+	code, _ = meshReq(t, app, http.MethodPost, "/v1/admin/network/settlements/ack", asSuper(), NetworkSettlementAckIn{
+		SettlementID: stl1.SettlementID, TxHash: txHash1, FinalizedBlock: 99999, FinalityProof: finalityProof1,
+	})
+	if code != http.StatusConflict {
+		t.Fatalf("conflicting finalized_block ack = %d, want 409", code)
 	}
 }
 
@@ -602,8 +648,8 @@ func TestCommunityByzantineSlashAndRestartDurability(t *testing.T) {
 	if evilOut.Accepted || !evilOut.Slashed || evilOut.SlashDecision == nil || evilOut.SlashDecision.SlashBPS != entitlement.Zen8SlashBpsFraud {
 		t.Fatalf("expected 2500 bps fraud slash, got %+v", evilOut)
 	}
-	if evilOut.Settlement == nil || evilOut.Settlement.Kind != SettlementKindSlash || evilOut.Settlement.SlashBPS != 2500 || evilOut.Settlement.SlashedAmount != 1000.0 {
-		t.Fatalf("expected persistent 25%% slash settlement (1000 of 4000), got %+v", evilOut.Settlement)
+	if evilOut.Settlement == nil || evilOut.Settlement.Kind != SettlementKindSlash || evilOut.Settlement.SlashBPS != 2500 || evilOut.Settlement.SlashedAmount != 1000.0 || len(evilOut.Settlement.FaultProofSHA256) != 64 {
+		t.Fatalf("expected persistent 25%% slash settlement (1000 of 4000) with 64-hex fault_proof_sha256, got %+v", evilOut.Settlement)
 	}
 
 	// Honest node leases the next task (task-2, released when evil-1 was slashed!) BEFORE restart.
@@ -783,5 +829,69 @@ func TestCommunityNormTamperingSlashAndAntiWhaleForfeit(t *testing.T) {
 	}
 	if len(whaleOut.Settlements) != 0 {
 		t.Fatalf("forfeited whale must emit 0 settlements, got %d", len(whaleOut.Settlements))
+	}
+}
+
+// TestSettlementIdempotentReceiptIDsAndFaultProofRequired proves:
+// 1. Duplicate (kind, receipt_id) settlements are structurally idempotent even under a different settlement_id.
+// 2. Conflicting receipt_sha256 for the same receipt_id fails closed with conflict.
+// 3. Slash settlements without a cryptographic fault_proof_sha256 fail closed.
+func TestSettlementIdempotentReceiptIDsAndFaultProofRequired(t *testing.T) {
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	holder := newCommunityHolder(t.TempDir(), luxlog.New("test"), func() time.Time { return now })
+	t.Cleanup(func() { _ = holder.Close() })
+	st, err := holder.Get()
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+
+	ctx := context.Background()
+	tx, err := st.d.BeginWrite(ctx, st.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// 1. Slash without FaultProofSHA256 MUST fail closed.
+	_, _, err = insertSettlementTx(ctx, tx, SettlementRecord{
+		SettlementID: "stl-bad-slash", Kind: SettlementKindSlash, OrgID: "acme",
+		DeviceID: "dev-1", ChainID: DefaultSettlementChainID, SlashBPS: 2500,
+		ReceiptID: "rcpt-aaaaaaaaaaaaaaaa", ReceiptSHA256: "aaaa", Status: SettlementStatusPending, CreatedAt: now,
+	})
+	if !errors.Is(err, errMissingFaultProof) {
+		t.Fatalf("slash without fault proof = %v, want errMissingFaultProof", err)
+	}
+
+	// 2. Insert epoch_credit settlement for rcpt-1111111111111111.
+	first, inserted, err := insertSettlementTx(ctx, tx, SettlementRecord{
+		SettlementID: "stl-credit-1", Kind: SettlementKindEpochCredit, OrgID: "acme",
+		DeviceID: "dev-1", ChainID: DefaultSettlementChainID, SICredit: 12.5,
+		ReceiptID: "rcpt-1111111111111111", ReceiptSHA256: "1111111111111111111111111111111111111111111111111111111111111111",
+		Status: SettlementStatusPending, CreatedAt: now,
+	})
+	if err != nil || !inserted {
+		t.Fatalf("first insert = (%+v, %v, %v)", first, inserted, err)
+	}
+
+	// 3. Re-inserting same receipt_id under a different settlement_id returns existing idempotently.
+	dup, inserted2, err := insertSettlementTx(ctx, tx, SettlementRecord{
+		SettlementID: "stl-credit-2-dup", Kind: SettlementKindEpochCredit, OrgID: "acme",
+		DeviceID: "dev-1", ChainID: DefaultSettlementChainID, SICredit: 12.5,
+		ReceiptID: "rcpt-1111111111111111", ReceiptSHA256: "1111111111111111111111111111111111111111111111111111111111111111",
+		Status: SettlementStatusPending, CreatedAt: now,
+	})
+	if err != nil || inserted2 || dup.SettlementID != first.SettlementID {
+		t.Fatalf("duplicate receipt_id must be idempotent: got (%+v, %v, %v)", dup, inserted2, err)
+	}
+
+	// 4. Conflicting receipt_sha256 for the same receipt_id fails closed.
+	_, _, err = insertSettlementTx(ctx, tx, SettlementRecord{
+		SettlementID: "stl-credit-3-conflict", Kind: SettlementKindEpochCredit, OrgID: "acme",
+		DeviceID: "dev-1", ChainID: DefaultSettlementChainID, SICredit: 12.5,
+		ReceiptID: "rcpt-1111111111111111", ReceiptSHA256: "2222222222222222222222222222222222222222222222222222222222222222",
+		Status: SettlementStatusPending, CreatedAt: now,
+	})
+	if !errors.Is(err, errSettlementConflict) {
+		t.Fatalf("conflicting receipt digest = %v, want errSettlementConflict", err)
 	}
 }

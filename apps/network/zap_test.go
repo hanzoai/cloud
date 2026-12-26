@@ -4,15 +4,14 @@ package network
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/binary"
 	"net"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/coder/websocket"
 	luxlog "lux.network/log"
 	"zap-proto.io/go/rpc"
@@ -37,11 +36,14 @@ func (s stubNetVerifier) Validate(raw string) (cloud.VerifiedIdentity, error) {
 }
 
 func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	pub, priv, err := mldsa65.GenerateKey(rand.Reader)
 	if err != nil {
-		t.Fatalf("GenerateKey: %v", err)
+		t.Fatalf("mldsa65.GenerateKey: %v", err)
 	}
-	pubB64 := base64.RawURLEncoding.EncodeToString(pub)
+	pubB64, err := entitlement.EncodeMLDSA65PublicKey(pub)
+	if err != nil {
+		t.Fatalf("EncodeMLDSA65PublicKey: %v", err)
+	}
 
 	baseTime := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
 	now := baseTime.Add(49 * time.Hour)
@@ -208,5 +210,95 @@ func TestNetworkZapInstantPushAndSubmit(t *testing.T) {
 	}
 	if !accepted || slashed || gotID != rcptID || len(gotSHA) != 64 || gotState != "committed_epoch" {
 		t.Fatalf("unexpected binary submit ack: accepted=%v slashed=%v id=%s sha=%d state=%s", accepted, slashed, gotID, len(gotSHA), gotState)
+	}
+
+	// 4. Verify forged ML-DSA-65 signature over binary ZAP 0x0203 triggers fault-proof slash!
+	_, wrongPriv, err := mldsa65.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("mldsa65 wrong key: %v", err)
+	}
+	_, err = cs.EnqueueTask(ctx, entitlement.CommunityTask{
+		TaskID:           "task-zap-push-2-forged",
+		Kind:             entitlement.TaskVerifierEval,
+		ModelID:          "zen7-35b-a3b",
+		ModelParamsB:     35,
+		RequiredMemoryGB: 24,
+		MinTier:          entitlement.Tier2GPU,
+		AllowedBackends:  []entitlement.ComputeBackend{entitlement.BackendMetal},
+		PayloadHash:      "sha256:def456",
+		Priority:         5,
+	}, now)
+	if err != nil {
+		t.Fatalf("EnqueueTask 2: %v", err)
+	}
+	if pushed := st.hub.PushMatching(ctx, cs, now); pushed != 1 {
+		t.Fatalf("PushMatching 2 = %d, want 1", pushed)
+	}
+	_, push2Raw, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("read push 2: %v", err)
+	}
+	push2Res, err := rpc.ParseResponse(push2Raw)
+	if err != nil || len(push2Res.Body) < 5 || binary.LittleEndian.Uint32(push2Res.Body[:4]) != MethodNetTaskPush {
+		t.Fatalf("push 2 response = %+v err=%v", push2Res, err)
+	}
+	lease2, err := DecodeNetTaskPushBin(push2Res.Body[4:])
+	if err != nil {
+		t.Fatalf("DecodeNetTaskPushBin 2: %v", err)
+	}
+	forgedPayload := entitlement.ReceiptPayload{
+		LeaseID:          lease2.LeaseID,
+		TaskID:           lease2.TaskID,
+		TaskKind:         entitlement.TaskVerifierEval,
+		DeviceID:         "dev_zap_node_1",
+		EpochDate:        lease2.EpochDate,
+		Nonce:            lease2.Nonce,
+		OutputDigest:     "sha256:forged999",
+		VerifierPassed:   true,
+		VerifierPassRate: 1.0,
+		FrobeniusNorm:    1.25,
+		CosineSimilarity: 0.92,
+		IssuedAt:         now,
+	}
+	forgedID, forgedSig, err := entitlement.SignReceipt(wrongPriv, forgedPayload)
+	if err != nil {
+		t.Fatalf("SignReceipt forged: %v", err)
+	}
+	forgedSubmit := EncodeNetSubmitBin(CommunityTaskSubmitIn{
+		ReceiptID: forgedID,
+		Payload: CommunityReceiptPayloadIn{
+			LeaseID:          forgedPayload.LeaseID,
+			TaskID:           forgedPayload.TaskID,
+			TaskKind:         string(forgedPayload.TaskKind),
+			DeviceID:         forgedPayload.DeviceID,
+			EpochDate:        forgedPayload.EpochDate,
+			Nonce:            forgedPayload.Nonce,
+			OutputDigest:     forgedPayload.OutputDigest,
+			VerifierPassed:   forgedPayload.VerifierPassed,
+			VerifierPassRate: forgedPayload.VerifierPassRate,
+			FrobeniusNorm:    forgedPayload.FrobeniusNorm,
+			CosineSimilarity: forgedPayload.CosineSimilarity,
+			IssuedAt:         forgedPayload.IssuedAt,
+		},
+		Signature: forgedSig,
+	})
+	if err := conn.Write(ctx, websocket.MessageBinary, rpc.BuildRequest(rpc.Call{Method: MethodNetSubmit, PromiseID: 3, Payload: forgedSubmit})); err != nil {
+		t.Fatalf("write forged submit: %v", err)
+	}
+	_, forgedRaw, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("read forged submit ack: %v", err)
+	}
+	forgedRes, err := rpc.ParseResponse(forgedRaw)
+	if err != nil || forgedRes.Status != http.StatusOK || forgedRes.PromiseID != 3 {
+		t.Fatalf("forged submit ack = %+v err=%v", forgedRes, err)
+	}
+	acc2, slash2, _, _, _, state2, err := DecodeNetSubmitAckBin(forgedRes.Body)
+	if err != nil || acc2 || !slash2 || state2 != "slashed" {
+		t.Fatalf("forged ML-DSA-65 over ZAP 0x0203 must slash: acc=%v slash=%v state=%s err=%v", acc2, slash2, state2, err)
+	}
+	stls, err := cs.ListSettlements(ctx, "hanzo", SettlementStatusPending, SettlementKindSlash, 10)
+	if err != nil || len(stls) != 1 || len(stls[0].FaultProofSHA256) != 64 {
+		t.Fatalf("expected 1 slash settlement with 64-hex fault_proof_sha256, got %+v err=%v", stls, err)
 	}
 }

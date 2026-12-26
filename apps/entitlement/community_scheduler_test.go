@@ -4,9 +4,7 @@ package entitlement
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"math"
@@ -15,21 +13,29 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 )
 
 type testKeypair struct {
 	pubB64 string
-	priv   ed25519.PrivateKey
+	pub    *mldsa65.PublicKey
+	priv   *mldsa65.PrivateKey
 }
 
 func newTestKeypair(t *testing.T) testKeypair {
 	t.Helper()
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	pub, priv, err := mldsa65.GenerateKey(rand.Reader)
 	if err != nil {
-		t.Fatalf("ed25519 keygen: %v", err)
+		t.Fatalf("mldsa65 keygen: %v", err)
+	}
+	pubB64, err := EncodeMLDSA65PublicKey(pub)
+	if err != nil {
+		t.Fatalf("EncodeMLDSA65PublicKey: %v", err)
 	}
 	return testKeypair{
-		pubB64: base64.RawURLEncoding.EncodeToString(pub),
+		pubB64: pubB64,
+		pub:    pub,
 		priv:   priv,
 	}
 }
@@ -516,8 +522,8 @@ func TestCommunitySlashingOnTamperPoisonReplayAndForgedSig(t *testing.T) {
 				t.Fatalf("slash must forfeit epoch credit & revoke zen8-beta: %+v", out.SlashDecision)
 			}
 			wantSlashedAmt := 2000.0 * float64(tc.wantSlashBPS) / 10000.0
-			if out.SlashEvent == nil || out.SlashEvent.SlashedAmount != wantSlashedAmt {
-				t.Fatalf("slashed amount = %+v, want %v", out.SlashEvent, wantSlashedAmt)
+			if out.SlashEvent == nil || out.SlashEvent.SlashedAmount != wantSlashedAmt || len(out.SlashEvent.FaultProofSHA256) != 64 {
+				t.Fatalf("slashed event invalid (amount or missing fault proof): %+v, want amount=%v", out.SlashEvent, wantSlashedAmt)
 			}
 			if out.AccessDecision == nil || out.AccessDecision.Allowed {
 				t.Fatalf("slashed node must be denied zen8-beta access: %+v", out.AccessDecision)
@@ -558,8 +564,46 @@ func TestCommunitySlashingOnTamperPoisonReplayAndForgedSig(t *testing.T) {
 		if err != nil {
 			t.Fatalf("replay submit err: %v", err)
 		}
-		if out2.Accepted || !out2.Slashed || out2.SlashDecision == nil || out2.SlashDecision.Reason != SlashReasonReplayFraud || out2.SlashDecision.SlashBPS != Zen8SlashBpsFraud {
-			t.Fatalf("replay should trigger 25%% SlashReasonReplayFraud, got %+v", out2)
+		if out2.Accepted || !out2.Slashed || out2.SlashDecision == nil || out2.SlashDecision.Reason != SlashReasonReplayFraud || out2.SlashDecision.SlashBPS != Zen8SlashBpsFraud || out2.SlashEvent == nil || len(out2.SlashEvent.FaultProofSHA256) != 64 {
+			t.Fatalf("replay should trigger 25%% SlashReasonReplayFraud with fault proof, got %+v", out2)
+		}
+	})
+
+	// Fault-proof slashing invariant: network partition / expired or reclaimed lease MUST NEVER slash.
+	t.Run("network_partition_expired_lease_never_slashes", func(t *testing.T) {
+		sched := NewCommunityScheduler(CommunitySchedulerConfig{LeaseTTL: 5 * time.Minute})
+		kp := newTestKeypair(t)
+		node := makeQualifiedCommunityNode(t, "dev-honest-part", "alice", "acme", BackendMetal, 32, 20, 1000, kp, day0, day2Mid.Add(20*time.Minute))
+		_ = sched.RegisterNode(node)
+		_ = sched.EnqueueTask(CommunityTask{TaskID: "t-p1", Kind: TaskInferenceShard, ModelID: "zen-35b-a3b", ModelParamsB: 35.0, PayloadHash: "hp1"})
+		lease, err := sched.LeaseTask(LeaseRequest{DeviceID: "dev-honest-part", Now: day2Mid})
+		if err != nil {
+			t.Fatalf("lease: %v", err)
+		}
+		// Simulate partition exceeding LeaseTTL AND another scheduler pass reclaiming the expired lease.
+		afterPartition := day2Mid.Add(10 * time.Minute)
+		sched.reclaimExpiredLocked(afterPartition)
+
+		p := ReceiptPayload{
+			LeaseID: lease.LeaseID, TaskID: lease.TaskID, TaskKind: lease.TaskKind,
+			DeviceID: lease.DeviceID, EpochDate: lease.EpochDate, Nonce: lease.Nonce,
+			OutputDigest: "ok-late", VerifierPassed: true, VerifierPassRate: 1.0,
+			FrobeniusNorm: 1.0, CosineSimilarity: 0.99, IssuedAt: day2Mid.Add(4 * time.Minute),
+		}
+		id, sig, err := SignReceipt(kp.priv, p)
+		if err != nil {
+			t.Fatalf("SignReceipt: %v", err)
+		}
+		out, err := sched.SubmitReceipt(SubmitReceiptRequest{ReceiptID: id, Payload: p, Signature: sig, Now: afterPartition})
+		if !errors.Is(err, ErrLeaseExpired) || out != nil {
+			t.Fatalf("expected ErrLeaseExpired with no slash after partition, got out=%+v err=%v", out, err)
+		}
+		got, ok := sched.GetNode("dev-honest-part")
+		if !ok || got.Device.Slashed {
+			t.Fatalf("honest node MUST NOT be slashed on network partition / expired lease: %+v", got.Device)
+		}
+		if len(sched.SlashEvents()) != 0 {
+			t.Fatalf("expected 0 slash events after network partition, got %d", len(sched.SlashEvents()))
 		}
 	})
 }

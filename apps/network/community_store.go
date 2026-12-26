@@ -52,13 +52,26 @@ const (
 )
 
 var (
-	errSettlementNotFound = errors.New("network: settlement record not found")
-	errSettlementConflict = errors.New("network: settlement already settled with a different tx_hash")
-	errInvalidTxHash      = errors.New("network: tx_hash must be a 0x-prefixed 64-hex-character hash")
-	errInvalidChainID     = errors.New("network: chain_id must be 36963 (Hanzo L1) or 96369 (Lux)")
+	errSettlementNotFound   = errors.New("network: settlement record not found")
+	errSettlementConflict   = errors.New("network: settlement conflict with existing tx_hash, finality, or receipt")
+	errInvalidTxHash        = errors.New("network: tx_hash must be a 0x-prefixed 64-hex-character hash")
+	errInvalidFinalityProof = errors.New("network: finality_proof must be a 0x-prefixed 64-hex-character hash")
+	errMissingFaultProof    = errors.New("network: slash settlement requires verifiable cryptographic fault_proof_sha256")
+	errInvalidChainID       = errors.New("network: chain_id must be 36963 (Hanzo L1) or 96369 (Lux)")
 
 	txHashRE = regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`)
 )
+
+func normalizeFinalityProof(raw string) (string, error) {
+	h := strings.TrimSpace(raw)
+	if h == "" {
+		return "", nil
+	}
+	if !txHashRE.MatchString(h) {
+		return "", errInvalidFinalityProof
+	}
+	return strings.ToLower(h), nil
+}
 
 func normalizeSettlementChainID(chainID int64) (int64, error) {
 	if chainID == 0 {
@@ -116,16 +129,19 @@ type SettlementRecord struct {
 	Availability    float64
 	StakeAmount     float64
 	StakeMultiplier float64
-	SlashBPS        int
-	SlashedAmount   float64
-	SlashReason     string
-	ReceiptID       string
-	ReceiptSHA256   string
-	Status          string
-	TxHash          string
-	AckedBy         string
-	CreatedAt       time.Time
-	SettledAt       *time.Time
+	SlashBPS         int
+	SlashedAmount    float64
+	SlashReason      string
+	FaultProofSHA256 string
+	ReceiptID        string
+	ReceiptSHA256    string
+	Status           string
+	TxHash           string
+	FinalizedBlock   uint64
+	FinalityProof    string
+	AckedBy          string
+	CreatedAt        time.Time
+	SettledAt        *time.Time
 }
 
 type communityHolder struct {
@@ -298,18 +314,35 @@ CREATE TABLE IF NOT EXISTS network_settlements (
   slash_bps        INTEGER NOT NULL DEFAULT 0,
   slashed_amount   DOUBLE PRECISION NOT NULL DEFAULT 0,
   slash_reason     TEXT NOT NULL DEFAULT '',
+  fault_proof_sha256 TEXT NOT NULL DEFAULT '',
   receipt_id       TEXT NOT NULL DEFAULT '',
   receipt_sha256   TEXT NOT NULL DEFAULT '',
   status           TEXT NOT NULL,
   tx_hash          TEXT NOT NULL DEFAULT '',
+  finalized_block  BIGINT NOT NULL DEFAULT 0,
+  finality_proof   TEXT NOT NULL DEFAULT '',
   acked_by         TEXT NOT NULL DEFAULT '',
   created_at_ns    BIGINT NOT NULL,
   settled_at_ns    BIGINT NOT NULL DEFAULT 0
 )`, `
 CREATE INDEX IF NOT EXISTS ix_network_settlements_org ON network_settlements(org_id, seq DESC)`, `
-CREATE INDEX IF NOT EXISTS ix_network_settlements_status ON network_settlements(status, seq DESC)`} {
+CREATE INDEX IF NOT EXISTS ix_network_settlements_status ON network_settlements(status, seq DESC)`, `
+CREATE UNIQUE INDEX IF NOT EXISTS ux_network_settlements_receipt ON network_settlements(kind, receipt_id) WHERE receipt_id != ''`} {
 			if _, err := tx.ExecContext(ctx, ddl); err != nil {
 				return err
+			}
+		}
+		// Additive column upgrades for existing databases.
+		for _, alter := range []string{
+			`ALTER TABLE network_settlements ADD COLUMN fault_proof_sha256 TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE network_settlements ADD COLUMN finalized_block BIGINT NOT NULL DEFAULT 0`,
+			`ALTER TABLE network_settlements ADD COLUMN finality_proof TEXT NOT NULL DEFAULT ''`,
+		} {
+			if _, err := tx.ExecContext(ctx, alter); err != nil {
+				low := strings.ToLower(err.Error())
+				if !strings.Contains(low, "duplicate column") && !strings.Contains(low, "already exists") {
+					return err
+				}
 			}
 		}
 		return nil
@@ -698,10 +731,13 @@ VALUES ($1,$2,$3,$4,$5,$6)`)
 }
 
 func insertSettlementTx(ctx context.Context, tx *sql.Tx, rec SettlementRecord) (SettlementRecord, bool, error) {
+	if rec.Kind == SettlementKindSlash && strings.TrimSpace(rec.FaultProofSHA256) == "" {
+		return SettlementRecord{}, false, errMissingFaultProof
+	}
 	if err := dialect.Text(
 		rec.SettlementID, rec.Kind, rec.OrgID, rec.OwnerSubject, rec.DeviceID,
-		rec.TaskID, rec.LeaseID, rec.EpochDate, rec.SlashReason,
-		rec.ReceiptID, rec.ReceiptSHA256, rec.Status, rec.TxHash, rec.AckedBy,
+		rec.TaskID, rec.LeaseID, rec.EpochDate, rec.SlashReason, rec.FaultProofSHA256,
+		rec.ReceiptID, rec.ReceiptSHA256, rec.Status, rec.TxHash, rec.FinalityProof, rec.AckedBy,
 	); err != nil {
 		return SettlementRecord{}, false, err
 	}
@@ -714,6 +750,28 @@ func insertSettlementTx(ctx context.Context, tx *sql.Tx, rec SettlementRecord) (
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return SettlementRecord{}, false, fmt.Errorf("check settlement: %w", err)
+	}
+
+	// Enforce idempotent receipt IDs across settlements of the same kind.
+	if rec.ReceiptID != "" {
+		var existingID string
+		rerr := tx.QueryRowContext(ctx,
+			`SELECT settlement_id FROM network_settlements WHERE kind=$1 AND receipt_id=$2 LIMIT 1`,
+			rec.Kind, rec.ReceiptID,
+		).Scan(&existingID)
+		if rerr == nil {
+			existing, qerr := querySettlementByID(ctx, tx, existingID)
+			if qerr != nil {
+				return SettlementRecord{}, false, qerr
+			}
+			if existing.DeviceID != rec.DeviceID || (rec.ReceiptSHA256 != "" && existing.ReceiptSHA256 != "" && existing.ReceiptSHA256 != rec.ReceiptSHA256) {
+				return SettlementRecord{}, false, errSettlementConflict
+			}
+			return existing, false, nil
+		}
+		if !errors.Is(rerr, sql.ErrNoRows) {
+			return SettlementRecord{}, false, fmt.Errorf("check settlement receipt_id: %w", rerr)
+		}
 	}
 
 	var maxSeq int64
@@ -731,15 +789,15 @@ INSERT INTO network_settlements (
   settlement_id, seq, kind, org_id, owner_subject, device_id,
   task_id, lease_id, epoch_date, chain_id,
   si_credit, base_compute, availability, stake_amount, stake_multiplier,
-  slash_bps, slashed_amount, slash_reason,
-  receipt_id, receipt_sha256, status, tx_hash, acked_by,
+  slash_bps, slashed_amount, slash_reason, fault_proof_sha256,
+  receipt_id, receipt_sha256, status, tx_hash, finalized_block, finality_proof, acked_by,
   created_at_ns, settled_at_ns
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
 		rec.SettlementID, rec.Seq, rec.Kind, rec.OrgID, rec.OwnerSubject, rec.DeviceID,
 		rec.TaskID, rec.LeaseID, rec.EpochDate, rec.ChainID,
 		rec.SICredit, rec.BaseCompute, rec.Availability, rec.StakeAmount, rec.StakeMultiplier,
-		rec.SlashBPS, rec.SlashedAmount, rec.SlashReason,
-		rec.ReceiptID, rec.ReceiptSHA256, rec.Status, rec.TxHash, rec.AckedBy,
+		rec.SlashBPS, rec.SlashedAmount, rec.SlashReason, rec.FaultProofSHA256,
+		rec.ReceiptID, rec.ReceiptSHA256, rec.Status, rec.TxHash, int64(rec.FinalizedBlock), rec.FinalityProof, rec.AckedBy,
 		rec.CreatedAt.UTC().UnixNano(), settledNs,
 	)
 	if err != nil {
@@ -1112,23 +1170,24 @@ VALUES ($1,$2,$3,$4,$5,$6)`,
 			reason := string(outcome.SlashEvent.Decision.Reason)
 			stlID := deterministicSettlementID(SettlementKindSlash, deviceID, leaseID, outcome.ReceiptID, reason)
 			rec := SettlementRecord{
-				SettlementID:  stlID,
-				Kind:          SettlementKindSlash,
-				OrgID:         outcome.SlashEvent.OrgID,
-				OwnerSubject:  outcome.SlashEvent.OwnerSubject,
-				DeviceID:      deviceID,
-				TaskID:        taskID,
-				LeaseID:       leaseID,
-				EpochDate:     epochDate,
-				ChainID:       cid,
-				StakeAmount:   outcome.SlashEvent.StakeAmount,
-				SlashBPS:      outcome.SlashEvent.Decision.SlashBPS,
-				SlashedAmount: outcome.SlashEvent.SlashedAmount,
-				SlashReason:   reason,
-				ReceiptID:     outcome.ReceiptID,
-				ReceiptSHA256: receiptSHA,
-				Status:        SettlementStatusPending,
-				CreatedAt:     nowUTC,
+				SettlementID:     stlID,
+				Kind:             SettlementKindSlash,
+				OrgID:            outcome.SlashEvent.OrgID,
+				OwnerSubject:     outcome.SlashEvent.OwnerSubject,
+				DeviceID:         deviceID,
+				TaskID:           taskID,
+				LeaseID:          leaseID,
+				EpochDate:        epochDate,
+				ChainID:          cid,
+				StakeAmount:      outcome.SlashEvent.StakeAmount,
+				SlashBPS:         outcome.SlashEvent.Decision.SlashBPS,
+				SlashedAmount:    outcome.SlashEvent.SlashedAmount,
+				SlashReason:      reason,
+				FaultProofSHA256: outcome.SlashEvent.FaultProofSHA256,
+				ReceiptID:        outcome.ReceiptID,
+				ReceiptSHA256:    receiptSHA,
+				Status:           SettlementStatusPending,
+				CreatedAt:        nowUTC,
 			}
 			insertedRec, _, err := insertSettlementTx(ctx, tx, rec)
 			if err != nil {
@@ -1238,16 +1297,20 @@ func (s *communityStore) CohortSnapshot(now time.Time) entitlement.CohortSummary
 
 func scanSettlementRow(scan func(dest ...any) error) (SettlementRecord, error) {
 	var r SettlementRecord
+	var finalizedBlock int64
 	var createdNs, settledNs int64
 	if err := scan(
 		&r.SettlementID, &r.Seq, &r.Kind, &r.OrgID, &r.OwnerSubject, &r.DeviceID,
 		&r.TaskID, &r.LeaseID, &r.EpochDate, &r.ChainID,
 		&r.SICredit, &r.BaseCompute, &r.Availability, &r.StakeAmount, &r.StakeMultiplier,
-		&r.SlashBPS, &r.SlashedAmount, &r.SlashReason,
-		&r.ReceiptID, &r.ReceiptSHA256, &r.Status, &r.TxHash, &r.AckedBy,
+		&r.SlashBPS, &r.SlashedAmount, &r.SlashReason, &r.FaultProofSHA256,
+		&r.ReceiptID, &r.ReceiptSHA256, &r.Status, &r.TxHash, &finalizedBlock, &r.FinalityProof, &r.AckedBy,
 		&createdNs, &settledNs,
 	); err != nil {
 		return SettlementRecord{}, err
+	}
+	if finalizedBlock > 0 {
+		r.FinalizedBlock = uint64(finalizedBlock)
 	}
 	r.CreatedAt = time.Unix(0, createdNs).UTC()
 	if settledNs > 0 {
@@ -1262,8 +1325,8 @@ func querySettlementByID(ctx context.Context, q sqlQuerier, settlementID string)
 SELECT settlement_id, seq, kind, org_id, owner_subject, device_id,
        task_id, lease_id, epoch_date, chain_id,
        si_credit, base_compute, availability, stake_amount, stake_multiplier,
-       slash_bps, slashed_amount, slash_reason,
-       receipt_id, receipt_sha256, status, tx_hash, acked_by,
+       slash_bps, slashed_amount, slash_reason, fault_proof_sha256,
+       receipt_id, receipt_sha256, status, tx_hash, finalized_block, finality_proof, acked_by,
        created_at_ns, settled_at_ns
 FROM network_settlements WHERE settlement_id=$1`, settlementID)
 	rec, err := scanSettlementRow(row.Scan)
@@ -1304,8 +1367,8 @@ func (s *communityStore) ListSettlements(ctx context.Context, orgFilter, statusF
 SELECT settlement_id, seq, kind, org_id, owner_subject, device_id,
        task_id, lease_id, epoch_date, chain_id,
        si_credit, base_compute, availability, stake_amount, stake_multiplier,
-       slash_bps, slashed_amount, slash_reason,
-       receipt_id, receipt_sha256, status, tx_hash, acked_by,
+       slash_bps, slashed_amount, slash_reason, fault_proof_sha256,
+       receipt_id, receipt_sha256, status, tx_hash, finalized_block, finality_proof, acked_by,
        created_at_ns, settled_at_ns
 FROM network_settlements`
 	if len(conds) > 0 {
@@ -1331,7 +1394,7 @@ FROM network_settlements`
 	return out, rows.Err()
 }
 
-func (s *communityStore) AckSettlement(ctx context.Context, settlementID, txHash, ackedBy string, now time.Time) (SettlementRecord, error) {
+func (s *communityStore) AckSettlement(ctx context.Context, settlementID, txHash string, finalizedBlock uint64, finalityProof, ackedBy string, now time.Time) (SettlementRecord, error) {
 	id := strings.TrimSpace(settlementID)
 	if id == "" {
 		return SettlementRecord{}, errors.New("network: settlement_id is required")
@@ -1340,10 +1403,16 @@ func (s *communityStore) AckSettlement(ctx context.Context, settlementID, txHash
 	if err != nil {
 		return SettlementRecord{}, err
 	}
-	ackedBy = strings.TrimSpace(ackedBy)
-	if err := dialect.Text(id, normHash, ackedBy); err != nil {
+	normProof, err := normalizeFinalityProof(finalityProof)
+	if err != nil {
 		return SettlementRecord{}, err
 	}
+	ackedBy = strings.TrimSpace(ackedBy)
+	if err := dialect.Text(id, normHash, normProof, ackedBy); err != nil {
+		return SettlementRecord{}, err
+	}
+
+	verifiedFinality := finalizedBlock > 0 && normProof != ""
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1359,20 +1428,39 @@ func (s *communityStore) AckSettlement(ctx context.Context, settlementID, txHash
 		return SettlementRecord{}, err
 	}
 	if existing.Status == SettlementStatusSettled {
-		if strings.EqualFold(existing.TxHash, normHash) {
-			return existing, nil
+		if !strings.EqualFold(existing.TxHash, normHash) {
+			return SettlementRecord{}, errSettlementConflict
 		}
+		if verifiedFinality && (existing.FinalizedBlock != finalizedBlock || !strings.EqualFold(existing.FinalityProof, normProof)) {
+			return SettlementRecord{}, errSettlementConflict
+		}
+		return existing, nil
+	}
+	if existing.TxHash != "" && !strings.EqualFold(existing.TxHash, normHash) {
 		return SettlementRecord{}, errSettlementConflict
 	}
 
-	nowUTC := now.UTC()
-	if _, err := tx.ExecContext(ctx, `
+	if !verifiedFinality {
+		// Bare unconfirmed tx_hash: record observed hash while remaining pending
+		// until FinalizedBlock > 0 and a verified FinalityProof are confirmed.
+		if _, err := tx.ExecContext(ctx, `
 UPDATE network_settlements
-SET status=$1, tx_hash=$2, acked_by=$3, settled_at_ns=$4
-WHERE settlement_id=$5`,
-		SettlementStatusSettled, normHash, ackedBy, nowUTC.UnixNano(), id,
-	); err != nil {
-		return SettlementRecord{}, fmt.Errorf("ack settlement: %w", err)
+SET tx_hash=$1, acked_by=$2
+WHERE settlement_id=$3`,
+			normHash, ackedBy, id,
+		); err != nil {
+			return SettlementRecord{}, fmt.Errorf("record pending settlement tx: %w", err)
+		}
+	} else {
+		nowUTC := now.UTC()
+		if _, err := tx.ExecContext(ctx, `
+UPDATE network_settlements
+SET status=$1, tx_hash=$2, finalized_block=$3, finality_proof=$4, acked_by=$5, settled_at_ns=$6
+WHERE settlement_id=$7`,
+			SettlementStatusSettled, normHash, int64(finalizedBlock), normProof, ackedBy, nowUTC.UnixNano(), id,
+		); err != nil {
+			return SettlementRecord{}, fmt.Errorf("ack settlement: %w", err)
+		}
 	}
 	updated, err := querySettlementByID(ctx, tx, id)
 	if err != nil {
