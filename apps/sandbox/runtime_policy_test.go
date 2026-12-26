@@ -7,10 +7,10 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-func TestLeasePlacementRequiresLiveKataHandler(t *testing.T) {
-	t.Setenv("SANDBOX_KATA_FC", "true")
-	for _, handler := range []string{"", "runc", "visor"} {
-		rc := runtimeClass(shared, nil, nil)
+func TestLeasePlacementRequiresLiveNativeVMHandler(t *testing.T) {
+	t.Setenv("SANDBOX_RUNTIME", "")
+	for _, handler := range []string{"", "runc", "visor", "kata-clh"} {
+		rc := runtimeClass(shared, map[string]any{"hanzo.ai/kvm": "true"}, nil)
 		rc.Object["handler"] = handler
 		client := fakeClasses(rc)
 		r := &runtime{dyn: client}
@@ -23,17 +23,17 @@ func TestLeasePlacementRequiresLiveKataHandler(t *testing.T) {
 			}
 		}
 	}
-	deleting := runtimeClass(shared, nil, nil)
+	deleting := runtimeClass(shared, map[string]any{"hanzo.ai/kvm": "true"}, nil)
 	deleting.Object["metadata"].(map[string]any)["deletionTimestamp"] = "2026-12-15T18:00:00Z"
 	if (&runtime{dyn: fakeClasses(deleting)}).installed(context.Background(), shared) {
 		t.Fatal("accepted terminating RuntimeClass")
 	}
 	r := &runtime{dyn: fakeClasses()}
-	if err := r.place(context.Background(), Sandbox{Runtime: preferred}, cred{}); err == nil {
+	if err := r.place(context.Background(), Sandbox{Runtime: hanzoVMClass}, cred{}); err == nil {
 		t.Fatal("accepted missing RuntimeClass")
 	}
-	for _, value := range []string{"", "runc", "visor"} {
-		r := &runtime{dyn: fakeClasses(runtimeClass(shared, nil, nil))}
+	for _, value := range []string{"", "runc", "visor", "kata-clh", "kata-fc"} {
+		r := &runtime{dyn: fakeClasses(runtimeClass(shared, map[string]any{"hanzo.ai/kvm": "true"}, nil))}
 		if err := r.place(context.Background(), Sandbox{Runtime: value, Volume: "project"}, cred{}); err == nil {
 			t.Fatalf("used stale runtime %q", value)
 		}
@@ -41,13 +41,13 @@ func TestLeasePlacementRequiresLiveKataHandler(t *testing.T) {
 }
 
 func TestLeasePodIsPinnedEvenForLegacyRows(t *testing.T) {
-	t.Setenv("SANDBOX_KATA_FC", "true")
-	for _, legacy := range []string{"", "runc", "visor", "kata-clh"} {
+	t.Setenv("SANDBOX_RUNTIME", "")
+	for _, legacy := range []string{"", "runc", "visor", "kata-clh", "kata-fc"} {
 		r := &runtime{}
 		m := Sandbox{Runtime: legacy, Org: "acme", Class: "exec", Pod: "pod"}
 		spec := r.podSpec(m, cred{}).Object["spec"].(map[string]any)
-		if spec["runtimeClassName"] != "kata-fc" || spec["nodeSelector"].(map[string]any)["hanzo.ai/kata-fc"] != "true" {
-			t.Fatal("missing kata-fc pin")
+		if spec["runtimeClassName"] != hanzoVMClass || spec["nodeSelector"].(map[string]any)["hanzo.ai/kvm"] != "true" {
+			t.Fatalf("missing native hanzo-vm pin: rc=%v sel=%v", spec["runtimeClassName"], spec["nodeSelector"])
 		}
 		container := spec["containers"].([]any)[0].(map[string]any)
 		for _, obj := range []map[string]any{spec, container} {
@@ -66,8 +66,8 @@ func TestLeasePodIsPinnedEvenForLegacyRows(t *testing.T) {
 }
 
 func TestLeaseRefusesLegacySessionsAndDowngradedPods(t *testing.T) {
-	t.Setenv("SANDBOX_KATA_FC", "true")
-	for _, name := range []string{"", "visor", "runc"} {
+	t.Setenv("SANDBOX_RUNTIME", "")
+	for _, name := range []string{"", "visor", "runc", "kata-clh", "kata-fc"} {
 		pod := runningPod("old")
 		pod.Object["spec"] = map[string]any{"runtimeClassName": name}
 		r := fakeRuntime(pod)
@@ -75,30 +75,15 @@ func TestLeaseRefusesLegacySessionsAndDowngradedPods(t *testing.T) {
 		if _, err := r.forSession(context.Background(), m); err == nil {
 			t.Fatalf("accepted legacy session %q", name)
 		}
-		m.Runtime = preferred
+		m.Runtime = hanzoVMClass
 		if err := r.waitRunning(context.Background(), m); err == nil {
 			t.Fatalf("accepted running pod with runtime %q", name)
 		}
 	}
 }
 
-func TestScratchRequiresEmptyDirConformance(t *testing.T) {
-	t.Setenv("SANDBOX_KATA_FC", "true")
-	for _, tc := range []struct {
-		handler, label string
-		valid          bool
-	}{{preferred, "", false}, {"kata-qemu", "true", false}, {preferred, "false", false}, {preferred, "true", true}} {
-		rc := runtimeClass(preferred, map[string]any{"hanzo.ai/kata-fc-emptydir": tc.label}, nil)
-		rc.Object["handler"] = tc.handler
-		r := &runtime{dyn: fakeClasses(rc)}
-		if r.installed(context.Background(), preferred) != tc.valid {
-			t.Fatalf("unexpected result for %+v", tc)
-		}
-	}
-}
-
-func TestZeroTrustStaysOnCloudHypervisor(t *testing.T) {
-	t.Setenv("SANDBOX_KATA_FC", "true")
+func TestZeroTrustUsesNativeHanzoVM(t *testing.T) {
+	t.Setenv("SANDBOX_RUNTIME", "")
 	t.Setenv("SANDBOX_DEFAULT_NETWORK", networkZT)
 	ctx := context.Background()
 	network, _, err := resolveNetwork("", nil)
@@ -110,24 +95,24 @@ func TestZeroTrustStaysOnCloudHypervisor(t *testing.T) {
 	if got, err := r.runtimeFor(m, "", ""); got != shared || err != nil {
 		t.Fatalf("Zero Trust scratch selected %q, %v", got, err)
 	}
-	if _, err := r.runtimeFor(m, preferred, ""); err == nil {
-		t.Fatal("accepted a Firecracker request with a ZT tunnel")
+	if _, err := r.runtimeFor(m, "kata-fc", ""); err == nil {
+		t.Fatal("accepted a retired Kata Firecracker request with a ZT tunnel")
 	}
 	obj := r.podSpec(m, cred{}).Object
 	got, _, _ := unstructured.NestedString(obj, "spec", "runtimeClassName")
-	pool, _, _ := unstructured.NestedString(obj, "spec", "nodeSelector", "hanzo.ai/kata-clh")
+	pool, _, _ := unstructured.NestedString(obj, "spec", "nodeSelector", "hanzo.ai/kvm")
 	if got != shared || pool != "true" {
-		t.Fatalf("ZT pod class=%s, CLH selector=%s", got, pool)
+		t.Fatalf("ZT pod class=%s, KVM selector=%s", got, pool)
 	}
-	m.Runtime = preferred
+	m.Runtime = "kata-fc"
 	if _, err := r.forSession(ctx, m); err == nil {
-		t.Fatal("resumed a ZT session on Firecracker")
+		t.Fatal("resumed a ZT session on retired Kata")
 	}
 	pod := runningPod(m.Pod)
-	pod.Object["spec"] = map[string]any{"runtimeClassName": preferred}
+	pod.Object["spec"] = map[string]any{"runtimeClassName": "kata-clh"}
 	m.Runtime = shared
 	if err := fakeRuntime(pod).waitRunning(ctx, m); err == nil {
-		t.Fatal("accepted a running ZT pod on Firecracker")
+		t.Fatal("accepted a running ZT pod on retired Kata")
 	}
 }
 
@@ -140,7 +125,7 @@ func TestKVMRuntimePlacementVerification(t *testing.T) {
 		{"missing hanzo.ai/kvm selector", kvmClass, "", false},
 		{"false hanzo.ai/kvm selector", kvmClass, "false", false},
 		{"wrong handler runc", "runc", "true", false},
-		{"wrong handler kata-clh", shared, "true", false},
+		{"wrong handler kata-clh", "kata-clh", "true", false},
 		{"valid kvm handler and selector", kvmClass, "true", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -169,7 +154,7 @@ func TestKVMRuntimePlacementVerification(t *testing.T) {
 
 	// Running pod downgraded off kvm is rejected by waitRunning.
 	pod := runningPod(m.Pod)
-	pod.Object["spec"] = map[string]any{"runtimeClassName": shared}
+	pod.Object["spec"] = map[string]any{"runtimeClassName": "kata-clh"}
 	if err := fakeRuntime(pod).waitRunning(ctx, m); err == nil {
 		t.Fatal("accepted running pod downgraded from kvm to kata-clh")
 	}
@@ -185,62 +170,58 @@ func TestKVMRuntimePlacementVerification(t *testing.T) {
 	}
 }
 
-func TestKVMAutoSelectionAndGracefulFallback(t *testing.T) {
+func TestKVMAutoSelectionAndNativeFallback(t *testing.T) {
 	ctx := context.Background()
 	cases := []struct {
 		name    string
 		sandbox Sandbox
-		kataFC  string
 		wantFB  string
 	}{
-		{"scratch default", Sandbox{Class: "exec"}, "", shared},
-		{"scratch with kata-fc enabled", Sandbox{Class: "exec"}, "true", preferred},
-		{"persistent project volume", Sandbox{Class: "dev", Volume: "m-acme-p-1"}, "true", shared},
-		{"zero trust network", Sandbox{Class: "exec", Network: networkZT}, "true", shared},
-		{"volume plus zero trust", Sandbox{Class: "dev", Volume: "m-acme-p-1", Network: networkZT}, "true", shared},
+		{"scratch default", Sandbox{Class: "exec"}, hanzoVMClass},
+		{"persistent project volume", Sandbox{Class: "dev", Volume: "m-acme-p-1"}, hanzoVMClass},
+		{"zero trust network", Sandbox{Class: "exec", Network: networkZT}, hanzoVMClass},
+		{"volume plus zero trust", Sandbox{Class: "dev", Volume: "m-acme-p-1", Network: networkZT}, hanzoVMClass},
 	}
 
 	// Cluster WITH valid RuntimeClass/kvm installed auto-selects "kvm".
 	kvmRC := runtimeClass(kvmClass, map[string]any{"hanzo.ai/kvm": "true"}, nil)
-	clhRC := runtimeClass(shared, nil, nil)
-	rWithKVM := &runtime{dyn: fakeClasses(kvmRC, clhRC)}
+	rWithKVM := &runtime{dyn: fakeClasses(kvmRC)}
 	for _, tc := range cases {
 		t.Run("installed_kvm/"+tc.name, func(t *testing.T) {
-			t.Setenv("SANDBOX_KATA_FC", tc.kataFC)
+			t.Setenv("SANDBOX_RUNTIME", "")
 			got, err := rWithKVM.resolveRuntime(ctx, tc.sandbox, "")
 			if err != nil || got != kvmClass {
 				t.Fatalf("resolveRuntime(kvm installed) = (%q, %v), want (%q, nil)", got, err, kvmClass)
 			}
-			// Explicit kata-clh request is still respected when matching policy.
-			if tc.wantFB == shared {
-				gotExplicit, err := rWithKVM.resolveRuntime(ctx, tc.sandbox, shared)
-				if err != nil || gotExplicit != shared {
-					t.Fatalf("resolveRuntime(explicit %s) = (%q, %v), want (%q, nil)", shared, gotExplicit, err, shared)
-				}
+			// Explicit hanzo-vm request is respected.
+			gotExplicit, err := rWithKVM.resolveRuntime(ctx, tc.sandbox, hanzoVMClass)
+			if err != nil || gotExplicit != hanzoVMClass {
+				t.Fatalf("resolveRuntime(explicit %s) = (%q, %v), want (%q, nil)", hanzoVMClass, gotExplicit, err, hanzoVMClass)
 			}
 		})
 	}
 
-	// Cluster WITHOUT RuntimeClass/kvm (or with unqualified kvm) gracefully falls back to kata-clh / kata-fc.
+	// Cluster WITHOUT RuntimeClass/kvm defaults to native hanzo-vm and refuses Kata/runc.
 	unqualifiedKVM := runtimeClass(kvmClass, nil, nil)
 	for _, cluster := range []struct {
 		name string
 		rt   *runtime
 	}{
-		{"no_kvm_class", &runtime{dyn: fakeClasses(clhRC)}},
-		{"unqualified_kvm_class", &runtime{dyn: fakeClasses(unqualifiedKVM, clhRC)}},
+		{"no_kvm_class", &runtime{dyn: fakeClasses()}},
+		{"unqualified_kvm_class", &runtime{dyn: fakeClasses(unqualifiedKVM)}},
 		{"nil_dyn", &runtime{}},
 	} {
 		for _, tc := range cases {
 			t.Run("fallback_"+cluster.name+"/"+tc.name, func(t *testing.T) {
-				t.Setenv("SANDBOX_KATA_FC", tc.kataFC)
+				t.Setenv("SANDBOX_RUNTIME", "")
 				got, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, "")
 				if err != nil || got != tc.wantFB {
 					t.Fatalf("resolveRuntime(fallback) = (%q, %v), want (%q, nil)", got, err, tc.wantFB)
 				}
-				// Disallowed runtimes are still rejected fail-closed.
-				if bad, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, "runc"); err == nil || bad != "" {
-					t.Fatalf("resolveRuntime(runc) = (%q, %v), want refusal", bad, err)
+				for _, bad := range []string{"runc", "kata-clh", "kata-fc"} {
+					if res, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, bad); err == nil || res != "" {
+						t.Fatalf("resolveRuntime(%s) = (%q, %v), want refusal", bad, res, err)
+					}
 				}
 			})
 		}

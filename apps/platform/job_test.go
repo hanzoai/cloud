@@ -192,7 +192,9 @@ func TestARunnerRequiresKata(t *testing.T) {
 		have []string
 		ok   bool
 	}{
-		{[]string{"kata-clh"}, true},
+		{[]string{kvmRuntime}, true},
+		{[]string{"kata-clh"}, false},
+		{[]string{"kata-fc"}, false},
 		{[]string{"gvisor", "visor"}, false},
 		{[]string{"microvm"}, false},
 		{[]string{"gvisor"}, false},
@@ -205,7 +207,7 @@ func TestARunnerRequiresKata(t *testing.T) {
 		})
 		if !c.ok {
 			if err == nil {
-				t.Fatalf("%v: a cluster without kata-clh must refuse the launch, got Job %q", c.have, name)
+				t.Fatalf("%v: a cluster without native kvm runtime must refuse the launch, got Job %q", c.have, name)
 			}
 			continue
 		}
@@ -217,8 +219,8 @@ func TestARunnerRequiresKata(t *testing.T) {
 			t.Fatalf("job not created: %v", err)
 		}
 		spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-		if spec["runtimeClassName"] != "kata-clh" {
-			t.Fatalf("runtimeClassName %v, want kata-clh", spec["runtimeClassName"])
+		if spec["runtimeClassName"] != kvmRuntime {
+			t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], kvmRuntime)
 		}
 	}
 }
@@ -261,7 +263,7 @@ func TestRunnerRuntimeKVMOptInAndFailClosed(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
 			t.Setenv(legacyRunnerRuntimeEnv, "")
 			t.Setenv(envKey, kvmRuntime)
-			s := clusterService(t, []string{microVMRuntime}, kvmNodes()...)
+			s := clusterService(t, []string{visorRuntime}, kvmNodes()...)
 			if _, err := launch(s, context.Background(), cloud.JobEvent{
 				Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 78,
 				Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
@@ -270,12 +272,12 @@ func TestRunnerRuntimeKVMOptInAndFailClosed(t *testing.T) {
 			}
 		})
 
-		for _, bad := range []string{"runc", "visor", "gvisor", "unknown"} {
+		for _, bad := range []string{"runc", "kata-clh", "kata-fc", "gvisor", "unknown"} {
 			t.Run(envKey+"="+bad+" refused", func(t *testing.T) {
 				t.Setenv(runnerRuntimeEnv, "")
 				t.Setenv(legacyRunnerRuntimeEnv, "")
 				t.Setenv(envKey, bad)
-				s := clusterService(t, []string{microVMRuntime, kvmRuntime, bad}, kvmNodes()...)
+				s := clusterService(t, []string{kvmRuntime, hanzoVMRuntime, bad}, kvmNodes()...)
 				if _, err := launch(s, context.Background(), cloud.JobEvent{
 					Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 79,
 					Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
@@ -287,9 +289,9 @@ func TestRunnerRuntimeKVMOptInAndFailClosed(t *testing.T) {
 	}
 
 	t.Run("conflicting CLOUD_RUNNER_RUNTIME_CLASS and RUNNER_RUNTIME refused", func(t *testing.T) {
-		t.Setenv(runnerRuntimeEnv, microVMRuntime)
-		t.Setenv(legacyRunnerRuntimeEnv, kvmRuntime)
-		s := clusterService(t, []string{microVMRuntime, kvmRuntime}, kvmNodes()...)
+		t.Setenv(runnerRuntimeEnv, kvmRuntime)
+		t.Setenv(legacyRunnerRuntimeEnv, hanzoVMRuntime)
+		s := clusterService(t, []string{kvmRuntime, hanzoVMRuntime}, kvmNodes()...)
 		if _, err := launch(s, context.Background(), cloud.JobEvent{
 			Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 80,
 			Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
@@ -320,8 +322,8 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 		t.Fatalf("job not created: %v", err)
 	}
 	spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-	if spec["runtimeClassName"] != "kata-clh" {
-		t.Fatalf("runtimeClassName %v", spec["runtimeClassName"])
+	if spec["runtimeClassName"] != kvmRuntime {
+		t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], kvmRuntime)
 	}
 	c := spec["containers"].([]any)[0].(map[string]any)
 	if c["image"] != defaultRunnerImage {
@@ -648,8 +650,8 @@ func TestLaunchPinsAnUnnamedJobToTheRoomiestNode(t *testing.T) {
 	}
 	tmpl, _, _ := unstructured.NestedMap(job.Object, "spec", "template")
 	spec := tmpl["spec"].(map[string]any)
-	if sel, _, _ := unstructured.NestedStringMap(spec, "nodeSelector"); len(sel) != 1 || sel["hanzo.ai/kata-clh"] != "true" {
-		t.Fatalf("nodeSelector %v: a job that names no platform runs on either Kata architecture", spec["nodeSelector"])
+	if sel, _, _ := unstructured.NestedStringMap(spec, "nodeSelector"); len(sel) != 1 || sel[kvmNodeLabel] != "true" {
+		t.Fatalf("nodeSelector %v: a job that names no platform runs on either native Hanzo VM architecture", spec["nodeSelector"])
 	}
 	// dgx has the most room left for a job that asks no accelerator: evo has more
 	// cores but carries a GPU, van is under disk pressure.
@@ -1330,15 +1332,15 @@ func measuredLAN() []runtime.Object {
 			"tolerations":  []any{map[string]any{"key": "dedicated", "operator": "Equal", "value": "code-exec", "effect": "NoSchedule"}},
 		},
 	}}
-	// kata-fc, the sandbox's microVM, as universe declares it beside kata-clh.
-	fc := rc.DeepCopy()
-	fc.SetName("kata-fc")
-	fc.Object["handler"] = "kata-fc"
+	// hanzo-vm, the native Hanzo VM RuntimeClass beside kvm.
+	hvm := rc.DeepCopy()
+	hvm.SetName(hanzoVMRuntime)
+	hvm.Object["handler"] = hanzoVMRuntime
 	quota := runnerQuota(map[string]any{"pods": "26", "requests.cpu": "80", "requests.memory": "192Gi", "limits.cpu": "192", "limits.memory": "512Gi"})
 	return []runtime.Object{
 		testNode("van", "amd64", "54500m", "57341064Ki", kvm),
 		testNode("dgx", "arm64", "20", "123404088Ki", kvm),
-		evo, serving, rc, fc, quota, liveLimits(),
+		evo, serving, rc, hvm, quota, liveLimits(),
 	}
 }
 

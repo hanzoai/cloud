@@ -270,7 +270,10 @@ func (k *k8sClient) createBuildJob(ctx context.Context, job *unstructured.Unstru
 	if sel, ok := pod["nodeSelector"].(map[string]any); ok {
 		delete(sel, microVMNodeLabel)
 		delete(sel, kvmNodeLabel)
-		sel[microVMNodeLabelFor(runtimeClass)] = "true"
+		delete(sel, kvmIsolatedLabel)
+		for k, v := range microVMNodeSelectorFor(runtimeClass) {
+			sel[k] = v
+		}
 	}
 	if err := microVMOnly(pod); err != nil {
 		return nil, fmt.Errorf("build: %w", err)

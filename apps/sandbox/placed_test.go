@@ -32,17 +32,17 @@ func TestAFleetSettingOffTheSandboxPoolLeasesOnThePool(t *testing.T) {
 		r := &runtime{dyn: fakeClasses(
 			runtimeClass("visor", map[string]any{"hanzo.ai/visor": "true"}, taint),
 			runtimeClass("gvisor", map[string]any{"hanzo.ai/gvisor": "true"}, nil),
-			runtimeClass("kata-clh", map[string]any{"hanzo.ai/kata": "true"}, taint),
+			runtimeClass("hanzo-vm", map[string]any{"hanzo.ai/kvm": "true"}, taint),
 		)}
 		r.pools = r.pooled(context.Background())
-		if r.pools["gvisor"] || !r.pools["visor"] || !r.pools["kata-clh"] {
-			t.Fatalf("pools = %v, want visor and kata-clh only", r.pools)
+		if r.pools["gvisor"] || !r.pools["visor"] || !r.pools["hanzo-vm"] {
+			t.Fatalf("pools = %v, want visor and hanzo-vm only", r.pools)
 		}
 
 		dev := Sandbox{ID: "m_1", Org: "hanzo", Class: "dev", Project: "console", Volume: "m-hanzo-console-abc"}
 		for _, c := range []struct{ fleet, want string }{
 			{"gvisor", shared},
-			{"kata-clh", "kata-clh"},
+			{"hanzo-vm", "hanzo-vm"},
 			{"visor", shared},
 			{"", shared},
 		} {
@@ -67,12 +67,12 @@ func TestAFleetSettingOffTheSandboxPoolLeasesOnThePool(t *testing.T) {
 // volume reaches a node the cluster did not set aside for sandboxes.
 func TestNoAnswerLandsOffTheSandboxPool(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		for _, pools := range []map[string]bool{nil, {"kata-clh": true}, everywhere()} {
+		for _, pools := range []map[string]bool{nil, {"hanzo-vm": true}, everywhere()} {
 			for _, org := range []string{"acme", authz.AdminOrg} {
 				for _, deploy := range append([]string{""}, sorted()...) {
 					for _, ask := range append([]string{""}, sorted()...) {
 						for _, vol := range []string{"", "m-acme-p-abc"} {
-							r := &runtime{pools: pools, fast: preferred}
+							r := &runtime{pools: pools, fast: hanzoVMClass}
 							got, err := r.runtimeFor(leased(org, vol), ask, deploy)
 							if err != nil || got == "" || !runtimes[got].kernel {
 								continue

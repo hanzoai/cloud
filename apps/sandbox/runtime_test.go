@@ -27,38 +27,31 @@ import (
 )
 
 func TestRuntimeForAsksTheVolumeNotTheClass(t *testing.T) {
-	t.Setenv("SANDBOX_KATA_FC", "true")
+	t.Setenv("SANDBOX_RUNTIME", "")
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		// api.go sets Volume from the PROJECT, never from the class. These three are
-		// the shapes that reach runtimeFor.
 		dev := Sandbox{ID: "m_1", Class: "dev", Project: "p", Volume: "m-acme-p-abc"}
-		// THE CASE A class→runtime TABLE WOULD HAVE LOST. `exec` is the class the
-		// fast runtime exists for, and an exec sandbox that names a project carries
-		// a volume exactly like a dev one. Keyed on class, this row silently threw
-		// the org's checkout away.
 		execVol := Sandbox{ID: "m_2", Class: "exec", Project: "p", Volume: "m-acme-p-abc"}
 		keeps := Sandbox{ID: "m_3", Class: "exec"}
 
 		for _, c := range []struct {
-			name string
-			// deploy is the fleet's own setting: what the deployment states.
-			deploy string
-			// ask is the caller's explicit request, empty for none.
+			name    string
+			deploy  string
 			ask     string
 			m       Sandbox
 			want    string
 			wantErr string
 		}{
-			{"empty preference", "", "", keeps, preferred, ""},
+			{"empty preference", "", "", keeps, hanzoVMClass, ""},
 			{"legacy preference", "visor", "", dev, shared, ""},
 			{"legacy preference with project", "kata-fc", "", execVol, shared, ""},
-			{"explicit clh", "visor", "kata-clh", dev, shared, ""},
-			{"invalid volume boundary", "", "kata-fc", dev, "", "cannot mount project volume"},
-			{"explicit fc", "", "kata-fc", keeps, preferred, ""},
-			{"wrong class", "", "kata-clh", keeps, "", "is not one we run"},
+			{"explicit hanzo-vm", "visor", "hanzo-vm", dev, hanzoVMClass, ""},
+			{"explicit kvm", "visor", "kvm", dev, kvmClass, ""},
+			{"retired kata-fc refused", "", "kata-fc", dev, "", "is not one we run"},
+			{"retired kata-fc on scratch refused", "", "kata-fc", keeps, "", "is not one we run"},
+			{"retired kata-clh refused", "", "kata-clh", keeps, "", "is not one we run"},
 			{"no alternative kernel", "", "visor", keeps, "", "is not one we run"},
 			{"unknown runtime", "", "runsc", keeps, "", "is not one we run"},
-			{"case matters", "", "KATA-CLH", keeps, "", "is not one we run"},
+			{"case matters", "", "HANZO-VM", keeps, "", "is not one we run"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				r := &runtime{pools: everywhere()}
@@ -154,7 +147,7 @@ func TestLeaseRefusesAForcedRuntimeBeforeItBuildsAnything(t *testing.T) {
 		if !ok || he.Status != http.StatusBadRequest {
 			t.Fatalf("refusal is %v, want a 400 — the request is wrong, not the cluster", err)
 		}
-		if !strings.Contains(err.Error(), "cannot mount project volume") {
+		if !strings.Contains(err.Error(), "is not one we run") {
 			t.Fatalf("refusal %q does not say what is wrong with the request", err)
 		}
 
@@ -208,7 +201,7 @@ func TestTheEndpointRefusesARuntimeAClientCraftedForItself(t *testing.T) {
 		}
 		// The reason has to be READABLE, because a person is going to read it. A bare
 		// 400 sends them to the logs of a service they cannot see.
-		if !strings.Contains(string(body), "cannot mount project volume") {
+		if !strings.Contains(string(body), "is not one we run") {
 			t.Fatalf("refusal body %s does not say why the request is wrong", body)
 		}
 

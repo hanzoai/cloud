@@ -164,16 +164,16 @@ func TestNoFleetValuePutsATenantOnTheNodesKernel(t *testing.T) {
 
 // Inventory hints cannot change a lease's required class.
 func TestInventoryCannotOverrideTheLeaseClass(t *testing.T) {
-	t.Setenv("SANDBOX_KATA_FC", "true")
+	t.Setenv("SANDBOX_RUNTIME", "")
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		for _, c := range []struct {
 			name, fast, volume, want string
 		}{
-			{"installed, keeps nothing", preferred, "", preferred},
-			{"installed, carries a disk", preferred, "m-acme-p-abc", shared},
-			{"not installed, keeps nothing", "", "", preferred},
+			{"installed, keeps nothing", hanzoVMClass, "", hanzoVMClass},
+			{"installed, carries a disk", hanzoVMClass, "m-acme-p-abc", shared},
+			{"not installed, keeps nothing", "", "", hanzoVMClass},
 			{"not installed, carries a disk", "", "m-acme-p-abc", shared},
-			{"unknown class", "runsc", "", preferred},
+			{"unknown class", "runsc", "", hanzoVMClass},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				r := &runtime{fast: c.fast}

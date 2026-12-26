@@ -490,8 +490,6 @@ var runtimes = map[string]struct{ kernel, shares bool }{
 	"visor":    {kernel: true, shares: true},
 	"hanzo-vm": {kernel: true, shares: true},
 	"kvm":      {kernel: true, shares: true},
-	"kata-clh": {kernel: true, shares: true},
-	"kata-fc":  {kernel: true},
 }
 
 // bare identifies the node-owned kernel for inventory reporting only.
@@ -508,13 +506,13 @@ func (r *runtime) runtimeFor(m Sandbox, want, _ string) (string, error) {
 	return requestedClass(m.Volume, m.Network, want)
 }
 
-// resolveRuntime chooses the microVM runtime for a new sandbox lease.
+// resolveRuntime chooses the native Hanzo VM runtime for a new sandbox lease.
 // When the caller leaves want empty:
 //  1. Prefer native hanzo-vm automatically whenever the ZAP daemon (/run/hanzo/vm.sock
 //     or zt://vm) is reachable, or when RuntimeClass/hanzo-vm is installed.
-//  2. Otherwise honor backward-compatible RuntimeClass/kvm if installed.
-//  3. Fall back cleanly to the legacy cluster policy (kata-clh / kata-fc) with
-//     zero breakage on clusters where hanzo-vm is not yet deployed.
+//  2. Otherwise honor canonical RuntimeClass/kvm if installed.
+//  3. Otherwise use the deployment's configured SANDBOX_RUNTIME (hanzo-vm, kvm,
+//     or visor on kvm-isolated native hanzo-vm nodes). Legacy Kata runtimes are retired.
 func (r *runtime) resolveRuntime(ctx context.Context, m Sandbox, want string) (string, error) {
 	if strings.TrimSpace(want) == "" {
 		if r.vm != nil && r.vm.Ping(ctx) == nil {
@@ -564,11 +562,6 @@ func (r *runtime) installed(ctx context.Context, name string) bool {
 			handler, _, err := unstructured.NestedString(rc.Object, "handler")
 			if err != nil || handler != name {
 				return false
-			}
-			if name == preferred {
-				// A matching handler alone does not establish scratch-volume support.
-				value, _, err := unstructured.NestedString(rc.Object, "scheduling", "nodeSelector", "hanzo.ai/kata-fc-emptydir")
-				return err == nil && value == "true"
 			}
 			if isNativeVM(name) {
 				// Native hanzo-vm / kvm RuntimeClass must select KVM-qualified nodes.

@@ -87,20 +87,19 @@ func TestAGuestKillAtTheLimitIsNotRetriedAtTheSameLimit(t *testing.T) {
 	}
 }
 
-// kata-fc is a second microVM RuntimeClass on the same nodes (universe
-// infra/k8s/kata/runtimeclass.yaml; a sandbox lease may ask for it). Its guest is
+// hanzo-vm is a second native Hanzo VM RuntimeClass on the same nodes. Its guest is
 // sized from the pod's limit and its pod metrics read only the guest's
-// container, as kata-clh's do. Every RuntimeClass with a Kata handler is a
-// microVM, held at its memory.max: a kata-fc sandbox with a 64Gi limit and a 2Gi
+// container, as kvm's do. Every RuntimeClass with a native VM handler is a
+// microVM, held at its memory.max: a hanzo-vm sandbox with a 64Gi limit and a 2Gi
 // request holds 70Gi of dgx, not 2Gi, so dgx admits one 16Gi runner beside it.
-func TestAFirecrackerMicroVMIsCountedAtItsMemoryMax(t *testing.T) {
+func TestANativeHanzoVMMicroVMIsCountedAtItsMemoryMax(t *testing.T) {
 	t.Setenv(runnerRuntimeEnv, "")
 	ctx := context.Background()
 	s := clusterService(t, nil, measuredLAN()...)
 	fake := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
 	if err := fake.Tracker().Create(k8s.Pods, &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod", "metadata": map[string]any{"name": "lease", "namespace": "sandbox"},
-		"spec": map[string]any{"nodeName": "dgx", "runtimeClassName": "kata-fc",
+		"spec": map[string]any{"nodeName": "dgx", "runtimeClassName": hanzoVMRuntime,
 			"overhead":   map[string]any{"cpu": "1", "memory": "6Gi"},
 			"containers": []any{map[string]any{"name": "box", "resources": map[string]any{"requests": map[string]any{"cpu": "1", "memory": "2Gi"}, "limits": map[string]any{"cpu": "8", "memory": "64Gi"}}}}},
 		"status": map[string]any{"phase": "Running"},
@@ -130,6 +129,6 @@ func TestAFirecrackerMicroVMIsCountedAtItsMemoryMax(t *testing.T) {
 		}
 	}
 	if admitted > 1 {
-		t.Fatalf("dgx admitted %d 16Gi runners beside a 64Gi kata-fc microVM: %dGi of microVM memory.max on 117.69Gi", admitted, 70+22*admitted)
+		t.Fatalf("dgx admitted %d 16Gi runners beside a 64Gi hanzo-vm microVM: %dGi of microVM memory.max on 117.69Gi", admitted, 70+22*admitted)
 	}
 }

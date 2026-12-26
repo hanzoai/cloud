@@ -451,7 +451,7 @@ func ask(t *testing.T, app *zip.App, org, user, body string) int {
 }
 
 func TestResumeHonorsStoredNetwork(t *testing.T) {
-	t.Setenv("SANDBOX_KATA_FC", "true")
+	t.Setenv("SANDBOX_RUNTIME", "")
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		away(t)
 		t.Setenv("CLOUD_DATA_DIR", t.TempDir())
@@ -477,15 +477,15 @@ func TestResumeHonorsStoredNetwork(t *testing.T) {
 		if got, err := resume(Spec{}); err != nil || got.ID != m.ID || got.Network != networkZT || got.Runtime != shared {
 			t.Fatalf("ZT resume lost the stored network or class: %+v, %v", got, err)
 		}
-		if _, err := resume(Spec{Runtime: preferred}); err == nil {
-			t.Fatal("accepted Firecracker on a resumed ZT lease")
+		if _, err := resume(Spec{Runtime: "kata-fc"}); err == nil {
+			t.Fatal("accepted retired Kata on a resumed ZT lease")
 		}
-		m.Network, m.Runtime = "", preferred
+		m.Network, m.Runtime = "", "kata-fc"
 		if err := store.Put(ctx, m); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := resume(Spec{Network: networkZT}); err == nil {
-			t.Fatal("accepted a new ZT tunnel on a running Firecracker lease")
+			t.Fatal("accepted a new ZT tunnel on a retired Kata lease")
 		}
 	})
 }

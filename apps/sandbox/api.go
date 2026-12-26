@@ -360,22 +360,18 @@ func acquire(s *Service, ctx context.Context, org string, payer account.Account,
 		volume = diskName(id)
 	}
 
-	// Reject incompatible requests before billing. Prefer RuntimeClass "kvm"
-	// automatically when installed on the target cluster, falling back cleanly
-	// to kata-clh / kata-fc on clusters without it. Placement rechecks the handler
-	// on every start.
+	// Reject incompatible requests before billing. Prefer native hanzo-vm
+	// automatically when reachable, or RuntimeClass kvm / visor (on kvm-isolated
+	// native hanzo-vm nodes). Legacy Kata runtimes are retired.
 	boundary, err := rt.resolveRuntime(ctx, Sandbox{Volume: volume, Network: network}, spec.Runtime)
 	if err != nil {
 		return Sandbox{}, zip.ErrBadRequest(err.Error())
 	}
-	if boundary == preferred && !rt.installed(ctx, boundary) {
-		return Sandbox{}, zip.Errorf(http.StatusServiceUnavailable, "scratch runtime requires kata-fc with certified emptyDir support")
-	}
-	if isNativeVM(boundary) && !rt.installed(ctx, boundary) {
-		return Sandbox{}, zip.Errorf(http.StatusServiceUnavailable, "%s runtime requires reachable hanzo-vm ZAP daemon or RuntimeClass %s with nodeSelector hanzo.ai/kvm=true", boundary, boundary)
-	}
-	if cluster != "" && boundary != preferred && !isNativeVM(boundary) && !rt.installed(ctx, boundary) {
+	if cluster != "" && !rt.installed(ctx, boundary) {
 		return Sandbox{}, zip.Errorf(http.StatusBadRequest, "cluster %q needs runtime class %q with a matching handler", cluster, boundary)
+	}
+	if cluster == "" && rt.dyn != nil && isNativeVM(boundary) && !rt.installed(ctx, boundary) {
+		return Sandbox{}, zip.Errorf(http.StatusServiceUnavailable, "%s runtime requires reachable hanzo-vm ZAP daemon or RuntimeClass %s with nodeSelector hanzo.ai/kvm=true", boundary, boundary)
 	}
 
 	// THE MONEY, before the pod. A sandbox is a microVM on somebody's node and it

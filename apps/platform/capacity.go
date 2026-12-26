@@ -688,8 +688,8 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	if err != nil {
 		return v, fmt.Errorf("runtime classes: %w", err)
 	}
-	// Every RuntimeClass whose handler is a KVM/Kata microVM boots a guest at its
-	// pod's limit: the runners' (kvm or kata-clh) and any other, kata-fc too.
+	// Every RuntimeClass whose handler is a native Hanzo VM microVM boots a guest at
+	// its pod's limit (kvm / hanzo-vm). Legacy Kata handlers are retired.
 	classes, err := k.dyn.Resource(k8s.RuntimeClasses).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return v, fmt.Errorf("runtime classes: %w", err)
@@ -699,7 +699,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	for i := range classes.Items {
 		c := &classes.Items[i]
 		handler, _ := c.Object["handler"].(string)
-		vm[c.GetName()] = strings.HasPrefix(handler, "kata") || handler == kvmRuntime
+		vm[c.GetName()] = handler == kvmRuntime || handler == hanzoVMRuntime
 		if c.GetName() == targetRuntime {
 			rc = c
 		}
