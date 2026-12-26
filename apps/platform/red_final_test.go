@@ -99,7 +99,7 @@ func TestANativeHanzoVMMicroVMIsCountedAtItsMemoryMax(t *testing.T) {
 	fake := s.State.k8s.dyn.(*dynamicfake.FakeDynamicClient)
 	if err := fake.Tracker().Create(k8s.Pods, &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod", "metadata": map[string]any{"name": "lease", "namespace": "sandbox"},
-		"spec": map[string]any{"nodeName": "dgx", "runtimeClassName": hanzoVMRuntime,
+		"spec": map[string]any{"nodeName": "dgx", "runtimeClassName": vmRuntime,
 			"overhead":   map[string]any{"cpu": "1", "memory": "6Gi"},
 			"containers": []any{map[string]any{"name": "box", "resources": map[string]any{"requests": map[string]any{"cpu": "1", "memory": "2Gi"}, "limits": map[string]any{"cpu": "8", "memory": "64Gi"}}}}},
 		"status": map[string]any{"phase": "Running"},

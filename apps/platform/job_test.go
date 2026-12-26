@@ -50,9 +50,13 @@ func clusterService(t *testing.T, classes []string, objs ...runtime.Object) *clo
 	forgeHost = "git.hanzo.ai"
 	t.Cleanup(func() { forgeHost = was })
 	for _, c := range classes {
+		handler := runtimeHandlerFor(c)
+		if handler == "" {
+			handler = c
+		}
 		objs = append(objs, &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass",
-			"metadata": map[string]any{"name": c}, "handler": c,
+			"metadata": map[string]any{"name": c}, "handler": handler,
 		}})
 	}
 	store := newTestStore(t)
@@ -161,7 +165,7 @@ func liveLimits() *unstructured.Unstructured {
 // overhead, its node selector and its tolerations.
 func kataClass() *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": map[string]any{"name": microVMRuntime}, "handler": microVMRuntime,
+		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": map[string]any{"name": microVMRuntime}, "handler": runtimeHandlerFor(microVMRuntime),
 		"overhead": map[string]any{"podFixed": map[string]any{"cpu": "1", "memory": "32Mi"}},
 		"scheduling": map[string]any{"nodeSelector": map[string]any{microVMNodeLabel: "true"}, "tolerations": []any{
 			map[string]any{"key": "dedicated", "operator": "Equal", "value": "ci-runner", "effect": "NoSchedule"},
@@ -184,7 +188,7 @@ func quotaService(t *testing.T, q *unstructured.Unstructured) *cloud.Service[sta
 	return clusterService(t, []string{microVMRuntime}, append(lanNodes(), q)...)
 }
 
-// A runner needs canonical hanzo-vm. A cluster without it gets no Job at all —
+// A runner defaults to canonical vm (handler hanzo-vm). A cluster without it gets no Job at all —
 // a Job naming a missing class gets no pod and holds a runner slot until its deadline.
 func TestARunnerRequiresHanzoVM(t *testing.T) {
 	t.Setenv(runnerRuntimeEnv, "")
@@ -192,7 +196,8 @@ func TestARunnerRequiresHanzoVM(t *testing.T) {
 		have []string
 		ok   bool
 	}{
-		{[]string{hanzoVMRuntime}, true},
+		{[]string{vmRuntime}, true},
+		{[]string{"hanzo-vm"}, false},
 		{[]string{"kvm"}, false},
 		{[]string{"kata-clh"}, false},
 		{[]string{"kata-fc"}, false},
@@ -209,7 +214,7 @@ func TestARunnerRequiresHanzoVM(t *testing.T) {
 		})
 		if !c.ok {
 			if err == nil {
-				t.Fatalf("%v: a cluster without native hanzo-vm runtime must refuse the launch, got Job %q", c.have, name)
+				t.Fatalf("%v: a cluster without canonical vm runtime must refuse the launch, got Job %q", c.have, name)
 			}
 			continue
 		}
@@ -221,8 +226,8 @@ func TestARunnerRequiresHanzoVM(t *testing.T) {
 			t.Fatalf("job not created: %v", err)
 		}
 		spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-		if spec["runtimeClassName"] != hanzoVMRuntime {
-			t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], hanzoVMRuntime)
+		if spec["runtimeClassName"] != vmRuntime {
+			t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], vmRuntime)
 		}
 	}
 }
@@ -230,16 +235,16 @@ func TestARunnerRequiresHanzoVM(t *testing.T) {
 func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 	vmNodes := func() []runtime.Object {
 		return []runtime.Object{
-			testNode("dgx", "arm64", "20", "117.7Gi", map[string]any{microVMNodeLabel: "true"}),
-			testNode("evo", "amd64", "29", "98Gi", map[string]any{microVMNodeLabel: "true", gpuLabel: "amd"}),
+			testNode("dgx", "arm64", "20", "117.7Gi", map[string]any{microVMNodeLabel: "true", visorNodeLabel: "true", kvmIsolatedLabel: "true"}),
+			testNode("evo", "amd64", "29", "98Gi", map[string]any{microVMNodeLabel: "true", visorNodeLabel: "true", kvmIsolatedLabel: "true", gpuLabel: "amd"}),
 		}
 	}
 	for _, envKey := range []string{legacyRunnerRuntimeEnv, runnerRuntimeEnv} {
-		t.Run(envKey+"=hanzo-vm allowed when RuntimeClass hanzo-vm installed", func(t *testing.T) {
+		t.Run(envKey+"=vm allowed when RuntimeClass vm installed", func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
 			t.Setenv(legacyRunnerRuntimeEnv, "")
-			t.Setenv(envKey, hanzoVMRuntime)
-			s := clusterService(t, []string{hanzoVMRuntime}, vmNodes()...)
+			t.Setenv(envKey, vmRuntime)
+			s := clusterService(t, []string{vmRuntime}, vmNodes()...)
 			name, err := launch(s, context.Background(), cloud.JobEvent{
 				Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 77,
 				Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
@@ -252,8 +257,8 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 				t.Fatalf("get job: %v", err)
 			}
 			spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-			if spec["runtimeClassName"] != hanzoVMRuntime {
-				t.Fatalf("runtimeClassName = %v, want %s", spec["runtimeClassName"], hanzoVMRuntime)
+			if spec["runtimeClassName"] != vmRuntime {
+				t.Fatalf("runtimeClassName = %v, want %s", spec["runtimeClassName"], vmRuntime)
 			}
 			sel, _, _ := unstructured.NestedStringMap(spec, "nodeSelector")
 			if sel[microVMNodeLabel] != "true" {
@@ -261,25 +266,47 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 			}
 		})
 
-		t.Run(envKey+"=hanzo-vm refused when RuntimeClass hanzo-vm missing", func(t *testing.T) {
+		t.Run(envKey+"=visor allowed as explicit local DX opt-in", func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
 			t.Setenv(legacyRunnerRuntimeEnv, "")
-			t.Setenv(envKey, hanzoVMRuntime)
+			t.Setenv(envKey, visorRuntime)
+			s := clusterService(t, []string{visorRuntime}, vmNodes()...)
+			name, err := launch(s, context.Background(), cloud.JobEvent{
+				Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 76,
+				Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
+			})
+			if err != nil {
+				t.Fatalf("launch: %v", err)
+			}
+			job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
+			if err != nil {
+				t.Fatalf("get job: %v", err)
+			}
+			spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
+			if spec["runtimeClassName"] != visorRuntime {
+				t.Fatalf("runtimeClassName = %v, want %s", spec["runtimeClassName"], visorRuntime)
+			}
+		})
+
+		t.Run(envKey+"=vm refused when RuntimeClass vm missing", func(t *testing.T) {
+			t.Setenv(runnerRuntimeEnv, "")
+			t.Setenv(legacyRunnerRuntimeEnv, "")
+			t.Setenv(envKey, vmRuntime)
 			s := clusterService(t, []string{"visor"}, vmNodes()...)
 			if _, err := launch(s, context.Background(), cloud.JobEvent{
 				Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 78,
 				Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
 			}); err == nil {
-				t.Fatal("expected launch refusal when hanzo-vm RuntimeClass is absent")
+				t.Fatal("expected launch refusal when vm RuntimeClass is absent")
 			}
 		})
 
-		for _, bad := range []string{"runc", "runsc", "visor", "kvm", "kata-clh", "kata-fc", "gvisor", "unknown"} {
+		for _, bad := range []string{"runc", "runsc", "hanzo-vm", "kvm", "kata-clh", "kata-fc", "gvisor", "unknown"} {
 			t.Run(envKey+"="+bad+" refused", func(t *testing.T) {
 				t.Setenv(runnerRuntimeEnv, "")
 				t.Setenv(legacyRunnerRuntimeEnv, "")
 				t.Setenv(envKey, bad)
-				s := clusterService(t, []string{hanzoVMRuntime, bad}, vmNodes()...)
+				s := clusterService(t, []string{vmRuntime, bad}, vmNodes()...)
 				if _, err := launch(s, context.Background(), cloud.JobEvent{
 					Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 79,
 					Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
@@ -291,9 +318,9 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 	}
 
 	t.Run("conflicting CLOUD_RUNNER_RUNTIME_CLASS and RUNNER_RUNTIME refused", func(t *testing.T) {
-		t.Setenv(runnerRuntimeEnv, hanzoVMRuntime)
+		t.Setenv(runnerRuntimeEnv, vmRuntime)
 		t.Setenv(legacyRunnerRuntimeEnv, "visor")
-		s := clusterService(t, []string{hanzoVMRuntime, "visor"}, vmNodes()...)
+		s := clusterService(t, []string{vmRuntime, "visor"}, vmNodes()...)
 		if _, err := launch(s, context.Background(), cloud.JobEvent{
 			Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 80,
 			Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
@@ -324,8 +351,8 @@ func TestLaunchRendersAForgeRunner(t *testing.T) {
 		t.Fatalf("job not created: %v", err)
 	}
 	spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-	if spec["runtimeClassName"] != hanzoVMRuntime {
-		t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], hanzoVMRuntime)
+	if spec["runtimeClassName"] != vmRuntime {
+		t.Fatalf("runtimeClassName %v, want %s", spec["runtimeClassName"], vmRuntime)
 	}
 	c := spec["containers"].([]any)[0].(map[string]any)
 	if c["image"] != defaultRunnerImage {
@@ -1327,7 +1354,7 @@ func measuredLAN() []runtime.Object {
 		"status": map[string]any{"phase": "Running"},
 	}}
 	rc := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": map[string]any{"name": microVMRuntime}, "handler": microVMRuntime,
+		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": map[string]any{"name": microVMRuntime}, "handler": runtimeHandlerFor(microVMRuntime),
 		"overhead": map[string]any{"podFixed": map[string]any{"cpu": "1", "memory": "6Gi"}},
 		"scheduling": map[string]any{
 			"nodeSelector": map[string]any{microVMNodeLabel: "true", "hanzo.ai.node-restriction.kubernetes.io/kvm-isolated": "true"},

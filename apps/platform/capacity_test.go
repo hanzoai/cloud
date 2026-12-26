@@ -390,7 +390,7 @@ func TestReadCluster(t *testing.T) {
 		}},
 	}}
 	rc := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": map[string]any{"name": microVMRuntime}, "handler": microVMRuntime,
+		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": map[string]any{"name": microVMRuntime}, "handler": runtimeHandlerFor(microVMRuntime),
 		"overhead":   map[string]any{"podFixed": map[string]any{"cpu": "1", "memory": "32Mi"}},
 		"scheduling": map[string]any{"nodeSelector": map[string]any{microVMNodeLabel: "true"}, "tolerations": []any{map[string]any{"key": "dedicated", "operator": "Equal", "value": "ci-runner", "effect": "NoSchedule"}}},
 	}}
@@ -467,7 +467,7 @@ func TestReadCluster(t *testing.T) {
 // does not go at all.
 func TestReadClusterDegradesOnlyWithoutMetrics(t *testing.T) {
 	k := fakeK8sRaw(append(lanNodes(), &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": map[string]any{"name": microVMRuntime}, "handler": microVMRuntime,
+		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass", "metadata": map[string]any{"name": microVMRuntime}, "handler": runtimeHandlerFor(microVMRuntime),
 	}})...)
 	fake := k.dyn.(*dynamicfake.FakeDynamicClient)
 	fake.PrependReactor("list", "nodes", func(a clienttesting.Action) (bool, runtime.Object, error) {

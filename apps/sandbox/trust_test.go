@@ -55,7 +55,7 @@ func TestOnlyMatchingKataClassCanBeLeased(t *testing.T) {
 						if err != nil || got != expected {
 							t.Fatalf("org=%q fleet=%q request=%q: got %q, %v", org, fleet, want, got, err)
 						}
-					} else if isNativeVM(want) {
+					} else if isNativeVM(want) || want == visorClass {
 						if err != nil || got != want {
 							t.Fatalf("org=%q fleet=%q request=%q: got %q, %v", org, fleet, want, got, err)
 						}
@@ -207,12 +207,13 @@ func TestAskingForTheNodesKernelOverHTTPDoesNotGetIt(t *testing.T) {
 			// so 503 is "the request was fine", and it is what makes every 400 above
 			// a statement about the runtime rather than about the request at large.
 			{"the control: no runtime named", "acme", `{"class":"exec"}`, http.StatusServiceUnavailable},
-			{"a legacy visor runtime", "acme", `{"class":"exec","runtime":"visor"}`, http.StatusBadRequest},
+			{"unpooled visor opt-in refused when not local DX", "acme", `{"class":"exec","runtime":"visor"}`, http.StatusBadRequest},
 			{"a legacy runsc runtime", "acme", `{"class":"exec","runtime":"runsc"}`, http.StatusBadRequest},
 			{"a retired kata-clh runtime", "acme", `{"class":"exec","runtime":"kata-clh"}`, http.StatusBadRequest},
 			{"a retired kvm alias", "acme", `{"class":"exec","runtime":"kvm"}`, http.StatusBadRequest},
-			{"the canonical hanzo-vm boundary", "acme", `{"class":"exec","runtime":"hanzo-vm"}`, http.StatusServiceUnavailable},
-			{"the canonical hanzo-vm boundary with a project volume", "acme", `{"class":"dev","project":"p","runtime":"hanzo-vm"}`, http.StatusServiceUnavailable},
+			{"a retired hanzo-vm alias", "acme", `{"class":"exec","runtime":"hanzo-vm"}`, http.StatusBadRequest},
+			{"the canonical vm boundary", "acme", `{"class":"exec","runtime":"vm"}`, http.StatusServiceUnavailable},
+			{"the canonical vm boundary with a project volume", "acme", `{"class":"dev","project":"p","runtime":"vm"}`, http.StatusServiceUnavailable},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				if code := ask(t, app, c.org, "u-"+c.org, c.body); code != c.want {
@@ -379,7 +380,7 @@ func runtimeClass(name string, sel map[string]any, tol []any) *unstructured.Unst
 		"apiVersion": "node.k8s.io/v1",
 		"kind":       "RuntimeClass",
 		"metadata":   map[string]any{"name": name},
-		"handler":    name,
+		"handler":    expectedHandler(name),
 	}}
 	s := map[string]any{}
 	if len(sel) > 0 {

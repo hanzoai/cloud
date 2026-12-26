@@ -127,7 +127,7 @@ func TestPlatformSettings_ZeroEnvAutoDetection(t *testing.T) {
 		t.Cleanup(func() { forgeHost = was })
 		objs := append(lanNodes(), &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass",
-			"metadata": map[string]any{"name": microVMRuntime}, "handler": microVMRuntime,
+			"metadata": map[string]any{"name": microVMRuntime}, "handler": runtimeHandlerFor(microVMRuntime),
 		}})
 		s.State.k8s = fakeK8sRaw(objs...)
 

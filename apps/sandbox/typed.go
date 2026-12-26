@@ -54,7 +54,7 @@ type sandboxIn struct {
 	// Image overrides the image the class would pick. Honoured only for a caller
 	// the policy admits, and the sandbox that comes back names the image it GOT.
 	Image string `json:"image,omitempty" url:"-"`
-	// Runtime must be canonical "hanzo-vm" if set. Visor, runsc, and Kata are retired.
+	// Runtime defaults to canonical "vm" (handler hanzo-vm); explicit "visor" is allowed for local DX. Raw runsc and Kata are retired.
 	Runtime string `json:"runtime,omitempty" url:"-"`
 	// TTLSec is how long the lease runs before the reaper may take it, in
 	// seconds. Zero takes the class's own default.
@@ -62,7 +62,7 @@ type sandboxIn struct {
 	// Cluster names one of the org's attached clusters to run the sandbox on —
 	// the fleet-local name it was registered under. Empty runs on the home
 	// cluster. The named cluster must carry the sandbox namespace and the
-	// required hanzo-vm runtime class. An unknown cluster returns 404.
+	// required vm runtime class. An unknown cluster returns 404.
 	Cluster string `json:"cluster,omitempty" url:"-"`
 	// Network selects the sandbox's networking mode: "" for the standard
 	// isolated sandbox, or "zt" for a native Hanzo Zero Trust dark microVM

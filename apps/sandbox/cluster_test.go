@@ -64,7 +64,7 @@ func apiserver(t *testing.T, classes ...string) *httptest.Server {
 	mux.HandleFunc("/apis/node.k8s.io/v1/runtimeclasses", func(w http.ResponseWriter, _ *http.Request) {
 		items := make([]map[string]any, 0, len(classes))
 		for _, c := range classes {
-			item := map[string]any{"metadata": map[string]any{"name": c}, "handler": c}
+			item := map[string]any{"metadata": map[string]any{"name": c}, "handler": expectedHandler(c)}
 			if isNativeVM(c) {
 				item["scheduling"] = map[string]any{"nodeSelector": map[string]any{"hanzo.ai/kvm": "true"}}
 			}

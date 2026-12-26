@@ -5837,7 +5837,7 @@ type LeaseIn struct {
 	// a second lease over a project that already has one is refused by name rather
 	// than handed a silently empty disk.
 	Project string `json:"project,omitempty"`
-	// Runtime must be canonical "hanzo-vm" if set. Visor, runsc, and Kata are retired.
+	// Runtime defaults to canonical "vm" (handler hanzo-vm); explicit "visor" is allowed for local DX. Raw runsc and Kata are retired.
 	Runtime string `json:"runtime,omitempty"`
 	// TTLSec bounds the lease in seconds. Unset takes the class default. Nothing
 	// runs forever, because a sandbox is somebody else's code on our nodes.
@@ -5845,7 +5845,7 @@ type LeaseIn struct {
 	// Cluster names one of the org's ATTACHED clusters to run the lease on —
 	// the fleet-local name a BYO cluster was registered under. Empty runs where
 	// leases have always run, the home cluster. The named cluster must carry
-	// the sandbox namespace and the required hanzo-vm runtime class. An unknown
+	// the sandbox namespace and the required vm runtime class. An unknown
 	// cluster returns 404.
 	Cluster string `json:"cluster,omitempty"`
 	// Disk gives a sandbox with no Project a disk of its OWN, so what it writes

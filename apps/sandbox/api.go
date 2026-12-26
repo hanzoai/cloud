@@ -56,7 +56,8 @@ type Spec struct {
 	Class   string
 	Project string
 	Image   string
-	// Runtime requires canonical "hanzo-vm" if set. Visor, runsc, and Kata are retired.
+	// Runtime defaults to canonical "vm" (handler hanzo-vm); explicit "visor" is
+	// allowed for local DX. Raw runsc and Kata are retired.
 	Runtime string
 	TTLSec  int
 	// Cluster names one of the org's ATTACHED clusters to run the lease on,
@@ -357,9 +358,9 @@ func acquire(s *Service, ctx context.Context, org string, payer account.Account,
 		volume = diskName(id)
 	}
 
-	// Reject incompatible requests before billing. Every sandbox runs on the
-	// single canonical native hanzo-vm runtime (ZAP daemon or RuntimeClass
-	// hanzo-vm on hanzo.ai/kvm=true nodes). Visor, runsc, and Kata are retired.
+	// Reject incompatible requests before billing. Leases default to canonical
+	// native "vm" (ZAP daemon or RuntimeClass vm -> handler hanzo-vm on
+	// hanzo.ai/kvm=true nodes); explicit "visor" is allowed for local DX.
 	boundary, err := rt.resolveRuntime(ctx, Sandbox{Volume: volume, Network: network}, spec.Runtime)
 	if err != nil {
 		return Sandbox{}, zip.ErrBadRequest(err.Error())
@@ -368,7 +369,7 @@ func acquire(s *Service, ctx context.Context, org string, payer account.Account,
 		return Sandbox{}, zip.Errorf(http.StatusBadRequest, "cluster %q needs runtime class %q with a matching handler", cluster, boundary)
 	}
 	if cluster == "" && rt.dyn != nil && !rt.installed(ctx, boundary) {
-		return Sandbox{}, zip.Errorf(http.StatusServiceUnavailable, "%s runtime requires reachable hanzo-vm ZAP daemon or RuntimeClass %s with nodeSelector hanzo.ai/kvm=true", boundary, boundary)
+		return Sandbox{}, zip.Errorf(http.StatusServiceUnavailable, "%s runtime requires reachable hanzo-vm ZAP daemon or RuntimeClass %s (handler %s)", boundary, boundary, expectedHandler(boundary))
 	}
 
 	// THE MONEY, before the pod. A sandbox is a microVM on somebody's node and it

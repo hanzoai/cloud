@@ -106,7 +106,7 @@ func fakeK8s(objs ...runtime.Object) *k8sClient {
 	if !hasRC {
 		objs = append(objs, &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass",
-			"metadata": map[string]any{"name": microVMRuntime}, "handler": microVMRuntime,
+			"metadata": map[string]any{"name": microVMRuntime}, "handler": runtimeHandlerFor(microVMRuntime),
 		}})
 	}
 	return fakeK8sRaw(objs...)

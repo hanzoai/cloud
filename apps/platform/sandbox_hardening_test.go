@@ -17,11 +17,15 @@ import (
 )
 
 func mkRuntimeClass(name string) *unstructured.Unstructured {
+	handler := runtimeHandlerFor(name)
+	if handler == "" {
+		handler = name
+	}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "node.k8s.io/v1",
 		"kind":       "RuntimeClass",
 		"metadata":   map[string]any{"name": name},
-		"handler":    name,
+		"handler":    handler,
 	}}
 }
 
@@ -160,30 +164,30 @@ func TestCIRunnerPodHardeningAndFactoryPrefix(t *testing.T) {
 		wantRunnerLb string
 	}{
 		{
-			name:         "factory provider uses canonical hanzo-vm over visor",
+			name:         "factory provider uses canonical vm over visor",
 			provider:     "factory",
 			wantPrefix:   "runner-factory-",
-			classes:      []string{"visor", hanzoVMRuntime},
-			wantRuntime:  hanzoVMRuntime,
+			classes:      []string{"visor", vmRuntime},
+			wantRuntime:  vmRuntime,
 			labels:       []string{"linux-amd64"},
 			wantRunnerLb: "factory",
 		},
 		{
-			name:         "legacy forge provider maps to runner-factory- prefix and uses canonical hanzo-vm",
+			name:         "legacy forge provider maps to runner-factory- prefix and uses canonical vm",
 			provider:     "forge",
 			wantPrefix:   "runner-factory-",
-			classes:      []string{"visor", hanzoVMRuntime},
-			wantRuntime:  hanzoVMRuntime,
+			classes:      []string{"visor", vmRuntime},
+			wantRuntime:  vmRuntime,
 			labels:       []string{"linux-arm64"},
 			wantRunnerLb: "forge",
 		},
 		{
-			name:         "github provider uses explicitly required hanzo-vm class",
+			name:         "github provider uses explicitly required vm class",
 			provider:     "github",
 			wantPrefix:   "runner-github-",
-			classes:      []string{hanzoVMRuntime, "visor"},
-			envOverride:  hanzoVMRuntime,
-			wantRuntime:  hanzoVMRuntime,
+			classes:      []string{vmRuntime, "visor"},
+			envOverride:  vmRuntime,
+			wantRuntime:  vmRuntime,
 			labels:       []string{"hanzo-build-linux-amd64"},
 			wantRunnerLb: "github",
 		},
@@ -276,7 +280,7 @@ func TestBuildKitAndArtifactPodHardening(t *testing.T) {
 		assertHardenedPod(t, "artifact-build", job, microVMRuntime, "")
 	})
 
-	t.Run("launchDirectBuild requires canonical hanzo-vm runtime (zero visor/runsc/kata)", func(t *testing.T) {
+	t.Run("launchDirectBuild requires canonical vm runtime (opt-in visor for local DX, zero runsc/kata)", func(t *testing.T) {
 		for _, tc := range []struct {
 			name        string
 			classes     []runtime.Object
@@ -284,17 +288,17 @@ func TestBuildKitAndArtifactPodHardening(t *testing.T) {
 			wantRuntime string
 			wantErr     bool
 		}{
-			{"prefers canonical hanzo-vm over visor", []runtime.Object{mkRuntimeClass("visor"), mkRuntimeClass(hanzoVMRuntime)}, "", hanzoVMRuntime, false},
+			{"prefers canonical vm over visor", []runtime.Object{mkRuntimeClass("visor"), mkRuntimeClass(vmRuntime)}, "", vmRuntime, false},
 			{"refuses visor only when unset", []runtime.Object{mkRuntimeClass("visor")}, "", "", true},
 			{"refuses microvm alias only", []runtime.Object{mkRuntimeClass("microvm")}, "", "", true},
-			{"refuses retired visor even when present", []runtime.Object{mkRuntimeClass("visor")}, "visor", "", true},
 			{"refuses retired runsc even when present", []runtime.Object{mkRuntimeClass("runsc")}, "runsc", "", true},
-			{"refuses explicit microvm alias", []runtime.Object{mkRuntimeClass("microvm"), mkRuntimeClass(hanzoVMRuntime)}, "microvm", "", true},
+			{"refuses explicit microvm alias", []runtime.Object{mkRuntimeClass("microvm"), mkRuntimeClass(vmRuntime)}, "microvm", "", true},
 			{"refuses legacy kata-clh even when present", []runtime.Object{mkRuntimeClass("kata-clh")}, "kata-clh", "", true},
 			{"refuses legacy kata-fc even when present", []runtime.Object{mkRuntimeClass("kata-fc")}, "kata-fc", "", true},
 			{"refuses legacy kvm alias", []runtime.Object{mkRuntimeClass("kvm")}, "kvm", "", true},
-			{"accepts explicit hanzo-vm", []runtime.Object{mkRuntimeClass(hanzoVMRuntime)}, hanzoVMRuntime, hanzoVMRuntime, false},
-			{"refuses missing hanzo-vm override", []runtime.Object{mkRuntimeClass("visor")}, hanzoVMRuntime, "", true},
+			{"refuses legacy hanzo-vm alias", []runtime.Object{mkRuntimeClass("hanzo-vm")}, "hanzo-vm", "", true},
+			{"accepts explicit vm", []runtime.Object{mkRuntimeClass(vmRuntime)}, vmRuntime, vmRuntime, false},
+			{"refuses missing vm override", []runtime.Object{mkRuntimeClass("visor")}, vmRuntime, "", true},
 			{"refuses launch when no sandbox runtime installed", nil, "", "", true},
 			{"refuses forbidden runc override", []runtime.Object{mkRuntimeClass("visor")}, "runc", "", true},
 			{"refuses forbidden qemu override", []runtime.Object{mkRuntimeClass("visor")}, "kata-qemu", "", true},
@@ -325,10 +329,10 @@ func TestBuildKitAndArtifactPodHardening(t *testing.T) {
 
 func TestSandboxRuntimeRejectsUnprotectedAndRetired(t *testing.T) {
 	ctx := context.Background()
-	for _, bad := range []string{"runc", "runsc", "visor", "kvm", "default", "default-runc", "qemu", "kata-qemu", "kata-clh", "kata-fc", "gvisor", "microvm", "unknown"} {
+	for _, bad := range []string{"runc", "runsc", "hanzo-vm", "kvm", "default", "default-runc", "qemu", "kata-qemu", "kata-clh", "kata-fc", "gvisor", "microvm", "unknown"} {
 		t.Run("runner/"+bad, func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, bad)
-			s := runnerService(t, hanzoVMRuntime, bad)
+			s := runnerService(t, vmRuntime, bad)
 			if _, err := launch(s, ctx, cloud.JobEvent{
 				Org: "hanzo", Provider: "factory", Repo: "hanzoai/cloud", ID: 123,
 				Labels: []string{"linux-amd64"}, URL: "https://factory.hanzo.ai", Token: "tok",
@@ -348,7 +352,8 @@ func TestSandboxRuntimeFailsClosedBeforeCreation(t *testing.T) {
 		lookupFails bool
 	}{
 		{"wrong handler", "runc", false},
-		{"unavailable API", hanzoVMRuntime, true},
+		{"wrong handler name equals class", vmRuntime, false},
+		{"unavailable API", vmHandler, true},
 		{"missing handler", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -356,7 +361,7 @@ func TestSandboxRuntimeFailsClosedBeforeCreation(t *testing.T) {
 			t.Setenv(buildRuntimeEnv, "")
 			t.Setenv(runnerRuntimeEnv, "")
 			s := runnerService(t)
-			rc := mkRuntimeClass(hanzoVMRuntime)
+			rc := mkRuntimeClass(vmRuntime)
 			if tc.handler == "" {
 				delete(rc.Object, "handler")
 			} else {
@@ -598,7 +603,7 @@ func TestRootlessBuildkitOnlyInsideKata(t *testing.T) {
 func TestCreateBuildJobRefusesHostReach(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv(buildRuntimeEnv, "")
-	k := fakeK8sRaw(mkRuntimeClass(hanzoVMRuntime))
+	k := fakeK8sRaw(mkRuntimeClass(vmRuntime))
 	job := k.buildJobSpec(estate, "pf-runner-off", "bld_off", "hanzo", "runner", "push-hanzoai", "",
 		[]any{"buildctl-daemonless.sh", "build"}, defaultArch, nil)
 	pod := podSpec(job.Object)
@@ -620,20 +625,26 @@ func TestCreateBuildJobRefusesHostReach(t *testing.T) {
 }
 
 func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
-	t.Run("desiredSandboxRuntime admits only canonical hanzo-vm and refuses retired runtimes", func(t *testing.T) {
-		for _, val := range []string{"", hanzoVMRuntime} {
-			t.Setenv(runnerRuntimeEnv, val)
-			t.Setenv(buildRuntimeEnv, val)
+	t.Run("desiredSandboxRuntime defaults to vm, allows explicit visor for local DX, refuses retired", func(t *testing.T) {
+		for _, tc := range []struct {
+			in, want string
+		}{
+			{"", vmRuntime},
+			{vmRuntime, vmRuntime},
+			{visorRuntime, visorRuntime},
+		} {
+			t.Setenv(runnerRuntimeEnv, tc.in)
+			t.Setenv(buildRuntimeEnv, tc.in)
 			got, err := desiredSandboxRuntime(runnerRuntimeEnv)
-			if err != nil || got != hanzoVMRuntime {
-				t.Fatalf("runnerRuntimeEnv=%q: got (%q, %v), want (%q, nil)", val, got, err, hanzoVMRuntime)
+			if err != nil || got != tc.want {
+				t.Fatalf("runnerRuntimeEnv=%q: got (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
 			}
 			gotBuild, err := desiredSandboxRuntime(buildRuntimeEnv)
-			if err != nil || gotBuild != hanzoVMRuntime {
-				t.Fatalf("buildRuntimeEnv=%q: got (%q, %v), want (%q, nil)", val, gotBuild, err, hanzoVMRuntime)
+			if err != nil || gotBuild != tc.want {
+				t.Fatalf("buildRuntimeEnv=%q: got (%q, %v), want (%q, nil)", tc.in, gotBuild, err, tc.want)
 			}
 		}
-		for _, retired := range []string{"visor", "runsc", "gvisor", "kvm", "kata-clh", "kata-fc", "runc"} {
+		for _, retired := range []string{"hanzo-vm", "runsc", "gvisor", "kvm", "kata-clh", "kata-fc", "runc"} {
 			t.Setenv(runnerRuntimeEnv, retired)
 			t.Setenv(buildRuntimeEnv, retired)
 			if g, err := desiredSandboxRuntime(runnerRuntimeEnv); err == nil || g != "" {
@@ -645,14 +656,18 @@ func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
 		}
 	})
 
-	t.Run("hanzo-vm nodeSelector requires hanzo.ai/kvm=true", func(t *testing.T) {
-		sel := microVMNodeSelectorFor(hanzoVMRuntime)
+	t.Run("vm nodeSelector requires hanzo.ai/kvm=true and visor requires visor+kvm-isolated", func(t *testing.T) {
+		sel := microVMNodeSelectorFor(vmRuntime)
 		if sel[microVMNodeLabel] != "true" || len(sel) != 1 {
-			t.Fatalf("microVMNodeSelectorFor(hanzo-vm) = %v, want %s=true", sel, microVMNodeLabel)
+			t.Fatalf("microVMNodeSelectorFor(vm) = %v, want %s=true", sel, microVMNodeLabel)
+		}
+		vsel := microVMNodeSelectorFor(visorRuntime)
+		if vsel[visorNodeLabel] != "true" || vsel[kvmIsolatedLabel] != "true" || len(vsel) != 2 {
+			t.Fatalf("microVMNodeSelectorFor(visor) = %v, want visor+kvm-isolated", vsel)
 		}
 	})
 
-	t.Run("SANDBOX_APPARMOR_PROFILE=Unconfined omits appArmorProfile and non-hanzo-vm refuses relaxation", func(t *testing.T) {
+	t.Run("SANDBOX_APPARMOR_PROFILE=Unconfined omits appArmorProfile and non-vm refuses relaxation", func(t *testing.T) {
 		t.Setenv("SANDBOX_APPARMOR_PROFILE", "Unconfined")
 		podSC := hardenedPodSecurityContext(runnerUID, runnerGID, true)
 		ctrSC := hardenedContainerSecurityContext(runnerUID, runnerGID)
@@ -663,7 +678,7 @@ func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
 			t.Fatalf("expected container appArmorProfile omitted when SANDBOX_APPARMOR_PROFILE=Unconfined, got %v", ctrSC["appArmorProfile"])
 		}
 		pod := map[string]any{
-			"runtimeClassName": hanzoVMRuntime,
+			"runtimeClassName": vmRuntime,
 			"securityContext":  podSC,
 			"containers": []any{
 				map[string]any{
@@ -674,14 +689,14 @@ func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
 			},
 		}
 		if err := microVMOnly(pod); err != nil {
-			t.Fatalf("confined hanzo-vm runner with omitted appArmorProfile refused: %v", err)
+			t.Fatalf("confined vm runner with omitted appArmorProfile refused: %v", err)
 		}
-		// Seccomp Unconfined must be refused on any retired runtime class.
+		// Seccomp Unconfined must be refused on visor (only vm may relax).
 		pod["runtimeClassName"] = "visor"
 		c := pod["containers"].([]any)[0].(map[string]any)
 		c["securityContext"].(map[string]any)["seccompProfile"] = map[string]any{"type": "Unconfined"}
 		if err := microVMOnly(pod); err == nil {
-			t.Fatal("expected seccompProfile Unconfined on retired visor to be refused")
+			t.Fatal("expected seccompProfile Unconfined on visor to be refused")
 		}
 	})
 

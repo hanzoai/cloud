@@ -42,12 +42,12 @@ func TestLeasePlacementRequiresLiveNativeVMHandler(t *testing.T) {
 
 func TestLeasePodIsPinnedEvenForLegacyRows(t *testing.T) {
 	t.Setenv("SANDBOX_RUNTIME", "")
-	for _, legacy := range []string{"", "runc", "visor", "kata-clh", "kata-fc"} {
+	for _, legacy := range []string{"", "runc", "kata-clh", "kata-fc"} {
 		r := &runtime{}
 		m := Sandbox{Runtime: legacy, Org: "acme", Class: "exec", Pod: "pod"}
 		spec := r.podSpec(m, cred{}).Object["spec"].(map[string]any)
 		if spec["runtimeClassName"] != hanzoVMClass || spec["nodeSelector"].(map[string]any)["hanzo.ai/kvm"] != "true" {
-			t.Fatalf("missing native hanzo-vm pin: rc=%v sel=%v", spec["runtimeClassName"], spec["nodeSelector"])
+			t.Fatalf("missing native vm pin: rc=%v sel=%v", spec["runtimeClassName"], spec["nodeSelector"])
 		}
 		container := spec["containers"].([]any)[0].(map[string]any)
 		for _, obj := range []map[string]any{spec, container} {
@@ -67,7 +67,7 @@ func TestLeasePodIsPinnedEvenForLegacyRows(t *testing.T) {
 
 func TestLeaseRefusesLegacySessionsAndDowngradedPods(t *testing.T) {
 	t.Setenv("SANDBOX_RUNTIME", "")
-	for _, name := range []string{"", "visor", "runc", "kata-clh", "kata-fc"} {
+	for _, name := range []string{"", "runc", "kata-clh", "kata-fc"} {
 		pod := runningPod("old")
 		pod.Object["spec"] = map[string]any{"runtimeClassName": name}
 		r := fakeRuntime(pod)
@@ -122,13 +122,14 @@ func TestHanzoVMRuntimePlacementVerification(t *testing.T) {
 		name, handler, label string
 		valid                bool
 	}{
-		{"missing hanzo.ai/kvm selector", hanzoVMClass, "", false},
-		{"false hanzo.ai/kvm selector", hanzoVMClass, "false", false},
+		{"missing hanzo.ai/kvm selector", hanzoVMHandler, "", false},
+		{"false hanzo.ai/kvm selector", hanzoVMHandler, "false", false},
 		{"wrong handler runc", "runc", "true", false},
 		{"wrong handler runsc", "runsc", "true", false},
 		{"wrong handler visor", "visor", "true", false},
 		{"wrong handler kata-clh", "kata-clh", "true", false},
-		{"valid hanzo-vm handler and selector", hanzoVMClass, "true", true},
+		{"wrong handler vm instead of hanzo-vm", "vm", "true", false},
+		{"valid hanzo-vm handler and selector", hanzoVMHandler, "true", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sel map[string]any
@@ -204,7 +205,13 @@ func TestHanzoVMCanonicalSelectionAndFailClosed(t *testing.T) {
 				if err != nil || gotExplicit != hanzoVMClass {
 					t.Fatalf("resolveRuntime(%s) = (%q, %v), want (%q, nil)", hanzoVMClass, gotExplicit, err, hanzoVMClass)
 				}
-				for _, bad := range []string{"visor", "runsc", "kvm", "runc", "kata-clh", "kata-fc"} {
+				t.Setenv("SANDBOX_RUNTIME", visorClass)
+				gotVisor, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, visorClass)
+				if err != nil || gotVisor != visorClass {
+					t.Fatalf("resolveRuntime(%s) = (%q, %v), want (%q, nil)", visorClass, gotVisor, err, visorClass)
+				}
+				t.Setenv("SANDBOX_RUNTIME", "")
+				for _, bad := range []string{"hanzo-vm", "runsc", "kvm", "runc", "kata-clh", "kata-fc"} {
 					if res, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, bad); err == nil || res != "" {
 						t.Fatalf("resolveRuntime(%s) = (%q, %v), want refusal", bad, res, err)
 					}

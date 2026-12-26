@@ -678,7 +678,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		return v, fmt.Errorf("runtime classes: %w", err)
 	}
 	// Every RuntimeClass whose handler is canonical native hanzo-vm boots a guest at
-	// its pod's limit. Visor, runsc, and legacy Kata handlers are retired.
+	// its pod's limit.
 	classes, err := k.dyn.Resource(k8s.RuntimeClasses).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return v, fmt.Errorf("runtime classes: %w", err)
@@ -688,7 +688,7 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 	for i := range classes.Items {
 		c := &classes.Items[i]
 		handler, _ := c.Object["handler"].(string)
-		vm[c.GetName()] = handler == hanzoVMRuntime
+		vm[c.GetName()] = handler == vmHandler
 		if c.GetName() == targetRuntime {
 			rc = c
 		}

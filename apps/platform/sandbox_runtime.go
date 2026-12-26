@@ -14,19 +14,25 @@ import (
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 )
 
-// All platform CI and build Jobs require the single canonical native Hanzo VM
-// isolation boundary: "hanzo-vm" (backed by hanzo-container / hanzoai/vm on
-// KVM-qualified nodes carrying hanzo.ai/kvm=true).
-// Visor, runsc/gVisor, and legacy Kata runtimes (kata-clh, kata-fc) are retired
-// and refused fail-closed. Existing runtime settings are assertions; a stale
-// setting must stop the launch instead of opting out of the required runtime.
+// All platform CI and build Jobs default to the single canonical native Hanzo VM
+// RuntimeClass: "vm" (handler "hanzo-vm", backed by hanzo-container / hanzoai/vm
+// on KVM-qualified nodes carrying hanzo.ai/kvm=true).
+// Explicit opt-in "visor" (Hanzo's gVisor fork) is supported strictly for local
+// DX on L1 KVM-isolated nodes and is never the default. Legacy Kata runtimes
+// (kata-clh, kata-fc), raw runsc, and runc are retired and refused fail-closed.
+// Existing runtime settings are assertions; a stale setting must stop the launch
+// instead of opting out of the required runtime.
 const (
 	runnerRuntimeEnv       = "CLOUD_RUNNER_RUNTIME_CLASS"
 	legacyRunnerRuntimeEnv = "RUNNER_RUNTIME"
 	buildRuntimeEnv        = "CLOUD_BUILD_RUNTIME_CLASS"
-	hanzoVMRuntime         = "hanzo-vm"
-	microVMRuntime         = hanzoVMRuntime
+	vmRuntime              = "vm"
+	vmHandler              = "hanzo-vm"
+	visorRuntime           = "visor"
+	microVMRuntime         = vmRuntime
 	microVMNodeLabel       = "hanzo.ai/kvm"
+	visorNodeLabel         = "hanzo.ai/visor"
+	kvmIsolatedLabel       = "hanzo.ai.node-restriction.kubernetes.io/kvm-isolated"
 
 	// runnerUID/runnerGID match the non-root "runner" user baked into git-runner images.
 	runnerUID = int64(1001)
@@ -37,22 +43,43 @@ const (
 	buildkitGID = int64(1000)
 )
 
+// runtimeHandlerFor returns the expected containerd handler for RuntimeClass rc.
+func runtimeHandlerFor(rc string) string {
+	switch rc {
+	case vmRuntime:
+		return vmHandler
+	case visorRuntime:
+		return visorRuntime
+	default:
+		return ""
+	}
+}
+
 // microVMNodeLabelFor returns the converged node qualification label paired
-// with canonical hanzo-vm ("hanzo.ai/kvm").
-func microVMNodeLabelFor(_ string) string {
+// with rc ("hanzo.ai/kvm" for canonical vm, "hanzo.ai/visor" for opt-in visor).
+func microVMNodeLabelFor(rc string) string {
+	if rc == visorRuntime {
+		return visorNodeLabel
+	}
 	return microVMNodeLabel
 }
 
-// microVMNodeSelectorFor returns the pod nodeSelector required for canonical
-// hanzo-vm pods.
-func microVMNodeSelectorFor(_ string) map[string]any {
-	return map[string]any{microVMNodeLabel: "true"}
+// microVMNodeSelectorFor returns the pod nodeSelector required for rc.
+// Canonical vm selects hanzo.ai/kvm=true; explicit local-DX visor additionally
+// pins hanzo.ai.node-restriction.kubernetes.io/kvm-isolated=true.
+func microVMNodeSelectorFor(rc string) map[string]any {
+	sel := map[string]any{microVMNodeLabelFor(rc): "true"}
+	if rc == visorRuntime {
+		sel[kvmIsolatedLabel] = "true"
+	}
+	return sel
 }
 
-// desiredSandboxRuntime resolves the requested native Hanzo VM RuntimeClass from
-// envVar (and RUNNER_RUNTIME as an alias for CLOUD_RUNNER_RUNTIME_CLASS). Empty
-// or explicit "hanzo-vm" selects canonical "hanzo-vm". Visor, runsc, legacy Kata
-// runtimes (kata-clh, kata-fc), and any other value are refused fail-closed.
+// desiredSandboxRuntime resolves the requested RuntimeClass from envVar (and
+// RUNNER_RUNTIME as an alias for CLOUD_RUNNER_RUNTIME_CLASS). Empty or explicit
+// "vm" selects canonical "vm" (handler "hanzo-vm"). Explicit "visor" is allowed
+// strictly as an opt-in local DX option (never default). Legacy Kata runtimes
+// (kata-clh, kata-fc), raw runsc, runc, and any other value are refused fail-closed.
 func desiredSandboxRuntime(envVar string) (string, error) {
 	selected := strings.TrimSpace(os.Getenv(envVar))
 	source := envVar
@@ -68,10 +95,12 @@ func desiredSandboxRuntime(envVar string) (string, error) {
 		}
 	}
 	switch selected {
-	case "", hanzoVMRuntime:
-		return hanzoVMRuntime, nil
+	case "", vmRuntime:
+		return vmRuntime, nil
+	case visorRuntime:
+		return visorRuntime, nil
 	default:
-		return "", fmt.Errorf("%s must be %q (visor/runsc/kata are retired), refusing %q", source, hanzoVMRuntime, selected)
+		return "", fmt.Errorf("%s must be %q (or explicit %q for local DX; runsc/kata are retired), refusing %q", source, vmRuntime, visorRuntime, selected)
 	}
 }
 
@@ -83,12 +112,13 @@ func resolveSandboxRuntime(ctx context.Context, k *k8sClient, envVar string) (st
 	if err != nil {
 		return "", err
 	}
+	wantHandler := runtimeHandlerFor(want)
 	rc, err := k.dyn.Resource(k8s.RuntimeClasses).Get(ctx, want, metav1.GetOptions{})
 	if err != nil {
 		return "", fmt.Errorf("cannot verify required RuntimeClass %q: %w", want, err)
 	}
-	if rc == nil || rc.GetName() != want || rc.Object["handler"] != want || rc.GetDeletionTimestamp() != nil {
-		return "", fmt.Errorf("required RuntimeClass %q is invalid, terminating, or has the wrong handler", want)
+	if rc == nil || rc.GetName() != want || rc.Object["handler"] != wantHandler || rc.GetDeletionTimestamp() != nil {
+		return "", fmt.Errorf("required RuntimeClass %q is invalid, terminating, or has the wrong handler (want %q)", want, wantHandler)
 	}
 	return want, nil
 }
@@ -197,11 +227,11 @@ func rootlessContext() map[string]any {
 const processSandboxOff = "--oci-worker-no-process-sandbox"
 
 // microVMClasses is the single canonical native Hanzo VM RuntimeClass that may
-// relax a container: "hanzo-vm" (backed by hanzo-container / hanzoai/vm)
-// scheduling only on KVM-qualified nodes. Visor, runsc, and legacy Kata classes
-// (kata-clh, kata-fc) are retired and never admitted.
+// relax a container: "vm" (handler "hanzo-vm", backed by hanzo-container /
+// hanzoai/vm) scheduling only on KVM-qualified nodes. Opt-in visor stays fully
+// confined; raw runsc and legacy Kata classes are retired and never admitted.
 var microVMClasses = map[string]bool{
-	hanzoVMRuntime: true,
+	vmRuntime: true,
 }
 
 func isNativeMicroVMPod(_ corev1.PodSpec, class string) bool {
@@ -284,7 +314,7 @@ func microVMOnly(pod map[string]any) error {
 			return fmt.Errorf("container %s %s, which no runtime may run", c.name, never)
 		case inVM != "" && !isNativeMicroVMPod(spec, class):
 			return fmt.Errorf("container %s %s, which only native Hanzo VM (%s) may run; runtimeClassName is %q",
-				c.name, inVM, hanzoVMRuntime, class)
+				c.name, inVM, vmRuntime, class)
 		}
 	}
 	return nil

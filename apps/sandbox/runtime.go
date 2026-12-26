@@ -482,11 +482,12 @@ func (r *runtime) archOf(image string) []string {
 	return nil
 }
 
-// The node installer's inventory includes the node-owned runtime for diagnostics.
-// Lease admission uses only canonical hanzo-vm.
+// The node installer's inventory includes the node-owned runtime for diagnostics,
+// canonical native "vm" (handler hanzo-vm), and explicit local-DX opt-in "visor".
 var runtimes = map[string]struct{ kernel, shares bool }{
-	"runc":     {shares: true},
-	"hanzo-vm": {kernel: true, shares: true},
+	"runc":  {shares: true},
+	"visor": {kernel: true, shares: true},
+	"vm":    {kernel: true, shares: true},
 }
 
 // bare identifies the node-owned kernel for inventory reporting only.
@@ -500,7 +501,14 @@ func bare() string {
 }
 
 func (r *runtime) runtimeFor(m Sandbox, want, _ string) (string, error) {
-	return requestedClass(m.Volume, m.Network, want)
+	got, err := requestedClass(m.Volume, m.Network, want)
+	if err != nil {
+		return "", err
+	}
+	if got == visorClass && !r.pools[visorClass] && strings.TrimSpace(env.Or("SANDBOX_RUNTIME", "")) != visorClass {
+		return "", fmt.Errorf("runtime %q is not pooled on this cluster (use %s, or set SANDBOX_RUNTIME=visor for local DX)", visorClass, hanzoVMClass)
+	}
+	return got, nil
 }
 
 // resolveRuntime selects the single canonical native hanzo-vm runtime for every
@@ -542,11 +550,11 @@ func (r *runtime) installed(ctx context.Context, name string) bool {
 				return false
 			}
 			handler, _, err := unstructured.NestedString(rc.Object, "handler")
-			if err != nil || handler != name {
+			if err != nil || handler != expectedHandler(name) {
 				return false
 			}
 			if isNativeVM(name) {
-				// Native hanzo-vm RuntimeClass must select KVM-qualified nodes.
+				// Native vm RuntimeClass (handler hanzo-vm) must select KVM-qualified nodes.
 				value, _, err := unstructured.NestedString(rc.Object, "scheduling", "nodeSelector", "hanzo.ai/kvm")
 				return err == nil && value == "true"
 			}
