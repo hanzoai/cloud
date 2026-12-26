@@ -3,6 +3,7 @@ package cloud
 import (
 	"context"
 	"errors"
+	"sync"
 )
 
 // sync.go is the inversion layer between the universal sync ENGINE (apps/sync)
@@ -43,13 +44,20 @@ type SyncResult struct {
 // Mount; triggers reach it via Sync.
 type SyncFunc func(ctx context.Context, ev SyncEvent) (SyncResult, error)
 
-// syncFn is the registered reconcile func (nil until the sync engine mounts). Read on the
-// hot webhook path, written once at Mount — a plain var is fine (Mount happens
-// before serving, like RegisterGitImporter).
-var syncFn SyncFunc
+// syncFn and gitMirrorCtl are guarded by syncMu because parallel subsystem
+// boot mounts apps/sync and apps/git concurrently.
+var (
+	syncMu       sync.RWMutex
+	syncFn       SyncFunc
+	gitMirrorCtl GitMirrorController
+)
 
 // RegisterSync installs the sync reconcile func. nil-safe.
-func RegisterSync(fn SyncFunc) { syncFn = fn }
+func RegisterSync(fn SyncFunc) {
+	syncMu.Lock()
+	syncFn = fn
+	syncMu.Unlock()
+}
 
 // ErrSyncUnavailable is returned when the engine is not mounted — a fail-closed
 // sentinel, never a silent success, so a trigger logs precisely rather than
@@ -70,8 +78,11 @@ var ErrSyncUnavailable = errors.New("cloud: sync engine not registered")
 // ErrSyncUnavailable is kept for the case it always described honestly — a
 // registration this process was supposed to have and does not.
 func Sync(ctx context.Context, ev SyncEvent) (SyncResult, error) {
-	if syncFn != nil {
-		return syncFn(ctx, ev)
+	syncMu.RLock()
+	fn := syncFn
+	syncMu.RUnlock()
+	if fn != nil {
+		return fn(ctx, ev)
 	}
 	if run := peersOf().Sync; run != nil {
 		return run(ctx, ev)
@@ -91,10 +102,12 @@ type GitMirrorController interface {
 	EnsureMirror(ctx context.Context, org, project, repo, url string, enabled bool) error
 }
 
-var gitMirrorCtl GitMirrorController
-
 // RegisterGitMirrorController installs the mirror controller. nil-safe.
-func RegisterGitMirrorController(c GitMirrorController) { gitMirrorCtl = c }
+func RegisterGitMirrorController(c GitMirrorController) {
+	syncMu.Lock()
+	gitMirrorCtl = c
+	syncMu.Unlock()
+}
 
 // ErrGitMirrorControllerUnavailable is returned when the sync engine is not
 // mounted — fail-closed, never a silent success.
@@ -108,8 +121,11 @@ var ErrGitMirrorControllerUnavailable = errors.New("cloud: git mirror controller
 // mirror is the whole point of configuring one; refusing it here meant a sync
 // that reconciled inbound forever and never pushed anything back.
 func EnsureGitMirror(ctx context.Context, org, project, repo, url string, enabled bool) error {
-	if gitMirrorCtl != nil {
-		return gitMirrorCtl.EnsureMirror(ctx, org, project, repo, url, enabled)
+	syncMu.RLock()
+	ctl := gitMirrorCtl
+	syncMu.RUnlock()
+	if ctl != nil {
+		return ctl.EnsureMirror(ctx, org, project, repo, url, enabled)
 	}
 	if ensure := peersOf().EnsureGitMirror; ensure != nil {
 		return ensure(ctx, org, project, repo, url, enabled)

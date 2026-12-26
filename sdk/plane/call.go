@@ -326,8 +326,15 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 			return nil, err
 		}
 		end := BeginActivity(ctx, app, ActivityPlane)
-		defer end()
-		return zip.Here[In, Out](ctx, a, op, in)
+		out, err := zip.Here[In, Out](ctx, a, op, in)
+		end()
+		if !isLocalInputTypeMismatch(err) {
+			return out, err
+		}
+		// Decoupled co-resident callers (e.g. apps/mail <-> apps/auto) pass
+		// wire-compatible mirror structs rather than importing each other's Go
+		// types. zip.Here rejects mismatched *In before invoking the handler;
+		// fall through to the local plane socket so ZAP marshals across types.
 	}
 	if err := Reach(ctx, app); err != nil {
 		return nil, err
@@ -371,6 +378,20 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 		}
 	}
 	return out, err
+}
+
+// isLocalInputTypeMismatch reports whether zip.Here rejected the caller's *In
+// type before invoking the op handler (zip/typed.go: "<op> takes *X, not *Y").
+func isLocalInputTypeMismatch(err error) bool {
+	if err == nil {
+		return false
+	}
+	var he *zip.HTTPError
+	if !errors.As(err, &he) || he.Status != 400 {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, " takes ") && strings.Contains(msg, ", not ")
 }
 
 // detach copies every string in a reply OUT of the transport's read buffer.
