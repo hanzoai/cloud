@@ -46,6 +46,14 @@ type gpuQueueFilter struct {
 	DeviceID string `json:"device_id"`
 	// Status selects one lifecycle state: queued, running, stalled, completed, failed, or canceled.
 	Status string `json:"status"`
+	// ZooFamily selects jobs belonging to one canonical Zoo family (e.g. "zen6", "zen7", "kai", "satori").
+	ZooFamily string `json:"zoo_family"`
+	// StudyID selects jobs linked to one Hanzo Research study identifier.
+	StudyID string `json:"study_id"`
+	// ExperimentID selects jobs linked to one Hanzo Research experiment identifier.
+	ExperimentID string `json:"experiment_id"`
+	// LineageID selects jobs linked to one Zoo model lineage or specimen ancestry identifier.
+	LineageID string `json:"lineage_id"`
 }
 
 // gpuRunReq submits a workload onto the caller org's canonical "gpu" namespace via POST /v1/gpus/run.
@@ -91,6 +99,22 @@ type gpuRunReq struct {
 	// WhenIdle is an alias for when_idle_only accepted for top-level convenience and folded
 	// into input.when_idle_only=true.
 	WhenIdle bool `json:"when_idle,omitempty"`
+	// ZooFamily identifies the canonical Zoo model family (e.g. "zen6", "zen7", "kai", "satori"),
+	// normalized lowercase/trimmed and folded into input.zoo_family when not already set.
+	ZooFamily string `json:"zoo_family,omitempty"`
+	// Species identifies the canonical Zoo top-level AI species (e.g. "zen", "kai", "satori"),
+	// normalized lowercase/trimmed and folded into input.species when not already set.
+	Species string `json:"species,omitempty"`
+	// StudyID links this job to a Hanzo Research study record and folds into input.study_id.
+	StudyID string `json:"study_id,omitempty"`
+	// ExperimentID links this job to a Hanzo Research experiment record and folds into input.experiment_id.
+	ExperimentID string `json:"experiment_id,omitempty"`
+	// HypothesisID links this job to a preregistered Science hypothesis and folds into input.hypothesis_id.
+	HypothesisID string `json:"hypothesis_id,omitempty"`
+	// LineageID links this job to a Zoo model lineage or specimen ancestry id and folds into input.lineage_id.
+	LineageID string `json:"lineage_id,omitempty"`
+	// ScienceRunID links this job to a Science Ledger run identifier and folds into input.science_run_id.
+	ScienceRunID string `json:"science_run_id,omitempty"`
 }
 
 // gpuRunByIDReq submits a workload pinned to one GPU or device via POST /v1/gpus/:id/run.
@@ -132,6 +156,48 @@ type gpuRunByIDReq struct {
 	// WhenIdle is an alias for when_idle_only accepted for top-level convenience and folded
 	// into input.when_idle_only=true.
 	WhenIdle bool `json:"when_idle,omitempty"`
+	// ZooFamily identifies the canonical Zoo model family (e.g. "zen6", "zen7", "kai", "satori"),
+	// normalized lowercase/trimmed and folded into input.zoo_family when not already set.
+	ZooFamily string `json:"zoo_family,omitempty"`
+	// Species identifies the canonical Zoo top-level AI species (e.g. "zen", "kai", "satori"),
+	// normalized lowercase/trimmed and folded into input.species when not already set.
+	Species string `json:"species,omitempty"`
+	// StudyID links this job to a Hanzo Research study record and folds into input.study_id.
+	StudyID string `json:"study_id,omitempty"`
+	// ExperimentID links this job to a Hanzo Research experiment record and folds into input.experiment_id.
+	ExperimentID string `json:"experiment_id,omitempty"`
+	// HypothesisID links this job to a preregistered Science hypothesis and folds into input.hypothesis_id.
+	HypothesisID string `json:"hypothesis_id,omitempty"`
+	// LineageID links this job to a Zoo model lineage or specimen ancestry id and folds into input.lineage_id.
+	LineageID string `json:"lineage_id,omitempty"`
+	// ScienceRunID links this job to a Science Ledger run identifier and folds into input.science_run_id.
+	ScienceRunID string `json:"science_run_id,omitempty"`
+}
+
+// gpuProgress summarizes live worker progress reported via activity heartbeat details.
+type gpuProgress struct {
+	// Pct is completion percentage in [0, 100], reported directly or derived from step/total_steps.
+	Pct *float64 `json:"pct,omitempty"`
+	// Step is the worker's current iteration, epoch, or evaluation step.
+	Step int64 `json:"step,omitempty"`
+	// TotalSteps is the planned total step count when reported by the worker.
+	TotalSteps int64 `json:"total_steps,omitempty"`
+	// Phase names the worker's current execution phase (e.g. "loading", "train", "qat", "eval").
+	Phase string `json:"phase,omitempty"`
+	// Message is a short status line from the worker's latest heartbeat.
+	Message string `json:"message,omitempty"`
+	// Metrics carries structured numeric or scalar telemetry reported on the latest heartbeat.
+	Metrics map[string]any `json:"metrics,omitempty"`
+}
+
+// gpuActivityRow extends tasks.StandaloneActivity with optional worker heartbeat
+// detail payloads so queue reads surface live worker progress cleanly.
+type gpuActivityRow struct {
+	tasks.StandaloneActivity
+	LastHeartbeatDetails json.RawMessage `json:"lastHeartbeatDetails,omitempty"`
+	HeartbeatDetails     json.RawMessage `json:"heartbeatDetails,omitempty"`
+	Details              json.RawMessage `json:"details,omitempty"`
+	Progress             json.RawMessage `json:"progress,omitempty"`
 }
 
 // ---- unified GPU queue (canonical "gpu" + rolling-upgrade compat "gpu-jobs") ----
@@ -177,6 +243,23 @@ type gpuJob struct {
 	// Result is the claiming worker's terminal JSON output once completed,
 	// populated on single-job reads and omitted on the queue summary list.
 	Result json.RawMessage `json:"result,omitempty"`
+	// ZooFamily is the canonical Zoo model family identifier (explicitly supplied or
+	// deterministically inferred from species, model, label, or job id).
+	ZooFamily string `json:"zoo_family,omitempty"`
+	// Species is the canonical Zoo top-level AI species associated with this job.
+	Species string `json:"species,omitempty"`
+	// StudyID is the Hanzo Research study identifier associated with this job.
+	StudyID string `json:"study_id,omitempty"`
+	// ExperimentID is the Hanzo Research experiment identifier associated with this job.
+	ExperimentID string `json:"experiment_id,omitempty"`
+	// HypothesisID is the preregistered Science hypothesis identifier associated with this job.
+	HypothesisID string `json:"hypothesis_id,omitempty"`
+	// LineageID is the Zoo model lineage or specimen ancestry identifier associated with this job.
+	LineageID string `json:"lineage_id,omitempty"`
+	// ScienceRunID is the Science Ledger run identifier associated with this job.
+	ScienceRunID string `json:"science_run_id,omitempty"`
+	// Progress carries the latest live worker progress extracted from activity heartbeat details.
+	Progress *gpuProgress `json:"progress,omitempty"`
 }
 
 // gpuTarget parses the GPU device id a job targets from its taskQueue:
@@ -266,10 +349,324 @@ const (
 	queueUnavailable = "GPU queue unavailable"
 )
 
+func inputStringField(input any, key string) string {
+	m, ok := input.(map[string]any)
+	if !ok {
+		return ""
+	}
+	v, ok := m[key].(string)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(v)
+}
+
+func tokenizeIdentifier(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(strings.TrimSpace(s)), func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'))
+	})
+}
+
+func hasToken(tokens []string, want string) bool {
+	for _, tok := range tokens {
+		if tok == want {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAdjacentTokens(tokens []string, a, b string) bool {
+	for i := 0; i+1 < len(tokens); i++ {
+		if tokens[i] == a && tokens[i+1] == b {
+			return true
+		}
+	}
+	return false
+}
+
+func hasAnyPrefixPhrase(low string, phrases ...string) bool {
+	for _, p := range phrases {
+		idx := strings.Index(low, p)
+		for idx >= 0 {
+			beforeOK := idx == 0 || !isIdentChar(low[idx-1])
+			end := idx + len(p)
+			afterOK := end == len(low) || !isIdentChar(low[end])
+			if beforeOK && afterOK {
+				return true
+			}
+			next := strings.Index(low[idx+1:], p)
+			if next < 0 {
+				break
+			}
+			idx = idx + 1 + next
+		}
+	}
+	return false
+}
+
+func isIdentChar(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+}
+
+// matchCanonicalZooFamily resolves a free-form identifier (model, label, job id)
+// to its canonical Zoo family slug defined in apps/science/zoo/families_catalog.go
+// and frontier_seed.go (zen1..zen8, kai, enso, sekai, jin, satori, zoo, search,
+// guard, agents). Returns "" for unrelated workloads.
+func matchCanonicalZooFamily(raw string) string {
+	low := strings.ToLower(strings.TrimSpace(raw))
+	if low == "" {
+		return ""
+	}
+	norm := strings.NewReplacer("_", "-", "/", "-", " ", "-").Replace(low)
+	tokens := tokenizeIdentifier(low)
+
+	// 1. Canonical specialist prefixes (checked before core zen so zen-* specialists
+	// route to their exact species rather than a generic Zen generation).
+	switch {
+	case hasAnyPrefixPhrase(norm, "zen-embedding", "zen-reranker", "embeddings-rerankers"):
+		return "search"
+	case hasAnyPrefixPhrase(norm, "zen-guard", "hanzo-gate", "safety-guardrails"):
+		return "guard"
+	case hasAnyPrefixPhrase(norm, "zen-router"):
+		return "enso"
+	case hasAnyPrefixPhrase(norm, "zen-world", "zen-3d", "zen-video", "zen-director", "video-3d-world"):
+		return "sekai"
+	case hasAnyPrefixPhrase(norm, "zen-image", "zen-designer", "zen-ocr", "zen-asr", "zen-aligner",
+		"zen-tts", "zen-voice", "zen-custom-voice", "zen-dub", "zen-translator", "zen-musician",
+		"zen-audio", "vision-image", "speech-audio"):
+		return "jin"
+	case hasAnyPrefixPhrase(norm, "zen-eco", "zoo-dso", "zoo-science", "zoo-commons"):
+		return "zoo"
+	case hasAnyPrefixPhrase(norm, "zen-agent", "zen-scribe", "zen-blog", "hanzo-gen", "hanzo-dev",
+		"zen-pro", "zen-finance", "zen-legal", "zen-medical", "zen-multilingual", "zen-sql",
+		"zen-translate", "agents-domain"):
+		return "agents"
+	}
+
+	// 2. Core Zen generations (zen1..zen8).
+	for _, gen := range []struct {
+		id  string
+		num string
+	}{
+		{"zen8", "8"},
+		{"zen7", "7"},
+		{"zen6", "6"},
+		{"zen5", "5"},
+		{"zen4", "4"},
+		{"zen3", "3"},
+		{"zen2", "2"},
+		{"zen1", "1"},
+	} {
+		if hasToken(tokens, gen.id) || hasAdjacentTokens(tokens, "zen", gen.num) {
+			return gen.id
+		}
+	}
+
+	// 3. Unversioned core Zen SKU shorthands (canonical generations in families_catalog.go / frontier_seed.go).
+	switch {
+	case hasAnyPrefixPhrase(norm, "zen-coder", "zen-cyber"):
+		return "zen7"
+	case hasAnyPrefixPhrase(norm, "zen-mini") && hasToken(tokens, "35b"):
+		return "zen7"
+	case hasAnyPrefixPhrase(norm, "zen-nano", "zen-mini"):
+		return "zen6"
+	}
+
+	// 4. Non-Zen canonical species tokens (token-bounded so e.g. "sensor" or "minijinja" never false-match).
+	switch {
+	case hasToken(tokens, "kai") || hasToken(tokens, "jev"):
+		return "kai"
+	case hasToken(tokens, "enso"):
+		return "enso"
+	case hasToken(tokens, "sekai"):
+		return "sekai"
+	case hasToken(tokens, "jin"):
+		return "jin"
+	case hasToken(tokens, "satori") || hasToken(tokens, "hmem") || hasToken(tokens, "bitdelta") || hasAnyPrefixPhrase(norm, "latent-ttt"):
+		return "satori"
+	case hasToken(tokens, "zoo"):
+		return "zoo"
+	}
+
+	// 5. Exact canonical species slug (matches explicit family/species fields without substring noise).
+	switch low {
+	case "zen", "kai", "enso", "sekai", "jin", "satori", "zoo", "search", "guard", "agents":
+		return low
+	}
+	return ""
+}
+
+// inferZooFamily returns the normalized canonical Zoo family for a GPU job.
+// Explicit zoo_family always wins (lowercased & trimmed). Otherwise it infers
+// deterministically from input.zoo_family, input.family/model_id/model, label,
+// jobID, and finally species. Returns "" for unrelated workloads.
+func inferZooFamily(explicit, species string, input any, label, jobID string) string {
+	if f := strings.ToLower(strings.TrimSpace(explicit)); f != "" {
+		return f
+	}
+	if f := strings.ToLower(inputStringField(input, "zoo_family")); f != "" {
+		return f
+	}
+	for _, cand := range []string{
+		inputStringField(input, "family"),
+		inputStringField(input, "model_id"),
+		inputStringField(input, "model"),
+		label,
+		jobID,
+	} {
+		if fam := matchCanonicalZooFamily(cand); fam != "" {
+			return fam
+		}
+	}
+	sp := strings.ToLower(strings.TrimSpace(species))
+	if sp == "" {
+		sp = strings.ToLower(inputStringField(input, "species"))
+	}
+	if sp != "" {
+		if fam := matchCanonicalZooFamily(sp); fam != "" {
+			return fam
+		}
+		return sp
+	}
+	return ""
+}
+
+func jsonFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if !math.IsNaN(n) && !math.IsInf(n, 0) {
+			return n, true
+		}
+	case json.Number:
+		if f, err := n.Float64(); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+			return f, true
+		}
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	}
+	return 0, false
+}
+
+func jsonInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if !math.IsNaN(n) && !math.IsInf(n, 0) && math.Trunc(n) == n {
+			return int64(n), true
+		}
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return i, true
+		}
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	}
+	return 0, false
+}
+
+func parseProgressMap(m map[string]any) *gpuProgress {
+	if len(m) == 0 {
+		return nil
+	}
+	if nested, ok := m["progress"].(map[string]any); ok && len(nested) > 0 {
+		if p := parseProgressMap(nested); p != nil {
+			return p
+		}
+	}
+	var p gpuProgress
+	hasAny := false
+
+	for _, key := range []string{"pct", "percent", "progress_pct"} {
+		if raw, ok := m[key]; ok && raw != nil {
+			if f, ok := jsonFloat(raw); ok {
+				clamped := math.Round(math.Min(100, math.Max(0, f))*100) / 100
+				p.Pct = &clamped
+				hasAny = true
+				break
+			}
+		}
+	}
+	for _, key := range []string{"step", "current_step", "currentStep"} {
+		if raw, ok := m[key]; ok && raw != nil {
+			if i, ok := jsonInt64(raw); ok && i >= 0 {
+				p.Step = i
+				hasAny = true
+				break
+			}
+		}
+	}
+	for _, key := range []string{"total_steps", "totalSteps", "max_steps", "maxSteps"} {
+		if raw, ok := m[key]; ok && raw != nil {
+			if i, ok := jsonInt64(raw); ok && i > 0 {
+				p.TotalSteps = i
+				hasAny = true
+				break
+			}
+		}
+	}
+	for _, key := range []string{"phase", "stage"} {
+		if s, ok := m[key].(string); ok && strings.TrimSpace(s) != "" {
+			p.Phase = strings.TrimSpace(s)
+			hasAny = true
+			break
+		}
+	}
+	for _, key := range []string{"message", "status", "detail"} {
+		if s, ok := m[key].(string); ok && strings.TrimSpace(s) != "" {
+			p.Message = strings.TrimSpace(s)
+			hasAny = true
+			break
+		}
+	}
+	if metrics, ok := m["metrics"].(map[string]any); ok && len(metrics) > 0 {
+		p.Metrics = metrics
+		hasAny = true
+	}
+
+	if !hasAny {
+		return nil
+	}
+	if p.Pct == nil && p.TotalSteps > 0 && p.Step >= 0 {
+		derived := math.Round(math.Min(100, math.Max(0, float64(p.Step)*100.0/float64(p.TotalSteps)))*100) / 100
+		p.Pct = &derived
+	}
+	return &p
+}
+
+func extractGPUProgress(row gpuActivityRow) *gpuProgress {
+	for _, raw := range []json.RawMessage{
+		row.LastHeartbeatDetails,
+		row.HeartbeatDetails,
+		row.Details,
+		row.Progress,
+	} {
+		trimmed := bytes.TrimSpace(raw)
+		if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+			continue
+		}
+		var obj map[string]any
+		if json.Unmarshal(trimmed, &obj) == nil && len(obj) > 0 {
+			if p := parseProgressMap(obj); p != nil {
+				return p
+			}
+			continue
+		}
+		var msg string
+		if json.Unmarshal(trimmed, &msg) == nil && strings.TrimSpace(msg) != "" {
+			return &gpuProgress{Message: strings.TrimSpace(msg)}
+		}
+	}
+	return nil
+}
+
 // An empty page may have a successor because workflow filters rows for the
 // caller after paging. Only an empty cursor proves the read is complete.
-func allActivitiesForOrg(ctx context.Context, org, ns string) ([]tasks.StandaloneActivity, error) {
-	var out []tasks.StandaloneActivity
+func allActivitiesForOrg(ctx context.Context, org, ns string) ([]gpuActivityRow, error) {
+	var out []gpuActivityRow
 	seen := map[string]bool{}
 	cursor := ""
 	for range maxActivityPages {
@@ -281,7 +678,7 @@ func allActivitiesForOrg(ctx context.Context, org, ns string) ([]tasks.Standalon
 		if page == nil {
 			return nil, errors.New("missing activities page")
 		}
-		var rows []tasks.StandaloneActivity
+		var rows []gpuActivityRow
 		if err := json.Unmarshal(page.Rows, &rows); err != nil {
 			return nil, err
 		}
@@ -316,6 +713,13 @@ func leaseElapsed(leaseExpiry string, now time.Time) bool {
 }
 
 func toGPUJob(a tasks.StandaloneActivity, now time.Time) gpuJob {
+	return toGPUJobRow(gpuActivityRow{StandaloneActivity: a}, now)
+}
+
+func toGPUJobRow(row gpuActivityRow, now time.Time) gpuJob {
+	a := row.StandaloneActivity
+	label := renderLabel(a.Input)
+	species := strings.ToLower(inputStringField(a.Input, "species"))
 	j := gpuJob{
 		ID:            a.Execution.WorkflowId,
 		RunID:         a.Execution.RunId,
@@ -324,13 +728,21 @@ func toGPUJob(a tasks.StandaloneActivity, now time.Time) gpuJob {
 		GPU:           gpuTarget(a.TaskQueue),
 		GPUIndex:      extractGPUIndex(a.Input),
 		Worker:        a.Identity,
-		Label:         renderLabel(a.Input),
+		Label:         label,
 		Attempt:       a.Attempt,
 		StartTime:     a.StartTime,
 		CloseTime:     a.CloseTime,
 		LastHeartbeat: a.LastHeartbeatTime,
 		LeaseExpiry:   a.LeaseExpiry,
 		FailureCause:  a.FailureCause,
+		ZooFamily:     inferZooFamily(inputStringField(a.Input, "zoo_family"), species, a.Input, label, a.Execution.WorkflowId),
+		Species:       species,
+		StudyID:       inputStringField(a.Input, "study_id"),
+		ExperimentID:  inputStringField(a.Input, "experiment_id"),
+		HypothesisID:  inputStringField(a.Input, "hypothesis_id"),
+		LineageID:     inputStringField(a.Input, "lineage_id"),
+		ScienceRunID:  inputStringField(a.Input, "science_run_id"),
+		Progress:      extractGPUProgress(row),
 	}
 	if j.Status == "running" && leaseElapsed(a.LeaseExpiry, now) {
 		j.Status = "stalled"
@@ -369,7 +781,7 @@ func (o ops) gpuJobs(ctx context.Context, org string) ([]gpuJob, error) {
 				continue
 			}
 			seen[key] = struct{}{}
-			j := toGPUJob(a, now)
+			j := toGPUJobRow(a, now)
 			j.Namespace = ns
 			all = append(all, j)
 		}
@@ -424,6 +836,36 @@ func filterGPUJobs(jobs []gpuJob, gpu, status string) []gpuJob {
 			}
 		}
 		if status != "" && j.Status != status {
+			continue
+		}
+		out = append(out, j)
+	}
+	return out
+}
+
+func filterGPUJobsMetadata(jobs []gpuJob, in *gpuQueueFilter) []gpuJob {
+	if in == nil {
+		return jobs
+	}
+	wantFamily := strings.ToLower(strings.TrimSpace(in.ZooFamily))
+	wantStudy := strings.TrimSpace(in.StudyID)
+	wantExp := strings.TrimSpace(in.ExperimentID)
+	wantLineage := strings.TrimSpace(in.LineageID)
+	if wantFamily == "" && wantStudy == "" && wantExp == "" && wantLineage == "" {
+		return jobs
+	}
+	out := make([]gpuJob, 0, len(jobs))
+	for _, j := range jobs {
+		if wantFamily != "" && !strings.EqualFold(j.ZooFamily, wantFamily) {
+			continue
+		}
+		if wantStudy != "" && j.StudyID != wantStudy {
+			continue
+		}
+		if wantExp != "" && j.ExperimentID != wantExp {
+			continue
+		}
+		if wantLineage != "" && j.LineageID != wantLineage {
 			continue
 		}
 		out = append(out, j)
@@ -691,6 +1133,46 @@ func prepareGPUJobInput(jobType string, in *jobSubmit, gpuIdx *int) (json.RawMes
 		}
 	}
 
+	// 6. Fold Zoo family + Science/Research lineage metadata into input JSON so
+	// workers and durable tasks rows preserve them with zero schema migration.
+	for _, field := range []struct {
+		key       string
+		val       string
+		lowercase bool
+	}{
+		{"zoo_family", in.ZooFamily, true},
+		{"species", in.Species, true},
+		{"study_id", in.StudyID, false},
+		{"experiment_id", in.ExperimentID, false},
+		{"hypothesis_id", in.HypothesisID, false},
+		{"lineage_id", in.LineageID, false},
+		{"science_run_id", in.ScienceRunID, false},
+	} {
+		var resolved string
+		if rawVal, ok := obj[field.key]; ok && !isRawNullOrEmpty(rawVal) {
+			var s string
+			if err := json.Unmarshal(rawVal, &s); err != nil {
+				return nil, false, zip.Errorf(http.StatusBadRequest, "input.%s must be a string", field.key)
+			}
+			resolved = strings.TrimSpace(s)
+		}
+		if resolved == "" {
+			resolved = strings.TrimSpace(field.val)
+		}
+		if field.lowercase {
+			resolved = strings.ToLower(resolved)
+		}
+		if resolved != "" {
+			enc, err := json.Marshal(resolved)
+			if err != nil {
+				return nil, false, err
+			}
+			obj[field.key] = enc
+		} else {
+			delete(obj, field.key)
+		}
+	}
+
 	out, err := json.Marshal(obj)
 	if err != nil {
 		return nil, false, err
@@ -734,6 +1216,7 @@ func (o ops) listGPUQueue(ctx context.Context, in *gpuQueueFilter) (*jobList, er
 	if in != nil && strings.TrimSpace(in.GPU) != "" && strings.TrimSpace(in.DeviceID) != "" {
 		jobs = filterGPUJobs(jobs, in.DeviceID, "")
 	}
+	jobs = filterGPUJobsMetadata(jobs, in)
 	return &jobList{Jobs: jobs}, nil
 }
 
@@ -775,6 +1258,13 @@ func (o ops) runGPU(ctx context.Context, in *gpuRunReq) (*jobSubmitted, error) {
 		FencingToken:   in.FencingToken,
 		WhenIdleOnly:   in.WhenIdleOnly,
 		WhenIdle:       in.WhenIdle,
+		ZooFamily:      in.ZooFamily,
+		Species:        in.Species,
+		StudyID:        in.StudyID,
+		ExperimentID:   in.ExperimentID,
+		HypothesisID:   in.HypothesisID,
+		LineageID:      in.LineageID,
+		ScienceRunID:   in.ScienceRunID,
 	}, true)
 }
 
@@ -802,6 +1292,13 @@ func (o ops) runGPUByID(ctx context.Context, in *gpuRunByIDReq) (*jobSubmitted, 
 		FencingToken:   in.FencingToken,
 		WhenIdleOnly:   in.WhenIdleOnly,
 		WhenIdle:       in.WhenIdle,
+		ZooFamily:      in.ZooFamily,
+		Species:        in.Species,
+		StudyID:        in.StudyID,
+		ExperimentID:   in.ExperimentID,
+		HypothesisID:   in.HypothesisID,
+		LineageID:      in.LineageID,
+		ScienceRunID:   in.ScienceRunID,
 	}, false)
 }
 
@@ -994,11 +1491,11 @@ func (o ops) getJob(ctx context.Context, org, rawID string) (*gpuJob, error) {
 	if act == nil || len(act.Row) == 0 {
 		return nil, zip.ErrNotFound("job not found")
 	}
-	var row tasks.StandaloneActivity
+	var row gpuActivityRow
 	if err := json.Unmarshal(act.Row, &row); err != nil {
 		return nil, zip.Errorf(http.StatusBadGateway, "decode job: %v", err)
 	}
-	j := toGPUJob(row, time.Now().UTC())
+	j := toGPUJobRow(row, time.Now().UTC())
 	j.Namespace = ns
 	if row.Result != nil && !isEvalJob(row.Type.Name) {
 		if b, err := json.Marshal(row.Result); err == nil && string(b) != "null" {

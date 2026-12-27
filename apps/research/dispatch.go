@@ -75,6 +75,14 @@ type DispatchRequest struct {
 	StudyID string `json:"study_id,omitempty"`
 	// ExperimentID links this dispatch to a specific experiment stable id. Optional.
 	ExperimentID string `json:"experiment_id,omitempty"`
+	// ZooFamily identifies the canonical Zoo model family (e.g. "zen6", "zen7", "kai", "satori"). Optional.
+	ZooFamily string `json:"zoo_family,omitempty"`
+	// Species identifies the canonical Zoo top-level AI species (e.g. "zen", "kai", "satori"). Optional.
+	Species string `json:"species,omitempty"`
+	// LineageID links this dispatch to a Zoo model lineage or specimen ancestry id. Optional.
+	LineageID string `json:"lineage_id,omitempty"`
+	// HypothesisID links this dispatch to a preregistered Science hypothesis id. Optional.
+	HypothesisID string `json:"hypothesis_id,omitempty"`
 	// BudgetMicroUSD caps this job's spending in micro-USD (1 USD = 1_000_000 micro-USD).
 	// Unset defaults to 500_000 ($0.50); values above 500_000 are refused server-side.
 	BudgetMicroUSD int64 `json:"budget_micro_usd,omitempty"`
@@ -106,6 +114,14 @@ type DispatchResponse struct {
 	// Deduplicated is true when this response returned an already-recorded dispatch rather
 	// than creating or re-launching a new job.
 	Deduplicated bool `json:"deduplicated"`
+	// ZooFamily is the canonical Zoo model family recorded on this dispatch, when set.
+	ZooFamily string `json:"zoo_family,omitempty"`
+	// Species is the canonical Zoo top-level AI species recorded on this dispatch, when set.
+	Species string `json:"species,omitempty"`
+	// LineageID is the Zoo model lineage identifier recorded on this dispatch, when set.
+	LineageID string `json:"lineage_id,omitempty"`
+	// HypothesisID is the preregistered Science hypothesis identifier recorded on this dispatch, when set.
+	HypothesisID string `json:"hypothesis_id,omitempty"`
 }
 
 // dispatchIDIn identifies one managed science dispatch job from the path.
@@ -133,6 +149,10 @@ type dispatchRecord struct {
 	Command             string `json:"command"`
 	StudyID             string `json:"study_id,omitempty"`
 	ExperimentID        string `json:"experiment_id,omitempty"`
+	ZooFamily           string `json:"zoo_family,omitempty"`
+	Species             string `json:"species,omitempty"`
+	LineageID           string `json:"lineage_id,omitempty"`
+	HypothesisID        string `json:"hypothesis_id,omitempty"`
 	BudgetMicroUSD      int64  `json:"budget_micro_usd"`
 	SpentMicroUSD       int64  `json:"spent_micro_usd"`
 	HasMetered          bool   `json:"has_metered,omitempty"`
@@ -160,6 +180,10 @@ func (r dispatchRecord) wire(dedup bool) *DispatchResponse {
 		BudgetMicroUSD:      r.BudgetMicroUSD,
 		TimeoutSeconds:      r.TimeoutSeconds,
 		Deduplicated:        dedup,
+		ZooFamily:           r.ZooFamily,
+		Species:             r.Species,
+		LineageID:           r.LineageID,
+		HypothesisID:        r.HypothesisID,
 	}
 }
 
@@ -178,6 +202,10 @@ type dispatchReceiptRecord struct {
 	Command        string `json:"command"`
 	StudyID        string `json:"study_id,omitempty"`
 	ExperimentID   string `json:"experiment_id,omitempty"`
+	ZooFamily      string `json:"zoo_family,omitempty"`
+	Species        string `json:"species,omitempty"`
+	LineageID      string `json:"lineage_id,omitempty"`
+	HypothesisID   string `json:"hypothesis_id,omitempty"`
 	BudgetMicroUSD int64  `json:"budget_micro_usd"`
 	TimeoutSeconds int    `json:"timeout_seconds"`
 	IdempotencyKey string `json:"idempotency_key,omitempty"`
@@ -311,6 +339,10 @@ func dispatchFingerprint(in DispatchRequest, budget int64, timeout int) string {
 		Command        string `json:"command"`
 		StudyID        string `json:"study_id"`
 		ExperimentID   string `json:"experiment_id"`
+		ZooFamily      string `json:"zoo_family,omitempty"`
+		Species        string `json:"species,omitempty"`
+		LineageID      string `json:"lineage_id,omitempty"`
+		HypothesisID   string `json:"hypothesis_id,omitempty"`
 		BudgetMicroUSD int64  `json:"budget_micro_usd"`
 		TimeoutSeconds int    `json:"timeout_seconds"`
 	}{
@@ -320,6 +352,10 @@ func dispatchFingerprint(in DispatchRequest, budget int64, timeout int) string {
 		Command:        strings.TrimSpace(in.Command),
 		StudyID:        strings.TrimSpace(in.StudyID),
 		ExperimentID:   strings.TrimSpace(in.ExperimentID),
+		ZooFamily:      strings.ToLower(strings.TrimSpace(in.ZooFamily)),
+		Species:        strings.ToLower(strings.TrimSpace(in.Species)),
+		LineageID:      strings.TrimSpace(in.LineageID),
+		HypothesisID:   strings.TrimSpace(in.HypothesisID),
 		BudgetMicroUSD: budget,
 		TimeoutSeconds: timeout,
 	})
@@ -458,6 +494,10 @@ func (o ops) postDispatch(ctx context.Context, in *DispatchRequest) (*DispatchRe
 		Command:         cmd,
 		StudyID:         strings.TrimSpace(in.StudyID),
 		ExperimentID:    strings.TrimSpace(in.ExperimentID),
+		ZooFamily:       strings.ToLower(strings.TrimSpace(in.ZooFamily)),
+		Species:         strings.ToLower(strings.TrimSpace(in.Species)),
+		LineageID:       strings.TrimSpace(in.LineageID),
+		HypothesisID:    strings.TrimSpace(in.HypothesisID),
 		BudgetMicroUSD:  budget,
 		TimeoutSeconds:  timeout,
 		IdempotencyKey:  idemKey,
@@ -490,6 +530,10 @@ func (o ops) postDispatch(ctx context.Context, in *DispatchRequest) (*DispatchRe
 		Command:        rec.Command,
 		StudyID:        rec.StudyID,
 		ExperimentID:   rec.ExperimentID,
+		ZooFamily:      rec.ZooFamily,
+		Species:        rec.Species,
+		LineageID:      rec.LineageID,
+		HypothesisID:   rec.HypothesisID,
 		BudgetMicroUSD: rec.BudgetMicroUSD,
 		TimeoutSeconds: rec.TimeoutSeconds,
 		IdempotencyKey: rec.IdempotencyKey,

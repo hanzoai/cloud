@@ -472,3 +472,59 @@ func (c countingScheduler) Cancel(ctx context.Context, org string, job *dispatch
 func (c countingScheduler) Resume(ctx context.Context, org string, job *dispatchRecord) (string, error) {
 	return c.inner.Resume(ctx, org, job)
 }
+
+func TestDispatchPreservesZooFamilyAndLineageMetadata(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		app := mountResearch(t)
+		st, err := mountedStores.For(principal.MustOrgNamespace("hanzo", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		code, out := doDispatch(t, app, http.MethodPost, "/v1/research/dispatch", "hanzo", "sci-zoo", DispatchRequest{
+			Kind:           "train",
+			Repo:           "hanzoai/zen7",
+			Ref:            "main",
+			Command:        "hanzo-train kl-pgd --steps 500",
+			StudyID:        "study-zen7-qat",
+			ExperimentID:   "exp-zen7-ptq1",
+			ZooFamily:      "  Zen7 ",
+			Species:        "  ZEN ",
+			LineageID:      "lin-zen7-35b-a3b-v2g",
+			HypothesisID:   "hyp-zen7-kl",
+			BudgetMicroUSD: 250_000,
+			TimeoutSeconds: 600,
+			IdempotencyKey: "zoo-lineage-1",
+		})
+		if code != http.StatusOK {
+			t.Fatalf("dispatch failed: %d %v", code, out)
+		}
+		if out["zoo_family"] != "zen7" || out["species"] != "zen" ||
+			out["lineage_id"] != "lin-zen7-35b-a3b-v2g" || out["hypothesis_id"] != "hyp-zen7-kl" {
+			t.Fatalf("dispatch response missing Zoo lineage fields: %v", out)
+		}
+
+		id := out["id"].(string)
+		rcptID := out["ledger_receipt_id"].(string)
+		rcptSHA := out["ledger_receipt_sha256"].(string)
+
+		gcode, got := doDispatch(t, app, http.MethodGet, "/v1/research/dispatch/"+id, "hanzo", "sci-zoo", nil)
+		if gcode != http.StatusOK || got["zoo_family"] != "zen7" || got["species"] != "zen" ||
+			got["lineage_id"] != "lin-zen7-35b-a3b-v2g" || got["hypothesis_id"] != "hyp-zen7-kl" {
+			t.Fatalf("GET dispatch lost Zoo lineage fields: %d %v", gcode, got)
+		}
+
+		rcpt, ok, err := st.getDispatchReceipt(context.Background(), rcptID)
+		if err != nil || !ok {
+			t.Fatalf("receipt lookup failed: ok=%v err=%v", ok, err)
+		}
+		if rcpt.ZooFamily != "zen7" || rcpt.Species != "zen" ||
+			rcpt.LineageID != "lin-zen7-35b-a3b-v2g" || rcpt.HypothesisID != "hyp-zen7-kl" {
+			t.Fatalf("receipt Zoo lineage mismatch: %+v", rcpt)
+		}
+		wantSHA, err := computeDispatchReceiptSHA(rcpt)
+		if err != nil || wantSHA != rcptSHA {
+			t.Fatalf("receipt SHA mismatch: computed=%q wire=%q err=%v", wantSHA, rcptSHA, err)
+		}
+	})
+}

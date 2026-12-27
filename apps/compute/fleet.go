@@ -522,6 +522,22 @@ type jobSubmit struct {
 	// WhenIdle is an alias for when_idle_only accepted for top-level convenience and folded
 	// into input.when_idle_only=true.
 	WhenIdle bool `json:"when_idle,omitempty"`
+	// ZooFamily identifies the canonical Zoo model family (e.g. "zen6", "zen7", "kai", "satori"),
+	// normalized lowercase/trimmed and folded into input.zoo_family when not already set.
+	ZooFamily string `json:"zoo_family,omitempty"`
+	// Species identifies the canonical Zoo top-level AI species (e.g. "zen", "kai", "satori"),
+	// normalized lowercase/trimmed and folded into input.species when not already set.
+	Species string `json:"species,omitempty"`
+	// StudyID links this job to a Hanzo Research study record and folds into input.study_id.
+	StudyID string `json:"study_id,omitempty"`
+	// ExperimentID links this job to a Hanzo Research experiment record and folds into input.experiment_id.
+	ExperimentID string `json:"experiment_id,omitempty"`
+	// HypothesisID links this job to a preregistered Science hypothesis and folds into input.hypothesis_id.
+	HypothesisID string `json:"hypothesis_id,omitempty"`
+	// LineageID links this job to a Zoo model lineage or specimen ancestry id and folds into input.lineage_id.
+	LineageID string `json:"lineage_id,omitempty"`
+	// ScienceRunID links this job to a Science Ledger run identifier and folds into input.science_run_id.
+	ScienceRunID string `json:"science_run_id,omitempty"`
 }
 
 // jobSubmitted is the acknowledgement returned when a fleet job is enqueued.

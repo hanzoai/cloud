@@ -58,7 +58,7 @@ func stubOrgDevices(t *testing.T, byOrg map[string][]client.HostDevice) {
 // over the real plane client.
 type mockWorkflowPeer struct {
 	mu       sync.Mutex
-	jobs     map[string]map[string]map[string]tasks.StandaloneActivity // org -> ns -> id -> act
+	jobs     map[string]map[string]map[string]gpuActivityRow // org -> ns -> id -> act
 	enqueues []client.EnqueueIn
 	cancels  []client.CancelIn
 }
@@ -85,7 +85,7 @@ func startWorkflowPages(t *testing.T, list func(*client.ActivitiesIn) (*client.A
 	workflowSocket(t)
 
 	m := &mockWorkflowPeer{
-		jobs: map[string]map[string]map[string]tasks.StandaloneActivity{},
+		jobs: map[string]map[string]map[string]gpuActivityRow{},
 	}
 
 	peer := zip.New(zip.Config{Logger: luxlog.New("test")})
@@ -96,7 +96,7 @@ func startWorkflowPages(t *testing.T, list func(*client.ActivitiesIn) (*client.A
 		org := cloud.Who(ctx).Org
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		var rows []tasks.StandaloneActivity
+		var rows []gpuActivityRow
 		if byNS, ok := m.jobs[org]; ok {
 			for _, a := range byNS[in.Namespace] {
 				rows = append(rows, a)
@@ -112,10 +112,10 @@ func startWorkflowPages(t *testing.T, list func(*client.ActivitiesIn) (*client.A
 		defer m.mu.Unlock()
 		m.enqueues = append(m.enqueues, *in)
 		if m.jobs[org] == nil {
-			m.jobs[org] = map[string]map[string]tasks.StandaloneActivity{}
+			m.jobs[org] = map[string]map[string]gpuActivityRow{}
 		}
 		if m.jobs[org][in.Namespace] == nil {
-			m.jobs[org][in.Namespace] = map[string]tasks.StandaloneActivity{}
+			m.jobs[org][in.Namespace] = map[string]gpuActivityRow{}
 		}
 		if existing, ok := m.jobs[org][in.Namespace][in.ID]; ok {
 			b, _ := json.Marshal(existing)
@@ -123,14 +123,16 @@ func startWorkflowPages(t *testing.T, list func(*client.ActivitiesIn) (*client.A
 		}
 		var decoded any
 		_ = json.Unmarshal(in.Input, &decoded)
-		act := tasks.StandaloneActivity{
-			Execution: tasks.ExecutionRef{WorkflowId: in.ID, RunId: in.ID},
-			Type:      tasks.TypeRef{Name: in.Type},
-			TaskQueue: in.Queue,
-			Input:     decoded,
-			Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
-			Attempt:   1,
-			StartTime: time.Now().UTC().Format(time.RFC3339),
+		act := gpuActivityRow{
+			StandaloneActivity: tasks.StandaloneActivity{
+				Execution: tasks.ExecutionRef{WorkflowId: in.ID, RunId: in.ID},
+				Type:      tasks.TypeRef{Name: in.Type},
+				TaskQueue: in.Queue,
+				Input:     decoded,
+				Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
+				Attempt:   1,
+				StartTime: time.Now().UTC().Format(time.RFC3339),
+			},
 		}
 		m.jobs[org][in.Namespace][in.ID] = act
 		b, _ := json.Marshal(act)
@@ -178,13 +180,17 @@ func startWorkflowPages(t *testing.T, list func(*client.ActivitiesIn) (*client.A
 }
 
 func (m *mockWorkflowPeer) seed(org, ns string, a tasks.StandaloneActivity) {
+	m.seedRow(org, ns, gpuActivityRow{StandaloneActivity: a})
+}
+
+func (m *mockWorkflowPeer) seedRow(org, ns string, a gpuActivityRow) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.jobs[org] == nil {
-		m.jobs[org] = map[string]map[string]tasks.StandaloneActivity{}
+		m.jobs[org] = map[string]map[string]gpuActivityRow{}
 	}
 	if m.jobs[org][ns] == nil {
-		m.jobs[org][ns] = map[string]tasks.StandaloneActivity{}
+		m.jobs[org][ns] = map[string]gpuActivityRow{}
 	}
 	m.jobs[org][ns][a.Execution.WorkflowId] = a
 }
@@ -878,5 +884,326 @@ func TestCLIToCloudToHanzodCrossBoundaryContract(t *testing.T) {
 	}
 	if len(wf.enqueues) != beforeRejects {
 		t.Fatalf("commandless jobs must never enqueue: enqueues grew from %d to %d", beforeRejects, len(wf.enqueues))
+	}
+}
+
+// TestGPUJobsZooFamilyLineageAndFilters verifies first-class Zoo family and
+// Science/Research lineage propagation through POST /v1/gpus/run, POST /v1/gpus/:id/run,
+// GET /v1/gpus/queue, and GET /v1/gpus/queue/:id, along with deterministic
+// zoo_family inference and query filtering.
+func TestGPUJobsZooFamilyLineageAndFilters(t *testing.T) {
+	wf := startMockWorkflowPeer(t)
+	stubOrgDevices(t, map[string][]client.HostDevice{
+		"acme": {
+			{ID: multiGPUDevID, Name: "hgx-4", Owner: "app:acme/grid", Fleet: true, State: "online"},
+		},
+	})
+	app := mountApp(t, &fakeVisor{})
+
+	// 1. POST /v1/gpus/run with explicit Zoo family + Science/Research lineage fields.
+	code, body := doGPUAs(t, app, http.MethodPost, "/v1/gpus/run", "acme", "u-alice", map[string]any{
+		"id":             "zen7-bf16-train-r1",
+		"type":           "hanzod.run",
+		"command":        "hanzo-train kl-pgd --steps 1000",
+		"zoo_family":     "  Zen7  ",
+		"species":        "  ZEN ",
+		"study_id":       "study-zen7-qat",
+		"experiment_id":  "exp-zen7-ptq1-01",
+		"hypothesis_id":  "hyp-zen7-kl-recovery",
+		"lineage_id":     "lin-zen7-35b-a3b-v2g",
+		"science_run_id": "srun-zen7-0001",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("POST /v1/gpus/run = %d: %s", code, body)
+	}
+	// Verify fields folded cleanly into activity input JSON (normalized lowercase for zoo_family/species).
+	var enqIn map[string]any
+	if err := json.Unmarshal(wf.enqueues[0].Input, &enqIn); err != nil {
+		t.Fatalf("decode enqueued input: %v", err)
+	}
+	for k, want := range map[string]string{
+		"zoo_family":     "zen7",
+		"species":        "zen",
+		"study_id":       "study-zen7-qat",
+		"experiment_id":  "exp-zen7-ptq1-01",
+		"hypothesis_id":  "hyp-zen7-kl-recovery",
+		"lineage_id":     "lin-zen7-35b-a3b-v2g",
+		"science_run_id": "srun-zen7-0001",
+	} {
+		if enqIn[k] != want {
+			t.Errorf("enqueued input[%q] = %#v, want %q", k, enqIn[k], want)
+		}
+	}
+
+	// 2. POST /v1/gpus/:id/run with explicit Zoo family + Science/Research lineage fields.
+	code, body = doGPUAs(t, app, http.MethodPost, "/v1/gpus/"+multiGPUDevID+":1/run", "acme", "u-alice", map[string]any{
+		"job_id":         "kai-1-cal-gpu1",
+		"type":           "research.bench",
+		"command":        "hanzo-gate --model kai-1",
+		"zoo_family":     "KAI",
+		"species":        "kai",
+		"study_id":       "study-kai-ece",
+		"experiment_id":  "exp-kai-02",
+		"hypothesis_id":  "hyp-kai-ece-01",
+		"lineage_id":     "lin-kai-1",
+		"science_run_id": "srun-kai-0002",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("POST /v1/gpus/:id/run = %d: %s", code, body)
+	}
+
+	// 3. Seed historical/in-flight jobs WITHOUT explicit zoo_family to prove automatic inference.
+	now := time.Now().UTC()
+	for _, seed := range []struct {
+		id    string
+		input map[string]any
+	}{
+		{"zen6-0.8b-gates-v5", map[string]any{"name": "zen6-0.8b-gates-v5"}},
+		{"zen-nano-2b-train-r4", map[string]any{"study_id": "study-zen6-nano", "lineage_id": "lin-zen6-nano-2b"}},
+		{"zen3-clean", map[string]any{"experiment_id": "exp-zen3-lts"}},
+		{"probe-evo-01", map[string]any{"name": "probe-evo"}},
+	} {
+		wf.seed("acme", gpuNamespace, tasks.StandaloneActivity{
+			Execution: tasks.ExecutionRef{WorkflowId: seed.id, RunId: seed.id},
+			Type:      tasks.TypeRef{Name: "research.bench"},
+			TaskQueue: gpuNamespace,
+			Input:     seed.input,
+			Status:    "ACTIVITY_TASK_STATE_SCHEDULED",
+			StartTime: now.Format(time.RFC3339),
+		})
+	}
+
+	// 4. Read back via GET /v1/gpus/queue/:id and verify all metadata fields.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue/zen7-bf16-train-r1", "acme", "u-alice", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/gpus/queue/:id = %d: %s", code, body)
+	}
+	var gotZen7 gpuJob
+	if err := json.Unmarshal(body, &gotZen7); err != nil {
+		t.Fatalf("decode zen7 job: %v", err)
+	}
+	if gotZen7.ZooFamily != "zen7" || gotZen7.Species != "zen" ||
+		gotZen7.StudyID != "study-zen7-qat" || gotZen7.ExperimentID != "exp-zen7-ptq1-01" ||
+		gotZen7.HypothesisID != "hyp-zen7-kl-recovery" || gotZen7.LineageID != "lin-zen7-35b-a3b-v2g" ||
+		gotZen7.ScienceRunID != "srun-zen7-0001" {
+		t.Fatalf("zen7 job metadata mismatch: %+v", gotZen7)
+	}
+
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue/kai-1-cal-gpu1", "acme", "u-alice", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/gpus/queue/kai-1-cal-gpu1 = %d: %s", code, body)
+	}
+	var gotKai gpuJob
+	_ = json.Unmarshal(body, &gotKai)
+	if gotKai.ZooFamily != "kai" || gotKai.Species != "kai" || gotKai.StudyID != "study-kai-ece" ||
+		gotKai.ExperimentID != "exp-kai-02" || gotKai.HypothesisID != "hyp-kai-ece-01" ||
+		gotKai.LineageID != "lin-kai-1" || gotKai.ScienceRunID != "srun-kai-0002" {
+		t.Fatalf("kai job metadata mismatch: %+v", gotKai)
+	}
+
+	// 5. Verify inferred zoo_family on GET /v1/gpus/queue and clean omission for probe-evo-01.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue", "acme", "u-alice", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/gpus/queue = %d: %s", code, body)
+	}
+	var allQ jobList
+	_ = json.Unmarshal(body, &allQ)
+	byID := map[string]gpuJob{}
+	for _, j := range allQ.Jobs {
+		byID[j.ID] = j
+	}
+	for id, wantFam := range map[string]string{
+		"zen7-bf16-train-r1":   "zen7",
+		"kai-1-cal-gpu1":       "kai",
+		"zen6-0.8b-gates-v5":   "zen6",
+		"zen-nano-2b-train-r4": "zen6",
+		"zen3-clean":           "zen3",
+		"probe-evo-01":         "",
+	} {
+		if byID[id].ZooFamily != wantFam {
+			t.Errorf("queue[%q].ZooFamily = %q, want %q", id, byID[id].ZooFamily, wantFam)
+		}
+	}
+
+	// 6. Query filters: ?zoo_family=, ?study_id=, ?experiment_id=, ?lineage_id= (individually & combined).
+	for _, tc := range []struct {
+		query   string
+		wantIDs []string
+	}{
+		{"?zoo_family=ZEN6", []string{"zen6-0.8b-gates-v5", "zen-nano-2b-train-r4"}},
+		{"?zoo_family=zen7&study_id=study-zen7-qat&experiment_id=exp-zen7-ptq1-01&lineage_id=lin-zen7-35b-a3b-v2g", []string{"zen7-bf16-train-r1"}},
+		{"?study_id=study-zen6-nano&lineage_id=lin-zen6-nano-2b", []string{"zen-nano-2b-train-r4"}},
+		{"?experiment_id=exp-zen3-lts", []string{"zen3-clean"}},
+		{"?zoo_family=zen7&study_id=study-kai-ece", nil},
+	} {
+		code, body := doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue"+tc.query, "acme", "u-alice", nil)
+		if code != http.StatusOK {
+			t.Fatalf("GET /v1/gpus/queue%s = %d: %s", tc.query, code, body)
+		}
+		var ql jobList
+		_ = json.Unmarshal(body, &ql)
+		gotIDs := gpuJobIDs(ql.Jobs)
+		slices.Sort(gotIDs)
+		wantSorted := slices.Clone(tc.wantIDs)
+		slices.Sort(wantSorted)
+		if !slices.Equal(gotIDs, wantSorted) {
+			t.Errorf("GET /v1/gpus/queue%s = %v, want %v", tc.query, gotIDs, wantSorted)
+		}
+	}
+}
+
+// TestInferZooFamilyCanonicalCases exhaustively checks deterministic canonical
+// Zoo family inference across Zen 1..8, specialist species, and non-Zoo negatives.
+func TestInferZooFamilyCanonicalCases(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		explicit string
+		species  string
+		input    map[string]any
+		label    string
+		jobID    string
+		want     string
+	}{
+		{"explicit normalized", "  Zen7 ", "", nil, "", "probe-evo", "zen7"},
+		{"input zoo_family", "", "", map[string]any{"zoo_family": " Satori "}, "", "job-1", "satori"},
+		{"zen6 gates", "", "", nil, "", "zen6-0.8b-gates-v5", "zen6"},
+		{"zen-nano defaults to zen6", "", "", nil, "", "zen-nano-2b-train-r4", "zen6"},
+		{"zen7 qat", "", "", nil, "", "zen7-35b-a3b-qat", "zen7"},
+		{"zen3 clean", "", "", nil, "", "zen3-clean", "zen3"},
+		{"zen2 eval", "", "", nil, "", "zen2-7b-eval", "zen2"},
+		{"zen1 gate", "", "", nil, "", "zen1-7b-gate", "zen1"},
+		{"zen4 model hyphen", "", "", map[string]any{"model": "zen-4"}, "", "pinned-gpu3", "zen4"},
+		{"zen5 nano", "", "", nil, "", "zen5-nano-9b-gdn", "zen5"},
+		{"zen8 adaptive hmem", "", "", nil, "", "zen8-adaptive-hmem-ttt", "zen8"},
+		{"zen-coder maps to zen7", "", "", map[string]any{"model_id": "zen-coder-35b"}, "", "job-2", "zen7"},
+		{"zen-3d maps to sekai", "", "", nil, "", "zen-3d-mesh-eval", "sekai"},
+		{"zen-world maps to sekai", "", "", nil, "", "zen-world-sim", "sekai"},
+		{"zen-image maps to jin", "", "", nil, "", "zen-image-edit-train", "jin"},
+		{"zen-tts maps to jin", "", "", nil, "", "zen-tts-1.7b-bench", "jin"},
+		{"zen-embedding maps to search", "", "", nil, "", "zen-embedding-4b-mteb", "search"},
+		{"zen-guard maps to guard", "", "", nil, "", "zen-guard-5.8b-audit", "guard"},
+		{"zen-agent maps to agents", "", "", nil, "", "zen-agent-4b-mcp", "agents"},
+		{"zen-eco maps to zoo", "", "", nil, "", "zen-eco-4b-instruct", "zoo"},
+		{"kai-1", "", "", nil, "", "kai-1-calibration", "kai"},
+		{"satori hmem", "", "", nil, "", "hmem-plebank-bench", "satori"},
+		{"species fallback", "", "enso", nil, "", "job-999", "enso"},
+		{"generic probe-evo", "", "", nil, "", "probe-evo", ""},
+		{"generic echo", "", "", nil, "", "echo", ""},
+		{"no sensor false match", "", "", nil, "", "sensor-calibration-1", ""},
+		{"no minijinja false match", "", "", nil, "", "minijinja-template-bench", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := inferZooFamily(tc.explicit, tc.species, tc.input, tc.label, tc.jobID)
+			if got != tc.want {
+				t.Fatalf("inferZooFamily(%q, %q, %v, %q, %q) = %q, want %q",
+					tc.explicit, tc.species, tc.input, tc.label, tc.jobID, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestGPUJobHeartbeatProgressExtraction verifies that worker heartbeat details
+// surface cleanly on gpuJob.Progress for both GET /v1/gpus/queue and GET /v1/gpus/queue/:id,
+// while non-progress heartbeats omit Progress cleanly.
+func TestGPUJobHeartbeatProgressExtraction(t *testing.T) {
+	wf := startMockWorkflowPeer(t)
+	now := time.Now().UTC()
+
+	wf.seedRow("acme", gpuNamespace, gpuActivityRow{
+		StandaloneActivity: tasks.StandaloneActivity{
+			Execution:         tasks.ExecutionRef{WorkflowId: "zen7-qat-live", RunId: "zen7-qat-live"},
+			Type:              tasks.TypeRef{Name: "hanzod.run"},
+			TaskQueue:         gpuNamespace,
+			Identity:          "dgx",
+			Status:            "ACTIVITY_TASK_STATE_STARTED",
+			StartTime:         now.Add(-2 * time.Minute).Format(time.RFC3339),
+			LastHeartbeatTime: now.Format(time.RFC3339),
+			LeaseExpiry:       now.Add(10 * time.Minute).Format(time.RFC3339),
+		},
+		LastHeartbeatDetails: json.RawMessage(`{"pct":42.5,"step":425,"total_steps":1000,"phase":"qat","message":"KL step 425/1000","metrics":{"loss":0.31,"kl":0.014}}`),
+	})
+
+	wf.seedRow("acme", gpuNamespace, gpuActivityRow{
+		StandaloneActivity: tasks.StandaloneActivity{
+			Execution:         tasks.ExecutionRef{WorkflowId: "zen6-eval-derived", RunId: "zen6-eval-derived"},
+			Type:              tasks.TypeRef{Name: "research.bench"},
+			TaskQueue:         gpuNamespace,
+			Identity:          "evo",
+			Status:            "ACTIVITY_TASK_STATE_STARTED",
+			StartTime:         now.Add(-time.Minute).Format(time.RFC3339),
+			LastHeartbeatTime: now.Format(time.RFC3339),
+			LeaseExpiry:       now.Add(10 * time.Minute).Format(time.RFC3339),
+		},
+		HeartbeatDetails: json.RawMessage(`{"step":3,"total_steps":12,"phase":"gate","message":"running gate 3/12"}`),
+	})
+
+	wf.seedRow("acme", gpuNamespace, gpuActivityRow{
+		StandaloneActivity: tasks.StandaloneActivity{
+			Execution:         tasks.ExecutionRef{WorkflowId: "zen6-nested-details", RunId: "zen6-nested-details"},
+			Type:              tasks.TypeRef{Name: "hanzod.run"},
+			TaskQueue:         gpuNamespace,
+			Identity:          "dgx",
+			Status:            "ACTIVITY_TASK_STATE_STARTED",
+			StartTime:         now.Add(-30 * time.Second).Format(time.RFC3339),
+			LastHeartbeatTime: now.Format(time.RFC3339),
+			LeaseExpiry:       now.Add(10 * time.Minute).Format(time.RFC3339),
+		},
+		Details: json.RawMessage(`{"busy":true,"progress":{"pct":75,"phase":"upload","message":"uploading checkpoint"}}`),
+	})
+
+	wf.seedRow("acme", gpuNamespace, gpuActivityRow{
+		StandaloneActivity: tasks.StandaloneActivity{
+			Execution:         tasks.ExecutionRef{WorkflowId: "probe-busy-only", RunId: "probe-busy-only"},
+			Type:              tasks.TypeRef{Name: "echo"},
+			TaskQueue:         gpuNamespace,
+			Identity:          "dgx",
+			Status:            "ACTIVITY_TASK_STATE_STARTED",
+			StartTime:         now.Add(-10 * time.Second).Format(time.RFC3339),
+			LastHeartbeatTime: now.Format(time.RFC3339),
+			LeaseExpiry:       now.Add(10 * time.Minute).Format(time.RFC3339),
+		},
+		LastHeartbeatDetails: json.RawMessage(`{"busy":true,"busyReason":"local_gpu_lock_held"}`),
+	})
+
+	app := mountApp(t, &fakeVisor{})
+
+	// 1. Single-job read GET /v1/gpus/queue/zen7-qat-live.
+	code, body := doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue/zen7-qat-live", "acme", "u-alice", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/gpus/queue/zen7-qat-live = %d: %s", code, body)
+	}
+	var j1 gpuJob
+	if err := json.Unmarshal(body, &j1); err != nil {
+		t.Fatalf("decode j1: %v", err)
+	}
+	if j1.ZooFamily != "zen7" || j1.Progress == nil || j1.Progress.Pct == nil || *j1.Progress.Pct != 42.5 ||
+		j1.Progress.Step != 425 || j1.Progress.TotalSteps != 1000 || j1.Progress.Phase != "qat" ||
+		j1.Progress.Message != "KL step 425/1000" || j1.Progress.Metrics["kl"] != 0.014 {
+		t.Fatalf("unexpected j1 progress: %+v (raw=%s)", j1.Progress, body)
+	}
+
+	// 2. Queue list GET /v1/gpus/queue populates progress on all live jobs with progress and omits on busy-only.
+	code, body = doGPUAs(t, app, http.MethodGet, "/v1/gpus/queue", "acme", "u-alice", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /v1/gpus/queue = %d: %s", code, body)
+	}
+	var ql jobList
+	_ = json.Unmarshal(body, &ql)
+	byID := map[string]gpuJob{}
+	for _, j := range ql.Jobs {
+		byID[j.ID] = j
+	}
+	jDerived := byID["zen6-eval-derived"]
+	if jDerived.Progress == nil || jDerived.Progress.Pct == nil || *jDerived.Progress.Pct != 25 ||
+		jDerived.Progress.Step != 3 || jDerived.Progress.TotalSteps != 12 || jDerived.Progress.Phase != "gate" {
+		t.Fatalf("derived progress mismatch: %+v", jDerived.Progress)
+	}
+	jNested := byID["zen6-nested-details"]
+	if jNested.Progress == nil || jNested.Progress.Pct == nil || *jNested.Progress.Pct != 75 ||
+		jNested.Progress.Phase != "upload" || jNested.Progress.Message != "uploading checkpoint" {
+		t.Fatalf("nested progress mismatch: %+v", jNested.Progress)
+	}
+	if byID["probe-busy-only"].Progress != nil {
+		t.Fatalf("non-progress heartbeat must omit Progress, got %+v", byID["probe-busy-only"].Progress)
 	}
 }
