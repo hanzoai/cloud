@@ -9,7 +9,7 @@ import (
 )
 
 func init() {
-	zip.Describe("hanzo.ai/cloud/apps/device DELETE /v1/devices/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device DELETE /v1/devices/:id", zip.Doc{
 		Description: "Unlinks one of the caller's own devices, or, for an org admin acting\nin their own org, one of the org's fleet devices, and drops its active routing\nstate so nothing dispatches to it. A revoked key cannot link again. An\napplication token is refused: every seat of a fleet holds the same one.",
 		Fields: map[string]string{
 			"DeviceRef.id":          "ID is the device identifier, from the path.",
@@ -17,7 +17,7 @@ func init() {
 			"DeviceRevoked.revoked": "Revoked is true.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device DELETE /v1/devices/:id/dispatch/:lease", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device DELETE /v1/devices/:id/dispatch/:lease", zip.Doc{
 		Description: "Ends a run's hold on a login instance, so the next run can start\nbefore the lease lapses. Only the person who holds the lease can release it; any\nother lease or source is 404.",
 		Fields: map[string]string{
 			"SourceLease.id":          "ID is the source, from the path.",
@@ -27,7 +27,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"src_0123456789abcdef0123456789abcdef","lease":"lse_0123456789abcdef0123456789abcdef"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device DELETE /v1/devices/accounts/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device DELETE /v1/devices/accounts/:id", zip.Doc{
 		Description: "Removes one of the signed-in person's own provider keys. KMS is\nasked to delete the secret first and the row goes only after it has; if KMS\ncannot, the answer is 502 and the account stays. Another person's id is 404. A\nlogin cannot be deleted here: it goes when the person logs out on its source.",
 		Fields: map[string]string{
 			"AccountDeleted.deleted": "Deleted is true.",
@@ -36,7 +36,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"acct_0123456789abcdef0123456789abcdef"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device GET /v1/devices", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device GET /v1/devices", zip.Doc{
 		Description: "Returns the caller's active linked devices, newest heartbeat first.\nFor a person, `scope=team` or `scope=all` also includes non-revoked devices in\nthe same org whose `share_scope` is `team` or `org`, and the org's fleet devices\n(filtering out unshared providers). An application lists only the devices it\nlinked. Does not include cloud compute VMs or provider API keys.",
 		Fields: map[string]string{
 			"Device.accelerator":                "Accelerator names the primary hardware accelerator (e.g. \"NVIDIA GB10\", \"AMD Strix Halo\", \"Apple M3 Ultra\").",
@@ -82,7 +82,7 @@ func init() {
 			"SourceProvider.state":              "State is `ready`, `needs_login` or `limited`.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device GET /v1/devices/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device GET /v1/devices/:id", zip.Doc{
 		Description: "Returns one of the caller's own linked devices (including a revoked\none whose state reads `revoked`). A person may also read an active same-org\ndevice its owner shared with the team/org, and an active fleet device of the\norg. Another person's private or revoked device and an unknown id answer the\nsame 404.",
 		Fields: map[string]string{
 			"Device.accelerator":                "Accelerator names the primary hardware accelerator (e.g. \"NVIDIA GB10\", \"AMD Strix Halo\", \"Apple M3 Ultra\").",
@@ -126,10 +126,10 @@ func init() {
 			"SourceProvider.state":              "State is `ready`, `needs_login` or `limited`.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device GET /v1/devices/:id/zap", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device GET /v1/devices/:id/zap", zip.Doc{
 		Description: "Upgrades GET /v1/devices/:id/zap to a binary WebSocket carrying ZAP RPC\nenvelopes.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device GET /v1/devices/accounts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device GET /v1/devices/accounts", zip.Doc{
 		Description: "Returns provider accounts with the route class each may run under:\nkeys sealed into KMS, and logins/local AI engines reported by linked sources.\nWith `scope=team` or `scope=all`, it also includes same-org accounts explicitly\nshared with the team/org (`owned: false`), never returning any secret values.",
 		Fields: map[string]string{
 			"Account.classes":      "Classes are where it may run: `key`, `desktop`, `local_ai`, and `local`, from\nthe provider policy. A browser source's logins are `local` only.",
@@ -151,7 +151,7 @@ func init() {
 			"AccountList.accounts": "Accounts are the caller's keys, then the logins their sources report (plus org-shared team accounts when `scope=team`).",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device GET /v1/devices/usage", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device GET /v1/devices/usage", zip.Doc{
 		Description: "Totals the signed-in person's own reported usage by source,\nprovider, model, day or user between two days, with their latest snapshot per\nsource and provider. An org admin asking by=user gets every person's totals in\nthe org (key is the person's subject) and nothing else of theirs: no source,\nsnapshot, plan or label of another person is readable, and a SuperAdmin has no\nextra read. For anyone else by=user is their own single row.",
 		Fields: map[string]string{
 			"UsageQuery.by":       "By groups the rows: `source`, `provider`, `model`, `day` or `user`.",
@@ -163,7 +163,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"by":"provider","from":"2026-11-01","to":"2026-11-30"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device PATCH /v1/devices/:id/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device PATCH /v1/devices/:id/jobs", zip.Doc{
 		Description: "Turns on or off teammates' jobs running on one of the signed-in person's\nown active devices. It is the one switch for that: a job a teammate sent runs on a\nperson's machine only when its owner turned this on, and sharing a model or a scope\ndoes not. Off at link. Owner-only (another person's device answers 404), refused for\nthe org's fleet, whose devices the org owns, and audited.",
 		Fields: map[string]string{
 			"Device.accelerator":                "Accelerator names the primary hardware accelerator (e.g. \"NVIDIA GB10\", \"AMD Strix Halo\", \"Apple M3 Ultra\").",
@@ -209,7 +209,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"dev_0123456789abcdef0123456789abcdef","run_jobs":true}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device PATCH /v1/devices/:id/share", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device PATCH /v1/devices/:id/share", zip.Doc{
 		Description: "Sets the opt-in sharing scope (`private`, `devices`, `team`, `org`,\nor `network`) of one of the signed-in person's own active devices. Strictly\nowner-only: another person's device answers 404. Setting `network` opts only\nthe device's public compute capability into the sandboxed community pool and\nnever exposes personal provider accounts or shell execution. Audited.",
 		Fields: map[string]string{
 			"Device.accelerator":                "Accelerator names the primary hardware accelerator (e.g. \"NVIDIA GB10\", \"AMD Strix Halo\", \"Apple M3 Ultra\").",
@@ -255,7 +255,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"dev_0123456789abcdef0123456789abcdef","share_scope":"team"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device PATCH /v1/devices/accounts/:id/share", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device PATCH /v1/devices/accounts/:id/share", zip.Doc{
 		Description: "Updates the opt-in sharing scope (`private`, `devices`, `team`, or\n`org`) of one of the signed-in person's own KMS-sealed API key accounts. Strictly\nowner-only: another person's account answers 404. Never exposes key values. Audited.",
 		Fields: map[string]string{
 			"Account.classes":          "Classes are where it may run: `key`, `desktop`, `local_ai`, and `local`, from\nthe provider policy. A browser source's logins are `local` only.",
@@ -279,7 +279,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"acct_0123456789abcdef0123456789abcdef","share_scope":"team"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /devices/dispatch", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /devices/dispatch", zip.Doc{
 		Description: "Runs the same dispatch policy, leasing and audit as POST /v1/devices/:id/dispatch.",
 		Fields: map[string]string{
 			"SourceDispatchIn.id":       "the source id, src_ and 32 hex digits",
@@ -288,7 +288,7 @@ func init() {
 			"SourceDispatchIn.subject":  "the person's IAM subject",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /devices/hosts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /devices/hosts", zip.Doc{
 		Description: "Answers, for the caller's org, which active device a queue's id names\nor which belong to a subject; either narrows, and neither is a refusal. Each\ncarries its name for display, its owner, whether it is the org's fleet, and\nwhether its owner let teammates' jobs run on it. It is the registry's half of one\ndecision: whoever puts work on a machine's queue, or serves one, asks here who\nthe machine belongs to, and decides there. A queue names a device by the id this\nregistry issued at link and by nothing its owner typed, so no name another person\ntook can stand in front of it or answer for it. A device of another org is never\nin the answer, and a fault reaching the registry is an error (503), never an empty\nlist a caller could read as \"no such host\".",
 		Fields: map[string]string{
 			"HostDevice.accelerator":       "primary accelerator model (legacy single-GPU fallback)",
@@ -305,7 +305,7 @@ func init() {
 			"HostIn.subject":               "an owner's IAM subject, `app:<owner>/<name>` for the org's fleet",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /devices/owns", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /devices/owns", zip.Doc{
 		Description: "Answers for the caller's org: the subject owns id and it is not revoked.\nWhen owned, PublicKey carries the device's registered Ed25519 public key.\nA fault reaching the registry is an error (503), never a \"not owned\".",
 		Fields: map[string]string{
 			"SourceOwned.publicKey": "PublicKey is the device's registered Ed25519 public key (unpadded base64url)\nwhen Owned is true, empty otherwise. Used by sibling apps (e.g. verified\nbenchmark submissions) to verify device signatures without crossing app boundaries.",
@@ -313,7 +313,7 @@ func init() {
 			"SourceOwnsIn.subject":  "the person's IAM subject",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /devices/release", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /devices/release", zip.Doc{
 		Description: "Drops a lease held by subject on id.",
 		Fields: map[string]string{
 			"SourceLeaseIn.id":      "the source id",
@@ -321,7 +321,7 @@ func init() {
 			"SourceLeaseIn.subject": "the person's IAM subject",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /v1/devices", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /v1/devices", zip.Doc{
 		Description: "Links a device to the caller, or refreshes the device that already\nholds the same ed25519 device key and answers with its existing id. A person's\ntoken links a personal device (desktop, mobile, tablet, browser, cli, or node);\nthe org's application identity links a fleet node the org owns, and links only\nkind `node`. Identity comes from the validated token, never the body. A person\nholds at most 25 active devices and links 10 new ones an hour; the org's fleet\nholds at most 1024 and links 128 an hour.",
 		Fields: map[string]string{
 			"DeviceGPU.backend":                     "Backend is the compute runtime backend (`cuda`, `rocm`, `metal`, or `vulkan`).",
@@ -351,7 +351,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"kind":"mobile","name":"iPhone Z","os":"ios","arch":"arm64","version":"1.2.0","key":"dGhpcyBpcyBhIDMyIGJ5dGUgZGV2aWNlIGtleSEhISE"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /v1/devices/:id/dispatch", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /v1/devices/:id/dispatch", zip.Doc{
 		Description: "Looks up where a session may run on a linked device and takes\nthe exclusive lease for it; it is the lookup the /v1/dev execution field calls,\nand frames then flow to the device, not through cloud. It grants when:\n  - the caller owns the device (desktop login with `desktop` class, or desktop/cli\n    `local_ai` engine with `local_ai` class), OR\n  - the caller is a validated member of the SAME org and the owner explicitly\n    shared the device and provider with the `team` or `org`.\n\nCross-org callers and non-owners targeting `private`, `devices`, or revoked\ndevices answer 404 (fail-closed). Every grant and refusal is audited with both\ncaller subject and device owner. A refusal carries `code`: revoked (410),\nclass (403), no_endpoint, offline, not_ready, not_shared (409/403), busy (409).",
 		Fields: map[string]string{
 			"SourceDispatch.id":       "ID is the source, from the path.",
@@ -365,7 +365,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"src_0123456789abcdef0123456789abcdef","provider":"claude","instance":"claude-1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /v1/devices/:id/heartbeat", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /v1/devices/:id/heartbeat", zip.Doc{
 		Description: "Records that a device is alive and what its providers can do, and\nanswers the interval and usage level. The beat document is signed by the device\nkey, so a stolen token alone cannot impersonate it or rewrite what it reports: a\nbad or missing signature is 401. A revoked device is answered 410 and should stop\nbeating; its key cannot link again. A device is online for 90 seconds after a\nbeat; beats closer than 10 seconds are refused 429. A fleet device advertises no\nzap. Providers are state only and carry no token, email or key material.",
 		Fields: map[string]string{
 			"SourceBeat.beat":          "Beat is the heartbeat document, a JSON object written as a string so the\nsignature covers its exact bytes (at most 64 KiB). Its fields: `at` (RFC 3339,\nwithin five minutes of the server clock and newer than the last accepted beat),\n`version`, `zap` (the reachable ZAP endpoint; empty clears it, and a fleet\ndevice sends none), `providers` (state only, at most 32, replacing the last\nset), `busy`, and optionally `execution_classes`, `accelerator`,\n`memory_gb` and `gpus`. A field it does not name is refused.",
@@ -377,10 +377,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"dev_0123456789abcdef0123456789abcdef","beat":"{\"at\":\"2026-11-20T10:00:00Z\",\"version\":\"1.8.4\",\"zap\":\"\",\"providers\":[{\"provider\":\"claude\",\"instance\":\"claude-1\",\"kind\":\"login\",\"state\":\"ready\",\"plan\":\"max\",\"shared\":false}],\"busy\":0}","sig":"c2lnbmF0dXJl"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /v1/devices/:id/usage", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /v1/devices/:id/usage", zip.Doc{
 		Description: "usage is the raw handler: the signature covers the exact body bytes and rides in\na header, neither of which a typed op can see.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /v1/devices/accounts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /v1/devices/accounts", zip.Doc{
 		Description: "Seals a provider API key into KMS and records a reference to it.\nKMS keeps the value at kms://orgs/<org>/users/<person>/providers/<provider>/<id>;\nthe row keeps that path, the label and a fingerprint, and nothing else. The value\nis in no response, log, trace or audit field, and not even the owner can read it\nback: the gateway resolves it at call time. Only `kind: \"key\"` is accepted, for a\nprovider that takes a key.",
 		Fields: map[string]string{
 			"Account.classes":        "Classes are where it may run: `key`, `desktop`, `local_ai`, and `local`, from\nthe provider policy. A browser source's logins are `local` only.",
@@ -407,7 +407,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"provider":"anthropic","kind":"key","label":"work","value":"sk-ant-…"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/device POST /v1/devices/revoke", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/device POST /v1/devices/revoke", zip.Doc{
 		Description: "Revokes up to 1024 of the org's fleet devices at once, for an org\nadmin acting in their own org; anyone else is 403. Each revoked key cannot link\nagain, and each revoke is audited. An id that names no fleet device of the org\nis answered in missing, never as another person's device.",
 		Fields: map[string]string{
 			"FleetRevoke.ids":      "IDs are the fleet devices to revoke: 1 to 1024, each a fleet device of the\ncaller's org.",

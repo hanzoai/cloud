@@ -30,7 +30,7 @@ import (
 // One is a URL-borne value on a BODY-carrying route, which zip cannot name on an
 // In without also accepting it in the body — a wire that route has never had.
 var allowedRequestUses = map[string]string{
-	"apps/device/usage.go": "an identity gate reading more than the org — only an org admin acting in their own " +
+	"apps/compute/device/usage.go": "an identity gate reading more than the org — only an org admin acting in their own " +
 		"home org (principal.IsOrgAdmin and principal.Owner) may read per-person usage totals, and a SuperAdmin " +
 		"acting in another org is not one; both are the validated identity's, never a value the op could take on its In.",
 	"apps/patent/record.go": "author — §115 asks which natural person conceived, and only the verified " +
@@ -753,7 +753,7 @@ var allowedRequestUses = map[string]string{
 		"the desk and its changes ask cloud.Admin of cloud.AuthorityIn and the cross-tenant roster asks " +
 		"cloud.Super, and the TENANT is resolved with principal.Acting, never through the request. It fails " +
 		"closed off the HTTP path — no request, no attested actor.",
-	"apps/link/http.go": "scope — the linked-account surface is scoped to (org, SUBJECT): every op keys " +
+	"apps/compute/link/http.go": "scope — the linked-account surface is scoped to (org, SUBJECT): every op keys " +
 		"the caller's own provider accounts and usage on the validated user id (c.User()) as well as the " +
 		"tenant, and principal.OrgFrom carries only the tenant. ONE function, which every op in the " +
 		"package asks — the SAME caller() boundary the raw handlers keyed — so both planes share one " +
@@ -854,7 +854,7 @@ var allowedRequestUses = map[string]string{
 	"apps/iam/setup.go":               "the setup token, which arrives in a header",
 	"apps/kms/sign_ops.go":            "the minted principal that holds a signing key",
 	"apps/knowledge/memory_api.go":    "the actor's email, an attribution",
-	"apps/link/activity.go":           "the raw body, decoded strictly and bounded",
+	"apps/compute/link/activity.go":           "the raw body, decoded strictly and bounded",
 	"apps/platform/settings.go":       "SuperAdmin at home in the admin org",
 	"apps/plugin/admin_gate.go":       "SuperAdmin",
 	"apps/research/candidate.go":      "every identity the minted principal answers to",

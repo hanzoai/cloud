@@ -80,8 +80,6 @@ var kvGlobalSpaces = []string{
 	"dataroom",
 	"dataset",
 	"destination",
-	"device",
-	"devices",
 	"dns",
 	"edge",
 	"engine",
@@ -113,7 +111,6 @@ var kvGlobalSpaces = []string{
 	"leaderboard",
 	"legal",
 	"library",
-	"link",
 	"lsp",
 	"market",
 	"marketplace",
@@ -121,7 +118,6 @@ var kvGlobalSpaces = []string{
 	"metrics",
 	"ml",
 	"network",
-	"node",
 	"notify",
 	"o11y",
 	"patent",
@@ -210,7 +206,7 @@ func KVSessionReady() bool {
 // the host's ZAP backend (a pure-PQ KV_URL) serves coordination but not values yet
 // (coord.Valued). They keep the real KV_URL; every other child is handed the marker. The
 // list only shrinks, and empties when the ZAP backend implements Valued.
-var kvDirectApps = []string{"analytics", "node"}
+var kvDirectApps = []string{"analytics", "compute"}
 
 // kvEnv is what a child is started with in place of the KV's address, or nothing when
 // the deployment shares no KV or no host session runtime directory exists.

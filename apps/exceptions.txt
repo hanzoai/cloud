@@ -71,7 +71,7 @@ apps/base apps/sites
 apps/base harness/sqltest
 apps/benchmark harness/sqltest
 apps/billing apps/account
-apps/billing apps/link
+apps/billing apps/compute/link
 apps/billing finance
 apps/billing harness/authztest
 apps/billing internal/driver
@@ -124,7 +124,9 @@ apps/company money
 apps/compliance harness/sqltest
 apps/compliance idv
 apps/compute apps/agents
+apps/compute datastore
 apps/compute fleet
+apps/compute harness/sqltest
 apps/compute manifest
 apps/compute samples
 apps/content apps/commerce/transport
@@ -239,9 +241,6 @@ apps/leaderboard harness/sqltest
 apps/legal harness/sqltest
 apps/library apps/flags
 apps/library internal/driver
-apps/link apps/agents
-apps/link datastore
-apps/link harness/sqltest
 apps/lsp forge
 apps/marketplace apps/agents
 apps/marketplace apps/commerce

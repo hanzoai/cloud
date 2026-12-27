@@ -12,6 +12,9 @@ import (
 
 	luxlog "lux.network/log"
 
+	"hanzo.ai/cloud/apps/compute/device"
+	"hanzo.ai/cloud/apps/compute/link"
+	"hanzo.ai/cloud/apps/compute/node"
 	"hanzo.ai/cloud/fleet"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
@@ -270,9 +273,26 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// Top-level /v1/gpus resource group, orthogonal and composable with /v1/devices.
 	mountGPURoutes(app, o)
 
+	// Folded linked devices (/v1/devices), AI provider links (/v1/link), and
+	// connected nodes (/v1/node) share the single compute/machine registry owner.
+	if err := device.Use(app, deps); err != nil {
+		return err
+	}
+	if err := link.Use(app, deps); err != nil {
+		return err
+	}
+	if err := node.Use(app, deps); err != nil {
+		return err
+	}
+
 	s.Log.Info("compute surface mounted", "mode", s.State.backend.Mode(),
 		"target", s.State.backend.Target(), "serviceAuth", serviceClientID() != "", "brand", cloud.Brand())
 	return nil
+}
+
+// Shutdown stops the folded device, link, and node surfaces cleanly.
+func Shutdown(ctx context.Context) error {
+	return errors.Join(device.Shutdown(ctx), link.Shutdown(ctx), node.Shutdown(ctx))
 }
 
 // tenant resolves the org — the tenant-isolation KEY, taken verbatim from the

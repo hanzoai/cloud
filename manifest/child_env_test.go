@@ -76,7 +76,7 @@ func TestChildEnvPreservesSQLWhenAdminDSNMissingWithRuntimeDir(t *testing.T) {
 		t.Fatal("KVSessionReady() = false when KV_URL and ZIP_RUNTIME_DIR are set")
 	}
 
-	for _, name := range []string{"sandbox", "platform", "pubsub", "analytics", "node"} {
+	for _, name := range []string{"sandbox", "platform", "pubsub", "analytics", "compute"} {
 		a, ok := Named(name)
 		if !ok {
 			t.Fatalf("missing manifest app %q", name)

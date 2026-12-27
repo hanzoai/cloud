@@ -14,7 +14,7 @@ apps/ingress listen tls
 apps/kms tls transport
 apps/kv driver
 apps/mq driver
-apps/node transport
+apps/compute/node transport
 apps/o11y capture dial listen sql
 apps/platform capture exec vendor
 apps/plugin transport
@@ -73,7 +73,6 @@ plugin/dataroom link-nats link-pg link-tls
 plugin/dataset link-nats link-pg link-tls
 plugin/deploy link-nats link-pg link-tls
 plugin/destination link-nats link-pg link-tls
-plugin/devices link-nats link-pg link-tls
 plugin/dns link-nats link-pg link-tls
 plugin/edge link-nats link-pg link-tls
 plugin/engine link-nats link-pg link-tls
@@ -106,7 +105,6 @@ plugin/label link-nats link-pg link-tls
 plugin/leaderboard link-nats link-pg link-tls
 plugin/legal link-nats link-pg link-tls
 plugin/library link-nats link-pg link-tls
-plugin/link link-nats link-pg link-tls
 plugin/lsp link-nats link-pg link-tls
 plugin/market link-nats link-pg link-tls
 plugin/marketplace link-nats link-pg link-tls
@@ -115,7 +113,6 @@ plugin/metrics link-nats link-pg link-tls
 plugin/ml link-nats link-pg link-tls
 plugin/mq link-nats link-pg link-tls
 plugin/network link-nats link-pg link-tls
-plugin/node link-nats link-pg link-tls
 plugin/notify link-nats link-pg link-smtp link-tls
 plugin/o11y link-aws link-nats link-pg link-smtp link-tls link-ws
 plugin/patent link-nats link-pg link-tls

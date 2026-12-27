@@ -22,7 +22,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 
-	"hanzo.ai/cloud/apps/link"
+	"hanzo.ai/cloud/apps/compute/link"
 	"zap-proto.io/zip"
 )
 

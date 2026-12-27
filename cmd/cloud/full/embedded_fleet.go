@@ -52,14 +52,12 @@ import (
 	"hanzo.ai/cloud/apps/leaderboard"
 	"hanzo.ai/cloud/apps/legal"
 	"hanzo.ai/cloud/apps/library"
-	"hanzo.ai/cloud/apps/link"
 	"hanzo.ai/cloud/apps/lsp"
 	"hanzo.ai/cloud/apps/market"
 	"hanzo.ai/cloud/apps/marketplace"
 	"hanzo.ai/cloud/apps/meet"
 	"hanzo.ai/cloud/apps/ml"
 	"hanzo.ai/cloud/apps/network"
-	"hanzo.ai/cloud/apps/node"
 	"hanzo.ai/cloud/apps/patent"
 	"hanzo.ai/cloud/apps/patrol"
 	"hanzo.ai/cloud/apps/platform"
@@ -198,12 +196,6 @@ var fleetPlugins = []cloud.Plugin{
 		Shutdown:   cloud.CtxShutdown(platform.Shutdown),
 		OwnsHealth: true,
 		Prefixes:   manifest.PrefixesFor("platform"),
-	},
-	{
-		Name:     "link",
-		Price:    cloud.Free,
-		Use:      link.Use,
-		Shutdown: link.Shutdown,
 	},
 	{
 		Name:     "wallet",
@@ -351,9 +343,11 @@ var fleetPlugins = []cloud.Plugin{
 		Shutdown: cloud.CtxShutdown(sync.Shutdown),
 	},
 	{
-		Name:  "compute",
-		Price: cloud.Metered,
-		Use:   compute.Use,
+		Name:     "compute",
+		Price:    cloud.Metered,
+		Use:      compute.Use,
+		Shutdown: compute.Shutdown,
+		Prefixes: manifest.PrefixesFor("compute"),
 	},
 	{
 		Name:     "captable",
@@ -507,12 +501,6 @@ var fleetPlugins = []cloud.Plugin{
 		Name:  "bot",
 		Price: cloud.Free,
 		Use:   bot.Use,
-	},
-	{
-		Name:     "node",
-		Price:    cloud.Free,
-		Use:      node.Use,
-		Shutdown: node.Shutdown,
 	},
 	{
 		Name:     "author",

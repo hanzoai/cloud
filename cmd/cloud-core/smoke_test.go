@@ -92,7 +92,6 @@ func TestCoreBinaryLinksOnlyCoreAndNothingPrivate(t *testing.T) {
 		"hanzo.ai/cloud/apps/webhook":        true,
 		"hanzo.ai/cloud/apps/usage":          true,
 		"hanzo.ai/cloud/apps/destination":    true,
-		"hanzo.ai/cloud/apps/device":         true,
 		"hanzo.ai/cloud/apps/notify":         true,
 		"hanzo.ai/cloud/apps/entitlement":    true,
 		"hanzo.ai/cloud/apps/registry":       true,

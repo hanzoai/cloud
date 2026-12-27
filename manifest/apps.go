@@ -274,7 +274,6 @@ var Apps = []App{
 	//
 	// Turn because every sandbox coding run asks it before its agent starts.
 	{Name: "environment", Prefixes: []string{"/v1/environment"}, Turn: true, Embedded: true},
-	{Name: "link", Prefixes: []string{"/v1/link"}, Embedded: true, Lazy: true},
 	{Name: "wallet", Prefixes: []string{"/v1/wallet"}, Embedded: true},
 	{Name: "x402", Prefixes: []string{"/v1/x402"}, Embedded: true},
 	{Name: "cd", Pkg: "deploy", Prefixes: []string{"/v1/cd"}, Embedded: true},
@@ -436,7 +435,7 @@ var Apps = []App{
 	{Name: "git", Prefixes: []string{"/v1/git", "/v1/runner", "/v1/admin/git"}, Embedded: true},
 	// Lazy: periodic reconcile scheduler is disabled by default (CLOUD_SYNC_RECONCILE_INTERVAL); webhook and manual triggers wake on demand.
 	{Name: "sync", Prefixes: []string{"/v1/sync"}, Embedded: true},
-	{Name: "compute", Prefixes: []string{"/v1/compute", "/v1/gpus"}, Embedded: true},
+	{Name: "compute", Prefixes: []string{"/v1/compute", "/v1/gpus", "/v1/devices", "/v1/link", "/v1/node"}, Embedded: true},
 	{Name: "captable", Prefixes: []string{"/v1/captable"}, Embedded: true, Lazy: true},
 	{Name: "code", Prefixes: []string{"/v1/code"}, Embedded: true},
 	// lsp answers at its OWN root. code and lsp are two reads of one repository
@@ -535,7 +534,6 @@ var Apps = []App{
 	// Linked devices: /v1/devices is the one registry of every endpoint holding an
 	// Ed25519 key — a person's desktop, phone, tablet, browser extension and CLI,
 	// and the org's fleet nodes.
-	{Name: "devices", Pkg: "device", Prefixes: []string{"/v1/devices"}, Embedded: true},
 	// Eager: core auth OTP and sign-in code delivery path called by IAM at boot and login.
 	// Also hosts folded commercial email (/v1/email) and telephony (/v1/tel).
 	{Name: "notify", Prefixes: []string{"/v1/notify", "/v1/email", "/v1/tel"}, Eager: true, Embedded: true},
@@ -589,7 +587,6 @@ var Apps = []App{
 	// — HIP-0139 §7.2, which permits a split along a store boundary and only
 	// there: the node plane's is the presence registry over Hanzo KV, the run
 	// plane's is the executor's own, and neither reads the other's.
-	{Name: "node", Prefixes: []string{"/v1/node"}, Embedded: true},
 	{Name: "author", Prefixes: []string{"/v1/admin/author", "/v1/author"}, Embedded: true, Lazy: true},
 	{Name: "audit", Pkg: "auditlog", Prefixes: []string{"/v1/audit"}, Embedded: true, Lazy: true},
 	{Name: "affiliate", Prefixes: []string{"/v1/admin/affiliate", "/v1/affiliate"}, Embedded: true, Lazy: true},

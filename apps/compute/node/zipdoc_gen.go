@@ -7,7 +7,7 @@ import (
 )
 
 func init() {
-	zip.Describe("hanzo.ai/cloud/apps/node GET /v1/node", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/node GET /v1/node", zip.Doc{
 		Description: "Returns the caller org's currently connected bot nodes: what each one\ncalls itself, the platform it runs on, its agent version, when its socket was\nestablished, and the capabilities and commands it reported.\n\nOnly this org's nodes are listed — the org is half of every key in the table it\nreads — and only nodes attached to THIS replica, because the list is of live\nsockets rather than of registrations. The capability and command lists are the\nnode's own self-report: useful to show, never load-bearing, because what a node\nmay actually be asked to do is decided at the socket against the deployment's\nallowlist.",
 		Fields: map[string]string{
 			"nodeView.caps":        "Caps is the capability list the node reported. It is a self-report, useful\nto SHOW and never load-bearing: what a node may actually be asked to do is\ndecided at the socket by the deployment's allowlist.",
@@ -20,10 +20,10 @@ func init() {
 			"nodesView.nodes":      "Nodes is every node of the caller's org with a live socket to THIS replica,\nordered by id. A node connected to a different replica is not in it.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/node GET /v1/node/connect", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/node GET /v1/node/connect", zip.Doc{
 		Description: "The socket nodes dial. The upgrade itself is refused without a validated\nprincipal: the transport reads the org off the request, and off-gateway that\nheader is a client's claim until a principal proves otherwise — which would\nlet anyone attach a node into any tenant.\n\nUNTYPED BY DESIGN: this is a WebSocket upgrade. It answers 101 and then the\nconnection is a duplex frame stream for the life of the node, which is not a\nstatus a typed op can declare or a value it can return.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/node GET /v1/node/si-at-home/market-rates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/node GET /v1/node/si-at-home/market-rates", zip.Doc{
 		Description: "Returns the canonical HIP-0310 §6.1 hanzo-open-ai-market-rates/v1\n7-resource reference rate schedule used by SI @ Home nodes and PoUI verifiers.\nSafe for anonymous read.",
 		Fields: map[string]string{
 			"siAtHomeMarketRatesOut.bandwidth_usd_per_gb":             "BandwidthUSDPerGB is the reference network egress rate in USD per GB transferred (0.015).",
@@ -39,7 +39,7 @@ func init() {
 			"siAtHomeMarketRatesOut.storage_usd_per_gb_day":           "StorageUSDPerGBDay is the reference NVMe/disk storage rate in USD per GiB per day (0.0008).",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/node GET /v1/node/si-at-home/status", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/node GET /v1/node/si-at-home/status", zip.Doc{
 		Description: "Returns the HIP-0310 / ZIP-0095 SI @ Home & Uniform-Subspace Evo\npublic relay status, canonical Hanzo Mainnet (chainID 36963) contract addresses,\nuniform-subspace invariants, and live aggregate counters. Safe for anonymous read.",
 		Fields: map[string]string{
 			"siAtHomeContractsView.evo_epoch_registry":     "EvoEpochRegistry is the Hanzo Mainnet EvoEpochRegistry contract address.",
@@ -59,7 +59,7 @@ func init() {
 			"siAtHomeSubspaceView.tensor_count":            "TensorCount is the number of trainable dense tensors in the L24..35 subspace (57).",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/:id/call", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/node POST /v1/node/:id/call", zip.Doc{
 		Description: "Asks one of the caller org's connected machines to execute a declared\ncommand (such as computer control, browser proxy, or local MCP tool call) and\nreturns the node's JSON answer. Projected into POST /v1/mcp so mobile apps,\ncloud agents, and third-party MCP clients can control linked machines securely\nunder the caller's IAM-validated organization.",
 		Fields: map[string]string{
 			"callNodeIn.ID":             "ID is the connected node's identifier within the caller's org (from GET /v1/node).",
@@ -73,10 +73,10 @@ func init() {
 			"invokeView.payload":        "Payload is the node's raw JSON answer when valid JSON was returned.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/peer/invoke", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/node POST /v1/node/peer/invoke", zip.Doc{
 		Description: "Serves a forwarded invocation against THIS replica's sockets.\n\n# The one place an org arrives in a body\n\nEverywhere else the org comes from the gateway-injected X-Org-Id, precisely so\nno caller can name another tenant's node. Here it arrives in the body, because\nthe request has already crossed the identity boundary on the replica that\nforwarded it — it is a machine hop, not a user call. What makes that safe is\nthe token: it proves the caller is another replica of this binary, which\nderived that org from a validated header. With no token configured the handler\nserves nothing at all, because an unauthenticated endpoint that takes an org\nfrom a body is a cross-tenant invoke primitive for anything that can reach the\npod.\n\nIt invokes strictly LOCALLY, so a hop cannot chain into another hop:\nforwarding is loop-free by construction, with no hop counter to maintain. The\ngate runs here too, because invokeLocal is where it runs — a forwarded\ninvocation is authorized by the replica that knows the node, exactly like a\nlocal one.\n\nMounted POST-only and OUTSIDE the user-identity middleware (node.go). It\nwrites every answer itself and returns nil, so nothing propagates — which is\nwhy it needs no cloud.Terminal. A wrong method never arrives, the route being\nregistered for POST alone.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/si-at-home/bind", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/node POST /v1/node/si-at-home/bind", zip.Doc{
 		Description: "Validates a node identifier and public payout wallet address (0x 40-hex\nEVM or hanzo1... Bech32, rejecting private keys, mnemonics, and whitespace), records\nthe binding on the relay, and returns a QR pairing URI for PouiSettlement.",
 		Fields: map[string]string{
 			"siAtHomeBindIn.node_id":              "NodeID is the node identifier (1-128 chars of [A-Za-z0-9._-]).",
@@ -89,7 +89,7 @@ func init() {
 			"siAtHomeBindOut.wallet_address":      "WalletAddress is the validated public payout wallet address.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/si-at-home/evo/commit", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/node POST /v1/node/si-at-home/evo/commit", zip.Doc{
 		Description: "Validates a Uniform-Subspace Evo contribution (zero routed-expert\ndiffs, orthogonal leak <= 10 ppm, cosine trust >= 2500 bps, valid node ID, 20-byte\nEVM recipient, non-zero hashes), computes its exact 241+N byte SHA-256 digest\nmatching EvoEpochRegistry.sol and hanzod byte-for-byte, and rejects duplicate\nreplays with 409 Conflict.",
 		Fields: map[string]string{
 			"siAtHomeEvoCommitIn.base_backbone_sha256":  "BaseBackboneSHA256 is the non-zero 64-char hex SHA-256 digest of the frozen base backbone.",
@@ -111,7 +111,7 @@ func init() {
 			"siAtHomeEvoCommitOut.registry_contract":    "RegistryContract is the canonical Mainnet EvoEpochRegistry contract address.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/node POST /v1/node/si-at-home/receipts", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/compute/node POST /v1/node/si-at-home/receipts", zip.Doc{
 		Description: "Validates a Proof-of-Useful-Intelligence (PoUI) work receipt,\ncomputes its canonical SHA-256 PouiReceiptDomain digest matching PouiSettlement.sol\nand hanzod byte-for-byte, rejects duplicate replays with 409 Conflict, and accounts\nthe deterministic capped $AI micro-unit reward.",
 		Fields: map[string]string{
 			"siAtHomeReceiptIn.expected_digest":          "ExpectedDigest is an optional caller-computed 64-char hex SHA-256 receipt digest checked in constant time.",

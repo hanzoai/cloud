@@ -14,7 +14,6 @@ import (
 	"hanzo.ai/cloud/apps/compliance"
 	"hanzo.ai/cloud/apps/crawl"
 	"hanzo.ai/cloud/apps/destination"
-	"hanzo.ai/cloud/apps/device"
 	"hanzo.ai/cloud/apps/dns"
 	"hanzo.ai/cloud/apps/entitlement"
 	"hanzo.ai/cloud/apps/environment"
@@ -127,12 +126,6 @@ var plugins = []cloud.Plugin{
 		Price:    cloud.Free,
 		Use:      destination.Use,
 		Shutdown: cloud.CtxShutdown(destination.Shutdown),
-	},
-	{
-		Name:     "devices",
-		Price:    cloud.Free,
-		Use:      device.Use,
-		Shutdown: device.Shutdown,
 	},
 	{
 		Name:       "notify",
