@@ -10,17 +10,23 @@ package validator
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
+	"time"
 
 	"hanzo.ai/cloud/sdk/secret"
 	"lux.network/crypto/bls"
 	"lux.network/crypto/bls/signer/localsigner"
 	"lux.network/crypto/mldsa"
 	"lux.network/ids"
-	"lux.network/node/staking"
 )
 
 // PEM block types for the ML-DSA-65 strict-PQ identity. These MUST match
@@ -60,8 +66,8 @@ type stakingIdentity struct {
 // returning — a self-check failure means the artifact would not be consumable by
 // a real luxd, so it is never sealed.
 func generateStakingIdentity() (*stakingIdentity, error) {
-	// TLS staking cert + key (P-256 ECDSA), node's canonical generator.
-	certPEM, keyPEM, err := staking.NewCertAndKeyBytes()
+	// TLS staking cert + key (P-256 ECDSA), byte-identical to luxd's generator.
+	certPEM, keyPEM, err := newStakingCertAndKeyBytes()
 	if err != nil {
 		return nil, fmt.Errorf("new TLS cert/key: %w", err)
 	}
@@ -74,13 +80,13 @@ func generateStakingIdentity() (*stakingIdentity, error) {
 	signerRaw := signer.ToBytes()
 	blsPubHex := hex.EncodeToString(bls.PublicKeyToCompressedBytes(signer.PublicKey()))
 
-	// PQ ML-DSA-65 key pair — node's strict-PQ generator.
-	pq, err := staking.NewPQKeyPair()
+	// PQ ML-DSA-65 key pair — strict-PQ generator.
+	pqPriv, err := mldsa.GenerateKey(rand.Reader, mldsa.MLDSA65)
 	if err != nil {
 		return nil, fmt.Errorf("new ML-DSA-65 key pair: %w", err)
 	}
-	mldsaPubRaw := pq.PublicKeyBytes()
-	mldsaKeyPEM, err := encodePEM(mldsaPrivPEMType, pq.PrivateKeyBytes())
+	mldsaPubRaw := pqPriv.PublicKey.Bytes()
+	mldsaKeyPEM, err := encodePEM(mldsaPrivPEMType, pqPriv.Bytes())
 	if err != nil {
 		return nil, fmt.Errorf("encode ML-DSA private PEM: %w", err)
 	}
@@ -131,8 +137,8 @@ func (id *stakingIdentity) selfCheck() error {
 	if re.String() != id.NodeID {
 		return fmt.Errorf("NodeID not reproducible: %s != %s", re.String(), id.NodeID)
 	}
-	// TLS: parse via the node loader.
-	if _, err := staking.LoadTLSCertFromBytes(id.artifacts["staker.key"], id.artifacts["staker.crt"]); err != nil {
+	// TLS: parse via stdlib X509 loader (matches luxd's LoadTLSCertFromBytes).
+	if _, err := loadStakingTLSCertFromBytes(id.artifacts["staker.key"], id.artifacts["staker.crt"]); err != nil {
 		return fmt.Errorf("TLS round-trip: %w", err)
 	}
 	// BLS: parse the raw file form back through localsigner (the node's file path).
@@ -198,4 +204,51 @@ func decodePEM(wantType string, b []byte) ([]byte, error) {
 		return nil, fmt.Errorf("PEM type %q, want %q", blk.Type, wantType)
 	}
 	return blk.Bytes, nil
+}
+
+// newStakingCertAndKeyBytes generates a self-signed P-256 ECDSA staking cert and
+// PKCS#8 private key PEM matching lux.network/node/staking.NewCertAndKeyBytes.
+func newStakingCertAndKeyBytes() ([]byte, []byte, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't generate ecdsa key: %w", err)
+	}
+	certTemplate := &x509.Certificate{
+		SerialNumber:          big.NewInt(0),
+		NotBefore:             time.Date(2000, time.January, 0, 0, 0, 0, 0, time.UTC),
+		NotAfter:              time.Now().AddDate(100, 0, 0),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		BasicConstraintsValid: true,
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, certTemplate, certTemplate, key.Public(), key)
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't create certificate: %w", err)
+	}
+	certPEM, err := encodePEM("CERTIFICATE", certDER)
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't write cert file: %w", err)
+	}
+	privDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't marshal private key: %w", err)
+	}
+	keyPEM, err := encodePEM("PRIVATE KEY", privDER)
+	if err != nil {
+		return nil, nil, fmt.Errorf("couldn't write private key: %w", err)
+	}
+	return certPEM, keyPEM, nil
+}
+
+// loadStakingTLSCertFromBytes parses a staking keypair and leaf certificate,
+// matching lux.network/node/staking.LoadTLSCertFromBytes.
+func loadStakingTLSCertFromBytes(keyBytes, certBytes []byte) (*tls.Certificate, error) {
+	cert, err := tls.X509KeyPair(certBytes, keyBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed creating cert: %w", err)
+	}
+	cert.Leaf, err = x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return nil, fmt.Errorf("failed parsing cert: %w", err)
+	}
+	return &cert, nil
 }
