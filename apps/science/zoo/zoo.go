@@ -152,6 +152,8 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g.Get("/models/:id", o.getModel)
 	g.Post("/models/:id/status", o.updateModelStatus)
 	g.Post("/models/:id/gates", o.updateModelGates)
+	g.Post("/models/:id/publish", o.publishModelClaims)
+	g.Delete("/models/:id/publish/:claim_id", o.retractPublishedClaim)
 	g.Get("/datasets", o.listDatasets)
 	g.Get("/runs", o.listRuns)
 	g.Get("/federated", o.federated)

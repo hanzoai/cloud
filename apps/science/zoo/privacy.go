@@ -66,7 +66,7 @@ var (
 	secretTokenPattern    = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]{8,}|hk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{12,}|gho_[A-Za-z0-9]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._-]{16,})\b`)
 	pemBlockPattern       = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----`)
 	emailPattern          = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`)
-	privateLabNodePattern = regexp.MustCompile(`(?i)\b(?:dgx|spark-gb10|halo-node|gpu-lab-\d+|hanzo-runner-\d+|(?:dgx|evo|isis|ra)\.(?:local|lan|hanzo\.zt|internal)|(?:dgx|evo|isis|ra):/)\b`)
+	privateLabNodePattern = regexp.MustCompile(`(?i)\b(?:dgx|spark-gb10|halo-node|gpu-lab-\d+|hanzo-runner-\d+|(?:dgx|evo|van|isis|ra)\.(?:local|lan|hanzo\.zt|internal)|(?:dgx|evo|van|isis|ra):/)\b`)
 )
 
 // authorizeWrite enforces authenticated write authorization for mutating /v1/zoo

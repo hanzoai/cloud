@@ -208,8 +208,14 @@ func (t *zooTracker) listUpdates(ctx context.Context, family, modelSlug string, 
 	modF := strings.ToLower(strings.TrimSpace(modelSlug))
 	filtered := make([]ZooUpdateEntry, 0, len(all))
 	for _, u := range all {
-		if !includePrivate && (u.Visibility == "private" || t.isPrivateModel(u.ModelSlug) || strings.EqualFold(u.Family, "zen8")) {
-			continue
+		if !includePrivate {
+			if u.Visibility != "public" || !isPublicAnnouncementKind(u.Kind) || t.isPrivateModel(u.ModelSlug) || strings.EqualFold(u.Family, "zen8") {
+				continue
+			}
+			u.Title = sanitizePublicText(u.Title)
+			u.Message = sanitizePublicText(u.Message)
+			u.ReceiptRef = sanitizePublicText(u.ReceiptRef)
+			u.Actor = sanitizePublicCreator(u.Actor, "hanzo-research")
 		}
 		if famF != "" && !strings.EqualFold(u.Family, famF) {
 			continue
@@ -239,9 +245,13 @@ func (t *zooTracker) appendUpdate(ctx context.Context, u ZooUpdateEntry) (ZooUpd
 		u.CreatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	}
 	if u.Visibility == "" {
-		u.Visibility = "public"
+		if isPublicAnnouncementKind(u.Kind) {
+			u.Visibility = "public"
+		} else {
+			u.Visibility = "private"
+		}
 	}
-	if t.isPrivateModel(u.ModelSlug) || strings.EqualFold(u.Family, "zen8") {
+	if !isPublicAnnouncementKind(u.Kind) || t.isPrivateModel(u.ModelSlug) || strings.EqualFold(u.Family, "zen8") {
 		u.Visibility = "private"
 	}
 	if u.Visibility != "private" {
@@ -304,6 +314,7 @@ func cloneModelRecord(m ZooModelRecord) ZooModelRecord {
 	cp.Capabilities = slices.Clone(m.Capabilities)
 	cp.HFRepos = slices.Clone(m.HFRepos)
 	cp.Blockers = slices.Clone(m.Blockers)
+	cp.Publication.PublishedClaims = slices.Clone(m.Publication.PublishedClaims)
 	if len(m.Formats) > 0 {
 		cp.Formats = make([]ZooModelFormat, len(m.Formats))
 		for i, f := range m.Formats {

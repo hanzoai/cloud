@@ -167,11 +167,16 @@ func subAllowsEvent(sub *subscriber, ev streamEvent) bool {
 		return false
 	}
 	if !sub.allowPrivate {
-		if isPrivateVisibility(ev.Visibility) || strings.EqualFold(ev.Generation, "zen8") || strings.EqualFold(ev.Generation, "ttt") {
+		if isPrivateVisibility(ev.Visibility) {
 			return false
 		}
-		if isRedactedBaseModel(ev.Generation) || isRedactedBaseModel(ev.Family) {
-			return false
+		if ev.Event != "publication_updated" {
+			if strings.EqualFold(ev.Generation, "zen8") || strings.EqualFold(ev.Generation, "ttt") {
+				return false
+			}
+			if isRedactedBaseModel(ev.Generation) || isRedactedBaseModel(ev.Family) {
+				return false
+			}
 		}
 	}
 	if sub.familyFilter != "" {

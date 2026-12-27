@@ -186,33 +186,62 @@ func isPrivateRecord(m ZooModelRecord) bool {
 }
 
 // toPublicSafeZooModel projects a ZooModelRecord into the unified ZooModel
-// wire shape, strictly redacting Zen 8 private internals on public reads.
+// wire shape, enforcing the strict Public vs Internal Firewall across ALL
+// models (zen1..zen8 and specialists):
+//   - Public reads NEVER leak Blockers, Owner, ETA, ActiveJobID, Notes, or
+//     unpublished / WIP / failing per-gate scores.
+//   - Public reads of zen8-adaptive-moe expose ONLY its curated PublishedSummary
+//     and PublishedClaims while keeping weights, HF repos, formats, and internals private.
+//   - Authenticated internal reads return complete workspace state + publication state.
 func toPublicSafeZooModel(m ZooModelRecord, publicOnly bool) ZooModel {
-	if publicOnly && isPrivateRecord(m) {
+	if publicOnly {
+		pubSummary := sanitizePublicText(m.Publication.PublishedSummary)
+		pubClaims := sanitizePublicClaims(m.Publication.PublishedClaims)
+		if isPrivateRecord(m) {
+			avail := "Private research"
+			if len(pubClaims) > 0 || pubSummary != "" {
+				avail = "Private research — weights private; curated SOTA preview published"
+			}
+			return ZooModel{
+				ID:               m.ID,
+				Name:             m.Name,
+				Family:           m.Family,
+				FamilySlug:       m.FamilySlug,
+				Generation:       m.Generation,
+				Tier:             m.Tier,
+				Visibility:       "private",
+				Status:           "private_research",
+				Availability:     avail,
+				PublishedSummary: pubSummary,
+				PublishedClaims:  pubClaims,
+				Benchmarks:       map[string]BenchmarkScore{},
+				RecentRuns:       []RunRef{},
+			}
+		}
+		fmts, gs := certifiedPublicFormats(m)
+		pubGateReceipts := m.Certified && m.Publication.PublishGateReceipts && len(fmts) > 0
+		pubStatus := m.Status
+		if pubStatus == "blocked" || pubStatus == "qat_recovery" {
+			pubStatus = "in_qualification"
+		}
 		return ZooModel{
-			ID:           m.ID,
-			Name:         m.Name,
-			Family:       m.Family,
-			FamilySlug:   m.FamilySlug,
-			Generation:   m.Generation,
-			Tier:         m.Tier,
-			Visibility:   "private",
-			Status:       "private_research",
-			Availability: "Private research",
-			Benchmarks:   map[string]BenchmarkScore{},
-			RecentRuns:   []RunRef{},
+			ID: m.ID, Name: m.Name, Family: m.Family, FamilySlug: m.FamilySlug, Generation: m.Generation,
+			Tier: m.Tier, Visibility: m.Visibility, Availability: m.Availability,
+			Architecture: m.Architecture, Foundation: m.Foundation, ContextLength: m.ContextLength,
+			ThinkingMode: m.ThinkingMode, LoopingMode: m.LoopingMode, Capabilities: slices.Clone(m.Capabilities),
+			HardwareClass: m.HardwareClass, SharedWeights: m.SharedWeights, SharedWeightsBase: m.SharedWeightsBase,
+			PairedRequired: m.PairedRequired, Certified: m.Certified, GatesSummary: gs, Formats: fmts,
+			HFRepos: slices.Clone(m.HFRepos), PublishedSummary: pubSummary, PublishedClaims: pubClaims,
+			PublishGateReceipts: pubGateReceipts, UpdatedAt: m.UpdatedAt,
+			Status: pubStatus, License: m.License,
+			Benchmarks: map[string]BenchmarkScore{}, RecentRuns: []RunRef{},
 		}
 	}
+
 	fmts := make([]ZooModelFormat, len(m.Formats))
 	for i, f := range m.Formats {
 		fc := f
 		fc.Gates = slices.Clone(f.Gates)
-		if publicOnly {
-			for j := range fc.Gates {
-				fc.Gates[j].Detail = sanitizePublicText(fc.Gates[j].Detail)
-				fc.Gates[j].ReceiptRef = sanitizePublicText(fc.Gates[j].ReceiptRef)
-			}
-		}
 		fmts[i] = fc
 	}
 	var gs *ZooGatesSummary
@@ -220,13 +249,11 @@ func toPublicSafeZooModel(m ZooModelRecord, publicOnly bool) ZooModel {
 		cp := *m.GatesSummary
 		gs = &cp
 	}
-	blockers := slices.Clone(m.Blockers)
-	notes := m.Notes
-	if publicOnly {
-		notes = sanitizePublicText(notes)
-		for i := range blockers {
-			blockers[i] = sanitizePublicText(blockers[i])
-		}
+	pubCopy := PublicationState{
+		PublishedSummary:    m.Publication.PublishedSummary,
+		PublishedClaims:     slices.Clone(m.Publication.PublishedClaims),
+		PublishGateReceipts: m.Publication.PublishGateReceipts,
+		UpdatedAt:           m.Publication.UpdatedAt,
 	}
 	return ZooModel{
 		ID: m.ID, Name: m.Name, Family: m.Family, FamilySlug: m.FamilySlug, Generation: m.Generation,
@@ -235,9 +262,11 @@ func toPublicSafeZooModel(m ZooModelRecord, publicOnly bool) ZooModel {
 		ThinkingMode: m.ThinkingMode, LoopingMode: m.LoopingMode, Capabilities: slices.Clone(m.Capabilities),
 		HardwareClass: m.HardwareClass, SharedWeights: m.SharedWeights, SharedWeightsBase: m.SharedWeightsBase,
 		PairedRequired: m.PairedRequired, Certified: m.Certified, GatesSummary: gs, Formats: fmts,
-		HFRepos: slices.Clone(m.HFRepos), Blockers: blockers, Owner: m.Owner, ETA: m.ETA,
-		ActiveJobID: m.ActiveJobID, Notes: notes, UpdatedAt: m.UpdatedAt,
-		Status: m.Status, License: m.License,
+		HFRepos: slices.Clone(m.HFRepos), Blockers: slices.Clone(m.Blockers), Owner: m.Owner, ETA: m.ETA,
+		ActiveJobID: m.ActiveJobID, Notes: m.Notes,
+		PublishedSummary: pubCopy.PublishedSummary, PublishedClaims: slices.Clone(pubCopy.PublishedClaims),
+		PublishGateReceipts: pubCopy.PublishGateReceipts, Publication: &pubCopy,
+		UpdatedAt: m.UpdatedAt, Status: m.Status, License: m.License,
 		Benchmarks: map[string]BenchmarkScore{}, RecentRuns: []RunRef{},
 	}
 }
@@ -281,10 +310,22 @@ func enrichObservedModels(observed []ZooModel, tracked []ZooModelRecord, publicO
 			m.ETA = zm.ETA
 			m.ActiveJobID = zm.ActiveJobID
 			m.Notes = zm.Notes
+			m.PublishedSummary = zm.PublishedSummary
+			m.PublishedClaims = zm.PublishedClaims
+			m.PublishGateReceipts = zm.PublishGateReceipts
+			m.Publication = zm.Publication
 			m.UpdatedAt = zm.UpdatedAt
 			if rec.Status == "hold" {
 				m.Status = "hold"
 			}
+		}
+		if publicOnly {
+			m.Blockers = nil
+			m.Owner = ""
+			m.ETA = ""
+			m.ActiveJobID = ""
+			m.Notes = ""
+			m.Publication = nil
 		}
 		out = append(out, m)
 	}
@@ -328,6 +369,17 @@ func summarizeGenerations(records []ZooModelRecord, publicOnly bool) (core []Zoo
 			sum.Status = "private_research"
 			sum.Availability = "Private research"
 			sum.Description = "Private research generation."
+			for _, r := range recs {
+				if len(r.Publication.PublishedClaims) > 0 || strings.TrimSpace(r.Publication.PublishedSummary) != "" {
+					sum.Availability = "Private research — weights private; curated SOTA preview published"
+					if s := sanitizePublicText(r.Publication.PublishedSummary); s != "" {
+						sum.Description = s
+					} else {
+						sum.Description = "Private research generation — curated SOTA preview published."
+					}
+					break
+				}
+			}
 			if meta.Kind == "core" {
 				core = append(core, sum)
 			} else {
@@ -343,40 +395,51 @@ func summarizeGenerations(records []ZooModelRecord, publicOnly bool) (core []Zoo
 				sum.ModelsCertified++
 			}
 			statusSet[r.Status]++
-			for _, f := range r.Formats {
-				sum.FormatsTotal++
-				if f.Certified {
-					sum.FormatsPassed++
-				}
-				sum.GatesPassed += f.GatesPassed
-				sum.GatesTotal += f.GatesTotal
-			}
-			for _, b := range r.Blockers {
-				if bt := strings.TrimSpace(b); bt != "" {
-					if publicOnly {
-						bt = sanitizePublicText(bt)
+			if !publicOnly {
+				for _, f := range r.Formats {
+					sum.FormatsTotal++
+					if f.Certified {
+						sum.FormatsPassed++
 					}
-					blockerSet[bt] = true
+					sum.GatesPassed += f.GatesPassed
+					sum.GatesTotal += f.GatesTotal
 				}
-			}
-			if r.ETA != "" && (latestETA == "" || r.ETA > latestETA) {
-				latestETA = r.ETA
+				for _, b := range r.Blockers {
+					if bt := strings.TrimSpace(b); bt != "" {
+						blockerSet[bt] = true
+					}
+				}
+				if r.ETA != "" && (latestETA == "" || r.ETA > latestETA) {
+					latestETA = r.ETA
+				}
+			} else if r.Certified && r.Publication.PublishGateReceipts {
+				fmts, _ := certifiedPublicFormats(r)
+				for _, f := range fmts {
+					sum.FormatsTotal++
+					sum.FormatsPassed++
+					sum.GatesPassed += f.GatesPassed
+					sum.GatesTotal += f.GatesTotal
+				}
 			}
 		}
-		sum.OpenBlockers = len(blockerSet)
-		sum.Blockers = sortedKeys(blockerSet)
-		sum.ETA = latestETA
+		if !publicOnly {
+			sum.OpenBlockers = len(blockerSet)
+			sum.Blockers = sortedKeys(blockerSet)
+			sum.ETA = latestETA
+		}
 		switch {
 		case meta.Visibility == "private":
 			sum.Status = "private_research"
 		case sum.ModelsTotal > 0 && sum.ModelsCertified == sum.ModelsTotal:
 			sum.Status = "certified"
-		case statusSet["blocked"] > 0:
+		case !publicOnly && statusSet["blocked"] > 0:
 			sum.Status = "blocked"
 		case statusSet["in_gate"] > 0:
 			sum.Status = "in_gate"
-		case statusSet["qat_recovery"] > 0:
+		case !publicOnly && statusSet["qat_recovery"] > 0:
 			sum.Status = "qat_recovery"
+		case publicOnly && (statusSet["blocked"] > 0 || statusSet["qat_recovery"] > 0):
+			sum.Status = "in_qualification"
 		case statusSet["staging_gate"] > 0:
 			sum.Status = "staging_gate"
 		case statusSet["pending_weights"] > 0:
@@ -479,14 +542,14 @@ func (o ops) home(ctx context.Context, in *ScopeIn) (*ZooHomeOut, error) {
 		} else {
 			kpis.SpecialistModelsTotal++
 		}
-		if !(publicOnly && isPrivateRecord(r)) {
+		if !publicOnly {
 			kpis.OpenBlockers += len(r.Blockers)
 			if strings.TrimSpace(r.ActiveJobID) != "" {
 				kpis.ActiveJobs++
 			}
-			if strings.TrimSpace(r.HardwareClass) != "" {
-				hwSet[r.HardwareClass] = true
-			}
+		}
+		if !(publicOnly && isPrivateRecord(r)) && strings.TrimSpace(r.HardwareClass) != "" {
+			hwSet[r.HardwareClass] = true
 		}
 	}
 	for _, obs := range observed {
@@ -671,17 +734,14 @@ func (o ops) updateModelStatus(ctx context.Context, in *ZooStatusUpdateIn) (*Mod
 			summary = "Status refreshed for " + rec.Name
 		}
 	}
-	vis := rec.Visibility
-	if vis == "" {
-		vis = "public"
-	}
+	// Internal operational status updates stay strictly inside the internal workspace feed.
 	upd, _ := o.s.State.tracker.appendUpdate(ctx, ZooUpdateEntry{
 		Family: rec.FamilySlug, ModelSlug: rec.ID, Kind: "status",
-		Title: rec.Name + " status updated", Message: summary, Actor: actor, Visibility: vis,
+		Title: rec.Name + " status updated", Message: summary, Actor: actor, Visibility: "private",
 	})
 
-	o.publishFrontierEvent("model_updated", org, rec.FamilySlug, rec.ID, vis, map[string]any{
-		"model":  toPublicSafeZooModel(rec, vis == "public"),
+	o.publishFrontierEvent("model_updated", org, rec.FamilySlug, rec.ID, "private", map[string]any{
+		"model":  toPublicSafeZooModel(rec, false),
 		"update": upd,
 	})
 
@@ -820,18 +880,15 @@ func (o ops) updateModelGates(ctx context.Context, in *ZooGateUpdateIn) (*ModelD
 	if msg == "" {
 		msg = fmt.Sprintf("%s [%s]: %d/12 gates passed (model certified=%v)", rec.Name, f.Format, f.GatesPassed, rec.Certified)
 	}
-	vis := rec.Visibility
-	if vis == "" {
-		vis = "public"
-	}
+	// Raw per-gate qualification logs stay strictly internal until editorial publication.
 	upd, _ := o.s.State.tracker.appendUpdate(ctx, ZooUpdateEntry{
 		Family: rec.FamilySlug, ModelSlug: rec.ID, Kind: "gate",
 		Title:      fmt.Sprintf("%s %s gate update (%d/12)", rec.Name, f.Format, f.GatesPassed),
-		Message:    msg, Actor: actor, ReceiptRef: firstReceipt, Visibility: vis,
+		Message:    msg, Actor: actor, ReceiptRef: firstReceipt, Visibility: "private",
 	})
 
-	o.publishFrontierEvent("gate_updated", org, rec.FamilySlug, rec.ID, vis, map[string]any{
-		"model":  toPublicSafeZooModel(rec, vis == "public"),
+	o.publishFrontierEvent("gate_updated", org, rec.FamilySlug, rec.ID, "private", map[string]any{
+		"model":  toPublicSafeZooModel(rec, false),
 		"format": f.Format,
 		"update": upd,
 	})
@@ -865,7 +922,9 @@ func (o ops) postZooUpdate(ctx context.Context, in *ZooUpdatePostIn) (*ZooUpdate
 		title = msg
 	}
 	vis := strings.ToLower(strings.TrimSpace(in.Visibility))
-	if vis != "private" {
+	if !isPublicAnnouncementKind(kind) {
+		vis = "private"
+	} else if vis != "private" {
 		vis = "public"
 	}
 	family := strings.ToLower(strings.TrimSpace(in.Family))

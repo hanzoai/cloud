@@ -500,6 +500,49 @@ func seedFrontierCoreModels() []ZooModelRecord {
 				seedFormat("bf16", "BF16 Adaptive Research Master", "master", true, "", HWClassGB10, makeGates(nil, nil)),
 				seedFormat("nvfp4", "NVFP4 Adaptive Research", "quantized", true, "", HWClassGB10, makeGates(nil, nil)),
 			},
+			Publication: PublicationState{
+				PublishedSummary: "Zen 8 Adaptive MoE is Hanzo AI's private continual-learning frontier research generation combining HMEM, Per-Layer Embeddings (PLE), and Test-Time Training (Zen8Loop) under HIP-0311 track separation. Weights remain private until independent dual-format 12/12 one-gate clearance and editorial sign-off.",
+				PublishedClaims: []PublishedClaim{
+					{
+						ID:          "zen8-adaptive-continual-learning",
+						Label:       "Continual Learning Stack",
+						Value:       "HMEM + PLE + TTT (Zen8Loop)",
+						Track:       "adaptive_zen8",
+						Methodology: "HIP-0311 adaptive_zen8 track (strictly separated from weight_only)",
+						PublishedAt: frontierSeedTS,
+						PublishedBy: "hanzo-research",
+					},
+					{
+						ID:          "zen8-zero-vram-plebank",
+						Label:       "External Memory VRAM Overhead",
+						Value:       "0.0 GiB VRAM (NVMe mmap .plebank)",
+						Track:       "efficiency",
+						Methodology: "ML-DSA-65 attested external memory banks + 1-bit BitDelta adaptation",
+						PublishedAt: frontierSeedTS,
+						PublishedBy: "hanzo-research",
+					},
+					{
+						ID:          "zen8-shared-backbone",
+						Label:       "Shared Backbone Inheritance",
+						Value:       "91% shared BF16 routed MoE experts (0 GiB duplicate RAM)",
+						Track:       "architecture",
+						Methodology: "Inherits canonical BF16 L16..39 routed MoE experts while evolving Zen8Loop",
+						PublishedAt: frontierSeedTS,
+						PublishedBy: "hanzo-research",
+					},
+					{
+						ID:          "zen8-release-gate",
+						Label:       "Release Qualification Standard",
+						Value:       "Dual-format 12/12 one-gate required",
+						Track:       "safety",
+						Methodology: "Weights remain private until independent BF16 + quantized 12/12 clearance and editorial sign-off",
+						PublishedAt: frontierSeedTS,
+						PublishedBy: "hanzo-research",
+					},
+				},
+				PublishGateReceipts: false,
+				UpdatedAt:           frontierSeedTS,
+			},
 			UpdatedAt: frontierSeedTS,
 		},
 	}
@@ -620,28 +663,28 @@ func seedAllFrontierModels() []ZooModelRecord {
 func seedFrontierInitialUpdates() []ZooUpdateEntry {
 	return []ZooUpdateEntry{
 		{
-			ID: "upd-20261227-01", Family: "zen7", ModelSlug: "zen7-35b-a3b", Kind: "milestone",
+			ID: "upd-20261227-01", Family: "zen7", ModelSlug: "zen7-35b-a3b", Kind: "announcement",
 			Title:      "Dual-format 12/12 one-gate policy enforced across Zen 1..7",
-			Message:    "Core models now require 12/12 one-gate PASS on both the canonical 16-bit BF16 master and paired quantized formats before certified=true.",
+			Message:    "Core models require independent 12/12 one-gate PASS on both the canonical 16-bit BF16 master and paired quantized formats before certification.",
 			Actor:      "hanzo-research", Visibility: "public", CreatedAt: "2026-12-27T18:00:00Z",
 		},
 		{
 			ID: "upd-20261227-02", Family: "zen6", ModelSlug: "zen6-nano-9b", Kind: "blocker",
 			Title:      "Qwen3.5 GDN attention mask & Gate 7/10/11 blocker logged",
 			Message:    "Zen 5 Nano 9B and Zen 6 Nano 0.8B–9B remain blocked on hanzo-engine Qwen3.5 GDN/mask fix before final Gate 7/10/11 dual-format sweep.",
-			Actor:      "zen-engine", Visibility: "public", CreatedAt: "2026-12-27T17:30:00Z",
+			Actor:      "zen-engine", Visibility: "private", CreatedAt: "2026-12-27T17:30:00Z",
 		},
 		{
 			ID: "upd-20261227-03", Family: "zen7", ModelSlug: "zen7-mini-35b-a3b", Kind: "status",
 			Title:      "Ternary PTQ1_0 & Ternary->2-bit MLX QAT recovery active",
 			Message:    "Zen 6 Mini (2B–27B) and Zen 7 Mini 35B-A3B require BF16-teacher STE/KL QAT recovery to eliminate post-quantization logit drift on Gate 11.",
-			Actor:      "zen-quant", Visibility: "public", CreatedAt: "2026-12-27T16:45:00Z",
+			Actor:      "zen-quant", Visibility: "private", CreatedAt: "2026-12-27T16:45:00Z",
 		},
 		{
 			ID: "upd-20261227-04", Family: "agents-domain", ModelSlug: "zen-scribe", Kind: "status",
 			Title:      "Specialist taxonomy reconciled; Zen Scribe moved to hold",
 			Message:    "Reclassified Zen Scribe to hold under Agents & Domain Presets; zero fractional generations or Flash SKUs.",
-			Actor:      "hanzo-research", Visibility: "public", CreatedAt: "2026-12-27T16:00:00Z",
+			Actor:      "hanzo-research", Visibility: "private", CreatedAt: "2026-12-27T16:00:00Z",
 		},
 		{
 			ID: "upd-20261227-05", Family: "zen8", ModelSlug: "zen8-adaptive-moe", Kind: "milestone",

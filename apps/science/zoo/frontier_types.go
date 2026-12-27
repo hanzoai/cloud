@@ -93,7 +93,61 @@ type ZooModelRecord struct {
 	ActiveJobID       string           `json:"active_job_id,omitempty"`
 	Blockers          []string         `json:"blockers,omitempty"`
 	Notes             string           `json:"notes,omitempty"`
+	Publication       PublicationState `json:"publication"`
 	UpdatedAt         string           `json:"updated_at,omitempty"`
+}
+
+// ValidClaimTracks enumerates the allowed editorial publication tracks (HIP-0311).
+var ValidClaimTracks = map[string]bool{
+	"weight_only":   true,
+	"adaptive_zen8": true,
+	"architecture":  true,
+	"efficiency":    true,
+	"safety":        true,
+}
+
+// PublishedClaim is one explicitly curated editorial claim approved for external display.
+type PublishedClaim struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Value       string `json:"value"`
+	Track       string `json:"track"` // "weight_only" | "adaptive_zen8" | "architecture" | "efficiency" | "safety"
+	Methodology string `json:"methodology,omitempty"`
+	ReceiptRef  string `json:"receipt_ref,omitempty"`
+	PublishedAt string `json:"published_at"`
+	PublishedBy string `json:"published_by,omitempty"`
+}
+
+// PublicationState holds the editorial publication gate state for a Frontier model.
+type PublicationState struct {
+	PublishedSummary    string           `json:"published_summary,omitempty"`
+	PublishedClaims     []PublishedClaim `json:"published_claims,omitempty"`
+	PublishGateReceipts bool             `json:"publish_gate_receipts"`
+	UpdatedAt           string           `json:"updated_at,omitempty"`
+}
+
+// ZooPublishClaimIn upserts one curated claim via POST /v1/zoo/models/:id/publish.
+type ZooPublishClaimIn struct {
+	ID          string `json:"id,omitempty"`
+	Label       string `json:"label"`
+	Value       string `json:"value"`
+	Track       string `json:"track"` // "weight_only" | "adaptive_zen8" | "architecture" | "efficiency" | "safety"
+	Methodology string `json:"methodology,omitempty"`
+	ReceiptRef  string `json:"receipt_ref,omitempty"`
+}
+
+// ZooPublishUpdateIn updates a model's editorial publication gate via POST /v1/zoo/models/:id/publish.
+type ZooPublishUpdateIn struct {
+	ID                  string              `json:"id" path:"id"`
+	PublishedSummary    *string             `json:"published_summary,omitempty"`
+	PublishedClaims     []ZooPublishClaimIn `json:"published_claims,omitempty"`
+	PublishGateReceipts *bool               `json:"publish_gate_receipts,omitempty"`
+}
+
+// ZooPublishDeleteIn retracts one published claim via DELETE /v1/zoo/models/:id/publish/:claim_id.
+type ZooPublishDeleteIn struct {
+	ID      string `json:"id" path:"id"`
+	ClaimID string `json:"claim_id" path:"claim_id"`
 }
 
 // ZooGenerationSummary aggregates one core generation (zen1..zen8) or specialist family.

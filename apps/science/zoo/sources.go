@@ -54,6 +54,135 @@ type ChainSource interface {
 	State(ctx context.Context) (ChainSnapshot, error)
 }
 
+// ── Internal decoded research & catalog wire shapes ──────────────────────────
+
+// researchRun mirrors the subset of apps/research.Run read from the plane snapshot.
+type researchRun struct {
+	Project                    string       `json:"project"`
+	ID                         string       `json:"id"`
+	Benchmark                  string       `json:"benchmark"`
+	Split                      string       `json:"split"`
+	System                     string       `json:"system"`
+	Version                    string       `json:"version"`
+	Baseline                   bool         `json:"baseline"`
+	Study                      string       `json:"study"`
+	DatasetDigest              string       `json:"dataset_digest"`
+	StoreDigest                string       `json:"store_digest"`
+	FactsDigest                string       `json:"facts_digest"`
+	Candidate                  string       `json:"candidate"`
+	Commit                     string       `json:"commit"`
+	Questions                  *int         `json:"questions"`
+	Answered                   *int         `json:"answered"`
+	When                       string       `json:"when"`
+	Ended                      string       `json:"ended"`
+	By                         string       `json:"by"`
+	AgentModel                 string       `json:"agent_model"`
+	AgentHarness               string       `json:"agent_harness"`
+	CostUSD                    *float64     `json:"cost_usd"`
+	DurationMS                 *int64       `json:"duration_ms"`
+	EvidenceRefs               []string     `json:"evidence_refs"`
+	HoldoutBlind               *bool        `json:"holdout_blind"`
+	HoldoutInfluencedSelection bool         `json:"holdout_influenced_selection"`
+	ProvenanceClean            *bool        `json:"provenance_clean"`
+	ProvenanceAuditRef         string       `json:"provenance_audit_ref"`
+	ReplicatedFrom             string       `json:"replicated_from"`
+	DiscoveryKind              string       `json:"discovery_kind"`
+	Completion                 string       `json:"completion"`
+	Measures                   []ZooMeasure `json:"measures"`
+	Notes                      string       `json:"notes"`
+	Visibility                 string       `json:"visibility"`
+}
+
+type researchStudy struct {
+	Project  string `json:"project"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Question string `json:"question"`
+	Finding  string `json:"finding"`
+	When     string `json:"when"`
+}
+
+type researchBenchmark struct {
+	Project  string         `json:"project"`
+	ID       string         `json:"id"`
+	Title    string         `json:"title"`
+	Version  string         `json:"version"`
+	Dataset  string         `json:"dataset"`
+	License  string         `json:"license"`
+	Origin   string         `json:"origin"`
+	Splits   []DatasetSplit `json:"splits"`
+	Metric   string         `json:"metric"`
+	Metrics  []string       `json:"metrics"`
+	Citation string         `json:"citation"`
+	Notes    string         `json:"notes"`
+	When     string         `json:"when"`
+}
+
+type researchArtifact struct {
+	SHA256           string `json:"sha256"`
+	ContentSHA256    string `json:"content_sha256"`
+	ArtifactID       string `json:"artifact_id"`
+	MediaType        string `json:"media_type"`
+	UncompressedSize int64  `json:"uncompressed_size"`
+	Kind             string `json:"kind"`
+	Ref              string `json:"ref"`
+	RunID            string `json:"run_id"`
+	Project          string `json:"project"`
+	Visibility       string `json:"visibility"`
+	GitSHA           string `json:"git_sha"`
+	ReceivedAt       int64  `json:"received_at"`
+	TS               int64  `json:"ts"`
+}
+
+type researchExperiment struct {
+	Project    string          `json:"project"`
+	ID         string          `json:"id"`
+	Status     string          `json:"status"`
+	Visibility string          `json:"visibility"`
+	Kind       string          `json:"kind"`
+	Subject    string          `json:"subject"`
+	Task       string          `json:"task"`
+	Metric     string          `json:"metric"`
+	Value      float64         `json:"value"`
+	N          int             `json:"n"`
+	NTotal     int             `json:"n_total"`
+	Meta       json.RawMessage `json:"meta"`
+	Tags       []string        `json:"tags"`
+	TS         int64           `json:"ts"`
+}
+
+// ResearchData holds the decoded snapshot from apps/research.
+type ResearchData struct {
+	Org         string
+	PublicOnly  bool
+	Runs        []researchRun
+	Studies     []researchStudy
+	Benchmarks  []researchBenchmark
+	Artifacts   []researchArtifact
+	Experiments []researchExperiment
+}
+
+// CatalogModelEntry mirrors one visible model entry from GET /v1/models or ai_catalog.
+type CatalogModelEntry struct {
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Description     string   `json:"description"`
+	OwnedBy         string   `json:"owned_by"`
+	Class           string   `json:"class"`
+	Family          string   `json:"family"`
+	ContextWindow   int      `json:"context_window"`
+	MaxOutputTokens int      `json:"max_output_tokens"`
+	Free            bool     `json:"free"`
+	Inputs          []string `json:"inputs"`
+	Outputs         []string `json:"outputs"`
+	Pricing         *struct {
+		PromptPer1M     float64 `json:"prompt_per_1m"`
+		CompletionPer1M float64 `json:"completion_per_1m"`
+		Prompt          string  `json:"prompt"`
+		Completion      string  `json:"completion"`
+	} `json:"pricing,omitempty"`
+}
+
 // planeResearchSource calls apps/research over the internal plane (zip.Here in
 // the fused host; unix socket in split-process deployments).
 type planeResearchSource struct{}

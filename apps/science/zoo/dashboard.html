@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Hanzo × Zoo — Global AI Zoo Dashboard</title>
 <style>
-:root{--bg:#09090b;--surface:#111113;--surface-2:#18181b;--border:#27272a;--border-hi:#3f3f46;--text:#fafafa;--text-2:#a1a1aa;--text-3:#71717a;--emerald:#10b981;--emerald-bg:rgba(16,185,129,.12);--emerald-bd:rgba(16,185,129,.32);--amber:#f59e0b;--amber-bg:rgba(245,158,11,.12);--amber-bd:rgba(245,158,11,.32);--rose:#f43f5e;--rose-bg:rgba(244,63,94,.12);--rose-bd:rgba(244,63,94,.32);--sky:#38bdf8;--sky-bg:rgba(56,189,248,.12);--sky-bd:rgba(56,189,248,.32);--zinc-bg:rgba(161,161,170,.1);--zinc-bd:rgba(161,161,170,.24);--r:12px;--rs:8px;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Monaco,Consolas,monospace}
+:root{--bg:#09090b;--surface:#111113;--surface-2:#18181b;--border:#27272a;--border-hi:#3f3f46;--text:#fafafa;--text-2:#a1a1aa;--text-3:#71717a;--emerald:#10b981;--emerald-bg:rgba(16,185,129,.12);--emerald-bd:rgba(16,185,129,.32);--amber:#f59e0b;--amber-bg:rgba(245,158,11,.12);--amber-bd:rgba(245,158,11,.32);--rose:#f43f5e;--rose-bg:rgba(244,63,94,.12);--rose-bd:rgba(244,63,94,.32);--sky:#38bdf8;--sky-bg:rgba(56,189,248,.12);--sky-bd:rgba(56,189,248,.32);--violet:#a78bfa;--violet-bg:rgba(167,139,250,.12);--violet-bd:rgba(167,139,250,.32);--zinc-bg:rgba(161,161,170,.1);--zinc-bd:rgba(161,161,170,.24);--r:12px;--rs:8px;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Monaco,Consolas,monospace}
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
 a{color:var(--text);text-decoration:none}a:hover{text-decoration:underline}
 button,input,select,textarea{font-family:inherit;font-size:inherit;color:var(--text)}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}.num{font-variant-numeric:tabular-nums}
 .shell{max-width:1440px;margin:0 auto;padding:0 20px 64px}
-header.topbar{position:sticky;top:0;z-index:30;background:rgba(9,9,11,.86);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+header.topbar{position:sticky;top:0;z-index:30;background:rgba(9,9,11,.88);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
 .topbar-inner{max-width:1440px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
 .brand-mark{width:30px;height:30px;border-radius:8px;background:var(--text);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:15px;letter-spacing:-.04em;flex-shrink:0}
@@ -20,14 +20,17 @@ header.topbar{position:sticky;top:0;z-index:30;background:rgba(9,9,11,.86);backd
 .topbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:500;letter-spacing:.01em;border:1px solid var(--zinc-bd);background:var(--zinc-bg);color:var(--text-2);white-space:nowrap}
 .pill .dot{width:6px;height:6px;border-radius:999px;background:currentColor}
+.pill-btn{cursor:pointer;transition:border-color .15s,background .15s}
 .pill-emerald{color:var(--emerald);background:var(--emerald-bg);border-color:var(--emerald-bd)}
 .pill-amber{color:var(--amber);background:var(--amber-bg);border-color:var(--amber-bd)}
 .pill-rose{color:var(--rose);background:var(--rose-bg);border-color:var(--rose-bd)}
 .pill-sky{color:var(--sky);background:var(--sky-bg);border-color:var(--sky-bd)}
+.pill-violet{color:var(--violet);background:var(--violet-bg);border-color:var(--violet-bd)}
 .pill-zinc{color:var(--text-2);background:var(--zinc-bg);border-color:var(--zinc-bd)}
 .btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:var(--rs);border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:12px;font-weight:500;cursor:pointer;transition:border-color .15s,background .15s}
 .btn:hover{border-color:var(--border-hi);background:var(--surface-2)}
 .btn-primary{background:var(--text);color:var(--bg);border-color:var(--text)}.btn-primary:hover{background:#e4e4e7;border-color:#e4e4e7}
+.btn-danger{border-color:var(--rose-bd);background:var(--rose-bg);color:#fda4af;padding:4px 9px;font-size:11px}.btn-danger:hover{border-color:var(--rose);background:rgba(244,63,94,.2)}
 .kpi-grid{display:grid;gap:12px;margin:22px 0 20px;grid-template-columns:repeat(5,minmax(0,1fr))}
 .kpi-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:6px}
 .kpi-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3)}
@@ -38,6 +41,16 @@ header.topbar{position:sticky;top:0;z-index:30;background:rgba(9,9,11,.86);backd
 .tab:hover{color:var(--text);background:var(--surface)}.tab.active{color:var(--text);background:var(--surface-2);border-color:var(--border)}
 .tab-count{margin-left:6px;padding:1px 6px;border-radius:999px;font-size:11px;background:var(--bg);color:var(--text-2);border:1px solid var(--border)}
 .input{background:var(--surface);border:1px solid var(--border);border-radius:var(--rs);padding:7px 11px;font-size:13px;color:var(--text);outline:none;min-width:220px}.input:focus{border-color:var(--border-hi)}
+.zen8-banner{background:linear-gradient(135deg,rgba(24,24,27,.95),rgba(17,17,19,.98));border:1px solid var(--violet-bd);border-radius:var(--r);padding:18px 20px;margin-bottom:18px;display:flex;flex-direction:column;gap:14px}
+.zen8-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.zen8-title{font-size:16px;font-weight:600;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.zen8-summary{font-size:13px;color:var(--text-2);max-width:960px}
+.claims-grid{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.claim-card{background:var(--bg);border:1px solid var(--border);border-radius:var(--rs);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.claim-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.claim-label{font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em}
+.claim-value{font-size:13px;font-weight:600;color:var(--text);letter-spacing:-.01em}
+.claim-method{font-size:11px;color:var(--text-2);line-height:1.4}
 .gen-grid{display:grid;gap:10px;margin-bottom:18px;grid-template-columns:repeat(4,minmax(0,1fr))}
 .gen-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px 16px;cursor:pointer;transition:border-color .15s,background .15s;display:flex;flex-direction:column;gap:8px;text-align:left}
 .gen-card:hover{border-color:var(--border-hi);background:var(--surface-2)}.gen-card.selected{border-color:var(--text);background:var(--surface-2)}
@@ -69,10 +82,10 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
 .feed-list{display:flex;flex-direction:column}.feed-item{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px}.feed-item:last-child{border-bottom:none}
 .feed-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.feed-title{font-weight:600;font-size:13px}.feed-msg{font-size:12px;color:var(--text-2)}.feed-meta{font-size:11px;color:var(--text-3);display:flex;gap:10px;flex-wrap:wrap}
 .drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.62);backdrop-filter:blur(4px);z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}.drawer-backdrop.open{opacity:1;pointer-events:auto}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:min(640px,100vw);background:var(--surface);border-left:1px solid var(--border);z-index:51;transform:translateX(100%);transition:transform .22s ease;display:flex;flex-direction:column}.drawer.open{transform:translateX(0)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(660px,100vw);background:var(--surface);border-left:1px solid var(--border);z-index:51;transform:translateX(100%);transition:transform .22s ease;display:flex;flex-direction:column}.drawer.open{transform:translateX(0)}
 .drawer-head{padding:18px 22px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .drawer-body{padding:20px 22px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:20px}
-.section-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:8px}
+.section-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .meta-box{background:var(--bg);border:1px solid var(--border);border-radius:var(--rs);padding:10px 12px}.meta-k{font-size:11px;color:var(--text-3)}.meta-v{font-size:13px;color:var(--text);margin-top:2px;word-break:break-word}
 .fmt-card{background:var(--bg);border:1px solid var(--border);border-radius:var(--rs);padding:14px;display:flex;flex-direction:column;gap:10px}
@@ -83,11 +96,11 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
 .field{display:flex;flex-direction:column;gap:4px}.field label{font-size:11px;color:var(--text-3)}
 .field input,.field select,.field textarea{background:var(--bg);border:1px solid var(--border);border-radius:var(--rs);padding:8px 10px;font-size:12px;color:var(--text);outline:none}
 .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--border-hi)}
-.notice{font-size:12px;padding:9px 12px;border-radius:var(--rs);border:1px solid var(--border);background:var(--bg);color:var(--text-2)}
+.notice{font-size:12px;padding:10px 12px;border-radius:var(--rs);border:1px solid var(--border);background:var(--bg);color:var(--text-2)}
 .modal{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(0,0,0,.68);backdrop-filter:blur(4px);padding:20px}.modal.open{display:grid}
 .modal-card{width:min(440px,100%);background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:14px}
-@media(max-width:1140px){.kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.gen-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.spec-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.feed-layout{grid-template-columns:1fr}}
-@media(max-width:680px){.shell{padding:0 12px 48px}.topbar-inner{padding:12px}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gen-grid,.spec-grid,.meta-grid,.form-row{grid-template-columns:1fr}.gates-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.input{min-width:100%}}
+@media(max-width:1140px){.kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.gen-grid,.claims-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.spec-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.feed-layout{grid-template-columns:1fr}}
+@media(max-width:680px){.shell{padding:0 12px 48px}.topbar-inner{padding:12px}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gen-grid,.claims-grid,.spec-grid,.meta-grid,.form-row{grid-template-columns:1fr}.gates-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.input{min-width:100%}}
 </style>
 </head>
 <body>
@@ -101,6 +114,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
       </div>
     </div>
     <div class="topbar-actions">
+      <button id="mode-pill" class="pill pill-sky pill-btn" type="button" title="Toggle Public Preview vs Internal Workspace"><span class="dot"></span><span>Public Preview</span></button>
       <span id="conn-badge" class="pill pill-zinc"><span class="dot"></span><span>Connecting…</span></span>
       <span id="hf-badge" class="pill pill-zinc" style="display:none"></span>
       <button id="auth-btn" class="btn" type="button">Operator Token</button>
@@ -144,11 +158,11 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
 <div id="auth-modal" class="modal" role="dialog" aria-modal="true">
   <div class="modal-card">
     <div class="brand-title">Operator Authentication (Session Only)</div>
-    <div class="brand-sub">Optional Hanzo IAM Bearer token stored strictly in <code>sessionStorage</code>. Unlocks live GPU queue metrics, private research tracks (with permission), and direct status / gate receipt updates.</div>
+    <div class="brand-sub">Optional Hanzo IAM Bearer token stored strictly in <code>sessionStorage</code>. Unlocks Internal Workspace mode: live <code>G1..G12</code> tracking, GPU queue metrics, leases, release sign-off, and the Editorial Publication Gate.</div>
     <div class="field"><label for="token-input">Bearer Token</label><input id="token-input" type="password" placeholder="Paste IAM Bearer token…" autocomplete="off" /></div>
     <div class="field" style="flex-direction:row;align-items:center;gap:8px">
       <input id="private-toggle" type="checkbox" style="width:auto" />
-      <label for="private-toggle" style="margin:0;color:var(--text-2)">Request private research scope (<code>include_private=true</code>)</label>
+      <label for="private-toggle" style="margin:0;color:var(--text-2)">Open Internal Workspace (<code>include_private=true</code>)</label>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px">
       <button id="token-clear" class="btn" type="button">Clear</button>
@@ -166,40 +180,32 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
     {id:'G5',name:'safety'},{id:'G6',name:'coherence'},{id:'G7',name:'tool_use'},{id:'G8',name:'thinking'},
     {id:'G9',name:'coding'},{id:'G10',name:'long_context'},{id:'G11',name:'quant_parity'},{id:'G12',name:'packaging'}
   ];
+  const CLAIM_TRACKS = ['adaptive_zen8','weight_only','architecture','efficiency','safety'];
+  const ZEN8_CURATED_SUMMARY = "Zen 8 Adaptive MoE is Hanzo AI's private continual-learning frontier research generation combining HMEM, Per-Layer Embeddings (PLE), and Test-Time Training (Zen8Loop) under HIP-0311 track separation. Weights remain private until independent dual-format 12/12 one-gate clearance and editorial sign-off.";
+  const ZEN8_CURATED_CLAIMS = [
+    {id:'zen8-adaptive-continual-learning',track:'adaptive_zen8',label:'Continual Learning Stack',value:'HMEM + PLE + TTT (Zen8Loop)',methodology:'HIP-0311 adaptive_zen8 track (strictly separated from weight_only)',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'},
+    {id:'zen8-zero-vram-plebank',track:'efficiency',label:'External Memory VRAM Overhead',value:'0.0 GiB VRAM (NVMe mmap .plebank)',methodology:'ML-DSA-65 attested external memory banks + 1-bit BitDelta adaptation',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'},
+    {id:'zen8-shared-backbone',track:'architecture',label:'Shared Backbone Inheritance',value:'91% shared BF16 routed MoE experts (0 GiB duplicate RAM)',methodology:'Inherits canonical BF16 L16..39 routed MoE experts while evolving Zen8Loop',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'},
+    {id:'zen8-release-gate',track:'safety',label:'Release Qualification Standard',value:'Dual-format 12/12 one-gate required',methodology:'Weights remain private until independent BF16 + quantized 12/12 clearance and editorial sign-off',published_at:'2026-12-27T18:00:00Z',published_by:'hanzo-research'}
+  ];
 
-  // Embedded honest fallback snapshot (public-only: Zen 8 strictly redacted to public metadata).
+  // Public-safe fallback snapshot (ZERO blockers, ZERO owner/ETA, ZERO WIP/failing G1..G12 scores).
   const FALLBACK_SNAPSHOT = (() => {
-    const mkG = (pass, failMap = {}, blockMap = {}) => GATE_SPECS.map(s => ({
-      gate: s.id, name: s.name,
-      status: failMap[s.id] ? 'fail' : (blockMap[s.id] ? 'blocked' : (pass.includes(s.id) ? 'pass' : 'pending')),
-      detail: failMap[s.id] || blockMap[s.id] || ''
-    }));
-    const mkF = (format, label, role, required, hf, hw, gates) => {
-      const gp = gates.filter(g => g.status === 'pass').length;
-      return {format,label,role,required_for_cert:required,hf_repo:hf,hardware_class:hw,gate_binary:'one-gate',gates,gates_passed:gp,gates_total:12,certified:gp===12};
-    };
-    const p9 = ['G1','G2','G3','G4','G5','G6','G8','G9','G12'], p6 = ['G1','G2','G3','G4','G5','G12'];
-    const b35 = {G7:'hanzo-engine Qwen3.5 GDN/mask & Gate 7',G10:'Qwen3.5 GDN attention mask (Gate 10)',G11:'Quant parity pending GDN fix (Gate 11)'};
-    const b7 = {G7:'one-gate Gate 7 tool sweep',G10:'one-gate Gate 10 long-context + PLE',G11:'one-gate Gate 11 dual-format parity'};
-    const bLg = {G7:'Pending one-gate v2 MCP tool sweep',G10:'Pending one-gate long-context sweep',G11:'Pending paired parity receipt'};
-    const fTer = {G11:'BF16-teacher QAT recovery required'};
-    const bTer = {G6:'Post-QAT coherence',G7:'Post-QAT tool use',G8:'Post-QAT thinking',G9:'Post-QAT coding',G10:'Post-QAT long-context'};
-
     const core = [
-      {id:'zen1-7b',name:'Zen 1 7B',family:'Zen 1',family_slug:'zen1',generation:1,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Dense 7B Transformer',foundation:'Qwen2',license:'Apache-2.0',context_length:32768,thinking_mode:'Standard',status:'staging_gate',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen1'],owner:'zen-release',eta:'2026-12-29',blockers:['Awaiting paired BF16 + MLX 4-bit one-gate 12/12'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen1','NVIDIA GB10 122GB',mkG(p9,{},bLg)),mkF('mlx-4bit','MLX 4-bit','quantized',true,'zenlm/zen1','Apple M4 Max 128GB',mkG(p9,{},bLg))]},
-      {id:'zen2-7b',name:'Zen 2 7B',family:'Zen 2',family_slug:'zen2',generation:2,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Dense 7B Transformer',foundation:'Qwen2.5',license:'Apache-2.0',context_length:131072,thinking_mode:'Standard',status:'staging_gate',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen2'],owner:'zen-release',eta:'2026-12-29',blockers:['Awaiting paired BF16 + MLX 4-bit one-gate 12/12'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen2','NVIDIA GB10 122GB',mkG(p9,{},bLg)),mkF('mlx-4bit','MLX 4-bit','quantized',true,'zenlm/zen2','Apple M4 Max 128GB',mkG(p9,{},bLg))]},
-      {id:'zen3-8b',name:'Zen 3 8B',family:'Zen 3',family_slug:'zen3',generation:3,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Dense 8B Transformer',foundation:'Qwen3',license:'Apache-2.0',context_length:131072,thinking_mode:'Switchable',status:'staging_gate',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen3'],owner:'zen-release',eta:'2026-12-29',blockers:['Awaiting paired BF16 + MLX 4-bit one-gate 12/12'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen3','NVIDIA GB10 122GB',mkG(p9,{},bLg)),mkF('mlx-4bit','MLX 4-bit','quantized',true,'zenlm/zen3','Apple M4 Max 128GB',mkG(p9,{},bLg))]},
-      {id:'zen4-80b-a3b',name:'Zen 4 80B-A3B',family:'Zen 4',family_slug:'zen4',generation:4,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Sparse MoE (80B / 3B active)',foundation:'Qwen3-Next Instruct',license:'Apache-2.0',context_length:262144,thinking_mode:'Standard',status:'staging_gate',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen4'],owner:'zen-release',eta:'2026-12-30',blockers:['Awaiting paired BF16 + MLX 4-bit / AFQ-8 one-gate 12/12'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen4','NVIDIA GB10 122GB',mkG(p9,{},bLg)),mkF('mlx-4bit','MLX 4-bit','quantized',true,'zenlm/zen4','Apple M4 Max 128GB',mkG(p9,{},bLg)),mkF('afq-8','AFQ-8','quantized',false,'zenlm/zen4','Apple M4 Max 128GB',mkG(p9,{},bLg))]},
-      {id:'zen5-nano-9b',name:'Zen 5 Nano 9B',family:'Zen 5',family_slug:'zen5',generation:5,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Dense 9B Transformer',foundation:'Qwen3.5',license:'Apache-2.0',context_length:262144,thinking_mode:'Switchable',status:'blocked',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen5'],owner:'zen-engine',eta:'2026-12-30',blockers:['hanzo-engine Qwen3.5 GDN/mask fix required','one-gate Gate 7/10/11 verification'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen5','NVIDIA GB10 122GB',mkG(p9,{},b35)),mkF('mlx-4bit','MLX 4-bit','quantized',true,'zenlm/zen5','Apple M4 Max 128GB',mkG(p9,{},b35))]},
-      {id:'zen5-35b-a3b',name:'Zen 5 35B-A3B',family:'Zen 5',family_slug:'zen5',generation:5,tier:'core',visibility:'public',availability:'Pending weights (Apache-2.0)',architecture:'Hybrid MoE (35B / 3B active)',foundation:'Qwen3.6',license:'Apache-2.0',context_length:262144,thinking_mode:'Switchable',status:'pending_weights',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen5-gguf'],owner:'zen-training',eta:'2027-01-03',blockers:['Pending canonical BF16 master & GGUF export'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen5-gguf','NVIDIA GB10 122GB',mkG([])),mkF('gguf','GGUF','quantized',true,'zenlm/zen5-gguf','AMD Radeon 8060S 122GB',mkG([]))]},
-      ...['0.8b','2b','4b','9b'].map(sz => ({id:`zen6-nano-${sz}`,name:`Zen 6 Nano ${sz.toUpperCase()}`,family:'Zen 6',family_slug:'zen6',generation:6,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:`Dense ${sz.toUpperCase()} Transformer`,foundation:'Qwen3.5',license:'Apache-2.0',context_length:sz==='0.8b'||sz==='2b'?131072:262144,thinking_mode:'Configurable',looping_mode:'Zen6Loop',status:'blocked',paired_required:true,certified:false,hardware_class:sz==='0.8b'||sz==='2b'?'Apple M1 Max 64GB':'Apple M4 Max 128GB',hf_repos:[`zenlm/zen6-nano-${sz}`],owner:'zen-engine',eta:'2026-12-29',blockers:['hanzo-engine Qwen3.5 GDN/mask fix','one-gate Gate 7/10/11 dual-format parity'],formats:[mkF('bf16','BF16 Master','master',true,`zenlm/zen6-nano-${sz}`,'NVIDIA GB10 122GB',mkG(p9,{},b35)),mkF('mlx-4bit','MLX 4-bit','quantized',true,`zenlm/zen6-nano-${sz}`,'Apple M4 Max 128GB',mkG(p9,{},b35))]})),
-      ...['2b','4b','9b','27b'].map(sz => ({id:`zen6-mini-${sz}`,name:`Zen 6 Mini ${sz.toUpperCase()}`,family:'Zen 6',family_slug:'zen6',generation:6,tier:'core',visibility:'public',availability:'QAT recovery (Apache-2.0)',architecture:`Dense ${sz.toUpperCase()} Ternary`,foundation:sz==='27b'?'Qwen3.8':'Qwen3.5',license:'Apache-2.0',context_length:sz==='2b'?131072:262144,thinking_mode:'Configurable',looping_mode:'Zen6Loop',status:'qat_recovery',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:[`zenlm/zen6-mini-${sz}`],owner:'zen-quant',eta:'2026-12-31',blockers:['BF16-teacher QAT recovery required for PTQ1_0 / PQ2_0 / MLX 2-bit Gate 11 parity'],formats:[mkF('bf16','BF16 Teacher','master',true,`zenlm/zen6${sz==='27b'?'':'-nano-'+sz}`,'NVIDIA GB10 122GB',mkG(p9,{},sz==='27b'?b7:b35)),mkF('gguf-ptq1_0','GGUF PTQ1_0','quantized',true,`zenlm/zen6-mini-${sz}`,'AMD Radeon 8060S 122GB',mkG(p6,fTer,bTer)),mkF('mlx-2bit','Ternary->2-bit MLX','quantized',true,`zenlm/zen6-mini-${sz}`,'Apple M4 Max 128GB',mkG(p6,fTer,bTer))]})),
-      {id:'zen6-27b',name:'Zen 6 27B Flagship',family:'Zen 6',family_slug:'zen6',generation:6,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Dense 27B Transformer',foundation:'Qwen3.8',license:'Apache-2.0',context_length:262144,thinking_mode:'Configurable',looping_mode:'Zen6Loop',status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen6','zenlm/zen6-nvfp4','zenlm/zen6-mlx-4bit'],owner:'zen-release',eta:'2026-12-29',blockers:['one-gate Gate 7/10/11 dual-format parity across BF16, NVFP4, MLX 4-bit'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen6','NVIDIA GB10 122GB',mkG(p9,{},b7)),mkF('nvfp4','NVFP4','quantized',true,'zenlm/zen6-nvfp4','NVIDIA GB10 122GB',mkG(p9,{},b7)),mkF('mlx-4bit','MLX 4-bit','quantized',true,'zenlm/zen6-mlx-4bit','Apple M4 Max 128GB',mkG(p9,{},b7))]},
-      {id:'zen7-35b-a3b',name:'Zen 7 35B-A3B Flagship',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Sparse MoE (35B / 3B active) + PLE',foundation:'Qwen4',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['moe','ple','thinking','looping','tools'],status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-35b-a3b-nvfp4','zenlm/zen7-35b-a3b-mlx-4bit'],owner:'zen-flagship',eta:'2026-12-28',blockers:['one-gate Gate 7/10/11 dual-format certification across BF16 + NVFP4 + MLX 4-bit'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen7-35b-a3b','NVIDIA GB10 122GB',mkG(p9,{},b7)),mkF('nvfp4','NVFP4','quantized',true,'zenlm/zen7-35b-a3b-nvfp4','NVIDIA GB10 122GB',mkG(p9,{},b7)),mkF('mlx-4bit','MLX 4-bit','quantized',true,'zenlm/zen7-35b-a3b-mlx-4bit','Apple M4 Max 128GB',mkG(p9,{},b7))]},
-      {id:'zen7-mini-35b-a3b',name:'Zen 7 Mini 35B-A3B',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'QAT recovery (Apache-2.0)',architecture:'True Ternary MoE (35B / 3B active) + PLE',foundation:'Qwen4',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['ternary','moe','ple'],status:'qat_recovery',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-mini-35b-a3b-GGUF','zenlm/zen7-mini-35b-a3b-mlx-2bit'],owner:'zen-quant',eta:'2026-12-30',blockers:['Stage-1 TableFree KL QAT & PTQ1_0 / Ternary->2-bit MLX Gate 11 parity'],formats:[mkF('bf16','BF16 Teacher','master',true,'zenlm/zen7-35b-a3b','NVIDIA GB10 122GB',mkG(p9,{},b7)),mkF('gguf-ptq1_0','GGUF PTQ1_0','quantized',true,'zenlm/zen7-mini-35b-a3b-GGUF','AMD Radeon 8060S 122GB',mkG(p6,fTer,bTer)),mkF('mlx-2bit','Ternary->2-bit MLX','quantized',true,'zenlm/zen7-mini-35b-a3b-mlx-2bit','Apple M4 Max 128GB',mkG(p6,fTer,bTer))]},
-      {id:'zen7-coder-35b-a3b',name:'Zen 7 Coder 35B-A3B',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Sparse MoE (35B / 3B active) + PLE · Coder',foundation:'Qwen4',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['coding','moe','ple'],status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-35b-a3b-coder-nvfp4','zenlm/zen7-35b-a3b-coder-mlx-4bit'],owner:'zen-coder',eta:'2026-12-29',blockers:['Per-SKU BF16 master fusion & paired NVFP4/MLX 4-bit one-gate 12/12'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen7-35b-a3b-coder','NVIDIA GB10 122GB',mkG(p9,{},b7)),mkF('nvfp4','NVFP4','quantized',true,'zenlm/zen7-35b-a3b-coder-nvfp4','NVIDIA GB10 122GB',mkG(p9,{},b7)),mkF('mlx-4bit','MLX 4-bit','quantized',true,'zenlm/zen7-35b-a3b-coder-mlx-4bit','Apple M4 Max 128GB',mkG(p9,{},b7))]},
-      {id:'zen7-cyber-35b-a3b',name:'Zen 7 Cyber 35B-A3B',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Sparse MoE (35B / 3B active) + PLE · Cyber',foundation:'Qwen4',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['cyber-defense','moe','ple'],status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-35b-a3b-cyber-nvfp4','zenlm/zen7-35b-a3b-cyber-mlx-4bit'],owner:'zen-cyber',eta:'2026-12-29',blockers:['Gate 5 defensive boundary audit & paired NVFP4/MLX 4-bit 12/12'],formats:[mkF('bf16','BF16 Master','master',true,'zenlm/zen7-35b-a3b-cyber','NVIDIA GB10 122GB',mkG(p9,{},b7)),mkF('nvfp4','NVFP4','quantized',true,'zenlm/zen7-35b-a3b-cyber-nvfp4','NVIDIA GB10 122GB',mkG(p9,{},b7)),mkF('mlx-4bit','MLX 4-bit','quantized',true,'zenlm/zen7-35b-a3b-cyber-mlx-4bit','Apple M4 Max 128GB',mkG(p9,{},b7))]},
-      {id:'zen8-adaptive-moe',name:'Zen 8 Adaptive MoE',family:'Zen 8',family_slug:'zen8',generation:8,tier:'core',visibility:'private',status:'private_research',availability:'Private research',certified:false}
+      {id:'zen1-7b',name:'Zen 1 7B',family:'Zen 1',family_slug:'zen1',generation:1,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Dense 7B Transformer',license:'Apache-2.0',context_length:32768,thinking_mode:'Standard',status:'staging_gate',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen1']},
+      {id:'zen2-7b',name:'Zen 2 7B',family:'Zen 2',family_slug:'zen2',generation:2,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Dense 7B Transformer',license:'Apache-2.0',context_length:131072,thinking_mode:'Standard',status:'staging_gate',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen2']},
+      {id:'zen3-8b',name:'Zen 3 8B',family:'Zen 3',family_slug:'zen3',generation:3,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Dense 8B Transformer',license:'Apache-2.0',context_length:131072,thinking_mode:'Switchable',status:'staging_gate',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen3']},
+      {id:'zen4-80b-a3b',name:'Zen 4 80B-A3B',family:'Zen 4',family_slug:'zen4',generation:4,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Sparse MoE (80B / 3B active)',license:'Apache-2.0',context_length:262144,thinking_mode:'Standard',status:'staging_gate',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen4']},
+      {id:'zen5-nano-9b',name:'Zen 5 Nano 9B',family:'Zen 5',family_slug:'zen5',generation:5,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:'Dense 9B Transformer',license:'Apache-2.0',context_length:262144,thinking_mode:'Switchable',status:'in_qualification',paired_required:true,certified:false,hardware_class:'Apple M4 Max 128GB',hf_repos:['zenlm/zen5']},
+      {id:'zen5-35b-a3b',name:'Zen 5 35B-A3B',family:'Zen 5',family_slug:'zen5',generation:5,tier:'core',visibility:'public',availability:'Pending weights (Apache-2.0)',architecture:'Hybrid MoE (35B / 3B active)',license:'Apache-2.0',context_length:262144,thinking_mode:'Switchable',status:'pending_weights',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen5-gguf']},
+      ...['0.8b','2b','4b','9b'].map(sz => ({id:`zen6-nano-${sz}`,name:`Zen 6 Nano ${sz.toUpperCase()}`,family:'Zen 6',family_slug:'zen6',generation:6,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:`Dense ${sz.toUpperCase()} Transformer`,license:'Apache-2.0',context_length:sz==='0.8b'||sz==='2b'?131072:262144,thinking_mode:'Configurable',looping_mode:'Zen6Loop',status:'in_qualification',paired_required:true,certified:false,hardware_class:sz==='0.8b'||sz==='2b'?'Apple M1 Max 64GB':'Apple M4 Max 128GB',hf_repos:[`zenlm/zen6-nano-${sz}`]})),
+      ...['2b','4b','9b','27b'].map(sz => ({id:`zen6-mini-${sz}`,name:`Zen 6 Mini ${sz.toUpperCase()}`,family:'Zen 6',family_slug:'zen6',generation:6,tier:'core',visibility:'public',availability:'Open weights (Apache-2.0)',architecture:`Dense ${sz.toUpperCase()} Ternary`,license:'Apache-2.0',context_length:sz==='2b'?131072:262144,thinking_mode:'Configurable',looping_mode:'Zen6Loop',status:'in_qualification',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:[`zenlm/zen6-mini-${sz}`]})),
+      {id:'zen6-27b',name:'Zen 6 27B Flagship',family:'Zen 6',family_slug:'zen6',generation:6,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Dense 27B Transformer',license:'Apache-2.0',context_length:262144,thinking_mode:'Configurable',looping_mode:'Zen6Loop',status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen6','zenlm/zen6-nvfp4','zenlm/zen6-mlx-4bit']},
+      {id:'zen7-35b-a3b',name:'Zen 7 35B-A3B Flagship',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Sparse MoE (35B / 3B active) + PLE',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['moe','ple','thinking','looping','tools'],status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-35b-a3b-nvfp4','zenlm/zen7-35b-a3b-mlx-4bit']},
+      {id:'zen7-mini-35b-a3b',name:'Zen 7 Mini 35B-A3B',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'True Ternary MoE (35B / 3B active) + PLE',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['ternary','moe','ple'],status:'in_qualification',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-mini-35b-a3b-GGUF','zenlm/zen7-mini-35b-a3b-mlx-2bit']},
+      {id:'zen7-coder-35b-a3b',name:'Zen 7 Coder 35B-A3B',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Sparse MoE (35B / 3B active) + PLE · Coder',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['coding','moe','ple'],status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-35b-a3b-coder-nvfp4','zenlm/zen7-35b-a3b-coder-mlx-4bit']},
+      {id:'zen7-cyber-35b-a3b',name:'Zen 7 Cyber 35B-A3B',family:'Zen 7',family_slug:'zen7',generation:7,tier:'core',visibility:'public',availability:'In certification (Apache-2.0)',architecture:'Sparse MoE (35B / 3B active) + PLE · Cyber',license:'Apache-2.0',context_length:1048576,thinking_mode:'Adjustable',looping_mode:'Zen7Loop',capabilities:['cyber-defense','moe','ple'],status:'in_gate',paired_required:true,certified:false,hardware_class:'NVIDIA GB10 122GB',hf_repos:['zenlm/zen7-35b-a3b-cyber-nvfp4','zenlm/zen7-35b-a3b-cyber-mlx-4bit']},
+      {id:'zen8-adaptive-moe',name:'Zen 8 Adaptive MoE',family:'Zen 8',family_slug:'zen8',generation:8,tier:'core',visibility:'private',status:'private_research',availability:'Private research — weights private; curated SOTA preview published',certified:false,published_summary:ZEN8_CURATED_SUMMARY,published_claims:ZEN8_CURATED_CLAIMS}
     ];
     const specList = [
       ['zen-image','Zen Image','Vision & Image','vision-image','Diffusion Image Generation','zenlm/zen-image','available',false],
@@ -252,16 +258,11 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
       ['zen-translate','Zen Translate','Agents & Domain Presets','agents-domain','Shared-8B Translation Preset','zenlm/zen3','available',true]
     ].map(([id,name,family,family_slug,architecture,hf,status,shared]) => ({
       id,name,family,family_slug,tier:'specialist',visibility:'public',availability:status==='hold'?'Hold (under review)':'Open weights (Apache-2.0)',
-      architecture,license:'Apache-2.0',status,shared_weights:shared,shared_weights_base:shared?'zen3-8b':'',hf_repos:[hf],certified:false,
-      blockers:status==='hold'?['Placed on hold pending specialist review']:[]
+      architecture,license:'Apache-2.0',status,shared_weights:shared,shared_weights_base:shared?'zen3-8b':'',hf_repos:[hf],certified:false
     }));
     return {
       models: [...core, ...specList],
-      updates: [
-        {id:'upd-1',family:'zen7',model_slug:'zen7-35b-a3b',kind:'milestone',title:'Dual-format 12/12 one-gate policy enforced across Zen 1..7',message:'Core models require 12/12 PASS on both canonical BF16 master and paired quantized serving formats.',actor:'hanzo-research',visibility:'public',created_at:'2026-12-27T18:00:00Z'},
-        {id:'upd-2',family:'zen6',model_slug:'zen6-nano-9b',kind:'blocker',title:'Qwen3.5 GDN attention mask & Gate 7/10/11 blocker logged',message:'Zen 5 Nano 9B and Zen 6 Nano 0.8B–9B remain blocked on hanzo-engine Qwen3.5 GDN/mask fix.',actor:'zen-engine',visibility:'public',created_at:'2026-12-27T17:30:00Z'},
-        {id:'upd-3',family:'zen7',model_slug:'zen7-mini-35b-a3b',kind:'status',title:'Ternary PTQ1_0 & Ternary->2-bit MLX QAT recovery active',message:'Zen 6 Mini (2B–27B) and Zen 7 Mini 35B-A3B require BF16-teacher STE/KL QAT recovery for Gate 11.',actor:'zen-quant',visibility:'public',created_at:'2026-12-27T16:45:00Z'}
-      ]
+      updates: [{id:'upd-20261227-01',family:'zen7',model_slug:'zen7-35b-a3b',kind:'announcement',title:'Dual-format 12/12 one-gate policy enforced across Zen 1..7',message:'Core models require independent 12/12 one-gate PASS on both the canonical 16-bit BF16 master and paired quantized formats before certification.',actor:'hanzo-research',visibility:'public',created_at:'2026-12-27T18:00:00Z'}]
     };
   })();
 
@@ -277,16 +278,40 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const getToken = () => sessionStorage.getItem('zoo_bearer_token') || '';
   const wantPrivate = () => sessionStorage.getItem('zoo_include_private') === '1' && !!getToken();
+  const isInternalView = () => wantPrivate() || (state.home && state.home.visibility === 'private_included');
   const authHeaders = () => getToken() ? {'Authorization':'Bearer ' + getToken(),'Accept':'application/json'} : {'Accept':'application/json'};
   const privQS = () => wantPrivate() ? '?include_private=true' : '';
+
+  const trackMeta = tr => {
+    const t = (tr || '').toLowerCase();
+    if (t === 'adaptive_zen8') return {cls:'pill-violet', lbl:'adaptive_zen8'};
+    if (t === 'weight_only') return {cls:'pill-sky', lbl:'weight_only'};
+    if (t === 'efficiency') return {cls:'pill-emerald', lbl:'efficiency'};
+    if (t === 'safety') return {cls:'pill-amber', lbl:'safety'};
+    return {cls:'pill-zinc', lbl:t || 'architecture'};
+  };
+
   const statusMeta = st => {
     const s = (st || '').toLowerCase();
-    if (['certified','released','pass','available','active','public'].includes(s)) return {cls:'pill-emerald', lbl:s.replace(/_/g,' ')};
-    if (['in_gate','qat_recovery','staging_gate','hold','gating','qat','staged'].includes(s)) return {cls:'pill-amber', lbl:s.replace(/_/g,' ')};
+    if (['certified','released','pass','available','active','public','announcement','published'].includes(s)) return {cls:'pill-emerald', lbl:s.replace(/_/g,' ')};
+    if (['in_gate','qat_recovery','staging_gate','hold','gating','qat','staged','in_qualification'].includes(s)) return {cls:'pill-amber', lbl:s.replace(/_/g,' ')};
     if (['blocked','fail'].includes(s)) return {cls:'pill-rose', lbl:s.replace(/_/g,' ')};
     if (['running','evaluated','training'].includes(s)) return {cls:'pill-sky', lbl:s.replace(/_/g,' ')};
+    if (s === 'private_research') return {cls:'pill-violet', lbl:'curated preview'};
     return {cls:'pill-zinc', lbl:(s || 'pending').replace(/_/g,' ')};
   };
+
+  function updateModePill() {
+    const el = $('#mode-pill'), authBtn = $('#auth-btn');
+    if (isInternalView()) {
+      el.className = 'pill pill-emerald pill-btn'; el.innerHTML = '<span class="dot"></span><span>Internal Workspace</span>';
+      el.title = 'Signed-in Internal Workspace — click to preview Public view'; authBtn.textContent = 'Signed In';
+    } else {
+      el.className = 'pill pill-sky pill-btn'; el.innerHTML = '<span class="dot"></span><span>Public Preview</span>';
+      el.title = getToken() ? 'Viewing exact Public Preview — click to switch to Internal Workspace' : 'Public Preview — sign in with Operator Token for Internal Workspace';
+      authBtn.textContent = getToken() ? 'Signed In' : 'Operator Token';
+    }
+  }
 
   function setConnBadge(mode, extra) {
     state.mode = mode;
@@ -298,7 +323,11 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
 
   async function fetchJSON(path, opts = {}) {
     const res = await fetch(state.apiBase + path, {...opts, headers:{...authHeaders(), ...(opts.headers || {})}});
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) {
+      let detail = '';
+      try { const j = await res.json(); detail = j.error || j.message || ''; } catch (_) {}
+      throw new Error('HTTP ' + res.status + (detail ? ': ' + detail : ''));
+    }
     return res.json();
   }
 
@@ -316,7 +345,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   }
 
   async function hydrateGPU() {
-    if (!getToken()) { state.gpuLive = null; return; }
+    if (!isInternalView()) { state.gpuLive = null; return; }
     try {
       const [gpus, queue] = await Promise.all([fetchJSON('/v1/gpus').catch(() => null), fetchJSON('/v1/gpus/queue').catch(() => null)]);
       const jobs = (queue && Array.isArray(queue.jobs)) ? queue.jobs : [];
@@ -337,16 +366,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
       state.es = es;
       es.addEventListener('snapshot', () => setConnBadge('sse'));
       const onMut = () => loadLiveData(true);
-      es.addEventListener('model_updated', onMut);
-      es.addEventListener('gate_updated', onMut);
-      es.addEventListener('generation_updated', onMut);
-      es.addEventListener('status_update', onMut);
-      es.addEventListener('update_posted', onMut);
-      es.addEventListener('lease_claimed', onMut);
-      es.addEventListener('lease_renewed', onMut);
-      es.addEventListener('lease_released', onMut);
-      es.addEventListener('audit_updated', onMut);
-      es.addEventListener('audit_confirmed', onMut);
+      ['model_updated','gate_updated','generation_updated','status_update','update_posted','publication_updated','lease_claimed','lease_renewed','lease_released','audit_updated','audit_confirmed'].forEach(ev => es.addEventListener(ev, onMut));
       es.onerror = () => { if (state.mode === 'sse') setConnBadge('api'); };
     } catch (_) {}
   }
@@ -384,14 +404,11 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
       hydrateGPU();
     } catch (_) {
       let remoteObserved = [];
-      try {
-        const legacy = await fetchJSON('/v1/zoo/models');
-        if (legacy && Array.isArray(legacy.data)) remoteObserved = legacy.data;
-      } catch (__) {}
+      try { const legacy = await fetchJSON('/v1/zoo/models'); if (legacy && Array.isArray(legacy.data)) remoteObserved = legacy.data; } catch (__) {}
       const seen = new Set(FALLBACK_SNAPSHOT.models.map(m => m.id.toLowerCase()));
       state.models = [...FALLBACK_SNAPSHOT.models, ...remoteObserved.filter(m => m && m.id && !seen.has(m.id.toLowerCase()))];
       state.updates = [...FALLBACK_SNAPSHOT.updates];
-      state.home = null;
+      state.home = null; state.releaseIndex = null;
       setConnBadge('fallback', 'Snapshot + Live HF');
       renderAll();
     }
@@ -403,30 +420,84 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   const matchesQuery = m => {
     const q = state.query.trim().toLowerCase();
     if (!q) return true;
-    return [m.id,m.name,m.family,m.family_slug,m.architecture,m.foundation,m.status,...(m.hf_repos||[]),...(m.capabilities||[])].join(' ').toLowerCase().includes(q);
+    const claimTxt = (m.published_claims || []).map(c => c.label + ' ' + c.value + ' ' + c.track).join(' ');
+    return [m.id,m.name,m.family,m.family_slug,m.architecture,m.foundation,m.status,m.published_summary,claimTxt,...(m.hf_repos||[]),...(m.capabilities||[])].join(' ').toLowerCase().includes(q);
   };
 
+  function findGenerationRecord(familySlug, genSlug) {
+    for (const sp of state.species || []) {
+      if (familySlug && sp.id !== familySlug && sp.species !== familySlug) continue;
+      for (const g of sp.generations || []) { if (g.id === genSlug) return {family: sp.id, gen: g}; }
+    }
+    return null;
+  }
+
+  function resolveModelFamilyGen(m) {
+    if (!m) return null;
+    if (m.generation >= 1 && m.generation <= 8) return {family:'zen', gen:'zen' + m.generation};
+    for (const sp of state.species || []) {
+      for (const g of sp.generations || []) { if (g.id === m.id || (g.model_ids || []).includes(m.id)) return {family: sp.id, gen: g.id}; }
+    }
+    return null;
+  }
+
+  function formatLeaseTTL(l) {
+    if (!l || !l.active) return 'expired';
+    let mins = Math.max(1, Math.round((l.ttl_seconds || 0) / 60));
+    if (l.expires_at) { const ms = Date.parse(l.expires_at) - Date.now(); if (!isNaN(ms)) mins = Math.max(0, Math.round(ms / 60000)); }
+    return mins >= 60 ? `${Math.floor(mins/60)}h${mins%60}m` : `${mins}m`;
+  }
+
+  function leaseBadgesHTML(leases) {
+    const active = (leases || []).filter(l => l && l.active);
+    if (!active.length) return '';
+    return active.map(l => {
+      const job = l.job_id ? ` · job:${l.job_id}` : '', cls = l.track ? 'pill-sky' : 'pill-amber', prefix = l.track ? `[${l.track}] ` : '';
+      return `<span class="pill ${cls} mono" title="${esc(l.work || l.mode)}">${esc(`${prefix}Leased by ${l.holder} · #${l.fencing_token} · expires in ${formatLeaseTTL(l)}${job}`)}</span>`;
+    }).join(' ');
+  }
+
   function renderKPIs() {
+    updateModePill();
+    const internal = isInternalView();
     const core = coreModels(), spec = specialistModels(), sci = scienceModels();
     const cert = core.filter(m => m.certified && m.visibility !== 'private').length;
     const pubCore = core.filter(m => m.visibility !== 'private').length;
-    const blockers = core.reduce((acc, m) => acc + ((m.blockers || []).length), 0);
-    const activeJobs = state.gpuLive ? `${state.gpuLive.active} / ${state.gpuLive.queued}` : `${(state.home && state.home.gpu ? state.home.gpu.active_jobs : 0)} active`;
-    const gpuMeta = state.gpuLive ? `${state.gpuLive.total} GPUs online · running / queued` : 'Sign in for live /v1/gpus queue';
+    const totalClaims = state.models.reduce((acc, m) => acc + ((m.published_claims || []).length), 0);
     $('#cnt-core').textContent = core.length; $('#cnt-spec').textContent = spec.length;
     $('#cnt-species').textContent = state.species.length || 10;
     $('#cnt-release').textContent = (state.releaseIndex && state.releaseIndex.total) || 0;
     $('#cnt-sci').textContent = sci.length; $('#cnt-feed').textContent = state.updates.length;
+
+    if (!internal) {
+      $('#kpi-strip').innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Core Generations</div><div class="kpi-value num">${core.length}</div><div class="kpi-meta">Zen 1 → Zen 8 Frontier Lineup</div></div>
+        <div class="kpi-card"><div class="kpi-label">Dual-Format 12/12</div><div class="kpi-value num" style="color:${cert>0?'var(--emerald)':'var(--text)'}">${cert} <span style="font-size:15px;color:var(--text-3)">/ ${pubCore}</span></div><div class="kpi-meta">BF16 Master + Paired Quant</div></div>
+        <div class="kpi-card"><div class="kpi-label">Published Claims</div><div class="kpi-value num" style="color:var(--violet)">${totalClaims}</div><div class="kpi-meta">Curated HIP-0311 Editorial Gate</div></div>
+        <div class="kpi-card"><div class="kpi-label">Specialist Catalog</div><div class="kpi-value num">${spec.length}</div><div class="kpi-meta">6 permanent families · Apache-2.0</div></div>
+        <div class="kpi-card"><div class="kpi-label">Global AI Species</div><div class="kpi-value num">${state.species.length || 10}</div><div class="kpi-meta">Open weights · Public Preview</div></div>`;
+      return;
+    }
+
+    const blockers = core.reduce((acc, m) => acc + ((m.blockers || []).length), 0);
+    const activeJobs = state.gpuLive ? `${state.gpuLive.active} / ${state.gpuLive.queued}` : `${(state.home && state.home.gpu ? state.home.gpu.active_jobs : 0)} active`;
+    const gpuMeta = state.gpuLive ? `${state.gpuLive.total} GPUs online · running / queued` : 'Live /v1/gpus telemetry';
     $('#kpi-strip').innerHTML = `
       <div class="kpi-card"><div class="kpi-label">Core Models</div><div class="kpi-value num">${core.length}</div><div class="kpi-meta">8 Generations (Zen 1 → Zen 8)</div></div>
       <div class="kpi-card"><div class="kpi-label">Dual-Format 12/12</div><div class="kpi-value num" style="color:${cert>0?'var(--emerald)':'var(--text)'}">${cert} <span style="font-size:15px;color:var(--text-3)">/ ${pubCore}</span></div><div class="kpi-meta">BF16 Master + Paired Quant</div></div>
       <div class="kpi-card"><div class="kpi-label">GPU Jobs</div><div class="kpi-value num">${esc(activeJobs)}</div><div class="kpi-meta">${esc(gpuMeta)}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Open Blockers</div><div class="kpi-value num" style="color:${blockers>0?'var(--amber)':'var(--emerald)'}">${blockers}</div><div class="kpi-meta">Across active core tracks</div></div>
-      <div class="kpi-card"><div class="kpi-label">Specialist Catalog</div><div class="kpi-value num">${spec.length}</div><div class="kpi-meta">6 families · +${sci.length} Science/Baselines</div></div>`;
+      <div class="kpi-card"><div class="kpi-label">Open Blockers</div><div class="kpi-value num" style="color:${blockers>0?'var(--amber)':'var(--emerald)'}">${blockers}</div><div class="kpi-meta">Internal Workspace tracking</div></div>
+      <div class="kpi-card"><div class="kpi-label">Published Claims</div><div class="kpi-value num" style="color:var(--violet)">${totalClaims}</div><div class="kpi-meta">${spec.length} specialists · +${sci.length} Science</div></div>`;
   }
 
   function formatBarsHTML(m) {
-    if (m.visibility === 'private' && !m.formats) return '<span class="pill pill-zinc">Private research</span>';
+    if (!isInternalView()) {
+      if (m.visibility === 'private') { const cnt = (m.published_claims || []).length; return `<span class="pill pill-violet">${cnt} curated claim${cnt===1?'':'s'}</span>`; }
+      if (m.certified) return '<span class="pill pill-emerald">12/12 Dual-Format Certified</span>';
+      const cnt = (m.published_claims || []).length;
+      return cnt ? `<span class="pill pill-sky">${cnt} published claim${cnt===1?'':'s'}</span>` : '<span class="pill pill-zinc">12/12 one-gate required</span>';
+    }
+    if (m.visibility === 'private' && !m.formats) return '<span class="pill pill-violet">Curated preview</span>';
     const fmts = m.formats || [];
     if (!fmts.length) return '<span class="model-sub">—</span>';
     const master = fmts.find(f => f.role === 'master') || fmts[0];
@@ -439,89 +510,82 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
     return `<div class="prog-wrap">${bar('BF16', master)}${quant ? bar(quant.format.replace('gguf-',''), quant) : ''}</div>`;
   }
 
-  function findGenerationRecord(familySlug, genSlug) {
-    for (const sp of state.species || []) {
-      if (familySlug && sp.id !== familySlug && sp.species !== familySlug) continue;
-      for (const g of sp.generations || []) {
-        if (g.id === genSlug) return {family: sp.id, gen: g};
-      }
-    }
-    return null;
-  }
-
-  function resolveModelFamilyGen(m) {
-    if (!m) return null;
-    if (m.generation >= 1 && m.generation <= 8) return {family:'zen', gen:'zen' + m.generation};
-    for (const sp of state.species || []) {
-      for (const g of sp.generations || []) {
-        if (g.id === m.id || (g.model_ids || []).includes(m.id)) return {family: sp.id, gen: g.id};
-      }
-    }
-    return null;
-  }
-
-  function formatLeaseTTL(l) {
-    if (!l || !l.active) return 'expired';
-    let mins = Math.max(1, Math.round((l.ttl_seconds || 0) / 60));
-    if (l.expires_at) {
-      const ms = Date.parse(l.expires_at) - Date.now();
-      if (!isNaN(ms)) mins = Math.max(0, Math.round(ms / 60000));
-    }
-    return mins >= 60 ? `${Math.floor(mins/60)}h${mins%60}m` : `${mins}m`;
-  }
-
-  function leaseBadgesHTML(leases) {
-    const active = (leases || []).filter(l => l && l.active);
-    if (!active.length) return '';
-    return active.map(l => {
-      const job = l.job_id ? ` · job:${l.job_id}` : '';
-      const cls = l.track ? 'pill-sky' : 'pill-amber';
-      const prefix = l.track ? `[${l.track}] ` : '';
-      return `<span class="pill ${cls} mono" title="${esc(l.work || l.mode)}">${esc(`${prefix}Leased by ${l.holder} · #${l.fencing_token} · expires in ${formatLeaseTTL(l)}${job}`)}</span>`;
-    }).join(' ');
+  function renderZen8Banner(zen8) {
+    if (!zen8) return '';
+    const claims = zen8.published_claims || [], summary = zen8.published_summary || ZEN8_CURATED_SUMMARY;
+    return `
+      <section class="zen8-banner">
+        <div class="zen8-top">
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <div class="zen8-title">
+              <span>Zen 8 Adaptive MoE — Curated SOTA Preview</span>
+              <span class="pill pill-violet"><span class="dot"></span>Weights Private · Curated Preview</span>
+              <span class="pill pill-violet mono">adaptive_zen8</span>
+              <span class="pill pill-sky mono">weight_only separated</span>
+            </div>
+            <div class="zen8-summary">${esc(summary)}</div>
+          </div>
+          <button type="button" class="btn" data-open-model="zen8-adaptive-moe">Inspect Zen 8</button>
+        </div>
+        ${claims.length ? `<div class="claims-grid">${claims.map(c => {
+          const tm = trackMeta(c.track);
+          return `<article class="claim-card">
+            <div class="claim-head"><span class="claim-label">${esc(c.label)}</span><span class="pill ${tm.cls} mono" style="font-size:10px;padding:1px 7px">${esc(tm.lbl)}</span></div>
+            <div class="claim-value">${esc(c.value)}</div>
+            ${c.methodology ? `<div class="claim-method">${esc(c.methodology)}</div>` : ''}
+          </article>`;
+        }).join('')}</div>` : '<div class="notice">No curated claims currently published for Zen 8.</div>'}
+      </section>`;
   }
 
   function renderOverview() {
-    const core = coreModels();
+    const internal = isInternalView(), core = coreModels(), zen8 = core.find(m => m.id === 'zen8-adaptive-moe');
     const gens = [1,2,3,4,5,6,7,8].map(g => {
       const slug = 'zen' + g, ms = core.filter(m => m.generation === g || m.family_slug === slug);
-      const cert = ms.filter(m => m.certified).length;
-      const isPriv = g === 8 && ms.every(m => m.visibility === 'private' && !m.formats);
-      const st = isPriv ? 'private_research' : (ms.some(m => m.status === 'blocked') ? 'blocked' : (ms.some(m => m.status === 'in_gate') ? 'in_gate' : (ms.some(m => m.status === 'qat_recovery') ? 'qat_recovery' : (ms[0]?.status || 'staging_gate'))));
-      const rec = findGenerationRecord('zen', slug);
+      const cert = ms.filter(m => m.certified).length, isPriv = g === 8;
+      const st = isPriv ? 'private_research' : (internal && ms.some(m => m.status === 'blocked') ? 'blocked' : (ms.some(m => m.status === 'in_gate') ? 'in_gate' : (internal && ms.some(m => m.status === 'qat_recovery') ? 'qat_recovery' : (ms[0]?.status || 'staging_gate'))));
+      const rec = internal ? findGenerationRecord('zen', slug) : null;
       const leases = rec && rec.gen && Array.isArray(rec.gen.leases) ? rec.gen.leases : [];
       return {g, slug, name:'Zen ' + g, models:ms, cert, st, isPriv, leases};
     });
     const filtered = core.filter(m => (state.selectedGen === 'all' || m.family_slug === state.selectedGen) && matchesQuery(m));
     $('#view-overview').innerHTML = `
+      ${renderZen8Banner(zen8)}
       <div class="gen-grid">${gens.map(x => {
         const sm = statusMeta(x.st), sel = state.selectedGen === x.slug ? 'selected' : '';
+        const z8Claims = x.isPriv ? ((zen8 && zen8.published_claims) ? zen8.published_claims.length : 0) : 0;
         return `<button type="button" class="gen-card ${sel}" data-gen="${x.slug}">
           <div class="gen-head"><span class="gen-name">${x.name}</span><span class="pill ${sm.cls}"><span class="dot"></span>${esc(sm.lbl)}</span></div>
-          <div class="gen-desc">${x.isPriv ? 'Private research' : esc(x.models.map(m => m.name.replace(/^Zen \d+\s*/,'')).join(' · '))}</div>
+          <div class="gen-desc">${x.isPriv ? 'Weights private · Curated SOTA preview published' : esc(x.models.map(m => m.name.replace(/^Zen \d+\s*/,'')).join(' · '))}</div>
           ${x.leases.length ? `<div class="chip-row">${leaseBadgesHTML(x.leases)}</div>` : ''}
-          <div class="gen-foot num"><span>${x.models.length} model${x.models.length===1?'':'s'}</span><span>${x.isPriv ? 'Restricted' : `${x.cert}/${x.models.length} certified`}</span></div>
+          <div class="gen-foot num"><span>${x.models.length} model${x.models.length===1?'':'s'}</span><span>${x.isPriv ? `${z8Claims} curated claims` : `${x.cert}/${x.models.length} certified`}</span></div>
         </button>`;
       }).join('')}</div>
       <div class="panel">
         <div class="panel-head">
           <div><div class="panel-title">Core Generations (Zen 1 → Zen 8) ${state.selectedGen !== 'all' ? '· ' + esc(state.selectedGen.toUpperCase()) : ''}</div>
-            <div class="panel-sub">Click any model to inspect all 12 one-gate checks (G1..G12), SHA-256 provenance, blockers, or post live updates.</div></div>
+            <div class="panel-sub">${internal ? 'Internal Workspace: click any model to inspect live G1..G12 gates, leases, blockers, or manage Published Claims.' : 'Public Preview: certified releases, open-weight links, and curated editorial claims.'}</div></div>
           ${state.selectedGen !== 'all' ? '<button class="btn" type="button" id="clear-gen">Show All 8 Generations</button>' : ''}
         </div>
         <div class="table-scroll"><table>
-          <thead><tr><th>Model</th><th>Architecture &amp; Foundation</th><th>Thinking / Loop</th><th>Paired 12/12 Gates</th><th>Status</th><th>Owner / ETA</th><th>Blockers / Links</th></tr></thead>
+          <thead><tr>
+            <th>Model</th><th>Architecture &amp; License</th><th>Thinking / Loop</th>
+            <th>${internal ? 'Paired 12/12 Gates' : 'Certification / Claims'}</th><th>Status</th>
+            ${internal ? '<th>Owner / ETA</th><th>Blockers / Links</th>' : '<th>Open Weights / Preview</th>'}
+          </tr></thead>
           <tbody>${filtered.map(m => {
-            const sm = statusMeta(m.status), isPrivRedacted = m.visibility === 'private' && !m.formats;
-            const hfLinks = (m.hf_repos || []).slice(0,2).map(r => `<a class="hf-link" href="https://huggingface.co/${esc(r)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(r)}</a>`).join('');
+            const sm = statusMeta(m.status), isPriv = m.visibility === 'private';
+            const hfLinks = isPriv ? '' : (m.hf_repos || []).slice(0,2).map(r => `<a class="hf-link" href="https://huggingface.co/${esc(r)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(r)}</a>`).join('');
             return `<tr class="clickable" data-open-model="${esc(m.id)}">
               <td><div class="model-title">${esc(m.name)} ${m.certified ? '<span class="pill pill-emerald">12/12 Paired</span>' : ''}</div><div class="model-sub mono">${esc(m.id)} · ${esc(m.family)}</div></td>
-              <td>${isPrivRedacted ? '<span class="model-sub">Private research</span>' : `<div>${esc(m.architecture || '—')}</div><div class="model-sub">${esc(m.foundation || '—')} · ${esc(m.license || 'Apache-2.0')}</div>`}</td>
-              <td>${isPrivRedacted ? '<span class="model-sub">—</span>' : `<div class="chip-row">${m.thinking_mode ? `<span class="chip">${esc(m.thinking_mode)}</span>` : ''}${m.looping_mode ? `<span class="chip">${esc(m.looping_mode)}</span>` : ''}${(m.capabilities||[]).includes('ple') ? '<span class="chip">PLE</span>' : ''}</div>`}</td>
+              <td>${isPriv && !internal ? '<span class="pill pill-violet">Weights Private · Curated Preview</span>' : `<div>${esc(m.architecture || '—')}</div><div class="model-sub">${esc(m.license || 'Apache-2.0')}</div>`}</td>
+              <td>${isPriv && !internal ? '<span class="model-sub">HIP-0311 adaptive_zen8</span>' : `<div class="chip-row">${m.thinking_mode ? `<span class="chip">${esc(m.thinking_mode)}</span>` : ''}${m.looping_mode ? `<span class="chip">${esc(m.looping_mode)}</span>` : ''}${(m.capabilities||[]).includes('ple') ? '<span class="chip">PLE</span>' : ''}</div>`}</td>
               <td>${formatBarsHTML(m)}</td>
               <td><span class="pill ${sm.cls}"><span class="dot"></span>${esc(sm.lbl)}</span></td>
-              <td>${isPrivRedacted ? '<span class="model-sub">—</span>' : `<div class="mono" style="font-size:12px">${esc(m.owner || '—')}</div><div class="model-sub num">${esc(m.eta || '—')}</div>`}</td>
-              <td>${isPrivRedacted ? '<span class="model-sub">Private research</span>' : `${(m.blockers||[]).slice(0,1).map(b => `<div class="blocker-chip" title="${esc(b)}">${esc(b)}</div>`).join('')}<div style="margin-top:4px">${hfLinks}</div>`}</td>
+              ${internal ? `
+                <td><div class="mono" style="font-size:12px">${esc(m.owner || '—')}</div><div class="model-sub num">${esc(m.eta || '—')}</div></td>
+                <td>${(m.blockers||[]).slice(0,1).map(b => `<div class="blocker-chip" title="${esc(b)}">${esc(b)}</div>`).join('')}<div style="margin-top:4px">${hfLinks || (isPriv ? '<span class="model-sub">Weights private</span>' : '')}</div></td>
+              ` : `<td>${isPriv ? '<span class="model-sub">Curated SOTA preview published</span>' : (hfLinks || '<span class="model-sub">Apache-2.0</span>')}</td>`}
             </tr>`;
           }).join('')}</tbody>
         </table></div>
@@ -529,27 +593,22 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   }
 
   function renderReleaseMatrix() {
-    const idx = state.releaseIndex;
+    const idx = state.releaseIndex, internal = isInternalView();
     if (!idx || !Array.isArray(idx.data)) {
       $('#view-release-matrix').innerHTML = '<div class="notice">Release Audit Matrix hydrates live from <code>/v1/zoo/release-index</code> when connected to the API.</div>';
       return;
     }
-    const checkCols = [
-      ['identity','Identity'],['propaganda','Propaganda'],['privacy','Privacy'],
-      ['safety','Safety'],['benchmarks','Bench'],['performance','Perf'],['checksum_provenance','HF SHA']
-    ];
+    const checkCols = [['identity','Identity'],['propaganda','Propaganda'],['privacy','Privacy'],['safety','Safety'],['benchmarks','Bench'],['performance','Perf'],['checksum_provenance','HF SHA']];
     const checkCls = st => st==='pass'?'g-pass':(st==='fail'?'g-fail':(st==='stale'?'g-blocked':'g-pending'));
     const checkSym = st => st==='pass'?'P':(st==='fail'?'F':(st==='stale'?'S':'·'));
-    const q = state.query.trim().toLowerCase();
-    const speciesList = [...new Set(idx.data.map(e => e.species))];
+    const q = state.query.trim().toLowerCase(), speciesList = [...new Set(idx.data.map(e => e.species))];
     const rows = idx.data.filter(e => {
       if (state.releaseSpecies !== 'all' && e.species !== state.releaseSpecies) return false;
       if (state.releaseStatus !== 'all' && e.audit.status !== state.releaseStatus) return false;
       if (!q) return true;
       return [e.family,e.generation,e.generation_name,e.audit.hf_repo,e.audit.format,e.audit.weight_sha256,e.audit.track||''].join(' ').toLowerCase().includes(q);
     });
-    const sum = idx.summary || {};
-    const det = state.selectedCheckDetail;
+    const sum = idx.summary || {}, det = state.selectedCheckDetail;
     $('#view-release-matrix').innerHTML = `
       <div class="filter-pills">
         <button type="button" class="btn ${state.releaseSpecies==='all'?'btn-primary':''}" data-rel-sp="all">All Species (${idx.total})</button>
@@ -576,7 +635,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
               const c = (a.checks && a.checks[k]) || {status:'pending'};
               return `<td><button type="button" class="gate-cell ${checkCls(c.status)}" style="cursor:pointer" data-inspect-check="${i}:${k}:${lbl}" title="${esc(lbl+': '+c.status+(c.summary?' — '+c.summary:''))}">${checkSym(c.status)}</button></td>`;
             }).join('');
-            const canConfirm = !!a.weight_sha256 && a.sha_verified;
+            const canConfirm = internal && !!a.weight_sha256 && a.sha_verified;
             return `<tr>
               <td><div class="model-title">${esc(e.generation_name)} ${a.track?`<span class="pill pill-sky mono">${esc(a.track)}</span>`:''}</div><div class="model-sub mono">${esc(e.family)}/${esc(e.generation)} · ${a.hf_repo?`<a class="hf-link" href="${esc(a.hf_url||('https://huggingface.co/'+a.hf_repo))}" target="_blank" rel="noopener">${esc(a.hf_repo)}</a>`:esc(a.artifact_key)}</div></td>
               <td><span class="chip mono">${esc(a.format)}</span> <span class="pill ${a.hf_sha256_match?'pill-emerald':'pill-zinc'}">${a.hf_sha256_match?'HF SHA ✓':'unmatched'}</span><div class="model-sub mono" title="${esc(a.weight_sha256||'')}">${a.weight_sha256?esc(a.weight_sha256.slice(0,14))+'…':'no digest'}</div></td>
@@ -591,8 +650,12 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   }
 
   function renderMatrix() {
-    const rows = [];
+    const internal = isInternalView(), rows = [];
     coreModels().filter(matchesQuery).forEach(m => {
+      if (!internal) {
+        if (m.certified && m.publish_gate_receipts && (m.formats || []).length) m.formats.filter(f => f.certified).forEach(fmt => rows.push({m, fmt, priv:false}));
+        return;
+      }
       if (m.visibility === 'private' && !m.formats) { rows.push({m, fmt:null, priv:true}); return; }
       (m.formats || []).forEach(fmt => rows.push({m, fmt, priv:false}));
     });
@@ -600,22 +663,22 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
       <div class="panel">
         <div class="panel-head">
           <div><div class="panel-title">12-Gate one-gate Certification Matrix (G1..G12)</div>
-            <div class="panel-sub">Core models require 12/12 PASS on BOTH BF16 Master and paired quantized serving formats.</div></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill pill-emerald">P Pass</span><span class="pill pill-rose">F Fail</span><span class="pill pill-amber">B Blocked</span><span class="pill pill-sky">R Running</span><span class="pill pill-zinc">· Pending</span></div>
+            <div class="panel-sub">${internal ? 'Internal Workspace: live per-gate qualification matrix across BF16 master and quantized serving formats.' : 'Public Preview: only dual-format 12/12 certified models with editorial receipt sign-off appear publicly.'}</div></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill pill-emerald">P Pass</span>${internal ? '<span class="pill pill-rose">F Fail</span><span class="pill pill-amber">B Blocked</span><span class="pill pill-sky">R Running</span><span class="pill pill-zinc">· Pending</span>' : '<span class="pill pill-sky">Editorial Gate Enforced</span>'}</div>
         </div>
+        ${!rows.length ? `<div style="padding:20px"><div class="notice">${internal ? 'No matching formats.' : 'No models have published 12/12 dual-format gate receipts yet. WIP and in-qualification gate runs remain restricted to the signed-in <strong>Internal Workspace</strong>.'}</div></div>` : `
         <div class="table-scroll"><table>
           <thead><tr><th>Model</th><th>Format</th><th>Score</th>${GATE_SPECS.map(g => `<th title="${esc(g.name)}">${g.id}</th>`).join('')}<th>Hardware Class</th></tr></thead>
           <tbody>${rows.map(({m, fmt, priv}) => {
-            if (priv) return `<tr class="clickable" data-open-model="${esc(m.id)}"><td><div class="model-title">${esc(m.name)}</div><div class="model-sub mono">${esc(m.id)}</div></td><td colspan="15"><span class="pill pill-zinc">Private research</span></td></tr>`;
+            if (priv) return `<tr class="clickable" data-open-model="${esc(m.id)}"><td><div class="model-title">${esc(m.name)}</div><div class="model-sub mono">${esc(m.id)}</div></td><td colspan="15"><span class="pill pill-violet">Curated preview</span></td></tr>`;
             const gMap = new Map((fmt.gates || []).map(x => [x.gate, x]));
             const cells = GATE_SPECS.map(gs => {
-              const g = gMap.get(gs.id) || {status:'pending',detail:''};
-              const sym = g.status==='pass'?'P':(g.status==='fail'?'F':(g.status==='blocked'?'B':(g.status==='running'?'R':'·')));
+              const g = gMap.get(gs.id) || {status:'pending',detail:''}, sym = g.status==='pass'?'P':(g.status==='fail'?'F':(g.status==='blocked'?'B':(g.status==='running'?'R':'·')));
               return `<td><span class="gate-cell g-${esc(g.status)}" title="${esc(gs.id+' '+gs.name+': '+g.status+(g.detail?' — '+g.detail:''))}">${sym}</span></td>`;
             }).join('');
             return `<tr class="clickable" data-open-model="${esc(m.id)}"><td><div class="model-title">${esc(m.name)}</div><div class="model-sub mono">${esc(m.family)}</div></td><td><span class="chip mono">${esc(fmt.format)}</span> ${fmt.required_for_cert?'<span class="model-sub">req</span>':''}</td><td class="mono num" style="color:${fmt.certified?'var(--emerald)':'var(--text-2)'}">${fmt.gates_passed}/12</td>${cells}<td class="model-sub">${esc(fmt.hardware_class || m.hardware_class || '—')}</td></tr>`;
           }).join('')}</tbody>
-        </table></div>
+        </table></div>`}
       </div>`;
   }
 
@@ -664,8 +727,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
         <div class="table-scroll"><table>
           <thead><tr><th>Model</th><th>Family</th><th>Status</th><th>Benchmarks</th><th>Context</th><th>Telemetry</th></tr></thead>
           <tbody>${list.length ? list.map(m => {
-            const sm = statusMeta(m.status);
-            const bms = Object.entries(m.benchmarks || {}).slice(0,3).map(([k,v]) => `<span class="chip mono">${esc(k)}: ${v.score}</span>`).join('');
+            const sm = statusMeta(m.status), bms = Object.entries(m.benchmarks || {}).slice(0,3).map(([k,v]) => `<span class="chip mono">${esc(k)}: ${v.score}</span>`).join('');
             const tel = m.telemetry && m.telemetry.tok_per_sec ? `${m.telemetry.tok_per_sec} tok/s` : '—';
             return `<tr class="clickable" data-open-model="${esc(m.id)}"><td><div class="model-title">${esc(m.name)}</div><div class="model-sub mono">${esc(m.id)}</div></td><td>${esc(m.family)}</td><td><span class="pill ${sm.cls}"><span class="dot"></span>${esc(sm.lbl)}</span></td><td><div class="chip-row">${bms || '<span class="model-sub">No runs yet</span>'}</div></td><td class="mono num">${m.context_length ? m.context_length.toLocaleString() : '—'}</td><td class="mono num">${esc(tel)}</td></tr>`;
           }).join('') : '<tr><td colspan="6" class="model-sub" style="padding:24px;text-align:center">No observed Science/Baseline models loaded in this view.</td></tr>'}</tbody>
@@ -674,41 +736,85 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   }
 
   function renderFeed() {
-    const q = state.query.trim().toLowerCase();
+    const internal = isInternalView(), q = state.query.trim().toLowerCase();
     const ups = state.updates.filter(u => !q || [u.title,u.message,u.family,u.model_slug,u.actor,u.kind].join(' ').toLowerCase().includes(q));
     $('#view-feed').innerHTML = `
-      <div class="feed-layout">
+      <div class="${internal ? 'feed-layout' : ''}">
         <div class="panel">
-          <div class="panel-head"><div><div class="panel-title">Shared Chronological Progress Feed</div><div class="panel-sub">100% event-driven via /v1/zoo/stream (EventSource) — zero polling.</div></div><span class="pill pill-zinc num">${ups.length} entries</span></div>
-          <div class="feed-list">${ups.map(u => {
+          <div class="panel-head">
+            <div><div class="panel-title">${internal ? 'Internal Chronological Progress Feed' : 'Published Announcements'}</div>
+              <div class="panel-sub">100% event-driven via /v1/zoo/stream (EventSource) — zero polling.</div></div>
+            <span class="pill pill-zinc num">${ups.length} ${ups.length===1?'entry':'entries'}</span>
+          </div>
+          <div class="feed-list">${ups.length ? ups.map(u => {
             const sm = statusMeta(u.kind==='blocker'?'blocked':(u.kind==='gate'?'running':'available'));
             return `<div class="feed-item"><div class="feed-head"><div class="feed-title">${esc(u.title)}</div><span class="pill ${sm.cls}">${esc(u.kind)}</span></div><div class="feed-msg">${esc(u.message)}</div><div class="feed-meta mono">${u.family?`<span>${esc(u.family)}</span>`:''}${u.model_slug?`<a href="#" data-open-model="${esc(u.model_slug)}" style="color:var(--sky)">${esc(u.model_slug)}</a>`:''}<span>by ${esc(u.actor)}</span><span>${esc((u.created_at||'').replace('T',' ').slice(0,19))}Z</span>${u.receipt_ref?`<span>ref: ${esc(u.receipt_ref)}</span>`:''}</div></div>`;
-          }).join('')}</div>
+          }).join('') : '<div style="padding:18px" class="model-sub">No published announcements yet.</div>'}</div>
         </div>
-        <div class="panel" style="align-self:start">
-          <div class="panel-head"><div class="panel-title">Post Milestone Update</div></div>
+        ${internal ? `<div class="panel" style="align-self:start">
+          <div class="panel-head"><div class="panel-title">Post Update / Announcement</div></div>
           <div style="padding:16px"><form id="feed-post-form" class="form-stack">
-            <div class="field"><label>Kind</label><select name="kind"><option value="milestone">milestone</option><option value="status">status</option><option value="blocker">blocker</option><option value="gate">gate</option><option value="release">release</option></select></div>
+            <div class="field"><label>Kind</label><select name="kind"><option value="announcement">announcement (public)</option><option value="release">release (public)</option><option value="milestone">milestone (internal)</option><option value="status">status (internal)</option><option value="blocker">blocker (internal)</option><option value="gate">gate (internal)</option></select></div>
             <div class="field"><label>Model Slug (optional)</label><input name="model_slug" placeholder="e.g. zen7-35b-a3b" /></div>
-            <div class="field"><label>Title</label><input name="title" required placeholder="Short milestone summary" /></div>
+            <div class="field"><label>Title</label><input name="title" required placeholder="Short summary" /></div>
             <div class="field"><label>Message</label><textarea name="message" rows="3" required placeholder="Details or receipt reference…"></textarea></div>
             <div class="field"><label>Receipt Ref (optional)</label><input name="receipt_ref" placeholder="sha256 / job id" /></div>
-            <button class="btn btn-primary" type="submit">Publish Update</button>
+            <button class="btn btn-primary" type="submit">Post Update</button>
             <div id="feed-form-msg" class="model-sub"></div>
           </form></div>
-        </div>
+        </div>` : ''}
+      </div>`;
+  }
+
+  function renderPublishedClaimsSection(m, internal) {
+    const claims = m.published_claims || [], summary = m.published_summary || '', pubReceipts = !!m.publish_gate_receipts;
+    if (!internal && !claims.length && !summary) return '';
+    return `
+      <div>
+        <div class="section-lbl"><span>Published Claims (Public)</span><span class="pill ${claims.length?'pill-violet':'pill-zinc'} num">${claims.length} published</span></div>
+        ${summary ? `<div class="notice" style="margin-bottom:10px">${esc(summary)}</div>` : ''}
+        ${claims.length ? `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:${internal?'12px':'0'}">${claims.map(c => {
+          const tm = trackMeta(c.track);
+          return `<div class="claim-card">
+            <div class="claim-head">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="claim-label">${esc(c.label)}</span><span class="pill ${tm.cls} mono" style="font-size:10px;padding:1px 7px">${esc(tm.lbl)}</span></div>
+              ${internal ? `<button type="button" class="btn btn-danger" data-retract-claim="${esc(c.id)}">Retract</button>` : ''}
+            </div>
+            <div class="claim-value">${esc(c.value)}</div>
+            ${c.methodology ? `<div class="claim-method">${esc(c.methodology)}</div>` : ''}
+            <div class="model-sub mono">${esc(c.id)}${c.receipt_ref ? ' · ref: ' + esc(c.receipt_ref) : ''}${c.published_at ? ' · ' + esc(c.published_at.slice(0,19)) + 'Z' : ''}</div>
+          </div>`;
+        }).join('')}</div>` : '<div class="model-sub" style="margin-bottom:10px">No public editorial claims published for this model yet.</div>'}
+        ${internal ? `
+          <form id="drawer-publish-form" class="fmt-card form-stack">
+            <div style="font-size:12px;font-weight:600">Editorial Publication Gate (<code>POST /v1/zoo/models/${esc(m.id)}/publish</code>)</div>
+            <div class="form-row">
+              <div class="field"><label>Claim ID (optional slug)</label><input name="claim_id" placeholder="auto-generated if blank" /></div>
+              <div class="field"><label>HIP-0311 Track</label><select name="track">${CLAIM_TRACKS.map(t => `<option value="${t}">${t}</option>`).join('')}</select></div>
+            </div>
+            <div class="form-row">
+              <div class="field"><label>Label</label><input name="label" placeholder="e.g. Continual Learning Stack" /></div>
+              <div class="field"><label>Value</label><input name="value" placeholder="Verified claim value" /></div>
+            </div>
+            <div class="field"><label>Methodology (optional)</label><input name="methodology" placeholder="HIP-0311 track & evaluation protocol" /></div>
+            <div class="field"><label>Receipt Ref (optional)</label><input name="receipt_ref" placeholder="sha256 or Science run ID" /></div>
+            <div class="field"><label>Published Summary</label><textarea name="published_summary" rows="2" placeholder="Curated public summary…">${esc(summary)}</textarea></div>
+            <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2);cursor:pointer"><input type="checkbox" name="publish_gate_receipts" ${pubReceipts?'checked':''} style="width:auto" /><span>Publish certified 12/12 gate receipts publicly (requires dual-format 12/12 clearance)</span></label>
+            <div style="display:flex;align-items:center;gap:10px"><button class="btn btn-primary" type="submit">Publish Claim</button><span id="drawer-pub-msg" class="model-sub"></span></div>
+          </form>` : ''}
       </div>`;
   }
 
   async function openDrawer(id) {
     state.drawerModelId = id;
+    const internal = isInternalView();
     let m = state.models.find(x => x.id === id), updates = state.updates.filter(u => u.model_slug === id), provenance = null, specimen = null, genDetail = null;
     const fg = resolveModelFamilyGen(m);
     try {
       const [det, specRes, genRes] = await Promise.all([
         fetchJSON('/v1/zoo/models/' + encodeURIComponent(id) + privQS()).catch(() => null),
         fetchJSON('/v1/zoo/specimens/' + encodeURIComponent(id)).catch(() => null),
-        fg ? fetchJSON(`/v1/zoo/families/${encodeURIComponent(fg.family)}/generations/${encodeURIComponent(fg.gen)}` + privQS()).catch(() => null) : Promise.resolve(null)
+        (internal && fg) ? fetchJSON(`/v1/zoo/families/${encodeURIComponent(fg.family)}/generations/${encodeURIComponent(fg.gen)}` + privQS()).catch(() => null) : Promise.resolve(null)
       ]);
       if (det && det.model) { m = det.model; updates = det.updates || updates; provenance = det.provenance || null; }
       if (specRes && (specRes.id || specRes.specimen)) specimen = specRes.specimen || specRes;
@@ -717,51 +823,50 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
     if (!m) return;
     const activeLeases = (genDetail && Array.isArray(genDetail.leases)) ? genDetail.leases : [];
     const exclLease = (genDetail && genDetail.lease && genDetail.lease.active) ? genDetail.lease : null;
+    const isPriv = m.visibility === 'private', sm = statusMeta(m.status);
 
-    const isPrivRedacted = m.visibility === 'private' && !m.formats, sm = statusMeta(m.status);
     $('#drawer-title').textContent = m.name;
     $('#drawer-sub').textContent = `${m.id} · ${m.family} · ${m.availability || m.status}`;
     $('#drawer-body').innerHTML = `
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <span class="pill ${sm.cls}"><span class="dot"></span>${esc(sm.lbl)}</span>
         ${m.certified ? '<span class="pill pill-emerald">Dual-Format 12/12 Certified</span>' : ''}
+        ${isPriv ? '<span class="pill pill-violet">Weights Private · Curated Preview</span>' : ''}
         ${m.shared_weights ? `<span class="pill pill-sky">Shared 8B (${esc(m.shared_weights_base || 'zen3-8b')})</span>` : ''}
-        ${m.thinking_mode ? `<span class="chip">Thinking: ${esc(m.thinking_mode)}</span>` : ''}
-        ${m.looping_mode ? `<span class="chip">Loop: ${esc(m.looping_mode)}</span>` : ''}
+        ${(!isPriv || internal) && m.thinking_mode ? `<span class="chip">Thinking: ${esc(m.thinking_mode)}</span>` : ''}
+        ${(!isPriv || internal) && m.looping_mode ? `<span class="chip">Loop: ${esc(m.looping_mode)}</span>` : ''}
       </div>
-      ${isPrivRedacted ? `<div class="notice">This generation is marked <strong>Private research</strong>. Sign in with an authorized Operator Token and enable <code>include_private=true</code> to inspect internal qualification records.</div>` : `
+      ${renderPublishedClaimsSection(m, internal)}
+      ${isPriv && !internal ? `<div class="notice">Weights and internal qualification runs for <strong>${esc(m.name)}</strong> remain private. Sign in with an Operator Token to open the <strong>Internal Workspace</strong>.</div>` : `
         <div class="meta-grid">
           <div class="meta-box"><div class="meta-k">Architecture</div><div class="meta-v">${esc(m.architecture || '—')}</div></div>
-          <div class="meta-box"><div class="meta-k">Foundation &amp; License</div><div class="meta-v">${esc(m.foundation || '—')} · ${esc(m.license || 'Apache-2.0')}</div></div>
+          <div class="meta-box"><div class="meta-k">License${internal ? ' &amp; Foundation' : ''}</div><div class="meta-v">${internal && m.foundation ? esc(m.foundation) + ' · ' : ''}${esc(m.license || 'Apache-2.0')}</div></div>
           <div class="meta-box"><div class="meta-k">Hardware Class</div><div class="meta-v">${esc(m.hardware_class || '—')}</div></div>
-          <div class="meta-box"><div class="meta-k">Owner / ETA / Job</div><div class="meta-v mono">${esc(m.owner || '—')} · ${esc(m.eta || '—')}${m.active_job_id ? ' · ' + esc(m.active_job_id) : ''}</div></div>
+          ${internal ? `<div class="meta-box"><div class="meta-k">Owner / ETA / Job</div><div class="meta-v mono">${esc(m.owner || '—')} · ${esc(m.eta || '—')}${m.active_job_id ? ' · ' + esc(m.active_job_id) : ''}</div></div>` : `<div class="meta-box"><div class="meta-k">Context Length</div><div class="meta-v mono num">${m.context_length ? m.context_length.toLocaleString() : '—'}</div></div>`}
         </div>
         ${specimen ? `<div class="notice"><strong>Specimen Lineage:</strong> <span class="mono">${esc(specimen.id || id)}</span> · <a href="${esc(state.apiBase)}/v1/zoo/specimens/${encodeURIComponent(id)}/ancestors" target="_blank" rel="noopener" style="color:var(--sky)">ancestors ↗</a> · <a href="${esc(state.apiBase)}/v1/zoo/specimens/${encodeURIComponent(id)}/descendants" target="_blank" rel="noopener" style="color:var(--sky)">descendants ↗</a></div>` : ''}
-        ${(m.hf_repos || []).length ? `<div><div class="section-lbl">Hugging Face Repositories</div><div class="chip-row">${m.hf_repos.map(r => `<a class="btn mono" href="https://huggingface.co/${esc(r)}" target="_blank" rel="noopener">${esc(r)} ↗</a>`).join('')}</div></div>` : ''}
-        ${(m.blockers || []).length ? `<div><div class="section-lbl">Active Blockers</div><div style="display:flex;flex-direction:column;gap:6px">${m.blockers.map(b => `<div class="notice" style="border-color:var(--rose-bd);color:#fda4af">${esc(b)}</div>`).join('')}</div></div>` : ''}
-        ${(m.formats || []).length ? `<div><div class="section-lbl">Formats &amp; 12-Gate one-gate Breakdown (G1..G12)</div><div style="display:flex;flex-direction:column;gap:12px">${m.formats.map(f => `
+        ${!isPriv && (m.hf_repos || []).length ? `<div><div class="section-lbl">Hugging Face Repositories</div><div class="chip-row">${m.hf_repos.map(r => `<a class="btn mono" href="https://huggingface.co/${esc(r)}" target="_blank" rel="noopener">${esc(r)} ↗</a>`).join('')}</div></div>` : ''}
+        ${internal && (m.blockers || []).length ? `<div><div class="section-lbl">Active Blockers (Internal)</div><div style="display:flex;flex-direction:column;gap:6px">${m.blockers.map(b => `<div class="notice" style="border-color:var(--rose-bd);color:#fda4af">${esc(b)}</div>`).join('')}</div></div>` : ''}
+        ${(m.formats || []).length && (internal || (m.certified && m.publish_gate_receipts)) ? `<div><div class="section-lbl">${internal ? 'Live Formats &amp; 12-Gate Breakdown (Internal)' : 'Certified 12/12 Gate Receipts'}</div><div style="display:flex;flex-direction:column;gap:12px">${m.formats.map(f => `
           <div class="fmt-card">
             <div class="gen-head"><div><strong class="mono">${esc(f.format)}</strong> <span class="model-sub">${esc(f.label)} · ${esc(f.role)}</span></div><span class="pill ${f.certified?'pill-emerald':'pill-amber'} mono">${f.gates_passed}/12</span></div>
             <div class="model-sub mono">${f.hardware_class?esc(f.hardware_class):''}${f.checkpoint_sha256?' · sha256: '+esc(f.checkpoint_sha256.slice(0,16))+'…':''}${f.hf_repo?' · '+esc(f.hf_repo):''}</div>
             <div class="gates-grid">${(f.gates || []).map(g => `<div class="gate-tile"><div class="gate-tile-head"><span class="mono" style="font-weight:600">${esc(g.gate)}</span><span class="pill ${statusMeta(g.status).cls}" style="padding:1px 6px;font-size:10px">${esc(g.status)}</span></div><div class="gate-tile-name">${esc(g.name)}</div>${g.detail?`<div class="gate-tile-det">${esc(g.detail)}</div>`:''}</div>`).join('')}</div>
           </div>`).join('')}</div></div>` : ''}
         ${provenance ? `<div class="notice"><strong>Gate Policy:</strong> ${esc(provenance.gate_policy)}</div>` : ''}
+        ${internal ? `
         <div>
           <div class="section-lbl">Generation Leases &amp; Parallel Tracks (${activeLeases.length} active)</div>
           <div class="chip-row" style="margin-bottom:8px">${leaseBadgesHTML(activeLeases) || '<span class="model-sub">No active exclusive or branch lease on this generation.</span>'}</div>
           ${fg ? `<form id="drawer-lease-form" class="form-stack" data-family="${esc(fg.family)}" data-gen="${esc(fg.gen)}">
             <div class="form-row"><div class="field"><label>Holder</label><input name="holder" value="${esc(exclLease ? exclLease.holder : '')}" placeholder="agent:session-a or operator" /></div><div class="field"><label>Track (empty = exclusive)</label><input name="track" placeholder="e.g. lora-r32" /></div></div>
             <div class="form-row"><div class="field"><label>Work</label><input name="work" value="${esc(exclLease ? exclLease.work : '')}" placeholder="hanzo-gate-12/12 / distill-v4" /></div><div class="field"><label>GPU Job ID / Fencing Token</label><div style="display:flex;gap:6px"><input name="job_id" value="${esc(exclLease ? exclLease.job_id : '')}" placeholder="gpu-job id" style="flex:1" /><input name="fencing_token" type="number" value="${exclLease ? exclLease.fencing_token : ''}" placeholder="#" style="width:74px" /></div></div></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="btn btn-primary" type="button" data-lease-action="claim">Claim Lease</button>
-              <button class="btn" type="button" data-lease-action="renew">Renew</button>
-              <button class="btn" type="button" data-lease-action="release">Release</button>
-            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-primary" type="button" data-lease-action="claim">Claim Lease</button><button class="btn" type="button" data-lease-action="renew">Renew</button><button class="btn" type="button" data-lease-action="release">Release</button></div>
             <div id="drawer-lease-msg" class="model-sub"></div>
           </form>` : ''}
         </div>
         <div>
-          <div class="section-lbl">Post Update / Gate Receipt (Authenticated)</div>
+          <div class="section-lbl">Internal Operations (Authenticated)</div>
           <div style="display:flex;gap:6px;margin-bottom:10px">
             <button type="button" class="btn ${state.drawerFormTab==='status'?'btn-primary':''}" data-dform="status">Update Status</button>
             <button type="button" class="btn ${state.drawerFormTab==='gate'?'btn-primary':''}" data-dform="gate">Gate Receipt</button>
@@ -769,7 +874,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
           ${state.drawerFormTab === 'status' ? `<form id="drawer-status-form" class="form-stack">
             <div class="form-row"><div class="field"><label>Status</label><select name="status">${['staging_gate','in_gate','qat_recovery','blocked','pending_weights','certified','available','hold'].map(s => `<option value="${s}" ${m.status===s?'selected':''}>${s}</option>`).join('')}</select></div><div class="field"><label>ETA</label><input name="eta" value="${esc(m.eta||'')}" placeholder="YYYY-MM-DD" /></div></div>
             <div class="form-row"><div class="field"><label>Owner</label><input name="owner" value="${esc(m.owner||'')}" /></div><div class="field"><label>Active Job ID</label><input name="active_job_id" value="${esc(m.active_job_id||'')}" placeholder="gpu-job id" /></div></div>
-            <div class="field"><label>Summary Note</label><input name="summary" placeholder="Audit log entry for live stream…" /></div>
+            <div class="field"><label>Summary Note</label><input name="summary" placeholder="Internal audit log entry…" /></div>
             <button class="btn btn-primary" type="submit">Save Status</button><div id="drawer-form-msg" class="model-sub"></div>
           </form>` : `<form id="drawer-gate-form" class="form-stack">
             <div class="form-row"><div class="field"><label>Format</label><input name="format" value="${esc((m.formats&&m.formats[0]&&m.formats[0].format)||'bf16')}" required /></div><div class="field"><label>Gate (G1..G12)</label><select name="gate">${GATE_SPECS.map(g => `<option value="${g.id}">${g.id} · ${g.name}</option>`).join('')}</select></div></div>
@@ -778,9 +883,9 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
             <button class="btn btn-primary" type="submit">Submit Gate Receipt</button><div id="drawer-form-msg" class="model-sub"></div>
           </form>`}
         </div>
-        <div><div class="section-lbl">Chronological Updates (${updates.length})</div>
+        <div><div class="section-lbl">Internal Updates (${updates.length})</div>
           ${updates.length ? updates.map(u => `<div class="feed-item" style="padding:10px 0"><div class="feed-head"><span class="feed-title">${esc(u.title)}</span><span class="model-sub mono">${esc((u.created_at||'').slice(0,19))}Z</span></div><div class="feed-msg">${esc(u.message)}</div></div>`).join('') : '<div class="model-sub">No model-specific updates recorded yet.</div>'}
-        </div>`}`;
+        </div>` : ''}`}`;
     $('#drawer-backdrop').classList.add('open'); $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden','false');
   }
 
@@ -807,8 +912,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
     if (e.target.id === 'close-check-detail') { state.selectedCheckDetail = null; renderReleaseMatrix(); return; }
     const chkBtn = e.target.closest('[data-inspect-check]');
     if (chkBtn && state.releaseIndex) {
-      const [idxStr, k, lbl] = chkBtn.dataset.inspectCheck.split(':');
-      const q = state.query.trim().toLowerCase();
+      const [idxStr, k, lbl] = chkBtn.dataset.inspectCheck.split(':'), q = state.query.trim().toLowerCase();
       const rows = state.releaseIndex.data.filter(r => (state.releaseSpecies==='all'||r.species===state.releaseSpecies) && (state.releaseStatus==='all'||r.audit.status===state.releaseStatus) && (!q||[r.family,r.generation,r.generation_name,r.audit.hf_repo,r.audit.format,r.audit.weight_sha256,r.audit.track||''].join(' ').toLowerCase().includes(q)));
       const row = rows[Number(idxStr)];
       if (row) { state.selectedCheckDetail = {artifact_key:row.audit.artifact_key, weight_sha256:row.audit.weight_sha256, label:lbl, check:(row.audit.checks&&row.audit.checks[k])||{status:'pending'}}; renderReleaseMatrix(); }
@@ -819,10 +923,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
       if (!getToken()) { alert('Set an Operator Token first to confirm release sign-off.'); return; }
       const [fam, gen, artKey, sha, flag] = confBtn.dataset.confirmAudit.split('|');
       try {
-        await fetchJSON(`/v1/zoo/families/${encodeURIComponent(fam)}/generations/${encodeURIComponent(gen)}/confirm`, {
-          method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({artifact_key:artKey, weight_sha256:sha, confirmed:flag==='1', note:flag==='1'?'Confirmed via Release Audit Matrix':'Revoked via Release Audit Matrix'})
-        });
+        await fetchJSON(`/v1/zoo/families/${encodeURIComponent(fam)}/generations/${encodeURIComponent(gen)}/confirm`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({artifact_key:artKey, weight_sha256:sha, confirmed:flag==='1', note:flag==='1'?'Confirmed via Release Audit Matrix':'Revoked via Release Audit Matrix'})});
         await loadLiveData(true);
       } catch (err) { alert('Confirmation failed: ' + err.message); }
       return;
@@ -836,11 +937,8 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
       const body = {holder:v.holder||undefined, track:v.track||undefined, work:v.work||undefined, job_id:v.job_id||undefined};
       if (v.fencing_token) body.fencing_token = Number(v.fencing_token);
       try {
-        await fetchJSON(`/v1/zoo/families/${encodeURIComponent(form.dataset.family)}/generations/${encodeURIComponent(form.dataset.gen)}/${action}`, {
-          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
-        });
-        msg.textContent = `Lease ${action} succeeded.`; await loadLiveData(true);
-        if (state.drawerModelId) openDrawer(state.drawerModelId);
+        await fetchJSON(`/v1/zoo/families/${encodeURIComponent(form.dataset.family)}/generations/${encodeURIComponent(form.dataset.gen)}/${action}`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+        msg.textContent = `Lease ${action} succeeded.`; await loadLiveData(true); if (state.drawerModelId) openDrawer(state.drawerModelId);
       } catch (err) { msg.textContent = `Lease ${action} failed: ` + err.message; }
       return;
     }
@@ -851,6 +949,16 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
     if (specBtn) { state.selectedSpecFam = specBtn.dataset.specFam; renderSpecialists(); return; }
     const dFormBtn = e.target.closest('[data-dform]');
     if (dFormBtn && state.drawerModelId) { state.drawerFormTab = dFormBtn.dataset.dform; openDrawer(state.drawerModelId); return; }
+    const retractBtn = e.target.closest('[data-retract-claim]');
+    if (retractBtn && state.drawerModelId) {
+      e.stopPropagation();
+      const cid = retractBtn.dataset.retractClaim, msg = $('#drawer-pub-msg');
+      try {
+        await fetchJSON(`/v1/zoo/models/${encodeURIComponent(state.drawerModelId)}/publish/${encodeURIComponent(cid)}`, {method:'DELETE'});
+        await loadLiveData(true); openDrawer(state.drawerModelId);
+      } catch (err) { if (msg) msg.textContent = 'Retract failed: ' + err.message; }
+      return;
+    }
     const openEl = e.target.closest('[data-open-model]');
     if (openEl) { e.preventDefault(); openDrawer(openEl.dataset.openModel); }
   });
@@ -858,11 +966,22 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   document.addEventListener('submit', async e => {
     if (e.target.id === 'feed-post-form') {
       e.preventDefault(); const msg = $('#feed-form-msg');
-      if (!getToken()) { msg.textContent = 'Set an Operator Token first to publish updates.'; return; }
+      if (!getToken()) { msg.textContent = 'Set an Operator Token first to post updates.'; return; }
       try {
         await fetchJSON('/v1/zoo/updates', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(Object.fromEntries(new FormData(e.target).entries()))});
-        e.target.reset(); msg.textContent = 'Update published live.'; loadLiveData(true);
+        e.target.reset(); msg.textContent = 'Update posted.'; loadLiveData(true);
       } catch (err) { msg.textContent = 'Failed: ' + err.message; }
+    } else if (e.target.id === 'drawer-publish-form' && state.drawerModelId) {
+      e.preventDefault(); const msg = $('#drawer-pub-msg');
+      if (!getToken()) { msg.textContent = 'Sign in with an Operator Token to publish claims.'; return; }
+      const fd = new FormData(e.target);
+      const body = {published_summary:String(fd.get('published_summary')||'').trim(), publish_gate_receipts:!!fd.get('publish_gate_receipts')};
+      const lbl = String(fd.get('label')||'').trim(), val = String(fd.get('value')||'').trim();
+      if (lbl || val) body.published_claims = [{id:String(fd.get('claim_id')||'').trim(), track:String(fd.get('track')||'architecture'), label:lbl, value:val, methodology:String(fd.get('methodology')||'').trim(), receipt_ref:String(fd.get('receipt_ref')||'').trim()}];
+      try {
+        await fetchJSON('/v1/zoo/models/' + encodeURIComponent(state.drawerModelId) + '/publish', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+        msg.textContent = 'Published live.'; await loadLiveData(true); openDrawer(state.drawerModelId);
+      } catch (err) { msg.textContent = 'Publish rejected: ' + err.message; }
     } else if (e.target.id === 'drawer-status-form' && state.drawerModelId) {
       e.preventDefault(); const msg = $('#drawer-form-msg');
       if (!getToken()) { msg.textContent = 'Set an Operator Token first to save changes.'; return; }
@@ -885,13 +1004,18 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   $('#drawer-close').addEventListener('click', closeDrawer);
   $('#drawer-backdrop').addEventListener('click', closeDrawer);
   $('#refresh-btn').addEventListener('click', () => { loadLiveData(true); hydrateHF(); });
-  $('#auth-btn').addEventListener('click', () => { $('#token-input').value = getToken(); $('#private-toggle').checked = sessionStorage.getItem('zoo_include_private') === '1'; $('#auth-modal').classList.add('open'); });
+  $('#mode-pill').addEventListener('click', () => {
+    if (!getToken()) { $('#token-input').value = ''; $('#private-toggle').checked = true; $('#auth-modal').classList.add('open'); return; }
+    sessionStorage.setItem('zoo_include_private', wantPrivate() ? '0' : '1');
+    loadLiveData(false); if (state.drawerModelId) openDrawer(state.drawerModelId);
+  });
+  $('#auth-btn').addEventListener('click', () => { $('#token-input').value = getToken(); $('#private-toggle').checked = getToken() ? sessionStorage.getItem('zoo_include_private') === '1' : true; $('#auth-modal').classList.add('open'); });
   $('#token-cancel').addEventListener('click', () => $('#auth-modal').classList.remove('open'));
   $('#token-clear').addEventListener('click', () => { sessionStorage.removeItem('zoo_bearer_token'); sessionStorage.removeItem('zoo_include_private'); $('#auth-modal').classList.remove('open'); loadLiveData(false); });
   $('#token-save').addEventListener('click', () => {
     const t = $('#token-input').value.trim();
     if (t) sessionStorage.setItem('zoo_bearer_token', t); else sessionStorage.removeItem('zoo_bearer_token');
-    sessionStorage.setItem('zoo_include_private', $('#private-toggle').checked ? '1' : '0');
+    sessionStorage.setItem('zoo_include_private', t && $('#private-toggle').checked ? '1' : '0');
     $('#auth-modal').classList.remove('open'); loadLiveData(false);
   });
 

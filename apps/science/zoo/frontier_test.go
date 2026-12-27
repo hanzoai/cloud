@@ -16,7 +16,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-func doFrontierPOST(t *testing.T, app *zip.App, path string, headers map[string]string, payload any) (int, []byte) {
+func doFrontierMethod(t *testing.T, app *zip.App, method, path string, headers map[string]string, payload any) (int, []byte) {
 	t.Helper()
 	var body io.Reader
 	if payload != nil {
@@ -26,21 +26,27 @@ func doFrontierPOST(t *testing.T, app *zip.App, path string, headers map[string]
 		}
 		body = bytes.NewReader(b)
 	}
-	req := httptest.NewRequest(http.MethodPost, path, body)
-	req.Header.Set("Content-Type", "application/json")
+	req := httptest.NewRequest(method, path, body)
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 	resp, err := app.Test(req, zip.TestConfig{Timeout: 5 * time.Second})
 	if err != nil {
-		t.Fatalf("POST %s: %v", path, err)
+		t.Fatalf("%s %s: %v", method, path, err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
-		t.Fatalf("read POST %s: %v", path, err)
+		t.Fatalf("read %s %s: %v", method, path, err)
 	}
 	return resp.StatusCode, raw
+}
+
+func doFrontierPOST(t *testing.T, app *zip.App, path string, headers map[string]string, payload any) (int, []byte) {
+	return doFrontierMethod(t, app, http.MethodPost, path, headers, payload)
 }
 
 func TestFrontierHomeGenerationsAndTaxonomy(t *testing.T) {
@@ -110,35 +116,57 @@ func TestFrontierHomeGenerationsAndTaxonomy(t *testing.T) {
 		}
 	}
 
-	// 4. Verify Zen 8 strict public redaction on /v1/zoo, /v1/zoo/generations/zen8, /v1/zoo/models/zen8-adaptive-moe.
+	// 4. Verify Zen 8 curated SOTA preview + strict internal redaction on public reads.
 	for _, p := range []string{"/v1/zoo", "/v1/zoo/generations", "/v1/zoo/generations/zen8", "/v1/zoo/models/zen8-adaptive-moe"} {
 		st, body := doGET(t, app, p)
 		if st != http.StatusOK {
 			t.Fatalf("GET %s status = %d", p, st)
 		}
 		s := string(body)
-		for _, secret := range []string{"Zen8Loop", "BitDelta", ".plebank", "HIP-0311", "sealed holdout"} {
+		for _, secret := range []string{"sealed holdout", "TBD (Research Track)", "hanzo-engine Qwen3.5 GDN/mask", "BF16-teacher QAT recovery"} {
 			if strings.Contains(s, secret) {
-				t.Errorf("public %s leaked private Zen 8 detail %q", p, secret)
+				t.Errorf("public %s leaked internal detail %q", p, secret)
 			}
 		}
 	}
 	st, rawPub8 := doGET(t, app, "/v1/zoo/models/zen8-adaptive-moe")
 	var pub8 ModelDetailOut
 	_ = json.Unmarshal(rawPub8, &pub8)
-	if pub8.Model.Status != "private_research" || pub8.Model.Availability != "Private research" || len(pub8.Model.Formats) != 0 || len(pub8.Model.Blockers) != 0 {
-		t.Fatalf("public zen8-adaptive-moe not strictly redacted: %+v", pub8.Model)
+	wantAvail := "Private research — weights private; curated SOTA preview published"
+	if pub8.Model.Status != "private_research" || pub8.Model.Availability != wantAvail ||
+		len(pub8.Model.Formats) != 0 || len(pub8.Model.Blockers) != 0 ||
+		pub8.Model.Owner != "" || pub8.Model.ETA != "" || pub8.Model.ActiveJobID != "" ||
+		pub8.Model.Notes != "" || len(pub8.Model.HFRepos) != 0 || len(pub8.Updates) != 0 {
+		t.Fatalf("public zen8-adaptive-moe leaked internals or wrong availability: %+v", pub8.Model)
+	}
+	if pub8.Model.PublishedSummary == "" || len(pub8.Model.PublishedClaims) != 4 {
+		t.Fatalf("public zen8-adaptive-moe missing curated SOTA preview: summary=%q claims=%d", pub8.Model.PublishedSummary, len(pub8.Model.PublishedClaims))
+	}
+	wantClaimIDs := map[string]string{
+		"zen8-adaptive-continual-learning": "adaptive_zen8",
+		"zen8-zero-vram-plebank":           "efficiency",
+		"zen8-shared-backbone":             "architecture",
+		"zen8-release-gate":                "safety",
+	}
+	for _, c := range pub8.Model.PublishedClaims {
+		if wantTrack, ok := wantClaimIDs[c.ID]; !ok || c.Track != wantTrack {
+			t.Errorf("unexpected zen8 published claim: %+v", c)
+		}
+		delete(wantClaimIDs, c.ID)
+	}
+	if len(wantClaimIDs) != 0 {
+		t.Errorf("missing expected zen8 curated claims: %+v", wantClaimIDs)
 	}
 
-	// SuperAdmin with ?include_private=true sees full Zen 8 internals.
+	// SuperAdmin with ?include_private=true sees full Zen 8 internals AND published_claims.
 	st, rawPriv8 := doGETHeaders(t, app, "/v1/zoo/models/zen8-adaptive-moe?include_private=true", superAdminHeaders())
 	if st != http.StatusOK {
 		t.Fatalf("SuperAdmin zen8 status = %d", st)
 	}
 	var priv8 ModelDetailOut
 	_ = json.Unmarshal(rawPriv8, &priv8)
-	if priv8.Model.LoopingMode != "Zen8Loop" || len(priv8.Model.Formats) != 2 {
-		t.Fatalf("SuperAdmin zen8 missing internals: %+v", priv8.Model)
+	if priv8.Model.LoopingMode != "Zen8Loop" || len(priv8.Model.Formats) != 2 || len(priv8.Model.Blockers) == 0 || len(priv8.Model.PublishedClaims) != 4 {
+		t.Fatalf("SuperAdmin zen8 missing internals or published claims: %+v", priv8.Model)
 	}
 }
 
@@ -236,19 +264,251 @@ func TestFrontierDualFormat12GateCertificationAndSQLPersistence(t *testing.T) {
 		t.Fatalf("updates POST = %d, want 201: %s", st, body)
 	}
 
-	// 4. Restart and verify durable SQL persistence!
+	// 4. Restart and verify durable SQL persistence AND public/internal firewall!
 	_ = Shutdown()
 	app2 := mountPersist()
 	defer func() { _ = Shutdown() }()
 
-	st, rawReloaded := doGET(t, app2, "/v1/zoo/models/zen1-7b")
+	// Public unauthenticated read sees certified=true, NEVER internal owner/job/blockers/notes/unpublished gates.
+	st, rawPubReloaded := doGET(t, app2, "/v1/zoo/models/zen1-7b")
 	if st != http.StatusOK {
-		t.Fatalf("reloaded GET = %d: %s", st, rawReloaded)
+		t.Fatalf("reloaded public GET = %d: %s", st, rawPubReloaded)
+	}
+	var pubReloaded ModelDetailOut
+	_ = json.Unmarshal(rawPubReloaded, &pubReloaded)
+	if !pubReloaded.Model.Certified {
+		t.Fatalf("expected certified=true on public read after restart")
+	}
+	if pubReloaded.Model.Owner != "" || pubReloaded.Model.ActiveJobID != "" || pubReloaded.Model.ETA != "" || len(pubReloaded.Model.Blockers) != 0 || len(pubReloaded.Model.Formats) != 0 {
+		t.Fatalf("public read leaked internal fields: owner=%q job=%q eta=%q blockers=%v formats=%d",
+			pubReloaded.Model.Owner, pubReloaded.Model.ActiveJobID, pubReloaded.Model.ETA, pubReloaded.Model.Blockers, len(pubReloaded.Model.Formats))
+	}
+
+	// Authenticated internal workspace read sees full persisted state including owner, active job, gates, and internal updates!
+	st, rawReloaded := doGETHeaders(t, app2, "/v1/zoo/models/zen1-7b?include_private=true", writerHdrs)
+	if st != http.StatusOK {
+		t.Fatalf("reloaded internal GET = %d: %s", st, rawReloaded)
 	}
 	var reloaded ModelDetailOut
 	_ = json.Unmarshal(rawReloaded, &reloaded)
 	if !reloaded.Model.Certified || reloaded.Model.Owner != "zen-release-bot" || reloaded.Model.ActiveJobID != jobID || len(reloaded.Updates) < 2 {
 		t.Fatalf("state did not persist across restart: cert=%v owner=%q job=%q updates=%d",
 			reloaded.Model.Certified, reloaded.Model.Owner, reloaded.Model.ActiveJobID, len(reloaded.Updates))
+	}
+}
+
+func TestPublicInternalFirewallAcrossAllModels(t *testing.T) {
+	app := mountTestApp(t, Options{
+		Research:   stubResearch{data: fixtureResearch()},
+		Models:     stubModels{rows: fixtureCatalog()},
+		Chain:      stubChain{snap: fixtureChain()},
+		MemoryOnly: true,
+	})
+	defer func() { _ = Shutdown() }()
+
+	// 1. Public /v1/zoo MUST strip blockers, active jobs, ETA, WIP gates, and internal dev updates.
+	st, rawHome := doGET(t, app, "/v1/zoo")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo = %d", st)
+	}
+	var home ZooHomeOut
+	_ = json.Unmarshal(rawHome, &home)
+	if home.KPIs.OpenBlockers != 0 || home.KPIs.ActiveJobs != 0 || home.GPU.ActiveJobs != 0 {
+		t.Fatalf("public /v1/zoo leaked internal KPIs: kpis=%+v gpu=%+v", home.KPIs, home.GPU)
+	}
+	for _, g := range append(home.Generations, home.Specialists...) {
+		if g.OpenBlockers != 0 || len(g.Blockers) != 0 || g.ETA != "" || g.GatesPassed != 0 || g.FormatsPassed != 0 {
+			t.Errorf("public generation %s leaked internal ops/WIP gates: %+v", g.ID, g)
+		}
+	}
+	for _, u := range home.RecentUpdates {
+		if !isPublicAnnouncementKind(u.Kind) || u.Visibility != "public" {
+			t.Errorf("public /v1/zoo leaked internal update: %+v", u)
+		}
+	}
+
+	// 2. Public /v1/zoo/models MUST NEVER leak blockers, owner, ETA, active_job_id, notes, or WIP/failing gates for ANY model.
+	st, rawModels := doGET(t, app, "/v1/zoo/models")
+	if st != http.StatusOK {
+		t.Fatalf("GET /v1/zoo/models = %d", st)
+	}
+	var mOut ModelsOut
+	_ = json.Unmarshal(rawModels, &mOut)
+	for _, m := range mOut.Data {
+		if len(m.Blockers) != 0 || m.Owner != "" || m.ETA != "" || m.ActiveJobID != "" || m.Notes != "" {
+			t.Errorf("public model %s leaked internal fields: owner=%q eta=%q job=%q notes=%q blockers=%v",
+				m.ID, m.Owner, m.ETA, m.ActiveJobID, m.Notes, m.Blockers)
+		}
+		if len(m.Formats) != 0 || m.GatesSummary != nil {
+			t.Errorf("public uncertified model %s leaked WIP/failing formats/gates", m.ID)
+		}
+	}
+
+	// 3. Public /v1/zoo/generations/:gen for zen1..zen7 and specialists MUST strip all internal ops and failing/WIP gates.
+	for _, gen := range []string{"zen1", "zen5", "zen6", "zen7", "vision-image", "agents-domain"} {
+		st, rawGen := doGET(t, app, "/v1/zoo/generations/"+gen)
+		if st != http.StatusOK {
+			t.Fatalf("GET /v1/zoo/generations/%s = %d", gen, st)
+		}
+		var gd ZooGenerationDetailOut
+		_ = json.Unmarshal(rawGen, &gd)
+		if len(gd.Generation.Blockers) != 0 || gd.Generation.OpenBlockers != 0 || gd.Generation.ETA != "" {
+			t.Errorf("public generation %s leaked blockers/ETA: %+v", gen, gd.Generation)
+		}
+		for _, m := range gd.Models {
+			if len(m.Blockers) != 0 || m.Owner != "" || m.ETA != "" || m.ActiveJobID != "" || m.Notes != "" || len(m.Formats) != 0 {
+				t.Errorf("public model %s in %s leaked internals: %+v", m.ID, gen, m)
+			}
+		}
+		for _, u := range gd.Updates {
+			if !isPublicAnnouncementKind(u.Kind) {
+				t.Errorf("public generation %s leaked internal update: %+v", gen, u)
+			}
+		}
+	}
+
+	// 4. Authenticated internal workspace read of zen6-mini-2b DOES see failing G11, blockers, owner, ETA, and notes.
+	st, rawInt := doGETHeaders(t, app, "/v1/zoo/models/zen6-mini-2b?include_private=true", hanzoMemberHeaders())
+	if st != http.StatusOK {
+		t.Fatalf("internal GET zen6-mini-2b = %d", st)
+	}
+	var intDet ModelDetailOut
+	_ = json.Unmarshal(rawInt, &intDet)
+	if intDet.Model.Owner == "" || intDet.Model.ETA == "" || len(intDet.Model.Blockers) == 0 || len(intDet.Model.Formats) == 0 {
+		t.Fatalf("internal zen6-mini-2b missing expected workspace fields: %+v", intDet.Model)
+	}
+}
+
+func TestEditorialPublishGateAndClaimRetraction(t *testing.T) {
+	if err := cek.SetMaster(bytes.Repeat([]byte{0x42}, 32)); err != nil {
+		t.Fatalf("cek.SetMaster: %v", err)
+	}
+	dir := t.TempDir()
+	mountPersist := func() *zip.App {
+		t.Setenv("CLOUD_DATA_DIR", dir)
+		app := zip.New(zip.Config{
+			AppName:               "zoo-editorial-gate-test",
+			DisableStartupMessage: true,
+			ErrorHandler:          cloud.ErrorHandler,
+		})
+		app.Use(cloud.Bridge())
+		if err := UseWithOptions(app, cloud.Deps{}, Options{
+			Research: stubResearch{data: fixtureResearch()},
+			Models:   stubModels{rows: fixtureCatalog()},
+			Chain:    stubChain{snap: fixtureChain()},
+			DataDir:  dir,
+		}); err != nil {
+			t.Fatalf("UseWithOptions: %v", err)
+		}
+		return app
+	}
+
+	app := mountPersist()
+	defer func() { _ = Shutdown() }()
+
+	writerHdrs := map[string]string{"X-Org-Id": "hanzo", "X-User-Id": "editor-1", "X-User-Owner": "hanzo"}
+	pubReceiptsTrue := true
+
+	// 1. Unauthenticated POST /publish and DELETE /publish/:claim_id MUST fail closed with 401.
+	if st, _ := doFrontierPOST(t, app, "/v1/zoo/models/zen7-35b-a3b/publish", nil, ZooPublishUpdateIn{
+		PublishedClaims: []ZooPublishClaimIn{{Label: "Arch", Value: "MoE", Track: "architecture"}},
+	}); st != http.StatusUnauthorized {
+		t.Fatalf("anonymous POST /publish = %d, want 401", st)
+	}
+	if st, _ := doFrontierMethod(t, app, http.MethodDelete, "/v1/zoo/models/zen8-adaptive-moe/publish/zen8-release-gate", nil, nil); st != http.StatusUnauthorized {
+		t.Fatalf("anonymous DELETE /publish/:claim_id = %d, want 401", st)
+	}
+
+	// 2. Reject invalid track with 422.
+	if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen7-35b-a3b/publish", writerHdrs, ZooPublishUpdateIn{
+		PublishedClaims: []ZooPublishClaimIn{{Label: "Bad", Value: "X", Track: "unverified_track"}},
+	}); st != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid track POST /publish = %d, want 422: %s", st, body)
+	}
+
+	// 3. Refuse publish_gate_receipts=true with 422 when model has NOT cleared dual-format 12/12 certification!
+	if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen7-35b-a3b/publish", writerHdrs, ZooPublishUpdateIn{
+		PublishGateReceipts: &pubReceiptsTrue,
+	}); st != http.StatusUnprocessableEntity {
+		t.Fatalf("uncertified publish_gate_receipts=true = %d, want 422: %s", st, body)
+	}
+
+	// 4. Publish a curated claim + summary on zen7-35b-a3b -> persists and appears on public reads!
+	summary := "Zen 7 35B-A3B Flagship sparse MoE architecture with Layer-2 PLE."
+	st, rawPub := doFrontierPOST(t, app, "/v1/zoo/models/zen7-35b-a3b/publish", writerHdrs, ZooPublishUpdateIn{
+		PublishedSummary: &summary,
+		PublishedClaims: []ZooPublishClaimIn{
+			{
+				ID:          "zen7-active-params",
+				Label:       "Active Parameter Footprint",
+				Value:       "3B active / 35B total routed MoE + Layer-2 PLE",
+				Track:       "weight_only",
+				Methodology: "Canonical 16-bit BF16 master architecture spec",
+				ReceiptRef:  "hip:0311-weight-only",
+			},
+		},
+	})
+	if st != http.StatusOK {
+		t.Fatalf("POST /publish zen7-35b-a3b = %d: %s", st, rawPub)
+	}
+
+	// Verify public read returns curated claim + summary, still zero internal fields/formats.
+	st, rawGet := doGET(t, app, "/v1/zoo/models/zen7-35b-a3b")
+	if st != http.StatusOK {
+		t.Fatalf("public GET zen7-35b-a3b = %d", st)
+	}
+	var got ModelDetailOut
+	_ = json.Unmarshal(rawGet, &got)
+	if got.Model.PublishedSummary != summary || len(got.Model.PublishedClaims) != 1 || got.Model.PublishedClaims[0].ID != "zen7-active-params" {
+		t.Fatalf("public GET missing published claim: %+v", got.Model)
+	}
+	if len(got.Model.Formats) != 0 || len(got.Model.Blockers) != 0 || got.Model.Owner != "" {
+		t.Fatalf("public GET leaked internal fields alongside published claim: %+v", got.Model)
+	}
+
+	// 5. Certify zen1-7b dual-format 12/12, then enable publish_gate_receipts=true -> succeeds (200) & exposes ONLY 12/12 certified formats!
+	passRem := []ZooGatePatch{
+		{Gate: "G7", Status: "pass", ReceiptRef: "sha256:g7"},
+		{Gate: "G10", Status: "pass", ReceiptRef: "sha256:g10"},
+		{Gate: "G11", Status: "pass", ReceiptRef: "sha256:g11"},
+	}
+	for _, fmtName := range []string{"bf16", "mlx-4bit"} {
+		if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/gates", writerHdrs, ZooGateUpdateIn{
+			Format: fmtName, GateBinary: "one-gate", Gates: passRem,
+		}); st != http.StatusOK {
+			t.Fatalf("certify %s = %d: %s", fmtName, st, body)
+		}
+	}
+	if st, body := doFrontierPOST(t, app, "/v1/zoo/models/zen1-7b/publish", writerHdrs, ZooPublishUpdateIn{
+		PublishGateReceipts: &pubReceiptsTrue,
+	}); st != http.StatusOK {
+		t.Fatalf("certified publish_gate_receipts=true = %d: %s", st, body)
+	}
+	st, rawCert := doGET(t, app, "/v1/zoo/models/zen1-7b")
+	var certOut ModelDetailOut
+	_ = json.Unmarshal(rawCert, &certOut)
+	if !certOut.Model.Certified || !certOut.Model.PublishGateReceipts || len(certOut.Model.Formats) != 2 {
+		t.Fatalf("expected 2 certified public formats after editorial sign-off, got cert=%v pub=%v fmts=%d",
+			certOut.Model.Certified, certOut.Model.PublishGateReceipts, len(certOut.Model.Formats))
+	}
+
+	// 6. Retract published claim via DELETE /v1/zoo/models/zen7-35b-a3b/publish/zen7-active-params -> immediately gone from public view!
+	if st, body := doFrontierMethod(t, app, http.MethodDelete, "/v1/zoo/models/zen7-35b-a3b/publish/zen7-active-params", writerHdrs, nil); st != http.StatusOK {
+		t.Fatalf("DELETE claim = %d: %s", st, body)
+	}
+	if st, _ := doFrontierMethod(t, app, http.MethodDelete, "/v1/zoo/models/zen7-35b-a3b/publish/zen7-active-params", writerHdrs, nil); st != http.StatusNotFound {
+		t.Fatalf("DELETE missing claim = %d, want 404", st)
+	}
+
+	// Restart and confirm retraction + certified publication persisted durably in SQL!
+	_ = Shutdown()
+	app2 := mountPersist()
+	defer func() { _ = Shutdown() }()
+
+	st, rawAfterRetract := doGET(t, app2, "/v1/zoo/models/zen7-35b-a3b")
+	var afterRetract ModelDetailOut
+	_ = json.Unmarshal(rawAfterRetract, &afterRetract)
+	if len(afterRetract.Model.PublishedClaims) != 0 || afterRetract.Model.PublishedSummary != summary {
+		t.Fatalf("retraction/summary did not persist across restart: claims=%d summary=%q", len(afterRetract.Model.PublishedClaims), afterRetract.Model.PublishedSummary)
 	}
 }

@@ -7,6 +7,15 @@ import (
 )
 
 func init() {
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo DELETE /v1/zoo/models/:id/publish/:claim_id", zip.Doc{
+		Description: "Immediately removes a published claim by ID from a\nmodel's editorial publication state, persists the retraction, and broadcasts\npublication_updated on /v1/zoo/stream.",
+		Fields: map[string]string{
+			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
+			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooModelFormat.role":  "master | quantized | specialist",
+			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo", zip.Doc{
 		Description: "Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8\ngenerations zen1..zen8, specialist family counts, recent updates, and\nhardware classes). Browsers sending Accept: text/html receive the dashboard.",
 		Fields: map[string]string{
@@ -58,6 +67,7 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/generations/:gen", zip.Doc{
 		Description: "Returns full generation or specialist family detail\nincluding every model, paired format 12/12 gate breakdown (G1..G12), blockers,\nETA, and updates (strictly redacting Zen 8 internals on public reads).",
 		Fields: map[string]string{
+			"PublishedClaim.track":      "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooGateResult.status":      "pass | fail | running | pending | blocked",
 			"ZooGenerationSummary.kind": "core | specialist",
 			"ZooModelFormat.role":       "master | quantized | specialist",
@@ -84,6 +94,7 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/models", zip.Doc{
 		Description: "Returns every model in the Model Zoo with real benchmark scores,\nstrictly measured 0..100 radar axes (null when unmeasured), telemetry, and\ncompatible shared memory banks.",
 		Fields: map[string]string{
+			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooGateResult.status": "pass | fail | running | pending | blocked",
 			"ZooModelFormat.role":  "master | quantized | specialist",
 		},
@@ -91,6 +102,7 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/models/:id", zip.Doc{
 		Description: "Returns one Zoo model by ID, including radar axes, benchmarks,\ntelemetry, recent runs, shared memory banks, 12-gate format status, provenance,\nand chronological updates (strictly redacting Zen 8 internals on public reads).",
 		Fields: map[string]string{
+			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooGateResult.status": "pass | fail | running | pending | blocked",
 			"ZooModelFormat.role":  "master | quantized | specialist",
 			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
@@ -184,15 +196,27 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/models/:id/gates", zip.Doc{
 		Description: "Upserts one or more one-gate (G1..G12) results for a model\nformat, recomputes GatesPassed and strict dual-format Certified status,\npersists the receipt, appends an update, and publishes a gate_updated SSE event.",
 		Fields: map[string]string{
+			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooGatePatch.status":  "pass | fail | running | pending | blocked",
 			"ZooGateResult.status": "pass | fail | running | pending | blocked",
 			"ZooModelFormat.role":  "master | quantized | specialist",
 			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/models/:id/publish", zip.Doc{
+		Description: "Upserts curated editorial claims, sets the public summary,\nor toggles publish_gate_receipts (strictly requiring dual-format 12/12\ncertification before gate receipts may be published). Persists durably and\nbroadcasts a live publication_updated SSE event on /v1/zoo/stream.",
+		Fields: map[string]string{
+			"PublishedClaim.track":    "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
+			"ZooGateResult.status":    "pass | fail | running | pending | blocked",
+			"ZooModelFormat.role":     "master | quantized | specialist",
+			"ZooPublishClaimIn.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
+			"ZooUpdateEntry.kind":     "milestone | gate | status | blocker | release | note",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/models/:id/status", zip.Doc{
 		Description: "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated SSE event via /v1/zoo/stream.",
 		Fields: map[string]string{
+			"PublishedClaim.track": "\"weight_only\" | \"adaptive_zen8\" | \"architecture\" | \"efficiency\" | \"safety\"",
 			"ZooGateResult.status": "pass | fail | running | pending | blocked",
 			"ZooModelFormat.role":  "master | quantized | specialist",
 			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
