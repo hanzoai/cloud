@@ -219,5 +219,8 @@ func buildApp(name string, cfg *cloud.Config, deps cloud.Deps, tools zip.Source)
 	rule := cloud.Rule(deps.Metering, deps.Commerce)
 	app.Authorize(rule)
 	app.Peer().Authorize(rule)
+	onResult := poaiReceiptHook()
+	app.OnResult(onResult)
+	app.Peer().OnResult(onResult)
 	return app
 }

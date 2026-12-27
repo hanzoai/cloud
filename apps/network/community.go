@@ -95,6 +95,18 @@ type CommunityNodeRegisterIn struct {
 	// Heartbeats optionally supplies initial signed heartbeat samples for the
 	// newly registered device.
 	Heartbeats []CommunityHeartbeatSample `json:"heartbeats,omitempty"`
+	// TeeTier optionally declares the node's hardware confidential-computing tier:
+	// confidential-tee-io, confidential-cc, confidential-cpu, public, or unattested.
+	TeeTier string `json:"tee_tier,omitempty"`
+	// AttestationReady optionally reports whether the node holds a verified
+	// hardware attestation quote ready for confidential workloads.
+	AttestationReady bool `json:"attestation_ready,omitempty"`
+	// CompositeAttestationRoot optionally carries the 64-hex (32-byte) composite
+	// hardware attestation root per LP-5626.
+	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
+	// WorkloadClasses optionally lists supported workload classes (e.g.
+	// confidential_inference, tee_training, tier0_edge).
+	WorkloadClasses []string `json:"workload_classes,omitempty"`
 }
 
 // CommunityNodeView is the registered contributor node profile and current
@@ -137,6 +149,18 @@ type CommunityNodeView struct {
 	Stage int `json:"stage"`
 	// Zen8BetaUnlocked reports whether this device currently unlocks "zen8-beta".
 	Zen8BetaUnlocked bool `json:"zen8_beta_unlocked"`
+	// TeeTier classifies the node's hardware confidential-computing attestation
+	// tier: confidential-tee-io, confidential-cc, confidential-cpu, public, or
+	// unattested.
+	TeeTier string `json:"tee_tier,omitempty"`
+	// AttestationReady reports whether the node holds a verified hardware
+	// attestation quote ready for confidential workloads.
+	AttestationReady bool `json:"attestation_ready,omitempty"`
+	// CompositeAttestationRoot is the 64-hex (32-byte) composite hardware
+	// attestation root per LP-5626.
+	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
+	// WorkloadClasses lists supported workload classes advertised by the node.
+	WorkloadClasses []string `json:"workload_classes,omitempty"`
 }
 
 // CommunityNodeEvaluation is the server-authoritative evaluation of one
@@ -468,6 +492,10 @@ type CommunityCohortView struct {
 	ByTier map[string]CommunityCohortBucket `json:"by_tier"`
 	// ByBackend breaks down live cohort counts by compute backend.
 	ByBackend map[string]CommunityCohortBucket `json:"by_backend"`
+	// ByTeeTier breaks down live cohort counts by hardware confidential-computing
+	// attestation tier (confidential-tee-io, confidential-cc, confidential-cpu,
+	// public, unattested).
+	ByTeeTier map[string]CommunityCohortBucket `json:"by_tee_tier,omitempty"`
 	// PendingTasks is the count of queued typed tasks awaiting lease.
 	PendingTasks int `json:"pending_tasks"`
 	// ActiveLeases is the count of non-expired active task leases.
@@ -783,6 +811,19 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 		})
 	}
 
+	teeTier, err := normalizeCommunityTeeTier(in.TeeTier)
+	if err != nil {
+		return nil, zip.ErrBadRequest(err.Error())
+	}
+	attRoot, err := normalizeCommunityAttestationRoot(in.CompositeAttestationRoot)
+	if err != nil {
+		return nil, zip.ErrBadRequest(err.Error())
+	}
+	workloads, err := normalizeCommunityWorkloadClasses(in.WorkloadClasses)
+	if err != nil {
+		return nil, zip.ErrBadRequest(err.Error())
+	}
+
 	node := entitlement.CommunityNode{
 		Device: entitlement.Zen8ContributorDevice{
 			DeviceID:         deviceID,
@@ -793,11 +834,15 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 			BaseComputeScore: in.BaseComputeScore,
 			StakeAmount:      in.StakeAmount,
 		},
-		ShareScope: in.ShareScope,
-		PublicKey:  strings.TrimSpace(in.PublicKey),
-		Backend:    entitlement.ComputeBackend(in.Backend),
-		MemoryGB:   in.MemoryGB,
-		Heartbeats: hbs,
+		ShareScope:               in.ShareScope,
+		PublicKey:                strings.TrimSpace(in.PublicKey),
+		Backend:                  entitlement.ComputeBackend(in.Backend),
+		MemoryGB:                 in.MemoryGB,
+		TeeTier:                  teeTier,
+		AttestationReady:         in.AttestationReady,
+		CompositeAttestationRoot: attRoot,
+		WorkloadClasses:          workloads,
+		Heartbeats:               hbs,
 	}
 
 	saved, cid, eval, err := st.RegisterNode(ctx, node, in.ChainID, o.meshNow())
@@ -806,23 +851,27 @@ func (o ops) registerCommunityNode(ctx context.Context, in *CommunityNodeRegiste
 	}
 
 	return &CommunityNodeView{
-		DeviceID:         saved.Device.DeviceID,
-		OrgID:            saved.Device.OrgID,
-		OwnerSubject:     saved.Device.OwnerSubject,
-		ShareScope:       saved.ShareScope,
-		PublicKey:        saved.PublicKey,
-		Backend:          string(saved.Backend),
-		MemoryGB:         saved.MemoryGB,
-		Tier:             string(saved.Tier),
-		ChainID:          cid,
-		OptedIn:          saved.Device.OptedIn,
-		ConsentSigned:    saved.Device.ConsentSigned,
-		BaseComputeScore: saved.Device.BaseComputeScore,
-		StakeAmount:      saved.Device.StakeAmount,
-		Slashed:          saved.Device.Slashed,
-		State:            string(eval.State),
-		Stage:            eval.Stage,
-		Zen8BetaUnlocked: eval.Zen8BetaUnlocked,
+		DeviceID:                 saved.Device.DeviceID,
+		OrgID:                    saved.Device.OrgID,
+		OwnerSubject:             saved.Device.OwnerSubject,
+		ShareScope:               saved.ShareScope,
+		PublicKey:                saved.PublicKey,
+		Backend:                  string(saved.Backend),
+		MemoryGB:                 saved.MemoryGB,
+		Tier:                     string(saved.Tier),
+		ChainID:                  cid,
+		OptedIn:                  saved.Device.OptedIn,
+		ConsentSigned:            saved.Device.ConsentSigned,
+		BaseComputeScore:         saved.Device.BaseComputeScore,
+		StakeAmount:              saved.Device.StakeAmount,
+		Slashed:                  saved.Device.Slashed,
+		State:                    string(eval.State),
+		Stage:                    eval.Stage,
+		Zen8BetaUnlocked:         eval.Zen8BetaUnlocked,
+		TeeTier:                  saved.TeeTier,
+		AttestationReady:         saved.AttestationReady,
+		CompositeAttestationRoot: saved.CompositeAttestationRoot,
+		WorkloadClasses:          saved.WorkloadClasses,
 	}, nil
 }
 
@@ -1131,6 +1180,13 @@ func (o ops) getCommunityCohort(ctx context.Context, _ *noIn) (*CommunityCohortV
 	for k, v := range snap.ByBackend {
 		byBackend[string(k)] = toCohortBucket(v)
 	}
+	var byTeeTier map[string]CommunityCohortBucket
+	if len(snap.ByTeeTier) > 0 {
+		byTeeTier = make(map[string]CommunityCohortBucket, len(snap.ByTeeTier))
+		for k, v := range snap.ByTeeTier {
+			byTeeTier[k] = toCohortBucket(v)
+		}
+	}
 	return &CommunityCohortView{
 		Timestamp:       snap.Timestamp,
 		TotalNodes:      snap.TotalNodes,
@@ -1145,6 +1201,7 @@ func (o ops) getCommunityCohort(ctx context.Context, _ *noIn) (*CommunityCohortV
 		OptedOut:        snap.OptedOut,
 		ByTier:          byTier,
 		ByBackend:       byBackend,
+		ByTeeTier:       byTeeTier,
 		PendingTasks:    snap.PendingTasks,
 		ActiveLeases:    snap.ActiveLeases,
 		CompletedTasks:  snap.CompletedTasks,

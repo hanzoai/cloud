@@ -353,14 +353,18 @@ func TierAllowsTask(tier DeviceTier, backend ComputeBackend, memoryGB int, task 
 // It exposes ONLY its public compute capability and Ed25519 public key — never
 // any personal provider accounts, org fleet handles, or shell endpoints.
 type CommunityNode struct {
-	Device     Zen8ContributorDevice `json:"device"`
-	ShareScope string                `json:"share_scope"`
-	PublicKey  string                `json:"public_key"` // 32-byte Ed25519 key, unpadded base64url
-	Backend    ComputeBackend        `json:"backend"`
-	MemoryGB   int                   `json:"memory_gb"`
-	Tier       DeviceTier            `json:"tier,omitempty"`
-	Heartbeats []Zen8Heartbeat       `json:"heartbeats,omitempty"`
-	Receipts   []Zen8WorkReceipt     `json:"receipts,omitempty"`
+	Device                   Zen8ContributorDevice `json:"device"`
+	ShareScope               string                `json:"share_scope"`
+	PublicKey                string                `json:"public_key"` // 32-byte Ed25519 key, unpadded base64url
+	Backend                  ComputeBackend        `json:"backend"`
+	MemoryGB                 int                   `json:"memory_gb"`
+	Tier                     DeviceTier            `json:"tier,omitempty"`
+	TeeTier                  string                `json:"tee_tier,omitempty"`
+	AttestationReady         bool                  `json:"attestation_ready,omitempty"`
+	CompositeAttestationRoot string                `json:"composite_attestation_root,omitempty"`
+	WorkloadClasses          []string              `json:"workload_classes,omitempty"`
+	Heartbeats               []Zen8Heartbeat       `json:"heartbeats,omitempty"`
+	Receipts                 []Zen8WorkReceipt     `json:"receipts,omitempty"`
 }
 
 // LeaseRequest asks the scheduler for a matching typed task lease for DeviceID.
@@ -715,6 +719,7 @@ type CohortSummary struct {
 	OptedOut        int                             `json:"opted_out"`
 	ByTier          map[DeviceTier]CohortBucket     `json:"by_tier"`
 	ByBackend       map[ComputeBackend]CohortBucket `json:"by_backend"`
+	ByTeeTier       map[string]CohortBucket         `json:"by_tee_tier,omitempty"`
 	PendingTasks    int                             `json:"pending_tasks"`
 	ActiveLeases    int                             `json:"active_leases"`
 	CompletedTasks  int                             `json:"completed_tasks"`
@@ -826,6 +831,9 @@ func (s *CommunityScheduler) RegisterNode(node CommunityNode) error {
 	node.ShareScope = scope
 	node.Backend = backend
 	node.Tier = tier
+	node.TeeTier = strings.ToLower(strings.TrimSpace(node.TeeTier))
+	node.CompositeAttestationRoot = strings.ToLower(strings.TrimSpace(node.CompositeAttestationRoot))
+	node.WorkloadClasses = slices.Clone(node.WorkloadClasses)
 
 	if existing, ok := s.nodes[deviceID]; ok {
 		// Preserve server-authoritative slash state, heartbeats, and verified receipts.
@@ -1353,6 +1361,7 @@ func (s *CommunityScheduler) CohortSnapshot(now time.Time) CohortSummary {
 		Timestamp:    now,
 		ByTier:       make(map[DeviceTier]CohortBucket),
 		ByBackend:    make(map[ComputeBackend]CohortBucket),
+		ByTeeTier:    make(map[string]CohortBucket),
 		ActiveLeases: len(s.leases),
 		SlashEvents:  len(s.slashLog),
 	}
@@ -1406,6 +1415,12 @@ func (s *CommunityScheduler) CohortSnapshot(now time.Time) CohortSummary {
 		bb := summary.ByBackend[node.Backend]
 		addToBucket(&bb, eval.State)
 		summary.ByBackend[node.Backend] = bb
+
+		if tt := strings.ToLower(strings.TrimSpace(node.TeeTier)); tt != "" {
+			teeb := summary.ByTeeTier[tt]
+			addToBucket(&teeb, eval.State)
+			summary.ByTeeTier[tt] = teeb
+		}
 	}
 	return summary
 }

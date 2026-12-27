@@ -234,10 +234,14 @@ CREATE TABLE IF NOT EXISTS community_nodes (
   stake_amount       DOUBLE PRECISION NOT NULL DEFAULT 0,
   previously_active  INTEGER NOT NULL DEFAULT 0,
   strikes            INTEGER NOT NULL DEFAULT 0,
-  slashed            INTEGER NOT NULL DEFAULT 0,
-  chain_id           BIGINT NOT NULL DEFAULT 36963,
-  created_at         BIGINT NOT NULL,
-  updated_at         BIGINT NOT NULL
+  slashed                    INTEGER NOT NULL DEFAULT 0,
+  chain_id                   BIGINT NOT NULL DEFAULT 36963,
+  tee_tier                   TEXT NOT NULL DEFAULT '',
+  attestation_ready          INTEGER NOT NULL DEFAULT 0,
+  composite_attestation_root TEXT NOT NULL DEFAULT '',
+  workload_classes_json      TEXT NOT NULL DEFAULT '[]',
+  created_at                 BIGINT NOT NULL,
+  updated_at                 BIGINT NOT NULL
 )`, `
 CREATE INDEX IF NOT EXISTS ix_community_nodes_org ON community_nodes(org_id, device_id)`, `
 CREATE TABLE IF NOT EXISTS community_heartbeats (
@@ -337,6 +341,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_network_settlements_receipt ON network_sett
 			`ALTER TABLE network_settlements ADD COLUMN fault_proof_sha256 TEXT NOT NULL DEFAULT ''`,
 			`ALTER TABLE network_settlements ADD COLUMN finalized_block BIGINT NOT NULL DEFAULT 0`,
 			`ALTER TABLE network_settlements ADD COLUMN finality_proof TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE community_nodes ADD COLUMN tee_tier TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE community_nodes ADD COLUMN attestation_ready INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE community_nodes ADD COLUMN composite_attestation_root TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE community_nodes ADD COLUMN workload_classes_json TEXT NOT NULL DEFAULT '[]'`,
 		} {
 			if _, err := tx.ExecContext(ctx, alter); err != nil {
 				low := strings.ToLower(err.Error())
@@ -375,21 +383,23 @@ func (s *communityStore) hydrateLocked(ctx context.Context) error {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT device_id, owner_subject, org_id, share_scope, public_key, backend,
        memory_gb, tier, opted_in, consent_signed, base_compute_score,
-       stake_amount, previously_active, strikes, slashed, chain_id
+       stake_amount, previously_active, strikes, slashed, chain_id,
+       tee_tier, attestation_ready, composite_attestation_root, workload_classes_json
 FROM community_nodes ORDER BY device_id ASC`)
 	if err != nil {
 		return fmt.Errorf("load community_nodes: %w", err)
 	}
 	for rows.Next() {
 		var n entitlement.CommunityNode
-		var backend, tier string
-		var optedIn, consentSigned, prevActive, slashed int
+		var backend, tier, workloadsJSON string
+		var optedIn, consentSigned, prevActive, slashed, attReady int
 		var chainID int64
 		if err := rows.Scan(
 			&n.Device.DeviceID, &n.Device.OwnerSubject, &n.Device.OrgID,
 			&n.ShareScope, &n.PublicKey, &backend,
 			&n.MemoryGB, &tier, &optedIn, &consentSigned, &n.Device.BaseComputeScore,
 			&n.Device.StakeAmount, &prevActive, &n.Device.Strikes, &slashed, &chainID,
+			&n.TeeTier, &attReady, &n.CompositeAttestationRoot, &workloadsJSON,
 		); err != nil {
 			_ = rows.Close()
 			return fmt.Errorf("scan community_node: %w", err)
@@ -400,6 +410,13 @@ FROM community_nodes ORDER BY device_id ASC`)
 		n.Device.ConsentSigned = consentSigned != 0
 		n.Device.PreviouslyActive = prevActive != 0
 		n.Device.Slashed = slashed != 0
+		n.AttestationReady = attReady != 0
+		if workloadsJSON != "" && workloadsJSON != "[]" {
+			var wcs []string
+			if json.Unmarshal([]byte(workloadsJSON), &wcs) == nil && len(wcs) > 0 {
+				n.WorkloadClasses = wcs
+			}
+		}
 		if chainID == 0 {
 			chainID = DefaultSettlementChainID
 		}
@@ -636,9 +653,17 @@ func (s *communityStore) RegisterNode(ctx context.Context, node entitlement.Comm
 		return entitlement.CommunityNode{}, 0, entitlement.Zen8ContributorEvaluation{}, entitlement.ErrNodeNotFound
 	}
 
+	workloadsJSON := "[]"
+	if len(saved.WorkloadClasses) > 0 {
+		if b, merr := json.Marshal(saved.WorkloadClasses); merr == nil {
+			workloadsJSON = string(b)
+		}
+	}
+
 	if err := dialect.Text(
 		saved.Device.DeviceID, saved.Device.OwnerSubject, saved.Device.OrgID,
 		saved.ShareScope, saved.PublicKey, string(saved.Backend), string(saved.Tier),
+		saved.TeeTier, saved.CompositeAttestationRoot, workloadsJSON,
 	); err != nil {
 		_ = s.hydrateLocked(ctx)
 		return entitlement.CommunityNode{}, 0, entitlement.Zen8ContributorEvaluation{}, err
@@ -656,8 +681,10 @@ func (s *communityStore) RegisterNode(ctx context.Context, node entitlement.Comm
 INSERT INTO community_nodes (
   device_id, owner_subject, org_id, share_scope, public_key, backend,
   memory_gb, tier, opted_in, consent_signed, base_compute_score,
-  stake_amount, previously_active, strikes, slashed, chain_id, created_at, updated_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+  stake_amount, previously_active, strikes, slashed, chain_id,
+  tee_tier, attestation_ready, composite_attestation_root, workload_classes_json,
+  created_at, updated_at
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
 ON CONFLICT(device_id) DO UPDATE SET
   owner_subject = excluded.owner_subject,
   org_id = excluded.org_id,
@@ -674,13 +701,18 @@ ON CONFLICT(device_id) DO UPDATE SET
   strikes = excluded.strikes,
   slashed = excluded.slashed,
   chain_id = excluded.chain_id,
+  tee_tier = excluded.tee_tier,
+  attestation_ready = excluded.attestation_ready,
+  composite_attestation_root = excluded.composite_attestation_root,
+  workload_classes_json = excluded.workload_classes_json,
   updated_at = excluded.updated_at`,
 		saved.Device.DeviceID, saved.Device.OwnerSubject, saved.Device.OrgID,
 		saved.ShareScope, saved.PublicKey, string(saved.Backend),
 		saved.MemoryGB, string(saved.Tier), boolToInt(saved.Device.OptedIn), boolToInt(saved.Device.ConsentSigned),
 		saved.Device.BaseComputeScore, saved.Device.StakeAmount,
 		boolToInt(saved.Device.PreviouslyActive), saved.Device.Strikes, boolToInt(saved.Device.Slashed),
-		cid, nowMs, nowMs,
+		cid, saved.TeeTier, boolToInt(saved.AttestationReady), saved.CompositeAttestationRoot, workloadsJSON,
+		nowMs, nowMs,
 	)
 	if err != nil {
 		_ = s.hydrateLocked(ctx)
