@@ -141311,8 +141311,8 @@ paths:
           description: refused
       summary: Lists the caller's flows, newest first, paged.
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
     post:
@@ -141347,8 +141347,8 @@ paths:
           description: refused
       summary: Creates a flow in the caller's org.
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
   /v1/flows/{flow}:
@@ -141381,8 +141381,8 @@ paths:
       summary: Deletes one of the caller's flows, disarms any durable schedule, and
         removes its run records.
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
     get:
@@ -141413,8 +141413,8 @@ paths:
           description: refused
       summary: Reads one of the caller's flows — the full record, graph included.
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
     patch:
@@ -141456,8 +141456,8 @@ paths:
       summary: 'Patches one of the caller''s flows: name, description, graph, locked,
         enabled, or schedule — only the stated fields move.'
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
   /v1/flows/{flow}/disable:
@@ -141489,8 +141489,8 @@ paths:
       summary: Disables one of the caller's flows and disarms any durable hanzoai/tasks
         schedule registered for it.
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
   /v1/flows/{flow}/enable:
@@ -141524,8 +141524,8 @@ paths:
         schedule inside the caller's org shard whenever the flow carries a cron or
         schedule trigger.
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
   /v1/flows/{flow}/run:
@@ -141565,8 +141565,8 @@ paths:
       summary: Executes the flow addressed by the URL path synchronously and returns
         its trace.
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
   /v1/flows/runs:
@@ -141625,8 +141625,8 @@ paths:
       summary: 'Reads one flow''s recorded runs: the durable stage, scheduled, and
         idempotent runs from the org''s store, then the recent traces held in memory.'
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
     post:
@@ -141661,8 +141661,8 @@ paths:
         here, in Go, and the response carries the run''s session, every step''s status
         and the outputs.'
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
   /v1/flows/status:
@@ -141687,8 +141687,8 @@ paths:
       summary: Names the engine and reports whether the caller's org store and shared
         durable scheduler are open.
       tags:
-      - flow
-      x-app: flow
+      - workflow
+      x-app: workflow
       x-public: true
       x-tool: true
   /v1/foley/generations:
@@ -161831,8 +161831,8 @@ paths:
           description: refused
       summary: Reports whether the message plane behind this surface answers.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/mq/info:
@@ -161854,8 +161854,8 @@ paths:
           description: refused
       summary: Returns the broker's identity and the org's stream count.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/mq/stream:
@@ -161892,8 +161892,8 @@ paths:
           description: refused
       summary: Returns the org's streams, name-ordered, with their live state.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
     post:
@@ -161920,8 +161920,8 @@ paths:
           description: refused
       summary: Creates a durable stream in the org's namespace and returns it.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/mq/stream/{name}:
@@ -161946,8 +161946,8 @@ paths:
           description: refused
       summary: Removes a stream with all its messages and consumers.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
     get:
@@ -161975,8 +161975,8 @@ paths:
           description: refused
       summary: Returns one stream's configuration and live state.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
     put:
@@ -162014,8 +162014,8 @@ paths:
       summary: Reconfigures an existing stream; the path names the stream, and the
         immutable fields (storage, retention) must restate what they are.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/mq/stream/{name}/message:
@@ -162075,8 +162075,8 @@ paths:
       summary: 'Reads stored messages without a consumer: by sequence, by newest on
         a subject, or walking a subject forward from a sequence.'
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/mq/stream/{name}/message/{seq}:
@@ -162108,8 +162108,8 @@ paths:
           description: refused
       summary: Erases one message by sequence; the sequence gap remains.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/mq/stream/{name}/purge:
@@ -162144,8 +162144,8 @@ paths:
           description: refused
       summary: Removes messages from a stream, leaving its consumers in place.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/mq/stream/{stream}/consumer:
@@ -162188,8 +162188,8 @@ paths:
           description: refused
       summary: Returns a stream's consumers, name-ordered, with delivery state.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
     post:
@@ -162223,8 +162223,8 @@ paths:
           description: refused
       summary: Creates a durable pull consumer on a stream and returns it.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/mq/stream/{stream}/consumer/{name}:
@@ -162258,8 +162258,8 @@ paths:
       summary: Removes a consumer and its delivery state; unacknowledged messages
         stay in the stream.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
     get:
@@ -162293,8 +162293,8 @@ paths:
           description: refused
       summary: Returns one consumer's configuration and delivery state.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/mq/stream/{stream}/consumer/{name}/next:
@@ -162338,8 +162338,8 @@ paths:
           description: refused
       summary: Pulls the consumer's next batch.
       tags:
-      - mq
-      x-app: mq
+      - pubsub
+      x-app: pubsub
       x-public: true
       x-tool: true
   /v1/music/generations:
@@ -209600,9 +209600,6 @@ tags:
 - description: 'Package flags is feature flags: ship it dark, then turn it on for
     who you pick.'
   name: flag
-- description: 'Package flow is Hanzo Flow: build an agent workflow on a visual canvas,
-    run it, and read every run.'
-  name: flow
 - description: 'Package form mounts forms (github.com/hanzoai/form) at /v1/form, the
     way apps/iam mounts hanzoai/iam: the module owns every route and every rule of
     a form, and this package hands it what only cloud knows.'
@@ -209681,9 +209678,6 @@ tags:
 - description: 'Package ml is model serving: deploy a model behind an endpoint and
     call it.'
   name: ml
-- description: 'Package mq is queue and stream admin for your org: create them, watch
-    them drain, ack what you pulled.'
-  name: mq
 - description: 'Package network mounts the Hanzo Cloud NETWORKING surface: the tenant''s
     Hanzo Zero Trust footprint — the overlay network, its routers and its services
     — served as clean, org-scoped REST off the unified cloud binary and fronting the

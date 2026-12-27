@@ -211,6 +211,7 @@ var relocated = map[string]string{
 	"/v1/zt/services":   "/v1/network/services",
 	"/v1/zt/routers":    "/v1/network/routers",
 	"/v1/zt/share":      "/v1/share",
+	"/v1/flow":          "/v1/flows",
 }
 
 func computeAliases() map[string]string {

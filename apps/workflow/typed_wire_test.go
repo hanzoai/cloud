@@ -74,6 +74,17 @@ var untypedByDesign = map[string]string{
 		"400 before the handler is entered, and an error envelope that is the engine's rather " +
 		"than zip's. TestOneWildcardCarriesFourContentTypes, TestCancelIgnoresAMalformedBody, " +
 		"TestEngineErrorEnvelopeIsNotZips.",
+
+	"/v1/flows/events": "folded Hanzo Flow SSE stream (text/event-stream) delegating to the " +
+		"single shared guarded durable-engine events handler registered by apps/workflow; " +
+		"zip typed ops emit one JSON Out and cannot stream SSE.",
+
+	"/v1/flows/runs/events": "alias of /v1/flows/events (text/event-stream) delegating to the " +
+		"same guarded durable-engine events handler.",
+
+	"/v1/flows/namespaces/{wildcard1}": "folded Hanzo Flow wildcard delegating directly to " +
+		"the single shared guarded durable-engine handler (/v1/workflow/*), sharing the same " +
+		"non-zip content types, body rules, and error envelope.",
 }
 
 // withEngine points the shared-engine resolution at one this test owns, for the
