@@ -33,8 +33,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"hanzo.ai/cloud/goja"
 )
 
 // The ledger's vocabulary.
@@ -172,7 +170,7 @@ func dateOf(recorded *string, createdAt int64) string {
 	return time.UnixMilli(createdAt).UTC().Format("2006-01-02")
 }
 
-func handleLedger(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleLedger(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	who := names{}
 	rows, err := tx.QueryContext(ctx, `SELECT id, name FROM stakeholder WHERE company_id = $1`, org)
 	if err != nil {

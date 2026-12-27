@@ -21,7 +21,6 @@ import (
 	"path"
 	"strings"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk/gdrive"
 	"zap-proto.io/zip"
 )
@@ -55,7 +54,7 @@ func (o ops) driveFor(ctx context.Context, org string) driveClient {
 // dataroomDriveLinkIn links a data room to a new Google Shared Drive or an existing
 // Google Drive folder / Shared Drive.
 type dataroomDriveLinkIn struct {
-	goja.SizedIn
+	sizedIn
 	// DriveId optionally links an existing Google Shared Drive ID instead of provisioning a new one.
 	DriveId string `json:"driveId,omitempty" url:"-"`
 	// FolderId optionally links an existing Google Drive folder ID instead of provisioning a new Shared Drive.
@@ -73,7 +72,7 @@ func (in *dataroomDriveLinkIn) UnmarshalJSON(b []byte) error {
 	type body dataroomDriveLinkIn
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = dataroomDriveLinkIn(v)
 	return nil
 }
@@ -96,7 +95,7 @@ type dataroomDriveLinkOut struct {
 
 // dataroomDriveSyncIn triggers a bidirectional (or one-way) folder/file sync for a linked data room.
 type dataroomDriveSyncIn struct {
-	goja.SizedIn
+	sizedIn
 	// Direction optionally overrides the room's sync mode for this run ("bidirectional", "pull", or "push").
 	Direction string `json:"direction,omitempty" url:"-"`
 	// ID is the data room ID from the URL path.
@@ -108,7 +107,7 @@ func (in *dataroomDriveSyncIn) UnmarshalJSON(b []byte) error {
 	type body dataroomDriveSyncIn
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = dataroomDriveSyncIn(v)
 	return nil
 }

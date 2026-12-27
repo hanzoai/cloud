@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"hanzo.ai/cloud/goja"
 )
 
 // facade.go is the in-process cap-table client: it lets a sibling subsystem (Hanzo
@@ -74,7 +72,7 @@ type RoundInput struct {
 // response. The body is round-tripped through JSON to a generic value so the engine
 // sees the SAME wire shape (the json keys) the HTTP path produces — a typed Go
 // struct handed over directly would expose Go field names instead.
-func facadeDispatch(ctx context.Context, org, route string, params map[string]string, body any) (*goja.Response, error) {
+func facadeDispatch(ctx context.Context, org, route string, params map[string]string, body any) (*response, error) {
 	if mounted == nil || mounted.State.host == nil {
 		return nil, ErrNotMounted
 	}
@@ -85,7 +83,7 @@ func facadeDispatch(ctx context.Context, org, route string, params map[string]st
 	if err != nil {
 		return nil, err
 	}
-	return mounted.State.host.Dispatch(ctx, org, goja.BaseRequest{Route: route, Params: params, Body: wire})
+	return mounted.State.host.Dispatch(ctx, org, baseRequest{Route: route, Params: params, Body: wire})
 }
 
 // toWire normalizes a typed value to a generic JSON value (map[string]any /
@@ -107,7 +105,7 @@ func toWire(body any) (any, error) {
 
 // okBody checks the response is 2xx and returns the body bytes, else a descriptive
 // error carrying the engine's own message.
-func okBody(resp *goja.Response, route string) ([]byte, error) {
+func okBody(resp *response, route string) ([]byte, error) {
 	if resp.Status/100 != 2 {
 		return nil, fmt.Errorf("captable %s: status %d: %s", route, resp.Status, string(resp.Body))
 	}

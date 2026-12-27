@@ -47,7 +47,6 @@ import (
 
 	"hanzo.ai/cloud/client"
 	notifypeer "hanzo.ai/cloud/client/notify"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"zap-proto.io/zip"
@@ -535,7 +534,7 @@ func trustFile(s *cloud.Service[state], c *zip.Ctx) error {
 	if !found || a.DocumentID == "" {
 		return zip.ErrNotFound("no such item")
 	}
-	resp, err := s.State.host.Dispatch(c.Context(), org, goja.BaseRequest{
+	resp, err := s.State.host.Dispatch(c.Context(), org, baseRequest{
 		Route: "documents.file", Params: map[string]string{"id": a.DocumentID},
 	})
 	if err != nil {

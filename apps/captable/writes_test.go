@@ -38,7 +38,6 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
@@ -57,7 +56,7 @@ func engineWrite(t *testing.T, org, route string, params map[string]string, raw 
 			t.Fatalf("engineWrite %s: case body is not JSON: %v", route, err)
 		}
 	}
-	resp, err := mounted.State.host.Dispatch(context.Background(), org, goja.BaseRequest{
+	resp, err := mounted.State.host.Dispatch(context.Background(), org, baseRequest{
 		Route: route, Params: params, Body: body,
 	})
 	if err != nil {
@@ -394,7 +393,7 @@ func TestTypedWritesKeepTheBodyCap(t *testing.T) {
 // and the zero value means ABSENT rather than a key with an empty value.
 func TestScalarCarriesEveryJSONToken(t *testing.T) {
 	for _, tok := range []string{`"Acme"`, `123`, `1.5`, `true`, `null`, `""`, `"quote\"inside"`, `"ünïcode"`} {
-		var s goja.Scalar
+		var s scalar
 		if err := json.Unmarshal([]byte(tok), &s); err != nil {
 			t.Fatalf("scalar cannot hold %s: %v", tok, err)
 		}
@@ -409,16 +408,16 @@ func TestScalarCarriesEveryJSONToken(t *testing.T) {
 
 	// A value that never came off the wire is the string it spells, so the type
 	// is total: every scalar marshals to valid JSON.
-	b, err := goja.Scalar("bare words").MarshalJSON()
+	b, err := scalar("bare words").MarshalJSON()
 	if err != nil || string(b) != `"bare words"` {
 		t.Fatalf(`hand-built scalar: got %s (%v), want "bare words" quoted`, b, err)
 	}
 
 	// The zero value contributes no key at all.
-	body, err := goja.Body(map[string]goja.BodyField{
-		"absent":  goja.Scalar(""),
-		"present": goja.Scalar(`"here"`),
-		"nulled":  goja.Scalar(`null`),
+	body, err := assembleBody(map[string]bodyField{
+		"absent":  scalar(""),
+		"present": scalar(`"here"`),
+		"nulled":  scalar(`null`),
 	})
 	if err != nil {
 		t.Fatalf("Body: %v", err)

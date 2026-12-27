@@ -38,8 +38,6 @@ import (
 	"time"
 
 	luxlog "lux.network/log"
-
-	"hanzo.ai/cloud/goja"
 )
 
 // Who an event is about. Owner events carry a validated user; visitor events carry
@@ -89,7 +87,7 @@ func withDenials(ctx context.Context) (context.Context, *denials) {
 
 // deny answers a refusal and queues its event for the trail. A dispatch without a
 // queue (a caller outside Dispatch) still answers; it just leaves no row.
-func deny(ctx context.Context, status int, msg string, e event) (*goja.Response, error) {
+func deny(ctx context.Context, status int, msg string, e event) (*response, error) {
 	if d, ok := ctx.Value(denialsKey{}).(*denials); ok {
 		e.outcome = denied
 		d.events = append(d.events, e)
@@ -178,7 +176,7 @@ type auditRow struct {
 // the id of the last event of the previous page; ids sort by time, so "older than
 // the cursor" is one comparison and a page never repeats or skips a row that was
 // already there when it was asked for.
-func handleAuditList(ctx context.Context, tx *sql.Tx, params map[string]string) (*goja.Response, error) {
+func handleAuditList(ctx context.Context, tx *sql.Tx, params map[string]string) (*response, error) {
 	limit := defaultPage
 	if v := strings.TrimSpace(params["limit"]); v != "" {
 		n, err := strconv.Atoi(v)

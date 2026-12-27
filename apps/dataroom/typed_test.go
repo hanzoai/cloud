@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	_ "hanzo.ai/cloud/sdk/kit/master"
 	luxlog "lux.network/log"
@@ -279,7 +278,7 @@ func TestTypedReadsAreByteIdenticalToTheEngine(t *testing.T) {
 		} {
 			_, typed := req(t, app, "GET", c.path, org, "", nil)
 			resp, err := mounted.State.host.Dispatch(context.Background(), org,
-				goja.BaseRequest{Route: c.route, Params: c.params})
+				baseRequest{Route: c.route, Params: c.params})
 			if err != nil {
 				t.Fatalf("%s: engine dispatch: %v", c.route, err)
 			}

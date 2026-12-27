@@ -16,7 +16,6 @@ import (
 	"hanzo.ai/base/core"
 	"hanzo.ai/base/tools/types"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/harness/sqltest"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
@@ -341,7 +340,7 @@ func TestPlaneOpeningReturns503(t *testing.T) {
 	openWait = 20 * time.Millisecond
 	t.Cleanup(func() { openWait = prevWait })
 
-	seg := goja.TenantSegment("sloworg")
+	seg := tenantSegment("sloworg")
 	o, ok := mounted.pool.begin(seg)
 	if !ok {
 		t.Fatal("failed to start in-flight opening")

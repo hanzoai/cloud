@@ -17,7 +17,6 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
@@ -83,7 +82,7 @@ func TestUploadKeepsTheBytesOnObjectStorageUnderTheTenantsKey(t *testing.T) {
 			doc, _ := up["document"].(map[string]any)
 			key, _ := doc["fileKey"].(string)
 
-			prefix := "dataroom/" + goja.TenantSegment(org) + "/"
+			prefix := "dataroom/" + tenantSegment(org) + "/"
 			rest, ok := strings.CutPrefix(key, prefix)
 			if !ok {
 				t.Fatalf("%s: fileKey %q is not under the tenant's own prefix %q", org, key, prefix)

@@ -69,7 +69,6 @@ apps/auto harness/sqltest
 apps/auto piece/catalog
 apps/auto script
 apps/base apps/sites
-apps/base goja
 apps/base harness/sqltest
 apps/benchmark harness/sqltest
 apps/billing apps/account
@@ -87,7 +86,6 @@ apps/books money
 apps/bot apps/compute
 apps/campaign apps/event
 apps/campaign harness/sqltest
-apps/captable goja
 apps/captable harness/sqltest
 apps/catalog apps/index
 apps/catalog apps/projects
@@ -140,7 +138,6 @@ apps/crawl internal/driver
 apps/crawl harness/planetest
 apps/crm harness/basetest
 apps/crm harness/sqltest
-apps/dataroom goja
 apps/dataroom internal/magic
 apps/dataroom harness/sqltest
 apps/dataset datastore
@@ -171,7 +168,6 @@ apps/entitlement money
 apps/environment harness/sqltest
 apps/erp apps/framework
 apps/erp harness/planetest
-apps/esign goja
 apps/esign harness/sqltest
 apps/eval datastore
 apps/eval harness/sqltest
@@ -463,7 +459,6 @@ apps/treasury harness/sqltest
 apps/treasury money
 apps/triage apps/event
 apps/triage harness/sqltest
-apps/trust goja
 apps/trust harness/sqltest
 apps/usage datastore
 apps/usage finance

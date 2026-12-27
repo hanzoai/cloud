@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk/dialect"
 )
 
@@ -22,16 +21,16 @@ import (
 // company seeding, pooled handles and single-writer transactions via
 // dialect.BeginWrite.
 type engine struct {
-	base *goja.BaseHost
+	base *tenantStore
 }
 
 // newEngine opens a store-only per-tenant BaseHost rooted at dataDir.
 func newEngine(dataDir string) (*engine, error) {
-	base, err := goja.NewBase(goja.BaseConfig{
-		Name:    "captable",
-		Migrate: migrate,
-		DataDir: dataDir,
-		OnOpen:  seedCompany,
+	base, err := newTenantStore(tenantStoreConfig{
+		name:    "captable",
+		migrate: migrate,
+		dataDir: dataDir,
+		onOpen:  seedCompany,
 	})
 	if err != nil {
 		return nil, err
@@ -50,13 +49,13 @@ func (e *engine) Close() error {
 // Dispatch executes one named cap-table route against org's tenant store inside a
 // single serialized transaction. A response with status < 400 commits; a 4xx
 // refusal or an error rolls back, leaving the store untouched.
-func (e *engine) Dispatch(ctx context.Context, org string, req goja.BaseRequest) (*goja.Response, error) {
+func (e *engine) Dispatch(ctx context.Context, org string, req baseRequest) (*response, error) {
 	body, err := normalizeBody(req.Body)
 	if err != nil {
 		return nil, err
 	}
 
-	var resp *goja.Response
+	var resp *response
 	txErr := e.base.Tx(ctx, org, func(tx *sql.Tx) error {
 		r, hErr := e.handle(ctx, tx, org, req.Route, req.Params, body)
 		if hErr != nil {
@@ -86,7 +85,7 @@ func (e *engine) Dispatch(ctx context.Context, org string, req goja.BaseRequest)
 }
 
 // handle routes an operation name to its native Go handler inside tx.
-func (e *engine) handle(ctx context.Context, tx *sql.Tx, org, route string, params map[string]string, body any) (*goja.Response, error) {
+func (e *engine) handle(ctx context.Context, tx *sql.Tx, org, route string, params map[string]string, body any) (*response, error) {
 	id := ""
 	if params != nil {
 		id = params["id"]
@@ -193,7 +192,7 @@ func existsInCompany(ctx context.Context, tx *sql.Tx, query, id, org string) (bo
 
 // ---- company ----
 
-func handleGetCompany(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleGetCompany(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	var out captableCompany
 	err := tx.QueryRowContext(ctx, `
 		SELECT id, name, public_id, incorporation_type, incorporation_country,
@@ -213,7 +212,7 @@ func handleGetCompany(ctx context.Context, tx *sql.Tx, org string) (*goja.Respon
 	return jsonResponse(http.StatusOK, out)
 }
 
-func handleUpdateCompany(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleUpdateCompany(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	obj := asObj(body)
 	var v validator
 	name := v.reqString(obj, "name")
@@ -249,7 +248,7 @@ func handleUpdateCompany(ctx context.Context, tx *sql.Tx, org string, body any) 
 
 // ---- stakeholders ----
 
-func handleListStakeholders(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleListStakeholders(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT s.id, s.name, s.email, s.institution_name, s.stakeholder_type,
 		       s.current_relationship, s.tax_id, s.street_address, s.city,
@@ -293,7 +292,7 @@ var allowedRelationships = []string{
 	"BOARD_MEMBER", "CONSULTANT", "CONTRACTOR", "EX_EMPLOYEE", "OFFICER", "OTHER",
 }
 
-func handleAddStakeholders(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleAddStakeholders(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	var rawList []any
 	switch val := body.(type) {
 	case []any:
@@ -407,7 +406,7 @@ var stakeholderPatchCols = []struct {
 	{"zipcode", "zipcode", true},
 }
 
-func handleUpdateStakeholder(ctx context.Context, tx *sql.Tx, org, id string, body any) (*goja.Response, error) {
+func handleUpdateStakeholder(ctx context.Context, tx *sql.Tx, org, id string, body any) (*response, error) {
 	obj := asObj(body)
 
 	var sets []string
@@ -466,7 +465,7 @@ func handleUpdateStakeholder(ctx context.Context, tx *sql.Tx, org, id string, bo
 	return jsonResponse(http.StatusOK, captableUpdated{Message: "Stakeholder updated", Success: true})
 }
 
-func handleDeleteStakeholder(ctx context.Context, tx *sql.Tx, org, id string) (*goja.Response, error) {
+func handleDeleteStakeholder(ctx context.Context, tx *sql.Tx, org, id string) (*response, error) {
 	ok, err := existsInCompany(ctx, tx, `SELECT COUNT(*) FROM stakeholder WHERE id = $1 AND company_id = $2`, id, org)
 	if err != nil {
 		return nil, err
@@ -498,7 +497,7 @@ func handleDeleteStakeholder(ctx context.Context, tx *sql.Tx, org, id string) (*
 
 // ---- share classes ----
 
-func handleListShareClasses(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleListShareClasses(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT sc.id, sc.idx, sc.name, sc.class_type, sc.prefix,
 		       sc.initial_shares_authorized, sc.votes_per_share, sc.par_value,
@@ -582,7 +581,7 @@ func parseShareClassBody(ctx context.Context, tx *sql.Tx, org string, body any) 
 	return p, nil, nil
 }
 
-func handleCreateShareClass(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleCreateShareClass(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	p, vErrs, err := parseShareClassBody(ctx, tx, org, body)
 	if err != nil {
 		return nil, err
@@ -626,7 +625,7 @@ func handleCreateShareClass(ctx context.Context, tx *sql.Tx, org string, body an
 	})
 }
 
-func handleUpdateShareClass(ctx context.Context, tx *sql.Tx, org, id string, body any) (*goja.Response, error) {
+func handleUpdateShareClass(ctx context.Context, tx *sql.Tx, org, id string, body any) (*response, error) {
 	p, vErrs, err := parseShareClassBody(ctx, tx, org, body)
 	if err != nil {
 		return nil, err
@@ -665,7 +664,7 @@ func handleUpdateShareClass(ctx context.Context, tx *sql.Tx, org, id string, bod
 
 // ---- equity plans ----
 
-func handleListEquityPlans(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleListEquityPlans(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, name, board_approval_date, plan_effective_date,
 		       initial_shares_reserved, default_cancellation_behavior,
@@ -700,7 +699,7 @@ func handleListEquityPlans(ctx context.Context, tx *sql.Tx, org string) (*goja.R
 	return jsonResponse(http.StatusOK, out)
 }
 
-func handleCreateEquityPlan(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleCreateEquityPlan(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	obj := asObj(body)
 	var v validator
 	name := v.reqString(obj, "name")
@@ -750,7 +749,7 @@ func handleCreateEquityPlan(ctx context.Context, tx *sql.Tx, org string, body an
 
 // ---- shares ----
 
-func handleListShares(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleListShares(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT sh.id, sh.stakeholder_id, st.name, sh.share_class_id,
 		       sc.name, sc.class_type, sh.status, sh.certificate_id,
@@ -806,7 +805,7 @@ func handleListShares(ctx context.Context, tx *sql.Tx, org string) (*goja.Respon
 	return jsonResponse(http.StatusOK, out)
 }
 
-func handleAddShare(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleAddShare(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	obj := asObj(body)
 	var v validator
 	stakeholderID := v.reqString(obj, "stakeholderId")
@@ -889,7 +888,7 @@ func handleAddShare(ctx context.Context, tx *sql.Tx, org string, body any) (*goj
 	})
 }
 
-func handleTransferShares(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleTransferShares(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	obj := asObj(body)
 	var v validator
 	shareID := v.reqString(obj, "shareId")
@@ -1029,7 +1028,7 @@ func handleTransferShares(ctx context.Context, tx *sql.Tx, org string, body any)
 	})
 }
 
-func handleDeleteShare(ctx context.Context, tx *sql.Tx, org, id string) (*goja.Response, error) {
+func handleDeleteShare(ctx context.Context, tx *sql.Tx, org, id string) (*response, error) {
 	c := cancelled{instrument: instrumentShares, rowID: id}
 	var cls string
 	var price sql.NullFloat64
@@ -1053,7 +1052,7 @@ func handleDeleteShare(ctx context.Context, tx *sql.Tx, org, id string) (*goja.R
 // cancel records what a row held, then deletes it with del (which takes the row's id
 // and the company). The record is written first and in the same transaction, so a
 // deleted row's issuance stays on the ledger and a refusal leaves neither.
-func cancel(ctx context.Context, tx *sql.Tx, org string, c cancelled, del string) (*goja.Response, error) {
+func cancel(ctx context.Context, tx *sql.Tx, org string, c cancelled, del string) (*response, error) {
 	if err := recordCancellation(ctx, tx, org, c); err != nil {
 		return nil, err
 	}
@@ -1065,7 +1064,7 @@ func cancel(ctx context.Context, tx *sql.Tx, org string, c cancelled, del string
 
 // ---- options ----
 
-func handleListOptions(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleListOptions(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT o.id, o.stakeholder_id, st.name, o.equity_plan_id, ep.name,
 		       o.grant_id, o.quantity, o.exercise_price, o.type, o.status,
@@ -1103,7 +1102,7 @@ func handleListOptions(ctx context.Context, tx *sql.Tx, org string) (*goja.Respo
 	return jsonResponse(http.StatusOK, out)
 }
 
-func handleAddOption(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleAddOption(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	obj := asObj(body)
 	var v validator
 	grantID := v.reqString(obj, "grantId")
@@ -1172,7 +1171,7 @@ func handleAddOption(ctx context.Context, tx *sql.Tx, org string, body any) (*go
 	})
 }
 
-func handleDeleteOption(ctx context.Context, tx *sql.Tx, org, id string) (*goja.Response, error) {
+func handleDeleteOption(ctx context.Context, tx *sql.Tx, org, id string) (*response, error) {
 	c := cancelled{instrument: instrumentOption, rowID: id}
 	var cls, issued sql.NullString
 	var price float64
@@ -1195,7 +1194,7 @@ func handleDeleteOption(ctx context.Context, tx *sql.Tx, org, id string) (*goja.
 
 // ---- SAFEs ----
 
-func handleListSafes(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleListSafes(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT sf.id, sf.stakeholder_id, st.name, sf.public_id, sf.type, sf.status,
 		       sf.capital, sf.valuation_cap, sf.discount_rate, sf.mfn, sf.pro_rata,
@@ -1234,7 +1233,7 @@ func handleListSafes(ctx context.Context, tx *sql.Tx, org string) (*goja.Respons
 	return jsonResponse(http.StatusOK, out)
 }
 
-func handleCreateSafe(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleCreateSafe(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	obj := asObj(body)
 	var v validator
 	publicID := v.reqString(obj, "publicId")
@@ -1290,13 +1289,13 @@ func handleCreateSafe(ctx context.Context, tx *sql.Tx, org string, body any) (*g
 	})
 }
 
-func handleDeleteSafe(ctx context.Context, tx *sql.Tx, org, id string) (*goja.Response, error) {
+func handleDeleteSafe(ctx context.Context, tx *sql.Tx, org, id string) (*response, error) {
 	return deleteMoney(ctx, tx, org, id, instrumentSafe, "safe", "safe not found")
 }
 
 // deleteMoney deletes a SAFE or a convertible note, whose capital is money rather
 // than shares, recording what it held.
-func deleteMoney(ctx context.Context, tx *sql.Tx, org, id, instrument, table, missing string) (*goja.Response, error) {
+func deleteMoney(ctx context.Context, tx *sql.Tx, org, id, instrument, table, missing string) (*response, error) {
 	c := cancelled{instrument: instrument, rowID: id}
 	var capital float64
 	var issued sql.NullString
@@ -1317,7 +1316,7 @@ func deleteMoney(ctx context.Context, tx *sql.Tx, org, id, instrument, table, mi
 
 // ---- convertible notes ----
 
-func handleListConvertibles(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleListConvertibles(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT cn.id, cn.stakeholder_id, st.name, cn.public_id, cn.type, cn.status,
 		       cn.capital, cn.conversion_cap, cn.discount_rate, cn.interest_rate,
@@ -1354,7 +1353,7 @@ func handleListConvertibles(ctx context.Context, tx *sql.Tx, org string) (*goja.
 	return jsonResponse(http.StatusOK, out)
 }
 
-func handleCreateConvertible(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleCreateConvertible(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	obj := asObj(body)
 	var v validator
 	publicID := v.reqString(obj, "publicId")
@@ -1410,7 +1409,7 @@ func handleCreateConvertible(ctx context.Context, tx *sql.Tx, org string, body a
 	})
 }
 
-func handleDeleteConvertible(ctx context.Context, tx *sql.Tx, org, id string) (*goja.Response, error) {
+func handleDeleteConvertible(ctx context.Context, tx *sql.Tx, org, id string) (*response, error) {
 	return deleteMoney(ctx, tx, org, id, instrumentNote, "convertible_note", "convertible note not found")
 }
 
@@ -1435,7 +1434,7 @@ func scanRound(scanner interface{ Scan(dest ...any) error }) (captableRound, err
 	return r, nil
 }
 
-func handleListRounds(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleListRounds(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, name, round_type, status, target_amount, raised_amount,
 		       pre_money_valuation, price_per_share, share_class_id, close_date,
@@ -1462,7 +1461,7 @@ func handleListRounds(ctx context.Context, tx *sql.Tx, org string) (*goja.Respon
 	return jsonResponse(http.StatusOK, out)
 }
 
-func handleCreateRound(ctx context.Context, tx *sql.Tx, org string, body any) (*goja.Response, error) {
+func handleCreateRound(ctx context.Context, tx *sql.Tx, org string, body any) (*response, error) {
 	obj := asObj(body)
 	var v validator
 	name := v.reqString(obj, "name")
@@ -1521,7 +1520,7 @@ func handleCreateRound(ctx context.Context, tx *sql.Tx, org string, body any) (*
 	})
 }
 
-func handleGetRound(ctx context.Context, tx *sql.Tx, org, id string) (*goja.Response, error) {
+func handleGetRound(ctx context.Context, tx *sql.Tx, org, id string) (*response, error) {
 	round, err := scanRound(tx.QueryRowContext(ctx, `
 		SELECT id, name, round_type, status, target_amount, raised_amount,
 		       pre_money_valuation, price_per_share, share_class_id, close_date,
@@ -1578,7 +1577,7 @@ func handleGetRound(ctx context.Context, tx *sql.Tx, org, id string) (*goja.Resp
 	})
 }
 
-func handleCloseRound(ctx context.Context, tx *sql.Tx, org, id string, body any) (*goja.Response, error) {
+func handleCloseRound(ctx context.Context, tx *sql.Tx, org, id string, body any) (*response, error) {
 	obj := asObj(body)
 	closeDate := todayUTC()
 	if d := optDateString(obj, "closeDate"); d != nil && strings.TrimSpace(*d) != "" {
@@ -1607,7 +1606,7 @@ func handleCloseRound(ctx context.Context, tx *sql.Tx, org, id string, body any)
 	return jsonResponse(http.StatusOK, captableUpdated{Message: "Round closed", Success: true})
 }
 
-func handleListInvestments(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleListInvestments(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT inv.id, inv.round_id, inv.stakeholder_id, st.name,
 		       inv.share_class_id, inv.amount, inv.shares, inv.date
@@ -1640,7 +1639,7 @@ func handleListInvestments(ctx context.Context, tx *sql.Tx, org string) (*goja.R
 	return jsonResponse(http.StatusOK, out)
 }
 
-func handleAddInvestment(ctx context.Context, tx *sql.Tx, org, roundID string, body any) (*goja.Response, error) {
+func handleAddInvestment(ctx context.Context, tx *sql.Tx, org, roundID string, body any) (*response, error) {
 	obj := asObj(body)
 	var v validator
 	stakeholderID := v.reqString(obj, "stakeholderId")
@@ -1768,7 +1767,7 @@ func handleAddInvestment(ctx context.Context, tx *sql.Tx, org, roundID string, b
 // and per-class ownership percentages in hundredths of a percent that add to
 // exactly 100.00, per-share-class authorized vs. issued totals, unconverted
 // SAFE/note capital, and round totals.
-func handleSummary(ctx context.Context, tx *sql.Tx, org string) (*goja.Response, error) {
+func handleSummary(ctx context.Context, tx *sql.Tx, org string) (*response, error) {
 	var company captableSummaryCompany
 	err := tx.QueryRowContext(ctx, `SELECT id, name FROM company WHERE id = $1`, org).Scan(&company.ID, &company.Name)
 	if errors.Is(err, sql.ErrNoRows) {

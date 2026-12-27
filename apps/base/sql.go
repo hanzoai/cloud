@@ -42,7 +42,6 @@ import (
 	"hanzo.ai/namespace"
 	luxlog "lux.network/log"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 )
@@ -69,8 +68,17 @@ const (
 // dialer opens a pool of its own on a schema each time it is called.
 type dialer = func() (*sql.DB, error)
 
-// enc is the alphabet a tenant segment is written in (goja.TenantSegment).
+// enc is the alphabet a tenant segment is written in (tenantSegment).
 var enc = base32.StdEncoding.WithPadding(base32.NoPadding)
+
+// tenantSegment maps an org key to an injective, traversal-safe directory
+// segment: lowercased unpadded base32 of the raw org bytes.
+func tenantSegment(tenant string) string {
+	if tenant == "" {
+		return ""
+	}
+	return strings.ToLower(enc.EncodeToString([]byte(tenant)))
+}
 
 // namespaceOf names the namespace an org's Base is stored under. The platform's own
 // Base, which belongs to no tenant, is the system namespace.
@@ -94,7 +102,7 @@ func orgOf(seg string) (string, error) {
 		return "", fmt.Errorf("%q is not a Base directory", seg)
 	}
 	org := string(raw)
-	if goja.TenantSegment(org) != seg {
+	if tenantSegment(org) != seg {
 		return "", fmt.Errorf("%q does not encode the org it decodes to", seg)
 	}
 	return org, nil
@@ -364,7 +372,7 @@ func (p *pool) settle(ctx context.Context, org string) error {
 	}
 	// Only through an open that is single-flighted with the requests: the entry in
 	// flight is how a request for this org waits for the sweep, and the reverse.
-	seg := goja.TenantSegment(org)
+	seg := tenantSegment(org)
 	o, mine := p.begin(seg)
 	if !mine {
 		return locus.ErrMoving

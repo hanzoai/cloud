@@ -22,7 +22,6 @@ import (
 	baseapp "hanzo.ai/base"
 	"hanzo.ai/base/apis"
 	"hanzo.ai/base/graph"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/locus"
 	luxlog "lux.network/log"
@@ -44,7 +43,7 @@ const (
 // ({DataDir}/base/{TenantSegment}/), the "prod = SQLite per tenant" rule
 // (HIP-0302). Apps open lazily on first request, migrate once, and are pooled
 // (LRU-capped, idle-evicted). Concurrent opens of the same org are
-// single-flighted under mu. The org→segment encoding is goja.TenantSegment —
+// single-flighted under mu. The org→segment encoding is tenantSegment —
 // the ONE injective, traversal-safe tenant→path encoder, shared so an org maps
 // to exactly one physical identity everywhere in the binary.
 type pool struct {
@@ -200,7 +199,7 @@ func (p *pool) get(org string, pin bool) (*appEntry, error) {
 	if strings.TrimSpace(org) == "" {
 		return nil, fmt.Errorf("base: empty org")
 	}
-	seg := goja.TenantSegment(org)
+	seg := tenantSegment(org)
 	deadline := time.NewTimer(openWait)
 	defer deadline.Stop()
 	for {

@@ -19,7 +19,6 @@ import (
 
 	"hanzo.ai/base/core"
 	"hanzo.ai/base/tools/filesystem"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/locus"
@@ -209,7 +208,7 @@ func TestBaseMovesToHanzoSQL(t *testing.T) {
 		t.Fatalf("shutdown: %v", err)
 	}
 	for org := range orgs {
-		if _, err := os.Stat(filepath.Join(dataDir, "base", goja.TenantSegment(org), dataFile)); err != nil {
+		if _, err := os.Stat(filepath.Join(dataDir, "base", tenantSegment(org), dataFile)); err != nil {
 			t.Fatalf("the Base of %s has no file to move: %v", org, err)
 		}
 	}
@@ -258,7 +257,7 @@ func TestBaseMovesToHanzoSQL(t *testing.T) {
 
 	// A write now is the server's: it is not in the file.
 	ns, _ := namespaceOf("acme")
-	if place, _ := locus.WhereAt(ns, dataSub, filepath.Join(dataDir, "base", goja.TenantSegment("acme"), dataFile)); place != locus.OnServer {
+	if place, _ := locus.WhereAt(ns, dataSub, filepath.Join(dataDir, "base", tenantSegment("acme"), dataFile)); place != locus.OnServer {
 		t.Fatalf("acme's Base is not on the server after its move")
 	}
 	if code, body := req(t, app, http.MethodPost, "/v1/base/collections/things/records", "acme",
@@ -311,7 +310,7 @@ func TestABaseOnEitherEngine(t *testing.T) {
 			t.Fatalf("a token of initech is held by hooli, or initech cannot sign in (%v)", ok)
 		}
 
-		_, err := os.Stat(filepath.Join(dataDir, "base", goja.TenantSegment("initech"), dataFile))
+		_, err := os.Stat(filepath.Join(dataDir, "base", tenantSegment("initech"), dataFile))
 		onServer := locus.DSN() != ""
 		if onServer == (err == nil) {
 			t.Fatalf("on the server=%v and the file's stat says %v", onServer, err)
@@ -338,7 +337,7 @@ func TestSweepMovesTheBasesNobodyOpened(t *testing.T) {
 	mounted.pool.sweep(context.Background())
 
 	ns, _ := namespaceOf("umbrella")
-	place, err := locus.WhereAt(ns, dataSub, filepath.Join(dataDir, "base", goja.TenantSegment("umbrella"), dataFile))
+	place, err := locus.WhereAt(ns, dataSub, filepath.Join(dataDir, "base", tenantSegment("umbrella"), dataFile))
 	if err != nil || place != locus.OnServer {
 		t.Fatalf("the sweep left umbrella on its file: %v %v", place, err)
 	}
@@ -355,7 +354,7 @@ func TestAMovingBaseHoldsOnlyItsOwnOrg(t *testing.T) {
 	t.Cleanup(func() { _ = Shutdown(context.Background()) })
 	p := mounted.pool
 
-	o, mine := p.begin(goja.TenantSegment("slow"))
+	o, mine := p.begin(tenantSegment("slow"))
 	if !mine {
 		t.Fatal("could not claim the open of slow")
 	}
@@ -369,7 +368,7 @@ func TestAMovingBaseHoldsOnlyItsOwnOrg(t *testing.T) {
 	if _, err := p.appFor("slow"); !errors.Is(err, errOpening) {
 		t.Fatalf("the moving org's request got %v, want to be told to try again", err)
 	}
-	p.end(goja.TenantSegment("slow"), o, nil, errOpening)
+	p.end(tenantSegment("slow"), o, nil, errOpening)
 	if _, err := p.appFor("slow"); err != nil {
 		t.Fatalf("the org is not served once its open ended: %v", err)
 	}

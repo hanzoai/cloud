@@ -35,7 +35,6 @@ import (
 	"time"
 
 	"hanzo.ai/authz"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -142,7 +141,7 @@ func (o ops) readCenter(ctx context.Context, in *slugRef) (*trustPage, error) {
 
 // trustAsk is a party asking to read what an auditor signed.
 type trustAsk struct {
-	goja.SizedIn
+	sizedIn
 	// Accept must be true when the centre states an NDA. The text accepted is
 	// recorded verbatim on the request, so a later edit to the NDA cannot rewrite
 	// what this party agreed to.
@@ -169,7 +168,7 @@ func (in *trustAsk) UnmarshalJSON(b []byte) error {
 	type body trustAsk // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = trustAsk(v)
 	return nil
 }
@@ -432,7 +431,7 @@ func (o ops) readDesk(ctx context.Context, _ *cloud.Unit) (*trustDesk, error) {
 
 // trustSettings is what an org decides about its own centre.
 type trustSettings struct {
-	goja.SizedIn
+	sizedIn
 	// Name is the centre's display name. Required to publish.
 	Name string `json:"name,omitempty" url:"-"`
 	// Nda is the text a party must accept before asking for a document. Optional;
@@ -455,7 +454,7 @@ func (in *trustSettings) UnmarshalJSON(b []byte) error {
 	type body trustSettings // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = trustSettings(v)
 	return nil
 }
@@ -536,7 +535,7 @@ func (o ops) setCenter(ctx context.Context, in *trustSettings) (*trustDesk, erro
 
 // trustPublish is an item to publish on the caller org's centre.
 type trustPublish struct {
-	goja.SizedIn
+	sizedIn
 	// Attester is who vouched for it: "self" for anything the org states itself, or
 	// "auditor" for anything an independent auditor put their name to. REQUIRED, and
 	// anything other than "self" is read as "auditor" — the safe direction, since an
@@ -571,7 +570,7 @@ func (in *trustPublish) UnmarshalJSON(b []byte) error {
 	type body trustPublish // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = trustPublish(v)
 	return nil
 }
@@ -646,7 +645,7 @@ func (o ops) publish(ctx context.Context, in *trustPublish) (*trustItemView, err
 		// being in it is the state this is reaching for.
 		if err := o.run(ctx, org, "datarooms.addDocument", map[string]string{"id": room},
 			map[string]any{"documentId": in.Document}, nil); err != nil {
-			var be *goja.BundleErr
+			var be *bundleErr
 			if !errors.As(err, &be) || be.Status != http.StatusConflict {
 				return nil, err
 			}
@@ -676,7 +675,7 @@ func (o ops) publish(ctx context.Context, in *trustPublish) (*trustItemView, err
 // omitted one is left as it stands, so a caller changing one thing does not have to
 // restate the rest and cannot blank a field by forgetting it.
 type trustEdit struct {
-	goja.SizedIn
+	sizedIn
 	// Body replaces the item's content.
 	Body *string `json:"body,omitempty" url:"-"`
 	// Document replaces the file the item points at — this is how a report is
@@ -705,7 +704,7 @@ func (in *trustEdit) UnmarshalJSON(b []byte) error {
 	type body trustEdit // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = trustEdit(v)
 	return nil
 }
@@ -804,7 +803,7 @@ UPDATE trust_artifact SET name=$1,summary=$2,framework=$3,body=$4,document_id=$5
 
 // trustDecision answers one request.
 type trustDecision struct {
-	goja.SizedIn
+	sizedIn
 	// Days is how long the grant stays open, from now. Optional; 14 by default and
 	// 365 at most — a longer release is describing a customer relationship rather
 	// than a document.
@@ -821,7 +820,7 @@ func (in *trustDecision) UnmarshalJSON(b []byte) error {
 	type body trustDecision // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = trustDecision(v)
 	return nil
 }

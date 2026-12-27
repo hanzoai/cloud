@@ -23,8 +23,6 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/sdk"
-
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
@@ -129,7 +127,7 @@ func (o baseOps) describe(org string) baseView {
 	if s == nil || s.pool == nil {
 		return v
 	}
-	dir := filepath.Join(s.pool.dir, goja.TenantSegment(org))
+	dir := filepath.Join(s.pool.dir, tenantSegment(org))
 	fi, err := os.Stat(filepath.Join(dir, "data.db"))
 	if err != nil {
 		return v

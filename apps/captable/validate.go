@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk/dialect"
 )
 
@@ -507,20 +506,20 @@ type dialectTextEnvelope struct {
 // BaseHost.Tx rolls back the transaction atomically while Dispatch still
 // returns the handler's exact response envelope to the caller.
 type errRollback struct {
-	resp *goja.Response
+	resp *response
 }
 
 func (e *errRollback) Error() string { return "rollback" }
 
-func jsonResponse(status int, payload any) (*goja.Response, error) {
+func jsonResponse(status int, payload any) (*response, error) {
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
 	}
-	return &goja.Response{Status: status, Body: b}, nil
+	return &response{Status: status, Body: b}, nil
 }
 
-func validationResp(errs ...string) (*goja.Response, error) {
+func validationResp(errs ...string) (*response, error) {
 	return jsonResponse(http.StatusBadRequest, validationEnvelope{
 		Errors:  errs,
 		Message: "Validation failed",
@@ -528,21 +527,21 @@ func validationResp(errs ...string) (*goja.Response, error) {
 	})
 }
 
-func notFoundResp(msg string) (*goja.Response, error) {
+func notFoundResp(msg string) (*response, error) {
 	return jsonResponse(http.StatusNotFound, errorEnvelope{
 		Message: msg,
 		Success: false,
 	})
 }
 
-func conflictResp(msg string) (*goja.Response, error) {
+func conflictResp(msg string) (*response, error) {
 	return jsonResponse(http.StatusConflict, errorEnvelope{
 		Message: msg,
 		Success: false,
 	})
 }
 
-func dialectRefusedResp(err error) (*goja.Response, error) {
+func dialectRefusedResp(err error) (*response, error) {
 	return jsonResponse(http.StatusBadRequest, dialectTextEnvelope{
 		Error: err.Error(),
 	})

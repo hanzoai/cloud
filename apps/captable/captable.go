@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
@@ -82,7 +81,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// Then the engine's own envelope: a typed op that must answer a 400, 404, 409
 	// or 500 returns a goja.BundleErr, and this writes those bytes back verbatim.
 	// Also before the leaves, for the same registration-order reason.
-	g.Use(goja.Envelope())
+	g.Use(envelope())
 
 	// Each op is declared on the GROUP, so its path is the prefix composed with its
 	// leaf — the same composition the router does, and the identity every
@@ -219,7 +218,7 @@ func dispatch(s *cloud.Service[state], c *zip.Ctx, route string, params map[stri
 			}
 		}
 	}
-	resp, err := s.State.host.Dispatch(c.Context(), org, goja.BaseRequest{
+	resp, err := s.State.host.Dispatch(c.Context(), org, baseRequest{
 		Route:  route,
 		Params: params,
 		Body:   body,

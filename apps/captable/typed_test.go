@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"
@@ -35,7 +34,7 @@ var typedReads = map[string]string{
 // status and body verbatim.
 func engineBytes(t *testing.T, org, route string, params map[string]string) (int, []byte) {
 	t.Helper()
-	resp, err := mounted.State.host.Dispatch(context.Background(), org, goja.BaseRequest{Route: route, Params: params})
+	resp, err := mounted.State.host.Dispatch(context.Background(), org, baseRequest{Route: route, Params: params})
 	if err != nil {
 		t.Fatalf("engine dispatch %s: %v", route, err)
 	}

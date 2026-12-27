@@ -17,7 +17,6 @@ import (
 
 	luxlog "lux.network/log"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/internal/magic"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
@@ -153,7 +152,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// {"error": …} returns a goja.BundleErr (the kit shared with the other native
 	// planes), and this writes those bytes back verbatim. Also before the leaves,
 	// for the same registration-order reason.
-	g.Use(goja.Envelope())
+	g.Use(envelope())
 	// Then what every answer here says about being kept. See held.
 	g.Use(held())
 
@@ -483,7 +482,7 @@ func blobKey(org string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "dataroom/" + goja.TenantSegment(org) + "/" + rk, nil
+	return "dataroom/" + tenantSegment(org) + "/" + rk, nil
 }
 
 // store is the one way a file enters the data room, for the upload route and for
@@ -495,7 +494,7 @@ func blobKey(org string) (string, error) {
 //
 // The answer is the engine's own (status, body) for the new document, or an error
 // that carries the HTTP status of what went wrong before the engine was reached.
-func store(ctx context.Context, log luxlog.Logger, st state, org, name, contentType, pages string, data []byte) (*goja.Response, error) {
+func store(ctx context.Context, log luxlog.Logger, st state, org, name, contentType, pages string, data []byte) (*response, error) {
 	if len(data) == 0 {
 		return nil, zip.ErrBadRequest("empty body: send the file bytes as the request body")
 	}
@@ -526,7 +525,7 @@ func store(ctx context.Context, log luxlog.Logger, st state, org, name, contentT
 	if pages != "" {
 		body["numPages"] = pages
 	}
-	resp, err := st.host.Dispatch(ctx, org, goja.BaseRequest{Route: "documents.create", Body: body})
+	resp, err := st.host.Dispatch(ctx, org, baseRequest{Route: "documents.create", Body: body})
 	if err != nil || resp.Status != http.StatusOK {
 		if delErr := st.blob.Delete(ctx, key); delErr != nil {
 			log.Error("dataroom: stored bytes of a refused document were not removed", "key", key, "err", delErr)
@@ -545,7 +544,7 @@ func adminDownload(s *cloud.Service[state], c *zip.Ctx) error {
 	if err != nil {
 		return err
 	}
-	resp, err := s.State.host.Dispatch(c.Context(), org, goja.BaseRequest{
+	resp, err := s.State.host.Dispatch(c.Context(), org, baseRequest{
 		Route: "documents.file", Params: map[string]string{"id": c.Param("id")},
 	})
 	if err != nil {
@@ -561,7 +560,7 @@ func viewerDownload(s *cloud.Service[state], c *zip.Ctx) error {
 	if err != nil || !ok {
 		return zip.ErrNotFound("link not found")
 	}
-	resp, err := s.State.host.Dispatch(c.Context(), org, goja.BaseRequest{
+	resp, err := s.State.host.Dispatch(c.Context(), org, baseRequest{
 		Route:  "view.file",
 		Params: map[string]string{"linkId": linkID, "documentId": c.Param("documentId")},
 		Query:  map[string]string{"viewId": c.Query("viewId"), "download": c.Query("download")},
@@ -587,7 +586,7 @@ func viewerDownload(s *cloud.Service[state], c *zip.Ctx) error {
 //
 // The stream honours a single HTTP Range (and says so with Accept-Ranges), so a PDF
 // viewer can fetch the pages it shows rather than the whole file.
-func streamFile(s *cloud.Service[state], c *zip.Ctx, org string, resp *goja.Response) error {
+func streamFile(s *cloud.Service[state], c *zip.Ctx, org string, resp *response) error {
 	if resp.Status != http.StatusOK {
 		c.SetHeader("Content-Type", "application/json")
 		return c.Bytes(resp.Status, resp.Body)
@@ -734,7 +733,7 @@ func disposition(name string) string {
 // write dispatches one engine route on the tenant's store (one transaction per
 // request) and writes {status, body}.
 func write(s *cloud.Service[state], c *zip.Ctx, org, route string, params, query map[string]string, body any) error {
-	resp, err := s.State.host.Dispatch(c.Context(), org, goja.BaseRequest{
+	resp, err := s.State.host.Dispatch(c.Context(), org, baseRequest{
 		Route: route, Params: params, Query: query, Body: body,
 	})
 	if err != nil {

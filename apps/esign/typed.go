@@ -9,7 +9,7 @@ package esign
 //   - A refusal is {"error":"..."} under its own status: errResp builds it as a
 //     goja.BundleErr and goja.Envelope writes the status and bytes back verbatim,
 //     where zip's own error path would render {status,code,error} instead.
-//   - Caller-supplied scalars are goja.Scalar (and goja.Raw for arbitrary JSON
+//   - Caller-supplied scalars are scalar (and raw for arbitrary JSON
 //     fieldMeta): the JSON token as it arrived, coerced leniently in store.go, so a
 //     number sent as a title is stored as its digits and a numeric string sent as
 //     a page is a number.
@@ -25,7 +25,6 @@ import (
 	"errors"
 	"net/http"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -118,7 +117,7 @@ func (o ops) signer(in esignTokenRef) (string, error) {
 var errUnreadable = errors.New("invalid JSON body")
 
 // unreadable reports the parse refusal for a body Fill has already measured.
-func unreadable(size goja.SizedIn, b []byte) error {
+func unreadable(size sizedIn, b []byte) error {
 	if size.Oversize() || len(b) == 0 || json.Valid(b) {
 		return nil
 	}
@@ -145,7 +144,7 @@ type esignRef struct {
 // recipients and fields were fixed when they were added — but it measures the body
 // anyway: a body past maxBody is refused with 413, after the tenant is resolved.
 type esignSendIn struct {
-	goja.SizedIn
+	sizedIn
 	// ID is the document to send. The URL is the addressing authority.
 	ID string `json:"id"`
 }
@@ -156,18 +155,18 @@ type esignSendIn struct {
 func (in *esignSendIn) UnmarshalJSON(b []byte) error {
 	type alias esignSendIn
 	in.Fill(maxBody, b, (*alias)(in))
-	return unreadable(in.SizedIn, b)
+	return unreadable(in.sizedIn, b)
 }
 
 // esignVoidIn cancels a draft or pending document with an optional reason.
 type esignVoidIn struct {
-	goja.SizedIn
+	sizedIn
 	// ID is the document to void. It is the path segment, kept out of the body
 	// so a body naming another document cannot redirect the write.
 	ID string `json:"-" url:"id"`
 	// Reason is why the document is being voided. Optional, stored on the audit
 	// trail with the void event.
-	Reason goja.Scalar `json:"reason,omitempty" url:"-"`
+	Reason scalar `json:"reason,omitempty" url:"-"`
 }
 
 // UnmarshalJSON measures the body against maxBody and refuses bytes that are not
@@ -176,36 +175,36 @@ type esignVoidIn struct {
 func (in *esignVoidIn) UnmarshalJSON(b []byte) error {
 	type alias esignVoidIn
 	in.Fill(maxBody, b, (*alias)(in))
-	return unreadable(in.SizedIn, b)
+	return unreadable(in.sizedIn, b)
 }
 
 // esignUploadIn is the PDF and the covering note that open a draft.
 type esignUploadIn struct {
-	goja.SizedIn
+	sizedIn
 	// Title is the document's name, shown to every recipient and used to build the
 	// download filename. Required — a request without one is refused and nothing is
 	// stored.
-	Title goja.Scalar `json:"title,omitempty" url:"-"`
+	Title scalar `json:"title,omitempty" url:"-"`
 	// PdfBase64 is the document itself, base64-encoded; a `data:` URL prefix is
 	// accepted and stripped. Required, and it must be a PDF the platform can read
 	// and stamp — anything else is a 400 here rather than a failure when the last
 	// signer completes. The bytes go to object storage rather than
 	// into the tenant database, and this ORIGINAL is kept under its own key so it
 	// survives sealing untouched.
-	PdfBase64 goja.Scalar `json:"pdfBase64,omitempty" url:"-"`
+	PdfBase64 scalar `json:"pdfBase64,omitempty" url:"-"`
 	// ExternalID is your own identifier for this document, stored and echoed back
 	// so a document here can be matched to a record in your system. Optional.
-	ExternalID goja.Scalar `json:"externalId,omitempty" url:"-"`
+	ExternalID scalar `json:"externalId,omitempty" url:"-"`
 	// Subject is the subject line of the invitation email each signer is sent when
 	// the document goes out. Optional; the default is "Please sign:" and the title.
-	Subject goja.Scalar `json:"subject,omitempty" url:"-"`
+	Subject scalar `json:"subject,omitempty" url:"-"`
 	// Message is the covering note in the invitation email, above the link.
 	// Optional. It is set as text, never as markup.
-	Message goja.Scalar `json:"message,omitempty" url:"-"`
+	Message scalar `json:"message,omitempty" url:"-"`
 	// SigningOrder chooses PARALLEL — the default, where everyone may sign at once
 	// — or SEQUENTIAL, where each signer waits for the ones ahead of them. Anything
 	// else reads as PARALLEL, and the choice is fixed for the document's life.
-	SigningOrder goja.Scalar `json:"signingOrder,omitempty" url:"-"`
+	SigningOrder scalar `json:"signingOrder,omitempty" url:"-"`
 }
 
 // UnmarshalJSON measures the body against maxBody and refuses bytes that are not
@@ -214,30 +213,30 @@ type esignUploadIn struct {
 func (in *esignUploadIn) UnmarshalJSON(b []byte) error {
 	type alias esignUploadIn
 	in.Fill(maxBody, b, (*alias)(in))
-	return unreadable(in.SizedIn, b)
+	return unreadable(in.sizedIn, b)
 }
 
 // esignRecipientIn is the person being asked to sign.
 type esignRecipientIn struct {
-	goja.SizedIn
+	sizedIn
 	// ID is the draft to add them to. It is the path segment, kept out of the body
 	// so a body naming another document cannot redirect the write.
 	ID string `json:"-" url:"id"`
 	// Email is where the signing link is mailed when the document is sent,
 	// lower-cased on the way in. Required.
-	Email goja.Scalar `json:"email,omitempty" url:"-"`
+	Email scalar `json:"email,omitempty" url:"-"`
 	// Name is the recipient's display name, also the fallback a NAME field is
 	// filled with when they leave it blank. Optional.
-	Name goja.Scalar `json:"name,omitempty" url:"-"`
+	Name scalar `json:"name,omitempty" url:"-"`
 	// Role is SIGNER (the default), CC, VIEWER, APPROVER or ASSISTANT; anything
 	// else reads as SIGNER. A CC recipient is recorded as already complete, because
 	// they are never asked to sign. SIGNER and APPROVER are the roles a document
 	// waits for before it can seal.
-	Role goja.Scalar `json:"role,omitempty" url:"-"`
+	Role scalar `json:"role,omitempty" url:"-"`
 	// SigningOrder is this recipient's position when the document is SEQUENTIAL —
 	// lower signs first, and ties fall back to the order they were added. Ignored
 	// by a PARALLEL document. Optional.
-	SigningOrder goja.Scalar `json:"signingOrder,omitempty" url:"-"`
+	SigningOrder scalar `json:"signingOrder,omitempty" url:"-"`
 }
 
 // UnmarshalJSON measures the body against maxBody and refuses bytes that are not
@@ -246,39 +245,39 @@ type esignRecipientIn struct {
 func (in *esignRecipientIn) UnmarshalJSON(b []byte) error {
 	type alias esignRecipientIn
 	in.Fill(maxBody, b, (*alias)(in))
-	return unreadable(in.SizedIn, b)
+	return unreadable(in.sizedIn, b)
 }
 
 // esignFieldIn places one field on the page for one recipient.
 type esignFieldIn struct {
-	goja.SizedIn
+	sizedIn
 	// ID is the draft to place the field on. It is the path segment, kept out of
 	// the body so a body naming another document cannot redirect the write.
 	ID string `json:"-" url:"id"`
 	// RecipientID is who must fill this field. Required, and it must belong to this
 	// document — a recipient from elsewhere is refused rather than silently
 	// accepted.
-	RecipientID goja.Scalar `json:"recipientId,omitempty" url:"-"`
+	RecipientID scalar `json:"recipientId,omitempty" url:"-"`
 	// Type is what the field collects: SIGNATURE, FREE_SIGNATURE, INITIALS, NAME,
 	// EMAIL, DATE, TEXT, NUMBER, RADIO, CHECKBOX or DROPDOWN. Required, and
 	// anything else is refused.
-	Type goja.Scalar `json:"type,omitempty" url:"-"`
+	Type scalar `json:"type,omitempty" url:"-"`
 	// Page is the 1-based page the field sits on, defaulting to 1.
-	Page goja.Scalar `json:"page,omitempty" url:"-"`
+	Page scalar `json:"page,omitempty" url:"-"`
 	// PositionX is the field's horizontal position on that page, defaulting to 0.
-	PositionX goja.Scalar `json:"positionX,omitempty" url:"-"`
+	PositionX scalar `json:"positionX,omitempty" url:"-"`
 	// PositionY is the field's vertical position on that page, defaulting to 0.
-	PositionY goja.Scalar `json:"positionY,omitempty" url:"-"`
+	PositionY scalar `json:"positionY,omitempty" url:"-"`
 	// Width is the field's width, defaulting to -1, which means the renderer
 	// chooses one when the document is sealed.
-	Width goja.Scalar `json:"width,omitempty" url:"-"`
+	Width scalar `json:"width,omitempty" url:"-"`
 	// Height is the field's height, defaulting to -1, which means the renderer
 	// chooses one when the document is sealed.
-	Height goja.Scalar `json:"height,omitempty" url:"-"`
+	Height scalar `json:"height,omitempty" url:"-"`
 	// FieldMeta is your own metadata for this field — a label, a placeholder, a
 	// required flag — stored verbatim and handed back on every read of the
 	// document. Any JSON, and esign never interprets it.
-	FieldMeta goja.Raw `json:"fieldMeta,omitempty" url:"-"`
+	FieldMeta raw `json:"fieldMeta,omitempty" url:"-"`
 }
 
 // UnmarshalJSON measures the body against maxBody and refuses bytes that are not
@@ -287,7 +286,7 @@ type esignFieldIn struct {
 func (in *esignFieldIn) UnmarshalJSON(b []byte) error {
 	type alias esignFieldIn
 	in.Fill(maxBody, b, (*alias)(in))
-	return unreadable(in.SizedIn, b)
+	return unreadable(in.sizedIn, b)
 }
 
 // esignFieldRef addresses one field of one of the caller org's documents. Both are
@@ -319,7 +318,7 @@ type esignTokenRef struct {
 
 // esignValueIn fills in one of the signer's fields.
 type esignValueIn struct {
-	goja.SizedIn
+	sizedIn
 	esignTokenRef
 	// FieldID is the field being filled. It must belong to this recipient: another
 	// recipient's field is refused even under a valid token.
@@ -329,12 +328,12 @@ type esignValueIn struct {
 	// side — or a typed name of at most 200 characters; a DATE, NAME or EMAIL field
 	// falls back to today, the recipient's name or their email when this is omitted;
 	// every other type requires it.
-	Value goja.Scalar `json:"value,omitempty" url:"-"`
+	Value scalar `json:"value,omitempty" url:"-"`
 	// IsBase64 marks Value as drawn signature image bytes rather than a typed
 	// signature. Only a signature field reads it, and a `data:` URL prefix is
 	// stripped. A Value that is a `data:image/` URL is an image whether or not this
 	// is set, since a typed name is never one.
-	IsBase64 goja.Scalar `json:"isBase64,omitempty" url:"-"`
+	IsBase64 scalar `json:"isBase64,omitempty" url:"-"`
 }
 
 // UnmarshalJSON measures the body against maxBody and refuses bytes that are not
@@ -343,16 +342,16 @@ type esignValueIn struct {
 func (in *esignValueIn) UnmarshalJSON(b []byte) error {
 	type alias esignValueIn
 	in.Fill(maxBody, b, (*alias)(in))
-	return unreadable(in.SizedIn, b)
+	return unreadable(in.sizedIn, b)
 }
 
 // esignRejectIn declines to sign.
 type esignRejectIn struct {
-	goja.SizedIn
+	sizedIn
 	esignTokenRef
 	// Reason is why the signer is declining. Optional, stored, and written onto the
 	// audit trail with the rejection — it is what the sender sees.
-	Reason goja.Scalar `json:"reason,omitempty" url:"-"`
+	Reason scalar `json:"reason,omitempty" url:"-"`
 }
 
 // UnmarshalJSON measures the body against maxBody and refuses bytes that are not
@@ -361,7 +360,7 @@ type esignRejectIn struct {
 func (in *esignRejectIn) UnmarshalJSON(b []byte) error {
 	type alias esignRejectIn
 	in.Fill(maxBody, b, (*alias)(in))
-	return unreadable(in.SizedIn, b)
+	return unreadable(in.sizedIn, b)
 }
 
 // esignCompletionIn finishes this signer's part. It carries no body of its own but
@@ -377,7 +376,7 @@ func (in *esignRejectIn) UnmarshalJSON(b []byte) error {
 // in its cheap form: the app whose schema is not yet published is the one that
 // moves, and it moves before the collision, not after.
 type esignCompletionIn struct {
-	goja.SizedIn
+	sizedIn
 	esignTokenRef
 }
 
@@ -387,7 +386,7 @@ type esignCompletionIn struct {
 func (in *esignCompletionIn) UnmarshalJSON(b []byte) error {
 	type alias esignCompletionIn
 	in.Fill(maxBody, b, (*alias)(in))
-	return unreadable(in.SizedIn, b)
+	return unreadable(in.sizedIn, b)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1139,7 +1138,7 @@ func (o ops) rejectSigning(ctx context.Context, in *esignRejectIn) (*esignReject
 func declare(app cloud.Router, s *cloud.Service[state]) {
 	g := app.Group("/v1/esign")
 	g.Use(cloud.Bridge())
-	g.Use(goja.Envelope())
+	g.Use(envelope())
 
 	// Health answers whenever the subsystem is mounted (OwnsHealth), no JS, no
 	// auth. It is a plain function rather than a method because it reads no

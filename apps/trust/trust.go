@@ -12,9 +12,7 @@ import (
 	"time"
 
 	htrust "github.com/hanzoai/trust"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/brand"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/spec"
@@ -31,7 +29,8 @@ const maxBody = 1 << 20 // 1 MiB
 
 // state is trust's own data; shared deps live in the embedded cloud.Base.
 type state struct {
-	host *goja.BaseHost
+	host   *tenantStore
+	engine *engine
 }
 
 // mounted is the active service so Shutdown can release the per-tenant stores.
@@ -47,39 +46,23 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 	zapp := app
 
-	bundle, err := htrust.Bundle()
-	if err != nil {
-		return fmt.Errorf("trust.Use:  load bundle: %w", err)
-	}
-
 	// The organization whose inventory is compiled in is the deployment's OWN
 	// brand org, so a white-label deployment publishes ITS controls and not
 	// ours. Resolved once, here, because which org that is, is deployment
-	// configuration; the bundle only asks whether this tenant is it.
+	// configuration.
 	home := homeOrg(deps)
 
-	host, err := goja.NewBase(goja.BaseConfig{
-		Name:    "trust",
-		Bundle:  bundle,
-		Migrate: migrate,
-		DataDir: cloud.DataDir(),
-		OnOpen:  seed(home, cloud.Brand()),
-		Bind: func(ctx context.Context, tenant string) map[string]any {
-			return map[string]any{
-				"__own":   func() bool { return tenant == home },
-				"__audit": trail(ctx, deps.Audit, tenant),
-			}
-		},
-	})
+	store, err := newTenantStore("trust", cloud.DataDir(), migrate, seed(home, cloud.Brand()))
 	if err != nil {
-		return fmt.Errorf("trust.Use:  goja NewBase host: %w", err)
+		return fmt.Errorf("trust.Use:  store: %w", err)
 	}
+	eng := &engine{store: store, home: home, audit: deps.Audit}
 
-	s := &cloud.Service[state]{Base: cloud.NewBase(deps, "trust"), State: state{host: host}}
+	s := &cloud.Service[state]{Base: cloud.NewBase(deps, "trust"), State: state{host: store, engine: eng}}
 	mounted = s
 	routes(zapp, s)
 
-	s.Log.Info("trust mounted in-process (goja + per-tenant Base)",
+	s.Log.Info("trust mounted in-process (native Go + per-tenant Base)",
 		"prefix", prefix,
 		"version", htrust.Version,
 		"home", home,
@@ -148,77 +131,9 @@ func seed(home, id string) func(context.Context, string, *sql.DB) error {
 	}
 }
 
-// trail builds the __audit bridge for ONE tenant, or nil when this deployment
-// has no tamper-evident store.
-//
-// The query it accepts carries no organization, and this is where that property
-// is made true: Org is pinned to the tenant the host resolved, and the bundle
-// has no field in which to name another. A tenant the caller cannot express is
-// a tenant the caller cannot cross.
-//
-// nil is deliberate and is NOT an empty result. Without __audit the bundle
-// answers 501 and says the trail was not read; an empty list would read as "we
-// looked and found nothing", which is a different claim and a false one.
-func trail(ctx context.Context, rec *audit.Recorder, tenant string) any {
-	if rec == nil {
-		return nil
-	}
-	return func(q map[string]any) map[string]any {
-		f := audit.Filter{Org: tenant, Actions: strs(q["actions"]), Limit: intOf(q["limit"])}
-		if t, ok := stamp(q["from"]); ok {
-			f.Since = t
-		}
-		if t, ok := stamp(q["to"]); ok {
-			f.Until = t
-		}
-		rows, total, err := rec.Query(ctx, f)
-		if err != nil {
-			// The bundle has no vocabulary for "the store failed", and inventing
-			// an empty page here would report a clean quarter. Panicking inside
-			// goja surfaces as the bundle's own 500 with this sentence.
-			panic("trust: audit query failed: " + err.Error())
-		}
-		out := make([]any, 0, len(rows))
-		for _, r := range rows {
-			out = append(out, r.ToWire())
-		}
-		return map[string]any{"rows": out, "total": total}
-	}
-}
-
-// strs reads a JS string array off a goja-exported value.
-func strs(v any) []string {
-	list, ok := v.([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]string, 0, len(list))
-	for _, e := range list {
-		if s, ok := e.(string); ok && s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-// intOf reads a JS number off a goja-exported value. goja hands back int64 for a
-// whole number and float64 otherwise, so both are read.
-func intOf(v any) int {
-	switch n := v.(type) {
-	case int64:
-		return int(n)
-	case float64:
-		return int(n)
-	}
-	return 0
-}
-
-// stamp parses one RFC 3339 bound. The bundle has already refused a malformed
-// one with a 400, so anything arriving here is well formed or empty; an
-// unparseable value leaves the bound unset rather than widening the window by
-// guessing.
-func stamp(v any) (time.Time, bool) {
-	s, _ := v.(string)
+// parseStamp parses one RFC 3339 bound. Malformed bounds are rejected before this
+// runs; an unparseable value leaves the bound unset rather than guessing.
+func parseStamp(s string) (time.Time, bool) {
 	if s = strings.TrimSpace(s); s == "" {
 		return time.Time{}, false
 	}
@@ -291,7 +206,7 @@ func init() {
 	spec.Open(prefix+"/published/{org}", "GET")
 }
 
-// Shutdown closes the per-tenant stores + the goja engine. Idempotent.
+// Shutdown closes the per-tenant stores. Idempotent.
 func Shutdown(context.Context) error {
 	if mounted == nil || mounted.State.host == nil {
 		return nil

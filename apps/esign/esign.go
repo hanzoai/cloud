@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/object"
 	"hanzo.ai/cloud/sdk/tenure"
@@ -20,7 +19,7 @@ const maxBody = 32 << 20
 
 // state is esign's own data; shared deps live in the embedded cloud.Base.
 type state struct {
-	host   *goja.BaseHost // the per-tenant store pool: one SQLite file per org, or a schema on hanzo-sql
+	host   *tenantStore   // the per-tenant store pool: one SQLite file per org, or a schema on hanzo-sql
 	blobs  object.Blobs   // PDF byte storage (tenant-scoped under esign/<TenantSegment>/)
 	signer *signer        // pdfcpu stamping + x509/PKCS#7 PDF sealing
 	index  *tokenIndex    // cross-tenant blinded signing-token routing index
@@ -114,11 +113,7 @@ func open(deps cloud.Deps, s3 object.Blobs, mail mailer) (*cloud.Service[state],
 	// The per-tenant store pool: an encrypted SQLite file per org, or a schema on
 	// hanzo-sql when CLOUD_SQL_DSN is set, opened lazily and migrated with schema.go
 	// under the transaction discipline every per-tenant app shares (Tx).
-	host, err := goja.NewBase(goja.BaseConfig{
-		Name:    "esign",
-		Migrate: migrate,
-		DataDir: cloud.DataDir(),
-	})
+	host, err := newTenantStore("esign", cloud.DataDir(), migrate)
 	if err != nil {
 		return nil, fmt.Errorf("esign.Use:  store pool: %w", err)
 	}

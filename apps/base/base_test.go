@@ -18,7 +18,6 @@ import (
 	"hanzo.ai/ai/address"
 	baseapp "hanzo.ai/base"
 	"hanzo.ai/base/core"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
@@ -221,8 +220,8 @@ func TestPerOrgIsolatedCRUD(t *testing.T) {
 	}
 
 	// The isolation is physical: distinct on-disk data dirs per org segment.
-	acmeDir := filepath.Join(dataDir, "base", goja.TenantSegment("acme"))
-	globexDir := filepath.Join(dataDir, "base", goja.TenantSegment("globex"))
+	acmeDir := filepath.Join(dataDir, "base", tenantSegment("acme"))
+	globexDir := filepath.Join(dataDir, "base", tenantSegment("globex"))
 	if acmeDir == globexDir {
 		t.Fatalf("orgs share a data dir: %s", acmeDir)
 	}

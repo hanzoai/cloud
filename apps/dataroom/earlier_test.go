@@ -13,7 +13,6 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 	"hanzo.ai/cek"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/namespace"
@@ -47,7 +46,7 @@ func TestAStoreTheEarlierEngineWroteReadsThroughEveryRoute(t *testing.T) {
 		linkID  = "link_k3x9a1b7c5d2e8f0g4h6j2m9n1p3q5r7s"
 		goneID  = "link_z8y6x4w2v0u9t7s5r3q1p9o7n5m3k1j9h"
 	)
-	fileKey := "dataroom/" + goja.TenantSegment(org) + "/0b9e6d3f1a7c4825b0d9e63f1a7c4825"
+	fileKey := "dataroom/" + tenantSegment(org) + "/0b9e6d3f1a7c4825b0d9e63f1a7c4825"
 	pdf := buildMinimalValidPDF("Earlier engine deck")
 	hash, err := bcrypt.GenerateFromPassword([]byte("earlier-secret"), bcrypt.MinCost)
 	if err != nil {

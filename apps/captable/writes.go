@@ -3,7 +3,7 @@ package captable
 // writes.go is the BODY-CARRYING half of captable's typed plane: the thirteen
 // writes whose request carries a JSON body.
 //
-// Every body field is declared as a goja.Scalar (or a goja.ScalarList), which keeps
+// Every body field is declared as a scalar (or a scalarList), which keeps
 // the caller's JSON token exactly as sent. The engine is the ONLY validator: it
 // accepts a number or a numeric string wherever it reads a number, and answers its
 // own {success, message, errors} envelope for a bad one. A Go float64 field would
@@ -25,7 +25,6 @@ import (
 	"context"
 	"net/http"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -36,7 +35,7 @@ import (
 // on the caller's tenant with the assembled body, and decode the 2xx answer into
 // out. A non-2xx is the engine's own, returned through goja.BundleErr exactly as
 // the reads do.
-func (o ops) write(ctx context.Context, route string, size goja.SizedIn, params map[string]string, fields map[string]goja.BodyField, out any) error {
+func (o ops) write(ctx context.Context, route string, size sizedIn, params map[string]string, fields map[string]bodyField, out any) error {
 	if err := cloud.CSRF(ctx); err != nil {
 		return err
 	}
@@ -48,7 +47,7 @@ func (o ops) write(ctx context.Context, route string, size goja.SizedIn, params 
 	if size.Oversize() {
 		return zip.Errorf(http.StatusRequestEntityTooLarge, "request body too large")
 	}
-	body, err := goja.Body(fields)
+	body, err := assembleBody(fields)
 	if err != nil {
 		o.s.Log.Error("captable body assembly failed", "route", route, "err", err)
 		return zip.Errorf(http.StatusInternalServerError, "captable dispatch failed")
@@ -71,32 +70,32 @@ type captableUpdated struct {
 // captableCompanyUpdate is the company details a tenant can set on its cap-table
 // root record.
 type captableCompanyUpdate struct {
-	goja.SizedIn
+	sizedIn
 	// IncorporationCountry is the ISO country the entity is incorporated in.
 	// Optional; omitted, null or empty clears it. Any JSON scalar is accepted
 	// and stored as its text.
-	IncorporationCountry goja.Scalar `json:"incorporationCountry,omitempty"`
+	IncorporationCountry scalar `json:"incorporationCountry,omitempty"`
 	// IncorporationState is the state or province of incorporation. Optional;
 	// omitted, null or empty clears it. Any JSON scalar is accepted and stored
 	// as its text.
-	IncorporationState goja.Scalar `json:"incorporationState,omitempty"`
+	IncorporationState scalar `json:"incorporationState,omitempty"`
 	// IncorporationType is the entity kind, e.g. LLC or C_CORP. Optional;
 	// omitted, null or empty clears it. Any JSON scalar is accepted and stored
 	// as its text.
-	IncorporationType goja.Scalar `json:"incorporationType,omitempty"`
+	IncorporationType scalar `json:"incorporationType,omitempty"`
 	// Name is the company's legal name. Required, and it must be a non-empty
 	// string — anything else is refused with the cap table's own validation
 	// error.
-	Name goja.Scalar `json:"name,omitempty"`
+	Name scalar `json:"name,omitempty"`
 }
 
 // UnmarshalJSON keeps the caller's tokens and records the body size; it refuses
-// nothing, leaving every judgement to the engine. See goja.SizedIn.Fill.
+// nothing, leaving every judgement to the engine. See sizedIn.Fill.
 func (in *captableCompanyUpdate) UnmarshalJSON(b []byte) error {
 	type body captableCompanyUpdate // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = captableCompanyUpdate(v)
 	return nil
 }
@@ -111,7 +110,7 @@ func (in *captableCompanyUpdate) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) updateCompany(ctx context.Context, in *captableCompanyUpdate) (*captableUpdated, error) {
 	var out captableUpdated
-	err := o.write(ctx, "company.update", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "company.update", in.sizedIn, nil, map[string]bodyField{
 		"incorporationCountry": in.IncorporationCountry,
 		"incorporationState":   in.IncorporationState,
 		"incorporationType":    in.IncorporationType,
@@ -130,45 +129,45 @@ func (o ops) updateCompany(ctx context.Context, in *captableCompanyUpdate) (*cap
 // and a key that is present is written as sent — including an explicit null,
 // which clears the column. A request that names none of them is refused.
 type captableStakeholderPatch struct {
-	goja.SizedIn
+	sizedIn
 	// City is the stakeholder's city.
-	City goja.Scalar `json:"city,omitempty"`
+	City scalar `json:"city,omitempty"`
 	// CurrentRelationship is how the stakeholder relates to the company, e.g.
 	// FOUNDER, INVESTOR or EMPLOYEE. This route stores it as sent — unlike
 	// adding a stakeholder, it is not checked against the vocabulary.
-	CurrentRelationship goja.Scalar `json:"currentRelationship,omitempty"`
+	CurrentRelationship scalar `json:"currentRelationship,omitempty"`
 	// Email is the stakeholder's email. This route stores it as sent — unlike
 	// adding a stakeholder, it is not checked for shape or uniqueness.
-	Email goja.Scalar `json:"email,omitempty"`
+	Email scalar `json:"email,omitempty"`
 	// ID is the stakeholder to update. It is the path segment: the URL is the
 	// addressing authority, and the org it is resolved in comes from the
 	// caller's principal, so an id from another tenant is simply not found.
 	ID string `json:"id"`
 	// InstitutionName names the institution, when the stakeholder is one.
-	InstitutionName goja.Scalar `json:"institutionName,omitempty"`
+	InstitutionName scalar `json:"institutionName,omitempty"`
 	// Name is the stakeholder's full name.
-	Name goja.Scalar `json:"name,omitempty"`
+	Name scalar `json:"name,omitempty"`
 	// StakeholderType is INDIVIDUAL or INSTITUTION. This route stores it as
 	// sent — unlike adding a stakeholder, it is not checked against the
 	// vocabulary.
-	StakeholderType goja.Scalar `json:"stakeholderType,omitempty"`
+	StakeholderType scalar `json:"stakeholderType,omitempty"`
 	// State is the stakeholder's state or province.
-	State goja.Scalar `json:"state,omitempty"`
+	State scalar `json:"state,omitempty"`
 	// StreetAddress is the stakeholder's street address.
-	StreetAddress goja.Scalar `json:"streetAddress,omitempty"`
+	StreetAddress scalar `json:"streetAddress,omitempty"`
 	// TaxID is the stakeholder's tax identifier.
-	TaxID goja.Scalar `json:"taxId,omitempty"`
+	TaxID scalar `json:"taxId,omitempty"`
 	// Zipcode is the stakeholder's postal code.
-	Zipcode goja.Scalar `json:"zipcode,omitempty"`
+	Zipcode scalar `json:"zipcode,omitempty"`
 }
 
 // UnmarshalJSON keeps the caller's tokens and records the body size; it refuses
-// nothing, leaving every judgement to the engine. See goja.SizedIn.Fill.
+// nothing, leaving every judgement to the engine. See sizedIn.Fill.
 func (in *captableStakeholderPatch) UnmarshalJSON(b []byte) error {
 	type body captableStakeholderPatch // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = captableStakeholderPatch(v)
 	return nil
 }
@@ -186,7 +185,7 @@ func (in *captableStakeholderPatch) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) updateStakeholder(ctx context.Context, in *captableStakeholderPatch) (*captableUpdated, error) {
 	var out captableUpdated
-	err := o.write(ctx, "stakeholders.update", in.SizedIn, map[string]string{"id": in.ID}, map[string]goja.BodyField{
+	err := o.write(ctx, "stakeholders.update", in.sizedIn, map[string]string{"id": in.ID}, map[string]bodyField{
 		"city":                in.City,
 		"currentRelationship": in.CurrentRelationship,
 		"email":               in.Email,
@@ -208,12 +207,12 @@ func (o ops) updateStakeholder(ctx context.Context, in *captableStakeholderPatch
 
 // captableRoundCloseRequest closes one of the caller org's open rounds.
 type captableRoundCloseRequest struct {
-	goja.SizedIn
+	sizedIn
 	// CloseDate is the date to record the round as closed on. Optional: omitted,
 	// null or empty records TODAY. Any JSON scalar is accepted and stored as its
 	// text, and the text is stored unparsed, so a caller that wants an ISO date
 	// sends one.
-	CloseDate goja.Scalar `json:"closeDate,omitempty"`
+	CloseDate scalar `json:"closeDate,omitempty"`
 	// ID is the round to close. It is the path segment: the URL is the
 	// addressing authority, and the org it is resolved in comes from the
 	// caller's principal, so an id from another tenant is simply not found.
@@ -221,12 +220,12 @@ type captableRoundCloseRequest struct {
 }
 
 // UnmarshalJSON keeps the caller's tokens and records the body size; it refuses
-// nothing, leaving every judgement to the engine. See goja.SizedIn.Fill.
+// nothing, leaving every judgement to the engine. See sizedIn.Fill.
 func (in *captableRoundCloseRequest) UnmarshalJSON(b []byte) error {
 	type body captableRoundCloseRequest // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = captableRoundCloseRequest(v)
 	return nil
 }
@@ -240,7 +239,7 @@ func (in *captableRoundCloseRequest) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) closeRound(ctx context.Context, in *captableRoundCloseRequest) (*captableUpdated, error) {
 	var out captableUpdated
-	err := o.write(ctx, "rounds.close", in.SizedIn, map[string]string{"id": in.ID}, map[string]goja.BodyField{
+	err := o.write(ctx, "rounds.close", in.sizedIn, map[string]string{"id": in.ID}, map[string]bodyField{
 		"closeDate": in.CloseDate,
 	}, &out)
 	if err != nil {
@@ -258,15 +257,15 @@ func (o ops) closeRound(ctx context.Context, in *captableRoundCloseRequest) (*ca
 // captableShareTransfer moves shares from the holder of one certificate to another
 // stakeholder.
 type captableShareTransfer struct {
-	goja.SizedIn
+	sizedIn
 	// ShareID is the certificate being transferred. Required, and it must name a
 	// share in the caller org's own company — a share id from another tenant
 	// resolves to not-found rather than to another company's certificate.
-	ShareID goja.Scalar `json:"shareId"`
+	ShareID scalar `json:"shareId"`
 	// ToStakeholderID is who receives them. Required, and it must reference a
 	// stakeholder of the SAME company; one that does not is refused 400 rather
 	// than creating a dangling holder.
-	ToStakeholderID goja.Scalar `json:"toStakeholderId"`
+	ToStakeholderID scalar `json:"toStakeholderId"`
 	// Quantity is how many shares to move. OPTIONAL, and its absence is not zero:
 	// omitted or null transfers the WHOLE certificate. A value outside 1..held is
 	// refused, so a partial transfer can never over-issue.
@@ -274,7 +273,7 @@ type captableShareTransfer struct {
 	// A full transfer REASSIGNS the certificate and mints no new one; a partial
 	// transfer splits it and answers with the new share's id. That is the fact a
 	// caller needs from the answer, not from this comment.
-	Quantity goja.Scalar `json:"quantity,omitempty"`
+	Quantity scalar `json:"quantity,omitempty"`
 	// CertificateID names the NEW certificate a partial transfer issues, and is
 	// required for one — a partial transfer without it is refused 400. It is unused
 	// by a full transfer, which reassigns the existing certificate.
@@ -284,14 +283,14 @@ type captableShareTransfer struct {
 	// Go type would leave `quantity` accepted and every PARTIAL transfer answering
 	// "certificateId is required" with no way for a caller to supply it — the
 	// silent-drop failure this whole conversion was blocked on, one field wide.
-	CertificateID goja.Scalar `json:"certificateId,omitempty"`
+	CertificateID scalar `json:"certificateId,omitempty"`
 	// Date is when the transfer took effect, YYYY-MM-DD. Optional: omitted, it is
 	// recorded as today. It is the date the ledger gives the transfer.
-	Date goja.Scalar `json:"date,omitempty"`
+	Date scalar `json:"date,omitempty"`
 	// PricePerShare is what the recipient paid per share. Optional: omitted, the
 	// certificate's own recorded price is used. It is recorded on the ledger entry;
 	// the certificates keep the price they were issued at.
-	PricePerShare goja.Scalar `json:"pricePerShare,omitempty"`
+	PricePerShare scalar `json:"pricePerShare,omitempty"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 is decided on SIZE
@@ -300,7 +299,7 @@ func (in *captableShareTransfer) UnmarshalJSON(b []byte) error {
 	type v captableShareTransfer
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableShareTransfer(out)
 	return nil
 }
@@ -327,7 +326,7 @@ func (in *captableShareTransfer) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) transferShares(ctx context.Context, in *captableShareTransfer) (*captableTransferred, error) {
 	var out captableTransferred
-	err := o.write(ctx, "shares.transfer", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "shares.transfer", in.sizedIn, nil, map[string]bodyField{
 		"shareId":         in.ShareID,
 		"toStakeholderId": in.ToStakeholderID,
 		"quantity":        in.Quantity,
@@ -357,22 +356,22 @@ type captableTransferred struct {
 
 // captableInvestmentIn is one investor's money into an OPEN round.
 type captableInvestmentIn struct {
-	goja.SizedIn
+	sizedIn
 	// ID is the round to invest in. The URL is the addressing authority — a path
 	// segment binds after the body and after the query — so the address decides
 	// which round is written whatever a body claims.
 	ID string `json:"id"`
 	// StakeholderID is the investor. Required, and it must reference a stakeholder
 	// of the same company.
-	StakeholderID goja.Scalar `json:"stakeholderId"`
+	StakeholderID scalar `json:"stakeholderId"`
 	// Amount is the money invested, in the round's own currency. Required and must
 	// be positive.
-	Amount goja.Scalar `json:"amount"`
+	Amount scalar `json:"amount"`
 	// Date is when the investment was made, YYYY-MM-DD. Optional: omitted, it is
 	// recorded as today.
-	Date goja.Scalar `json:"date,omitempty"`
+	Date scalar `json:"date,omitempty"`
 	// Comments is a free-text note kept with the investment. Optional.
-	Comments goja.Scalar `json:"comments,omitempty"`
+	Comments scalar `json:"comments,omitempty"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 stays a decision
@@ -381,7 +380,7 @@ func (in *captableInvestmentIn) UnmarshalJSON(b []byte) error {
 	type v captableInvestmentIn
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableInvestmentIn(out)
 	return nil
 }
@@ -396,8 +395,8 @@ func (in *captableInvestmentIn) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) addInvestment(ctx context.Context, in *captableInvestmentIn) (*captableInvested, error) {
 	var out captableInvested
-	err := o.write(ctx, "rounds.investments.add", in.SizedIn, map[string]string{"id": in.ID},
-		map[string]goja.BodyField{
+	err := o.write(ctx, "rounds.investments.add", in.sizedIn, map[string]string{"id": in.ID},
+		map[string]bodyField{
 			"stakeholderId": in.StakeholderID,
 			"amount":        in.Amount,
 			"date":          in.Date,
@@ -436,33 +435,33 @@ type captableInvested struct {
 //
 // Every field is one the "shareClasses.create" engine route reads.
 type captableShareClassIn struct {
-	goja.SizedIn
+	sizedIn
 	// ClassType is COMMON or PREFERRED.
-	ClassType goja.Scalar `json:"classType"`
+	ClassType scalar `json:"classType"`
 	// Name is the share class's name, e.g. "Series A Preferred".
-	Name goja.Scalar `json:"name"`
+	Name scalar `json:"name"`
 	// InitialSharesAuthorized is how many shares this class may issue. A whole number.
-	InitialSharesAuthorized goja.Scalar `json:"initialSharesAuthorized"`
+	InitialSharesAuthorized scalar `json:"initialSharesAuthorized"`
 	// BoardApprovalDate is when the board approved the class, YYYY-MM-DD.
-	BoardApprovalDate goja.Scalar `json:"boardApprovalDate"`
+	BoardApprovalDate scalar `json:"boardApprovalDate"`
 	// StockholderApprovalDate is when the stockholders approved it, YYYY-MM-DD.
-	StockholderApprovalDate goja.Scalar `json:"stockholderApprovalDate"`
+	StockholderApprovalDate scalar `json:"stockholderApprovalDate"`
 	// VotesPerShare is how many votes one share of this class carries. A whole number; 0 for non-voting.
-	VotesPerShare goja.Scalar `json:"votesPerShare"`
+	VotesPerShare scalar `json:"votesPerShare"`
 	// ParValue is the nominal per-share value on the certificate, in the company's currency.
-	ParValue goja.Scalar `json:"parValue"`
+	ParValue scalar `json:"parValue"`
 	// PricePerShare is the issue price for this class, in the company's currency.
-	PricePerShare goja.Scalar `json:"pricePerShare"`
+	PricePerShare scalar `json:"pricePerShare"`
 	// Seniority is the class's rank in the liquidation order. The cap table records it; it does not compute a waterfall.
-	Seniority goja.Scalar `json:"seniority"`
+	Seniority scalar `json:"seniority"`
 	// ConversionRights is CONVERTS_TO_FUTURE_ROUND or CONVERTS_TO_SHARE_CLASS_ID. The second requires convertsToShareClassId.
-	ConversionRights goja.Scalar `json:"conversionRights"`
+	ConversionRights scalar `json:"conversionRights"`
 	// ConvertsToShareClassID names the class this one converts into. Required when conversionRights is CONVERTS_TO_SHARE_CLASS_ID, ignored otherwise.
-	ConvertsToShareClassID goja.Scalar `json:"convertsToShareClassId,omitempty"`
+	ConvertsToShareClassID scalar `json:"convertsToShareClassId,omitempty"`
 	// LiquidationPreferenceMultiple is the multiple of invested capital paid out before junior classes — 1 for a 1x preference.
-	LiquidationPreferenceMultiple goja.Scalar `json:"liquidationPreferenceMultiple"`
+	LiquidationPreferenceMultiple scalar `json:"liquidationPreferenceMultiple"`
 	// ParticipationCapMultiple caps participation after the preference is paid, as a multiple of invested capital. 0 for no cap.
-	ParticipationCapMultiple goja.Scalar `json:"participationCapMultiple"`
+	ParticipationCapMultiple scalar `json:"participationCapMultiple"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 stays a decision
@@ -471,7 +470,7 @@ func (in *captableShareClassIn) UnmarshalJSON(b []byte) error {
 	type v captableShareClassIn
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableShareClassIn(out)
 	return nil
 }
@@ -487,7 +486,7 @@ func (in *captableShareClassIn) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) createShareClass(ctx context.Context, in *captableShareClassIn) (*captableCreated, error) {
 	var out captableCreated
-	err := o.write(ctx, "shareClasses.create", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "shareClasses.create", in.sizedIn, nil, map[string]bodyField{
 		"classType":                     in.ClassType,
 		"name":                          in.Name,
 		"initialSharesAuthorized":       in.InitialSharesAuthorized,
@@ -512,37 +511,37 @@ func (o ops) createShareClass(ctx context.Context, in *captableShareClassIn) (*c
 //
 // Every field is one the "shareClasses.update" engine route reads.
 type captableShareClassAmend struct {
-	goja.SizedIn
+	sizedIn
 	// ID addresses the resource. The URL is the addressing authority — a path
 	// segment binds after the body and after the query — so the address decides
 	// which row is written whatever a body claims.
 	ID string `json:"id"`
 	// ClassType is COMMON or PREFERRED.
-	ClassType goja.Scalar `json:"classType"`
+	ClassType scalar `json:"classType"`
 	// Name is the share class's name, e.g. "Series A Preferred".
-	Name goja.Scalar `json:"name"`
+	Name scalar `json:"name"`
 	// InitialSharesAuthorized is how many shares this class may issue. A whole number.
-	InitialSharesAuthorized goja.Scalar `json:"initialSharesAuthorized"`
+	InitialSharesAuthorized scalar `json:"initialSharesAuthorized"`
 	// BoardApprovalDate is when the board approved the class, YYYY-MM-DD.
-	BoardApprovalDate goja.Scalar `json:"boardApprovalDate"`
+	BoardApprovalDate scalar `json:"boardApprovalDate"`
 	// StockholderApprovalDate is when the stockholders approved it, YYYY-MM-DD.
-	StockholderApprovalDate goja.Scalar `json:"stockholderApprovalDate"`
+	StockholderApprovalDate scalar `json:"stockholderApprovalDate"`
 	// VotesPerShare is how many votes one share of this class carries. A whole number; 0 for non-voting.
-	VotesPerShare goja.Scalar `json:"votesPerShare"`
+	VotesPerShare scalar `json:"votesPerShare"`
 	// ParValue is the nominal per-share value on the certificate, in the company's currency.
-	ParValue goja.Scalar `json:"parValue"`
+	ParValue scalar `json:"parValue"`
 	// PricePerShare is the issue price for this class, in the company's currency.
-	PricePerShare goja.Scalar `json:"pricePerShare"`
+	PricePerShare scalar `json:"pricePerShare"`
 	// Seniority is the class's rank in the liquidation order. The cap table records it; it does not compute a waterfall.
-	Seniority goja.Scalar `json:"seniority"`
+	Seniority scalar `json:"seniority"`
 	// ConversionRights is CONVERTS_TO_FUTURE_ROUND or CONVERTS_TO_SHARE_CLASS_ID. The second requires convertsToShareClassId.
-	ConversionRights goja.Scalar `json:"conversionRights"`
+	ConversionRights scalar `json:"conversionRights"`
 	// ConvertsToShareClassID names the class this one converts into. Required when conversionRights is CONVERTS_TO_SHARE_CLASS_ID, ignored otherwise.
-	ConvertsToShareClassID goja.Scalar `json:"convertsToShareClassId,omitempty"`
+	ConvertsToShareClassID scalar `json:"convertsToShareClassId,omitempty"`
 	// LiquidationPreferenceMultiple is the multiple of invested capital paid out before junior classes — 1 for a 1x preference.
-	LiquidationPreferenceMultiple goja.Scalar `json:"liquidationPreferenceMultiple"`
+	LiquidationPreferenceMultiple scalar `json:"liquidationPreferenceMultiple"`
 	// ParticipationCapMultiple caps participation after the preference is paid, as a multiple of invested capital. 0 for no cap.
-	ParticipationCapMultiple goja.Scalar `json:"participationCapMultiple"`
+	ParticipationCapMultiple scalar `json:"participationCapMultiple"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 stays a decision
@@ -551,7 +550,7 @@ func (in *captableShareClassAmend) UnmarshalJSON(b []byte) error {
 	type v captableShareClassAmend
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableShareClassAmend(out)
 	return nil
 }
@@ -568,7 +567,7 @@ func (in *captableShareClassAmend) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) amendShareClass(ctx context.Context, in *captableShareClassAmend) (*captableUpdated, error) {
 	var out captableUpdated
-	err := o.write(ctx, "shareClasses.update", in.SizedIn, map[string]string{"id": in.ID}, map[string]goja.BodyField{
+	err := o.write(ctx, "shareClasses.update", in.sizedIn, map[string]string{"id": in.ID}, map[string]bodyField{
 		"classType":                     in.ClassType,
 		"name":                          in.Name,
 		"initialSharesAuthorized":       in.InitialSharesAuthorized,
@@ -593,24 +592,24 @@ func (o ops) amendShareClass(ctx context.Context, in *captableShareClassAmend) (
 //
 // Every field is one the "equityPlans.create" engine route reads.
 type captableEquityPlanIn struct {
-	goja.SizedIn
+	sizedIn
 	// Name is the plan's name, e.g. "2026 Stock Option Plan".
-	Name goja.Scalar `json:"name"`
+	Name scalar `json:"name"`
 	// BoardApprovalDate is when the board adopted the plan, YYYY-MM-DD.
-	BoardApprovalDate goja.Scalar `json:"boardApprovalDate"`
+	BoardApprovalDate scalar `json:"boardApprovalDate"`
 	// InitialSharesReserved is how many shares the plan may grant. A whole number.
-	InitialSharesReserved goja.Scalar `json:"initialSharesReserved"`
+	InitialSharesReserved scalar `json:"initialSharesReserved"`
 	// ShareClassID is the class the plan grants from. It must name a class of THIS company.
-	ShareClassID goja.Scalar `json:"shareClassId"`
+	ShareClassID scalar `json:"shareClassId"`
 	// DefaultCancellatonBehavior is what happens to cancelled grants: RETIRE, RETURN_TO_POOL, HOLD_AS_CAPITAL_STOCK or DEFINED_PER_PLAN_SECURITY.
 	//
 	// The key is spelled `defaultCancellatonBehavior` — one `l` — because that is
 	// the wire, and correcting it here would silently drop the field.
-	DefaultCancellatonBehavior goja.Scalar `json:"defaultCancellatonBehavior"`
+	DefaultCancellatonBehavior scalar `json:"defaultCancellatonBehavior"`
 	// PlanEffectiveDate is when the plan takes effect, YYYY-MM-DD. Optional.
-	PlanEffectiveDate goja.Scalar `json:"planEffectiveDate,omitempty"`
+	PlanEffectiveDate scalar `json:"planEffectiveDate,omitempty"`
 	// Comments is a free-text note kept with the plan. Optional.
-	Comments goja.Scalar `json:"comments,omitempty"`
+	Comments scalar `json:"comments,omitempty"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 stays a decision
@@ -619,7 +618,7 @@ func (in *captableEquityPlanIn) UnmarshalJSON(b []byte) error {
 	type v captableEquityPlanIn
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableEquityPlanIn(out)
 	return nil
 }
@@ -630,7 +629,7 @@ func (in *captableEquityPlanIn) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) createEquityPlan(ctx context.Context, in *captableEquityPlanIn) (*captableCreated, error) {
 	var out captableCreated
-	err := o.write(ctx, "equityPlans.create", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "equityPlans.create", in.sizedIn, nil, map[string]bodyField{
 		"name":                       in.Name,
 		"boardApprovalDate":          in.BoardApprovalDate,
 		"initialSharesReserved":      in.InitialSharesReserved,
@@ -649,46 +648,46 @@ func (o ops) createEquityPlan(ctx context.Context, in *captableEquityPlanIn) (*c
 //
 // Every field is one the "shares.add" engine route reads.
 type captableShareIn struct {
-	goja.SizedIn
+	sizedIn
 	// StakeholderID is who receives the shares. It must name a stakeholder of THIS company.
-	StakeholderID goja.Scalar `json:"stakeholderId"`
+	StakeholderID scalar `json:"stakeholderId"`
 	// ShareClassID is the class being issued. It must name a class of THIS company.
-	ShareClassID goja.Scalar `json:"shareClassId"`
+	ShareClassID scalar `json:"shareClassId"`
 	// CertificateID is the certificate number. It must be UNIQUE within the company; reusing one is refused 409.
-	CertificateID goja.Scalar `json:"certificateId"`
+	CertificateID scalar `json:"certificateId"`
 	// Quantity is how many shares to issue. A whole number above 0.
-	Quantity goja.Scalar `json:"quantity"`
+	Quantity scalar `json:"quantity"`
 	// Status is ACTIVE, DRAFT, SIGNED or PENDING.
-	Status goja.Scalar `json:"status"`
+	Status scalar `json:"status"`
 	// PricePerShare is what was paid per share. Optional.
-	PricePerShare goja.Scalar `json:"pricePerShare,omitempty"`
+	PricePerShare scalar `json:"pricePerShare,omitempty"`
 	// CapitalContribution is cash paid for the shares. Optional.
-	CapitalContribution goja.Scalar `json:"capitalContribution,omitempty"`
+	CapitalContribution scalar `json:"capitalContribution,omitempty"`
 	// IPContribution is intellectual property assigned as consideration, valued in the company's currency. Optional.
-	IPContribution goja.Scalar `json:"ipContribution,omitempty"`
+	IPContribution scalar `json:"ipContribution,omitempty"`
 	// DebtCancelled is debt forgiven as consideration. Optional.
-	DebtCancelled goja.Scalar `json:"debtCancelled,omitempty"`
+	DebtCancelled scalar `json:"debtCancelled,omitempty"`
 	// OtherContributions is any other consideration, valued in the company's currency. Optional.
-	OtherContributions goja.Scalar `json:"otherContributions,omitempty"`
+	OtherContributions scalar `json:"otherContributions,omitempty"`
 	// CliffYears is how long before ANY of the grant vests. A whole number; 0 for no cliff.
-	CliffYears goja.Scalar `json:"cliffYears"`
+	CliffYears scalar `json:"cliffYears"`
 	// VestingYears is the total vesting period. A whole number; 0 for fully vested at issue.
-	VestingYears goja.Scalar `json:"vestingYears"`
+	VestingYears scalar `json:"vestingYears"`
 	// CompanyLegends are the restrictive legends printed on the certificate.
 	//
 	// A LIST, and it must be sent as one: the engine substitutes an EMPTY list for
 	// anything that is not an array, so a single string would be accepted and
 	// silently discarded — the certificate issued with no legends and nothing
 	// reporting it.
-	CompanyLegends goja.ScalarList `json:"companyLegends"`
+	CompanyLegends scalarList `json:"companyLegends"`
 	// IssueDate is when the shares were issued, YYYY-MM-DD.
-	IssueDate goja.Scalar `json:"issueDate"`
+	IssueDate scalar `json:"issueDate"`
 	// Rule144Date is when the Rule 144 holding period starts, YYYY-MM-DD. Optional.
-	Rule144Date goja.Scalar `json:"rule144Date,omitempty"`
+	Rule144Date scalar `json:"rule144Date,omitempty"`
 	// VestingStartDate is when vesting begins, YYYY-MM-DD. Optional; defaults to the issue date.
-	VestingStartDate goja.Scalar `json:"vestingStartDate,omitempty"`
+	VestingStartDate scalar `json:"vestingStartDate,omitempty"`
 	// BoardApprovalDate is when the board approved the issuance, YYYY-MM-DD.
-	BoardApprovalDate goja.Scalar `json:"boardApprovalDate"`
+	BoardApprovalDate scalar `json:"boardApprovalDate"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 stays a decision
@@ -697,7 +696,7 @@ func (in *captableShareIn) UnmarshalJSON(b []byte) error {
 	type v captableShareIn
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableShareIn(out)
 	return nil
 }
@@ -713,7 +712,7 @@ func (in *captableShareIn) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) issueShares(ctx context.Context, in *captableShareIn) (*captableCreated, error) {
 	var out captableCreated
-	err := o.write(ctx, "shares.add", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "shares.add", in.sizedIn, nil, map[string]bodyField{
 		"stakeholderId":       in.StakeholderID,
 		"shareClassId":        in.ShareClassID,
 		"certificateId":       in.CertificateID,
@@ -742,37 +741,37 @@ func (o ops) issueShares(ctx context.Context, in *captableShareIn) (*captableCre
 //
 // Every field is one the "options.add" engine route reads.
 type captableOptionIn struct {
-	goja.SizedIn
+	sizedIn
 	// GrantID is the grant's identifier. It must be UNIQUE within the company; reusing one is refused 409.
-	GrantID goja.Scalar `json:"grantId"`
+	GrantID scalar `json:"grantId"`
 	// StakeholderID is who receives the grant. It must name a stakeholder of THIS company.
-	StakeholderID goja.Scalar `json:"stakeholderId"`
+	StakeholderID scalar `json:"stakeholderId"`
 	// EquityPlanID is the plan the options come from. It must name a plan of THIS company.
-	EquityPlanID goja.Scalar `json:"equityPlanId"`
+	EquityPlanID scalar `json:"equityPlanId"`
 	// Quantity is how many options to grant. A whole number above 0.
-	Quantity goja.Scalar `json:"quantity"`
+	Quantity scalar `json:"quantity"`
 	// ExercisePrice is the strike price per share, in the company's currency.
-	ExercisePrice goja.Scalar `json:"exercisePrice"`
+	ExercisePrice scalar `json:"exercisePrice"`
 	// Type is ISO, NSO or RSU.
-	Type goja.Scalar `json:"type"`
+	Type scalar `json:"type"`
 	// Status is DRAFT, ACTIVE, EXERCISED, EXPIRED or CANCELLED.
-	Status goja.Scalar `json:"status"`
+	Status scalar `json:"status"`
 	// CliffYears is how long before ANY of the grant vests. A whole number; 0 for no cliff.
-	CliffYears goja.Scalar `json:"cliffYears"`
+	CliffYears scalar `json:"cliffYears"`
 	// VestingYears is the total vesting period. A whole number.
-	VestingYears goja.Scalar `json:"vestingYears"`
+	VestingYears scalar `json:"vestingYears"`
 	// IssueDate is when the grant was made, YYYY-MM-DD.
-	IssueDate goja.Scalar `json:"issueDate"`
+	IssueDate scalar `json:"issueDate"`
 	// ExpirationDate is when unexercised options lapse, YYYY-MM-DD.
-	ExpirationDate goja.Scalar `json:"expirationDate"`
+	ExpirationDate scalar `json:"expirationDate"`
 	// VestingStartDate is when vesting begins, YYYY-MM-DD.
-	VestingStartDate goja.Scalar `json:"vestingStartDate"`
+	VestingStartDate scalar `json:"vestingStartDate"`
 	// BoardApprovalDate is when the board approved the grant, YYYY-MM-DD.
-	BoardApprovalDate goja.Scalar `json:"boardApprovalDate"`
+	BoardApprovalDate scalar `json:"boardApprovalDate"`
 	// Rule144Date is when the Rule 144 holding period starts, YYYY-MM-DD.
-	Rule144Date goja.Scalar `json:"rule144Date"`
+	Rule144Date scalar `json:"rule144Date"`
 	// Notes is a free-text note kept with the grant. Optional.
-	Notes goja.Scalar `json:"notes,omitempty"`
+	Notes scalar `json:"notes,omitempty"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 stays a decision
@@ -781,7 +780,7 @@ func (in *captableOptionIn) UnmarshalJSON(b []byte) error {
 	type v captableOptionIn
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableOptionIn(out)
 	return nil
 }
@@ -792,7 +791,7 @@ func (in *captableOptionIn) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) grantOptions(ctx context.Context, in *captableOptionIn) (*captableCreated, error) {
 	var out captableCreated
-	err := o.write(ctx, "options.add", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "options.add", in.sizedIn, nil, map[string]bodyField{
 		"grantId":           in.GrantID,
 		"stakeholderId":     in.StakeholderID,
 		"equityPlanId":      in.EquityPlanID,
@@ -819,27 +818,27 @@ func (o ops) grantOptions(ctx context.Context, in *captableOptionIn) (*captableC
 //
 // Every field is one the "safes.create" engine route reads.
 type captableSafeIn struct {
-	goja.SizedIn
+	sizedIn
 	// PublicID is the SAFE's identifier. It must be UNIQUE within the company; reusing one is refused 409.
-	PublicID goja.Scalar `json:"publicId"`
+	PublicID scalar `json:"publicId"`
 	// StakeholderID is the investor. It must name a stakeholder of THIS company.
-	StakeholderID goja.Scalar `json:"stakeholderId"`
+	StakeholderID scalar `json:"stakeholderId"`
 	// Capital is the money invested, in the company's currency.
-	Capital goja.Scalar `json:"capital"`
+	Capital scalar `json:"capital"`
 	// Type is PRE_MONEY or POST_MONEY — which side of the new money the cap is measured on.
-	Type goja.Scalar `json:"type"`
+	Type scalar `json:"type"`
 	// Status is DRAFT, ACTIVE, PENDING, EXPIRED or CANCELLED.
-	Status goja.Scalar `json:"status"`
+	Status scalar `json:"status"`
 	// IssueDate is when the SAFE was signed, YYYY-MM-DD.
-	IssueDate goja.Scalar `json:"issueDate"`
+	IssueDate scalar `json:"issueDate"`
 	// BoardApprovalDate is when the board approved it, YYYY-MM-DD.
-	BoardApprovalDate goja.Scalar `json:"boardApprovalDate"`
+	BoardApprovalDate scalar `json:"boardApprovalDate"`
 	// ValuationCap is the valuation the SAFE converts at, at most. Optional; omit for an uncapped SAFE.
-	ValuationCap goja.Scalar `json:"valuationCap,omitempty"`
+	ValuationCap scalar `json:"valuationCap,omitempty"`
 	// DiscountRate is the discount to the next round's price, as a percentage. Optional.
-	DiscountRate goja.Scalar `json:"discountRate,omitempty"`
+	DiscountRate scalar `json:"discountRate,omitempty"`
 	// AdditionalTerms is free text for anything the fields above do not carry. Optional.
-	AdditionalTerms goja.Scalar `json:"additionalTerms,omitempty"`
+	AdditionalTerms scalar `json:"additionalTerms,omitempty"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 stays a decision
@@ -848,7 +847,7 @@ func (in *captableSafeIn) UnmarshalJSON(b []byte) error {
 	type v captableSafeIn
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableSafeIn(out)
 	return nil
 }
@@ -859,7 +858,7 @@ func (in *captableSafeIn) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) recordSafe(ctx context.Context, in *captableSafeIn) (*captableCreated, error) {
 	var out captableCreated
-	err := o.write(ctx, "safes.create", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "safes.create", in.sizedIn, nil, map[string]bodyField{
 		"publicId":          in.PublicID,
 		"stakeholderId":     in.StakeholderID,
 		"capital":           in.Capital,
@@ -881,29 +880,29 @@ func (o ops) recordSafe(ctx context.Context, in *captableSafeIn) (*captableCreat
 //
 // Every field is one the "convertibles.create" engine route reads.
 type captableConvertibleIn struct {
-	goja.SizedIn
+	sizedIn
 	// PublicID is the note's identifier. It must be UNIQUE within the company; reusing one is refused 409.
-	PublicID goja.Scalar `json:"publicId"`
+	PublicID scalar `json:"publicId"`
 	// StakeholderID is the lender. It must name a stakeholder of THIS company.
-	StakeholderID goja.Scalar `json:"stakeholderId"`
+	StakeholderID scalar `json:"stakeholderId"`
 	// Capital is the principal lent, in the company's currency.
-	Capital goja.Scalar `json:"capital"`
+	Capital scalar `json:"capital"`
 	// Type is CCD, OCD or NOTE.
-	Type goja.Scalar `json:"type"`
+	Type scalar `json:"type"`
 	// Status is DRAFT, ACTIVE, PENDING, EXPIRED or CANCELLED.
-	Status goja.Scalar `json:"status"`
+	Status scalar `json:"status"`
 	// IssueDate is when the note was issued, YYYY-MM-DD.
-	IssueDate goja.Scalar `json:"issueDate"`
+	IssueDate scalar `json:"issueDate"`
 	// BoardApprovalDate is when the board approved it, YYYY-MM-DD.
-	BoardApprovalDate goja.Scalar `json:"boardApprovalDate"`
+	BoardApprovalDate scalar `json:"boardApprovalDate"`
 	// ConversionCap is the valuation the note converts at, at most. Optional.
-	ConversionCap goja.Scalar `json:"conversionCap,omitempty"`
+	ConversionCap scalar `json:"conversionCap,omitempty"`
 	// DiscountRate is the discount to the next round's price, as a percentage. Optional.
-	DiscountRate goja.Scalar `json:"discountRate,omitempty"`
+	DiscountRate scalar `json:"discountRate,omitempty"`
 	// InterestRate is the annual interest the principal accrues, as a percentage. Optional.
-	InterestRate goja.Scalar `json:"interestRate,omitempty"`
+	InterestRate scalar `json:"interestRate,omitempty"`
 	// AdditionalTerms is free text for anything the fields above do not carry. Optional.
-	AdditionalTerms goja.Scalar `json:"additionalTerms,omitempty"`
+	AdditionalTerms scalar `json:"additionalTerms,omitempty"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 stays a decision
@@ -912,7 +911,7 @@ func (in *captableConvertibleIn) UnmarshalJSON(b []byte) error {
 	type v captableConvertibleIn
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableConvertibleIn(out)
 	return nil
 }
@@ -923,7 +922,7 @@ func (in *captableConvertibleIn) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) recordConvertible(ctx context.Context, in *captableConvertibleIn) (*captableCreated, error) {
 	var out captableCreated
-	err := o.write(ctx, "convertibles.create", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "convertibles.create", in.sizedIn, nil, map[string]bodyField{
 		"publicId":          in.PublicID,
 		"stakeholderId":     in.StakeholderID,
 		"capital":           in.Capital,
@@ -946,19 +945,19 @@ func (o ops) recordConvertible(ctx context.Context, in *captableConvertibleIn) (
 //
 // Every field is one the "rounds.create" engine route reads.
 type captableRoundIn struct {
-	goja.SizedIn
+	sizedIn
 	// Name is the round's name, e.g. "Series A".
-	Name goja.Scalar `json:"name"`
+	Name scalar `json:"name"`
 	// RoundType is PRICED, SAFE, CONVERTIBLE or CONVERTIBLE_NOTE. Only PRICED takes a share class and a price.
-	RoundType goja.Scalar `json:"roundType"`
+	RoundType scalar `json:"roundType"`
 	// TargetAmount is how much the round aims to raise, in the company's currency.
-	TargetAmount goja.Scalar `json:"targetAmount"`
+	TargetAmount scalar `json:"targetAmount"`
 	// ShareClassID is the class investors receive. It must name a class of THIS company.
-	ShareClassID goja.Scalar `json:"shareClassId"`
+	ShareClassID scalar `json:"shareClassId"`
 	// PricePerShare is the price investors pay per share. An investment into a round with a price ISSUES the shares it buys; one into a round priced later records the money alone.
-	PricePerShare goja.Scalar `json:"pricePerShare"`
+	PricePerShare scalar `json:"pricePerShare"`
 	// PreMoneyValuation is the company's valuation before the new money. Optional.
-	PreMoneyValuation goja.Scalar `json:"preMoneyValuation,omitempty"`
+	PreMoneyValuation scalar `json:"preMoneyValuation,omitempty"`
 }
 
 // UnmarshalJSON records the body without judging it, so the 413 stays a decision
@@ -967,7 +966,7 @@ func (in *captableRoundIn) UnmarshalJSON(b []byte) error {
 	type v captableRoundIn
 	var out v
 	in.Fill(maxBody, b, &out)
-	out.SizedIn = in.SizedIn
+	out.sizedIn = in.sizedIn
 	*in = captableRoundIn(out)
 	return nil
 }
@@ -980,7 +979,7 @@ func (in *captableRoundIn) UnmarshalJSON(b []byte) error {
 // refused 403.
 func (o ops) openRound(ctx context.Context, in *captableRoundIn) (*captableCreated, error) {
 	var out captableCreated
-	err := o.write(ctx, "rounds.create", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "rounds.create", in.sizedIn, nil, map[string]bodyField{
 		"name":              in.Name,
 		"roundType":         in.RoundType,
 		"targetAmount":      in.TargetAmount,

@@ -30,7 +30,6 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk/dialect"
 )
 
@@ -41,15 +40,11 @@ var errRollback = errors.New("dataroom: rollback non-success response")
 // engine owns the per-tenant store pool (SQLite per org or PostgreSQL schema via
 // CLOUD_SQL_DSN) and dispatches dataroom operations natively in Go.
 type engine struct {
-	base *goja.BaseHost
+	base *tenantStore
 }
 
 func newEngine(dataDir string) (*engine, error) {
-	base, err := goja.NewBase(goja.BaseConfig{
-		Name:    "dataroom",
-		Migrate: migrate,
-		DataDir: dataDir,
-	})
+	base, err := newTenantStore("dataroom", dataDir, migrate)
 	if err != nil {
 		return nil, err
 	}
@@ -68,13 +63,13 @@ func (e *engine) Close() error {
 
 // Dispatch executes one dataroom route natively in Go inside a single per-tenant
 // transaction, committing on status < 400 and rolling back otherwise.
-func (e *engine) Dispatch(ctx context.Context, org string, req goja.BaseRequest) (*goja.Response, error) {
+func (e *engine) Dispatch(ctx context.Context, org string, req baseRequest) (*response, error) {
 	if err := validateRequestText(req); err != nil {
 		return jsonResp(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
 
 	ctx, queued := withDenials(ctx)
-	var resp *goja.Response
+	var resp *response
 	err := e.base.Tx(ctx, org, func(tx *sql.Tx) error {
 		r, dErr := dispatchTx(ctx, tx, req)
 		if dErr != nil {
@@ -95,7 +90,7 @@ func (e *engine) Dispatch(ctx context.Context, org string, req goja.BaseRequest)
 	return resp, nil
 }
 
-func dispatchTx(ctx context.Context, tx *sql.Tx, req goja.BaseRequest) (*goja.Response, error) {
+func dispatchTx(ctx context.Context, tx *sql.Tx, req baseRequest) (*response, error) {
 	switch req.Route {
 	case "documents.create":
 		return handleDocumentCreate(ctx, tx, req)
@@ -140,7 +135,7 @@ func dispatchTx(ctx context.Context, tx *sql.Tx, req goja.BaseRequest) (*goja.Re
 
 // ── documents ─────────────────────────────────────────────────────────────────
 
-func handleDocumentCreate(ctx context.Context, tx *sql.Tx, req goja.BaseRequest) (*goja.Response, error) {
+func handleDocumentCreate(ctx context.Context, tx *sql.Tx, req baseRequest) (*response, error) {
 	m := bodyMap(req.Body)
 	name := strings.TrimSpace(scalarStr(m["name"]))
 	if name == "" {
@@ -185,7 +180,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 	})
 }
 
-func handleDocumentList(ctx context.Context, tx *sql.Tx) (*goja.Response, error) {
+func handleDocumentList(ctx context.Context, tx *sql.Tx) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 SELECT id, name, file_key, content_type, type, num_pages, file_size, created_at, updated_at
   FROM document
@@ -209,7 +204,7 @@ SELECT id, name, file_key, content_type, type, num_pages, file_size, created_at,
 	return jsonResp(http.StatusOK, dataroomDocuments{Documents: docs})
 }
 
-func handleDocumentGet(ctx context.Context, tx *sql.Tx, id string) (*goja.Response, error) {
+func handleDocumentGet(ctx context.Context, tx *sql.Tx, id string) (*response, error) {
 	if strings.TrimSpace(id) == "" {
 		return errResp(http.StatusNotFound, "document not found")
 	}
@@ -227,7 +222,7 @@ SELECT id, name, file_key, content_type, type, num_pages, file_size, created_at,
 	return jsonResp(http.StatusOK, dataroomDocumentOne{Document: d})
 }
 
-func handleDocumentFile(ctx context.Context, tx *sql.Tx, id string) (*goja.Response, error) {
+func handleDocumentFile(ctx context.Context, tx *sql.Tx, id string) (*response, error) {
 	if strings.TrimSpace(id) == "" {
 		return errResp(http.StatusNotFound, "document not found")
 	}
@@ -247,7 +242,7 @@ func handleDocumentFile(ctx context.Context, tx *sql.Tx, id string) (*goja.Respo
 
 // ── data rooms ────────────────────────────────────────────────────────────────
 
-func handleDataroomList(ctx context.Context, tx *sql.Tx) (*goja.Response, error) {
+func handleDataroomList(ctx context.Context, tx *sql.Tx) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `
 SELECT id, p_id, name, description, created_at, updated_at
   FROM dataroom
@@ -273,7 +268,7 @@ SELECT id, p_id, name, description, created_at, updated_at
 	return jsonResp(http.StatusOK, dataroomRooms{Datarooms: rooms})
 }
 
-func handleDataroomCreate(ctx context.Context, tx *sql.Tx, req goja.BaseRequest) (*goja.Response, error) {
+func handleDataroomCreate(ctx context.Context, tx *sql.Tx, req baseRequest) (*response, error) {
 	m := bodyMap(req.Body)
 	name := strings.TrimSpace(scalarStr(m["name"]))
 	if name == "" {
@@ -313,7 +308,7 @@ VALUES ($1, $2, $3, $4, $5, $6)`,
 	})
 }
 
-func handleDataroomGet(ctx context.Context, tx *sql.Tx, id string) (*goja.Response, error) {
+func handleDataroomGet(ctx context.Context, tx *sql.Tx, id string) (*response, error) {
 	if strings.TrimSpace(id) == "" {
 		return errResp(http.StatusNotFound, "dataroom not found")
 	}
@@ -395,7 +390,7 @@ SELECT d.id, d.name, d.file_key, d.content_type, d.type, d.num_pages, d.file_siz
 	return members, nil
 }
 
-func handleDataroomAddDocument(ctx context.Context, tx *sql.Tx, roomID string, req goja.BaseRequest) (*goja.Response, error) {
+func handleDataroomAddDocument(ctx context.Context, tx *sql.Tx, roomID string, req baseRequest) (*response, error) {
 	if strings.TrimSpace(roomID) == "" {
 		return errResp(http.StatusNotFound, "dataroom not found")
 	}
@@ -515,7 +510,7 @@ func scanLink(s rowScanner) (linkRow, error) {
 	return r, err
 }
 
-func handleLinkList(ctx context.Context, tx *sql.Tx) (*goja.Response, error) {
+func handleLinkList(ctx context.Context, tx *sql.Tx) (*response, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT `+linkCols+` FROM link WHERE is_archived = 0 ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
@@ -536,7 +531,7 @@ func handleLinkList(ctx context.Context, tx *sql.Tx) (*goja.Response, error) {
 	return jsonResp(http.StatusOK, dataroomLinks{Links: links})
 }
 
-func handleLinkCreate(ctx context.Context, tx *sql.Tx, req goja.BaseRequest) (*goja.Response, error) {
+func handleLinkCreate(ctx context.Context, tx *sql.Tx, req baseRequest) (*response, error) {
 	m := bodyMap(req.Body)
 	dataroomID := strings.TrimSpace(scalarStr(m["dataroomId"]))
 	documentID := strings.TrimSpace(scalarStr(m["documentId"]))
@@ -652,7 +647,7 @@ INSERT INTO link (
 // handleLinkArchive retires a link: it stops opening, and stops listing, at once.
 // The row stays, so the views it collected and the trail that names it still read.
 // Archiving an archived link is not an error and writes nothing a second time.
-func handleLinkArchive(ctx context.Context, tx *sql.Tx, linkID string) (*goja.Response, error) {
+func handleLinkArchive(ctx context.Context, tx *sql.Tx, linkID string) (*response, error) {
 	r, err := scanLink(tx.QueryRowContext(ctx, `SELECT `+linkCols+` FROM link WHERE id = $1`, linkID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return errResp(http.StatusNotFound, "link not found")
@@ -722,7 +717,7 @@ type viewerDoc struct {
 	Type        *string `json:"type"`
 }
 
-func handleViewLink(ctx context.Context, tx *sql.Tx, linkID string) (*goja.Response, error) {
+func handleViewLink(ctx context.Context, tx *sql.Tx, linkID string) (*response, error) {
 	r, err := scanLink(tx.QueryRowContext(ctx, `SELECT `+linkCols+` FROM link WHERE id = $1 AND is_archived = 0`, linkID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return errResp(http.StatusNotFound, "link not found")
@@ -795,7 +790,7 @@ func visitorEvent(action, email, linkID, subject, detail string) event {
 	return event{actor: email, kind: byVisitor, action: action, link: linkID, subject: subject, detail: detail}
 }
 
-func handleViewAuthenticate(ctx context.Context, tx *sql.Tx, linkID string, req goja.BaseRequest) (*goja.Response, error) {
+func handleViewAuthenticate(ctx context.Context, tx *sql.Tx, linkID string, req baseRequest) (*response, error) {
 	r, err := scanLink(tx.QueryRowContext(ctx, `SELECT `+linkCols+` FROM link WHERE id = $1`, linkID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return errResp(http.StatusNotFound, "link not found")
@@ -813,7 +808,7 @@ func handleViewAuthenticate(ctx context.Context, tx *sql.Tx, linkID string, req 
 		return deny(ctx, http.StatusBadRequest, "a valid email address is required",
 			visitorEvent("view.authenticate", "", linkID, "", "address or password too long"))
 	}
-	refuse := func(status int, msg, why string) (*goja.Response, error) {
+	refuse := func(status int, msg, why string) (*response, error) {
 		return deny(ctx, status, msg, visitorEvent("view.authenticate", email, linkID, "", why))
 	}
 
@@ -956,7 +951,7 @@ func membersToViewerDocs(members []dataroomMember) []viewerDoc {
 // openLink loads the link a visitor is acting on (subject is the document the act
 // names, for the trail) and refuses one that is archived or expired. It is what makes a viewing session only as live as the link that
 // opened it: the session outlives neither.
-func openLink(ctx context.Context, tx *sql.Tx, linkID, action, subject string) (link linkRow, refusal *goja.Response, err error) {
+func openLink(ctx context.Context, tx *sql.Tx, linkID, action, subject string) (link linkRow, refusal *response, err error) {
 	link, err = scanLink(tx.QueryRowContext(ctx, `SELECT `+linkCols+` FROM link WHERE id = $1`, linkID))
 	if errors.Is(err, sql.ErrNoRows) {
 		refusal, err = errResp(http.StatusNotFound, "link not found")
@@ -984,7 +979,7 @@ func viewerOf(ctx context.Context, tx *sql.Tx, linkID, viewID string) (email str
 	return viewer.String, err == nil, err
 }
 
-func handleViewRecordPage(ctx context.Context, tx *sql.Tx, linkID string, req goja.BaseRequest) (*goja.Response, error) {
+func handleViewRecordPage(ctx context.Context, tx *sql.Tx, linkID string, req baseRequest) (*response, error) {
 	m := bodyMap(req.Body)
 	viewID := strings.TrimSpace(scalarStr(m["viewId"]))
 	if viewID == "" {
@@ -1065,7 +1060,7 @@ func wantsDownload(v string) bool {
 	return v == "1" || v == "true"
 }
 
-func handleViewFile(ctx context.Context, tx *sql.Tx, linkID, documentID string, query map[string]string) (*goja.Response, error) {
+func handleViewFile(ctx context.Context, tx *sql.Tx, linkID, documentID string, query map[string]string) (*response, error) {
 	viewID := strings.TrimSpace(query["viewId"])
 	r, refusal, err := openLink(ctx, tx, linkID, "view.file", documentID)
 	if refusal != nil || err != nil {
@@ -1162,7 +1157,7 @@ func recordRead(ctx context.Context, tx *sql.Tx, r reading) error {
 
 // ── analytics ─────────────────────────────────────────────────────────────────
 
-func handleAnalyticsLink(ctx context.Context, tx *sql.Tx, linkID string) (*goja.Response, error) {
+func handleAnalyticsLink(ctx context.Context, tx *sql.Tx, linkID string) (*response, error) {
 	if strings.TrimSpace(linkID) == "" {
 		return errResp(http.StatusNotFound, "link not found")
 	}
@@ -1179,7 +1174,7 @@ func handleAnalyticsLink(ctx context.Context, tx *sql.Tx, linkID string) (*goja.
 	return jsonResp(http.StatusOK, stats)
 }
 
-func handleAnalyticsDataroom(ctx context.Context, tx *sql.Tx, dataroomID string) (*goja.Response, error) {
+func handleAnalyticsDataroom(ctx context.Context, tx *sql.Tx, dataroomID string) (*response, error) {
 	if strings.TrimSpace(dataroomID) == "" {
 		return errResp(http.StatusNotFound, "dataroom not found")
 	}
@@ -1384,7 +1379,7 @@ func emailMatchesRule(email, rule string) bool {
 	return strings.HasSuffix(email, "@"+rule)
 }
 
-func validateRequestText(req goja.BaseRequest) error {
+func validateRequestText(req baseRequest) error {
 	for _, v := range req.Params {
 		if err := dialect.Text(v); err != nil {
 			return err
@@ -1570,22 +1565,22 @@ func nullInt64Ptr(p *int64) any {
 	return *p
 }
 
-func jsonResp(status int, v any) (*goja.Response, error) {
+func jsonResp(status int, v any) (*response, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}
-	return &goja.Response{Status: status, Body: b}, nil
+	return &response{Status: status, Body: b}, nil
 }
 
-func errResp(status int, msg string) (*goja.Response, error) {
+func errResp(status int, msg string) (*response, error) {
 	return jsonResp(status, map[string]string{"error": msg})
 }
 
 // refusal is errResp for a caller that answers with an error rather than a
 // response: the data room's own {"error": …} bytes, carried by the kit the typed
 // ops share, which the group's envelope writes back verbatim.
-func refusal(status int, msg string) *goja.BundleErr {
+func refusal(status int, msg string) *bundleErr {
 	body, _ := json.Marshal(map[string]string{"error": msg})
-	return &goja.BundleErr{Status: status, Body: body, Msg: msg}
+	return &bundleErr{Status: status, Body: body, Msg: msg}
 }

@@ -6,9 +6,9 @@
 // separates the two is where their controls come from, and that is the only
 // difference anywhere in the surface:
 //
-//   - the DEPLOYMENT's inventory is github.com/hanzoai/trust's controls.json,
-//     compiled into the goja bundle, gated at build time by goja/check.mjs, and
-//     unreachable from any request. Adding one is a commit.
+//   - the DEPLOYMENT's inventory is embedded controls.json (mirrored from
+//     github.com/hanzoai/trust), unreachable from any request. Adding one is a
+//     commit.
 //   - every OTHER organization authors rows in its own Base/SQLite file, held to
 //     the SAME validator, folded by the SAME arithmetic.
 //
@@ -17,14 +17,8 @@
 // and an `absent` control still names the clause it would satisfy without ever
 // moving a count.
 //
-// WRAP, DON'T REWRITE (HIP-0106). The logic is TypeScript in
-// github.com/hanzoai/trust, bundled for goja; this package is the host. It is
-// apps/captable's shape — the reusable apps/goja Base binding, one SQLite file
-// per tenant, one transaction per request — with two tenant-bound host globals
-// this capability needs and captable does not (goja.BaseConfig.Bind):
-//
-//	__own()    is this tenant the one whose inventory is compiled in
-//	__audit(q) the platform's audit trail, ALREADY bound to this tenant
+// Native Go engine over per-tenant isolated stores (SQLite file per tenant or
+// hanzo-sql schema), one transaction per request — zero JS VM.
 //
 // TWO ENDPOINTS. /v1/trust/* is the caller's OWN centre, resolved from the
 // validated bearer. /v1/trust/published/:org is what a visitor with no

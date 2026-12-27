@@ -14,7 +14,7 @@ package captable
 // Every op runs an engine route by name and decodes its 2xx answer into Out. A
 // non-2xx is the engine's own envelope — 400 {success, message, errors} for a
 // validation failure, 404/409/500 {success, message} otherwise — and comes back as
-// a goja.BundleErr carrying that status and those bytes, which goja.Envelope writes
+// a bundleErr carrying that status and those bytes, which goja.Envelope writes
 // to the client verbatim. So a refusal keeps the `errors` list a client renders,
 // where zip's own {status, code, error} would drop it.
 //
@@ -40,7 +40,6 @@ import (
 	"net/http"
 	"strings"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -74,7 +73,7 @@ func envelopeMessage(status int, body []byte) string {
 // call is the ONE response path for every typed read: resolve the tenant for a
 // caller who manages it, run the engine route on that tenant's store, and decode a
 // 2xx body into out. A non-2xx is the engine's answer and comes back as a
-// goja.BundleErr, so the client gets the engine's bytes under the engine's status.
+// bundleErr, so the client gets the engine's bytes under the engine's status.
 //
 // Only a failure of the HOST itself — the engine never ran, or it answered
 // something that is not the out shape — becomes cloud's own 500.
@@ -99,15 +98,15 @@ func (o ops) drop(ctx context.Context, route string, params map[string]string, o
 // in writes.go, which resolve the tenant on their own path (a write refuses an
 // oversized body between the two). It runs the engine route on the tenant's store
 // and decodes the answer, so there is ONE place that turns an engine response into
-// either an out value or a goja.BundleErr.
+// either an out value or a bundleErr.
 func (o ops) run(ctx context.Context, org, route string, params map[string]string, body any, out any) error {
-	resp, err := o.s.State.host.Dispatch(ctx, org, goja.BaseRequest{Route: route, Params: params, Body: body})
+	resp, err := o.s.State.host.Dispatch(ctx, org, baseRequest{Route: route, Params: params, Body: body})
 	if err != nil {
 		o.s.Log.Error("captable dispatch failed", "route", route, "err", err)
 		return zip.Errorf(http.StatusInternalServerError, "captable dispatch failed")
 	}
 	if resp.Status/100 != 2 {
-		return &goja.BundleErr{Status: resp.Status, Body: resp.Body, Msg: envelopeMessage(resp.Status, resp.Body)}
+		return &bundleErr{Status: resp.Status, Body: resp.Body, Msg: envelopeMessage(resp.Status, resp.Body)}
 	}
 	if err := json.Unmarshal(resp.Body, out); err != nil {
 		o.s.Log.Error("captable response decode failed", "route", route, "err", err)
@@ -935,7 +934,7 @@ func (o ops) getLedger(ctx context.Context, _ *cloud.Unit) (*captableLedger, err
 // each op below takes exactly the one path segment its route matched on. That is
 // also why they are typed while the creates are not: there is no body to coerce.
 //
-// Every one answers {"success":true}, and refuses through goja.BundleErr — 404
+// Every one answers {"success":true}, and refuses through bundleErr — 404
 // {success,message} for an id this org does not hold, and for a stakeholder also
 // 400 {success,message,errors} when the holder still holds a security.
 

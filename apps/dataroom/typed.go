@@ -10,7 +10,7 @@ package dataroom
 // engine route (engine.go) on the caller's own tenant store and answers that
 // route's (status, body) exactly — through the kit in apps/goja that the other
 // native planes share (Scalar, ScalarList, SizedIn, BundleErr, Envelope). A
-// refusal is the engine's own {"error": …} bytes carried as a goja.BundleErr, and
+// refusal is the engine's own {"error": …} bytes carried as a bundleErr, and
 // goja.Envelope writes them back verbatim, so a typed op answers a refusal in the
 // same envelope an untyped route would.
 //
@@ -44,7 +44,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -58,7 +57,7 @@ type ops struct{ s *cloud.Service[state] }
 // refusalText is the human sentence in a dataroom refusal, for the Error()
 // string an off-HTTP caller sees. The data room's envelope is a single `error` key
 // (errResp), which is a SHAPE OF ITS OWN — this is why the message extractor stays
-// with the app while the carrier (goja.BundleErr) is shared. A body that is not an
+// with the app while the carrier (bundleErr) is shared. A body that is not an
 // envelope falls back to the status text, so the error is never empty.
 func refusalText(status int, body []byte) string {
 	var env struct {
@@ -76,7 +75,7 @@ func refusalText(status int, body []byte) string {
 // call is the response path for a BODYLESS typed op: resolve the tenant for a
 // caller who manages it, run the engine route on that tenant's store, and decode a
 // 2xx body into out. A non-2xx is the engine's own refusal and comes back as a
-// goja.BundleErr, so the client gets the engine's bytes under its status.
+// bundleErr, so the client gets the engine's bytes under its status.
 func (o ops) call(ctx context.Context, route string, params map[string]string, out any) error {
 	org, err := manage(ctx)
 	if err != nil {
@@ -99,7 +98,7 @@ func (o ops) act(ctx context.Context, route string, params map[string]string, ou
 // a caller who manages it and asked for the change (change), refuse an oversized
 // body with 413 — after the tenant, before the work — then assemble the caller's
 // verbatim tokens and dispatch.
-func (o ops) write(ctx context.Context, route string, size goja.SizedIn, params map[string]string, fields map[string]goja.BodyField, out any) error {
+func (o ops) write(ctx context.Context, route string, size sizedIn, params map[string]string, fields map[string]bodyField, out any) error {
 	org, err := change(ctx)
 	if err != nil {
 		return err
@@ -107,7 +106,7 @@ func (o ops) write(ctx context.Context, route string, size goja.SizedIn, params 
 	if size.Oversize() {
 		return zip.Errorf(http.StatusRequestEntityTooLarge, "request body too large")
 	}
-	body, err := goja.Body(fields)
+	body, err := assembleBody(fields)
 	if err != nil {
 		o.s.Log.Error("dataroom body assembly failed", "route", route, "err", err)
 		return zip.Errorf(http.StatusInternalServerError, "dataroom dispatch failed")
@@ -118,19 +117,19 @@ func (o ops) write(ctx context.Context, route string, size goja.SizedIn, params 
 // run is the shared tail of every op that reaches the engine, the trust centre's
 // included. It runs one engine route on the tenant's store and decodes the answer
 // into out (nil out discards a 2xx body), so there is ONE place that turns an
-// engine response into either an out value or a goja.BundleErr.
+// engine response into either an out value or a bundleErr.
 //
 // Only a failure of the HOST itself — the engine never ran, or it answered
 // something that is not the out shape — becomes cloud's own 500, which is the
 // answer the untyped dispatch gives in exactly that case.
 func (o ops) run(ctx context.Context, org, route string, params map[string]string, body any, out any) error {
-	resp, err := o.s.State.host.Dispatch(ctx, org, goja.BaseRequest{Route: route, Params: params, Body: body})
+	resp, err := o.s.State.host.Dispatch(ctx, org, baseRequest{Route: route, Params: params, Body: body})
 	if err != nil {
 		o.s.Log.Error("dataroom dispatch failed", "route", route, "err", err)
 		return zip.Errorf(http.StatusInternalServerError, "dataroom dispatch failed")
 	}
 	if resp.Status/100 != 2 {
-		return &goja.BundleErr{Status: resp.Status, Body: resp.Body, Msg: refusalText(resp.Status, resp.Body)}
+		return &bundleErr{Status: resp.Status, Body: resp.Body, Msg: refusalText(resp.Status, resp.Body)}
 	}
 	if out == nil {
 		return nil
@@ -267,22 +266,22 @@ func (o ops) listDatarooms(ctx context.Context, _ *cloud.Unit) (*dataroomRooms, 
 
 // dataroomCreate is the data room to create.
 type dataroomCreate struct {
-	goja.SizedIn
+	sizedIn
 	// Description is the room's description. Optional; any JSON scalar is
 	// accepted and stored as its text, and omitting it leaves the room with none.
-	Description goja.Scalar `json:"description,omitempty"`
+	Description scalar `json:"description,omitempty"`
 	// Name is the room's display name. Required, and a room without one is
 	// refused with the data room's own validation error.
-	Name goja.Scalar `json:"name,omitempty"`
+	Name scalar `json:"name,omitempty"`
 }
 
 // UnmarshalJSON keeps the caller's tokens and records the body size; it refuses
-// nothing, leaving every judgement to the data room. See goja.SizedIn.Fill.
+// nothing, leaving every judgement to the data room. See sizedIn.Fill.
 func (in *dataroomCreate) UnmarshalJSON(b []byte) error {
 	type body dataroomCreate // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = dataroomCreate(v)
 	return nil
 }
@@ -306,7 +305,7 @@ type dataroomRoomOne struct {
 // refused 403.
 func (o ops) createDataroom(ctx context.Context, in *dataroomCreate) (*dataroomRoomOne, error) {
 	var out dataroomRoomOne
-	err := o.write(ctx, "datarooms.create", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "datarooms.create", in.sizedIn, nil, map[string]bodyField{
 		"description": in.Description,
 		"name":        in.Name,
 	}, &out)
@@ -431,13 +430,13 @@ func (o ops) getDataroom(ctx context.Context, in *dataroomRef) (*dataroomRoomDet
 
 // dataroomAddDocument attaches an already-uploaded document to a data room.
 type dataroomAddDocument struct {
-	goja.SizedIn
+	sizedIn
 	// DocumentId is the document to attach. Required, and it must already exist
 	// in the caller's own store — this route attaches, it never uploads.
-	DocumentId goja.Scalar `json:"documentId,omitempty"`
+	DocumentId scalar `json:"documentId,omitempty"`
 	// FolderPath optionally places the document inside a relative folder path
 	// (e.g. "00_Executive_Deck/00_Deck.pdf").
-	FolderPath goja.Scalar `json:"folderPath,omitempty"`
+	FolderPath scalar `json:"folderPath,omitempty"`
 	// ID is the room to add to. It is the path segment: the URL is the addressing
 	// authority, and the org it is resolved in comes from the caller's principal,
 	// so an id from another tenant is simply not found.
@@ -445,16 +444,16 @@ type dataroomAddDocument struct {
 	// OrderIndex fixes the document's place in the viewer's list. Optional; a
 	// number or a numeric string is accepted, and anything that is not a number
 	// leaves the document unordered, which sorts it last.
-	OrderIndex goja.Scalar `json:"orderIndex,omitempty"`
+	OrderIndex scalar `json:"orderIndex,omitempty"`
 }
 
 // UnmarshalJSON keeps the caller's tokens and records the body size; it refuses
-// nothing, leaving every judgement to the data room. See goja.SizedIn.Fill.
+// nothing, leaving every judgement to the data room. See sizedIn.Fill.
 func (in *dataroomAddDocument) UnmarshalJSON(b []byte) error {
 	type body dataroomAddDocument // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = dataroomAddDocument(v)
 	return nil
 }
@@ -484,7 +483,7 @@ type dataroomMembership struct {
 // refused 403.
 func (o ops) addDataroomDocument(ctx context.Context, in *dataroomAddDocument) (*dataroomMembership, error) {
 	var out dataroomMembership
-	err := o.write(ctx, "datarooms.addDocument", in.SizedIn, map[string]string{"id": in.ID}, map[string]goja.BodyField{
+	err := o.write(ctx, "datarooms.addDocument", in.sizedIn, map[string]string{"id": in.ID}, map[string]bodyField{
 		"documentId": in.DocumentId,
 		"folderPath": in.FolderPath,
 		"orderIndex": in.OrderIndex,
@@ -564,58 +563,58 @@ func (o ops) listDataroomLinks(ctx context.Context, _ *cloud.Unit) (*dataroomLin
 // dataroomLinkCreate is the share link to mint and the access controls it will
 // enforce.
 type dataroomLinkCreate struct {
-	goja.SizedIn
+	sizedIn
 	// AllowDownload permits downloading rather than viewing only. Optional and
 	// OFF by default; any truthy JSON value turns it on.
-	AllowDownload goja.Scalar `json:"allowDownload,omitempty"`
+	AllowDownload scalar `json:"allowDownload,omitempty"`
 	// AllowList narrows which addresses pass the email gate. Optional; an entry
 	// may be a full address ("ada@example.com"), an "@domain.com" suffix, or a
 	// bare "domain.com". An omitted or EMPTY list admits everyone, so a link with
 	// no list enforces the email gate alone. It must be an array of strings: a
 	// value of any other shape is refused 400, never dropped, because a dropped
 	// list would admit everyone.
-	AllowList goja.ScalarList `json:"allowList,omitempty"`
+	AllowList scalarList `json:"allowList,omitempty"`
 	// DataroomId is the room to share. One of dataroomId or documentId is
 	// required, and the target must exist in the caller's own store.
-	DataroomId goja.Scalar `json:"dataroomId,omitempty"`
+	DataroomId scalar `json:"dataroomId,omitempty"`
 	// DenyList rejects addresses, in the same three forms as the allow list.
 	// Optional. It is checked BEFORE the allow list, so deny always wins. Like the
 	// allow list it must be an array of strings.
-	DenyList goja.ScalarList `json:"denyList,omitempty"`
+	DenyList scalarList `json:"denyList,omitempty"`
 	// DocumentId shares a SINGLE document instead of a room. One of dataroomId or
 	// documentId is required.
-	DocumentId goja.Scalar `json:"documentId,omitempty"`
+	DocumentId scalar `json:"documentId,omitempty"`
 	// EmailProtected makes a visitor state an address before entering. Optional
 	// and ON by default: it is disabled only by the JSON literal false, so any
 	// other value — including the string "false" — leaves the gate on. A link that
 	// names an address in either list keeps the gate on whatever this says.
-	EmailProtected goja.Scalar `json:"emailProtected,omitempty"`
+	EmailProtected scalar `json:"emailProtected,omitempty"`
 	// EnableWatermark turns on dynamic viewer watermarking. Optional and OFF by
 	// default; any truthy JSON value turns it on.
-	EnableWatermark goja.Scalar `json:"enableWatermark,omitempty"`
+	EnableWatermark scalar `json:"enableWatermark,omitempty"`
 	// ExpiresAt closes the link, in unix milliseconds. Optional; a number or a
 	// numeric string is accepted, and omitting it means the link never expires.
-	ExpiresAt goja.Scalar `json:"expiresAt,omitempty"`
+	ExpiresAt scalar `json:"expiresAt,omitempty"`
 	// Name labels the link. Optional; any JSON scalar is stored as its text.
-	Name goja.Scalar `json:"name,omitempty"`
+	Name scalar `json:"name,omitempty"`
 	// Password gates the link. Optional; it is hashed with bcrypt before storage
 	// and is never readable back through any route.
-	Password goja.Scalar `json:"password,omitempty"`
+	Password scalar `json:"password,omitempty"`
 
 	// allow and deny hold a list the caller sent in a shape that is not an array.
-	// goja.SizedIn.Fill drops such a value, which would leave the list absent — and
+	// sizedIn.Fill drops such a value, which would leave the list absent — and
 	// an absent allow list admits everyone — so the token is kept as sent for the
 	// data room to refuse.
-	allow, deny goja.Raw
+	allow, deny rawJSON
 }
 
 // UnmarshalJSON keeps the caller's tokens and records the body size; it refuses
-// nothing, leaving every judgement to the data room. See goja.SizedIn.Fill.
+// nothing, leaving every judgement to the data room. See sizedIn.Fill.
 func (in *dataroomLinkCreate) UnmarshalJSON(b []byte) error {
 	type body dataroomLinkCreate // sheds the method, so this does not recurse
 	var v body
 	in.Fill(maxBody, b, &v)
-	v.SizedIn = in.SizedIn
+	v.sizedIn = in.sizedIn
 	*in = dataroomLinkCreate(v)
 	var raw map[string]json.RawMessage
 	if json.Unmarshal(b, &raw) == nil {
@@ -625,12 +624,12 @@ func (in *dataroomLinkCreate) UnmarshalJSON(b []byte) error {
 }
 
 // notAnArray returns a token that is present, is not null and is not an array.
-func notAnArray(raw json.RawMessage) goja.Raw {
+func notAnArray(raw json.RawMessage) rawJSON {
 	t := bytes.TrimSpace(raw)
 	if len(t) == 0 || t[0] == '[' || string(t) == "null" {
 		return nil
 	}
-	return goja.Raw(t)
+	return rawJSON(t)
 }
 
 // dataroomLinkOne is one share link.
@@ -668,14 +667,14 @@ type dataroomLinkOne struct {
 // refused 403.
 func (o ops) createDataroomLink(ctx context.Context, in *dataroomLinkCreate) (*dataroomLinkOne, error) {
 	var out dataroomLinkOne
-	var allow, deny goja.BodyField = in.AllowList, in.DenyList
+	var allow, deny bodyField = in.AllowList, in.DenyList
 	if len(in.allow) > 0 {
 		allow = in.allow
 	}
 	if len(in.deny) > 0 {
 		deny = in.deny
 	}
-	err := o.write(ctx, "links.create", in.SizedIn, nil, map[string]goja.BodyField{
+	err := o.write(ctx, "links.create", in.sizedIn, nil, map[string]bodyField{
 		"allowDownload":   in.AllowDownload,
 		"allowList":       allow,
 		"dataroomId":      in.DataroomId,

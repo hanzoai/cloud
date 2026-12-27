@@ -20,7 +20,6 @@ import (
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/geo"
@@ -64,7 +63,7 @@ func errResp(status int, msg string) error {
 	b, _ := json.Marshal(struct {
 		Error string `json:"error"`
 	}{Error: msg})
-	return &goja.BundleErr{Status: status, Body: b, Msg: msg}
+	return &bundleErr{Status: status, Body: b, Msg: msg}
 }
 
 // newID mints a collision-resistant 128-bit identifier using crypto/rand.
@@ -91,7 +90,7 @@ func newToken() (string, error) {
 
 // scalarString coerces a JSON scalar token (string, number, bool) into a Go
 // string, returning ("", false) when absent, null, or composite.
-func scalarString(s goja.Scalar) (string, bool) {
+func scalarString(s scalar) (string, bool) {
 	if s == "" {
 		return "", false
 	}
@@ -118,12 +117,12 @@ func scalarString(s goja.Scalar) (string, bool) {
 	}
 }
 
-func scalarTrimString(s goja.Scalar) string {
+func scalarTrimString(s scalar) string {
 	v, _ := scalarString(s)
 	return strings.TrimSpace(v)
 }
 
-func scalarOptString(s goja.Scalar) *string {
+func scalarOptString(s scalar) *string {
 	v, ok := scalarString(s)
 	if !ok {
 		return nil
@@ -137,7 +136,7 @@ func scalarOptString(s goja.Scalar) *string {
 
 // scalarOptFloat coerces a JSON number or numeric string into a finite float64,
 // preserving fractional values without rounding.
-func scalarOptFloat(s goja.Scalar) *float64 {
+func scalarOptFloat(s scalar) *float64 {
 	if s == "" {
 		return nil
 	}
@@ -174,14 +173,14 @@ func scalarOptFloat(s goja.Scalar) *float64 {
 	return &f
 }
 
-func scalarFloat(s goja.Scalar, def float64) float64 {
+func scalarFloat(s scalar, def float64) float64 {
 	if f := scalarOptFloat(s); f != nil {
 		return *f
 	}
 	return def
 }
 
-func scalarBool(s goja.Scalar) bool {
+func scalarBool(s scalar) bool {
 	if s == "" {
 		return false
 	}
@@ -311,7 +310,7 @@ func nullableJSON(ns sql.NullString) json.RawMessage {
 // ─────────────────────────────────────────────────────────────────────────────
 
 func blobKey(org, rel string) string {
-	return "esign/" + goja.TenantSegment(org) + "/" + rel
+	return "esign/" + tenantSegment(org) + "/" + rel
 }
 
 func (o ops) putBlob(ctx context.Context, org, rel string, raw []byte) error {
@@ -331,7 +330,7 @@ func (o ops) tx(ctx context.Context, org string, fn func(*sql.Tx) error) error {
 	if err == nil {
 		return nil
 	}
-	var be *goja.BundleErr
+	var be *bundleErr
 	if errors.As(err, &be) {
 		return be
 	}

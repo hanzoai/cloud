@@ -32,7 +32,6 @@ import (
 	"net/http"
 	"strings"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -638,15 +637,13 @@ func dispatch[T any](ctx context.Context, o ops, org, route string, params map[s
 	case "section.delete":
 		method = http.MethodDelete
 	}
-	if o.s == nil || o.s.State.host == nil {
+	if o.s == nil || o.s.State.engine == nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "trust is not initialised")
 	}
 	if org == "" {
 		return nil, zip.ErrUnauthorized("no organization on this request")
 	}
-	resp, err := o.s.State.host.Dispatch(ctx, org, goja.BaseRequest{
-		Route: route, Method: method, Params: params, Body: body,
-	})
+	resp, err := o.s.State.engine.Dispatch(ctx, org, route, method, params, body)
 	if err != nil {
 		o.log().Error("trust dispatch failed", "route", route, "err", err)
 		return nil, zip.Errorf(http.StatusInternalServerError, "trust dispatch failed")

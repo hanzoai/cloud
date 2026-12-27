@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"hanzo.ai/cek"
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
@@ -34,7 +33,7 @@ func newHost(t *testing.T) *engine {
 // do dispatches a route and returns (status, decoded body).
 func do(t *testing.T, h *engine, org, route string, params map[string]string, body any) (int, any) {
 	t.Helper()
-	resp, err := h.Dispatch(context.Background(), org, goja.BaseRequest{Route: route, Params: params, Body: body})
+	resp, err := h.Dispatch(context.Background(), org, baseRequest{Route: route, Params: params, Body: body})
 	if err != nil {
 		t.Fatalf("dispatch %s: %v", route, err)
 	}
@@ -391,7 +390,7 @@ func TestConcurrentShareClassesTakeDistinctIndexes(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				resp, err := h.Dispatch(context.Background(), "acme", goja.BaseRequest{Route: "shareClasses.create", Body: map[string]any{
+				resp, err := h.Dispatch(context.Background(), "acme", baseRequest{Route: "shareClasses.create", Body: map[string]any{
 					"name": fmt.Sprintf("Class %d", i), "classType": "COMMON", "initialSharesAuthorized": 1000,
 					"boardApprovalDate": "2026-01-01", "stockholderApprovalDate": "2026-01-02",
 					"votesPerShare": 1, "parValue": 0.0001, "pricePerShare": 0.0001, "seniority": 0,
