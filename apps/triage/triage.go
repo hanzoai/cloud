@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	nats "github.com/hanzoai/pubsub-go"
-	"github.com/hanzoai/pubsub-go/jetstream"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 	"hanzo.ai/cloud/apps/event"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"

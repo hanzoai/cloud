@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzoai/pubsub-go/jetstream"
+	"github.com/nats-io/nats.go/jetstream"
 	"hanzo.ai/cloud/sdk/bus/pubsub"
 )
 

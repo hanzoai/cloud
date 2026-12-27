@@ -64,42 +64,23 @@ func TestGeneratedPieceValidatesAndRuns(t *testing.T) {
 	}
 }
 
-// pieces-common's authentication field becomes the Authorization header, and
-// an answer outside 2xx is an HttpError the piece can catch.
-func TestHTTPClientMatchesPiecesCommon(t *testing.T) {
-	var got HTTPRequest
-	rt, _ := NewRuntime(func(_ context.Context, req HTTPRequest) (HTTPResponse, error) {
-		got = req
-		return HTTPResponse{Status: 401, Body: map[string]any{"error": "no"}}, nil
+// Built-in pure-Go connectors run natively without an embedded JS VM, and
+// unregistered JS-only providers fail closed with an explicit error.
+func TestPureGoRuntimeRejectsUnportedJSProvider(t *testing.T) {
+	rt, err := NewRuntime(func(_ context.Context, _ HTTPRequest) (HTTPResponse, error) {
+		return HTTPResponse{Status: 200}, nil
 	})
-	prog := []byte(`
-const { createPiece, createAction } = require('@activepieces/pieces-framework');
-const { httpClient, HttpError } = require('@activepieces/pieces-common');
-module.exports.p = createPiece({ displayName: 'T', actions: [createAction({
-  name: 'go', displayName: 'Go',
-  async run(ctx) {
-    try {
-      await httpClient.sendRequest({ method: 'POST', url: 'https://example.com/x', body: { a: 1 },
-        authentication: { type: 'BASIC', username: 'u', password: 'p' } });
-      return 'no error';
-    } catch (e) {
-      return { isHttpError: e instanceof HttpError, status: e.response.status };
-    }
-  },
-})], triggers: [] });`)
-	c, err := rt.Compile("t", prog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := rt.Run(context.Background(), c, RunInput{Action: "go"})
+	c, err := rt.Compile("custom-js", []byte(`module.exports = { ok: true };`))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("compile valid js: %v", err)
 	}
-	m, _ := out.(map[string]any)
-	if m["isHttpError"] != true || m["status"] != int64(401) {
-		t.Fatalf("want a caught HttpError 401, got %v", out)
+	if _, err := rt.Run(context.Background(), c, RunInput{Action: "go"}); err == nil {
+		t.Fatal("expected error for unported JS provider, got nil")
 	}
-	if got.Headers["Authorization"] != "Basic dTpw" || got.Headers["Content-Type"] != "application/json" || got.Headers["Accept"] != "application/json" {
-		t.Fatalf("headers sent: %v", got.Headers)
+	if _, err := rt.Compile("broken", []byte(`export const x = {`)); err == nil {
+		t.Fatal("expected syntax error on broken JS, got nil")
 	}
 }

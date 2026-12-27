@@ -101,8 +101,17 @@ func program(id string) (*Program, error) {
 // credential itself, it runs with the auth the caller passes. Returns the
 // action result or an error (unknown provider/action, or the action's own
 // failure).
+func isBuiltinProvider(provider string) bool {
+	switch provider {
+	case "notion", "brave-search", "bitly":
+		return true
+	default:
+		return false
+	}
+}
+
 func Run(ctx context.Context, org, provider, action string, auth any, props map[string]any) (any, error) {
-	if hasScript(provider) {
+	if isBuiltinProvider(provider) && hasScript(provider) {
 		c, err := program(provider)
 		if err != nil {
 			return nil, err
@@ -114,6 +123,13 @@ func Run(ctx context.Context, org, provider, action string, auth any, props map[
 	pkg.mu.RUnlock()
 	if fn != nil {
 		return fn(ctx, org, action, auth, props)
+	}
+	if hasScript(provider) {
+		c, err := program(provider)
+		if err != nil {
+			return nil, err
+		}
+		return pkg.rt.Run(ctx, c, RunInput{Action: action, Auth: auth, Props: props})
 	}
 	return nil, fmt.Errorf("script: unknown provider %q", provider)
 }

@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/goja"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/principal"
@@ -51,16 +50,12 @@ var validBackupStatuses = map[string]bool{
 // labStore persists per-organization lab S3 backup nodes and backup run receipts
 // in an isolated tenant SQL store (SQLite locally, Hanzo SQL in production).
 type labStore struct {
-	base       *goja.BaseHost
+	base       *labTenantStore
 	httpClient *http.Client
 }
 
 func newLabStore(dataDir string) (*labStore, error) {
-	base, err := goja.NewBase(goja.BaseConfig{
-		Name:    "s3_lab",
-		Migrate: migrateLabStore,
-		DataDir: dataDir,
-	})
+	base, err := newLabTenantStore("s3_lab", dataDir, migrateLabStore)
 	if err != nil {
 		return nil, err
 	}

@@ -3,7 +3,6 @@ package script
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,16 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dop251/goja"
-
 	"hanzo.ai/outbound"
 )
-
-// shimJS is the in-process ActivePieces framework, embedded so the runtime is
-// a single self-contained binary — no JS files on disk at run time.
-//
-//go:embed shim.js
-var shimJS string
 
 // defaultTimeout bounds a provider HTTP call when the provider sets none.
 const defaultTimeout = 30 * time.Second
@@ -41,8 +32,7 @@ var defaultDoerClient = outbound.Client(outbound.Options{Redirects: 10, Secret: 
 
 // defaultHTTPDoer performs a provider HTTP request with Go net/http. It builds
 // the final URL (merging queryParams), JSON-encodes an object body, sends, and
-// decodes the response as JSON when it looks like JSON (matching axios' default
-// responseType:'json' the providers were written against).
+// decodes the response as JSON when it looks like JSON.
 func defaultHTTPDoer(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
 	timeout := defaultTimeout
 	if req.TimeoutMS > 0 {
@@ -118,8 +108,7 @@ func defaultHTTPDoer(ctx context.Context, req HTTPRequest) (HTTPResponse, error)
 	}, nil
 }
 
-// decodeBody returns parsed JSON when the response is JSON, else the raw string
-// — the same shape axios handed providers.
+// decodeBody returns parsed JSON when the response is JSON, else the raw string.
 func decodeBody(contentType string, raw []byte) any {
 	looksJSON := strings.Contains(strings.ToLower(contentType), "json")
 	if !looksJSON {
@@ -147,23 +136,8 @@ func firstValueHeaders(h http.Header) map[string]string {
 	return out
 }
 
-// installConsole wires a no-op console so a provider that logs never throws
-// ReferenceError (goja has no console by default).
-func installConsole(vm *goja.Runtime) {
-	if !goja.IsUndefined(vm.Get("console")) {
-		return
-	}
-	noop := func(goja.FunctionCall) goja.Value { return goja.Undefined() }
-	console := vm.NewObject()
-	for _, m := range []string{"log", "info", "warn", "error", "debug", "trace"} {
-		_ = console.Set(m, noop)
-	}
-	_ = vm.Set("console", console)
-}
-
-// toStringMap converts an exported JS object to string values (headers /
-// queryParams are string-keyed in HTTP). Numeric values stringify without a
-// trailing .0 so `count: 10` becomes "10", not "10.000000".
+// toStringMap converts an object map to string values (headers / queryParams
+// are string-keyed in HTTP). Numeric values stringify without a trailing .0.
 func toStringMap(v any) map[string]string {
 	m, ok := v.(map[string]any)
 	if !ok || len(m) == 0 {
@@ -209,38 +183,4 @@ func toInt(v any) int {
 	default:
 		return 0
 	}
-}
-
-// jsError normalizes a goja call error into a Go error with the JS message.
-func jsError(err error) error {
-	if err == nil {
-		return nil
-	}
-	var ex *goja.Exception
-	if ok := asException(err, &ex); ok {
-		return fmt.Errorf("provider: %s", ex.Value().String())
-	}
-	return err
-}
-
-func asException(err error, target **goja.Exception) bool {
-	if ex, ok := err.(*goja.Exception); ok {
-		*target = ex
-		return true
-	}
-	return false
-}
-
-// promiseRejection turns a rejected promise value into a Go error. An Error
-// object stringifies to "Error: msg"; other values marshal to JSON.
-func promiseRejection(vm *goja.Runtime, v goja.Value) error {
-	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
-		return fmt.Errorf("provider: rejected")
-	}
-	if obj := v.ToObject(vm); obj != nil {
-		if msg := obj.Get("message"); msg != nil && !goja.IsUndefined(msg) {
-			return fmt.Errorf("provider: %s", msg.String())
-		}
-	}
-	return fmt.Errorf("provider: %s", v.String())
 }

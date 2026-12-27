@@ -52,7 +52,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzoai/pubsub-go/jetstream"
+	"github.com/nats-io/nats.go/jetstream"
 	"hanzo.ai/cloud/datastore"
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
 	"hanzo.ai/cloud/internal/host"

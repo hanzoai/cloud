@@ -57,7 +57,7 @@ import (
 	agentpeer "hanzo.ai/cloud/client/agent"
 	environmentpeer "hanzo.ai/cloud/client/environment"
 	iampeer "hanzo.ai/cloud/client/iam"
-	prefpeer "hanzo.ai/cloud/client/pref"
+	prefpeer "hanzo.ai/cloud/client/settings"
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
 	taskpeer "hanzo.ai/cloud/client/task"
 	toolpeer "hanzo.ai/cloud/client/tool"

@@ -146,7 +146,6 @@ var portedDirs = []string{
 	"apps/world",
 	"apps/x402",
 	"sdk/audit",
-	"goja",
 	"internal/driver/postgres",
 	"sdk/dialect",
 	"sdk/once",
