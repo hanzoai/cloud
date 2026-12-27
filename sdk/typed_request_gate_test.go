@@ -78,7 +78,7 @@ var allowedRequestUses = map[string]string{
 		"because their facts have a ctx slot. It cannot be an In field for the obvious reason — a " +
 		"caller that could name itself the operator would be one. ONE function, which both ops ask, " +
 		"and it fails closed off the HTTP path, where there is no principal to be sudo.",
-	"apps/flow/billing.go": "gate + meter — a workflow run executes a component graph that bills a " +
+	"apps/workflow/flow/billing.go": "gate + meter — a workflow run executes a component graph that bills a " +
 		"model provider, so it is gated before it runs and debited after, and the money gate needs " +
 		"strictly more of the validated principal than the org: the PAYER (principal.Payer, which is " +
 		"the org's pool or the person's wallet — account.Payer decides, and in the shared signup org " +
@@ -87,7 +87,7 @@ var allowedRequestUses = map[string]string{
 		"is the org and none can be an In field — a caller that could name its own payer would bill " +
 		"another org. Two call sites, one per half of the pair, and both fail closed off the HTTP " +
 		"path, where there is no principal and so nobody to charge.",
-	"apps/flow/flow.go": "flowCaller — a PROXY that forwards the caller's identity: hanzoai/flow " +
+	"apps/workflow/flow/flow.go": "flowCaller — a PROXY that forwards the caller's identity: hanzoai/flow " +
 		"authenticates callers via Hanzo IAM and scopes projects per user, so every upstream call " +
 		"relays the caller's validated JWT bearer (cloud.CallerBearer) and keys the project cache on " +
 		"c.User() so two members of the same org never collide on a per-user project UUID. " +
@@ -845,10 +845,10 @@ var allowedRequestUses = map[string]string{
 	"apps/compute/fleet.go":           "a sibling call made as the caller (cloud.As forwards its identity)",
 	"apps/edge/edge.go":               "the provider named by query or header on a body-carrying route, the response header, and org admin on a write",
 	"apps/esign/store.go":             "the address and agent a signature is recorded with",
-	"apps/flow/dag.go":                "the caller's user, project and bearer, which a step runs as",
-	"apps/flow/gate.go":               "the signed-in subject an approval is consumed by",
-	"apps/flow/identity.go":           "the signed-in person a schedule is stamped to run as, read from the identity boundary",
-	"apps/flow/runs.go":               "a sibling call made as the caller, and the headers an async run keeps",
+	"apps/workflow/flow/dag.go":                "the caller's user, project and bearer, which a step runs as",
+	"apps/workflow/flow/gate.go":               "the signed-in subject an approval is consumed by",
+	"apps/workflow/flow/identity.go":           "the signed-in person a schedule is stamped to run as, read from the identity boundary",
+	"apps/workflow/flow/runs.go":               "a sibling call made as the caller, and the headers an async run keeps",
 	"apps/functions/fleet.go":         "a sibling call made as the caller (cloud.As forwards its identity)",
 	"apps/git/exchange.go":            "the signed principal whose token is exchanged for the forge",
 	"apps/iam/setup.go":               "the setup token, which arrives in a header",

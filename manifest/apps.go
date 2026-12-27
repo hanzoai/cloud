@@ -647,8 +647,9 @@ var Apps = []App{
 	// same-origin — the edge serves the bundle at that host's root and hands
 	// /v1/workflow here, so one origin survives the split.
 	//
-	// Turn (Embedded in-process): runs platform cron schedules and /v1/admin/backup durable tasks.
-	{Name: "workflow", Prefixes: []string{"/v1/workflow", "/v1/admin/backup"}, Turn: true, Embedded: true},
+	// Turn (Embedded in-process): runs platform cron schedules, /v1/admin/backup
+	// durable tasks, and the folded Hanzo Flow DAG/run surface (/v1/flows).
+	{Name: "workflow", Prefixes: []string{"/v1/workflow", "/v1/admin/backup", "/v1/flows"}, Turn: true, Embedded: true},
 	{Name: "tel", Prefixes: []string{"/v1/tel"}, Embedded: true, Lazy: true},
 	// The address was already the word: the product is Hanzo Auto, the app has
 	// always served one group at /v1/auto, and HIP-1063's front matter reads
@@ -660,10 +661,6 @@ var Apps = []App{
 	//
 	// Lazy (Embedded in-process): shares the embedded durable tasks engine (tasks-workflow); active jobs pin external runs until completion.
 	{Name: "auto", Prefixes: []string{"/v1/auto", "/v1/inbox"}, Embedded: true},
-	// Hanzo Flow: canonical top-level /v1/flows plane, embedded in-process so
-	// flow, auto, and workflow share the ONE embedded hanzoai/tasks engine
-	// (tasks-workflow) rather than spawning a siloed tasks-flow engine.
-	{Name: "flow", Prefixes: []string{"/v1/flows"}, Embedded: true},
 	{Name: "engine", Prefixes: []string{"/v1/engine"}, Embedded: true, Lazy: true},
 	{Name: "registry", Prefixes: []string{"/v1/registry"}, Embedded: true, Lazy: true},
 	// The tool plane also serves the CALLER's own tools — its connectors, skills,

@@ -9,7 +9,7 @@ import (
 )
 
 func init() {
-	zip.Describe("hanzo.ai/cloud/apps/flow DELETE /v1/flows/:flow", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow DELETE /v1/flows/:flow", zip.Doc{
 		Description: "Deletes one of the caller's flows, disarms any durable schedule,\nand removes its run records. Ownership is verified first; a foreign id\nanswers 404 and deletes nothing.",
 		Fields: map[string]string{
 			"flowDeleted.deleted": "Deleted is true: the flow, its durable schedule, and its run records are gone.",
@@ -17,7 +17,7 @@ func init() {
 			"flowRef.flow":        "Flow is the flow's id, taken from the path.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow GET /v1/flows", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow GET /v1/flows", zip.Doc{
 		Description: "Lists the caller's flows, newest first, paged. The store is the org's\nown — the page can only ever hold the caller's flows.",
 		Fields: map[string]string{
 			"flowWorkflow.blocked":     "Blocked is why the server stopped the schedule.",
@@ -40,7 +40,7 @@ func init() {
 			"flowWorkflows.size":       "Size is how many flows one page holds, at most 100.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow GET /v1/flows/:flow", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow GET /v1/flows/:flow", zip.Doc{
 		Description: "Reads one of the caller's flows — the full record, graph included. A\nflow outside the caller's org answers 404, indistinguishable from one that\ndoes not exist.",
 		Fields: map[string]string{
 			"flowRef.flow":             "Flow is the flow's id, taken from the path.",
@@ -57,7 +57,7 @@ func init() {
 			"flowWorkflow.updated_at":  "UpdatedAt is when the flow last changed; an approval is bound to the\nversion it was granted on, so a change invalidates it.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow GET /v1/flows/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow GET /v1/flows/runs", zip.Doc{
 		Description: "Lists recorded executions on /v1/flow/runs (and /v1/flows/runs):\n  - Pass `?flow=wf_...` to read one saved flow's durable ledger rows and recent traces.\n  - Omit `flow` to list all durable async runs in the caller's org (optionally narrowed\n    by closed `status`, `target` device id or `\"any\"`, `type`, and `limit`).",
 		Fields: map[string]string{
 			"flowRuns.flow":            "Flow is the id of a saved flow (wf_...) whose run records to read. Omit to list org-wide async runs.",
@@ -71,7 +71,7 @@ func init() {
 			"flowRuns.workflow":        "Workflow is an alias for Flow on the query string.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow GET /v1/flows/runs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow GET /v1/flows/runs/:id", zip.Doc{
 		Description: "Inspects one durable run in the caller's org by id, including its closed\nlifecycle status, target device, claiming worker, failure cause, and completed\nJSON result (redacted for sealed eval.* runs).",
 		Fields: map[string]string{
 			"flowRunRef.id":             "ID is the run identifier, bound from the URL path.",
@@ -89,7 +89,7 @@ func init() {
 			"flowRunView.worker":        "Worker is the identity of the worker that claimed or executed the run, once claimed.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow GET /v1/flows/status", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow GET /v1/flows/status", zip.Doc{
 		Description: "Names the engine and reports whether the caller's org store and shared\ndurable scheduler are open. Durable is measured by opening the store, never assumed.",
 		Fields: map[string]string{
 			"flowStatus.durable":   "Durable is true when the org's flow and run store is open.",
@@ -98,7 +98,7 @@ func init() {
 			"flowStatus.schema":    "Schema is the graph document the engine runs.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow PATCH /v1/flows/:flow", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow PATCH /v1/flows/:flow", zip.Doc{
 		Description: "Patches one of the caller's flows: name, description, graph,\nlocked, enabled, or schedule — only the stated fields move. A locked flow\nrefuses every edit but unlocking. Any change moves updated_at, so an\napproval granted on the previous version no longer binds. Updating enabled,\nschedule, or a trigger node synchronizes the durable hanzoai/tasks schedule.",
 		Fields: map[string]string{
 			"flowUpdate.data":          "Data replaces the flow graph when present; it must be a\nhanzo.flow/v1 document.",
@@ -122,7 +122,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"description":"route tickets to the right queue"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow POST /v1/flows", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow POST /v1/flows", zip.Doc{
 		Description: "Creates a flow in the caller's org. The org comes from the\nvalidated principal — there is no field by which a caller could place a flow\nin another org. A graph, when given, must be a hanzo.flow/v1 document. If\nenabled (or carrying an enabled cron/schedule trigger node), its durable\nhanzoai/tasks schedule is armed immediately.",
 		Fields: map[string]string{
 			"flowCreate.data":          "Data is the flow graph, a hanzo.flow/v1 document. Omit it to create\nan empty flow.",
@@ -144,7 +144,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"support-triage","description":"route tickets"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow POST /v1/flows/:flow/disable", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow POST /v1/flows/:flow/disable", zip.Doc{
 		Description: "Disables one of the caller's flows and disarms any durable\nhanzoai/tasks schedule registered for it.",
 		Fields: map[string]string{
 			"flowRef.flow":             "Flow is the flow's id, taken from the path.",
@@ -161,7 +161,7 @@ func init() {
 			"flowWorkflow.updated_at":  "UpdatedAt is when the flow last changed; an approval is bound to the\nversion it was granted on, so a change invalidates it.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow POST /v1/flows/:flow/enable", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow POST /v1/flows/:flow/enable", zip.Doc{
 		Description: "Enables one of the caller's flows and arms a durable hanzoai/tasks\nschedule inside the caller's org shard whenever the flow carries a cron or\nschedule trigger.",
 		Fields: map[string]string{
 			"flowRef.flow":             "Flow is the flow's id, taken from the path.",
@@ -178,7 +178,7 @@ func init() {
 			"flowWorkflow.updated_at":  "UpdatedAt is when the flow last changed; an approval is bound to the\nversion it was granted on, so a change invalidates it.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow POST /v1/flows/:flow/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow POST /v1/flows/:flow/run", zip.Doc{
 		Description: "Executes the flow addressed by the URL path synchronously and\nreturns its trace. Supports the same durable idempotency, stage uniqueness,\nand approval gates as POST /v1/flows/runs.",
 		Fields: map[string]string{
 			"flowObject.id":                       "ID is the record identifier within Type.",
@@ -200,7 +200,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"input":"summarize today's tickets"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow POST /v1/flows/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow POST /v1/flows/runs", zip.Doc{
 		Description: "Executes work on the unified /v1/flow/runs (and /v1/flows/runs) surface:\n  - When `flow` (wf_...) is present, runs that saved hanzo.flow/v1 graph\n    synchronously in Go and returns its trace.\n  - When `flow` is omitted and `type` (or async target/options) is present,\n    enqueues a durable async run onto the shared engine for any eligible org\n    device or a pinned `target` (`dev_...` from `GET /v1/devices`).",
 		Fields: map[string]string{
 			"flowObject.id":                "ID is the record identifier within Type.",
@@ -231,7 +231,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"type":"hanzod.run","target":"dev_0123456789abcdef0123456789abcdef","input":{"command":["echo","ok"]}}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/flow POST /v1/flows/runs/:id/cancel", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/workflow/flow POST /v1/flows/runs/:id/cancel", zip.Doc{
 		Description: "Cancels a queued or running execution in the caller's org by id.\nAlready-completed runs return 409 Conflict; another tenant's run returns 404.",
 		Fields: map[string]string{
 			"flowRunCancelIn.id":     "ID is the run identifier, bound from the URL path.",

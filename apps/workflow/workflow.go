@@ -9,6 +9,7 @@ import (
 
 	luxlog "lux.network/log"
 
+	"hanzo.ai/cloud/apps/workflow/flow"
 	"hanzo.ai/cloud/cron"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/zapmux"
@@ -250,12 +251,14 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// rendered by visor, which embeds a different engine entirely.
 	exposeActivities()
 	useBackups(app)
-	return nil
+	// Hanzo Flow (/v1/flows) shares the ONE embedded hanzoai/tasks engine this
+	// surface owns, so it mounts inside workflow rather than as a sibling app.
+	return flow.Use(app, deps)
 }
 
-// Shutdown stops the workflow cron sub-mount cleanly. Idempotent.
+// Shutdown stops the workflow flow and cron sub-mounts cleanly. Idempotent.
 func Shutdown(ctx context.Context) error {
-	return cron.Shutdown(ctx)
+	return errors.Join(flow.Shutdown(ctx), cron.Shutdown(ctx))
 }
 
 // engine resolves the ONE shared engine (durable.go). It is a var because Serve

@@ -19,7 +19,6 @@ import (
 	"hanzo.ai/cloud/apps/entitlement"
 	"hanzo.ai/cloud/apps/environment"
 	"hanzo.ai/cloud/apps/flags"
-	"hanzo.ai/cloud/apps/flow"
 	"hanzo.ai/cloud/apps/git"
 	"hanzo.ai/cloud/apps/notify"
 	"hanzo.ai/cloud/apps/pref"
@@ -89,13 +88,6 @@ var plugins = []cloud.Plugin{
 		Price:    cloud.Metered,
 		Use:      auto.Use,
 		Shutdown: auto.Shutdown,
-	},
-	{
-		Name:     "flow",
-		Price:    cloud.Metered,
-		Use:      flow.Use,
-		Shutdown: flow.Shutdown,
-		Prefixes: manifest.PrefixesFor("flow"),
 	},
 	{
 		Name:       "flag",

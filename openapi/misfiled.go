@@ -103,8 +103,8 @@ func misfiled(path, app string) (string, bool) {
 		// /v1/channel and /v1/post are the two domain nouns over social's single
 		// store, scheduler, and publisher (HIP-0139 §7.2).
 		return r, false
-	case app == "flow" && r == "/v1/flows":
-		// /v1/flows is flow's canonical top-level plural resource plane.
+	case app == "workflow" && r == "/v1/flows":
+		// /v1/flows is the folded Hanzo Flow plural resource plane inside workflow.
 		return r, false
 	case app == "openapi" && Host(path):
 		// The host's own endpoints (HIP-0139 §3.2): the document, its well-known

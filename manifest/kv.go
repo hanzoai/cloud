@@ -98,7 +98,6 @@ var kvGlobalSpaces = []string{
 	"finance",
 	"flag",
 	"flags",
-	"flow",
 	"form",
 	"framework",
 	"function",
