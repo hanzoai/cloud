@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/leaderboard/standing` → `leaderboard.StandingView` object with fields: `available`, `locked`, `rows`, `scored`, `self`, `total`.
+- `/v1/leaderboard/standing` → `science.StandingView` object with fields: `available`, `locked`, `rows`, `scored`, `self`, `total`.
 
 ## Example
 

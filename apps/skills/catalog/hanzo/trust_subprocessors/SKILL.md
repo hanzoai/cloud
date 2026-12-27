@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/trust/subprocessors` → `trust.subprocessorList` object with fields: `subprocessors`.
+- `/v1/trust/subprocessors` → `security.subprocessorList` object with fields: `subprocessors`.
 
 ## Example
 

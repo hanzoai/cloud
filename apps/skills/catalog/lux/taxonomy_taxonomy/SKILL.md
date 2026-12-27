@@ -24,7 +24,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/taxonomy` → `taxonomy.Taxonomy` object with fields: `categories`.
+- `/v1/taxonomy` → `search.Taxonomy` object with fields: `categories`.
 
 ## Example
 

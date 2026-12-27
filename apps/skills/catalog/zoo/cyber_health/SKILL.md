@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/cyber/health` → `cyber.healthView` object with fields: `backend`, `flag`, `status`.
+- `/v1/cyber/health` → `security.cyberHealthView` object with fields: `backend`, `flag`, `status`.
 
 ## Example
 

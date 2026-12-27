@@ -18,7 +18,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/cyber/health` → `cyber.healthView` object with fields: `backend`, `flag`, `status`.
+- `/v1/cyber/health` → `security.cyberHealthView` object with fields: `backend`, `flag`, `status`.
 
 ## Example
 

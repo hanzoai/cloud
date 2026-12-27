@@ -9,8 +9,16 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 1,
+  "skill_count": 2,
   "skills": [
+    {
+      "description": "Read settings pref: Returns the signed-in caller's OWN preference document — the theme, density and pinned nav that follow them across every Hanzo surface..",
+      "digest": "sha256:e951f845d8e53e6f3c6ad9d592b681f2decdefe6b989d54512d82b16731c829f",
+      "name": "settings_pref",
+      "service": "settings",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/settings_pref/SKILL.md"
+    },
     {
       "description": "Read settings settings: Reads the caller org's configuration for one product, with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS..",
       "digest": "sha256:f8f84c58c175d0b74e5eabb5df9b1aef1f638babae88c739b7e1d632a48fea60",

@@ -24,7 +24,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/cyber/hardening` → `cyber.hardeningView` object with fields: `checks`, `openCritical`, `scopeEnforced`, `score`, `verbatimVerified`.
+- `/v1/cyber/hardening` → `security.hardeningView` object with fields: `checks`, `openCritical`, `scopeEnforced`, `score`, `verbatimVerified`.
 
 ## Example
 

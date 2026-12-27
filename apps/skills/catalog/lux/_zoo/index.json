@@ -9,11 +9,11 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 9,
+  "skill_count": 16,
   "skills": [
     {
       "description": "Read zoo chain: Returns live on-chain Zoo/Lux L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links..",
-      "digest": "sha256:96a3f2fa7dfa61d486b1820fa9ab915e911986a79aaf8d519e959c442bb39f7e",
+      "digest": "sha256:fb676b7e08f7353bd91143aa19e686910a98d74576cd0b98e1d51a44d6bab325",
       "name": "zoo_chain",
       "service": "zoo",
       "type": "skill-md",
@@ -21,31 +21,55 @@
     },
     {
       "description": "Read zoo commons: Returns the unified zoo.network Open Network Social Commons feed across all shareable AI artifact kinds (weight, mem, agent, dataset, policy, system, study)., Returns one Open Network Social Commons artifact by ID..",
-      "digest": "sha256:4b57b9d8b155dc3f75c755847ba9ea18c14bcdf15f1d479ce7f14190bd9a30d5",
+      "digest": "sha256:c09038512ed34d50a9f5f81f6fbd70e3f2cd4c7fee4ed93ec9404ca274d4291a",
       "name": "zoo_commons",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_commons/SKILL.md"
     },
     {
+      "description": "Read zoo dashboard: Serve the Lux × Zoo Global AI Zoo Dashboard.",
+      "digest": "sha256:602c2ef9265e69ad8365ac36c87de673db980f5763fa90a405d1f3209e4403ea",
+      "name": "zoo_dashboard",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_dashboard/SKILL.md"
+    },
+    {
       "description": "Read zoo datasets: Indexes training & evaluation datasets referenced across visible research studies, benchmarks, runs, and artifacts..",
-      "digest": "sha256:08abc734b289d8daaaf8f45f1bd4657061479f595996f217ee26c3645bae9ab7",
+      "digest": "sha256:6cafd1b8ea09dca5cdb7c67f1135f3aba569079d3a9721b9f3ad60ca0f247d8b",
       "name": "zoo_datasets",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_datasets/SKILL.md"
     },
     {
+      "description": "Read zoo families: Returns all canonical AI species (Zen, Kai, Enso, Sekai, Jin, Satori, Zoo, Search, Guard, Agents) with generation counts, release readiness, format coverage, and 12/12 hanzo-gate dual-format status., Returns full detail for one canonical AI species, including e",
+      "digest": "sha256:6aa24411a005cee677afcf8df968fa1fbc7e490d619b8ad40adeea878561dba8",
+      "name": "zoo_families",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_families/SKILL.md"
+    },
+    {
       "description": "Read zoo federated: Returns open network federated training & DSO status (ZIP-0410 / ZIP-0423), honestly distinguishing spec_and_reference from live_rounds..",
-      "digest": "sha256:87c28beca73b311ace4c062391c3b2086849d8fef56b7a00f9c1dfaf842dceea",
+      "digest": "sha256:b10f726cfcc646a142e93cdf8c664db0e827a495fc3c3ea3e4618b0dc733e60f",
       "name": "zoo_federated",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_federated/SKILL.md"
     },
     {
+      "description": "Read zoo generations: Returns all 8 core generations (zen1..zen8) and all 6 permanent specialist families with aggregate gate, format, and release progress., Returns full generation or specialist family detail including every model, paired format 12/12 gate breakdown (G1..G12), b",
+      "digest": "sha256:68357bc53bd24189d732a00f5a2fa1aa1f63f916f394b36ec42f059f6ae127f2",
+      "name": "zoo_generations",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_generations/SKILL.md"
+    },
+    {
       "description": "Read zoo health: Reports liveness of /v1/zoo and live readiness of its composed upstream sources (research, models, and chain)..",
-      "digest": "sha256:4986bee127d8020f8da029ca744fc9675bbc9313395049b7ffd0535788f87147",
+      "digest": "sha256:b18ecb64af13e67bc569ffc4e188541fdb8fced453d2735833e967d0cf570a85",
       "name": "zoo_health",
       "service": "zoo",
       "type": "skill-md",
@@ -53,15 +77,15 @@
     },
     {
       "description": "Read zoo memory banks: Returns cross-model Shared Memory Banks mountable across compatible Zoo models and monetizable on zoo.network., Returns one Shared Memory Bank by ID, enforcing scope visibility..",
-      "digest": "sha256:956ee19389e839f76844f7ba58a995178244f504904174377a490016407299ae",
+      "digest": "sha256:233fa1a8700751a281cbf0b4925f9cd848cea07e495f6d78642d76c13ec95df1",
       "name": "zoo_memory-banks",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_memory-banks/SKILL.md"
     },
     {
-      "description": "Read zoo models: Returns every model in the Model Zoo with real benchmark scores, strictly measured 0..100 radar axes (null when unmeasured), telemetry, and compatible shared memory banks., Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, and",
-      "digest": "sha256:d753234f32c3e9df9f84a9c5e2126ff08e30bab12f0378c327bd5ba6569dda48",
+      "description": "Read zoo models: Returns every model in the Model Zoo with real benchmark scores, strictly measured 0..100 radar axes (null when unmeasured), telemetry, and compatible shared memory banks., Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, sha",
+      "digest": "sha256:e5b946a33a1f1119eaab1a9fcea53576b8830b1275fea9c94f1c0c4ea8a0b945",
       "name": "zoo_models",
       "service": "zoo",
       "type": "skill-md",
@@ -69,7 +93,7 @@
     },
     {
       "description": "Read zoo overview: Returns the aggregated Zoo summary across models, studies, runs, datasets, verified discoveries, Satori milestones, federated DSO status, shared memory banks / social commons, and live chain state..",
-      "digest": "sha256:1ec908b42f1dee24773213d101526f65d79e997b811d6cab0d0c2233cbef9036",
+      "digest": "sha256:e7868e73ad0b68a58d62fc3379bb09066918575003c5d3af95cc420d263b6f38",
       "name": "zoo_overview",
       "service": "zoo",
       "type": "skill-md",
@@ -77,11 +101,43 @@
     },
     {
       "description": "Read zoo runs: Provides a filterable, cursor-paginated explorer across all visible training, evolution, inference, systems, memory, federated, and benchmark runs..",
-      "digest": "sha256:5fb6e8185bd07de8ca6a9ffd9545d6abcc96f8237e72425180be1f21e76e66f1",
+      "digest": "sha256:337816a96544fffdab27ff44a504319e36968753c0b1ad9a4a0bda1b91673873",
       "name": "zoo_runs",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_runs/SKILL.md"
+    },
+    {
+      "description": "Read zoo specimens: Returns one model specimen or checkpoint by ID with parameter counts (null when unknown), observed weights metadata, dataset tags, explicit parent lineage, lineage policy, DAO governance, benchmarks, and recent runs., Performs a cycle-safe upstream BFS walk ov",
+      "digest": "sha256:16aa08c072f71bc9372f17b82a07923f4df446a1f39bc889d4e7585ac5b9e12a",
+      "name": "zoo_specimens",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_specimens/SKILL.md"
+    },
+    {
+      "description": "Read zoo stream: Stream live Zoo species, generation, and status updates as Server-Sent Events.",
+      "digest": "sha256:3d211e5a215cd00760d3a3d6527795b2eab48702e946589c95baacd9c53dac15",
+      "name": "zoo_stream",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_stream/SKILL.md"
+    },
+    {
+      "description": "Read zoo updates: Returns the filterable live status update activity stream across all AI species and generations, strictly filtered by visibility and sanitized on public reads..",
+      "digest": "sha256:5556fdd64432ced84f413a646487caaabdbaa2f5d5513f7d586f16d6d499a85a",
+      "name": "zoo_updates",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_updates/SKILL.md"
+    },
+    {
+      "description": "Read zoo zoo: Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8 generations zen1..zen8, specialist family counts, recent updates, and hardware classes)..",
+      "digest": "sha256:35463e755c6c902d260edf81048f39e6123818a68d64b318cb07f90154e5b84a",
+      "name": "zoo_zoo",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_zoo/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

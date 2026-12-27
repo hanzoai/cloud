@@ -26,8 +26,8 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/compliance/accreditation` → `compliance.accList` object with fields: `data`, `disclaimer`.
-- `/v1/compliance/accreditation/{id}` → `compliance.accView` object with fields: `basis`, `createdAt`, `evidenceDocId`, `expiresAt`, `id`, `method`, `note`, `reviewerSub`, `status`, `subjectId`, `updatedAt`.
+- `/v1/compliance/accreditation` → `security.accList` object with fields: `data`, `disclaimer`.
+- `/v1/compliance/accreditation/{id}` → `security.accView` object with fields: `basis`, `createdAt`, `evidenceDocId`, `expiresAt`, `id`, `method`, `note`, `reviewerSub`, `status`, `subjectId`, `updatedAt`.
 
 ## Example
 

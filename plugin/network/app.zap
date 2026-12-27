@@ -4,6 +4,138 @@
 
 package network
 
+struct CommunityHeartbeatBatchIn {
+    Heartbeats list<bytes> @0
+}
+
+struct CommunityHeartbeatOut {
+    Recorded    i64         @0
+    Evaluations list<bytes> @8
+    Settlements list<bytes> @16
+}
+
+struct CommunityNodeRegisterIn {
+    DeviceID                 text        @0
+    OrgID                    text        @8
+    OwnerSubject             text        @16
+    ShareScope               text        @24
+    PublicKey                text        @32
+    Backend                  text        @40
+    MemoryGB                 i64         @48
+    OptedIn                  bool        @56
+    ConsentSigned            bool        @57
+    BaseComputeScore         f64         @64
+    StakeAmount              f64         @72
+    ChainID                  i64         @80
+    Heartbeats               list<bytes> @88
+    TeeTier                  text        @96
+    AttestationReady         bool        @104
+    CompositeAttestationRoot text        @112
+    WorkloadClasses          list<text>  @120
+}
+
+struct CommunityNodeView {
+    DeviceID                 text       @0
+    OrgID                    text       @8
+    OwnerSubject             text       @16
+    ShareScope               text       @24
+    PublicKey                text       @32
+    Backend                  text       @40
+    MemoryGB                 i64        @48
+    Tier                     text       @56
+    ChainID                  i64        @64
+    OptedIn                  bool       @72
+    ConsentSigned            bool       @73
+    BaseComputeScore         f64        @80
+    StakeAmount              f64        @88
+    Slashed                  bool       @96
+    State                    text       @104
+    Stage                    i64        @112
+    Zen8BetaUnlocked         bool       @120
+    TeeTier                  text       @128
+    AttestationReady         bool       @136
+    CompositeAttestationRoot text       @144
+    WorkloadClasses          list<text> @152
+}
+
+struct CommunityTaskEnqueueIn {
+    TaskID                text       @0
+    Kind                  text       @8
+    ModelID               text       @16
+    ModelParamsB          f64        @24
+    RequiredMemoryGB      i64        @32
+    MinTier               text       @40
+    AllowedBackends       list<text> @48
+    RequiresFullPrecision bool       @56
+    ConsolidationShard    bool       @57
+    OrthogonalComposition bool       @58
+    BlindHoldout          bool       @59
+    PayloadHash           text       @64
+    MaxFrobeniusNorm      f64        @72
+    MinCosineSimilarity   f64        @80
+    MinVerifierPassRate   f64        @88
+    Priority              i64        @96
+}
+
+struct CommunityTaskLeaseIn {
+    DeviceID   text @0
+    ShareScope text @8
+    Backend    text @16
+}
+
+struct CommunityTaskLeaseView {
+    LeaseID               text  @0
+    TaskID                text  @8
+    TaskKind              text  @16
+    DeviceID              text  @24
+    EpochDate             text  @32
+    Tier                  text  @40
+    Backend               text  @48
+    ModelID               text  @56
+    ModelParamsB          f64   @64
+    PayloadHash           text  @72
+    RequiresFullPrecision bool  @80
+    ConsolidationShard    bool  @81
+    OrthogonalComposition bool  @82
+    Nonce                 text  @88
+    IssuedAt              bytes @96
+    ExpiresAt             bytes @104
+}
+
+struct CommunityTaskSubmitIn {
+    ReceiptID             text      @0
+    Payload               bytes     @8
+    Signature             text      @16
+    ObservedFrobeniusNorm list<f64> @24
+    ChainID               i64       @32
+}
+
+struct CommunityTaskSubmitOut {
+    Accepted         bool  @0
+    Slashed          bool  @1
+    ReceiptID        text  @8
+    ReceiptSHA256    text  @16
+    Evaluation       bytes @24
+    Zen8BetaUnlocked bool  @32
+    SIWeight         f64   @40
+    CreditEarned     f64   @48
+    StakeMultiplier  f64   @56
+    SlashDecision    bytes @64
+    Settlement       bytes @72
+}
+
+struct CommunityTaskView {
+    TaskID           text @0
+    Kind             text @8
+    ModelID          text @16
+    ModelParamsB     f64  @24
+    RequiredMemoryGB i64  @32
+    MinTier          text @40
+    PayloadHash      text @48
+    Priority         i64  @56
+    Status           text @64
+}
+
 struct InviteCheckIn {
     Code text @0
 }
@@ -138,6 +270,54 @@ struct MeshReconcileView {
     ReconciledAt       text        @64
 }
 
+struct NetworkSettlementAckIn {
+    SettlementID   text @0
+    TxHash         text @8
+    FinalizedBlock u64  @16
+    FinalityProof  text @24
+}
+
+struct NetworkSettlementList {
+    Settlements list<bytes> @0
+}
+
+struct NetworkSettlementQuery {
+    OrgID  text @0
+    Status text @8
+    Kind   text @16
+    Limit  i64  @24
+}
+
+struct NetworkSettlementView {
+    SettlementID     text  @0
+    Kind             text  @8
+    OrgID            text  @16
+    OwnerSubject     text  @24
+    DeviceID         text  @32
+    TaskID           text  @40
+    LeaseID          text  @48
+    EpochDate        text  @56
+    ChainID          i64   @64
+    SICredit         f64   @72
+    BaseCompute      f64   @80
+    Availability     f64   @88
+    StakeAmount      f64   @96
+    StakeMultiplier  f64   @104
+    SlashBPS         i64   @112
+    SlashedAmount    f64   @120
+    SlashReason      text  @128
+    FaultProofSHA256 text  @136
+    ReceiptID        text  @144
+    ReceiptSHA256    text  @152
+    Status           text  @160
+    TxHash           text  @168
+    FinalizedBlock   u64   @176
+    FinalityProof    text  @184
+    AckedBy          text  @192
+    CreatedAt        bytes @200
+    SettledAt        bytes @208
+}
+
 struct WaitlistEntry {
     Status text @0
 }
@@ -148,6 +328,13 @@ struct WaitlistIn {
     Role    text @16
     Source  text @24
     Locale  text @32
+}
+
+struct enableResp {
+    AccountToken text @0
+    Controller   text @8
+    Namespace    text @16
+    URLTemplate  text @24
 }
 
 struct identityIn {
@@ -195,6 +382,11 @@ struct publishedView {
     DNS  text @16
 }
 
+struct rotated {
+    Ended   i64  @0
+    Pending text @8
+}
+
 struct routerList {
     Routers list<bytes> @0
 }
@@ -207,6 +399,10 @@ struct serviceIn {
 
 struct serviceRef {
     ID text @0
+}
+
+struct sharesOut {
+    Shares list<bytes> @0
 }
 
 interface network {
@@ -308,6 +504,19 @@ interface network {
     # status, so a mesh page never renders "no services" for a fabric it simply could
     # not read.
     get_network_services() returns (rep: meshServiceList)
+    # Returns pending and settled Stake-for-SI epoch credit
+    # and Byzantine slash records from the immutable settlement outbox.
+    # Regular callers see only their own validated organization's records (naming
+    # another org_id is refused 403). SuperAdmins see all organizations' records
+    # and may optionally filter by org_id, status, or kind.
+    get_network_settlements(req: NetworkSettlementQuery) returns (rep: NetworkSettlementList)
+    # Returns the tunnel shares the caller's account currently has open —
+    # their org's, or in a held org their own — across every environment it has
+    # enabled. It is a READ and it degrades honestly: an
+    # unconfigured deployment, an org that has not provisioned yet, and an unreachable
+    # controller all answer an EMPTY list at 200 rather than an error, so the console
+    # never error-toasts on load.
+    get_network_share() returns (rep: sharesOut)
     # Issues invite codes and answers them in clear, once. It is a
     # SuperAdmin's, and no one else may call it: another caller is refused 403 and the
     # refusal is audited. Each code is HNZ- and ten characters of Crockford base32, shown
@@ -319,6 +528,15 @@ interface network {
     # A count is 1 to 100 and a life 1 to 365 days, and an absent one is one code for
     # 30 days; anything else is 400.
     post_admin_network_invites(req: InviteIssueIn) returns (rep: InviteIssued)
+    # Records an on-chain transaction hash and verified
+    # finality proof for a pending settlement record.
+    # SuperAdmin only: gated both by the /v1/admin/network route group and inside
+    # the op via principal.SuperFrom. Fail-closed on empty or malformed tx_hash
+    # (requires 0x + 64 hex chars). Transitioning to "settled" requires verified
+    # finality (`finalized_block > 0` and valid 0x + 64 hex `finality_proof`); bare
+    # unconfirmed tx hashes remain "pending". Idempotent on matching finality and
+    # returns 409 Conflict if already acknowledged with conflicting tx/finality data.
+    post_admin_network_settlements_ack(req: NetworkSettlementAckIn) returns (rep: NetworkSettlementView)
     # Puts the caller on the org's overlay as its own IAM subject.
     # The identity is the one whose externalId is the caller's `sub`, admitted by
     # the controller's "iam" auth policy: the caller logs in to the fabric with its
@@ -351,6 +569,22 @@ interface network {
     # at sixteen times as much): clients behind one address share them, and so do callers
     # whose address is unknown.
     post_network_invite_verify(req: InviteCheckIn) returns (rep: InviteVerdict)
+    # Records signed device heartbeats and evaluates 48h
+    # >99% availability qualification and UTC D+1 cohort lock status.
+    # Requires a validated principal and enforces that the caller owns every
+    # referenced node's organization (or holds SuperAdmin authority). When a node
+    # completes a full 24h committed UTC epoch at >99% availability with verified
+    # work receipts, any newly earned epoch_credit settlement record is durably
+    # enqueued in the outbox.
+    post_network_nodes_heartbeat(req: CommunityHeartbeatBatchIn) returns (rep: CommunityHeartbeatOut)
+    # Registers or updates a contributor node on the Zen 8
+    # Open Network pull-queue.
+    # Requires a validated principal and binds Org to the caller's validated
+    # organization (unless SuperAdmin). Enforces share_scope == "network", a valid
+    # 32-byte unpadded base64url Ed25519 public key, and deterministic hardware tier
+    # classification across supported backends (metal, cuda, rocm, wgpu, ios-metal,
+    # cpu). Prevents cross-organization takeover of an already-registered device.
+    post_network_nodes_register(req: CommunityNodeRegisterIn) returns (rep: CommunityNodeView)
     # Checks node online state and heartbeat freshness TTL for a
     # published application, evicts offline or unhealthy replicas, automatically
     # promotes replacement replicas on healthy eligible nodes in independent
@@ -369,6 +603,56 @@ interface network {
     # admin of the org or its own machine client — and a plain member is 403.
     # A write, so it does not degrade: an unconfigured deployment answers 503.
     post_network_services(req: serviceIn) returns (rep: publishedView)
+    # Provisions the caller's tunnel account — their org's, or in a held org,
+    # where every self-serve signup lands, their own — and returns the credential the
+    # `hanzo share` CLI needs to run a tunnel. It is idempotent: the account is keyed
+    # deterministically off the VALIDATED org and, in a held org, the caller's
+    # attested subject, so a repeat call hands back the same account rather than
+    # creating a second one, and a caller can only ever provision their OWN. 503 when
+    # the deployment has no share controller configured; 503 when that controller is
+    # unreachable.
+    post_network_share_enable() returns (rep: enableResp)
+    # Replaces the credential of a tunnel account and ends every
+    # environment enabled with it, shares and all, so a credential handed out before
+    # — to a member who has left, or to anyone who read it — opens nothing from now
+    # on. The account is kept: enable hands its holder the new credential.
+    # In a customer's org the account is the org's, which its members share, and an
+    # admin of the org or a SuperAdmin rotates it. In a held org each person's
+    # account is their own, and they rotate it — every account they hold, the one
+    # an API key of theirs was handed before included, so none stays live. An admin
+    # of the org or a SuperAdmin then rotates the org's own account, which no call
+    # there hands out, whether or not they hold an account of their own; when that
+    # one cannot be rotated, `pending` says so and their own are rotated still.
+    # An account never provisioned has nothing to rotate and counts 0. 503 when the
+    # deployment has no share controller configured; 503 when that controller is
+    # unreachable, or holds the caller's account under a credential this deployment
+    # does not derive — out of a rotation's reach, so it is refused rather than
+    # reported done.
+    post_network_share_rotate() returns (rep: rotated)
+    # Adds a sandboxed typed compute task to the Zen 8 Open
+    # Network pull-queue.
+    # SuperAdmin only: non-SuperAdmin callers are refused 403. Fail-closed rejects
+    # arbitrary shell/exec/command workloads and blind_holdout tasks, permitting
+    # only the five typed workload classes (inference_shard, verifier_eval,
+    # lora_step, data_synthesis, hmem_embed).
+    post_network_tasks_enqueue(req: CommunityTaskEnqueueIn) returns (rep: CommunityTaskView)
+    # Leases the highest-priority pending typed task matching
+    # the contributor device's tier and backend.
+    # Requires a validated principal owning the node's organization (or SuperAdmin).
+    # Enforces share_scope == "network", Stage-1 24h >99% availability, strict UTC
+    # D+1 cohort lock (no mid-epoch pop-on), and hardware tier/memory/model caps
+    # (never assigning 35B tasks to Tier 0 Edge devices).
+    post_network_tasks_lease(req: CommunityTaskLeaseIn) returns (rep: CommunityTaskLeaseView)
+    # Verifies an Ed25519-signed hanzo-community-receipt/1 work
+    # receipt against the active lease, anti-replay nonce, and norm/cosine bounds.
+    # Requires a validated principal owning the node's organization (or SuperAdmin).
+    # On a valid submission after 48h >99% availability, unlocks "zen8-beta" and
+    # durably enqueues an immutable epoch_credit settlement record carrying the
+    # Stake-for-SI credit and multiplier. On any Byzantine fault (forged signature,
+    # replay fraud, norm/cosine outlier, norm spoofing, or low verifier pass rate),
+    # marks the node slashed, revokes "zen8-beta", and durably enqueues a 10-25%
+    # slash settlement record.
+    post_network_tasks_submit(req: CommunityTaskSubmitIn) returns (rep: CommunityTaskSubmitOut)
     # Puts an address or an X handle on the Hanzo Network waitlist and answers
     # 202 pending. Nothing is mailed. It gives the same answer for an identifier that is
     # new and one asked for before, however often, and with the same headers, so it says
@@ -404,9 +688,30 @@ interface network {
 }
 
 # ---------------------------------------------------------------------
-# 22 op(s) here. What follows is what this schema does not carry.
+# 32 op(s) here. What follows is what this schema does not carry.
 #
-# opaque (17) — crosses, arrives without its name:
+# dropped (4) — the value does not cross, and nothing fails:
+#   CommunityTaskLeaseView.ExpiresAt  time.Time  (empty message)
+#   CommunityTaskLeaseView.IssuedAt  time.Time  (empty message)
+#   NetworkSettlementView.CreatedAt  time.Time  (empty message)
+#   NetworkSettlementView.SettledAt  time.Time  (empty message)
+#
+# blocked (3) — the op is absent; the field has no wire form:
+#   get_network_cohort  CommunityCohortView.ByBackend  map[string]network.CommunityCohortBucket  (map)
+#   get_network_cohort  CommunityCohortView.ByTeeTier  map[string]network.CommunityCohortBucket  (map)
+#   get_network_cohort  CommunityCohortView.ByTier  map[string]network.CommunityCohortBucket  (map)
+#
+# opaque (31) — crosses, arrives without its name:
+#   CommunityHeartbeatBatchIn.Heartbeats  network.CommunityHeartbeatSample (list element)
+#   CommunityHeartbeatOut.Evaluations  network.CommunityNodeEvaluation (list element)
+#   CommunityHeartbeatOut.Settlements  network.NetworkSettlementView (list element)
+#   CommunityNodeRegisterIn.Heartbeats  network.CommunityHeartbeatSample (list element)
+#   CommunityTaskLeaseView.ExpiresAt  time.Time
+#   CommunityTaskLeaseView.IssuedAt  time.Time
+#   CommunityTaskSubmitIn.Payload  network.CommunityReceiptPayloadIn
+#   CommunityTaskSubmitOut.Evaluation  network.CommunityNodeEvaluation
+#   CommunityTaskSubmitOut.Settlement  network.NetworkSettlementView
+#   CommunityTaskSubmitOut.SlashDecision  network.CommunitySlashDecisionView
 #   InviteIssued.Invites  network.IssuedInvite (list element)
 #   InviteList.Data  network.InviteView (list element)
 #   MeshCapacityView.ByExecutionClass  network.MeshCapacityBucket (list element)
@@ -420,7 +725,11 @@ interface network {
 #   MeshPublishView.Placements  network.MeshPlacement (list element)
 #   MeshReconcileView.Placements  network.MeshPlacement (list element)
 #   MeshReconcileView.Receipts  network.MeshFailoverReceipt (list element)
+#   NetworkSettlementList.Settlements  network.NetworkSettlementView (list element)
+#   NetworkSettlementView.CreatedAt  time.Time
+#   NetworkSettlementView.SettledAt  time.Time
 #   identityList.Identities  network.identityView (list element)
 #   meshServiceList.Services  network.meshView (list element)
 #   networkList.Networks  network.networkView (list element)
 #   routerList.Routers  network.routerView (list element)
+#   sharesOut.Shares  network.shareView (list element)

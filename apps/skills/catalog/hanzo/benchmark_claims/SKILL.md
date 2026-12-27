@@ -29,7 +29,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/benchmark/claims` → `benchmark.claimsOut` object with fields: `data`, `total`.
+- `/v1/benchmark/claims` → `science.claimsOut` object with fields: `data`, `total`.
 
 ## Example
 

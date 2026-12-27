@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/trust/faq` → `trust.faqList` object with fields: `faq`.
+- `/v1/trust/faq` → `security.faqList` object with fields: `faq`.
 
 ## Example
 

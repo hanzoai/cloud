@@ -24,7 +24,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/cyber/hardening` → `cyber.hardeningView` object with fields: `checks`, `openCritical`, `scopeEnforced`, `score`, `verbatimVerified`.
+- `/v1/cyber/hardening` → `security.hardeningView` object with fields: `checks`, `openCritical`, `scopeEnforced`, `score`, `verbatimVerified`.
 
 ## Example
 

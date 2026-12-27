@@ -24,7 +24,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/cyber/coa` → `cyber.coaView` object with fields: `data`.
+- `/v1/cyber/coa` → `security.coaView` object with fields: `data`.
 
 ## Example
 

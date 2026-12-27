@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read sbom health: Health is a pure liveness probe: the service is up; datastore reflects whether the datastore store is connected..",
-      "digest": "sha256:8d520d4b920fa8390b62a0512d238de04e385656e513d4fc7898d311d9628c10",
+      "digest": "sha256:b87bfa7933e3b0aa33181805a5ec8f08643642b9973f238d81d105c71c3f0e70",
       "name": "sbom_health",
       "service": "sbom",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read sbom sbom: Returns everything inside one container image, addressed by its digest or by its image ref..",
-      "digest": "sha256:9bf468288a9e5a907bf4c153d45ed26eb2b0c880727d5386058fa11d1c7bd921",
+      "digest": "sha256:2713ed3f773bf60bd791ead3a3a3bff61b64aab4400d7359b3c90f5e154d9bd6",
       "name": "sbom_sbom",
       "service": "sbom",
       "type": "skill-md",

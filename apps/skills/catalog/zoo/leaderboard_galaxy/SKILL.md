@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/leaderboard/galaxy` → `leaderboard.GalaxyView` object with fields: `available`, `bands`, `center`, `self`, `stars`.
+- `/v1/leaderboard/galaxy` → `science.GalaxyView` object with fields: `available`, `bands`, `center`, `self`, `stars`.
 
 ## Example
 

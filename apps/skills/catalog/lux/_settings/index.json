@@ -9,8 +9,16 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 1,
+  "skill_count": 2,
   "skills": [
+    {
+      "description": "Read settings pref: Returns the signed-in caller's OWN preference document — the theme, density and pinned nav that follow them across every Lux surface..",
+      "digest": "sha256:042bc458fb857409fd8c18752f04cb8ceab314d138c1fcf83050c5dfa4b281da",
+      "name": "settings_pref",
+      "service": "settings",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/settings_pref/SKILL.md"
+    },
     {
       "description": "Read settings settings: Reads the caller org's configuration for one product, with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS..",
       "digest": "sha256:a6b27e8491bc3004c672f9356140304aa2d4030ebf23c3623276560558da7981",

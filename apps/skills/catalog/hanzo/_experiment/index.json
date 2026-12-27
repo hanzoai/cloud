@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read experiment assign: Is the variant one subject is bucketed into, and the payload that variant carries..",
-      "digest": "sha256:aedd904982a7665f934032235fa9e1147c0919102af312039b4eb9639bb26bfd",
+      "digest": "sha256:9b41506ecd89fea1a5594ff528b31f37c56fb5f0f898d0f64b78ff22c0e8dc10",
       "name": "experiment_assign",
       "service": "experiment",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read experiment experiment: Is every experiment in the caller's org, with its variants, status and decision, ordered by project then id., Is one experiment's definition and lifecycle: variants, weights, control arm, status and winner..",
-      "digest": "sha256:b0411a798d9d0b9e3dd053fcc06e7b3e2f7547b840cf2fdbacf54e1b5135adcd",
+      "digest": "sha256:c47e2b0c5e0110c2245f12e20edc1b08ba4a9cfdb414805b433a815b0bc1e8b8",
       "name": "experiment_experiment",
       "service": "experiment",
       "type": "skill-md",
@@ -33,7 +33,7 @@
     },
     {
       "description": "Read experiment health: Is whether the experiments subsystem is mounted and serving in this process..",
-      "digest": "sha256:9d8e296526ef546659df5be6d03357118c22c1c57d96dec5646f607bdfc11de8",
+      "digest": "sha256:5a5e215b3ca0ed75a83474d45bf69bddeb1951751d39251bb99ceb4b9c10f3cf",
       "name": "experiment_health",
       "service": "experiment",
       "type": "skill-md",

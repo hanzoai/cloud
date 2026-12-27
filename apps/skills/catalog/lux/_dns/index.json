@@ -9,11 +9,19 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 2,
+  "skill_count": 3,
   "skills": [
     {
+      "description": "Read dns domain: Checks exact names rather than searching for them, and answers the same quote shape search does — purchasable, premium, first-term and renewal price in cents., Is the domains your org has bought here, newest registration first, each carrying the name, when it was",
+      "digest": "sha256:b9849232a16610348e261071d4c71fe0250e432b62c2ac0a2e3110ef1235ccc2",
+      "name": "dns_domain",
+      "service": "dns",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/dns_domain/SKILL.md"
+    },
+    {
       "description": "Read dns health: Check the DNS control plane.",
-      "digest": "sha256:2b0fb77b32bda398a87c4b7e45238a550edf63f7f222f6d713e68c729d6d672a",
+      "digest": "sha256:c974aad02b8492cd2b1b6067a333cfcd8faf242ca6c52e55c1a3b352284faef5",
       "name": "dns_health",
       "service": "dns",
       "type": "skill-md",

@@ -18,7 +18,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/leaderboard/standing` → `leaderboard.StandingView` object with fields: `available`, `locked`, `rows`, `scored`, `self`, `total`.
+- `/v1/leaderboard/standing` → `science.StandingView` object with fields: `available`, `locked`, `rows`, `scored`, `self`, `total`.
 
 ## Example
 

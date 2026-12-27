@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/trust/updates` → `trust.updateList` object with fields: `updates`.
+- `/v1/trust/updates` → `security.updateList` object with fields: `updates`.
 
 ## Example
 

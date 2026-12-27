@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/sbom/health` → `sbom.SbomHealth` object with fields: `datastore`, `service`, `status`, `table`.
+- `/v1/sbom/health` → `security.SbomHealth` object with fields: `datastore`, `service`, `status`, `table`.
 
 ## Example
 

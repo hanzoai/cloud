@@ -26,7 +26,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/benchmark/compare` → `benchmark.pairing` object with fields: `a`, `a_correct`, `b`, `b_correct`, `benchmark`, `mcnemar_p`, `n_common`, `net_a_minus_b`, `rescue_a_over_b`, `rescue_b_over_a`.
+- `/v1/benchmark/compare` → `science.pairing` object with fields: `a`, `a_correct`, `b`, `b_correct`, `benchmark`, `mcnemar_p`, `n_common`, `net_a_minus_b`, `rescue_a_over_b`, `rescue_b_over_a`.
 
 ## Example
 

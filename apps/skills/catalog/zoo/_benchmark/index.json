@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read benchmark catalog: Is the canonical benchmarks this arena reads — the id, title, axis, item count, upstream source and direction of each, with native marking the ones the standardized harness runs today..",
-      "digest": "sha256:47a91da388e089ec12001bc509486c64513ab06535fae17db4420d1039f31a11",
+      "digest": "sha256:9db92302e0e187bdfcbcbcdcd8976f1b3627887efc65a54dbc18c35016f31f8e",
       "name": "benchmark_catalog",
       "service": "benchmark",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read benchmark claims: Lists the effective claims the caller may read, each labelled with the org that made it and the user who recorded it..",
-      "digest": "sha256:b83c9fcd81023c1702b33b37b7a3e5add9fa361f65265a20ae8df0cdd90d50a5",
+      "digest": "sha256:eabdc2340668e76fd63ff70c533492f8b5d8916a5bfc47d053d91071d494c391",
       "name": "benchmark_claims",
       "service": "benchmark",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read benchmark compare: Is the ONLY valid arm-vs-arm test: it pairs the two models on the items BOTH completed, and answers rescue and damage counts with an exact-McNemar p..",
-      "digest": "sha256:441941868874e42ed3631075e2eaef3e25472ce2ac5c6cc8f4c66981cd97ae12",
+      "digest": "sha256:19265ade6cf368b2bcfde6e6ac07498bb1e36aa70af86ec108ccad1ac75cde6f",
       "name": "benchmark_compare",
       "service": "benchmark",
       "type": "skill-md",
@@ -40,7 +40,7 @@
     },
     {
       "description": "Read benchmark history: Returns each model's measured score per run over time, oldest first, with the change between runs..",
-      "digest": "sha256:258064be71d76bcf5d2ceb0e752854e4a6015343dc9f48c75a81bbd4b205aaee",
+      "digest": "sha256:31a1f2c716b6f1185a148207efddfcdd1d6f808c06afb062f24dcfc9a91e3a0c",
       "name": "benchmark_history",
       "service": "benchmark",
       "type": "skill-md",
@@ -48,7 +48,7 @@
     },
     {
       "description": "Read benchmark leaderboard: Answers one row per model for the benchmark named — what our own harness measured, beside what the vendor claims, and the gap between them..",
-      "digest": "sha256:e398f842910b8c1a1a65d4fe4fd0c5ebbdd06e64109e4f7bd20c412e33df2f87",
+      "digest": "sha256:625793b00fb353974bb138cdd02b22b11377d72c18b2fa392160d46cc16bf8e6",
       "name": "benchmark_leaderboard",
       "service": "benchmark",
       "type": "skill-md",
@@ -56,7 +56,7 @@
     },
     {
       "description": "Read benchmark presets: Are the router blends available to compose from — a named set of model arms, the rank they escalate through and the panel width that bounds fan-out — each named for the model layer as enso-<name>..",
-      "digest": "sha256:ddf8362b2533ffb8c3b46996d4efb64460a4826f057a2aeae471c2f66091e4c9",
+      "digest": "sha256:6c362f182e73d0f1d56d7712368269efd8d40f0469d8776ca75f17dedc3cb228",
       "name": "benchmark_presets",
       "service": "benchmark",
       "type": "skill-md",

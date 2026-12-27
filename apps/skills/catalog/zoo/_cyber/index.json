@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read cyber approvals: Returns risk-scored action approvals for the caller's org..",
-      "digest": "sha256:dbb4bc4061434c766bca9adf301d608d720cab64a01fc251fd97d8825b4407bc",
+      "digest": "sha256:a74460e3500d4d430587e6a1acffad792856fb3dc0d8a71f383db84e445e4866",
       "name": "cyber_approvals",
       "service": "cyber",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read cyber attack: Projects the org's findings onto MITRE ATT&CK tactics and techniques..",
-      "digest": "sha256:87e712343c5ad824270a724b04b99e1118e251180caa4a0e9bc7e510ae56e572",
+      "digest": "sha256:7853e3851956653ca2aa629eb1e77242bf04e8a0e08b775374981d7e969a285f",
       "name": "cyber_attack",
       "service": "cyber",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read cyber coa: Computes prioritized Courses of Action ranked by severity and risk reduction..",
-      "digest": "sha256:2959f124151f80d994f1593eff9bc2d6313c322e6145ef798659dd23c4941bf1",
+      "digest": "sha256:1285de3368e47b7ee365169da5b336e69b4ac35c050ca59b9c57eb5d5282d088",
       "name": "cyber_coa",
       "service": "cyber",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org..",
-      "digest": "sha256:cdd619666e9c36a5fae8da4a55eb65c7a8ca6616496bdb6564da82844ac43a85",
+      "digest": "sha256:3d813853d9e28dc63a2533158d2ac7a4fbb02363c8b423a5ac45d681d359c58c",
       "name": "cyber_dashboard",
       "service": "cyber",
       "type": "skill-md",
@@ -45,7 +45,7 @@
     },
     {
       "description": "Read cyber engagements: Returns every authorized cyber engagement belonging to the caller's org., Returns the chronological operator and assistant message transcript for an org-scoped engagement..",
-      "digest": "sha256:6271bf08c69976d2a9fff8d908cf5a295dae908d3947d02a91297e685b43eec6",
+      "digest": "sha256:eca04424e50b4952a6a4641b4891c6b0df99ac84554e98324feb32ff5508a7ed",
       "name": "cyber_engagements",
       "service": "cyber",
       "type": "skill-md",
@@ -53,7 +53,7 @@
     },
     {
       "description": "Read cyber findings: Returns org-scoped findings optionally filtered by engagementId, severity, and status..",
-      "digest": "sha256:3c908461bb399b7caf0d4ab4d93abdeb180eb62fb2a7e61eb6ae20cb5032f3e4",
+      "digest": "sha256:a96b88aa099e70079ab6017ebf1ccd50bf97b0b7c1717ff66b96547f3cb44d8a",
       "name": "cyber_findings",
       "service": "cyber",
       "type": "skill-md",
@@ -61,7 +61,7 @@
     },
     {
       "description": "Read cyber hardening: Evaluates enclave scope enforcement, verbatim proof coverage, and unresolved critical risk..",
-      "digest": "sha256:3e7fdc7faf00919dea1fbfc59fa0607f40fcc6f5728086c15d547b24d286b9ae",
+      "digest": "sha256:a14d145ac28714e9f22c537cef5c2aec8d42e706660446b282ff723fb672feae",
       "name": "cyber_hardening",
       "service": "cyber",
       "type": "skill-md",
@@ -69,7 +69,7 @@
     },
     {
       "description": "Read cyber health: Returns liveness status for the native Zoo Cyber cloud subsystem..",
-      "digest": "sha256:54c05a772977aa935e23a9be5cb2fe87c2e078db9f0bafc3f3f797af34daf7f2",
+      "digest": "sha256:0994a05502ed9dbaf8129db362630df5384d15d2f62a59decaca8d901187b24e",
       "name": "cyber_health",
       "service": "cyber",
       "type": "skill-md",
@@ -77,7 +77,7 @@
     },
     {
       "description": "Read cyber intercept: Returns scope and intercept governance rules for the caller's org..",
-      "digest": "sha256:082985f17128e47df78981c5b85f4416e05234ecacf59c4769574a6bb1b3e44c",
+      "digest": "sha256:f3847249c1a234508cfa1a8c303d2482c1e5f322f169fde2639a32ec3b80b2c4",
       "name": "cyber_intercept",
       "service": "cyber",
       "type": "skill-md",
@@ -85,7 +85,7 @@
     },
     {
       "description": "Read cyber tasks: Returns cyber tasks belonging to the caller's org, optionally filtered by engagementId., Returns a task together with its ordered GOAL -> INTENT -> FINDING -> HINT reasoning graph..",
-      "digest": "sha256:514e9ef42f4b56baf6223c4e3ef8c7bb4a4f56b840e15f2e0a2706111b36eabc",
+      "digest": "sha256:e6cec72d7a27378f65952ee02e5a14215486c179fe37700c963fd71966a2a616",
       "name": "cyber_tasks",
       "service": "cyber",
       "type": "skill-md",
@@ -93,7 +93,7 @@
     },
     {
       "description": "Read cyber traffic: Returns captured HTTP exchanges belonging to the caller's org..",
-      "digest": "sha256:66d7fc1270ed982f2ab814d88c9dc266309289c6958a8804a0c251926dcec43b",
+      "digest": "sha256:1f056f48c8ffc323b78c44c80c2adc6da1e11934bbcef45996a151b796804361",
       "name": "cyber_traffic",
       "service": "cyber",
       "type": "skill-md",

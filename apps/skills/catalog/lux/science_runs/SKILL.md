@@ -24,7 +24,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/science/runs/{run_id}` → `science.RunLineage` object with fields: `benchmarkIds`, `candidateIds`, `hasFailedOrPartial`, `itemIds`, `operations`, `runId`, `stagesCovered`, `studyIds`, `surfacesTouched`, `traceIds`.
+- `/v1/science/runs/{run_id}` → `science.RunLineage` object with fields: `benchmarkIds`, `candidateIds`, `hasFailedOrPartial`, `itemIds`, `memoryCommits`, `memoryReceiptIds`, `operations`, `runId`, `stagesCovered`, `studyIds`, `surfacesTouched`, `traceIds`.
 
 ## Example
 

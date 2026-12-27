@@ -24,7 +24,7 @@ Public — no credential required.
 
 ## Response
 
-- `/v1/trust/published/{org}` → `trust.centre` object with fields: `controls`, `coverage`, `documents`, `faq`, `frameworks`, `generated`, `inventory`, `org`, `policies`, `profile`, `risk`, `subprocessors`.
+- `/v1/trust/published/{org}` → `security.centre` object with fields: `controls`, `coverage`, `documents`, `faq`, `frameworks`, `generated`, `inventory`, `org`, `policies`, `profile`, `risk`, `subprocessors`.
 
 ## Example
 

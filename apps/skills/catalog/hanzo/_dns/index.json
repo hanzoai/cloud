@@ -9,11 +9,19 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 2,
+  "skill_count": 3,
   "skills": [
     {
+      "description": "Read dns domain: Checks exact names rather than searching for them, and answers the same quote shape search does — purchasable, premium, first-term and renewal price in cents., Is the domains your org has bought here, newest registration first, each carrying the name, when it was",
+      "digest": "sha256:b088df6883acfa88afe3af094105896c6040262beafbf8cf17dd88346d65a187",
+      "name": "dns_domain",
+      "service": "dns",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/dns_domain/SKILL.md"
+    },
+    {
       "description": "Read dns health: Check the DNS control plane.",
-      "digest": "sha256:1155c646e2974ca7aa7da18c3de44ecb732c2b6d54a97f00d5eb614c21114ead",
+      "digest": "sha256:9ed3305df118913ec68e0cee0e3f7f22c9af9666bec5001749b84e0b7d7c2c3f",
       "name": "dns_health",
       "service": "dns",
       "type": "skill-md",

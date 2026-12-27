@@ -9,11 +9,19 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 2,
+  "skill_count": 3,
   "skills": [
     {
+      "description": "Read dns domain: Checks exact names rather than searching for them, and answers the same quote shape search does — purchasable, premium, first-term and renewal price in cents., Is the domains your org has bought here, newest registration first, each carrying the name, when it was",
+      "digest": "sha256:1319e324aad8a173df5ca16882858009ea4ad0b5d7af2958c12d08261f25a2e1",
+      "name": "dns_domain",
+      "service": "dns",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/dns_domain/SKILL.md"
+    },
+    {
       "description": "Read dns health: Check the DNS control plane.",
-      "digest": "sha256:4e9fc2edd689fb78916b7d9ec0e314cf132a81db4d9625a72cae3fa213af7381",
+      "digest": "sha256:1855beedef5204a56b4764ed67289054ba2c07bade03c06b6f5c22517e0c43a0",
       "name": "dns_health",
       "service": "dns",
       "type": "skill-md",

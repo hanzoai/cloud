@@ -9,8 +9,16 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 6,
+  "skill_count": 9,
   "skills": [
+    {
+      "description": "Read network cohort: Returns the live Zen 8 Open Network cohort summary: active nodes by hardware tier and compute backend, queued/leased/completed tasks, and qualifying, UTC D+1 committed, active credited, and slashed counts..",
+      "digest": "sha256:68cd925ab1dc81026e64fb62c45ce82642603ee8c96a7d4fdf6fe97b4d060ee6",
+      "name": "network_cohort",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_cohort/SKILL.md"
+    },
     {
       "description": "Read network identities: Returns the fabric identities the caller's org owns..",
       "digest": "sha256:c46ba26782979e49b7daef679096d6f9665652b91d89d2cd4933f25a475f9dde",
@@ -58,6 +66,22 @@
       "service": "network",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/network_services/SKILL.md"
+    },
+    {
+      "description": "Read network settlements: Returns pending and settled Stake-for-SI epoch credit and Byzantine slash records from the immutable settlement outbox..",
+      "digest": "sha256:a2415385704bafd24a2b824f927214f37c2ca5f7bf657e21899e19ab538bb3c9",
+      "name": "network_settlements",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_settlements/SKILL.md"
+    },
+    {
+      "description": "Read network share: Returns the tunnel shares the caller's account currently has open — their org's, or in a held org their own — across every environment it has enabled..",
+      "digest": "sha256:7daba5d43f5ad5643664ed7cb1925d926617464004c8506be1f79d5c326e5334",
+      "name": "network_share",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_share/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

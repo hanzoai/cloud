@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read eval datasets: Is the datasets your org has, each with its name, description, metadata and timestamps., Returns one dataset of the caller's org by name, together with its live item count — the one read that answers how big the set actually is., Is the examples in one of your",
-      "digest": "sha256:673a3d00d112b7670586df34936f10cb4fa24bc546b7eedc404034c27255f182",
+      "digest": "sha256:dc3fefc5466b5f05ef6520833dda82f69448d0c4856791885d81d885bfbecb80",
       "name": "eval_datasets",
       "service": "eval",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read eval evaluators: Is the judges your org has defined, each with its judge model, criteria and the score name it writes under..",
-      "digest": "sha256:15be97dcf1328ab4f2f6a793b67f777adf9eff00f9fddd675dc669491c76edbe",
+      "digest": "sha256:ab44277787313794e2457a69465be1ae0a3cfd0c501effb6d489208b33a4850e",
       "name": "eval_evaluators",
       "service": "eval",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read eval metrics: Is your org's AI overview board over a window: totals (generations, prompt and completion tokens, cost in cents, errors, success rate, distinct models and users), a gap-filled time series, a per-model breakdown with the long tail folded into \"other\", and latenc",
-      "digest": "sha256:5bd9b1fcc4c33e188318445705c23b033378d1e8ac6a46e445d7be528491520f",
+      "digest": "sha256:67aecc76308fc92b8b22300a6411057058b07394e8244afa4d9e05375cb24e3f",
       "name": "eval_metrics",
       "service": "eval",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read eval rubrics: Is the score shapes your org has declared — each name's data type, its numeric bounds and its allowed categories..",
-      "digest": "sha256:9396d65dfae62a18b88b82f887fb6250591a996595cc840d298d9ca97e0627f9",
+      "digest": "sha256:3a0b7e9e937bd2ccc8ec0c970a20e4dee00d8a2d5de8fcfd516cd23c790bcacf",
       "name": "eval_rubrics",
       "service": "eval",
       "type": "skill-md",
@@ -45,7 +45,7 @@
     },
     {
       "description": "Read eval runs: Is your past runs and how they scored — the dataset and model, the judge model, how many examples were attempted and how many scored, the average score, and when it happened., Answers a benchmark run of the caller's org: its status, and once graded each arm's coun",
-      "digest": "sha256:35f2ecbd2bd8bc42744e6b2a0bc630e230b28772aee35ca83e2036695250c9fa",
+      "digest": "sha256:db4c2817a428f65b6abd237c8103aa0a01dd2c970c255492a237b18e0c1fb438",
       "name": "eval_runs",
       "service": "eval",
       "type": "skill-md",
@@ -56,7 +56,7 @@
     },
     {
       "description": "Read eval scores: Is the score events your org has recorded, narrowed by any of name, runName and traceId..",
-      "digest": "sha256:9fe568ebd92b48b3ccf1f5bdc9aa1705a281e3170f3258b7354d79aec0aee460",
+      "digest": "sha256:8135f0fb9489e084f8afcfeb3a30d751bf51022da83e96967727102a12a2e4af",
       "name": "eval_scores",
       "service": "eval",
       "type": "skill-md",
@@ -67,7 +67,7 @@
     },
     {
       "description": "Read eval traces: Is the traces behind your evaluations — one per model call an evaluation made, carrying its input, output, model and timing — narrowed by any of sessionId, runName and datasetName..",
-      "digest": "sha256:35923554b30b9edeb754988d39991afaf16bde242d936718d8d9312b04c89cdb",
+      "digest": "sha256:d13c016a5dbae4f072dbea2f1e51e5646f738f32e3c72313b530a5cc13d1ced4",
       "name": "eval_traces",
       "service": "eval",
       "type": "skill-md",

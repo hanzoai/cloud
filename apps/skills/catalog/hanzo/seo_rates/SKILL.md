@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/seo/rates` → `seo.seoRateOut` object with fields: `rates`.
+- `/v1/seo/rates` → `search.seoRateOut` object with fields: `rates`.
 
 ## Example
 

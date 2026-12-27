@@ -33,7 +33,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/catalog` → `catalog.catalogPage` object with fields: `data`, `facets`, `total`.
+- `/v1/catalog` → `search.catalogPage` object with fields: `data`, `facets`, `total`.
 
 ## Example
 

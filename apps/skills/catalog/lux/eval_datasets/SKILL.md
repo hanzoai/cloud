@@ -27,9 +27,9 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/eval/datasets` → `eval.datasetList` object with fields: `data`.
-- `/v1/eval/datasets/{name}` → `eval.datasetView` object with fields: `createdAt`, `description`, `items`, `metadata`, `name`, `updatedAt`.
-- `/v1/eval/datasets/{name}/items` → `eval.itemList` object with fields: `data`.
+- `/v1/eval/datasets` → `science.datasetList` object with fields: `data`.
+- `/v1/eval/datasets/{name}` → `science.datasetView` object with fields: `createdAt`, `description`, `items`, `metadata`, `name`, `updatedAt`.
+- `/v1/eval/datasets/{name}/items` → `science.itemList` object with fields: `data`.
 
 ## Example
 

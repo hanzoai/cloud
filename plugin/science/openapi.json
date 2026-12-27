@@ -3730,6 +3730,61 @@
         "x-tool": true
       }
     },
+    "/v1/zoo": {
+      "get": {
+        "operationId": "get_zoo",
+        "summary": "Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8 generations zen1..zen8, specialist family counts, recent updates, and hardware classes).",
+        "description": "Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8\ngenerations zen1..zen8, specialist family counts, recent updates, and\nhardware classes). Browsers sending Accept: text/html receive the dashboard.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "description": "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ZooHomeOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/zoo/chain": {
       "get": {
         "operationId": "get_zoo_chain",
@@ -3760,6 +3815,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -3836,6 +3892,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -3896,8 +3953,34 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
+      }
+    },
+    "/v1/zoo/dashboard": {
+      "get": {
+        "operationId": "get_zoo_dashboard",
+        "summary": "Serve the Hanzo × Zoo Global AI Zoo Dashboard",
+        "description": "Self-contained interactive dark research dashboard covering all 10 AI species (Zen 1–8, Kai, Enso, Sekai, Jin, Satori, Zoo, Search, Guard, Agents), 12/12 dual-format hanzo-gate readiness, live SSE status feed, and authenticated management controls.",
+        "tags": [
+          "zoo"
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "x-public": true
       }
     },
     "/v1/zoo/datasets": {
@@ -3948,6 +4031,336 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/science.DatasetsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/families": {
+      "get": {
+        "operationId": "get_zoo_families",
+        "summary": "Returns all canonical AI species (Zen, Kai, Enso, Sekai, Jin, Satori, Zoo, Search, Guard, Agents) with generation counts, release readiness, format coverage, and 12/12 hanzo-gate dual-format status.",
+        "description": "Returns all canonical AI species (Zen, Kai, Enso, Sekai, Jin,\nSatori, Zoo, Search, Guard, Agents) with generation counts, release readiness,\nformat coverage, and 12/12 hanzo-gate dual-format status.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "species",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "family",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.FamiliesOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/families/{family}": {
+      "get": {
+        "operationId": "get_zoo_families_by_family",
+        "summary": "Returns full detail for one canonical AI species, including every generation card, documentation, formats, 12/12 gate progress, live joined science runs, and recent status updates.",
+        "description": "Returns full detail for one canonical AI species, including every\ngeneration card, documentation, formats, 12/12 gate progress, live joined\nscience runs, and recent status updates.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.FamilyDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/families/{family}/generations/{gen}": {
+      "get": {
+        "operationId": "get_zoo_families_by_family_generations_by_gen",
+        "summary": "Returns a deep view of one generation inside an AI species, including full documentation, formats, gate receipts, benchmarks, blockers, live runs, and status update timeline.",
+        "description": "Returns a deep view of one generation inside an AI species,\nincluding full documentation, formats, gate receipts, benchmarks, blockers,\nlive runs, and status update timeline.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gen",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.GenerationDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_zoo_families_by_family_generations_by_gen",
+        "summary": "Persists authenticated updates to a generation's stage, docs, owner, formats, 12/12 gate progress, blockers, and next milestone, and immediately broadcasts a live SSE generation_updated event.",
+        "description": "Persists authenticated updates to a generation's stage, docs,\nowner, formats, 12/12 gate progress, blockers, and next milestone, and\nimmediately broadcasts a live SSE generation_updated event.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gen",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.UpdateGenerationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.GenerationDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/families/{family}/generations/{gen}/updates": {
+      "post": {
+        "operationId": "post_zoo_families_by_family_generations_by_gen_updates",
+        "summary": "Appends a timestamped status update to a generation, attributes the actor from the validated principal, persists to SQL, and immediately pushes a live SSE status_update event.",
+        "description": "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live SSE status_update event.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gen",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.PostUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.PostUpdateOut"
                 }
               }
             },
@@ -4018,6 +4431,123 @@
             "description": "refused"
           }
         },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/generations": {
+      "get": {
+        "operationId": "get_zoo_generations",
+        "summary": "Returns all 8 core generations (zen1..zen8) and all 6 permanent specialist families with aggregate gate, format, and release progress.",
+        "description": "Returns all 8 core generations (zen1..zen8) and all 6\npermanent specialist families with aggregate gate, format, and release progress.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "description": "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ZooGenerationsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/generations/{gen}": {
+      "get": {
+        "operationId": "get_zoo_generations_by_gen",
+        "summary": "Returns full generation or specialist family detail including every model, paired format 12/12 gate breakdown (G1..G12), blockers, ETA, and updates (strictly redacting Zen 8 internals on public reads).",
+        "description": "Returns full generation or specialist family detail\nincluding every model, paired format 12/12 gate breakdown (G1..G12), blockers,\nETA, and updates (strictly redacting Zen 8 internals on public reads).",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "gen",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ZooGenerationDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -4052,6 +4582,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -4128,6 +4659,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -4188,6 +4720,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -4203,6 +4736,22 @@
         "parameters": [
           {
             "name": "family",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
             "in": "query",
             "required": false,
             "schema": {
@@ -4256,6 +4805,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -4263,8 +4813,8 @@
     "/v1/zoo/models/{id}": {
       "get": {
         "operationId": "get_zoo_models_by_id",
-        "summary": "Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, and compatible shared memory bank references.",
-        "description": "Returns one Zoo model by ID, including radar axes, benchmarks,\ntelemetry, recent runs, and compatible shared memory bank references.",
+        "summary": "Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, shared memory banks, 12-gate format status, provenance, and chronological updates (strictly redacting Zen 8 internals on public reads).",
+        "description": "Returns one Zoo model by ID, including radar axes, benchmarks,\ntelemetry, recent runs, shared memory banks, 12-gate format status, provenance,\nand chronological updates (strictly redacting Zen 8 internals on public reads).",
         "tags": [
           "zoo"
         ],
@@ -4294,6 +4844,115 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ModelDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/models/{id}/gates": {
+      "post": {
+        "operationId": "post_zoo_models_by_id_gates",
+        "summary": "Upserts one or more one-gate (G1..G12) results for a model format, recomputes GatesPassed and strict dual-format Certified status, persists the receipt, appends an update, and publishes a gate_updated SSE event.",
+        "description": "Upserts one or more one-gate (G1..G12) results for a model\nformat, recomputes GatesPassed and strict dual-format Certified status,\npersists the receipt, appends an update, and publishes a gate_updated SSE event.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.ZooGateUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ModelDetailOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/models/{id}/status": {
+      "post": {
+        "operationId": "post_zoo_models_by_id_status",
+        "summary": "Updates a model's release status, owner, ETA, blockers, active GPU job ID, or notes, appends an audit entry, and publishes a live model_updated SSE event via /v1/zoo/stream.",
+        "description": "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated SSE event via /v1/zoo/stream.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.ZooStatusUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -4370,6 +5029,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -4483,6 +5143,366 @@
               }
             },
             "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/specimens/{id}": {
+      "get": {
+        "operationId": "get_zoo_specimens_by_id",
+        "summary": "Returns one model specimen or checkpoint by ID with parameter counts (null when unknown), observed weights metadata, dataset tags, explicit parent lineage, lineage policy, DAO governance, benchmarks, and recent runs.",
+        "description": "Returns one model specimen or checkpoint by ID with parameter\ncounts (null when unknown), observed weights metadata, dataset tags, explicit\nparent lineage, lineage policy, DAO governance, benchmarks, and recent runs.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the canonical specimen or checkpoint identifier (URL-unescaped, case-insensitive fallback).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Org optionally selects the target organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "description": "IncludePrivate requests private lab checkpoints and internal base-model edges (403 unless authorized).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ZooSpecimenOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/specimens/{id}/ancestors": {
+      "get": {
+        "operationId": "get_zoo_specimens_by_id_ancestors",
+        "summary": "Performs a cycle-safe upstream BFS walk over a specimen's base models, merged parents, and pretraining corpora with transitive license and decontamination summaries.",
+        "description": "Performs a cycle-safe upstream BFS walk over a\nspecimen's base models, merged parents, and pretraining corpora with\ntransitive license and decontamination summaries.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the canonical specimen or checkpoint identifier (URL-unescaped, case-insensitive fallback).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Org optionally selects the target organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "description": "IncludePrivate requests private lab checkpoints and internal base-model edges (403 unless authorized).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ZooAncestorsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/specimens/{id}/descendants": {
+      "get": {
+        "operationId": "get_zoo_specimens_by_id_descendants",
+        "summary": "Performs a cycle-safe downstream walk over derived specimens (finetune, adapter, merge, quantized), supporting optional ?relation= filtering (returns 422 on invalid relation).",
+        "description": "Performs a cycle-safe downstream walk over derived\nspecimens (finetune, adapter, merge, quantized), supporting optional\n?relation= filtering (returns 422 on invalid relation).",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the root specimen identifier whose downstream branches are traversed.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "relation",
+            "in": "query",
+            "required": false,
+            "description": "Relation optionally filters descendants by derivation relation: finetune, adapter, merge, or quantized.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Org optionally selects the target organization.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "description": "IncludePrivate requests private lab checkpoints and internal branches (403 unless authorized).",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ZooDescendantsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/stream": {
+      "get": {
+        "operationId": "get_zoo_stream",
+        "summary": "Stream live Zoo species, generation, and status updates as Server-Sent Events",
+        "description": "100% event-driven Server-Sent Events stream with zero polling loops. Emits an initial `event: snapshot` frame on connect, followed immediately by `event: generation_updated` and `event: status_update` frames whenever authorized writes land. Strictly enforces public vs private visibility per subscriber.",
+        "tags": [
+          "zoo"
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "x-public": true
+      }
+    },
+    "/v1/zoo/updates": {
+      "get": {
+        "operationId": "get_zoo_updates",
+        "summary": "Returns the filterable live status update activity stream across all AI species and generations, strictly filtered by visibility and sanitized on public reads.",
+        "description": "Returns the filterable live status update activity stream across\nall AI species and generations, strictly filtered by visibility and sanitized\non public reads.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "species",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "family",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.UpdatesOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_zoo_updates",
+        "summary": "Appends a chronological milestone or operator update to the shared Zoo feed and broadcasts an update_posted event to live SSE clients.",
+        "description": "Appends a chronological milestone or operator update to the\nshared Zoo feed and broadcasts an update_posted event to live SSE clients.",
+        "tags": [
+          "zoo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.ZooUpdatePostIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ZooUpdateEntry"
+                }
+              }
+            },
+            "description": "created"
           },
           "default": {
             "content": {
@@ -6330,6 +7350,170 @@
         },
         "type": "object"
       },
+      "science.FamiliesOut": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/science.FamilySummary"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/science.GlobalSpeciesSummary"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.FamilyDetailOut": {
+        "properties": {
+          "experiments_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "family": {
+            "$ref": "#/components/schemas/science.FamilySummary"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooRun"
+            },
+            "type": "array"
+          },
+          "recent_updates": {
+            "items": {
+              "$ref": "#/components/schemas/science.StatusUpdate"
+            },
+            "type": "array"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.FamilyReadiness": {
+        "properties": {
+          "active_runs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bf16_gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "certified_generations": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "formats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "gates_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "generations_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "public_generations": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quant_gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stage_counts": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "science.FamilySummary": {
+        "properties": {
+          "base_models": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooBaseModelRef"
+            },
+            "type": "array"
+          },
+          "category": {
+            "type": "string"
+          },
+          "default_license": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "evolution_summary": {
+            "$ref": "#/components/schemas/science.ZooEvolutionSummary"
+          },
+          "generations": {
+            "items": {
+              "$ref": "#/components/schemas/science.GenerationRecord"
+            },
+            "type": "array"
+          },
+          "governance": {
+            "$ref": "#/components/schemas/science.ZooFamilyGovernance"
+          },
+          "homepage_url": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open_weight": {
+            "type": "boolean"
+          },
+          "order": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "readiness": {
+            "$ref": "#/components/schemas/science.FamilyReadiness"
+          },
+          "root_architecture": {
+            "type": "string"
+          },
+          "species": {
+            "type": "string"
+          },
+          "specimen_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "science.FederatedOut": {
         "properties": {
           "aggregation": {
@@ -6418,6 +7602,38 @@
             "type": "boolean"
           },
           "when": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.FormatVariant": {
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "hf_repo": {
+            "type": "string"
+          },
+          "hf_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "precision": {
+            "type": "string"
+          },
+          "sha256_ready": {
+            "type": "boolean"
+          },
+          "size": {
+            "type": "string"
+          },
+          "status": {
             "type": "string"
           }
         },
@@ -6516,19 +7732,231 @@
         },
         "type": "object"
       },
+      "science.GateStatus": {
+        "properties": {
+          "bf16_gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "certified": {
+            "type": "boolean"
+          },
+          "gate_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "program": {
+            "type": "string"
+          },
+          "quant_gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "receipt_refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "science.GenerationDetailOut": {
+        "properties": {
+          "benchmarks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/science.BenchmarkScore"
+            },
+            "type": "object"
+          },
+          "family": {
+            "type": "string"
+          },
+          "generation": {
+            "$ref": "#/components/schemas/science.GenerationRecord"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooRun"
+            },
+            "type": "array"
+          },
+          "recent_updates": {
+            "items": {
+              "$ref": "#/components/schemas/science.StatusUpdate"
+            },
+            "type": "array"
+          },
+          "species": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.GenerationRecord": {
+        "properties": {
+          "architecture": {
+            "type": "string"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "context_length": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "docs_markdown": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/science.FormatVariant"
+            },
+            "type": "array"
+          },
+          "gate": {
+            "$ref": "#/components/schemas/science.GateStatus"
+          },
+          "hf_org": {
+            "type": "string"
+          },
+          "hf_url": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "model_family_name": {
+            "type": "string"
+          },
+          "model_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "next_milestone": {
+            "type": "string"
+          },
+          "order": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "params_summary": {
+            "type": "string"
+          },
+          "sha256_verified": {
+            "type": "boolean"
+          },
+          "species": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "updated_by": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "workstream": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.GlobalSpeciesSummary": {
+        "properties": {
+          "active_runs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "certified_dual_12": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "generations_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "public_weights": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recent_updates_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "species_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "zen_generations_total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "science.GovernanceLinks": {
         "properties": {
+          "families_endpoint": {
+            "type": "string"
+          },
+          "hanzo_governor": {
+            "$ref": "#/components/schemas/science.ZooGovernanceContract"
+          },
           "key_zips": {
             "items": {
               "type": "string"
             },
             "type": "array"
           },
+          "lux_dao": {
+            "$ref": "#/components/schemas/science.ZooGovernanceContract"
+          },
           "network_url": {
             "type": "string"
           },
+          "specimens_endpoint": {
+            "type": "string"
+          },
+          "vote_urls": {
+            "$ref": "#/components/schemas/science.ZooVoteURLs"
+          },
           "zips_url": {
             "type": "string"
+          },
+          "zoo_dao": {
+            "$ref": "#/components/schemas/science.ZooGovernanceContract"
           }
         },
         "type": "object"
@@ -7022,6 +8450,15 @@
           "model": {
             "$ref": "#/components/schemas/science.ZooModel"
           },
+          "provenance": {
+            "$ref": "#/components/schemas/science.ZooModelProvenance"
+          },
+          "updates": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooUpdateEntry"
+            },
+            "type": "array"
+          },
           "visibility": {
             "type": "string"
           }
@@ -7419,8 +8856,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "families_endpoint": {
+            "type": "string"
+          },
           "federated": {
             "$ref": "#/components/schemas/science.FederatedOverview"
+          },
+          "governance": {
+            "$ref": "#/components/schemas/science.GovernanceLinks"
           },
           "memory_banks": {
             "$ref": "#/components/schemas/science.MemoryBankOverview"
@@ -7441,6 +8884,9 @@
           "scientific_credit": {
             "format": "int64",
             "type": "integer"
+          },
+          "specimens_endpoint": {
+            "type": "string"
           },
           "studies_total": {
             "format": "int64",
@@ -7582,6 +9028,53 @@
             "type": "string"
           },
           "work_kind": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.PostUpdateIn": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "gen": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "metrics": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "org": {
+            "type": "string"
+          },
+          "receipt_url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.PostUpdateOut": {
+        "properties": {
+          "update": {
+            "$ref": "#/components/schemas/science.StatusUpdate"
+          },
+          "visibility": {
             "type": "string"
           }
         },
@@ -8470,6 +9963,51 @@
         },
         "type": "object"
       },
+      "science.StatusUpdate": {
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "metrics": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "receipt_url": {
+            "type": "string"
+          },
+          "species": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "science.Study": {
         "properties": {
           "createdAt": {
@@ -8716,6 +10254,95 @@
         },
         "type": "object"
       },
+      "science.UpdateGenerationIn": {
+        "properties": {
+          "bf16_gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "docs_markdown": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/science.FormatVariant"
+            },
+            "type": "array"
+          },
+          "gate_program": {
+            "type": "string"
+          },
+          "gate_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gen": {
+            "type": "string"
+          },
+          "next_milestone": {
+            "type": "string"
+          },
+          "org": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "quant_gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "receipt_refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sha256_verified": {
+            "type": "boolean"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "workstream": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.UpdatesOut": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/science.StatusUpdate"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "science.UpstreamStatus": {
         "properties": {
           "detail": {
@@ -8746,6 +10373,131 @@
             "type": "string"
           },
           "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooAncestorNode": {
+        "properties": {
+          "artifact_sha256": {
+            "type": "string"
+          },
+          "dataset_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "depth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "direct_parent_of": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parameter_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "relation": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooAncestorsOut": {
+        "properties": {
+          "ancestors": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooAncestorNode"
+            },
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooLineageEdge"
+            },
+            "type": "array"
+          },
+          "lineage_summary": {
+            "$ref": "#/components/schemas/science.ZooLineageSummary"
+          },
+          "max_depth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "merged_parents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pretraining_corpora": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "root_base_models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "specimen_id": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooBaseModelRef": {
+        "properties": {
+          "active_parameter_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parameter_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "parameter_label": {
+            "type": "string"
+          },
+          "specimen_endpoint": {
+            "type": "string"
+          },
+          "status": {
             "type": "string"
           }
         },
@@ -8811,6 +10563,582 @@
         },
         "type": "object"
       },
+      "science.ZooDescendantNode": {
+        "properties": {
+          "dataset_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "depth": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "family": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parameter_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/science.ZooSpecimenWeights"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooDescendantsOut": {
+        "properties": {
+          "counts_by_relation": {
+            "$ref": "#/components/schemas/science.ZooRelationCounts"
+          },
+          "descendants": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooDescendantNode"
+            },
+            "type": "array"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooLineageEdge"
+            },
+            "type": "array"
+          },
+          "relation_filter": {
+            "type": "string"
+          },
+          "specimen_id": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooEvolutionSummary": {
+        "properties": {
+          "adapter": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "finetune": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "merge": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quantized": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "verified_runs": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooFamilyGovernance": {
+        "properties": {
+          "chain_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dao_safe": {
+            "type": "string"
+          },
+          "hanzo_governor": {
+            "$ref": "#/components/schemas/science.ZooGovernanceContract"
+          },
+          "network_params": {
+            "type": "string"
+          },
+          "proposals_endpoint": {
+            "type": "string"
+          },
+          "specs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "vote_url": {
+            "type": "string"
+          },
+          "zoo_dao": {
+            "$ref": "#/components/schemas/science.ZooGovernanceContract"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGPUSummary": {
+        "properties": {
+          "active_jobs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hardware_classes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "queued_jobs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGatePatch": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "gate": {
+            "type": "string"
+          },
+          "receipt_ref": {
+            "type": "string"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "description": "pass | fail | running | pending | blocked",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGateResult": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "gate": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "receipt_ref": {
+            "type": "string"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "description": "pass | fail | running | pending | blocked",
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGateSpec": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGateUpdateIn": {
+        "properties": {
+          "checkpoint_sha256": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "gate_binary": {
+            "type": "string"
+          },
+          "gates": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooGatePatch"
+            },
+            "type": "array"
+          },
+          "hardware_class": {
+            "type": "string"
+          },
+          "hf_repo": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGatesSummary": {
+        "properties": {
+          "formats_certified": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "formats_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "master_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "master_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paired_certified": {
+            "type": "boolean"
+          },
+          "quant_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quant_total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGenerationDetailOut": {
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/science.ZooGenerationSummary"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooModel"
+            },
+            "type": "array"
+          },
+          "updates": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooUpdateEntry"
+            },
+            "type": "array"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGenerationSummary": {
+        "properties": {
+          "availability": {
+            "type": "string"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "eta": {
+            "type": "string"
+          },
+          "formats_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "formats_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gates_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "generation": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "core | specialist",
+            "type": "string"
+          },
+          "models_certified": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "models_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open_blockers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGenerationsOut": {
+        "properties": {
+          "core": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooGenerationSummary"
+            },
+            "type": "array"
+          },
+          "specialists": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooGenerationSummary"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooGovernanceContract": {
+        "properties": {
+          "chain_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dao_safe": {
+            "type": "string"
+          },
+          "network_params": {
+            "type": "string"
+          },
+          "proposals_url": {
+            "type": "string"
+          },
+          "vote_url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooHomeOut": {
+        "properties": {
+          "dashboard_url": {
+            "type": "string"
+          },
+          "gate_policy": {
+            "type": "string"
+          },
+          "gate_specs": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooGateSpec"
+            },
+            "type": "array"
+          },
+          "generated_at": {
+            "type": "string"
+          },
+          "generations": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooGenerationSummary"
+            },
+            "type": "array"
+          },
+          "gpu": {
+            "$ref": "#/components/schemas/science.ZooGPUSummary"
+          },
+          "kpis": {
+            "$ref": "#/components/schemas/science.ZooKPIs"
+          },
+          "recent_updates": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooUpdateEntry"
+            },
+            "type": "array"
+          },
+          "specialists": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooGenerationSummary"
+            },
+            "type": "array"
+          },
+          "stream_url": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooKPIs": {
+        "properties": {
+          "active_jobs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "core_generations": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "core_models_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dual_format_certified": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "global_species_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "observed_science_models": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "open_blockers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recent_updates_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "specialist_families": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "specialist_models_total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooLineageEdge": {
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooLineagePolicy": {
+        "properties": {
+          "decontamination_status": {
+            "type": "string"
+          },
+          "derivation_allowed": {
+            "type": "boolean"
+          },
+          "license_compatible": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooLineageSummary": {
+        "properties": {
+          "cycle_detected": {
+            "type": "boolean"
+          },
+          "decontamination_status": {
+            "type": "string"
+          },
+          "license_compatible": {
+            "type": "boolean"
+          },
+          "total_ancestors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "transitive_licenses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "science.ZooMeasure": {
         "properties": {
           "category": {
@@ -8844,7 +11172,13 @@
       },
       "science.ZooModel": {
         "properties": {
+          "active_job_id": {
+            "type": "string"
+          },
           "architecture": {
+            "type": "string"
+          },
+          "availability": {
             "type": "string"
           },
           "benchmarks": {
@@ -8853,12 +11187,58 @@
             },
             "type": "object"
           },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "certified": {
+            "type": "boolean"
+          },
           "context_length": {
             "format": "int64",
             "type": "integer"
           },
+          "eta": {
+            "type": "string"
+          },
           "family": {
             "type": "string"
+          },
+          "family_slug": {
+            "type": "string"
+          },
+          "formats": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooModelFormat"
+            },
+            "type": "array"
+          },
+          "foundation": {
+            "type": "string"
+          },
+          "gates_summary": {
+            "$ref": "#/components/schemas/science.ZooGatesSummary"
+          },
+          "generation": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hardware_class": {
+            "type": "string"
+          },
+          "hf_repos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "id": {
             "type": "string"
@@ -8866,8 +11246,20 @@
           "license": {
             "type": "string"
           },
+          "looping_mode": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "paired_required": {
+            "type": "boolean"
           },
           "pricing": {
             "$ref": "#/components/schemas/science.ModelPricing"
@@ -8887,14 +11279,129 @@
             },
             "type": "array"
           },
+          "shared_weights": {
+            "type": "boolean"
+          },
+          "shared_weights_base": {
+            "type": "string"
+          },
           "status": {
             "type": "string"
           },
           "telemetry": {
             "$ref": "#/components/schemas/science.ModelTelemetry"
           },
+          "thinking_mode": {
+            "type": "string"
+          },
           "tier": {
             "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooModelFormat": {
+        "properties": {
+          "certified": {
+            "type": "boolean"
+          },
+          "checkpoint_sha256": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "gate_binary": {
+            "type": "string"
+          },
+          "gates": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooGateResult"
+            },
+            "type": "array"
+          },
+          "gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gates_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hardware_class": {
+            "type": "string"
+          },
+          "hf_repo": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "required_for_cert": {
+            "type": "boolean"
+          },
+          "role": {
+            "description": "master | quantized | specialist",
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooModelProvenance": {
+        "properties": {
+          "foundation": {
+            "type": "string"
+          },
+          "gate_policy": {
+            "type": "string"
+          },
+          "hardware_class": {
+            "type": "string"
+          },
+          "hf_repos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "license": {
+            "type": "string"
+          },
+          "shared_base_slug": {
+            "type": "string"
+          },
+          "shared_weights": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooRelationCounts": {
+        "properties": {
+          "adapter": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "finetune": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "merge": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quantized": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -8950,6 +11457,267 @@
             "type": "string"
           },
           "when": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooSpecimenGovernance": {
+        "properties": {
+          "chain_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "dao_safe": {
+            "type": "string"
+          },
+          "hanzo_governor": {
+            "$ref": "#/components/schemas/science.ZooGovernanceContract"
+          },
+          "network_params": {
+            "type": "string"
+          },
+          "poai_anchor": {
+            "type": "string"
+          },
+          "proposals_endpoint": {
+            "type": "string"
+          },
+          "vote_url": {
+            "type": "string"
+          },
+          "zoo_dao": {
+            "$ref": "#/components/schemas/science.ZooGovernanceContract"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooSpecimenOut": {
+        "properties": {
+          "active_parameter_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "benchmarks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/science.BenchmarkScore"
+            },
+            "type": "object"
+          },
+          "dataset_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "derivation_relation": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "family_id": {
+            "type": "string"
+          },
+          "governance": {
+            "$ref": "#/components/schemas/science.ZooSpecimenGovernance"
+          },
+          "id": {
+            "type": "string"
+          },
+          "license": {
+            "type": "string"
+          },
+          "lineage_policy": {
+            "$ref": "#/components/schemas/science.ZooLineagePolicy"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parameter_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "parameter_label": {
+            "type": "string"
+          },
+          "parents": {
+            "items": {
+              "$ref": "#/components/schemas/science.ZooSpecimenParent"
+            },
+            "type": "array"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/science.zoo.RunRef"
+            },
+            "type": "array"
+          },
+          "shared_memory_banks": {
+            "items": {
+              "$ref": "#/components/schemas/science.MemoryBankRef"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/science.ZooSpecimenWeights"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooSpecimenParent": {
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooSpecimenWeights": {
+        "properties": {
+          "artifact_sha256": {
+            "type": "string"
+          },
+          "content_sha256": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "precision": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooStatusUpdateIn": {
+        "properties": {
+          "active_job_id": {
+            "type": "string"
+          },
+          "blockers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "eta": {
+            "type": "string"
+          },
+          "hardware_class": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooUpdateEntry": {
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "milestone | gate | status | blocker | release | note",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "model_slug": {
+            "type": "string"
+          },
+          "receipt_ref": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooUpdatePostIn": {
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "model_slug": {
+            "type": "string"
+          },
+          "receipt_ref": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ZooVoteURLs": {
+        "properties": {
+          "hanzo": {
+            "type": "string"
+          },
+          "lux": {
+            "type": "string"
+          },
+          "zoo": {
             "type": "string"
           }
         },

@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read seo rates: What each call on this surface costs, from the vendor's own list.",
-      "digest": "sha256:d053a11ba48e8d29e88a200e459278006f282a749b765d849e8367b4c819d890",
+      "digest": "sha256:b7ce68ef8bce0931212b84c38b026629f581c738f41dd37a7df964d483c48bcc",
       "name": "seo_rates",
       "service": "seo",
       "type": "skill-md",

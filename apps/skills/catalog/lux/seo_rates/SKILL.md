@@ -18,7 +18,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/seo/rates` → `seo.seoRateOut` object with fields: `rates`.
+- `/v1/seo/rates` → `search.seoRateOut` object with fields: `rates`.
 
 ## Example
 

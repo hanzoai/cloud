@@ -20,12 +20,12 @@
       "url": "/.well-known/agent-skills/email_email/SKILL.md"
     },
     {
-      "description": "Read email sendgrid: Reports the org's SendGrid configuration: whether it holds the credentials a send needs, the account's credits as SendGrid answers them, what the org's ledger counted sent by SendGrid in the last 24 hours, and the DNS records of the sending domain..",
-      "digest": "sha256:b42f39521f062b541384b4ab1b0a22e633b3194f9c6f7ab34ec0c29bb77f1dad",
-      "name": "email_sendgrid",
+      "description": "Read email relay: Reports the org's SendGrid configuration: whether it holds the credentials a send needs, the account's credits as SendGrid answers them, what the org's ledger counted sent by SendGrid in the last 24 hours, and the DNS records of the sending domain..",
+      "digest": "sha256:a0a692f918bd44426ce2c4e0f9747782de4ffab0a1156db8f51ff71c97ee25f6",
+      "name": "email_relay",
       "service": "email",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/email_sendgrid/SKILL.md"
+      "url": "/.well-known/agent-skills/email_relay/SKILL.md"
     },
     {
       "description": "Read email ses: Reports the org's Amazon SES configuration: whether it holds the credentials a send needs, the account's limits as SES answers them (sandbox, sending enabled, 24-hour quota, rate, sent in the last 24 hours), what the org's ledger counted sent by SES in the last 24",

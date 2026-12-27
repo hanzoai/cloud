@@ -31,7 +31,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/eval/traces` → `eval.traceList` object with fields: `data`.
+- `/v1/eval/traces` → `science.traceList` object with fields: `data`.
 
 ## Example
 

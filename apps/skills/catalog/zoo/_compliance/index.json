@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read compliance accreditation: Returns the org's tracked accreditation-state records, newest first — evidence entries the org keeps, never a platform certification., Returns one tracked accreditation record..",
-      "digest": "sha256:5252afc16d05a3e5b9c96b2269c7ef3e59fc97f92312d3302e7abd8d6ba43c51",
+      "digest": "sha256:bd856e63ddcc6d51c6d98f3d235cef850f7af14399bc56bfea756a7bbfcdf37c",
       "name": "compliance_accreditation",
       "service": "compliance",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read compliance audit: AuditRead is the compliance read of the SHARED tamper-evident audit plane — the SOC 2 posture surface (privileged actions: who started/decided what, when)..",
-      "digest": "sha256:5a58c0a9738665ff1f7516a6fd44812ee2b0d0280f9cb74dde10ce414533b22a",
+      "digest": "sha256:305e7290daf915f1d50261f600f7756899204d421e108a9fccf060afd55f5877",
       "name": "compliance_audit",
       "service": "compliance",
       "type": "skill-md",
@@ -29,7 +29,7 @@
     },
     {
       "description": "Read compliance health: Reports subsystem liveness and the wired verification provider..",
-      "digest": "sha256:75b513a4eddc4d45cafaa6c3f054a3c0b685ddccfd8a7b7f9a223cdd86132399",
+      "digest": "sha256:971636c451ce4031d0e0a3e399301d3fc1278b743c3221877c5bbc1f4b1e2d38",
       "name": "compliance_health",
       "service": "compliance",
       "type": "skill-md",
@@ -37,7 +37,7 @@
     },
     {
       "description": "Read compliance records: ListRecords is the unified compliance-record view for the org: its verifications and accreditation records together, each provider-reported or tracked, never platform-asserted..",
-      "digest": "sha256:5b94b0fcab0c14aa10c9c4dc007498b4b07026e5ce828f6b91c712c3a96ced40",
+      "digest": "sha256:4050093b4e122859f22584ecc0eef5c0468214cf7ae0ae4cc4eb178b343faf2e",
       "name": "compliance_records",
       "service": "compliance",
       "type": "skill-md",
@@ -45,7 +45,7 @@
     },
     {
       "description": "Read compliance status: Status is the org's honest posture read: the wired provider and the per-status tally of its verifications..",
-      "digest": "sha256:fab922be32b25cd16ed1914f56c9e9ef9840a585f052552d82efdee46402f754",
+      "digest": "sha256:51ffcc7fb3f01aaef540c90d910987cb26017dbb9afcafa485022e52553062f0",
       "name": "compliance_status",
       "service": "compliance",
       "type": "skill-md",
@@ -56,7 +56,7 @@
     },
     {
       "description": "Read compliance subjects: Returns the org's subjects as PII-MINIMIZED summaries — no name or email, only whether an email is on file., Returns one subject WITH its contact PII — the only surface that returns it, and only to the owning org..",
-      "digest": "sha256:15a0f511a979386656782131a4158651355dbf8a29a169f29abda2eb70140701",
+      "digest": "sha256:264d456c3f3842bc017aa46adad16fe727db3140796590733b0e356bcfc56aa0",
       "name": "compliance_subjects",
       "service": "compliance",
       "type": "skill-md",
@@ -64,7 +64,7 @@
     },
     {
       "description": "Read compliance verifications: Returns the org's KYC/KYB verifications, newest first — opaque subject references and provider-reported statuses only, no subject PII., Returns one verification — its opaque subject reference and provider-reported status, no subject PII..",
-      "digest": "sha256:55f3a94a67d6b212fe9d697d26085faa2c744c6d325093cf43a2c17594b2ef44",
+      "digest": "sha256:d5ac8c12aa49541e224b556d09483003caf5d097e1e84f8a3ece384d44ca4894",
       "name": "compliance_verifications",
       "service": "compliance",
       "type": "skill-md",

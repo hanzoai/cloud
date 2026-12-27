@@ -27,8 +27,8 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/eval/runs` → `eval.runs` object with fields: `data`.
-- `/v1/eval/runs/{id}` → `eval.BenchmarkRun` object with fields: `arms`, `benchmark`, `created`, `id`, `items`, `pair`, `reason`, `status`, `updated`.
+- `/v1/eval/runs` → `science.runs` object with fields: `data`.
+- `/v1/eval/runs/{id}` → `science.BenchmarkRun` object with fields: `arms`, `benchmark`, `created`, `id`, `items`, `pair`, `reason`, `status`, `updated`.
 
 ## Example
 

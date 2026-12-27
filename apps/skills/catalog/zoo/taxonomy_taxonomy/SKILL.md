@@ -24,7 +24,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/taxonomy` → `taxonomy.Taxonomy` object with fields: `categories`.
+- `/v1/taxonomy` → `search.Taxonomy` object with fields: `categories`.
 
 ## Example
 

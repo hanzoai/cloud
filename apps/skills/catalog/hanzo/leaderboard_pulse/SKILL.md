@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/leaderboard/pulse` → `leaderboard.PulseView` object with fields: `available`, `days`, `hours`, `missing`, `models`, `orgs`, `referred`, `signups`, `tokens`, `tries`, `variety`.
+- `/v1/leaderboard/pulse` → `science.PulseView` object with fields: `available`, `days`, `hours`, `missing`, `models`, `orgs`, `referred`, `signups`, `tokens`, `tries`, `variety`.
 
 ## Example
 

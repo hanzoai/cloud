@@ -25,8 +25,8 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/trust/coverage` → `trust.trustCoverage` object with fields: `controls`, `frameworks`, `generated`, `version`.
-- `/v1/trust/coverage/{framework}` → `trust.clauseCoverage` object with fields: `automated`, `clauses`, `edition`, `framework`, `generated`, `name`, `none`, `note`, `partial`, `publisher`, `statement`, `total`.
+- `/v1/trust/coverage` → `security.trustCoverage` object with fields: `controls`, `frameworks`, `generated`, `version`.
+- `/v1/trust/coverage/{framework}` → `security.clauseCoverage` object with fields: `automated`, `clauses`, `edition`, `framework`, `generated`, `name`, `none`, `note`, `partial`, `publisher`, `statement`, `total`.
 
 ## Example
 

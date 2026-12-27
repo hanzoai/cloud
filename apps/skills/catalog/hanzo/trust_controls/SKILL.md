@@ -25,7 +25,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/trust/controls` → `trust.controlList` object with fields: `absent`, `automated`, `controls`, `partial`, `statement`, `total`, `unverified`, `version`.
+- `/v1/trust/controls` → `security.controlList` object with fields: `absent`, `automated`, `controls`, `partial`, `statement`, `total`, `unverified`, `version`.
 - `/v1/trust/controls/{id}` → JSON object.
 
 ## Example

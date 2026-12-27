@@ -18,6 +18,16 @@ func init() {
 			"productIn.product": "Product is the catalog slug, from the path. Must match ^[a-z0-9][a-z0-9._-]{0,62}$.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/settings GET /v1/settings/pref", zip.Doc{
+		Description: "Returns the signed-in caller's OWN preference document — the theme,\ndensity and pinned nav that follow them across every Hanzo surface. There is no\npath to another user's preferences: not for an org admin, not for a platform\nSuperAdmin, because the subject is built from the validated credential and is the\nmandatory predicate on the read. A caller who has never saved anything gets an\nempty document at 200, never a 404, so the user menu always renders.",
+		Fields: map[string]string{
+			"prefsView.prefs":     "Prefs is the caller's preference document: an opaque JSON object whose keys\nthe surfaces own, returned verbatim. `{}` when nothing has been saved.",
+			"prefsView.updatedAt": "UpdatedAt is when the document was last written, unix seconds. Absent when\nnothing has been saved.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/settings POST /pref/own", zip.Doc{
+		Description: "Answers the caller's preference document verbatim, `{}` for a person who\nhas saved nothing. A call that names no person is refused: a background call\nacting only for an org has no one whose preferences these would be.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/settings POST /settings/fleet", zip.Doc{
 		Description: "Answers for the RESERVED PLATFORM ORG and takes no org argument.\n\nThat is the whole of its safety. This store holds every tenant's product config,\nand the internal plane carries no principal — so an op with an org parameter\nwould be a cross-tenant read available to any app in the pod. The org here is a\nconstant, and the constant is authz.AdminOrg: the same predicate admin-guard and\nthe audit trail read, so there is no second notion of \"the platform\" to drift.\n\nSECRETS ARE NOT HERE. Only the non-secret document is returned; a secret field's\nvalue lives in KMS and a caller that needs one asks KMS with its own identity.\n\nAn unconfigured product answers with an empty document rather than an error,\nbecause a reader has to do the same thing in both cases — take its default — and\na reader that must distinguish \"never set\" from \"cannot ask\" is a reader with two\nbehaviours where one will do.",
 	})

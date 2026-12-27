@@ -18,7 +18,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/leaderboard/optin` → `leaderboard.optinView` object with fields: `org`, `user`.
+- `/v1/leaderboard/optin` → `science.optinView` object with fields: `org`, `user`.
 
 ## Example
 

@@ -285,6 +285,17 @@ func init() {
 			"NetworkSettlementView.tx_hash":            "TxHash is the on-chain settlement transaction hash once observed or finalized.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/network GET /v1/network/share", zip.Doc{
+		Description: "Returns the tunnel shares the caller's account currently has open —\ntheir org's, or in a held org their own — across every environment it has\nenabled. It is a READ and it degrades honestly: an\nunconfigured deployment, an org that has not provisioned yet, and an unreachable\ncontroller all answer an EMPTY list at 200 rather than an error, so the console\nnever error-toasts on load.",
+		Fields: map[string]string{
+			"shareView.backend":     "Backend is the local endpoint the share proxies to.",
+			"shareView.backendMode": "BackendMode is how the tunnel serves the backend, e.g. proxy or web.",
+			"shareView.createdAt":   "CreatedAt is when the share was opened, unix seconds.",
+			"shareView.token":       "Token is the share's own identifier, the leaf of its public URL.",
+			"shareView.url":         "URL is the share's public address, rendered from the deployment's URL template.",
+			"sharesOut.shares":      "Shares is the org's active shares — empty rather than absent when there are\nnone, or when the controller cannot be reached.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/admin/network/invites", zip.Doc{
 		Description: "Issues invite codes and answers them in clear, once. It is a\nSuperAdmin's, and no one else may call it: another caller is refused 403 and the\nrefusal is audited. Each code is HNZ- and ten characters of Crockford base32, shown\nas HNZ-XXXXX-XXXXX, from crypto/rand and unique among the codes issued; only an HMAC\nof it is stored, so a code\nshown here and lost is revoked by id and issued again. The audit trail takes the\nintent, with the count and the note and never a code, before anything is written,\nand answers 503 with nothing written when it cannot.\n\nA count is 1 to 100 and a life 1 to 365 days, and an absent one is one code for\n30 days; anything else is 400.",
 		Fields: map[string]string{
@@ -503,6 +514,22 @@ func init() {
 			"serviceIn.host":     "Host is where the HOSTING identity forwards a connection — an address the\nhost device itself can reach, \"127.0.0.1\" for a server on the device.",
 			"serviceIn.name":     "Name is the service's name within the org — a DNS label. The fabric knows\nthe service as \"<name>.<org>\" and answers for it at \"<name>.<org>.zt\".",
 			"serviceIn.port":     "Port is the port beside Host, and the one the DNS name intercepts.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/network/share/enable", zip.Doc{
+		Description: "Provisions the caller's tunnel account — their org's, or in a held org,\nwhere every self-serve signup lands, their own — and returns the credential the\n`hanzo share` CLI needs to run a tunnel. It is idempotent: the account is keyed\ndeterministically off the VALIDATED org and, in a held org, the caller's\nattested subject, so a repeat call hands back the same account rather than\ncreating a second one, and a caller can only ever provision their OWN. 503 when\nthe deployment has no share controller configured; 503 when that controller is\nunreachable.",
+		Fields: map[string]string{
+			"enableResp.accountToken": "AccountToken is the caller's tunnel-account credential: their org's, or in a\nheld org their own. Treat it as a secret: it is what the CLI enables an\nenvironment with.",
+			"enableResp.controller":   "Controller is the public controller endpoint the CLI enables against.",
+			"enableResp.namespace":    "Namespace is the public frontend a share is published into, when the\ndeployment names one.",
+			"enableResp.urlTemplate":  "URLTemplate is the shape a share token expands to, so the CLI can print the\nresulting URL without asking again.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/network/share/rotate", zip.Doc{
+		Description: "Replaces the credential of a tunnel account and ends every\nenvironment enabled with it, shares and all, so a credential handed out before\n— to a member who has left, or to anyone who read it — opens nothing from now\non. The account is kept: enable hands its holder the new credential.\n\nIn a customer's org the account is the org's, which its members share, and an\nadmin of the org or a SuperAdmin rotates it. In a held org each person's\naccount is their own, and they rotate it — every account they hold, the one\nan API key of theirs was handed before included, so none stays live. An admin\nof the org or a SuperAdmin then rotates the org's own account, which no call\nthere hands out, whether or not they hold an account of their own; when that\none cannot be rotated, `pending` says so and their own are rotated still.\n\nAn account never provisioned has nothing to rotate and counts 0. 503 when the\ndeployment has no share controller configured; 503 when that controller is\nunreachable, or holds the caller's account under a credential this deployment\ndoes not derive — out of a rotation's reach, so it is refused rather than\nreported done.",
+		Fields: map[string]string{
+			"rotated.ended":   "Ended is how many environments the rotated accounts had enabled. Each is\nended with its shares, so a machine that ran a tunnel on an account enables\nagain with the new credential.",
+			"rotated.pending": "Pending says what this call could not rotate, and is empty when it rotated\neverything. In a held org an admin rotates their own account first and the\norg's own after it, so the org's failing to rotate is said here rather than\nkeeping them from their own; calling again tries it again.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/network POST /v1/network/tasks/enqueue", zip.Doc{

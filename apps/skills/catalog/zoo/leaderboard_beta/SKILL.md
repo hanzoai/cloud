@@ -24,7 +24,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/leaderboard/beta` → `leaderboard.BetaBoard` object with fields: `of`, `referrals`, `rows`, `tokens`, `you`.
+- `/v1/leaderboard/beta` → `science.BetaBoard` object with fields: `of`, `referrals`, `rows`, `tokens`, `you`.
 
 ## Example
 

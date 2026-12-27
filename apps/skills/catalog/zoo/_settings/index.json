@@ -9,8 +9,16 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 1,
+  "skill_count": 2,
   "skills": [
+    {
+      "description": "Read settings pref: Returns the signed-in caller's OWN preference document — the theme, density and pinned nav that follow them across every Zoo surface..",
+      "digest": "sha256:ada606c05242792aa9dce3ae3c3d678df9028bd23f94700859992151811d72c8",
+      "name": "settings_pref",
+      "service": "settings",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/settings_pref/SKILL.md"
+    },
     {
       "description": "Read settings settings: Reads the caller org's configuration for one product, with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS..",
       "digest": "sha256:b53aaba37d41b0aea250a767c7f5853c248af7d15e3da9c3cbd05de4f5da256d",

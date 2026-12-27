@@ -24,7 +24,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/cyber/dashboard` → `cyber.dashboardView` object with fields: `critical`, `engagements`, `findingsTotal`, `findingsVerified`, `high`, `low`, `medium`, `org`, `pendingApprovals`, `rulesCount`, `stage`, `tasks`.
+- `/v1/cyber/dashboard` → `security.dashboardView` object with fields: `critical`, `engagements`, `findingsTotal`, `findingsVerified`, `high`, `low`, `medium`, `org`, `pendingApprovals`, `rulesCount`, `stage`, `tasks`.
 
 ## Example
 

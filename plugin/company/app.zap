@@ -33,6 +33,15 @@ struct Tariff {
     Currency       text        @48
 }
 
+struct Upkeep {
+    Structure    text        @0
+    Jurisdiction text        @8
+    YearlyCents  i64         @16
+    AtLeast      bool        @24
+    Currency     text        @32
+    Obligations  list<bytes> @40
+}
+
 struct advanceIn {
     To text @0
 }
@@ -153,6 +162,12 @@ struct tariffIn {
     Jurisdiction  text @8
     ExpeditedEIN  bool @16
     AgentOfRecord bool @17
+}
+
+struct upkeepIn {
+    Structure     text @0
+    Jurisdiction  text @8
+    AgentOfRecord bool @16
 }
 
 interface company {
@@ -321,6 +336,11 @@ interface company {
     # naming the setting that fixes it. Quoting our half as though it were the total
     # is the one answer that would be worse than no answer.
     post_company_tariff(req: tariffIn) returns (rep: Tariff)
+    # Reports what keeping this entity costs every year, itemised.
+    # Each state line carries the authority that publishes it and the date it was
+    # checked, and a franchise tax that scales is marked a minimum rather than
+    # quoted as final.
+    post_company_upkeep(req: upkeepIn) returns (rep: Upkeep)
     # Records the entity kind, the state of formation and the proposed
     # name. Available only at the structure stage; an unknown structure or
     # jurisdiction, or an empty name, is refused with 400.
@@ -330,15 +350,16 @@ interface company {
 }
 
 # ---------------------------------------------------------------------
-# 22 op(s) here. What follows is what this schema does not carry.
+# 23 op(s) here. What follows is what this schema does not carry.
 #
 # blocked (1) — the op is absent; the field has no wire form:
 #   get_company_register_summary  registerCounts.ByStage  map[string]int  (map)
 #
-# opaque (15) — crosses, arrives without its name:
+# opaque (16) — crosses, arrives without its name:
 #   EIN.Forms  company.Form (list element)
 #   EIN.Responsible  company.Responsible
 #   Tariff.Lines  company.Charge (list element)
+#   Upkeep.Obligations  company.Obligation (list element)
 #   einIn.Responsible  company.Responsible
 #   esignOut.Formation  company.Formation
 #   formationView.Formation  company.Formation

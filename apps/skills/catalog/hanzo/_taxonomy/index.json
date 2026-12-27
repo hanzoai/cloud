@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read taxonomy taxonomy: Returns the product catalogue as this caller sees it: the PLATFORM catalogue — Hanzo's own products, the part that is true for everyone — plus the caller's own org's rows, every category in display order and each carrying the products filed under it in the",
-      "digest": "sha256:44a92bf3b5f798adc35b20216ebe3bc2f00bb9ddbed02a66a4f51d10097617f9",
+      "digest": "sha256:5197aac9ab1fa860123f496a8108d14a25fb95860a189729c05f3ff363d2d665",
       "name": "taxonomy_taxonomy",
       "service": "taxonomy",
       "type": "skill-md",

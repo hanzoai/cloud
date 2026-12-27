@@ -18,7 +18,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/leaderboard/galaxy` → `leaderboard.GalaxyView` object with fields: `available`, `bands`, `center`, `self`, `stars`.
+- `/v1/leaderboard/galaxy` → `science.GalaxyView` object with fields: `available`, `bands`, `center`, `self`, `stars`.
 
 ## Example
 

@@ -24,7 +24,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/cyber/attack` → `cyber.attackMatrixView` object with fields: `tactics`, `techniques`.
+- `/v1/cyber/attack` → `security.attackMatrixView` object with fields: `tactics`, `techniques`.
 
 ## Example
 

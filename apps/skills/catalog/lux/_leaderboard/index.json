@@ -9,15 +9,23 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 10,
+  "skill_count": 13,
   "skills": [
     {
       "description": "Read leaderboard activity: Returns the per-day usage series for ONE authorized subject — the points a contribution heatmap and a timeline are drawn from, gap-filled so every day in the range is present..",
-      "digest": "sha256:812b841df5942cfb838eddbf2c7633fad6394c55b8cfee92e6d7d6810c2fc951",
+      "digest": "sha256:82694fa11cc202eb49db4793408a86f7040862aab39b6274a5b9a2bf0ec1d7f9",
       "name": "leaderboard_activity",
       "service": "leaderboard",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/leaderboard_activity/SKILL.md"
+    },
+    {
+      "description": "Read leaderboard allocation: Returns the signed-in caller's active open-research allocation split (defaulting to the DAO policy of 20% open research / 80% contributor payout)..",
+      "digest": "sha256:8da44aef9a358eb3bdfdac7a4c141b352361bc515400058718a0ef53668f0487",
+      "name": "leaderboard_allocation",
+      "service": "leaderboard",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/leaderboard_allocation/SKILL.md"
     },
     {
       "description": "Read leaderboard badge: The README badge of a listed org's leaderboard rank, as an SVG.",
@@ -28,8 +36,16 @@
       "url": "/.well-known/agent-skills/leaderboard_badge/SKILL.md"
     },
     {
+      "description": "Read leaderboard benchmarks: Returns the ranked Fastest Tokens/sec hardware leaderboard ordered by decode_tok_per_sec descending., Aggregates verified (signed_binary / tee_attested) benchmark telemetry by (gpu_arch, gpu_name, runtime_backend, model, quant, engine_version), return",
+      "digest": "sha256:c0265cf5ba4fa10e95146e306822d194c8b856071b77e607285dbe56c1c9ce1b",
+      "name": "leaderboard_benchmarks",
+      "service": "leaderboard",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/leaderboard_benchmarks/SKILL.md"
+    },
+    {
       "description": "Read leaderboard beta: Ranks everyone on the lux.network/beta waitlist by one score: 1 per star on GitHub verified for the record and 1 per founder link followed, plus 1 per org that signed up with its referral code, plus 20 per such org that has made metered spend, plus 1 per 10",
-      "digest": "sha256:0fca7d98ec1b32e41e40e82e43ddd2f8c7f4a7a9294fa0f4d7ae4d94902113cc",
+      "digest": "sha256:d95becdd2cb7a00d1e2314412432cc68dd14808cf76f8d4837790a45e9448c74",
       "name": "leaderboard_beta",
       "service": "leaderboard",
       "type": "skill-md",
@@ -37,7 +53,7 @@
     },
     {
       "description": "Read leaderboard bounty: Returns the ranked bug hunters and bounty contributors, and the recent bug and bounty awards..",
-      "digest": "sha256:db2f41f85fb85b6b566ffce22711f229c320031aaa50ecb68475508be4e7239c",
+      "digest": "sha256:bbd09a44e41b919dfa567e59de2b5907b7f2f5a15c3671b6a8213501d9f66e3f",
       "name": "leaderboard_bounty",
       "service": "leaderboard",
       "type": "skill-md",
@@ -53,7 +69,7 @@
     },
     {
       "description": "Read leaderboard galaxy: Returns every ranked org as a star, for a page to draw the community as a galaxy: each star holds its band in the reward program's level table, a coarse size (a factor of two), the star of the org that referred it, if any, and, only for the ranks the read",
-      "digest": "sha256:214e73bd3bc7d5667a745726b49aae3586454bc9c37f47b30c1538262c3df878",
+      "digest": "sha256:ad0ce95beb7405b67d298fc92ab4fcd2334ef19b33a5199660fea2028575594e",
       "name": "leaderboard_galaxy",
       "service": "leaderboard",
       "type": "skill-md",
@@ -61,7 +77,7 @@
     },
     {
       "description": "Read leaderboard leaderboard: Ranks AI usage over a window, either the users of the caller's own org or organizations against each other, and always reports the caller's own standing even when it falls outside the returned page..",
-      "digest": "sha256:d57b63964ce8ff36b818961f9673f83974127fd8b85e4edb172be3b8ae2da159",
+      "digest": "sha256:8276e1daf6c618ebec56383e29cc29c7db42ad88711617453a50da41edd54beb",
       "name": "leaderboard_leaderboard",
       "service": "leaderboard",
       "type": "skill-md",
@@ -69,15 +85,23 @@
     },
     {
       "description": "Read leaderboard optin: Returns the caller's own public-listing preference and their org's, each with whether the caller may change it..",
-      "digest": "sha256:d51c031a48deac6326c3531bfc626e65fe2b28cd8e57bcd6c64ff083ab0e5999",
+      "digest": "sha256:c2e185949dd34797065a02b5d5835ca59e6d5d1bd8355efaeaf713a4cbc34f2a",
       "name": "leaderboard_optin",
       "service": "leaderboard",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/leaderboard_optin/SKILL.md"
     },
     {
+      "description": "Read leaderboard payouts: Returns the signed-in caller's settled PoAI benchmark/mining receipts and cumulative contributor vs open-research totals..",
+      "digest": "sha256:de4bdc44c3ae7d5fbb2560d3c75a194f10b682d752878b02584bb44fa5777518",
+      "name": "leaderboard_payouts",
+      "service": "leaderboard",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/leaderboard_payouts/SKILL.md"
+    },
+    {
       "description": "Read leaderboard pulse: Returns how fast the platform is being used and is spreading, as counts by day for thirty days and by hour for the last day: tokens used, orgs active, orgs signed up, orgs that came through a referral link, orgs using a model for the first time (with the m",
-      "digest": "sha256:6f3a85b5cec12897aaff5b8472b7461aacbc12bc680107fafcb77fb8849fcc66",
+      "digest": "sha256:901d3a689ace4f06ce5cba0e387c8f6ccd358d2f4f5804dc54916c9ff1588290",
       "name": "leaderboard_pulse",
       "service": "leaderboard",
       "type": "skill-md",
@@ -85,7 +109,7 @@
     },
     {
       "description": "Read leaderboard standing: Returns the public board of who has used and built the most on Lux, shown as a window around the reader..",
-      "digest": "sha256:4b75435bed4c0b7656cfbefb7444ca44700656a2629dec98431d9678c6332334",
+      "digest": "sha256:f5d7ba89cc26a3b2b809c273790e9cacb5f2f5bab8cc2960c2e79a93775103ff",
       "name": "leaderboard_standing",
       "service": "leaderboard",
       "type": "skill-md",

@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/sbom/health` → `sbom.SbomHealth` object with fields: `datastore`, `service`, `status`, `table`.
+- `/v1/sbom/health` → `security.SbomHealth` object with fields: `datastore`, `service`, `status`, `table`.
 
 ## Example
 

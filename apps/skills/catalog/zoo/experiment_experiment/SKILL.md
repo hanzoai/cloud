@@ -25,8 +25,8 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/experiment` → `experiment.experimentList` object with fields: `data`, `total`.
-- `/v1/experiment/{id}` → `experiment.Trial` object with fields: `createdAt`, `createdBy`, `decidedAt`, `decidedBy`, `exposureEvent`, `flagKey`, `id`, `metricEvent`, `name`, `project`, `status`, `subjectKind`.
+- `/v1/experiment` → `science.experimentList` object with fields: `data`, `total`.
+- `/v1/experiment/{id}` → `science.Trial` object with fields: `createdAt`, `createdBy`, `decidedAt`, `decidedBy`, `exposureEvent`, `flagKey`, `id`, `metricEvent`, `name`, `policyVersion`, `project`, `status`.
 
 ## Example
 

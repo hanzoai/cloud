@@ -25,8 +25,8 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 
 ## Response
 
-- `/v1/cyber/engagements` → `cyber.engagementList` object with fields: `data`.
-- `/v1/cyber/engagements/{id}/messages` → `cyber.messageList` object with fields: `data`.
+- `/v1/cyber/engagements` → `security.engagementList` object with fields: `data`.
+- `/v1/cyber/engagements/{id}/messages` → `security.messageList` object with fields: `data`.
 
 ## Example
 

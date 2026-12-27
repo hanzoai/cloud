@@ -18,7 +18,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/leaderboard/optin` → `leaderboard.optinView` object with fields: `org`, `user`.
+- `/v1/leaderboard/optin` → `science.optinView` object with fields: `org`, `user`.
 
 ## Example
 

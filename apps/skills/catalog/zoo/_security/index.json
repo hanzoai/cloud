@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 4,
+  "skill_count": 5,
   "skills": [
     {
       "description": "Read security findings: Is the org's findings — rule, severity, path, line, masked preview and fingerprint — newest first, across scans or within one., Returns a single finding: which rule fired, where (path and line), the masked preview and the SHA-256 fingerprint of the secret ",
@@ -26,6 +26,14 @@
       "service": "security",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/security_health/SKILL.md"
+    },
+    {
+      "description": "Read security pgp: Returns the caller organization's ASCII-armored OpenPGP public key, key ID, fingerprint, and user IDs derived from its KMS-custodied key..",
+      "digest": "sha256:f37669c38017728f144813130194f01f9799930ad3ef472465ceca0c8c01cb38",
+      "name": "security_pgp",
+      "service": "security",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/security_pgp/SKILL.md"
     },
     {
       "description": "Read security rules: Is the secret-detection catalog the engine scans with..",

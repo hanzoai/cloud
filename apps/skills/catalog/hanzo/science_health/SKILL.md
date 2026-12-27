@@ -18,7 +18,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/science/health` → `science.healthOut` object with fields: `ok`, `subsystem`.
+- `/v1/science/health` → `science.scienceHealthOut` object with fields: `ok`, `subsystem`.
 
 ## Example
 

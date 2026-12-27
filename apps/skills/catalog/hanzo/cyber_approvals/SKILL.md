@@ -25,7 +25,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/cyber/approvals` → `cyber.approvalList` object with fields: `data`.
+- `/v1/cyber/approvals` → `security.approvalList` object with fields: `data`.
 
 ## Example
 

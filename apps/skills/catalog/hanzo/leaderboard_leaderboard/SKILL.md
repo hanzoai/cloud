@@ -27,7 +27,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/leaderboard` → `leaderboard.LeaderboardView` object with fields: `available`, `end`, `metric`, `period`, `rows`, `scope`, `self`, `source`, `start`, `subject`, `total`.
+- `/v1/leaderboard` → `science.LeaderboardView` object with fields: `available`, `end`, `metric`, `period`, `rows`, `scope`, `self`, `source`, `start`, `subject`, `total`.
 
 ## Example
 

@@ -212,13 +212,8 @@
     },
     {
       "name": "dns",
-      "skill_count": 2,
+      "skill_count": 3,
       "url": "/.well-known/agent-skills/_dns/index.json"
-    },
-    {
-      "name": "domain",
-      "skill_count": 4,
-      "url": "/.well-known/agent-skills/_domain/index.json"
     },
     {
       "name": "edge",
@@ -367,7 +362,7 @@
     },
     {
       "name": "leaderboard",
-      "skill_count": 10,
+      "skill_count": 13,
       "url": "/.well-known/agent-skills/_leaderboard/index.json"
     },
     {
@@ -422,7 +417,7 @@
     },
     {
       "name": "network",
-      "skill_count": 6,
+      "skill_count": 9,
       "url": "/.well-known/agent-skills/_network/index.json"
     },
     {
@@ -459,11 +454,6 @@
       "name": "post",
       "skill_count": 2,
       "url": "/.well-known/agent-skills/_post/index.json"
-    },
-    {
-      "name": "pref",
-      "skill_count": 1,
-      "url": "/.well-known/agent-skills/_pref/index.json"
     },
     {
       "name": "principal",
@@ -547,7 +537,7 @@
     },
     {
       "name": "security",
-      "skill_count": 4,
+      "skill_count": 5,
       "url": "/.well-known/agent-skills/_security/index.json"
     },
     {
@@ -557,13 +547,8 @@
     },
     {
       "name": "settings",
-      "skill_count": 1,
+      "skill_count": 2,
       "url": "/.well-known/agent-skills/_settings/index.json"
-    },
-    {
-      "name": "share",
-      "skill_count": 1,
-      "url": "/.well-known/agent-skills/_share/index.json"
     },
     {
       "name": "social",
@@ -671,11 +656,6 @@
       "url": "/.well-known/agent-skills/_wallet/index.json"
     },
     {
-      "name": "web3",
-      "skill_count": 2,
-      "url": "/.well-known/agent-skills/_web3/index.json"
-    },
-    {
       "name": "webhook",
       "skill_count": 2,
       "url": "/.well-known/agent-skills/_webhook/index.json"
@@ -696,22 +676,17 @@
       "url": "/.well-known/agent-skills/_world/index.json"
     },
     {
-      "name": "worlds",
-      "skill_count": 3,
-      "url": "/.well-known/agent-skills/_worlds/index.json"
-    },
-    {
       "name": "x402",
       "skill_count": 2,
       "url": "/.well-known/agent-skills/_x402/index.json"
     },
     {
       "name": "zoo",
-      "skill_count": 9,
+      "skill_count": 16,
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 826,
+  "skill_count": 831,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Hanzo surface..",
@@ -1438,7 +1413,7 @@
     },
     {
       "description": "Read benchmark catalog: Is the canonical benchmarks this arena reads — the id, title, axis, item count, upstream source and direction of each, with native marking the ones the standardized harness runs today..",
-      "digest": "sha256:67bcbba7d3d3e8e00c734f860b2a319d9dc30a5a090da30c047fff786da8072f",
+      "digest": "sha256:76b28441dd75e2d17c29530776dd0c780cd5301466a9fa5656384e43848ea3bc",
       "name": "benchmark_catalog",
       "service": "benchmark",
       "type": "skill-md",
@@ -1446,7 +1421,7 @@
     },
     {
       "description": "Read benchmark claims: Lists the effective claims the caller may read, each labelled with the org that made it and the user who recorded it..",
-      "digest": "sha256:1186a5c1e6a61b085b0176fdd5e7e987e3f703acfb07ae3c46d3bb0e930d0de2",
+      "digest": "sha256:5deab81bd9625160f00784210a81d54eab15163f1520bdeb922591baebf5de23",
       "name": "benchmark_claims",
       "service": "benchmark",
       "type": "skill-md",
@@ -1454,7 +1429,7 @@
     },
     {
       "description": "Read benchmark compare: Is the ONLY valid arm-vs-arm test: it pairs the two models on the items BOTH completed, and answers rescue and damage counts with an exact-McNemar p..",
-      "digest": "sha256:d5c4c4bd6861df1b60e21e0101053bcfcbfd1016a770df56515a241e8b8a413c",
+      "digest": "sha256:6c5dda2f4942b45791d11442948ebbe5be1e702dbe7e57dfed04b2630819c469",
       "name": "benchmark_compare",
       "service": "benchmark",
       "type": "skill-md",
@@ -1465,7 +1440,7 @@
     },
     {
       "description": "Read benchmark history: Returns each model's measured score per run over time, oldest first, with the change between runs..",
-      "digest": "sha256:d5c5983001bafdf95405dec0be6029704916086271c7d9f7bbf48bc67063ee4a",
+      "digest": "sha256:5a7e9ae484cad983914381c73c2b970b0be24af3a6d83d11847156ad83e01a93",
       "name": "benchmark_history",
       "service": "benchmark",
       "type": "skill-md",
@@ -1473,7 +1448,7 @@
     },
     {
       "description": "Read benchmark leaderboard: Answers one row per model for the benchmark named — what our own harness measured, beside what the vendor claims, and the gap between them..",
-      "digest": "sha256:2dc19ae5db66d6e7543931cb1d9ad8cf49db3caed0504b4f7e345ab5dce302a4",
+      "digest": "sha256:2faa552c4adfa1bcf86cfd6c9483e18578a2f0c36de6607d63cf57d32b949686",
       "name": "benchmark_leaderboard",
       "service": "benchmark",
       "type": "skill-md",
@@ -1481,7 +1456,7 @@
     },
     {
       "description": "Read benchmark presets: Are the router blends available to compose from — a named set of model arms, the rank they escalate through and the panel width that bounds fan-out — each named for the model layer as enso-<name>..",
-      "digest": "sha256:f945523587ef5568318fedfdc5045751485b9876024d056c8a77f12d839c251f",
+      "digest": "sha256:5f24c6aa17ea805ef11e05ea8d3c4b09093bbed46b092fa8f9f686102efcb705",
       "name": "benchmark_presets",
       "service": "benchmark",
       "type": "skill-md",
@@ -1925,7 +1900,7 @@
     },
     {
       "description": "Read catalog catalog: Searches AND browses the cross-org catalog: every project, app and site the fleet has built, whichever org built it..",
-      "digest": "sha256:9b07c250626d6f3f6ae11c4617e927ca77783caff1ad4c3f375436d8bb336f75",
+      "digest": "sha256:c11a9f48d304f7554932f4b8a698205e0a01a1254d2792af5829581c3de92b97",
       "name": "catalog_catalog",
       "service": "catalog",
       "type": "skill-md",
@@ -2553,7 +2528,7 @@
     },
     {
       "description": "Read compliance accreditation: Returns the org's tracked accreditation-state records, newest first — evidence entries the org keeps, never a platform certification., Returns one tracked accreditation record..",
-      "digest": "sha256:1ab81a6fc7c83ca6bc365f1635687362b614293a8d1b2d1c440b4255c1ca6981",
+      "digest": "sha256:5d3e5c23e660bcb9571ee6df3af63b58b6e4cfd07057768aed6d20a73381066d",
       "name": "compliance_accreditation",
       "service": "compliance",
       "type": "skill-md",
@@ -2561,7 +2536,7 @@
     },
     {
       "description": "Read compliance audit: AuditRead is the compliance read of the SHARED tamper-evident audit plane — the SOC 2 posture surface (privileged actions: who started/decided what, when)..",
-      "digest": "sha256:a914406420b6d6e04b8ffb521a0eadd71d5fa78ae2bcc09d7712548977e2f2ec",
+      "digest": "sha256:3ab48155447711afe6c36659f4d44d68c6e9de253a9673455dc0dff7d678d409",
       "name": "compliance_audit",
       "service": "compliance",
       "type": "skill-md",
@@ -2569,7 +2544,7 @@
     },
     {
       "description": "Read compliance health: Reports subsystem liveness and the wired verification provider..",
-      "digest": "sha256:a1c359914776387fe6c121037342efd3af72ac83d93e225e569d507dc4a9c1be",
+      "digest": "sha256:bf5cd5173f1467e2d26b08010d694520dcd57750fb3881f17ee245dba5efb3fc",
       "name": "compliance_health",
       "service": "compliance",
       "type": "skill-md",
@@ -2577,7 +2552,7 @@
     },
     {
       "description": "Read compliance records: ListRecords is the unified compliance-record view for the org: its verifications and accreditation records together, each provider-reported or tracked, never platform-asserted..",
-      "digest": "sha256:eba9e8ab6ec170d32f41646a2a83d2b987a4cd3b8d912dc9beb238d9a6eaf197",
+      "digest": "sha256:07324e93e52d343168d0d258baa0db59b26d6a267432c7a8c2b7d7fd54c0214e",
       "name": "compliance_records",
       "service": "compliance",
       "type": "skill-md",
@@ -2585,7 +2560,7 @@
     },
     {
       "description": "Read compliance status: Status is the org's honest posture read: the wired provider and the per-status tally of its verifications..",
-      "digest": "sha256:06cd9c7892bdb58c3e3e0c4de2b2fa685520b9641c436b7a17a23a3eb65cb209",
+      "digest": "sha256:dbe231904843d223d6b024045b667c1ae1c94520b50c2aa5c7c557c284f32b7f",
       "name": "compliance_status",
       "service": "compliance",
       "type": "skill-md",
@@ -2596,7 +2571,7 @@
     },
     {
       "description": "Read compliance subjects: Returns the org's subjects as PII-MINIMIZED summaries — no name or email, only whether an email is on file., Returns one subject WITH its contact PII — the only surface that returns it, and only to the owning org..",
-      "digest": "sha256:47bd7f0d90615964ab50a4d1e7f3f98478a1dfa7b72ef1189149985af883b41f",
+      "digest": "sha256:3c635056ec67245490df64c6c78aa6b9ae05e7ca9346428b75189fe9d19162bf",
       "name": "compliance_subjects",
       "service": "compliance",
       "type": "skill-md",
@@ -2604,7 +2579,7 @@
     },
     {
       "description": "Read compliance verifications: Returns the org's KYC/KYB verifications, newest first — opaque subject references and provider-reported statuses only, no subject PII., Returns one verification — its opaque subject reference and provider-reported status, no subject PII..",
-      "digest": "sha256:0616421a68ad1b9c4782feed211d88fba05ceffbc828dbabc2419bb8956f856a",
+      "digest": "sha256:a2482f33ef8a8dbd56d70e62cc1ffdc5f84ff4c7548ecee4b1b1456ed988fcdc",
       "name": "compliance_verifications",
       "service": "compliance",
       "type": "skill-md",
@@ -2727,7 +2702,7 @@
     },
     {
       "description": "Read cyber approvals: Returns risk-scored action approvals for the caller's org..",
-      "digest": "sha256:dd5bc8d6630d367821139ef74ac4aedbcb8b8336ef56434c9c401d1ac1ffea63",
+      "digest": "sha256:1bfcc45c7668bcc9d55a38c0d467d187e1ff0d27a05bd6400b4b1fc16eb679e6",
       "name": "cyber_approvals",
       "service": "cyber",
       "type": "skill-md",
@@ -2735,7 +2710,7 @@
     },
     {
       "description": "Read cyber attack: Projects the org's findings onto MITRE ATT&CK tactics and techniques..",
-      "digest": "sha256:915aef066ad015ffcaf64b6c5e4790fb8e0fb5aedf5834bce140e84946aca0bd",
+      "digest": "sha256:10b2d5abf84e7f923ec728fe905d23e8e9628e464071a1087596677fde3be73b",
       "name": "cyber_attack",
       "service": "cyber",
       "type": "skill-md",
@@ -2743,7 +2718,7 @@
     },
     {
       "description": "Read cyber coa: Computes prioritized Courses of Action ranked by severity and risk reduction..",
-      "digest": "sha256:89104390e1d2e343597084212e66f4857b3e2e5c8d68212ead3fc4c00d328c60",
+      "digest": "sha256:47df68b2279f5d318029435f3c3931861203f0e254fa1e7ea5ee61973449c2e3",
       "name": "cyber_coa",
       "service": "cyber",
       "type": "skill-md",
@@ -2751,7 +2726,7 @@
     },
     {
       "description": "Read cyber dashboard: Aggregates engagements, findings, verbatim proof coverage, risk-gate approvals, and traffic counts for the authenticated org..",
-      "digest": "sha256:23d95d1476579a79d2662473472c57817c89ea577103ddc5cea86633403ea590",
+      "digest": "sha256:f61502e75ee0d66b334bba284747dd4111ecfc22ee8a384549c436bcd5196a6b",
       "name": "cyber_dashboard",
       "service": "cyber",
       "type": "skill-md",
@@ -2759,7 +2734,7 @@
     },
     {
       "description": "Read cyber engagements: Returns every authorized cyber engagement belonging to the caller's org., Returns the chronological operator and assistant message transcript for an org-scoped engagement..",
-      "digest": "sha256:a454ddd701568015b8130d232b3176dffe6f583af4371b053bcb835f12e91ac2",
+      "digest": "sha256:d5d34be61be8281d42a3c9533634d5a10f97b948afd22cac9ff50911ae0c6d3e",
       "name": "cyber_engagements",
       "service": "cyber",
       "type": "skill-md",
@@ -2767,7 +2742,7 @@
     },
     {
       "description": "Read cyber findings: Returns org-scoped findings optionally filtered by engagementId, severity, and status..",
-      "digest": "sha256:16f68b9c4289dda43d227e2aa6627d60e778924acb74d6ea7401475b3007bfba",
+      "digest": "sha256:91d07cc269f9e5c614dd5a9005207c4b877a448aa72b10334b6f08f9df65e280",
       "name": "cyber_findings",
       "service": "cyber",
       "type": "skill-md",
@@ -2775,7 +2750,7 @@
     },
     {
       "description": "Read cyber hardening: Evaluates enclave scope enforcement, verbatim proof coverage, and unresolved critical risk..",
-      "digest": "sha256:d780a722e516b04b2a8bbae362c8d1f825b7c100ea1a3dae8b34e3c37105a906",
+      "digest": "sha256:34904a477830ccfeb6ec7c5a8bbd04caa674ca3adcc7aeb5582c2e7df3f81151",
       "name": "cyber_hardening",
       "service": "cyber",
       "type": "skill-md",
@@ -2783,7 +2758,7 @@
     },
     {
       "description": "Read cyber health: Returns liveness status for the native Hanzo Cyber cloud subsystem..",
-      "digest": "sha256:abd8839a62733ae4f9b2647c86d0ccca6707408dd952e6dffd899080b3ccef9c",
+      "digest": "sha256:62058f900195069a3ef91e4361ff2d8a950ba0759769b19ce53a94273a9c8b34",
       "name": "cyber_health",
       "service": "cyber",
       "type": "skill-md",
@@ -2791,7 +2766,7 @@
     },
     {
       "description": "Read cyber intercept: Returns scope and intercept governance rules for the caller's org..",
-      "digest": "sha256:b1b2a4e4db151cc2b689b3dedb20041313ae995729d89588e6316e7c9e59f7cc",
+      "digest": "sha256:28db8eeac2ba616d36d11b08196d500345f693cb675f1777cb233e01392892ad",
       "name": "cyber_intercept",
       "service": "cyber",
       "type": "skill-md",
@@ -2799,7 +2774,7 @@
     },
     {
       "description": "Read cyber tasks: Returns cyber tasks belonging to the caller's org, optionally filtered by engagementId., Returns a task together with its ordered GOAL -> INTENT -> FINDING -> HINT reasoning graph..",
-      "digest": "sha256:82eaae6edf2400b9da53e672739b353d51ce8855e1e3cc4fc70f42615968b9ad",
+      "digest": "sha256:e7d1b0459cdd1c2b2d8f48f40c5b347000d0fd5a665eecc7cd1ff1783cd3695d",
       "name": "cyber_tasks",
       "service": "cyber",
       "type": "skill-md",
@@ -2807,7 +2782,7 @@
     },
     {
       "description": "Read cyber traffic: Returns captured HTTP exchanges belonging to the caller's org..",
-      "digest": "sha256:e73fd7b667f831e609f12ad2aea90d8675f8b7717f877b0713461aafe314cb73",
+      "digest": "sha256:dfcfb045988959a3ba3bbca9bfff9006cd9987dbbcf2dce797d4c85485752ca0",
       "name": "cyber_traffic",
       "service": "cyber",
       "type": "skill-md",
@@ -2967,8 +2942,16 @@
       "url": "/.well-known/agent-skills/devices_zap/SKILL.md"
     },
     {
+      "description": "Read dns domain: Checks exact names rather than searching for them, and answers the same quote shape search does — purchasable, premium, first-term and renewal price in cents., Is the domains your org has bought here, newest registration first, each carrying the name, when it was",
+      "digest": "sha256:b088df6883acfa88afe3af094105896c6040262beafbf8cf17dd88346d65a187",
+      "name": "dns_domain",
+      "service": "dns",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/dns_domain/SKILL.md"
+    },
+    {
       "description": "Read dns health: Check the DNS control plane.",
-      "digest": "sha256:1155c646e2974ca7aa7da18c3de44ecb732c2b6d54a97f00d5eb614c21114ead",
+      "digest": "sha256:9ed3305df118913ec68e0cee0e3f7f22c9af9666bec5001749b84e0b7d7c2c3f",
       "name": "dns_health",
       "service": "dns",
       "type": "skill-md",
@@ -2981,38 +2964,6 @@
       "service": "dns",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/dns_zones/SKILL.md"
-    },
-    {
-      "description": "Read domain availability: Checks exact names rather than searching for them, and answers the same quote shape search does — purchasable, premium, first-term and renewal price in cents..",
-      "digest": "sha256:c048e0061f72219a3243744c19df0485ea97e5e7dad7b176d9ae9d03848c78b6",
-      "name": "domain_availability",
-      "service": "domain",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/domain_availability/SKILL.md"
-    },
-    {
-      "description": "Read domain domains: Is the domains your org has bought here, newest registration first, each carrying the name, when it was registered, when it expires, what the org paid, the registrar order id and the nameservers it points at..",
-      "digest": "sha256:17b868a9dca408fc4dbc288680a4051b7ce32feac259ef444472abd485c6a9e9",
-      "name": "domain_domains",
-      "service": "domain",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/domain_domains/SKILL.md"
-    },
-    {
-      "description": "Read domain health: Reports registrar reachability honestly: ok only when the wholesale credentials are present AND name.com accepted them on a live call made while you waited..",
-      "digest": "sha256:8b69393373a55e106c96043ae26e73606414df11adcf9df2d14f74becd56044a",
-      "name": "domain_health",
-      "service": "domain",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/domain_health/SKILL.md"
-    },
-    {
-      "description": "Read domain search: Finds names built from the keyword q, plus the registrar's alternate-TLD suggestions, and answers a quote for each: the name, whether it is purchasable, whether it is premium, the first-term and renewal price in cents, and the TLD..",
-      "digest": "sha256:70ce66add7e9b0d38fcab9c7599eb6764737584d90791ce69ec7825b6b00ce92",
-      "name": "domain_search",
-      "service": "domain",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/domain_search/SKILL.md"
     },
     {
       "description": "Read edge providers: Lists registered Hanzo Edge provider adapters and reports which ones have KMS credentials connected for the caller's org..",
@@ -3039,12 +2990,12 @@
       "url": "/.well-known/agent-skills/email_email/SKILL.md"
     },
     {
-      "description": "Read email sendgrid: Reports the org's SendGrid configuration: whether it holds the credentials a send needs, the account's credits as SendGrid answers them, what the org's ledger counted sent by SendGrid in the last 24 hours, and the DNS records of the sending domain..",
-      "digest": "sha256:20dabaf140d6c02d3aa9bec40dde981ba3760fc0f6c48fa68321cdcdbf374d6c",
-      "name": "email_sendgrid",
+      "description": "Read email relay: Reports the org's SendGrid configuration: whether it holds the credentials a send needs, the account's credits as SendGrid answers them, what the org's ledger counted sent by SendGrid in the last 24 hours, and the DNS records of the sending domain..",
+      "digest": "sha256:496d30e0f0cb109d4c81858c2d6d0e4fc79a5d1ce22d09b7fdb08f82257ece78",
+      "name": "email_relay",
       "service": "email",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/email_sendgrid/SKILL.md"
+      "url": "/.well-known/agent-skills/email_relay/SKILL.md"
     },
     {
       "description": "Read email ses: Reports the org's Amazon SES configuration: whether it holds the credentials a send needs, the account's limits as SES answers them (sandbox, sending enabled, 24-hour quota, rate, sent in the last 24 hours), what the org's ledger counted sent by SES in the last 24",
@@ -3144,7 +3095,7 @@
     },
     {
       "description": "Read eval datasets: Is the datasets your org has, each with its name, description, metadata and timestamps., Returns one dataset of the caller's org by name, together with its live item count — the one read that answers how big the set actually is., Is the examples in one of your",
-      "digest": "sha256:673a3d00d112b7670586df34936f10cb4fa24bc546b7eedc404034c27255f182",
+      "digest": "sha256:dc3fefc5466b5f05ef6520833dda82f69448d0c4856791885d81d885bfbecb80",
       "name": "eval_datasets",
       "service": "eval",
       "type": "skill-md",
@@ -3152,7 +3103,7 @@
     },
     {
       "description": "Read eval evaluators: Is the judges your org has defined, each with its judge model, criteria and the score name it writes under..",
-      "digest": "sha256:15be97dcf1328ab4f2f6a793b67f777adf9eff00f9fddd675dc669491c76edbe",
+      "digest": "sha256:ab44277787313794e2457a69465be1ae0a3cfd0c501effb6d489208b33a4850e",
       "name": "eval_evaluators",
       "service": "eval",
       "type": "skill-md",
@@ -3160,7 +3111,7 @@
     },
     {
       "description": "Read eval metrics: Is your org's AI overview board over a window: totals (generations, prompt and completion tokens, cost in cents, errors, success rate, distinct models and users), a gap-filled time series, a per-model breakdown with the long tail folded into \"other\", and latenc",
-      "digest": "sha256:5bd9b1fcc4c33e188318445705c23b033378d1e8ac6a46e445d7be528491520f",
+      "digest": "sha256:67aecc76308fc92b8b22300a6411057058b07394e8244afa4d9e05375cb24e3f",
       "name": "eval_metrics",
       "service": "eval",
       "type": "skill-md",
@@ -3168,7 +3119,7 @@
     },
     {
       "description": "Read eval rubrics: Is the score shapes your org has declared — each name's data type, its numeric bounds and its allowed categories..",
-      "digest": "sha256:9396d65dfae62a18b88b82f887fb6250591a996595cc840d298d9ca97e0627f9",
+      "digest": "sha256:3a0b7e9e937bd2ccc8ec0c970a20e4dee00d8a2d5de8fcfd516cd23c790bcacf",
       "name": "eval_rubrics",
       "service": "eval",
       "type": "skill-md",
@@ -3176,7 +3127,7 @@
     },
     {
       "description": "Read eval runs: Is your past runs and how they scored — the dataset and model, the judge model, how many examples were attempted and how many scored, the average score, and when it happened., Answers a benchmark run of the caller's org: its status, and once graded each arm's coun",
-      "digest": "sha256:35f2ecbd2bd8bc42744e6b2a0bc630e230b28772aee35ca83e2036695250c9fa",
+      "digest": "sha256:db4c2817a428f65b6abd237c8103aa0a01dd2c970c255492a237b18e0c1fb438",
       "name": "eval_runs",
       "service": "eval",
       "type": "skill-md",
@@ -3187,7 +3138,7 @@
     },
     {
       "description": "Read eval scores: Is the score events your org has recorded, narrowed by any of name, runName and traceId..",
-      "digest": "sha256:9fe568ebd92b48b3ccf1f5bdc9aa1705a281e3170f3258b7354d79aec0aee460",
+      "digest": "sha256:8135f0fb9489e084f8afcfeb3a30d751bf51022da83e96967727102a12a2e4af",
       "name": "eval_scores",
       "service": "eval",
       "type": "skill-md",
@@ -3198,7 +3149,7 @@
     },
     {
       "description": "Read eval traces: Is the traces behind your evaluations — one per model call an evaluation made, carrying its input, output, model and timing — narrowed by any of sessionId, runName and datasetName..",
-      "digest": "sha256:35923554b30b9edeb754988d39991afaf16bde242d936718d8d9312b04c89cdb",
+      "digest": "sha256:d13c016a5dbae4f072dbea2f1e51e5646f738f32e3c72313b530a5cc13d1ced4",
       "name": "eval_traces",
       "service": "eval",
       "type": "skill-md",
@@ -3294,7 +3245,7 @@
     },
     {
       "description": "Read experiment assign: Is the variant one subject is bucketed into, and the payload that variant carries..",
-      "digest": "sha256:aedd904982a7665f934032235fa9e1147c0919102af312039b4eb9639bb26bfd",
+      "digest": "sha256:9b41506ecd89fea1a5594ff528b31f37c56fb5f0f898d0f64b78ff22c0e8dc10",
       "name": "experiment_assign",
       "service": "experiment",
       "type": "skill-md",
@@ -3302,7 +3253,7 @@
     },
     {
       "description": "Read experiment experiment: Is every experiment in the caller's org, with its variants, status and decision, ordered by project then id., Is one experiment's definition and lifecycle: variants, weights, control arm, status and winner..",
-      "digest": "sha256:b0411a798d9d0b9e3dd053fcc06e7b3e2f7547b840cf2fdbacf54e1b5135adcd",
+      "digest": "sha256:c47e2b0c5e0110c2245f12e20edc1b08ba4a9cfdb414805b433a815b0bc1e8b8",
       "name": "experiment_experiment",
       "service": "experiment",
       "type": "skill-md",
@@ -3314,7 +3265,7 @@
     },
     {
       "description": "Read experiment health: Is whether the experiments subsystem is mounted and serving in this process..",
-      "digest": "sha256:9d8e296526ef546659df5be6d03357118c22c1c57d96dec5646f607bdfc11de8",
+      "digest": "sha256:5a5e215b3ca0ed75a83474d45bf69bddeb1951751d39251bb99ceb4b9c10f3cf",
       "name": "experiment_health",
       "service": "experiment",
       "type": "skill-md",
@@ -4377,11 +4328,19 @@
     },
     {
       "description": "Read leaderboard activity: Returns the per-day usage series for ONE authorized subject — the points a contribution heatmap and a timeline are drawn from, gap-filled so every day in the range is present..",
-      "digest": "sha256:82f3ac3d1637d6c6965e7bc1cc4e9f27c946f60da1e643d1c39573814fea9e5d",
+      "digest": "sha256:81cf53d3634c5a672fd57d8cb128c6b6b7c5094fc093494c666bc88915e0603a",
       "name": "leaderboard_activity",
       "service": "leaderboard",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/leaderboard_activity/SKILL.md"
+    },
+    {
+      "description": "Read leaderboard allocation: Returns the signed-in caller's active open-research allocation split (defaulting to the DAO policy of 20% open research / 80% contributor payout)..",
+      "digest": "sha256:7373b7639985b09e5ca0a390fcc7eefd0c1fe691212b9647176d5e402262d1a4",
+      "name": "leaderboard_allocation",
+      "service": "leaderboard",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/leaderboard_allocation/SKILL.md"
     },
     {
       "description": "Read leaderboard badge: The README badge of a listed org's leaderboard rank, as an SVG.",
@@ -4392,8 +4351,16 @@
       "url": "/.well-known/agent-skills/leaderboard_badge/SKILL.md"
     },
     {
+      "description": "Read leaderboard benchmarks: Returns the ranked Fastest Tokens/sec hardware leaderboard ordered by decode_tok_per_sec descending., Aggregates verified (signed_binary / tee_attested) benchmark telemetry by (gpu_arch, gpu_name, runtime_backend, model, quant, engine_version), return",
+      "digest": "sha256:c31f569f0e0bd51e3370ed7c61317792868d25c540730d170b3bdf868b4c5119",
+      "name": "leaderboard_benchmarks",
+      "service": "leaderboard",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/leaderboard_benchmarks/SKILL.md"
+    },
+    {
       "description": "Read leaderboard beta: Ranks everyone on the hanzo.ai/beta waitlist by one score: 1 per star on GitHub verified for the record and 1 per founder link followed, plus 1 per org that signed up with its referral code, plus 20 per such org that has made metered spend, plus 1 per 100,0",
-      "digest": "sha256:bb73e876f9fa050235c9626d5112f29e7715638880f9b64a89d7db3bf6f048fc",
+      "digest": "sha256:8bd48f0e4eb44ab2b8bb87b38c07ec84408e97b925ab8628a47ad39014977bf6",
       "name": "leaderboard_beta",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4401,7 +4368,7 @@
     },
     {
       "description": "Read leaderboard bounty: Returns the ranked bug hunters and bounty contributors, and the recent bug and bounty awards..",
-      "digest": "sha256:e27379e0c6d84b006ece7033a909d59e4e3a14d8fb7b297a441ffe67eedfd755",
+      "digest": "sha256:65109baabfc513a1317da5d49c7a26dc43898f6c3441ffb1014f6f96f55cafaa",
       "name": "leaderboard_bounty",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4417,7 +4384,7 @@
     },
     {
       "description": "Read leaderboard galaxy: Returns every ranked org as a star, for a page to draw the community as a galaxy: each star holds its band in the reward program's level table, a coarse size (a factor of two), the star of the org that referred it, if any, and, only for the ranks the read",
-      "digest": "sha256:41ac9ed5743320fbee35d9b3cf624bc23ef842c47a02f7ef9b139498157a5bb1",
+      "digest": "sha256:834281ee2276d75403ad17f5c986f9e67b0fd066173709095d90e49a275b71b0",
       "name": "leaderboard_galaxy",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4425,7 +4392,7 @@
     },
     {
       "description": "Read leaderboard leaderboard: Ranks AI usage over a window, either the users of the caller's own org or organizations against each other, and always reports the caller's own standing even when it falls outside the returned page..",
-      "digest": "sha256:336a92cb1521eb4dacd09f900d56f88fa70aa7eefc3c7e4672c1bb59eff212d1",
+      "digest": "sha256:fcb5878584266ff529cea9f80cab1177c8e0dfd195fea34e01102966ffd7f9f6",
       "name": "leaderboard_leaderboard",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4433,15 +4400,23 @@
     },
     {
       "description": "Read leaderboard optin: Returns the caller's own public-listing preference and their org's, each with whether the caller may change it..",
-      "digest": "sha256:0f0db562517531cb61354a2ae4a7c95f28ce93881694de315ed10a96cadb0cee",
+      "digest": "sha256:6969c89572166125434308f5a95b5cf7fa99d33449723d88a2d254f5c5ab5894",
       "name": "leaderboard_optin",
       "service": "leaderboard",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/leaderboard_optin/SKILL.md"
     },
     {
+      "description": "Read leaderboard payouts: Returns the signed-in caller's settled PoAI benchmark/mining receipts and cumulative contributor vs open-research totals..",
+      "digest": "sha256:f5dd689b049572b1c4a9406bf1b6d42b059717e98ca53a39483d269d37fb0a56",
+      "name": "leaderboard_payouts",
+      "service": "leaderboard",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/leaderboard_payouts/SKILL.md"
+    },
+    {
       "description": "Read leaderboard pulse: Returns how fast the platform is being used and is spreading, as counts by day for thirty days and by hour for the last day: tokens used, orgs active, orgs signed up, orgs that came through a referral link, orgs using a model for the first time (with the m",
-      "digest": "sha256:2d6a43e1b35b422dbd2d2bc5ef9b994c65fa9e9c36ccba2f3ff43e7de192f40a",
+      "digest": "sha256:f37057213871a7c2a51605c2b4dca089ec44fa3427d9db8ac4e2790d7d88ca4a",
       "name": "leaderboard_pulse",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4449,7 +4424,7 @@
     },
     {
       "description": "Read leaderboard standing: Returns the public board of who has used and built the most on Hanzo, shown as a window around the reader..",
-      "digest": "sha256:9cb3cfc33b1b299405e930cea957c785da5563a40f18d09135abba5c8981f6dd",
+      "digest": "sha256:6d9af879f150c870eb1ce1e20b740e7abd9ad7ebe15c719e8f61f71b210444b7",
       "name": "leaderboard_standing",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4771,6 +4746,14 @@
       "url": "/.well-known/agent-skills/mq_stream/SKILL.md"
     },
     {
+      "description": "Read network cohort: Returns the live Zen 8 Open Network cohort summary: active nodes by hardware tier and compute backend, queued/leased/completed tasks, and qualifying, UTC D+1 committed, active credited, and slashed counts..",
+      "digest": "sha256:3315ed782b9f1c9dc61bb19801067409f8755d9708a194a9d37eee5d1ce2a5cb",
+      "name": "network_cohort",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_cohort/SKILL.md"
+    },
+    {
       "description": "Read network identities: Returns the fabric identities the caller's org owns..",
       "digest": "sha256:50027ad38aa5543335df84d188036e48f0f4d774184de0065c6315711576142e",
       "name": "network_identities",
@@ -4817,6 +4800,22 @@
       "service": "network",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/network_services/SKILL.md"
+    },
+    {
+      "description": "Read network settlements: Returns pending and settled Stake-for-SI epoch credit and Byzantine slash records from the immutable settlement outbox..",
+      "digest": "sha256:2bcaabc24027fada18d1b73b8f43c36d864a95e6a9b9ce1222c25e4a8f28e8d3",
+      "name": "network_settlements",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_settlements/SKILL.md"
+    },
+    {
+      "description": "Read network share: Returns the tunnel shares the caller's account currently has open — their org's, or in a held org their own — across every environment it has enabled..",
+      "digest": "sha256:8f3e5e34a07973761d8f7485cdeaf1a567548c3e470a0b0d764efda3813b0cc1",
+      "name": "network_share",
+      "service": "network",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/network_share/SKILL.md"
     },
     {
       "description": "Read node connect: The socket a bot node dials and holds open to become invokable..",
@@ -5675,14 +5674,6 @@
       "url": "/.well-known/agent-skills/post_post/SKILL.md"
     },
     {
-      "description": "Read pref pref: Returns the signed-in caller's OWN preference document — the theme, density and pinned nav that follow them across every Hanzo surface..",
-      "digest": "sha256:c50a92e4e2d19b85a50014dd2cc1412a5af65d7babc58d012d9aed5f78aa1db6",
-      "name": "pref_pref",
-      "service": "pref",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/pref_pref/SKILL.md"
-    },
-    {
       "description": "Read principal agents: Attests which principal one of the caller's agents answers to: the org, the chain of agents that spawned it, and the same signed with the platform's key as a JWS (EdDSA) a verifier checks offline against GET /v1/principal/keys..",
       "digest": "sha256:2117450d19d49392b77e1c748c3067c5dcef446b3aea7172ed550b5601ae9920",
       "name": "principal_agents",
@@ -6416,7 +6407,7 @@
     },
     {
       "description": "Read sbom health: Health is a pure liveness probe: the service is up; datastore reflects whether the datastore store is connected..",
-      "digest": "sha256:8d520d4b920fa8390b62a0512d238de04e385656e513d4fc7898d311d9628c10",
+      "digest": "sha256:b87bfa7933e3b0aa33181805a5ec8f08643642b9973f238d81d105c71c3f0e70",
       "name": "sbom_health",
       "service": "sbom",
       "type": "skill-md",
@@ -6424,7 +6415,7 @@
     },
     {
       "description": "Read sbom sbom: Returns everything inside one container image, addressed by its digest or by its image ref..",
-      "digest": "sha256:9bf468288a9e5a907bf4c153d45ed26eb2b0c880727d5386058fa11d1c7bd921",
+      "digest": "sha256:2713ed3f773bf60bd791ead3a3a3bff61b64aab4400d7359b3c90f5e154d9bd6",
       "name": "sbom_sbom",
       "service": "sbom",
       "type": "skill-md",
@@ -6448,7 +6439,7 @@
     },
     {
       "description": "Read science health: Reports liveness of the /v1/science composition surface..",
-      "digest": "sha256:5ea12d17978efcc01ad1fbb5ed17e8e70710e172cb48c77abc32934abbaeb6d8",
+      "digest": "sha256:ddff039de254acd5caf8963978a3ab2bd74ba4bd312da33c948f12fbf5bf8a21",
       "name": "science_health",
       "service": "science",
       "type": "skill-md",
@@ -6480,7 +6471,7 @@
     },
     {
       "description": "Read science runs: Returns the complete cross-surface lineage for one shared run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation..",
-      "digest": "sha256:97db06f20084d32f19177859a4b46934bcaabffcfd17953a177f930e284ebd03",
+      "digest": "sha256:d946136a0cb44bdc783c40379ce7ed608e9f037a6692d7f47b6a84da7cd5401e",
       "name": "science_runs",
       "service": "science",
       "type": "skill-md",
@@ -6519,6 +6510,14 @@
       "url": "/.well-known/agent-skills/security_health/SKILL.md"
     },
     {
+      "description": "Read security pgp: Returns the caller organization's ASCII-armored OpenPGP public key, key ID, fingerprint, and user IDs derived from its KMS-custodied key..",
+      "digest": "sha256:5c92ccc7f2cd292f374024c836d82b5c3ae1c73798bcb6c0a0f3ee17f6b5dab8",
+      "name": "security_pgp",
+      "service": "security",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/security_pgp/SKILL.md"
+    },
+    {
       "description": "Read security rules: Is the secret-detection catalog the engine scans with..",
       "digest": "sha256:d293d2790203610fb752181ae3b2f239f67c5889fdca356d4dd7b1947a4b238a",
       "name": "security_rules",
@@ -6536,7 +6535,7 @@
     },
     {
       "description": "Read seo rates: What each call on this surface costs, from the vendor's own list.",
-      "digest": "sha256:d053a11ba48e8d29e88a200e459278006f282a749b765d849e8367b4c819d890",
+      "digest": "sha256:b7ce68ef8bce0931212b84c38b026629f581c738f41dd37a7df964d483c48bcc",
       "name": "seo_rates",
       "service": "seo",
       "type": "skill-md",
@@ -6546,20 +6545,20 @@
       ]
     },
     {
+      "description": "Read settings pref: Returns the signed-in caller's OWN preference document — the theme, density and pinned nav that follow them across every Hanzo surface..",
+      "digest": "sha256:e951f845d8e53e6f3c6ad9d592b681f2decdefe6b989d54512d82b16731c829f",
+      "name": "settings_pref",
+      "service": "settings",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/settings_pref/SKILL.md"
+    },
+    {
       "description": "Read settings settings: Reads the caller org's configuration for one product, with every secret field MASKED — only the names of the set secrets come back, never their values, which live in KMS..",
       "digest": "sha256:f8f84c58c175d0b74e5eabb5df9b1aef1f638babae88c739b7e1d632a48fea60",
       "name": "settings_settings",
       "service": "settings",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/settings_settings/SKILL.md"
-    },
-    {
-      "description": "Read share share: Returns the tunnel shares the caller's account currently has open — their org's, or in a held org their own — across every environment it has enabled..",
-      "digest": "sha256:3cac213fcff3db6a5f62902cf169765125cf50c94ab3b10ebd8568d6cd9debf7",
-      "name": "share_share",
-      "service": "share",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/share_share/SKILL.md"
     },
     {
       "description": "Read social accounts: Returns the org's connected accounts — each one's id, network, handle, status and timestamps, most-recently-updated first., Returns one of the org's connected accounts by id — its network, handle, status and timestamps — or 404..",
@@ -6799,7 +6798,7 @@
     },
     {
       "description": "Read taxonomy taxonomy: Returns the product catalogue as this caller sees it: the PLATFORM catalogue — Hanzo's own products, the part that is true for everyone — plus the caller's own org's rows, every category in display order and each carrying the products filed under it in the",
-      "digest": "sha256:44a92bf3b5f798adc35b20216ebe3bc2f00bb9ddbed02a66a4f51d10097617f9",
+      "digest": "sha256:5197aac9ab1fa860123f496a8108d14a25fb95860a189729c05f3ff363d2d665",
       "name": "taxonomy_taxonomy",
       "service": "taxonomy",
       "type": "skill-md",
@@ -7129,7 +7128,7 @@
     },
     {
       "description": "Read trust controls: Lists every control your organization publishes, with the counts., Reads one control by id..",
-      "digest": "sha256:23817433d3588885da83bb8cbf8fb27f8f526f381d9344b64ab1b0017f7e232d",
+      "digest": "sha256:f158dd988f5224abd8eea2d8a94e887452f6156ea94b934ccf422c6c7327de24",
       "name": "trust_controls",
       "service": "trust",
       "type": "skill-md",
@@ -7137,7 +7136,7 @@
     },
     {
       "description": "Read trust coverage: Reads coverage: per framework, how many clauses have an automated control behind them, how many are partial, and how many have none — each carrying the unit it is counted in, because \"12 of 20\" is not a fact until you know what the 20 are., Reads one framewor",
-      "digest": "sha256:05e370285c03cfa9991bdaf098d42bfe53b9257df0b5689e49e133f4691867ad",
+      "digest": "sha256:9e7584baa93568af056d34899242d167e25021881037676a3bcc29ff96c21ad0",
       "name": "trust_coverage",
       "service": "trust",
       "type": "skill-md",
@@ -7145,7 +7144,7 @@
     },
     {
       "description": "Read trust documents: Lists your organization's documents..",
-      "digest": "sha256:8d6d3b5c10437f7d7e8623b9daf6a050eabf48fa64b4289f40fc264e5ba3175f",
+      "digest": "sha256:2c75213b025c1278106056933aecee228dfc329029aba6c29b1a9e36d8543f15",
       "name": "trust_documents",
       "service": "trust",
       "type": "skill-md",
@@ -7161,7 +7160,7 @@
     },
     {
       "description": "Read trust faq: Lists your knowledge base — the questions a reviewer asks, answered once..",
-      "digest": "sha256:e6e0f2ac1fda19a336f4ac6ce299960b9d31ef77eb3eee503e0a73be6a4b99b6",
+      "digest": "sha256:8e95778d41787140d5473959a1b097db5d3573f808d05def9c6ee8fa8d35b97e",
       "name": "trust_faq",
       "service": "trust",
       "type": "skill-md",
@@ -7169,7 +7168,7 @@
     },
     {
       "description": "Read trust frameworks: Lists the frameworks coverage is computed against, and how many clauses each publishes..",
-      "digest": "sha256:86fef9d14c1dcf97e90491285fe64a3aa6eec56724067916a339525c7ad70599",
+      "digest": "sha256:ad1937a185175779d1b665dc5f8cdca25e7b31369fae74ce028aedfc407d2759",
       "name": "trust_frameworks",
       "service": "trust",
       "type": "skill-md",
@@ -7177,7 +7176,7 @@
     },
     {
       "description": "Read trust policies: Lists your organization's published policies..",
-      "digest": "sha256:9c208d48429baa62b10073eacf223ffe87ea87013bfcc881a25e52c7132681dc",
+      "digest": "sha256:522d6a0d0c3233bc5b054b6365272f38874066b4273e1c3f21468fa4cb4b14ad",
       "name": "trust_policies",
       "service": "trust",
       "type": "skill-md",
@@ -7193,7 +7192,7 @@
     },
     {
       "description": "Read trust published: Reads a published trust centre — the whole thing in one answer: the organization's profile, its control inventory, coverage computed against each framework's whole published clause list, its documents, subprocessors, policies, knowledge base, updates and ris",
-      "digest": "sha256:2de39b45940b06e9f975ac2593e54f08198120a20cfbd047270af0603ae78bce",
+      "digest": "sha256:2b0d106e5e2b8fd98ae88694a6e371adac071c529a3184e17bd74364756d5df0",
       "name": "trust_published",
       "service": "trust",
       "type": "skill-md",
@@ -7209,7 +7208,7 @@
     },
     {
       "description": "Read trust subprocessors: Lists the third parties your organization sends data to, each naming what it is for..",
-      "digest": "sha256:36b024259bc87fac5a84532ee587f008c6f63c1d03404b22874e5b548f81c8cd",
+      "digest": "sha256:9a3826ddd50963e6445ff80d7608c0990a8e86ba54d53ec727fa1827c86ed4b4",
       "name": "trust_subprocessors",
       "service": "trust",
       "type": "skill-md",
@@ -7217,7 +7216,7 @@
     },
     {
       "description": "Read trust trust: Reads YOUR organization's whole trust centre, including the addresses of your own gated documents..",
-      "digest": "sha256:bc5aa12caa035f1e766c45c81cf39f52a29731c4da1bee13e13e6b5f7f0cc47e",
+      "digest": "sha256:6d73801b589aeec315b247333acbb480aae244993817e32dd2cc44694ae31f17",
       "name": "trust_trust",
       "service": "trust",
       "type": "skill-md",
@@ -7225,7 +7224,7 @@
     },
     {
       "description": "Read trust updates: Lists your trust-centre updates, newest as you ordered them..",
-      "digest": "sha256:1a389e0432e7d8d58adf7d75dd71e81982131e44c89141d738603cd666f964d2",
+      "digest": "sha256:50cf42c6457c8e458618160e5c8ba8e37ff5a5c5c8fca789b2ad8de291f1945b",
       "name": "trust_updates",
       "service": "trust",
       "type": "skill-md",
@@ -7305,22 +7304,6 @@
       "service": "wallet",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/wallet_wallet/SKILL.md"
-    },
-    {
-      "description": "Read web3 chains: Reports the chains this deployment can reach., Reports one chain and whether its upstream is answering..",
-      "digest": "sha256:1df3b09540fdb7fbdfd941077f7069042f5aba46923b443e7fe4cac9398e6296",
-      "name": "web3_chains",
-      "service": "web3",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/web3_chains/SKILL.md"
-    },
-    {
-      "description": "Read web3 tokens: Reads an address's native balance on a chain..",
-      "digest": "sha256:71f71990253ba4acdfa41fbffdab120908af51db9e59b5815be9dd07c1120b45",
-      "name": "web3_tokens",
-      "service": "web3",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/web3_tokens/SKILL.md"
     },
     {
       "description": "Read webhook deliveries: Returns one endpoint's per-attempt delivery log, newest first — the record of what was sent, what the subscriber answered, and how long it took..",
@@ -7407,30 +7390,6 @@
       "url": "/.well-known/agent-skills/world_world/SKILL.md"
     },
     {
-      "description": "Read worlds beliefs: Reads an entity's local belief without sharing model artifacts..",
-      "digest": "sha256:8c59c7d32f882c8df9326cd4aeed241f5649c0fce76c47c7c502311d12e8fd61",
-      "name": "worlds_beliefs",
-      "service": "worlds",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/worlds_beliefs/SKILL.md"
-    },
-    {
-      "description": "Read worlds models: Lists alpha aliases only after the private runtime confirms readiness..",
-      "digest": "sha256:046cdac92c48be58780a711ab9b9ffbb208028eb0f29e558c6516755a32947c0",
-      "name": "worlds_models",
-      "service": "worlds",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/worlds_models/SKILL.md"
-    },
-    {
-      "description": "Read worlds worlds: Reads a world in the authenticated tenant and project..",
-      "digest": "sha256:ee2b964e261b5bc840a395d74af47a28ad9ffbad83141afb90ea765e835d77bb",
-      "name": "worlds_worlds",
-      "service": "worlds",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/worlds_worlds/SKILL.md"
-    },
-    {
       "description": "Read x402 prices: Lists the flat fees this deployment sells per request over x402: one function invoke, one agent run, one provisioned resource of each kind., Answers one fee's x402 challenge: always 402, with the PAYMENT-REQUIRED header the fee's route sends an unfunded caller, ",
       "digest": "sha256:b65db6ea0680bae4431155c5c430c24fd7531d5d892444fde393bd0477cb6f6c",
       "name": "x402_prices",
@@ -7448,7 +7407,7 @@
     },
     {
       "description": "Read zoo chain: Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL cached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links..",
-      "digest": "sha256:704a17a6f999facf650baf72d134301ddbecb536654baba9ad8a14dc34b1cd16",
+      "digest": "sha256:acdd1d19fc296b8693ddc90af71dd337adcc05c5316346a7f3a8ad2c957eafa0",
       "name": "zoo_chain",
       "service": "zoo",
       "type": "skill-md",
@@ -7456,31 +7415,55 @@
     },
     {
       "description": "Read zoo commons: Returns the unified zoo.network Open Network Social Commons feed across all shareable AI artifact kinds (weight, mem, agent, dataset, policy, system, study)., Returns one Open Network Social Commons artifact by ID..",
-      "digest": "sha256:f1164beb075a5307a627e1392deb4c403735e96a8e2f348550d0e6566c11cfe6",
+      "digest": "sha256:23258de532bf1c27591d9a73b1d6f3ab8551331ebe18770e5c79bc1af863dd74",
       "name": "zoo_commons",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_commons/SKILL.md"
     },
     {
+      "description": "Read zoo dashboard: Serve the Hanzo × Zoo Global AI Zoo Dashboard.",
+      "digest": "sha256:17eaadb25a9d2ce40125d4b44e447ee30b2898dada7ce661fcf60a1af41bfe3b",
+      "name": "zoo_dashboard",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_dashboard/SKILL.md"
+    },
+    {
       "description": "Read zoo datasets: Indexes training & evaluation datasets referenced across visible research studies, benchmarks, runs, and artifacts..",
-      "digest": "sha256:fb8d7f52e708b5fcc62d72527d3120a5698338cf8525fea7284791aca09c5682",
+      "digest": "sha256:a7686ccc70030069b913aa2a3f3a84609c2395b3843942a2e1bcc939849e8aae",
       "name": "zoo_datasets",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_datasets/SKILL.md"
     },
     {
+      "description": "Read zoo families: Returns all canonical AI species (Zen, Kai, Enso, Sekai, Jin, Satori, Zoo, Search, Guard, Agents) with generation counts, release readiness, format coverage, and 12/12 hanzo-gate dual-format status., Returns full detail for one canonical AI species, including e",
+      "digest": "sha256:ad5da07142cfd1324b5dab6f2b81808dcdf07a2fa2c7f7d1c956b31d2ad7b219",
+      "name": "zoo_families",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_families/SKILL.md"
+    },
+    {
       "description": "Read zoo federated: Returns open network federated training & DSO status (ZIP-0410 / ZIP-0423), honestly distinguishing spec_and_reference from live_rounds..",
-      "digest": "sha256:d0121321c72b70d23561dffbf92c3e4ad4eb3164c53af876facc1fe02969706b",
+      "digest": "sha256:f1992594e17efc95d1609155be05989306506edfd5057c18fd3d0fd927e9a4b9",
       "name": "zoo_federated",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_federated/SKILL.md"
     },
     {
+      "description": "Read zoo generations: Returns all 8 core generations (zen1..zen8) and all 6 permanent specialist families with aggregate gate, format, and release progress., Returns full generation or specialist family detail including every model, paired format 12/12 gate breakdown (G1..G12), b",
+      "digest": "sha256:3777cc3e3626b91c9bfc90e0c2c5e51d16ad5d35a614a2b0d36489ee0c9c1fb5",
+      "name": "zoo_generations",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_generations/SKILL.md"
+    },
+    {
       "description": "Read zoo health: Reports liveness of /v1/zoo and live readiness of its composed upstream sources (research, models, and chain)..",
-      "digest": "sha256:b4f60de230376cb70ad05bd12aad2360a9f4fa81d727da7a6c935ce9c3518114",
+      "digest": "sha256:5a98dcd4040b3f6ee9458daa67c04ab09b8f743b66234ceb85b5af95405eb92e",
       "name": "zoo_health",
       "service": "zoo",
       "type": "skill-md",
@@ -7488,15 +7471,15 @@
     },
     {
       "description": "Read zoo memory banks: Returns cross-model Shared Memory Banks mountable across compatible Zoo models and monetizable on zoo.network., Returns one Shared Memory Bank by ID, enforcing scope visibility..",
-      "digest": "sha256:3c8afa8bb01b095c1612a3d74a6f288996a45e9b4452d442bf71715f0611382b",
+      "digest": "sha256:7c4cd39359748831f95193b73dfa91962408cc0dbb2d3536e2a7b0211d56bdee",
       "name": "zoo_memory-banks",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_memory-banks/SKILL.md"
     },
     {
-      "description": "Read zoo models: Returns every model in the Model Zoo with real benchmark scores, strictly measured 0..100 radar axes (null when unmeasured), telemetry, and compatible shared memory banks., Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, and",
-      "digest": "sha256:5003d8dcd5abb6cbc62757eab96084e9f47f79be8a8fd1873ac7a53e8f973656",
+      "description": "Read zoo models: Returns every model in the Model Zoo with real benchmark scores, strictly measured 0..100 radar axes (null when unmeasured), telemetry, and compatible shared memory banks., Returns one Zoo model by ID, including radar axes, benchmarks, telemetry, recent runs, sha",
+      "digest": "sha256:a4561a1f929eabf71d211e84b244b6db7b6cda93646c5dcb942c857ad975efdc",
       "name": "zoo_models",
       "service": "zoo",
       "type": "skill-md",
@@ -7504,7 +7487,7 @@
     },
     {
       "description": "Read zoo overview: Returns the aggregated Zoo summary across models, studies, runs, datasets, verified discoveries, Satori milestones, federated DSO status, shared memory banks / social commons, and live chain state..",
-      "digest": "sha256:2bf18869233e8a447b3398a5baa3d4fcaf01800698e12450c09790935ff830ac",
+      "digest": "sha256:7f77f5ddd5b1733b895d98e5f6320e4ebf3a5b105e699e7a04c12a705bd32b6c",
       "name": "zoo_overview",
       "service": "zoo",
       "type": "skill-md",
@@ -7512,11 +7495,43 @@
     },
     {
       "description": "Read zoo runs: Provides a filterable, cursor-paginated explorer across all visible training, evolution, inference, systems, memory, federated, and benchmark runs..",
-      "digest": "sha256:bf2ce5d9252e5deb70af79ba7613a58a5ce3ae5b1cb253019a09c30328ec31b8",
+      "digest": "sha256:723c2553863a3a09b1926c1fbfc38766c5508abefb9c70dbf94c83d8de92ccaf",
       "name": "zoo_runs",
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_runs/SKILL.md"
+    },
+    {
+      "description": "Read zoo specimens: Returns one model specimen or checkpoint by ID with parameter counts (null when unknown), observed weights metadata, dataset tags, explicit parent lineage, lineage policy, DAO governance, benchmarks, and recent runs., Performs a cycle-safe upstream BFS walk ov",
+      "digest": "sha256:131ad5c3e758a9c91401877cdd8bd16a4806dc0f6c61ebd3ba04120606e4b076",
+      "name": "zoo_specimens",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_specimens/SKILL.md"
+    },
+    {
+      "description": "Read zoo stream: Stream live Zoo species, generation, and status updates as Server-Sent Events.",
+      "digest": "sha256:0230b3324a7cc4e6f4ece11a2c21028f70d9dfbcb361cc2eecd133e46cc387bc",
+      "name": "zoo_stream",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_stream/SKILL.md"
+    },
+    {
+      "description": "Read zoo updates: Returns the filterable live status update activity stream across all AI species and generations, strictly filtered by visibility and sanitized on public reads..",
+      "digest": "sha256:4e896b71a14eb72a1ce90152c7478336370b5838549a84e463fe0bc3fe0aeb25",
+      "name": "zoo_updates",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_updates/SKILL.md"
+    },
+    {
+      "description": "Read zoo zoo: Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8 generations zen1..zen8, specialist family counts, recent updates, and hardware classes)..",
+      "digest": "sha256:33294b6403b75c6f6d858f0094b48cbbc8912152e9d034526804abcbbe1d5272",
+      "name": "zoo_zoo",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_zoo/SKILL.md"
     }
   ],
   "spec_version": "8.0.0"

@@ -24,7 +24,7 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 
 ## Response
 
-- `/v1/sbom/{wildcard1}` → `sbom.SbomView` object with fields: `componentCount`, `components`, `gitSha`, `imageDigest`, `imageRef`, `ingestedAt`, `sourceRepo`, `truncated`.
+- `/v1/sbom/{wildcard1}` → `security.SbomView` object with fields: `componentCount`, `components`, `gitSha`, `imageDigest`, `imageRef`, `ingestedAt`, `sourceRepo`, `truncated`.
 
 ## Example
 

@@ -31,7 +31,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 
 ## Response
 
-- `/v1/eval/traces` → `eval.traceList` object with fields: `data`.
+- `/v1/eval/traces` → `science.traceList` object with fields: `data`.
 
 ## Example
 

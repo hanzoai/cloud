@@ -163,6 +163,49 @@
         "x-tool": true
       }
     },
+    "/v1/admin/network/settlements/ack": {
+      "post": {
+        "operationId": "post_admin_network_settlements_ack",
+        "summary": "Records an on-chain transaction hash and verified finality proof for a pending settlement record.",
+        "description": "Records an on-chain transaction hash and verified\nfinality proof for a pending settlement record.\n\nSuperAdmin only: gated both by the /v1/admin/network route group and inside\nthe op via principal.SuperFrom. Fail-closed on empty or malformed tx_hash\n(requires 0x + 64 hex chars). Transitioning to \"settled\" requires verified\nfinality (`finalized_block \u003e 0` and valid 0x + 64 hex `finality_proof`); bare\nunconfirmed tx hashes remain \"pending\". Idempotent on matching finality and\nreturns 409 Conflict if already acknowledged with conflicting tx/finality data.",
+        "tags": [
+          "admin"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/network.NetworkSettlementAckIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.NetworkSettlementView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-tool": true
+      }
+    },
     "/v1/network": {
       "get": {
         "operationId": "get_network",
@@ -177,6 +220,40 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/network.networkList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/network/cohort": {
+      "get": {
+        "operationId": "get_network_cohort",
+        "summary": "Returns the live Zen 8 Open Network cohort summary: active nodes by hardware tier and compute backend, queued/leased/completed tasks, and qualifying, UTC D+1 committed, active credited, and slashed counts.",
+        "description": "Returns the live Zen 8 Open Network cohort summary:\nactive nodes by hardware tier and compute backend, queued/leased/completed\ntasks, and qualifying, UTC D+1 committed, active credited, and slashed counts.",
+        "tags": [
+          "network"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.CommunityCohortView"
                 }
               }
             },
@@ -518,6 +595,94 @@
               }
             },
             "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/network/nodes/heartbeat": {
+      "post": {
+        "operationId": "post_network_nodes_heartbeat",
+        "summary": "Records signed device heartbeats and evaluates 48h \u003e99% availability qualification and UTC D+1 cohort lock status.",
+        "description": "Records signed device heartbeats and evaluates 48h\n\u003e99% availability qualification and UTC D+1 cohort lock status.\n\nRequires a validated principal and enforces that the caller owns every\nreferenced node's organization (or holds SuperAdmin authority). When a node\ncompletes a full 24h committed UTC epoch at \u003e99% availability with verified\nwork receipts, any newly earned epoch_credit settlement record is durably\nenqueued in the outbox.",
+        "tags": [
+          "network"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/network.CommunityHeartbeatBatchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.CommunityHeartbeatOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/network/nodes/register": {
+      "post": {
+        "operationId": "post_network_nodes_register",
+        "summary": "Registers or updates a contributor node on the Zen 8 Open Network pull-queue.",
+        "description": "Registers or updates a contributor node on the Zen 8\nOpen Network pull-queue.\n\nRequires a validated principal and binds Org to the caller's validated\norganization (unless SuperAdmin). Enforces share_scope == \"network\", a valid\n32-byte unpadded base64url Ed25519 public key, and deterministic hardware tier\nclassification across supported backends (metal, cuda, rocm, wgpu, ios-metal,\ncpu). Prevents cross-organization takeover of an already-registered device.",
+        "tags": [
+          "network"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/network.CommunityNodeRegisterIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.CommunityNodeView"
+                }
+              }
+            },
+            "description": "created"
           },
           "default": {
             "content": {
@@ -904,6 +1069,313 @@
         "x-tool": true
       }
     },
+    "/v1/network/settlements": {
+      "get": {
+        "operationId": "get_network_settlements",
+        "summary": "Returns pending and settled Stake-for-SI epoch credit and Byzantine slash records from the immutable settlement outbox.",
+        "description": "Returns pending and settled Stake-for-SI epoch credit\nand Byzantine slash records from the immutable settlement outbox.\n\nRegular callers see only their own validated organization's records (naming\nanother org_id is refused 403). SuperAdmins see all organizations' records\nand may optionally filter by org_id, status, or kind.",
+        "tags": [
+          "network"
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "query",
+            "required": false,
+            "description": "OrgID optionally filters by organization; only honored for SuperAdmins\n(non-SuperAdmins always see only their own organization and receive 403 if\nnaming another org).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status optionally filters by settlement status: \"pending\" or \"settled\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "Kind optionally filters by settlement kind: \"epoch_credit\" or \"slash\".",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the maximum number of records returned (default 100, max 500).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.NetworkSettlementList"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/network/share": {
+      "get": {
+        "operationId": "get_network_share",
+        "summary": "Returns the tunnel shares the caller's account currently has open — their org's, or in a held org their own — across every environment it has enabled.",
+        "description": "Returns the tunnel shares the caller's account currently has open —\ntheir org's, or in a held org their own — across every environment it has\nenabled. It is a READ and it degrades honestly: an\nunconfigured deployment, an org that has not provisioned yet, and an unreachable\ncontroller all answer an EMPTY list at 200 rather than an error, so the console\nnever error-toasts on load.",
+        "tags": [
+          "network"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.sharesOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/network/share/enable": {
+      "post": {
+        "operationId": "post_network_share_enable",
+        "summary": "Provisions the caller's tunnel account — their org's, or in a held org, where every self-serve signup lands, their own — and returns the credential the `hanzo share` CLI needs to run a tunnel.",
+        "description": "Provisions the caller's tunnel account — their org's, or in a held org,\nwhere every self-serve signup lands, their own — and returns the credential the\n`hanzo share` CLI needs to run a tunnel. It is idempotent: the account is keyed\ndeterministically off the VALIDATED org and, in a held org, the caller's\nattested subject, so a repeat call hands back the same account rather than\ncreating a second one, and a caller can only ever provision their OWN. 503 when\nthe deployment has no share controller configured; 503 when that controller is\nunreachable.",
+        "tags": [
+          "network"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.enableResp"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/network/share/rotate": {
+      "post": {
+        "operationId": "post_network_share_rotate",
+        "summary": "Replaces the credential of a tunnel account and ends every environment enabled with it, shares and all, so a credential handed out before — to a member who has left, or to anyone who read it — opens nothing from now on.",
+        "description": "Replaces the credential of a tunnel account and ends every\nenvironment enabled with it, shares and all, so a credential handed out before\n— to a member who has left, or to anyone who read it — opens nothing from now\non. The account is kept: enable hands its holder the new credential.\n\nIn a customer's org the account is the org's, which its members share, and an\nadmin of the org or a SuperAdmin rotates it. In a held org each person's\naccount is their own, and they rotate it — every account they hold, the one\nan API key of theirs was handed before included, so none stays live. An admin\nof the org or a SuperAdmin then rotates the org's own account, which no call\nthere hands out, whether or not they hold an account of their own; when that\none cannot be rotated, `pending` says so and their own are rotated still.\n\nAn account never provisioned has nothing to rotate and counts 0. 503 when the\ndeployment has no share controller configured; 503 when that controller is\nunreachable, or holds the caller's account under a credential this deployment\ndoes not derive — out of a rotation's reach, so it is refused rather than\nreported done.",
+        "tags": [
+          "network"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.rotated"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/network/tasks/enqueue": {
+      "post": {
+        "operationId": "post_network_tasks_enqueue",
+        "summary": "Adds a sandboxed typed compute task to the Zen 8 Open Network pull-queue.",
+        "description": "Adds a sandboxed typed compute task to the Zen 8 Open\nNetwork pull-queue.\n\nSuperAdmin only: non-SuperAdmin callers are refused 403. Fail-closed rejects\narbitrary shell/exec/command workloads and blind_holdout tasks, permitting\nonly the five typed workload classes (inference_shard, verifier_eval,\nlora_step, data_synthesis, hmem_embed).",
+        "tags": [
+          "network"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/network.CommunityTaskEnqueueIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.CommunityTaskView"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/network/tasks/lease": {
+      "post": {
+        "operationId": "post_network_tasks_lease",
+        "summary": "Leases the highest-priority pending typed task matching the contributor device's tier and backend.",
+        "description": "Leases the highest-priority pending typed task matching\nthe contributor device's tier and backend.\n\nRequires a validated principal owning the node's organization (or SuperAdmin).\nEnforces share_scope == \"network\", Stage-1 24h \u003e99% availability, strict UTC\nD+1 cohort lock (no mid-epoch pop-on), and hardware tier/memory/model caps\n(never assigning 35B tasks to Tier 0 Edge devices).",
+        "tags": [
+          "network"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/network.CommunityTaskLeaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.CommunityTaskLeaseView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/network/tasks/submit": {
+      "post": {
+        "operationId": "post_network_tasks_submit",
+        "summary": "Verifies an Ed25519-signed hanzo-community-receipt/1 work receipt against the active lease, anti-replay nonce, and norm/cosine bounds.",
+        "description": "Verifies an Ed25519-signed hanzo-community-receipt/1 work\nreceipt against the active lease, anti-replay nonce, and norm/cosine bounds.\n\nRequires a validated principal owning the node's organization (or SuperAdmin).\nOn a valid submission after 48h \u003e99% availability, unlocks \"zen8-beta\" and\ndurably enqueues an immutable epoch_credit settlement record carrying the\nStake-for-SI credit and multiplier. On any Byzantine fault (forged signature,\nreplay fraud, norm/cosine outlier, norm spoofing, or low verifier pass rate),\nmarks the node slashed, revokes \"zen8-beta\", and durably enqueues a 10-25%\nslash settlement record.",
+        "tags": [
+          "network"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/network.CommunityTaskSubmitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/network.CommunityTaskSubmitOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/network/waitlist": {
       "post": {
         "operationId": "post_network_waitlist",
@@ -1006,6 +1478,890 @@
   },
   "components": {
     "schemas": {
+      "network.CommunityCohortBucket": {
+        "properties": {
+          "active_credited": {
+            "description": "ActiveCredited is the count of 48h-verified active credited nodes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "committed_epoch": {
+            "description": "CommittedEpoch is the count of nodes currently executing their 24h UTC committed epoch.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "eligible_next_day": {
+            "description": "EligibleNextDay is the count of nodes that passed Stage 1 and await UTC D+1 start.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "epoch_forfeited": {
+            "description": "EpochForfeited is the count of nodes whose latest committed epoch forfeited credit.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "opted_out": {
+            "description": "OptedOut is the count of nodes currently opted out or lacking signed consent.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "qualifying": {
+            "description": "Qualifying is the count of nodes in Stage 1 (0h..24h) qualification.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scheduled_d_plus_1": {
+            "description": "ScheduledDPlus1 is the count of nodes locked into or running their UTC D+1 cohort.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slashed": {
+            "description": "Slashed is the count of nodes permanently slashed for Byzantine violations.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "suspended": {
+            "description": "Suspended is the count of nodes suspended for strikes or reboot grace timeout.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "Total is the total number of network-scoped nodes in this bucket.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityCohortView": {
+        "properties": {
+          "active_credited": {
+            "description": "ActiveCredited is the count of 48h-verified active credited nodes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "active_leases": {
+            "description": "ActiveLeases is the count of non-expired active task leases.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "by_backend": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/network.CommunityCohortBucket"
+            },
+            "description": "ByBackend breaks down live cohort counts by compute backend.",
+            "type": "object"
+          },
+          "by_tee_tier": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/network.CommunityCohortBucket"
+            },
+            "description": "ByTeeTier breaks down live cohort counts by hardware confidential-computing\nattestation tier (confidential-tee-io, confidential-cc, confidential-cpu,\npublic, unattested).",
+            "type": "object"
+          },
+          "by_tier": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/network.CommunityCohortBucket"
+            },
+            "description": "ByTier breaks down live cohort counts by device tier.",
+            "type": "object"
+          },
+          "committed_epoch": {
+            "description": "CommittedEpoch is the count of nodes executing a committed 24h UTC epoch.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "completed_tasks": {
+            "description": "CompletedTasks is the count of verified completed tasks.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "eligible_next_day": {
+            "description": "EligibleNextDay is the count of nodes awaiting UTC D+1 cohort open.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "epoch_forfeited": {
+            "description": "EpochForfeited is the count of nodes that forfeited their latest committed epoch.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "opted_out": {
+            "description": "OptedOut is the count of opted-out nodes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pending_tasks": {
+            "description": "PendingTasks is the count of queued typed tasks awaiting lease.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "qualifying": {
+            "description": "Qualifying is the count of nodes currently in Stage 1 (0h..24h).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "scheduled_d_plus_1": {
+            "description": "ScheduledDPlus1 is the count of nodes scheduled for or executing a UTC D+1 cohort.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slash_events": {
+            "description": "SlashEvents is the total count of recorded Byzantine slash events.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slashed": {
+            "description": "Slashed is the count of slashed nodes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "suspended": {
+            "description": "Suspended is the count of suspended nodes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "timestamp": {
+            "description": "Timestamp is the UTC timestamp when this cohort snapshot was computed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "total_nodes": {
+            "description": "TotalNodes is the total number of registered network-scoped community nodes.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityHeartbeatBatchIn": {
+        "properties": {
+          "heartbeats": {
+            "description": "Heartbeats is the non-empty batch of signed device heartbeats (max 4096).",
+            "items": {
+              "$ref": "#/components/schemas/network.CommunityHeartbeatSample"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityHeartbeatOut": {
+        "properties": {
+          "evaluations": {
+            "description": "Evaluations lists the updated 48h cohort evaluation for each affected device.",
+            "items": {
+              "$ref": "#/components/schemas/network.CommunityNodeEvaluation"
+            },
+            "type": "array"
+          },
+          "recorded": {
+            "description": "Recorded is the number of heartbeats durably persisted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "settlements": {
+            "description": "Settlements lists any immutable epoch_credit outbox records newly enqueued\nwhen a committed 24h UTC epoch closed at \u003e99% availability.",
+            "items": {
+              "$ref": "#/components/schemas/network.NetworkSettlementView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityHeartbeatSample": {
+        "properties": {
+          "device_id": {
+            "description": "DeviceID is the registered community node identifier reporting this heartbeat.",
+            "type": "string"
+          },
+          "idle": {
+            "description": "Idle reports whether the device was idle and available for community tasks.",
+            "type": "boolean"
+          },
+          "opted_in": {
+            "description": "OptedIn reports whether the device remained actively opted into the network\ncompute cohort at Timestamp.",
+            "type": "boolean"
+          },
+          "signed": {
+            "description": "Signed indicates whether the heartbeat carried a verified device signature.",
+            "type": "boolean"
+          },
+          "timestamp": {
+            "description": "Timestamp is the UTC timestamp when the heartbeat was emitted.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityNodeEvaluation": {
+        "properties": {
+          "completed_committed_epochs": {
+            "description": "CompletedCommittedEpochs lists completed 24h UTC epochs (YYYY-MM-DD) with\n\u003e99% availability and verified signed work receipts.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "continuous_uptime_seconds": {
+            "description": "ContinuousUptimeSeconds is the device's measured continuous opted-in span in seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "credit_earned": {
+            "description": "CreditEarned is the earned SI credit for the active credited state (0 until 48h complete).",
+            "format": "double",
+            "type": "number"
+          },
+          "device_id": {
+            "description": "DeviceID is the evaluated contributor device identifier.",
+            "type": "string"
+          },
+          "earliest_cohort_date": {
+            "description": "EarliestCohortDate is the strict UTC D+1 cohort date (YYYY-MM-DD) unlocked by Stage 1.",
+            "type": "string"
+          },
+          "epoch_availability_ratio": {
+            "description": "EpochAvailabilityRatio is the measured availability ratio over the active or\nmost recently closed UTC committed epoch, when applicable.",
+            "format": "double",
+            "type": "number"
+          },
+          "epoch_forfeited": {
+            "description": "EpochForfeited reports whether the most recently closed committed epoch forfeited credit.",
+            "type": "boolean"
+          },
+          "max_observed_gap_seconds": {
+            "description": "MaxObservedGapSeconds is the largest heartbeat gap observed in seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "qualified_at": {
+            "description": "QualifiedAt is the UTC timestamp when Stage 1 (24h \u003e99%) first passed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason is a deterministic machine-readable explanation of the evaluated state.",
+            "type": "string"
+          },
+          "rejected_heartbeat_count": {
+            "description": "RejectedHeartbeatCount is the number of unsigned, mismatched, or future-skewed heartbeats ignored.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "si_weight": {
+            "description": "SIWeight is the effective Stake-for-SI priority weight (0 if compute=0 or availability\u003c=99%).",
+            "format": "double",
+            "type": "number"
+          },
+          "stage": {
+            "description": "Stage is the numeric qualification stage (0..3).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stage1_availability_ratio": {
+            "description": "Stage1AvailabilityRatio is the measured availability ratio over the 24h Stage-1 window.",
+            "format": "double",
+            "type": "number"
+          },
+          "state": {
+            "description": "State is the current contributor state (opted_out, qualifying_24h,\neligible_next_day, committed_epoch, active_credited, epoch_forfeited,\nsuspended, or slashed).",
+            "type": "string"
+          },
+          "valid_heartbeat_count": {
+            "description": "ValidHeartbeatCount is the number of valid signed heartbeats accepted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "verified_epoch_receipts": {
+            "description": "VerifiedEpochReceipts is the verified signed work receipt count for the latest closed epoch.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "zen8_beta_unlocked": {
+            "description": "Zen8BetaUnlocked reports whether the device satisfies Path B for \"zen8-beta\".",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityNodeRegisterIn": {
+        "properties": {
+          "attestation_ready": {
+            "description": "AttestationReady optionally reports whether the node holds a verified\nhardware attestation quote ready for confidential workloads.",
+            "type": "boolean"
+          },
+          "backend": {
+            "description": "Backend is the device's compute backend: metal, cuda, rocm, wgpu,\nios-metal, or cpu.",
+            "type": "string"
+          },
+          "base_compute_score": {
+            "description": "BaseComputeScore is the device's baseline verified compute score weight\n(\u003e= 0; zero or negative compute always yields 0 SI credit).",
+            "format": "double",
+            "type": "number"
+          },
+          "chain_id": {
+            "description": "ChainID selects the target L1 settlement chain: 36963 (Hanzo L1, default)\nor 96369 (Lux Mainnet).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "composite_attestation_root": {
+            "description": "CompositeAttestationRoot optionally carries the 64-hex (32-byte) composite\nhardware attestation root per LP-5626.",
+            "type": "string"
+          },
+          "consent_signed": {
+            "description": "ConsentSigned records that the contributor signed the network consent terms.",
+            "type": "boolean"
+          },
+          "device_id": {
+            "description": "DeviceID is the unique identifier for the contributor device.",
+            "type": "string"
+          },
+          "heartbeats": {
+            "description": "Heartbeats optionally supplies initial signed heartbeat samples for the\nnewly registered device.",
+            "items": {
+              "$ref": "#/components/schemas/network.CommunityHeartbeatSample"
+            },
+            "type": "array"
+          },
+          "memory_gb": {
+            "description": "MemoryGB is the device's available accelerator or host memory in gigabytes,\nused to deterministically classify its hardware tier.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "opted_in": {
+            "description": "OptedIn records explicit contributor opt-in to the community compute pool.",
+            "type": "boolean"
+          },
+          "org_id": {
+            "description": "OrgID optionally names the owning organization; non-SuperAdmin callers are\nstrictly bound to their validated organization (cross-org requests are 403).",
+            "type": "string"
+          },
+          "owner_subject": {
+            "description": "OwnerSubject optionally identifies the IAM subject owning the device;\ndefaults to the caller's validated IAM subject.",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "PublicKey is the device's 1952-byte FIPS 204 ML-DSA-65 public key encoded\nas base64url or base64, used to verify hanzo-receipt-v1 work receipts.",
+            "type": "string"
+          },
+          "share_scope": {
+            "description": "ShareScope declares the device's sharing scope and MUST equal \"network\".",
+            "type": "string"
+          },
+          "stake_amount": {
+            "description": "StakeAmount is the contributor's staked token amount (\u003e= 0) applied to the\nconcave log1p Stake-for-SI multiplier (capped at +150%).",
+            "format": "double",
+            "type": "number"
+          },
+          "tee_tier": {
+            "description": "TeeTier optionally declares the node's hardware confidential-computing tier:\nconfidential-tee-io, confidential-cc, confidential-cpu, public, or unattested.",
+            "type": "string"
+          },
+          "workload_classes": {
+            "description": "WorkloadClasses optionally lists supported workload classes (e.g.\nconfidential_inference, tee_training, tier0_edge).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityNodeView": {
+        "properties": {
+          "attestation_ready": {
+            "description": "AttestationReady reports whether the node holds a verified hardware\nattestation quote ready for confidential workloads.",
+            "type": "boolean"
+          },
+          "backend": {
+            "description": "Backend is the normalized compute backend (metal, cuda, rocm, wgpu,\nios-metal, or cpu).",
+            "type": "string"
+          },
+          "base_compute_score": {
+            "description": "BaseComputeScore is the device's baseline compute weight.",
+            "format": "double",
+            "type": "number"
+          },
+          "chain_id": {
+            "description": "ChainID is the target L1 settlement chain (36963 Hanzo L1 or 96369 Lux).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "composite_attestation_root": {
+            "description": "CompositeAttestationRoot is the 64-hex (32-byte) composite hardware\nattestation root per LP-5626.",
+            "type": "string"
+          },
+          "consent_signed": {
+            "description": "ConsentSigned reports whether signed contributor consent is recorded.",
+            "type": "boolean"
+          },
+          "device_id": {
+            "description": "DeviceID is the unique identifier of the registered contributor device.",
+            "type": "string"
+          },
+          "memory_gb": {
+            "description": "MemoryGB is the device's declared memory capacity in gigabytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "opted_in": {
+            "description": "OptedIn reports whether the device is currently opted into the cohort.",
+            "type": "boolean"
+          },
+          "org_id": {
+            "description": "OrgID is the validated organization owning this device registration.",
+            "type": "string"
+          },
+          "owner_subject": {
+            "description": "OwnerSubject is the IAM subject owning this contributor device.",
+            "type": "string"
+          },
+          "public_key": {
+            "description": "PublicKey is the device's FIPS 204 ML-DSA-65 public key.",
+            "type": "string"
+          },
+          "share_scope": {
+            "description": "ShareScope is the validated sharing scope (\"network\").",
+            "type": "string"
+          },
+          "slashed": {
+            "description": "Slashed reports whether this device has been slashed for a Byzantine fault.",
+            "type": "boolean"
+          },
+          "stage": {
+            "description": "Stage is the numeric lifecycle stage (0=inactive, 1=24h qualify,\n2=24h committed epoch, 3=48h+ active credited).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stake_amount": {
+            "description": "StakeAmount is the device's staked amount used for the Stake-for-SI boost.",
+            "format": "double",
+            "type": "number"
+          },
+          "state": {
+            "description": "State is the server-authoritative 48h cohort lifecycle state.",
+            "type": "string"
+          },
+          "tee_tier": {
+            "description": "TeeTier classifies the node's hardware confidential-computing attestation\ntier: confidential-tee-io, confidential-cc, confidential-cpu, public, or\nunattested.",
+            "type": "string"
+          },
+          "tier": {
+            "description": "Tier is the deterministically classified hardware tier: tier0_edge,\ntier1_cpu, tier2_gpu, or tier3_high_vram.",
+            "type": "string"
+          },
+          "workload_classes": {
+            "description": "WorkloadClasses lists supported workload classes advertised by the node.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "zen8_beta_unlocked": {
+            "description": "Zen8BetaUnlocked reports whether this device currently unlocks \"zen8-beta\".",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityReceiptPayloadIn": {
+        "properties": {
+          "cosine_similarity": {
+            "description": "CosineSimilarity is the cosine similarity against the reference direction (-1..1).",
+            "format": "double",
+            "type": "number"
+          },
+          "device_id": {
+            "description": "DeviceID is the contributor device submitting this receipt.",
+            "type": "string"
+          },
+          "epoch_date": {
+            "description": "EpochDate is the UTC epoch date (YYYY-MM-DD) from the issued lease.",
+            "type": "string"
+          },
+          "frobenius_norm": {
+            "description": "FrobeniusNorm is the claimed Frobenius norm of the produced gradient/update.",
+            "format": "double",
+            "type": "number"
+          },
+          "issued_at": {
+            "description": "IssuedAt is the UTC timestamp when the device signed the receipt.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "lease_id": {
+            "description": "LeaseID is the active lease identifier being fulfilled.",
+            "type": "string"
+          },
+          "nonce": {
+            "description": "Nonce is the single-use anti-replay nonce from the issued lease.",
+            "type": "string"
+          },
+          "output_digest": {
+            "description": "OutputDigest is the content-addressed digest of the computed task output.",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "TaskID is the leased task identifier.",
+            "type": "string"
+          },
+          "task_kind": {
+            "description": "TaskKind is the typed workload class of the leased task.",
+            "type": "string"
+          },
+          "verifier_pass_rate": {
+            "description": "VerifierPassRate is the fraction of deterministic verifier checks passed (0..1).",
+            "format": "double",
+            "type": "number"
+          },
+          "verifier_passed": {
+            "description": "VerifierPassed reports whether the deterministic verifier passed.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunitySlashDecisionView": {
+        "properties": {
+          "epoch_credit_forfeited": {
+            "description": "EpochCreditForfeited reports that epoch compute credit was forfeited.",
+            "type": "boolean"
+          },
+          "fault_proof_sha256": {
+            "description": "FaultProofSHA256 is the 64-hex SHA-256 commitment to the verifiable\ncryptographic fault evidence supporting this slash.",
+            "type": "string"
+          },
+          "new_state": {
+            "description": "NewState is the resulting node state (\"slashed\").",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason is the deterministic Byzantine violation category.",
+            "type": "string"
+          },
+          "revoked_product": {
+            "description": "RevokedProduct is the revoked entitlement product slug (\"zen8-beta\").",
+            "type": "string"
+          },
+          "slash_bps": {
+            "description": "SlashBPS is the deterministic slash penalty in basis points (1000=10%, 2500=25%).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slash_fraction": {
+            "description": "SlashFraction is the decimal slash fraction (0.10 or 0.25).",
+            "format": "double",
+            "type": "number"
+          },
+          "slashed_amount": {
+            "description": "SlashedAmount is the exact stake amount slashed for this violation.",
+            "format": "double",
+            "type": "number"
+          },
+          "stake_quarantined": {
+            "description": "StakeQuarantined reports that the contributor's stake is quarantined for slashing.",
+            "type": "boolean"
+          },
+          "zen8_beta_revoked": {
+            "description": "Zen8BetaRevoked reports that \"zen8-beta\" entitlement was revoked.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityTaskEnqueueIn": {
+        "properties": {
+          "allowed_backends": {
+            "description": "AllowedBackends optionally restricts execution to specific compute backends.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blind_holdout": {
+            "description": "BlindHoldout MUST be false; blind holdout tasks are strictly forbidden on\ncommunity nodes and rejected fail-closed with 403.",
+            "type": "boolean"
+          },
+          "consolidation_shard": {
+            "description": "ConsolidationShard marks full 35B consolidation shards (Tier 3 only).",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "Kind is one of the five permitted typed workload classes: inference_shard,\nverifier_eval, lora_step, data_synthesis, or hmem_embed. Shell/exec and\nblind_holdout kinds are unconditionally rejected.",
+            "type": "string"
+          },
+          "max_frobenius_norm": {
+            "description": "MaxFrobeniusNorm optionally overrides the maximum allowed update Frobenius norm.",
+            "format": "double",
+            "type": "number"
+          },
+          "min_cosine_similarity": {
+            "description": "MinCosineSimilarity optionally overrides the minimum allowed cosine similarity.",
+            "format": "double",
+            "type": "number"
+          },
+          "min_tier": {
+            "description": "MinTier optionally constrains assignment to at least the named device tier.",
+            "type": "string"
+          },
+          "min_verifier_pass_rate": {
+            "description": "MinVerifierPassRate optionally overrides the minimum verifier pass rate.",
+            "format": "double",
+            "type": "number"
+          },
+          "model_id": {
+            "description": "ModelID identifies the target model artifact for the task.",
+            "type": "string"
+          },
+          "model_params_b": {
+            "description": "ModelParamsB is the model parameter count in billions, enforced against\ndevice tier limits (Tier 0 Edge never receives 35B tasks).",
+            "format": "double",
+            "type": "number"
+          },
+          "orthogonal_composition": {
+            "description": "OrthogonalComposition marks orthogonal adapter composition tasks (Tier 3 only).",
+            "type": "boolean"
+          },
+          "payload_hash": {
+            "description": "PayloadHash is the content-addressed digest of the task input payload.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Priority sets higher-first scheduling priority (FIFO within equal priority).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "required_memory_gb": {
+            "description": "RequiredMemoryGB is the minimum device memory in gigabytes required to run the task.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "requires_full_precision": {
+            "description": "RequiresFullPrecision marks tasks requiring BF16/F16 precision (Tier 3 only).",
+            "type": "boolean"
+          },
+          "task_id": {
+            "description": "TaskID is the unique identifier for this queued task.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityTaskLeaseIn": {
+        "properties": {
+          "backend": {
+            "description": "Backend optionally asserts the compute backend (must match the registered device).",
+            "type": "string"
+          },
+          "device_id": {
+            "description": "DeviceID is the registered contributor device requesting a task lease.",
+            "type": "string"
+          },
+          "share_scope": {
+            "description": "ShareScope optionally reiterates the device's sharing scope (must be \"network\" if set).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityTaskLeaseView": {
+        "properties": {
+          "backend": {
+            "description": "Backend is the compute backend of the leasing device.",
+            "type": "string"
+          },
+          "consolidation_shard": {
+            "description": "ConsolidationShard indicates whether this is a consolidation shard.",
+            "type": "boolean"
+          },
+          "device_id": {
+            "description": "DeviceID is the contributor device holding this lease.",
+            "type": "string"
+          },
+          "epoch_date": {
+            "description": "EpochDate is the UTC epoch date (YYYY-MM-DD) associated with this lease.",
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "ExpiresAt is the UTC deadline by which the signed receipt must be submitted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "issued_at": {
+            "description": "IssuedAt is the UTC timestamp when the lease was issued.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "lease_id": {
+            "description": "LeaseID is the unique lease identifier (`clse_\u003chex\u003e`).",
+            "type": "string"
+          },
+          "model_id": {
+            "description": "ModelID is the model artifact identifier for the leased task.",
+            "type": "string"
+          },
+          "model_params_b": {
+            "description": "ModelParamsB is the model parameter count in billions.",
+            "format": "double",
+            "type": "number"
+          },
+          "nonce": {
+            "description": "Nonce is the single-use anti-replay nonce that must be signed into the receipt.",
+            "type": "string"
+          },
+          "orthogonal_composition": {
+            "description": "OrthogonalComposition indicates whether this is an orthogonal composition task.",
+            "type": "boolean"
+          },
+          "payload_hash": {
+            "description": "PayloadHash is the content-addressed digest of the task payload.",
+            "type": "string"
+          },
+          "requires_full_precision": {
+            "description": "RequiresFullPrecision indicates whether BF16/F16 precision is required.",
+            "type": "boolean"
+          },
+          "task_id": {
+            "description": "TaskID is the leased task identifier.",
+            "type": "string"
+          },
+          "task_kind": {
+            "description": "TaskKind is the typed workload class of the leased task.",
+            "type": "string"
+          },
+          "tier": {
+            "description": "Tier is the hardware tier of the leasing device.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityTaskSubmitIn": {
+        "properties": {
+          "chain_id": {
+            "description": "ChainID optionally overrides the target settlement chain (36963 or 96369).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "observed_frobenius_norm": {
+            "description": "ObservedFrobeniusNorm optionally carries an independent verifier norm\nmeasurement to detect norm spoofing.",
+            "format": "double",
+            "type": "number"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/network.CommunityReceiptPayloadIn",
+            "description": "Payload is the canonical receipt structure signed by the device's ML-DSA-65 key."
+          },
+          "receipt_id": {
+            "description": "ReceiptID is the canonical receipt identifier `rcpt-\u003csha256[:16]\u003e`.",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Signature is the base64url/base64 FIPS 204 ML-DSA-65 signature over\n\"hanzo-receipt-v1:\" + sha256(canonical(Payload)).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityTaskSubmitOut": {
+        "properties": {
+          "accepted": {
+            "description": "Accepted is true when the receipt signature, nonce, lease, and bounds all passed.",
+            "type": "boolean"
+          },
+          "credit_earned": {
+            "description": "CreditEarned is the SI credit earned on this evaluation.",
+            "format": "double",
+            "type": "number"
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/network.CommunityNodeEvaluation",
+            "description": "Evaluation is the updated 48h cohort evaluation for the submitting device."
+          },
+          "receipt_id": {
+            "description": "ReceiptID is the canonical receipt identifier (`rcpt-\u003csha256[:16]\u003e`).",
+            "type": "string"
+          },
+          "receipt_sha256": {
+            "description": "ReceiptSHA256 is the full 64-hex-character SHA-256 digest of the canonical receipt payload.",
+            "type": "string"
+          },
+          "settlement": {
+            "$ref": "#/components/schemas/network.NetworkSettlementView",
+            "description": "Settlement is the immutable on-chain outbox record enqueued for this\nsubmission (kind \"epoch_credit\" when credited, or \"slash\" when slashed)."
+          },
+          "si_weight": {
+            "description": "SIWeight is the contributor's computed Stake-for-SI weight.",
+            "format": "double",
+            "type": "number"
+          },
+          "slash_decision": {
+            "$ref": "#/components/schemas/network.CommunitySlashDecisionView",
+            "description": "SlashDecision is populated when a Byzantine violation slashed the device."
+          },
+          "slashed": {
+            "description": "Slashed is true when a Byzantine violation triggered deterministic slashing.",
+            "type": "boolean"
+          },
+          "stake_multiplier": {
+            "description": "StakeMultiplier is the concave log1p Stake-for-SI boost applied (0.0 .. +1.50).",
+            "format": "double",
+            "type": "number"
+          },
+          "zen8_beta_unlocked": {
+            "description": "Zen8BetaUnlocked reports whether this device currently unlocks \"zen8-beta\".",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "network.CommunityTaskView": {
+        "properties": {
+          "kind": {
+            "description": "Kind is the normalized typed workload class.",
+            "type": "string"
+          },
+          "min_tier": {
+            "description": "MinTier is the optional minimum device tier.",
+            "type": "string"
+          },
+          "model_id": {
+            "description": "ModelID identifies the task's model artifact.",
+            "type": "string"
+          },
+          "model_params_b": {
+            "description": "ModelParamsB is the model parameter count in billions.",
+            "format": "double",
+            "type": "number"
+          },
+          "payload_hash": {
+            "description": "PayloadHash is the content-addressed digest of the task input payload.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Priority is the task's scheduling priority.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "required_memory_gb": {
+            "description": "RequiredMemoryGB is the minimum required device memory in gigabytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Status is the current queue state (\"queued\").",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "TaskID is the unique task identifier.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "network.InviteCheckIn": {
         "properties": {
           "code": {
@@ -1763,6 +3119,164 @@
         },
         "type": "object"
       },
+      "network.NetworkSettlementAckIn": {
+        "properties": {
+          "finality_proof": {
+            "description": "FinalityProof is the 0x-prefixed 64-hex finalized block hash or finality proof digest.",
+            "type": "string"
+          },
+          "finalized_block": {
+            "description": "FinalizedBlock is the confirmed L1 finalized block height (\u003e 0 required to mark settled).",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "settlement_id": {
+            "description": "SettlementID is the deterministic settlement identifier (`stl-\u003chex\u003e`) to update.",
+            "type": "string"
+          },
+          "tx_hash": {
+            "description": "TxHash is the 0x-prefixed 64-hex-character on-chain transaction hash.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.NetworkSettlementList": {
+        "properties": {
+          "settlements": {
+            "description": "Settlements holds the matching on-chain settlement outbox records, newest\nfirst. Never null.",
+            "items": {
+              "$ref": "#/components/schemas/network.NetworkSettlementView"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "network.NetworkSettlementView": {
+        "properties": {
+          "acked_by": {
+            "description": "AckedBy is the SuperAdmin subject that acknowledged on-chain settlement.",
+            "type": "string"
+          },
+          "availability": {
+            "description": "Availability is the measured \u003e99% availability ratio used to derive SICredit.",
+            "format": "double",
+            "type": "number"
+          },
+          "base_compute": {
+            "description": "BaseCompute is the baseline compute score used to derive SICredit.",
+            "format": "double",
+            "type": "number"
+          },
+          "chain_id": {
+            "description": "ChainID is the target EVM settlement chain (36963 Hanzo L1 or 96369 Lux).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "description": "CreatedAt is the UTC timestamp when the settlement record was enqueued.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "device_id": {
+            "description": "DeviceID is the contributor device identifier.",
+            "type": "string"
+          },
+          "epoch_date": {
+            "description": "EpochDate is the UTC epoch date (YYYY-MM-DD) for this settlement.",
+            "type": "string"
+          },
+          "fault_proof_sha256": {
+            "description": "FaultProofSHA256 is the 64-hex SHA-256 commitment to verifiable\ncryptographic fault evidence (required for all slash records).",
+            "type": "string"
+          },
+          "finality_proof": {
+            "description": "FinalityProof is the 0x-prefixed 64-hex finalized block hash or finality proof digest.",
+            "type": "string"
+          },
+          "finalized_block": {
+            "description": "FinalizedBlock is the confirmed L1 finalized block height (\u003e 0 required for \"settled\").",
+            "format": "uint64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "Kind is the settlement type: \"epoch_credit\" or \"slash\".",
+            "type": "string"
+          },
+          "lease_id": {
+            "description": "LeaseID is the associated lease identifier, when applicable.",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "OrgID is the organization owning the settled contributor node.",
+            "type": "string"
+          },
+          "owner_subject": {
+            "description": "OwnerSubject is the IAM subject owning the settled contributor node.",
+            "type": "string"
+          },
+          "receipt_id": {
+            "description": "ReceiptID is the canonical work receipt identifier (`rcpt-\u003csha256[:16]\u003e`).",
+            "type": "string"
+          },
+          "receipt_sha256": {
+            "description": "ReceiptSHA256 is the full 64-hex-character SHA-256 digest of the canonical receipt payload.",
+            "type": "string"
+          },
+          "settled_at": {
+            "description": "SettledAt is the UTC timestamp when the settlement was acknowledged on-chain.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "settlement_id": {
+            "description": "SettlementID is the deterministic immutable settlement identifier (`stl-\u003csha256[:16]\u003e`).",
+            "type": "string"
+          },
+          "si_credit": {
+            "description": "SICredit is the earned Stake-for-SI compute credit (0 for slash records).",
+            "format": "double",
+            "type": "number"
+          },
+          "slash_bps": {
+            "description": "SlashBPS is the deterministic Byzantine slash penalty in basis points (1000..2500).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "slash_reason": {
+            "description": "SlashReason is the deterministic Byzantine violation category for slash records.",
+            "type": "string"
+          },
+          "slashed_amount": {
+            "description": "SlashedAmount is the exact stake amount slashed (0 for epoch_credit records).",
+            "format": "double",
+            "type": "number"
+          },
+          "stake_amount": {
+            "description": "StakeAmount is the contributor stake amount observed at settlement time.",
+            "format": "double",
+            "type": "number"
+          },
+          "stake_multiplier": {
+            "description": "StakeMultiplier is the concave log1p Stake-for-SI multiplier applied (0..1.50).",
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "description": "Status is the outbox relay state: \"pending\" or \"settled\".",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "TaskID is the associated task identifier, when applicable.",
+            "type": "string"
+          },
+          "tx_hash": {
+            "description": "TxHash is the on-chain settlement transaction hash once observed or finalized.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "network.WaitlistEntry": {
         "properties": {
           "status": {
@@ -1792,6 +3306,27 @@
           },
           "xHandle": {
             "description": "XHandle is the X handle to put on the waitlist: one to fifteen letters, digits\nand underscores, with or without a leading @. It is kept without the @ and in the\ncase it was given, and is never looked up. Send this or email, never both.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.enableResp": {
+        "properties": {
+          "accountToken": {
+            "description": "AccountToken is the caller's tunnel-account credential: their org's, or in a\nheld org their own. Treat it as a secret: it is what the CLI enables an\nenvironment with.",
+            "type": "string"
+          },
+          "controller": {
+            "description": "Controller is the public controller endpoint the CLI enables against.",
+            "type": "string"
+          },
+          "namespace": {
+            "description": "Namespace is the public frontend a share is published into, when the\ndeployment names one.",
+            "type": "string"
+          },
+          "urlTemplate": {
+            "description": "URLTemplate is the shape a share token expands to, so the CLI can print the\nresulting URL without asking again.",
             "type": "string"
           }
         },
@@ -1933,6 +3468,20 @@
         },
         "type": "object"
       },
+      "network.rotated": {
+        "properties": {
+          "ended": {
+            "description": "Ended is how many environments the rotated accounts had enabled. Each is\nended with its shares, so a machine that ran a tunnel on an account enables\nagain with the new credential.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pending": {
+            "description": "Pending says what this call could not rotate, and is empty when it rotated\neverything. In a held org an admin rotates their own account first and the\norg's own after it, so the org's failing to rotate is said here rather than\nkeeping them from their own; calling again tries it again.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "network.routerList": {
         "properties": {
           "routers": {
@@ -1980,6 +3529,44 @@
             "description": "Port is the port beside Host, and the one the DNS name intercepts.",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "network.shareView": {
+        "properties": {
+          "backend": {
+            "description": "Backend is the local endpoint the share proxies to.",
+            "type": "string"
+          },
+          "backendMode": {
+            "description": "BackendMode is how the tunnel serves the backend, e.g. proxy or web.",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "CreatedAt is when the share was opened, unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "token": {
+            "description": "Token is the share's own identifier, the leaf of its public URL.",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL is the share's public address, rendered from the deployment's URL template.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "network.sharesOut": {
+        "properties": {
+          "shares": {
+            "description": "Shares is the org's active shares — empty rather than absent when there are\nnone, or when the controller cannot be reached.",
+            "items": {
+              "$ref": "#/components/schemas/network.shareView"
+            },
+            "type": "array"
           }
         },
         "type": "object"

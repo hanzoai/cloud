@@ -29,7 +29,7 @@
     },
     {
       "description": "Read science health: Reports liveness of the /v1/science composition surface..",
-      "digest": "sha256:01354477fffcf6dd0ec11971f7a78fe0216d58d18bb40067204358578de8d185",
+      "digest": "sha256:fb951e7335d2e3a27e424b7001ea93341bb4bf1efdb8c55749441c38e38364ac",
       "name": "science_health",
       "service": "science",
       "type": "skill-md",
@@ -61,7 +61,7 @@
     },
     {
       "description": "Read science runs: Returns the complete cross-surface lineage for one shared run_id, preserving distinct study_id, benchmark_id, candidate_id, item_id, and trace_id links as well as every retained failed or partial operation..",
-      "digest": "sha256:1cb2694055520e894fc6b67f618215fc0afda558eca443d879ad0f748fa4ce3b",
+      "digest": "sha256:627d751d0725495e8f1aea507b5e91e683d7a2bff839924ecc60c52c64af9737",
       "name": "science_runs",
       "service": "science",
       "type": "skill-md",
