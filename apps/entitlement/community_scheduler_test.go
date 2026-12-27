@@ -4,7 +4,9 @@ package entitlement
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"math"
@@ -15,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	cloud "hanzo.ai/cloud/sdk"
 )
 
 type testKeypair struct {
@@ -713,4 +716,177 @@ func TestCohortSnapshotAndHTTPHandlers(t *testing.T) {
 	if snap.ByBackend[BackendWGPU].Qualifying != 1 || snap.ByBackend[BackendCPU].ScheduledDPlus1 != 1 || snap.ByBackend[BackendCUDA].ActiveCredited != 1 {
 		t.Fatalf("unexpected ByBackend breakdown: %+v", snap.ByBackend)
 	}
+}
+
+func TestCommunitySubmitReceiptMLDSA65AndPoAISinkForwarding(t *testing.T) {
+	day0 := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	day2Mid := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	day3Close := time.Date(2026, 12, 23, 0, 0, 30, 0, time.UTC)
+
+	prevSink := cloud.CurrentPoAIReceiptSink()
+	gotCh := make(chan cloud.ComputeOpReceipt, 8)
+	cloud.SetPoAIReceiptSink(func(_ context.Context, r cloud.ComputeOpReceipt) {
+		gotCh <- r
+	})
+	t.Cleanup(func() { cloud.SetPoAIReceiptSink(prevSink) })
+
+	t.Run("valid ml-dsa-65 community receipt accepted and forwarded to PoAI sink", func(t *testing.T) {
+		sched := NewCommunityScheduler(CommunitySchedulerConfig{})
+		kp := newTestKeypair(t)
+		node := makeQualifiedCommunityNode(t, "dev-mldsa-ok", "bob", "acme", BackendCUDA, 48, 50, 1000, kp, day0, day3Close)
+		if err := sched.RegisterNode(node); err != nil {
+			t.Fatalf("RegisterNode: %v", err)
+		}
+		if err := sched.EnqueueTask(CommunityTask{
+			TaskID: "lora-mldsa-01", Kind: TaskLoraStep, ModelID: "zen-35b-a3b", ModelParamsB: 35.0,
+			RequiredMemoryGB: 24, PayloadHash: "sha256-mldsa-01",
+		}); err != nil {
+			t.Fatalf("EnqueueTask: %v", err)
+		}
+		lease, err := sched.LeaseTask(LeaseRequest{DeviceID: "dev-mldsa-ok", Backend: BackendCUDA, Now: day2Mid})
+		if err != nil {
+			t.Fatalf("LeaseTask: %v", err)
+		}
+
+		issuedAt := day2Mid.Add(2 * time.Minute)
+		payload := ReceiptPayload{
+			LeaseID:          lease.LeaseID,
+			TaskID:           lease.TaskID,
+			TaskKind:         lease.TaskKind,
+			DeviceID:         lease.DeviceID,
+			EpochDate:        lease.EpochDate,
+			Nonce:            lease.Nonce,
+			OutputDigest:     "digest-mldsa-ok",
+			VerifierPassed:   true,
+			VerifierPassRate: 1.0,
+			FrobeniusNorm:    1.2,
+			CosineSimilarity: 0.97,
+			IssuedAt:         issuedAt,
+		}
+		rcptID, sig, err := SignReceipt(kp.priv, payload)
+		if err != nil {
+			t.Fatalf("SignReceipt: %v", err)
+		}
+
+		out, err := sched.SubmitReceipt(SubmitReceiptRequest{
+			ReceiptID: rcptID,
+			SigAlg:    ReceiptSigAlgMLDSA65,
+			Payload:   payload,
+			Signature: sig,
+			Now:       issuedAt,
+		})
+		if err != nil {
+			t.Fatalf("SubmitReceipt: %v", err)
+		}
+		if !out.Accepted || out.Slashed || out.ReceiptID != rcptID {
+			t.Fatalf("expected accepted outcome, got %+v", out)
+		}
+
+		select {
+		case forwarded := <-gotCh:
+			if !forwarded.Verified || forwarded.SigAlg != ReceiptSigAlgMLDSA65 {
+				t.Fatalf("forwarded receipt not verified ml-dsa-65: %+v", forwarded)
+			}
+			if forwarded.ReceiptID != rcptID || forwarded.Network != CommunityPoAINetwork {
+				t.Fatalf("unexpected receipt_id/network: %+v", forwarded)
+			}
+			if forwarded.WorkloadID != lease.LeaseID || forwarded.Model != "lora_step:lora-mldsa-01" || forwarded.Nonce != lease.Nonce {
+				t.Fatalf("unexpected workload/model/nonce: %+v", forwarded)
+			}
+			if forwarded.Org != "acme" || forwarded.Actor != "bob" || !strings.HasPrefix(forwarded.NodeID, "node-") {
+				t.Fatalf("unexpected org/actor/node: %+v", forwarded)
+			}
+			if len(forwarded.PayloadSHA256) != 64 || len(forwarded.ModelHash) != 64 || forwarded.Epoch != 20261222 {
+				t.Fatalf("unexpected digests/epoch: %+v", forwarded)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for verified community receipt in sdk PoAI sink")
+		}
+	})
+
+	t.Run("unsupported sig_alg rejected fail-closed and never forwarded", func(t *testing.T) {
+		sched := NewCommunityScheduler(CommunitySchedulerConfig{})
+		kp := newTestKeypair(t)
+		node := makeQualifiedCommunityNode(t, "dev-mldsa-alg", "carol", "acme", BackendCUDA, 48, 50, 1000, kp, day0, day3Close)
+		_ = sched.RegisterNode(node)
+		_ = sched.EnqueueTask(CommunityTask{
+			TaskID: "lora-mldsa-alg", Kind: TaskLoraStep, ModelID: "zen-35b-a3b", ModelParamsB: 35.0, PayloadHash: "h-alg",
+		})
+		lease, err := sched.LeaseTask(LeaseRequest{DeviceID: "dev-mldsa-alg", Now: day2Mid})
+		if err != nil {
+			t.Fatalf("LeaseTask: %v", err)
+		}
+		payload := ReceiptPayload{
+			LeaseID: lease.LeaseID, TaskID: lease.TaskID, TaskKind: lease.TaskKind,
+			DeviceID: lease.DeviceID, EpochDate: lease.EpochDate, Nonce: lease.Nonce,
+			OutputDigest: "d", VerifierPassed: true, VerifierPassRate: 1.0,
+			FrobeniusNorm: 1.0, CosineSimilarity: 0.95, IssuedAt: day2Mid.Add(time.Minute),
+		}
+		rcptID, sig, _ := SignReceipt(kp.priv, payload)
+		out, err := sched.SubmitReceipt(SubmitReceiptRequest{
+			ReceiptID: rcptID,
+			SigAlg:    "ed25519",
+			Payload:   payload,
+			Signature: sig,
+			Now:       day2Mid.Add(time.Minute),
+		})
+		if !errors.Is(err, ErrInvalidSignature) || out != nil {
+			t.Fatalf("unsupported sig_alg: want ErrInvalidSignature, got out=%+v err=%v", out, err)
+		}
+		select {
+		case extra := <-gotCh:
+			t.Fatalf("rejected unsupported sig_alg must not forward to PoAI sink: %+v", extra)
+		case <-time.After(150 * time.Millisecond):
+		}
+	})
+
+	t.Run("forged or tampered ml-dsa-65 signature rejected fail-closed and never forwarded", func(t *testing.T) {
+		sched := NewCommunityScheduler(CommunitySchedulerConfig{})
+		kp := newTestKeypair(t)
+		node := makeQualifiedCommunityNode(t, "dev-mldsa-bad", "mallory", "acme", BackendCUDA, 48, 50, 1000, kp, day0, day3Close)
+		_ = sched.RegisterNode(node)
+		_ = sched.EnqueueTask(CommunityTask{
+			TaskID: "lora-mldsa-bad", Kind: TaskLoraStep, ModelID: "zen-35b-a3b", ModelParamsB: 35.0, PayloadHash: "h-bad",
+		})
+		lease, err := sched.LeaseTask(LeaseRequest{DeviceID: "dev-mldsa-bad", Now: day2Mid})
+		if err != nil {
+			t.Fatalf("LeaseTask: %v", err)
+		}
+		payload := ReceiptPayload{
+			LeaseID: lease.LeaseID, TaskID: lease.TaskID, TaskKind: lease.TaskKind,
+			DeviceID: lease.DeviceID, EpochDate: lease.EpochDate, Nonce: lease.Nonce,
+			OutputDigest: "digest-original", VerifierPassed: true, VerifierPassRate: 1.0,
+			FrobeniusNorm: 1.0, CosineSimilarity: 0.95, IssuedAt: day2Mid.Add(time.Minute),
+		}
+		rcptID, sig, err := SignReceipt(kp.priv, payload)
+		if err != nil {
+			t.Fatalf("SignReceipt: %v", err)
+		}
+		// Flip a byte in the ML-DSA-65 signature to forge/tamper it.
+		sigRaw, err := base64.RawURLEncoding.DecodeString(sig)
+		if err != nil {
+			t.Fatalf("decode sig: %v", err)
+		}
+		sigRaw[0] ^= 0xff
+		forgedSig := base64.RawURLEncoding.EncodeToString(sigRaw)
+
+		out, err := sched.SubmitReceipt(SubmitReceiptRequest{
+			ReceiptID: rcptID,
+			SigAlg:    ReceiptSigAlgMLDSA65,
+			Payload:   payload,
+			Signature: forgedSig,
+			Now:       day2Mid.Add(time.Minute),
+		})
+		if err != nil {
+			t.Fatalf("SubmitReceipt forged sig returned error: %v", err)
+		}
+		if out.Accepted || !out.Slashed || out.SlashDecision == nil || out.SlashDecision.Reason != SlashReasonForgedSignature {
+			t.Fatalf("forged ml-dsa-65 signature must be rejected and slashed, got %+v", out)
+		}
+		select {
+		case extra := <-gotCh:
+			t.Fatalf("forged ml-dsa-65 receipt must not forward to PoAI sink: %+v", extra)
+		case <-time.After(150 * time.Millisecond):
+		}
+	})
 }

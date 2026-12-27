@@ -13,7 +13,9 @@ import (
 )
 
 // ComputeOpReceipt is the structured PoAI compute-operation receipt emitted via
-// zip's App.OnResult hook for succeeded billable or compute operations.
+// zip's App.OnResult hook for succeeded billable or compute operations, or
+// forwarded directly after cryptographic verification (e.g. ML-DSA-65 community
+// work receipts).
 type ComputeOpReceipt struct {
 	OperationID string    `json:"operation_id"`
 	Method      string    `json:"method"`
@@ -24,6 +26,23 @@ type ComputeOpReceipt struct {
 	DurationMs  int64     `json:"duration_ms"`
 	Status      string    `json:"status"`
 	EmittedAt   time.Time `json:"emitted_at"`
+
+	// Optional canonical PoAI v1 attestation fields populated when forwarding
+	// cryptographically verified receipts (such as FIPS 204 ML-DSA-65 community
+	// compute receipts).
+	ReceiptID     string `json:"receipt_id,omitempty"`
+	NodeID        string `json:"node_id,omitempty"`
+	Network       string `json:"network,omitempty"`
+	WorkloadID    string `json:"workload_id,omitempty"`
+	Model         string `json:"model,omitempty"`
+	ModelHash     string `json:"model_hash,omitempty"`
+	InputTokens   uint64 `json:"input_tokens,omitempty"`
+	OutputTokens  uint64 `json:"output_tokens,omitempty"`
+	Epoch         uint32 `json:"epoch,omitempty"`
+	Nonce         string `json:"nonce,omitempty"`
+	PayloadSHA256 string `json:"payload_sha256,omitempty"`
+	SigAlg        string `json:"sig_alg,omitempty"`
+	Verified      bool   `json:"verified,omitempty"`
 }
 
 // PoAIReceiptSink consumes structured compute-op receipts emitted asynchronously
@@ -93,6 +112,43 @@ func startPoAIWorker() {
 			}()
 		}
 	}()
+}
+
+func enqueuePoAIReceipt(ctx context.Context, sink PoAIReceiptSink, rec ComputeOpReceipt) {
+	if ctx == nil {
+		ctx = context.Background()
+	} else {
+		ctx = context.WithoutCancel(ctx)
+	}
+	poaiWorkerStart.Do(startPoAIWorker)
+	select {
+	case poaiDispatchCh <- poaiReceiptWork{
+		ctx:     ctx,
+		sink:    sink,
+		receipt: rec,
+	}:
+	default:
+		// Non-blocking: never stall callers if the receipt sink is saturated.
+	}
+}
+
+// DispatchPoAIReceipt delivers a pre-built structured PoAI receipt (such as a
+// cryptographically verified FIPS 204 ML-DSA-65 community work receipt) to the
+// process-wide PoAI receipt sink on the bounded non-blocking worker.
+//
+// Zero-overhead when no sink is registered; strictly non-blocking and panic-safe.
+func DispatchPoAIReceipt(ctx context.Context, rec ComputeOpReceipt) {
+	sink := CurrentPoAIReceiptSink()
+	if sink == nil {
+		return
+	}
+	if rec.EmittedAt.IsZero() {
+		rec.EmittedAt = time.Now().UTC()
+	}
+	if rec.Status == "" {
+		rec.Status = "ok"
+	}
+	enqueuePoAIReceipt(ctx, sink, rec)
 }
 
 // poaiComputePrefixes names compute/AI/network/device/settlement surfaces whose
@@ -183,14 +239,5 @@ func EmitPoAIReceipt(ctx context.Context, op zip.Op, err error) {
 		EmittedAt:   time.Now().UTC(),
 	}
 
-	poaiWorkerStart.Do(startPoAIWorker)
-	select {
-	case poaiDispatchCh <- poaiReceiptWork{
-		ctx:     context.WithoutCancel(ctx),
-		sink:    sink,
-		receipt: rec,
-	}:
-	default:
-		// Non-blocking: never stall request completion if the receipt sink is saturated.
-	}
+	enqueuePoAIReceipt(ctx, sink, rec)
 }

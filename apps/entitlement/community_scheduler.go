@@ -22,7 +22,9 @@ import (
 	"time"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/o11y/pkg/poaireceipt"
+	"zap-proto.io/zip"
 )
 
 // CommunityShareScope is the sole device share_scope value that opts a device's
@@ -350,12 +352,12 @@ func TierAllowsTask(tier DeviceTier, backend ComputeBackend, memoryGB int, task 
 }
 
 // CommunityNode is a community contributor device registered with the pull-queue.
-// It exposes ONLY its public compute capability and Ed25519 public key — never
-// any personal provider accounts, org fleet handles, or shell endpoints.
+// It exposes ONLY its public compute capability and FIPS 204 ML-DSA-65 public key —
+// never any personal provider accounts, org fleet handles, or shell endpoints.
 type CommunityNode struct {
 	Device                   Zen8ContributorDevice `json:"device"`
 	ShareScope               string                `json:"share_scope"`
-	PublicKey                string                `json:"public_key"` // 32-byte Ed25519 key, unpadded base64url
+	PublicKey                string                `json:"public_key"` // 1952-byte FIPS 204 ML-DSA-65 key, base64url/base64
 	Backend                  ComputeBackend        `json:"backend"`
 	MemoryGB                 int                   `json:"memory_gb"`
 	Tier                     DeviceTier            `json:"tier,omitempty"`
@@ -413,7 +415,8 @@ type ReceiptPayload struct {
 }
 
 // CanonicalReceiptPayload serializes p into a deterministic byte string covered
-// by both the Ed25519 device signature and the rcpt-<sha256[:16]> identifier.
+// by both the FIPS 204 ML-DSA-65 device signature (via poaireceipt ModelHash)
+// and the rcpt-<sha256[:16]> identifier.
 func CanonicalReceiptPayload(p ReceiptPayload) ([]byte, error) {
 	if !isFinite(p.VerifierPassRate) || !isFinite(p.FrobeniusNorm) || !isFinite(p.CosineSimilarity) {
 		return nil, errors.New("community: non-finite metric in receipt payload")
@@ -653,6 +656,7 @@ func ComputeFaultProofSHA256(reason Zen8SlashReason, deviceID, leaseID, taskID, 
 // SubmitReceiptRequest submits a signed receipt for a leased community task.
 type SubmitReceiptRequest struct {
 	ReceiptID             string         `json:"receipt_id"`
+	SigAlg                string         `json:"sig_alg,omitempty"` // canonical "ml-dsa-65" (default when omitted; any other value fails closed)
 	Payload               ReceiptPayload `json:"payload"`
 	Signature             string         `json:"signature"` // FIPS 204 ML-DSA-65 sig, base64url/base64
 	ObservedFrobeniusNorm *float64       `json:"observed_frobenius_norm,omitempty"`
@@ -1105,6 +1109,10 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 		now = s.cfg.Now().UTC()
 	}
 
+	if alg := strings.ToLower(strings.TrimSpace(req.SigAlg)); alg != "" && alg != ReceiptSigAlgMLDSA65 {
+		return nil, fmt.Errorf("%w: unsupported sig_alg %q (require %q)", ErrInvalidSignature, req.SigAlg, ReceiptSigAlgMLDSA65)
+	}
+
 	deviceID := strings.TrimSpace(req.Payload.DeviceID)
 	node, ok := s.nodes[deviceID]
 	if !ok {
@@ -1263,6 +1271,8 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 		Verified:  true,
 	})
 
+	forwardVerifiedCommunityPoAIReceipt(node, al.lease, vr, issuedAt)
+
 	eval := EvaluateZen8Contributor(node.Device, node.Heartbeats, node.Receipts, now)
 	if eval.State == ActiveCredited {
 		node.Device.PreviouslyActive = true
@@ -1285,6 +1295,56 @@ func (s *CommunityScheduler) SubmitReceipt(req SubmitReceiptRequest) (*SubmitOut
 		CreditEarned:     eval.CreditEarned,
 		AccessDecision:   &access,
 	}, nil
+}
+
+// forwardVerifiedCommunityPoAIReceipt dispatches an independently verified
+// canonical FIPS 204 ML-DSA-65 community receipt to cloud's process-wide PoAI
+// receipt sink when configured (zero-overhead when unset, strictly non-blocking).
+func forwardVerifiedCommunityPoAIReceipt(
+	node *CommunityNode,
+	lease TaskLease,
+	vr poaireceipt.ComputeReceipt,
+	issuedAt time.Time,
+) {
+	if cloud.CurrentPoAIReceiptSink() == nil {
+		return
+	}
+	op := zip.Op{
+		Method:      http.MethodPost,
+		Path:        "/v1/network/tasks/submit",
+		OperationID: "community_task_submit",
+	}
+	var durationMs int64
+	if !lease.IssuedAt.IsZero() && !issuedAt.Before(lease.IssuedAt) {
+		durationMs = issuedAt.Sub(lease.IssuedAt).Milliseconds()
+	}
+	if durationMs <= 0 {
+		durationMs = int64(vr.ComputeMs)
+	}
+	cloud.DispatchPoAIReceipt(context.Background(), cloud.ComputeOpReceipt{
+		OperationID:   op.OperationID,
+		Method:        op.Method,
+		Path:          op.Path,
+		SchemaHash:    cloud.ComputeOpSchemaHash(op),
+		Org:           node.Device.OrgID,
+		Actor:         node.Device.OwnerSubject,
+		DurationMs:    durationMs,
+		Status:        "ok",
+		EmittedAt:     issuedAt.UTC(),
+		ReceiptID:     vr.ReceiptID,
+		NodeID:        vr.NodeID,
+		Network:       vr.Network,
+		WorkloadID:    vr.WorkloadID,
+		Model:         vr.Model,
+		ModelHash:     vr.ModelHash,
+		InputTokens:   vr.InputTokens,
+		OutputTokens:  vr.OutputTokens,
+		Epoch:         vr.Epoch,
+		Nonce:         vr.Nonce,
+		PayloadSHA256: vr.PayloadSHA256,
+		SigAlg:        vr.SigAlg,
+		Verified:      true,
+	})
 }
 
 // EvaluateNode evaluates a registered community node at now and returns both its

@@ -355,10 +355,11 @@ func mountPlaneIngest(deps cloud.Deps) error {
 	return nil
 }
 
-// shutdownPlaneIngest deregisters the trace sink (a late export falls back to
-// the wire), stops the listeners, and closes the connection. Nil-safe.
+// shutdownPlaneIngest deregisters the trace and PoAI sinks (a late export falls
+// back to the wire), stops the listeners, and closes the connection. Nil-safe.
 func shutdownPlaneIngest(context.Context) error {
 	host.RegisterTraceSink(nil)
+	clearPoAISink()
 	ps := embeddedPlaneSink
 	if ps == nil {
 		return nil

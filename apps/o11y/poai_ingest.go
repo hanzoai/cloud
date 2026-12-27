@@ -8,16 +8,20 @@ package o11y
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	ds "github.com/hanzo-ds/go"
 	"hanzo.ai/cloud/internal/host"
+	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
@@ -26,7 +30,10 @@ import (
 	"zap-proto.io/zip"
 )
 
-const poaiIngestPath = o11yPrefix + "/poai/ingest"
+const (
+	poaiIngestPath     = o11yPrefix + "/poai/ingest"
+	poaiOpWriteTimeout = 5 * time.Second
+)
 
 func init() {
 	spec.Describe(poaiIngestPath, http.MethodPost,
@@ -109,7 +116,9 @@ func (s *datastorePoAISink) WriteSettlement(ctx context.Context, row poaireceipt
 }
 
 // installPoAISink wires the native Datastore writer behind /v1/o11y/poai/ingest
-// using the plane ingest connection already opened by mountPlaneIngest.
+// and registers the process-wide sdk.SetPoAIReceiptSink adapter so every
+// succeeded billable/compute zip op (and verified community PoAI receipt)
+// records into event.compute_receipt.
 func installPoAISink(conn ds.Conn, log luxlog.Logger) {
 	if conn == nil {
 		return
@@ -118,26 +127,197 @@ func installPoAISink(conn ds.Conn, log luxlog.Logger) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	err := s.ensureSchema(ctx)
 	cancel()
-	if err != nil {
+	if err != nil && log != nil {
 		log.Warn("poai ingest schema init deferred; will retry on first write", "err", err)
 	}
+	bindPoAISink(s, log)
+}
+
+// bindPoAISink attaches s as the active o11y PoAI sink and registers (or
+// clears, when s is nil) the corresponding cloud.SetPoAIReceiptSink adapter.
+func bindPoAISink(s poaireceipt.Sink, log luxlog.Logger) {
 	poaiIngestMu.Lock()
 	poaiSink = s
 	poaiIngestMu.Unlock()
+	if s == nil {
+		cloud.SetPoAIReceiptSink(nil)
+		return
+	}
+	cloud.SetPoAIReceiptSink(makePoAIOpSinkAdapter(log))
 }
 
-// clearPoAISink detaches the Datastore writer during shutdown so in-flight
-// requests fail closed with 503 instead of writing to a closing connection.
+// clearPoAISink detaches the Datastore writer and clears the process-wide PoAI
+// op receipt sink during shutdown so in-flight requests fail closed with 503
+// and no queued op receipt touches a closing connection.
 func clearPoAISink() {
-	poaiIngestMu.Lock()
-	poaiSink = nil
-	poaiIngestMu.Unlock()
+	bindPoAISink(nil, nil)
 }
 
 func currentPoAISink() poaireceipt.Sink {
 	poaiIngestMu.RLock()
 	defer poaiIngestMu.RUnlock()
 	return poaiSink
+}
+
+func makePoAIOpSinkAdapter(log luxlog.Logger) cloud.PoAIReceiptSink {
+	return func(ctx context.Context, rec cloud.ComputeOpReceipt) {
+		sink := currentPoAISink()
+		if sink == nil {
+			return
+		}
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		row := computeOpReceiptToRow(rec, strings.TrimSpace(env.Or("O11Y_POAI_NETWORK", "")))
+		wctx, cancel := context.WithTimeout(ctx, poaiOpWriteTimeout)
+		defer cancel()
+		if err := sink.WriteReceipt(wctx, row); err != nil && log != nil {
+			log.Warn("poai compute-op receipt write failed",
+				"op", rec.OperationID,
+				"claim_id", row.ClaimID,
+				"err", err,
+			)
+		}
+	}
+}
+
+func computeOpClaimDigest(rec cloud.ComputeOpReceipt, emitted time.Time) (claimID string, digestHex string) {
+	h := sha256.New()
+	for _, part := range []string{
+		"hanzo-poai-op-claim-v1",
+		strings.TrimSpace(rec.OperationID),
+		strings.TrimSpace(rec.Method),
+		strings.TrimSpace(rec.Path),
+		hex.EncodeToString(rec.SchemaHash[:]),
+		strings.TrimSpace(rec.Org),
+		strings.TrimSpace(rec.Actor),
+		strconv.FormatInt(rec.DurationMs, 10),
+		strings.TrimSpace(rec.Status),
+		strconv.FormatInt(emitted.UTC().UnixNano(), 10),
+		strings.TrimSpace(rec.ReceiptID),
+		strings.TrimSpace(rec.NodeID),
+		strings.TrimSpace(rec.Nonce),
+		strings.TrimSpace(rec.PayloadSHA256),
+	} {
+		_, _ = h.Write([]byte(part))
+		_, _ = h.Write([]byte{0})
+	}
+	digestHex = hex.EncodeToString(h.Sum(nil))
+	return "claim-" + digestHex[:32], digestHex
+}
+
+func computeOpReceiptToRow(rec cloud.ComputeOpReceipt, defaultNetwork string) poaireceipt.ComputeReceiptRow {
+	emitted := rec.EmittedAt.UTC()
+	if emitted.IsZero() {
+		emitted = time.Now().UTC()
+	}
+
+	claimID, digestHex := computeOpClaimDigest(rec, emitted)
+
+	network := strings.TrimSpace(rec.Network)
+	if network == "" {
+		network = strings.TrimSpace(defaultNetwork)
+	}
+	if network == "" {
+		network = "cloud"
+	}
+
+	epoch := rec.Epoch
+	if epoch == 0 {
+		epoch = uint32(emitted.Year()*10000 + int(emitted.Month())*100 + emitted.Day())
+	}
+
+	receiptID := strings.TrimSpace(rec.ReceiptID)
+	if receiptID == "" {
+		receiptID = "rcpt-" + digestHex[:16]
+	}
+
+	payloadSHA := strings.TrimSpace(rec.PayloadSHA256)
+	if payloadSHA == "" {
+		payloadSHA = digestHex
+	}
+
+	nodeID := strings.TrimSpace(rec.NodeID)
+	if nodeID == "" {
+		nodeID = "cloud-host"
+	}
+
+	workloadID := strings.TrimSpace(rec.WorkloadID)
+	if workloadID == "" {
+		workloadID = strings.TrimSpace(rec.OperationID)
+	}
+	if workloadID == "" {
+		workloadID = strings.TrimSpace(rec.Method) + ":" + strings.TrimSpace(rec.Path)
+	}
+
+	model := strings.TrimSpace(rec.Model)
+	if model == "" {
+		model = strings.TrimSpace(rec.Path)
+	}
+	if model == "" {
+		model = workloadID
+	}
+
+	modelHash := strings.TrimSpace(rec.ModelHash)
+	if modelHash == "" {
+		modelHash = hex.EncodeToString(rec.SchemaHash[:])
+	}
+
+	sigAlg := strings.TrimSpace(rec.SigAlg)
+	if sigAlg == "" {
+		sigAlg = "zip-op-v1"
+	}
+
+	nonce := strings.TrimSpace(rec.Nonce)
+	if nonce == "" {
+		nonce = claimID
+	}
+
+	var computeMs uint64
+	if rec.DurationMs > 0 {
+		computeMs = uint64(rec.DurationMs)
+	}
+
+	user := strings.TrimSpace(rec.Actor)
+	if user == "" {
+		user = strings.TrimSpace(rec.Org)
+	}
+	provider := strings.TrimSpace(rec.NodeID)
+	if provider == "" {
+		provider = strings.TrimSpace(rec.Org)
+	}
+	if provider == "" {
+		provider = "hanzo-cloud"
+	}
+
+	return poaireceipt.ComputeReceiptRow{
+		IngestedAtUnix: emitted.Unix(),
+		Network:        network,
+		Epoch:          epoch,
+		ClaimID:        claimID,
+		ReceiptLeaf:    payloadSHA,
+		Verified:       rec.Verified,
+		User:           user,
+		Provider:       provider,
+		Requests:       1,
+		Receipt: poaireceipt.ComputeReceipt{
+			Version:       poaireceipt.ReceiptVersion,
+			SigAlg:        sigAlg,
+			ReceiptID:     receiptID,
+			NodeID:        nodeID,
+			Network:       network,
+			WorkloadID:    workloadID,
+			Model:         model,
+			ModelHash:     modelHash,
+			InputTokens:   rec.InputTokens,
+			OutputTokens:  rec.OutputTokens,
+			ComputeMs:     computeMs,
+			Epoch:         epoch,
+			IssuedAtUnix:  emitted.Unix(),
+			Nonce:         nonce,
+			PayloadSHA256: payloadSHA,
+		},
+	}
 }
 
 type poaiIngestConfig struct {
