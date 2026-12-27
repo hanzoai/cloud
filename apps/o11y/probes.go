@@ -34,8 +34,10 @@ import (
 	"time"
 
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
-	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/iam"
+	"hanzo.ai/cloud/sdk/zapmux"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 
 	luxlog "lux.network/log"
 
@@ -130,7 +132,6 @@ var fleetTargets = []prober.Target{
 	{Name: "datastore", URL: "http://datastore-http.zt:8123/ping"},
 	{Name: "billing", URL: "http://cloud-http.zt:8000/v1/billing/health"},
 	{Name: "cloud", URL: "http://cloud-http.zt:8000/v1/health"},
-	{Name: "visor", URL: "http://visor.zt:19000/v1/health"},
 	{Name: "base", URL: "http://cloud-http.zt:8000/v1/base/health"},
 	// console.hanzo.ai was retired in favor of platform.hanzo.ai (universe#344).
 	{Name: "platform", URL: "https://platform.hanzo.ai/v1/health"},
@@ -143,6 +144,10 @@ var fleetTargets = []prober.Target{
 }
 
 // WHAT IS NOT HERE, AND WHY.
+//
+// visor is GONE from this list: the standalone visor runtime was retired in
+// favor of canonical native VM execution inside cloud, so dialing
+// visor.hanzo.svc:19000 / visor.zt:19000 produced continuous false alerts.
 //
 // hanzo-playground is GONE from this list: its standalone Deployment and Service
 // were retired when hanzo.bot moved to static hosting and cloud's embedded agent
@@ -267,7 +272,7 @@ func probeHTTPTransport() http.RoundTripper {
 
 	defTr := cloudzt.HTTPTransport(nil)
 	var (
-		tr     http.RoundTripper = defTr
+		tr     http.RoundTripper = &datastoreProbeTransport{def: defTr}
 		newZAP *dsdriver.ZAPClient
 	)
 	if zapDSN != "" {
@@ -319,24 +324,34 @@ type datastoreProbeTransport struct {
 }
 
 func (t *datastoreProbeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req != nil && req.URL != nil && strings.HasPrefix(req.URL.Hostname(), "datastore") {
-		if t.zap != nil {
-			if err := t.zap.Ping(req.Context()); err != nil {
-				return nil, err
+	if req != nil && req.URL != nil {
+		// Co-resident Cloud probes (kms, iam, commerce, billing, cloud, base, etc.)
+		// dispatch in-process via zapmux.DispatchDirect with zero loopback HTTP hops
+		// whenever Cloud's host adapter is mounted in this process.
+		if iam.IsLocalCloudHost(req.URL.Host) && strings.HasPrefix(req.URL.Path, "/v1/") {
+			if resp, handled, err := zapmux.Default().DispatchLocalHTTP(req); handled {
+				return resp, err
 			}
-			return &http.Response{
-				StatusCode: http.StatusOK,
-				Status:     "200 OK",
-				Proto:      "ZAP/1.0",
-				ProtoMajor: 1,
-				ProtoMinor: 0,
-				Header:     http.Header{"Content-Type": {"text/plain; charset=utf-8"}, "X-Hanzo-Transport": {"zap+pq"}},
-				Body:       io.NopCloser(strings.NewReader("Ok.\n")),
-				Request:    req,
-			}, nil
 		}
-		if t.ds != nil && req.URL.Scheme == "https" {
-			return t.ds.RoundTrip(req)
+		if strings.HasPrefix(req.URL.Hostname(), "datastore") {
+			if t.zap != nil {
+				if err := t.zap.Ping(req.Context()); err != nil {
+					return nil, err
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Status:     "200 OK",
+					Proto:      "ZAP/1.0",
+					ProtoMajor: 1,
+					ProtoMinor: 0,
+					Header:     http.Header{"Content-Type": {"text/plain; charset=utf-8"}, "X-Hanzo-Transport": {"zap+pq"}},
+					Body:       io.NopCloser(strings.NewReader("Ok.\n")),
+					Request:    req,
+				}, nil
+			}
+			if t.ds != nil && req.URL.Scheme == "https" {
+				return t.ds.RoundTrip(req)
+			}
 		}
 	}
 	return t.def.RoundTrip(req)

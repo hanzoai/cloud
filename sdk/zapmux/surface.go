@@ -17,9 +17,58 @@ import (
 	"time"
 
 	"github.com/valyala/fasthttp"
+	"hanzo.ai/cloud/sdk/iam"
 	"zap-proto.io/go/rpc"
 	"zap-proto.io/zip"
 )
+
+// DirectOpLocalHTTP is the zapmux DirectHandler operation name wired by
+// BindHostAdapters so co-resident Cloud subsystems (o11y probes, KMS login
+// broker, platform identity minter, SDK IAM exchanges) dispatch local /v1/*
+// requests in-process without loopback HTTP hops.
+const DirectOpLocalHTTP = "cloud.local.http"
+
+// HasDirect reports whether a DirectHandler is registered for opName.
+func (m *Mux) HasDirect(opName string) bool {
+	m.mu.RLock()
+	_, ok := m.direct[opName]
+	m.mu.RUnlock()
+	return ok
+}
+
+// DispatchLocalHTTP executes req directly against the co-resident host router
+// registered under DirectOpLocalHTTP, returning (resp, true, err) when handled
+// in-process or (nil, false, nil) when no local host adapter is bound.
+func (m *Mux) DispatchLocalHTTP(req *http.Request) (*http.Response, bool, error) {
+	if req == nil || req.URL == nil {
+		return nil, false, nil
+	}
+	var body []byte
+	if req.Body != nil && req.Body != http.NoBody {
+		var err error
+		body, err = io.ReadAll(io.LimitReader(req.Body, maxFrameBytes))
+		if err != nil {
+			return nil, true, err
+		}
+	}
+	args := map[string]any{
+		"method": req.Method,
+		"path":   req.URL.Path,
+		"query":  req.URL.RawQuery,
+		"host":   req.URL.Host,
+		"body":   body,
+	}
+	res, ok, err := m.DispatchDirect(req.Context(), "http", DirectOpLocalHTTP, args, req.Header)
+	if !ok || err != nil {
+		return nil, ok, err
+	}
+	resp, ok := res.(*http.Response)
+	if !ok || resp == nil {
+		return nil, true, fmt.Errorf("zapmux: unexpected local http response %T", res)
+	}
+	resp.Request = req
+	return resp, true, nil
+}
 
 // EndpointsDescriptor names the five explicit Cloud surface adapters backed by
 // the singular ZAP engine and composed service definitions.
@@ -353,6 +402,98 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 			out = out[:maxFrameBytes]
 		}
 		return append([]byte(nil), out...), uint32(rc.Response.StatusCode()), nil
+	}
+
+	// Register in-process local HTTP dispatch on zapmux.DispatchDirect so
+	// co-resident Cloud subsystems (o11y probes, KMS, IAM, platform) never
+	// bounce through loopback TCP/HTTP (http://cloud:8000 / cloud-http.zt:8000).
+	m.HandleDirect(DirectOpLocalHTTP, func(_ context.Context, _ string, args map[string]any, headers http.Header) (any, error) {
+		method, _ := args["method"].(string)
+		if method == "" {
+			method = http.MethodGet
+		}
+		targetPath, _ := args["path"].(string)
+		if targetPath == "" {
+			targetPath = "/"
+		}
+		rawQuery, _ := args["query"].(string)
+		host, _ := args["host"].(string)
+		body, _ := args["body"].([]byte)
+
+		rc := localReqCtxPool.Get().(*fasthttp.RequestCtx)
+		rc.Init2(localLoopbackConn, nil, false)
+		if host != "" {
+			rc.Request.SetHost(host)
+		} else {
+			rc.Request.SetHostBytes(bHostCloud)
+		}
+		rc.Request.Header.SetMethod(method)
+		rc.Request.URI().SetPath(targetPath)
+		if rawQuery != "" {
+			rc.Request.URI().SetQueryString(rawQuery)
+		}
+		for k, vals := range headers {
+			for i, v := range vals {
+				if i == 0 {
+					rc.Request.Header.Set(k, v)
+				} else {
+					rc.Request.Header.Add(k, v)
+				}
+			}
+		}
+		if len(body) > 0 {
+			rc.Request.SetBodyRaw(body)
+		}
+		defer func() {
+			_ = rc.Response.CloseBodyStream()
+			rc.Request.Reset()
+			rc.Response.Reset()
+			localReqCtxPool.Put(rc)
+		}()
+
+		getHandler()(rc)
+		var out []byte
+		if rc.Response.IsBodyStream() {
+			var buf bytes.Buffer
+			if err := rc.Response.BodyWriteTo(&buf); err != nil {
+				return nil, err
+			}
+			out = buf.Bytes()
+		} else {
+			out = rc.Response.Body()
+		}
+		if len(out) > maxFrameBytes {
+			out = out[:maxFrameBytes]
+		}
+		outCopy := append([]byte(nil), out...)
+		respHdr := make(http.Header)
+		for k, v := range rc.Response.Header.All() {
+			respHdr.Add(string(k), string(v))
+		}
+		respHdr.Set("X-Hanzo-Transport", "zap+direct")
+		status := rc.Response.StatusCode()
+		return &http.Response{
+			StatusCode:    status,
+			Status:        fmt.Sprintf("%d %s", status, http.StatusText(status)),
+			Proto:         "ZAP/1.0",
+			ProtoMajor:    1,
+			ProtoMinor:    0,
+			Header:        respHdr,
+			Body:          io.NopCloser(bytes.NewReader(outCopy)),
+			ContentLength: int64(len(outCopy)),
+		}, nil
+	})
+	if m == defaultMux {
+		iam.RegisterLocalDispatcher(func(req *http.Request) (*http.Response, error) {
+			resp, ok, err := m.DispatchLocalHTTP(req)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, fmt.Errorf("zapmux: local host dispatcher unavailable")
+			}
+			return resp, nil
+		})
 	}
 
 	m.Handle(MethodGraphQL, func(ctx context.Context, sess *Session, call rpc.Call) ([]byte, uint32, error) {

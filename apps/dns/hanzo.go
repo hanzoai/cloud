@@ -4,29 +4,20 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/sdk/env"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 // The Hanzo DNS control plane (hanzoai/dns, plugin/hanzodns) — the plane this
 // surface serves from.
 //
-// Its API IS this surface's contract: the addresses under /v1/dns are the plane's
-// own addresses, so every request here is the SAME call the caller made, issued
-// upstream under the caller's own identity. That is the whole of the relationship,
-// and it is why there is one send and not an operation per address — an interface
-// over it would have five identical implementations of one call.
-//
-// A SECOND plane is send's base and auth as a VALUE — where the request goes and
-// what it carries — because that is the only thing two planes can differ on while
-// both answering this contract. A plane speaking a different wire shape is not a
-// second backing for this surface at all; it is a different surface.
-
-// endpoint is the Hanzo Zero Trust fabric address for the DNS control-plane API.
-const endpoint = "http://dns.zt:8443"
+// Primary transport is native Pure-PQ mTLS 1.3 ZAP (:9654) configured via
+// HANZO_DNS_ZAP_ADDR (defaulting to hanzo-dns-zap.kube-system.svc:9654 /
+// dns.zt:9654). When HANZO_DNS_URL is explicitly configured to an http(s)
+// endpoint, clean HTTP fallback is used instead.
 
 // maxBody bounds the upstream response read: zone/record listings are small JSON, so
 // this caps a hostile or runaway upstream body.
@@ -41,24 +32,60 @@ const callTimeout = 15 * time.Second
 // validated bearer and the server-validated org, and cloud substitutes no service
 // credential (which would collapse tenants).
 type hanzoPlane struct {
+	zap  *zapPlaneClient
 	base string
 	http *http.Client
 }
 
 func newHanzoPlane() *hanzoPlane {
-	return &hanzoPlane{
-		base: strings.TrimRight(env.Or("HANZO_DNS_URL", endpoint), "/"),
-		http: &http.Client{
-			Timeout:   callTimeout,
-			Transport: cloudzt.HTTPTransport(nil),
-			// Do NOT follow upstream 3xx. Relay the redirect verbatim (status +
-			// Location) so responses pass through as claimed and a redirect can never
-			// silently re-target the request onto another host or path under this
-			// head's own (fresh-request, bearer-relay) identity.
-			CheckRedirect: func(*http.Request, []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
+	httpClient := &http.Client{
+		Timeout:   callTimeout,
+		Transport: cloudzt.HTTPTransport(nil),
+		// Do NOT follow upstream 3xx. Relay the redirect verbatim (status +
+		// Location) so responses pass through as claimed and a redirect can never
+		// silently re-target the request onto another host or path under this
+		// head's own (fresh-request, bearer-relay) identity.
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
 		},
+	}
+
+	zapEnv := strings.TrimSpace(os.Getenv("HANZO_DNS_ZAP_ADDR"))
+	urlEnv := strings.TrimSpace(os.Getenv("HANZO_DNS_URL"))
+
+	// 1. Explicit Pure-PQ ZAP address always wins.
+	if zapEnv != "" {
+		addrs := parseZAPAddrs(zapEnv)
+		var fallbackBase string
+		if urlEnv != "" && !isZAPSchemeURL(urlEnv) {
+			fallbackBase = strings.TrimRight(urlEnv, "/")
+		}
+		return &hanzoPlane{
+			zap:  newZAPPlaneClient(addrs),
+			base: fallbackBase,
+			http: httpClient,
+		}
+	}
+
+	// 2. Explicit HANZO_DNS_URL: supports zap:// / zap+pq:// OR clean HTTP fallback.
+	// A degenerate value (e.g. "/") trims to "" and fails closed with 503.
+	if urlEnv != "" {
+		if isZAPSchemeURL(urlEnv) {
+			return &hanzoPlane{
+				zap:  newZAPPlaneClient(parseZAPAddrs(urlEnv)),
+				http: httpClient,
+			}
+		}
+		return &hanzoPlane{
+			base: strings.TrimRight(urlEnv, "/"),
+			http: httpClient,
+		}
+	}
+
+	// 3. Default: Pure-PQ ZAP (:9654) — zero dead :8443 HTTP dependency.
+	return &hanzoPlane{
+		zap:  newZAPPlaneClient(defaultZAPAddrs),
+		http: httpClient,
 	}
 }
 
@@ -70,9 +97,20 @@ func newHanzoPlane() *hanzoPlane {
 // relayed. The host comes only from deployment config, never from the call, so no
 // path can re-target another host.
 func (h *hanzoPlane) send(ctx context.Context, c Call) (Answer, error) {
+	if h.zap != nil {
+		ans, err := h.zap.send(ctx, c)
+		if err == nil || h.base == "" {
+			return ans, err
+		}
+		// Fall back to explicitly configured HTTP URL only when both were set.
+	}
 	if h.base == "" {
 		return Answer{}, ErrUnconfigured
 	}
+	return h.sendHTTP(ctx, c)
+}
+
+func (h *hanzoPlane) sendHTTP(ctx context.Context, c Call) (Answer, error) {
 	target := h.base + c.Path
 	if c.Query != "" {
 		target += "?" + c.Query
@@ -90,8 +128,12 @@ func (h *hanzoPlane) send(ctx context.Context, c Call) (Answer, error) {
 	// re-validates it and derives the org from the `owner` claim; X-Org-Id carries the
 	// server-validated org for a trusted-proxy mode. Both are the caller's own
 	// identity, so org A can never reach org B.
-	req.Header.Set("Authorization", "Bearer "+c.Bearer)
-	req.Header.Set("X-Org-Id", c.Org)
+	if c.Bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Bearer)
+	}
+	if c.Org != "" {
+		req.Header.Set("X-Org-Id", c.Org)
+	}
 	if c.ContentType != "" {
 		req.Header.Set("Content-Type", c.ContentType)
 	}

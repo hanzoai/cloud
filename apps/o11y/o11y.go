@@ -1,7 +1,9 @@
 package o11y
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -18,6 +20,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/object"
 	"hanzo.ai/cloud/sdk/spec"
+	"hanzo.ai/cloud/sdk/zapmux"
 	module "hanzo.ai/o11y"
 	"zap-proto.io/zip"
 )
@@ -362,6 +365,74 @@ func orgOf(r *http.Request) string { return strings.TrimSpace(r.Header.Get("X-Or
 // the module now: module.Anonymous covers every family that serves a caller with
 // no principal. Nothing here takes data in — /v1/event is the one ingest.
 
+// DirectOpO11yRuntime is the zapmux DirectHandler operation name exposing the
+// in-process o11y runtime handler directly to co-resident Cloud callers without
+// loopback HTTP hops.
+const DirectOpO11yRuntime = "o11y.runtime"
+
+type directHTTPWriter struct {
+	hdr    http.Header
+	status int
+	buf    bytes.Buffer
+}
+
+func (w *directHTTPWriter) Header() http.Header         { return w.hdr }
+func (w *directHTTPWriter) WriteHeader(code int)        { w.status = code }
+func (w *directHTTPWriter) Write(p []byte) (int, error) { return w.buf.Write(p) }
+
+func registerRuntimeDirect(h http.Handler) {
+	if h == nil {
+		zapmux.Default().HandleDirect(DirectOpO11yRuntime, nil)
+		return
+	}
+	zapmux.Default().HandleDirect(DirectOpO11yRuntime, func(ctx context.Context, _ string, args map[string]any, headers http.Header) (any, error) {
+		method, _ := args["method"].(string)
+		if method == "" {
+			method = http.MethodGet
+		}
+		targetPath, _ := args["path"].(string)
+		if targetPath == "" {
+			targetPath = "/v1/o11y/health"
+		}
+		rawQuery, _ := args["query"].(string)
+		body, _ := args["body"].([]byte)
+
+		var rbody io.Reader = http.NoBody
+		if len(body) > 0 {
+			rbody = bytes.NewReader(body)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, "http://o11y.zt"+targetPath, rbody)
+		if err != nil {
+			return nil, err
+		}
+		req.URL.RawQuery = rawQuery
+		for k, vals := range headers {
+			for _, v := range vals {
+				req.Header.Add(k, v)
+			}
+		}
+		rec := &directHTTPWriter{hdr: make(http.Header)}
+		h.ServeHTTP(rec, req)
+		status := rec.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		out := append([]byte(nil), rec.buf.Bytes()...)
+		rec.hdr.Set("X-Hanzo-Transport", "zap+direct")
+		return &http.Response{
+			StatusCode:    status,
+			Status:        http.StatusText(status),
+			Proto:         "ZAP/1.0",
+			ProtoMajor:    1,
+			ProtoMinor:    0,
+			Header:        rec.hdr,
+			Body:          io.NopCloser(bytes.NewReader(out)),
+			ContentLength: int64(len(out)),
+			Request:       req,
+		}, nil
+	})
+}
+
 // runtimeHandler is the gated o11y runtime handler (the in-process runtime, or the
 // reverse-proxy fallback) — the SAME handler the hanzoai/o11y wildcard delegates to
 // via module.SetHandler. It is pinned here so the flat builder-query routes (query.go)
@@ -403,6 +474,7 @@ func mountRuntime(deps cloud.Deps) error {
 		})
 		gh := gate(swappable)
 		runtimeHandler = gh
+		registerRuntimeDirect(gh)
 		module.SetRuntime(module.Whole(gh))
 
 		ctx, cancel := context.WithCancel(context.Background())
@@ -447,6 +519,7 @@ func mountRuntime(deps cloud.Deps) error {
 	if env.Or("O11Y_UPSTREAM", "") == "" && !object.Production() {
 		gh := gate(localRuntimeHandler())
 		runtimeHandler = gh
+		registerRuntimeDirect(gh)
 		module.SetRuntime(module.Whole(gh))
 		log.Info("o11y runtime handler installed (embedded local mode; set O11Y_DATASTORE_DSN or O11Y_UPSTREAM for telemetry queries)")
 		return nil
@@ -651,6 +724,7 @@ func ShutdownO11y(ctx context.Context) error {
 		}
 	}
 	stopEmbeddedRuntime()
+	registerRuntimeDirect(nil)
 	stopProbes()
 	stopAlertToken()
 	stopNativeMetricsPush()

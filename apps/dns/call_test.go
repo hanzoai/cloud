@@ -56,17 +56,30 @@ func TestEveryAddressIsTheSameCall(t *testing.T) {
 }
 
 // TestWhereThePlaneIsIsConfiguration pins the one thing about the plane a
-// deployment chooses. A base that is not set at all leaves the in-cluster default,
-// which is why a standard deployment forwards with no configuration of its own.
+// deployment chooses: Pure-PQ ZAP (:9654) by default or via HANZO_DNS_ZAP_ADDR,
+// and clean HTTP fallback when HANZO_DNS_URL is explicitly configured.
 func TestWhereThePlaneIsIsConfiguration(t *testing.T) {
 	up := newStubDNS()
 	defer up.Close()
+
+	t.Setenv("HANZO_DNS_ZAP_ADDR", "")
 	t.Setenv("HANZO_DNS_URL", up.URL+"/")
-	if got := newHanzoPlane().base; got != up.URL {
-		t.Fatalf("base = %q, want %q with the trailing slash trimmed", got, up.URL)
+	p := newHanzoPlane()
+	if p.base != up.URL || p.zap != nil {
+		t.Fatalf("HTTP fallback: base=%q zap=%v, want base=%q zap=nil", p.base, p.zap, up.URL)
 	}
+
 	t.Setenv("HANZO_DNS_URL", "")
-	if got := newHanzoPlane().base; got != endpoint {
-		t.Fatalf("base = %q, want the in-cluster default %q", got, endpoint)
+	t.Setenv("HANZO_DNS_ZAP_ADDR", "zap://dns.zt:9654")
+	p = newHanzoPlane()
+	if p.zap == nil || len(p.zap.addrs) != 1 || p.zap.addrs[0] != "dns.zt:9654" {
+		t.Fatalf("explicit ZAP: addrs=%v, want [dns.zt:9654]", p.zap)
+	}
+
+	t.Setenv("HANZO_DNS_URL", "")
+	t.Setenv("HANZO_DNS_ZAP_ADDR", "")
+	p = newHanzoPlane()
+	if p.zap == nil || len(p.zap.addrs) != len(defaultZAPAddrs) || p.base != "" {
+		t.Fatalf("default plane: zap=%v base=%q, want Pure-PQ ZAP defaults %v and empty HTTP base", p.zap, p.base, defaultZAPAddrs)
 	}
 }

@@ -65,19 +65,24 @@ const (
 )
 
 // loginHTTPClient is the shared client for the IAM token exchange. Its transport
-// caps concurrent connections to the IAM host (loginMaxConnsPerHost) and disables
-// HTTP/2 so that cap is a real concurrency bound on the public login broker's
-// outbound fan-out. Timeouts are set so a slow or absent IAM cannot wedge a
-// connection open indefinitely.
-var loginHTTPClient = egress.ClientWithTransport(loginHTTPTimeout, func(tr *http.Transport) {
-	tr.MaxConnsPerHost = loginMaxConnsPerHost
-	tr.MaxIdleConns = loginMaxConnsPerHost
-	tr.MaxIdleConnsPerHost = loginMaxConnsPerHost
-	// Disable HTTP/2 so MaxConnsPerHost bounds CONCURRENCY: h2 would multiplex
-	// many in-flight exchanges over a single connection, defeating the ceiling.
-	tr.ForceAttemptHTTP2 = false
-	tr.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
-})
+// routes co-resident IAM token exchanges in-process via zapmux when IAM runs in
+// the same Cloud process (avoiding loopback HTTP to cloud:8000 / cloud.zt:8000),
+// and for remote IAM hosts caps concurrent outbound connections
+// (loginMaxConnsPerHost) with HTTP/2 disabled so the cap is a true concurrency
+// bound.
+var loginHTTPClient = func() *http.Client {
+	c := egress.ClientWithTransport(loginHTTPTimeout, func(tr *http.Transport) {
+		tr.MaxConnsPerHost = loginMaxConnsPerHost
+		tr.MaxIdleConns = loginMaxConnsPerHost
+		tr.MaxIdleConnsPerHost = loginMaxConnsPerHost
+		// Disable HTTP/2 so MaxConnsPerHost bounds CONCURRENCY: h2 would multiplex
+		// many in-flight exchanges over a single connection, defeating the ceiling.
+		tr.ForceAttemptHTTP2 = false
+		tr.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	})
+	c.Transport = iam.WrapLocalTransport(c.Transport)
+	return c
+}()
 
 // kmsLogin is the operator's universalAuth credential (kmsapi.Client.Login posts
 // exactly this shape). Both fields carry url:"-" because they have always been

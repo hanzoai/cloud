@@ -149,6 +149,9 @@ const MachineScope = "openid"
 // built here, and a caller holds the source and never the grant, so none asks
 // for the declared list by asking for nothing, or for a scope of its own.
 func ClientCredentials(ctx context.Context, id, secret, tokenURL, resource string) oauth2.TokenSource {
+	if ctx != nil && ctx.Value(oauth2.HTTPClient) == nil {
+		ctx = context.WithValue(ctx, oauth2.HTTPClient, Client)
+	}
 	cc := &clientcredentials.Config{
 		ClientID:     id,
 		ClientSecret: secret,
@@ -176,8 +179,12 @@ func MachineClient() (id, secret, endpoint string, ok bool) {
 	return id, secret, base + "/v1/iam/oauth/token", true
 }
 
-// iamClient bounds every call this deployment makes to IAM's token endpoint.
-var Client = &http.Client{Timeout: 30 * time.Second}
+// Client bounds every call this deployment makes to IAM's token endpoint and
+// routes co-resident IAM calls in-process via zapmux when local.
+var Client = &http.Client{
+	Timeout:   30 * time.Second,
+	Transport: WrapLocalTransport(http.DefaultTransport),
+}
 
 // IAMExternal reports whether this deployment NAMES a separate IAM, as opposed
 // to being the IAM itself (the embedded subsystem).

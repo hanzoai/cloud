@@ -114,6 +114,7 @@ const relay = " The plane owns the authoritative zone and record store behind " 
 // through the same registry openapi.Register uses, so a description renders only
 // while the router actually serves its route.
 func init() {
+	spec.Open(prefix+"/health", http.MethodGet)
 	for _, r := range routes {
 		spec.Describe(r.path, r.method, r.summary, r.lead+relay)
 	}
@@ -143,20 +144,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 // forward relays one /v1/dns request to the DNS control plane under the CALLER'S
 // OWN validated identity and returns the plane's response verbatim.
+//
+// GET /v1/dns/health is an unauthenticated readiness probe that genuinely checks
+// the DNS backend (returning 200 when healthy, 502 when unreachable, 503 when
+// unconfigured) instead of masking a backend failure behind 401.
 func (e *edge) forward(c *zip.Ctx) error {
-	// Fail closed: only a validated principal with a real org proceeds. A forged or
-	// anonymous X-Org-Id yields ("", false) and is refused HERE -- it never reaches
-	// the DNS plane. This is the cloud-side tenant check; the DNS plane enforces its
-	// own org-scoping on top.
-	org, ok := principal.Org(c)
-	if !ok {
-		// principal.Refused decides the status — 401 for nobody, 403 for a caller
-		// with no tenant — and this plane's envelope carries it.
-		var he *zip.HTTPError
-		errors.As(principal.Refused(c), &he)
-		return c.JSON(he.Status, fail(strings.ToLower(http.StatusText(he.Status)), he.Msg))
-	}
-
 	// Path + query pass through verbatim, but ONLY within /v1/dns. uri.Path() is
 	// normalized and decoded by ONE layer, so a single-encoded dot-segment traversal
 	// has ALREADY been resolved here -- e.g. /v1/dns/../../admin normalizes to
@@ -180,32 +172,45 @@ func (e *edge) forward(c *zip.Ctx) error {
 		return c.JSON(http.StatusBadRequest, fail("bad_request", "path must be under /v1/dns"))
 	}
 
-	// BEARER RELAY -- the caller's OWN validated bearer, unchanged. The DNS plane
-	// re-validates it and derives the org from the `owner` claim; cloud substitutes
-	// NO service credential. X-Org-Id carries the server-validated org for a
-	// trusted-proxy DNS mode. Both are the caller's own identity, so org A can never
-	// reach org B. Because this is a fresh request, no other inbound header crosses.
-	//
-	// REFUSE HERE when there is no relayable bearer, rather than forwarding without
-	// one. CallerBearer returns "" for an API KEY (middleware_identity: `tok == "" ||
-	// isAPIKey(tok)`), because a pk-/sk- key is not a JWT and the OIDC-gated DNS
-	// plane cannot validate it. This head was written for the console, which carries
-	// a session bearer, so that case went unhandled: the request was forwarded with
-	// NO Authorization at all and the caller got the DNS plane's own
-	// {"code":"unauthorized","message":"missing Authorization header"} -- an upstream
-	// error that reads like the DNS plane is broken, when the real answer is that
-	// this credential type cannot reach it. Measured against the live plane
-	// (ghcr.io/hanzoai/dns:0.11.1) with an API key: exactly that 401.
-	//
-	// Failing closed here also keeps the tenant story honest. X-Org-Id is set below
-	// from the server-validated org, so a headerless forward would arrive carrying an
-	// org claim and no proof of identity -- safe only for as long as the DNS plane
-	// keeps rejecting it. Cloud should not depend on an upstream to refuse what it
-	// can refuse itself.
-	bearer := cloud.CallerBearer(c)
-	if bearer == "" {
-		return c.JSON(http.StatusUnauthorized, fail("unauthorized",
-			"the DNS plane requires a session bearer; an API key cannot be relayed to it"))
+	var (
+		org    string
+		bearer string
+	)
+	isHealth := c.Method() == http.MethodGet && p == prefix+"/health"
+	if isHealth {
+		// Health genuinely probes the DNS backend even without a session bearer so
+		// an unreachable DNS plane surfaces as 502 instead of being masked by 401.
+		// If a validated principal happens to be present, pass its verified values
+		// through; never relay an unvalidated X-Org-Id.
+		if verifiedOrg, ok := principal.Org(c); ok {
+			org = verifiedOrg
+			bearer = cloud.CallerBearer(c)
+		}
+	} else {
+		// Fail closed: only a validated principal with a real org proceeds. A forged or
+		// anonymous X-Org-Id yields ("", false) and is refused HERE -- it never reaches
+		// the DNS plane. This is the cloud-side tenant check; the DNS plane enforces its
+		// own org-scoping on top.
+		var ok bool
+		org, ok = principal.Org(c)
+		if !ok {
+			// principal.Refused decides the status — 401 for nobody, 403 for a caller
+			// with no tenant — and this plane's envelope carries it.
+			var he *zip.HTTPError
+			errors.As(principal.Refused(c), &he)
+			return c.JSON(he.Status, fail(strings.ToLower(http.StatusText(he.Status)), he.Msg))
+		}
+
+		// BEARER RELAY -- the caller's OWN validated bearer, unchanged. The DNS plane
+		// re-validates it and derives the org from the `owner` claim; cloud substitutes
+		// NO service credential. X-Org-Id carries the server-validated org for a
+		// trusted-proxy DNS mode. Both are the caller's own identity, so org A can never
+		// reach org B. Because this is a fresh request, no other inbound header crosses.
+		bearer = cloud.CallerBearer(c)
+		if bearer == "" {
+			return c.JSON(http.StatusUnauthorized, fail("unauthorized",
+				"the DNS plane requires a session bearer; an API key cannot be relayed to it"))
+		}
 	}
 
 	// The plane reads VALUES and never a request: the head has already decided the

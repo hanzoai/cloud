@@ -111,6 +111,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	if tokenURL == "" {
 		if base := iam.BaseURL(deps.IAMIssuer); base != "" {
 			tokenURL = base + "/v1/iam/oauth/token"
+		} else if iam.HasLocalDispatcher() {
+			// Co-resident IAM mounted in this Cloud process: dispatch in-process
+			// via zapmux without requiring an external loopback HTTP URL.
+			tokenURL = "http://cloud.zt:8000/v1/iam/oauth/token"
 		}
 	}
 	s := &cloud.Service[state]{Base: cloud.NewBase(deps, "kms"), State: state{

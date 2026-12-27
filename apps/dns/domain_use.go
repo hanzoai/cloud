@@ -1,7 +1,6 @@
 package dns
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -73,11 +72,14 @@ func buildState(b cloud.Base) (state, error) {
 		return state{}, fmt.Errorf("domain: open the ownership store: %w", err)
 	}
 	biller := &meterBiller{rm: b.Bill}
+	var zonePlane *hanzoPlane
+	if strings.TrimSpace(env.Or("HANZO_DNS_ZAP_ADDR", "")) != "" || strings.TrimSpace(env.Or("HANZO_DNS_URL", "")) != "" {
+		zonePlane = newHanzoPlane()
+	}
 	zones := &hanzodnsZones{
-		base: strings.TrimRight(env.Or("HANZO_DNS_URL", ""), "/"),
-		ns:   cfg.Nameservers,
-		http: &http.Client{Timeout: 10 * time.Second},
-		log:  b.Log,
+		plane: zonePlane,
+		ns:    cfg.Nameservers,
+		log:   b.Log,
 	}
 	svc := NewService(reg, biller, zones, holdings, cfg)
 	opened = holdings
@@ -185,36 +187,35 @@ func (m *meterBiller) Capture(org string, cents int64) {
 // ── DNS adapter (hanzoai/dns) ──────────────────────────────────────────────────────
 
 // hanzodnsZones ensures an authoritative zone exists in hanzoai/dns for a purchased
-// domain and reports the Hanzo nameservers to point it at. When HANZO_DNS_URL is
-// unset it is a no-op that still returns the nameservers, so a registration always
-// points at Hanzo's NS even before the zone control plane is wired in an environment.
+// domain and reports the Hanzo nameservers to point it at. When neither
+// HANZO_DNS_ZAP_ADDR nor HANZO_DNS_URL is configured it is a no-op that still
+// returns the nameservers, so a registration always points at Hanzo's NS even
+// before the zone control plane is wired in an environment.
 type hanzodnsZones struct {
-	base string
-	ns   []string
-	http *http.Client
-	log  luxlog.Logger
+	plane *hanzoPlane
+	ns    []string
+	log   luxlog.Logger
 }
 
 func (z *hanzodnsZones) EnsureZone(ctx context.Context, org, domainName string) ([]string, error) {
-	if z.base == "" {
+	if z.plane == nil {
 		return z.ns, nil
 	}
 	payload, _ := json.Marshal(map[string]any{"zone": domainName, "orgId": org})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, z.base+"/v1/dns/zones", bytes.NewReader(payload))
-	if err != nil {
-		return z.ns, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Org-Id", org)
-	resp, err := z.http.Do(req)
+	ans, err := z.plane.send(ctx, Call{
+		Org:         org,
+		Method:      http.MethodPost,
+		Path:        "/v1/dns/zones",
+		ContentType: "application/json",
+		Body:        payload,
+	})
 	if err != nil {
 		z.log.Warn("hanzodns ensure-zone failed (registering against Hanzo NS anyway)", "domain", domainName, "err", err)
 		return z.ns, err
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode/100 != 2 && resp.StatusCode != http.StatusConflict {
-		z.log.Warn("hanzodns ensure-zone non-2xx (continuing)", "domain", domainName, "status", resp.StatusCode)
-		return z.ns, errors.New("hanzodns: status " + strconv.Itoa(resp.StatusCode))
+	if ans.Status/100 != 2 && ans.Status != http.StatusConflict {
+		z.log.Warn("hanzodns ensure-zone non-2xx (continuing)", "domain", domainName, "status", ans.Status)
+		return z.ns, errors.New("hanzodns: status " + strconv.Itoa(ans.Status))
 	}
 	return z.ns, nil
 }

@@ -53,6 +53,7 @@ import (
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/secret"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -344,12 +345,19 @@ func newKMSOrgIdentity(kms secret.Store, iamIssuer, brand string) tenantKMSIdent
 	}
 	id := &kmsOrgIdentity{kms: kms}
 	token := env.Or("IAM_SERVICE_TOKEN", "")
-	if base := iam.BaseURL(iamIssuer); base != "" && token != "" {
+	base := iam.BaseURL(iamIssuer)
+	if base == "" && iam.HasLocalDispatcher() {
+		base = "http://cloud.zt:8000"
+	}
+	if base != "" && token != "" {
 		id.mint = &identityMinter{
 			upsertURL:    base + "/v1/iam/admin/applications/upsert",
 			serviceToken: token,
 			cert:         "cert-" + brand,
-			hc:           &http.Client{Timeout: 10 * time.Second},
+			hc: &http.Client{
+				Timeout:   10 * time.Second,
+				Transport: iam.WrapLocalTransport(cloudzt.HTTPTransport(nil)),
+			},
 		}
 	}
 	return id
