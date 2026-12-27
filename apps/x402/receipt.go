@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	luxlog "lux.network/log"
 
 	protocol "hanzo.ai/commerce/payment/x402"
@@ -132,7 +132,7 @@ func untilOf(a protocol.Authorization) int64 {
 
 func keccak(parts ...[]byte) [32]byte {
 	var out [32]byte
-	copy(out[:], crypto.Keccak256(parts...))
+	copy(out[:], evm.Keccak256(parts...))
 	return out
 }
 

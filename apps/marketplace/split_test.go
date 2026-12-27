@@ -56,7 +56,7 @@ import (
 	"hanzo.ai/cloud/sdk/kit"
 	"hanzo.ai/cloud/sdk/meter"
 	protocol "hanzo.ai/commerce/payment/x402"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -274,7 +274,7 @@ func splitFleet(t *testing.T) *fleet {
 	t.Setenv("CLOUD_X402_ASSET", testAsset)
 
 	f := &fleet{t: t, kids: map[string]*exec.Cmd{}, events: planetest.Events(t)}
-	f.key, _ = crypto.GenerateKey()
+	f.key, _ = evm.GenerateKey()
 
 	// THIS process is the tools binary. Assert it, rather than assume it: another
 	// test in this package mounts marketplace, which installs the charger and the

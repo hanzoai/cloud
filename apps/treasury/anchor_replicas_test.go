@@ -16,11 +16,49 @@ import (
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/namespace"
-	"lux.network/geth/common"
-	"lux.network/geth/core/types"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	luxlog "lux.network/log"
 )
+
+// legacyTxNonce reads the nonce (first element) of an RLP-encoded legacy tx
+// (lux.network/crypto/evm does not yet expose Transaction.UnmarshalBinary).
+func legacyTxNonce(raw []byte) (uint64, error) {
+	if len(raw) == 0 {
+		return 0, fmt.Errorf("empty transaction")
+	}
+	b := raw[0]
+	var pos int
+	switch {
+	case b >= 0xc0 && b <= 0xf7:
+		pos = 1
+	case b > 0xf7:
+		pos = 1 + int(b-0xf7)
+	default:
+		return 0, fmt.Errorf("expected RLP list, got 0x%02x", b)
+	}
+	if pos >= len(raw) {
+		return 0, fmt.Errorf("truncated RLP transaction")
+	}
+	nb := raw[pos]
+	switch {
+	case nb < 0x80:
+		return uint64(nb), nil
+	case nb == 0x80:
+		return 0, nil
+	case nb > 0x80 && nb <= 0x88:
+		n := int(nb - 0x80)
+		if pos+1+n > len(raw) {
+			return 0, fmt.Errorf("truncated RLP nonce")
+		}
+		var v uint64
+		for _, d := range raw[pos+1 : pos+1+n] {
+			v = (v << 8) | uint64(d)
+		}
+		return v, nil
+	default:
+		return 0, fmt.Errorf("unexpected RLP nonce prefix 0x%02x", nb)
+	}
+}
 
 // chain is the part of an EVM node an anchor talks to, and as strict about the one
 // thing that matters here: a transaction is accepted only at the sender's next nonce,
@@ -66,21 +104,23 @@ func (c *chain) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "eth_sendRawTransaction":
 		var raw string
 		_ = json.Unmarshal(req.Params[0], &raw)
-		var tx types.Transaction
-		if err := tx.UnmarshalBinary(common.FromHex(raw)); err != nil {
+		rawBytes := evm.FromHex(raw)
+		nonce, err := legacyTxNonce(rawBytes)
+		if err != nil {
 			reply(nil, "bad transaction: "+err.Error())
 			return
 		}
+		txHash := evm.Keccak256Hash(rawBytes).Hex()
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		if tx.Nonce() != uint64(len(c.nonces)) {
+		if nonce != uint64(len(c.nonces)) {
 			c.refuse++
-			reply(nil, fmt.Sprintf("nonce too low: next %d, tx %d", len(c.nonces), tx.Nonce()))
+			reply(nil, fmt.Sprintf("nonce too low: next %d, tx %d", len(c.nonces), nonce))
 			return
 		}
-		c.nonces = append(c.nonces, tx.Nonce())
-		c.hashes[tx.Hash().Hex()] = true
-		reply(tx.Hash().Hex(), "")
+		c.nonces = append(c.nonces, nonce)
+		c.hashes[txHash] = true
+		reply(txHash, "")
 	case "eth_getTransactionReceipt":
 		var h string
 		_ = json.Unmarshal(req.Params[0], &h)
@@ -115,14 +155,14 @@ func TestTwoReplicasAnchorInTurn(t *testing.T) {
 		rpc := httptest.NewServer(node)
 		defer rpc.Close()
 
-		priv, err := crypto.GenerateKey()
+		priv, err := evm.GenerateKey()
 		if err != nil {
 			t.Fatal(err)
 		}
-		BindAnchorSigner(common.Address(crypto.PubkeyToAddress(priv.PublicKey)), func(_ context.Context, hash []byte) ([]byte, error) {
-			return crypto.Sign(hash, priv)
+		BindAnchorSigner(evm.PubkeyToAddress(priv.PublicKey), func(_ context.Context, hash []byte) ([]byte, error) {
+			return evm.Sign(hash, priv)
 		})
-		t.Cleanup(func() { BindAnchorSigner(common.Address{}, nil) })
+		t.Cleanup(func() { BindAnchorSigner(evm.Address{}, nil) })
 
 		var books []*sqlstore.Store
 		for range 2 {

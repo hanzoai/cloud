@@ -119,7 +119,7 @@ require (
 	k8s.io/api v0.36.2
 	k8s.io/apimachinery v0.36.2
 	k8s.io/client-go v0.36.2
-	lux.network/crypto v1.20.18
+	lux.network/crypto v1.20.19-0.20261227084607-c7391f20e4e2
 	lux.network/geth v1.20.8
 	lux.network/ids v1.3.6
 	lux.network/kms v1.12.29

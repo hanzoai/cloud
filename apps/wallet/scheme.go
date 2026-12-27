@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // Scheme identifies the cryptographic signature family backing a wallet.
@@ -85,7 +85,7 @@ func pqAddress(scheme string, pubKeyBytes []byte) string {
 	buf = append(buf, scheme...)
 	buf = append(buf, 0)
 	buf = append(buf, pubKeyBytes...)
-	sum := crypto.Keccak256(buf)
+	sum := evm.Keccak256(buf)
 	return "0x" + hex.EncodeToString(sum[12:])
 }
 

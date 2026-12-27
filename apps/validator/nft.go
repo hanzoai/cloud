@@ -18,11 +18,7 @@ import (
 	"strconv"
 	"strings"
 
-	ethereum "lux.network/geth"
-	"lux.network/geth/accounts/abi"
-	"lux.network/geth/common"
-	"lux.network/geth/crypto"
-	"lux.network/geth/ethclient"
+	"lux.network/crypto/evm"
 )
 
 // GenesisNFTContract is the ETH-mainnet ERC-721 whose Validator-tier tokens gate
@@ -31,35 +27,22 @@ import (
 // re-mint). NEVER the dead C-Chain copy or the GaugeController mis-address.
 const GenesisNFTContract = "0x31e0F919C67ceDd2Bc3E294340Dc900735810311"
 
-// erc721OwnerBalanceABI is the minimal read surface: ownerOf(tokenId) proves who
-// holds a SPECIFIC slot; balanceOf(owner) is retained for holder-count views.
-const erc721OwnerBalanceABI = `[
-  {"constant":true,"inputs":[{"name":"tokenId","type":"uint256"}],"name":"ownerOf","outputs":[{"name":"","type":"address"}],"stateMutability":"view","type":"function"},
-  {"constant":true,"inputs":[{"name":"owner","type":"address"}],"name":"balanceOf","outputs":[{"name":"","type":"uint256"}],"stateMutability":"view","type":"function"}
-]`
-
 // nftReader reads ownership from an EVM chain. Config-driven (RPC + contract)
 // so testnet points at a testnet deployment without a code change.
 type nftReader struct {
 	rpc      string
-	contract common.Address
+	contract evm.Address
 	// validatorSlots is the Validator-tier bound: tokenIds in [1, validatorSlots]
 	// are validator slots (the tokenId IS the slot). Matches the portal's
 	// VALIDATOR_SLOTS_AUTHORIZED and lux/tokenomics eth-authorized-supply.
 	validatorSlots uint64
-	parsed         abi.ABI
 }
 
 func newNFTReader(rpcURL, contract string, validatorSlots uint64) (*nftReader, error) {
-	parsed, err := abi.JSON(strings.NewReader(erc721OwnerBalanceABI))
-	if err != nil {
-		return nil, fmt.Errorf("parse ERC-721 ABI: %w", err)
-	}
 	return &nftReader{
 		rpc:            rpcURL,
-		contract:       common.HexToAddress(contract),
+		contract:       evm.HexToAddress(contract),
 		validatorSlots: validatorSlots,
-		parsed:         parsed,
 	}, nil
 }
 
@@ -71,28 +54,21 @@ func (r *nftReader) isValidatorTier(tokenID uint64) bool {
 
 // ownerOf reads the on-chain owner of tokenId. A revert (nonexistent token)
 // surfaces as an error, never a zero address masquerading as an owner.
-func (r *nftReader) ownerOf(ctx context.Context, tokenID uint64) (common.Address, error) {
-	cl, err := ethclient.DialContext(ctx, r.rpc)
+func (r *nftReader) ownerOf(ctx context.Context, tokenID uint64) (evm.Address, error) {
+	cl, err := evm.DialContext(ctx, r.rpc)
 	if err != nil {
-		return common.Address{}, fmt.Errorf("dial eth rpc: %w", err)
+		return evm.Address{}, fmt.Errorf("dial eth rpc: %w", err)
 	}
 	defer cl.Close()
 
-	data, err := r.parsed.Pack("ownerOf", new(big.Int).SetUint64(tokenID))
+	data := evm.PackCall("ownerOf(uint256)", evm.PackUint256(new(big.Int).SetUint64(tokenID)))
+	out, err := cl.CallContract(ctx, evm.CallMsg{To: &r.contract, Data: data}, nil)
 	if err != nil {
-		return common.Address{}, fmt.Errorf("pack ownerOf: %w", err)
+		return evm.Address{}, fmt.Errorf("ownerOf(%d) call: %w", tokenID, err)
 	}
-	out, err := cl.CallContract(ctx, ethereum.CallMsg{To: &r.contract, Data: data}, nil)
+	owner, err := evm.UnpackAddress(out)
 	if err != nil {
-		return common.Address{}, fmt.Errorf("ownerOf(%d) call: %w", tokenID, err)
-	}
-	vals, err := r.parsed.Unpack("ownerOf", out)
-	if err != nil || len(vals) == 0 {
-		return common.Address{}, fmt.Errorf("ownerOf(%d) decode: %w", tokenID, err)
-	}
-	owner, ok := vals[0].(common.Address)
-	if !ok {
-		return common.Address{}, fmt.Errorf("ownerOf(%d): unexpected return type", tokenID)
+		return evm.Address{}, fmt.Errorf("ownerOf(%d) decode: %w", tokenID, err)
 	}
 	return owner, nil
 }
@@ -101,7 +77,7 @@ func (r *nftReader) ownerOf(ctx context.Context, tokenID uint64) (common.Address
 // tokenId. It fails closed: a non-validator tier, a read error, or an owner
 // mismatch all reject. This is the on-chain half of the entitlement proof; the
 // wallet-control half is recoverSigner.
-func (r *nftReader) verifyOwnership(ctx context.Context, tokenID uint64, addr common.Address) error {
+func (r *nftReader) verifyOwnership(ctx context.Context, tokenID uint64, addr evm.Address) error {
 	if !r.isValidatorTier(tokenID) {
 		return fmt.Errorf("token %d is not a Validator-tier slot (1..%d)", tokenID, r.validatorSlots)
 	}
@@ -132,28 +108,26 @@ func challengeMessage(org string, tokenID uint64, nonce string) string {
 // personal_sign signature over `message`. sigHex is the 65-byte r‖s‖v signature
 // (v as 27/28 or 0/1) as returned by window.ethereum personal_sign. Mirrors the
 // recovery in apps/wallet/anchor.go.
-func recoverSigner(message, sigHex string) (common.Address, error) {
+func recoverSigner(message, sigHex string) (evm.Address, error) {
 	sig, err := hex.DecodeString(strings.TrimPrefix(strings.TrimSpace(sigHex), "0x"))
 	if err != nil {
-		return common.Address{}, fmt.Errorf("decode signature hex: %w", err)
+		return evm.Address{}, fmt.Errorf("decode signature hex: %w", err)
 	}
 	if len(sig) != 65 {
-		return common.Address{}, fmt.Errorf("signature must be 65 bytes, got %d", len(sig))
+		return evm.Address{}, fmt.Errorf("signature must be 65 bytes, got %d", len(sig))
 	}
-	// personal_sign yields v ∈ {27,28}; crypto.SigToPub wants {0,1}.
+	// personal_sign yields v ∈ {27,28}; evm.SigToPub wants {0,1}.
 	if sig[64] >= 27 {
 		sig[64] -= 27
 	}
 	if sig[64] > 1 {
-		return common.Address{}, fmt.Errorf("invalid signature recovery id %d", sig[64])
+		return evm.Address{}, fmt.Errorf("invalid signature recovery id %d", sig[64])
 	}
-	pub, err := crypto.SigToPub(personalSignHash(message), sig)
+	pub, err := evm.SigToPub(personalSignHash(message), sig)
 	if err != nil {
-		return common.Address{}, fmt.Errorf("recover pubkey: %w", err)
+		return evm.Address{}, fmt.Errorf("recover pubkey: %w", err)
 	}
-	// luxfi/crypto returns its OWN common.Address ([20]byte); convert to the
-	// luxfi/geth common.Address the ethclient/ABI path uses (identical layout).
-	return common.Address(crypto.PubkeyToAddress(*pub)), nil
+	return evm.PubkeyToAddress(*pub), nil
 }
 
 // personalSignHash is the EIP-191 digest: keccak256("\x19Ethereum Signed
@@ -161,7 +135,7 @@ func recoverSigner(message, sigHex string) (common.Address, error) {
 // for personal_sign, so recovering over it yields the signing wallet.
 func personalSignHash(message string) []byte {
 	prefixed := "\x19Ethereum Signed Message:\n" + strconv.Itoa(len(message)) + message
-	return crypto.Keccak256([]byte(prefixed))
+	return evm.Keccak256([]byte(prefixed))
 }
 
 // newNonce returns a 128-bit random hex nonce for a challenge.

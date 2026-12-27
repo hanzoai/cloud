@@ -18,11 +18,7 @@ import (
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
-	ethereum "lux.network/geth"
-	"lux.network/geth/common"
-	"lux.network/geth/core/types"
-	"lux.network/geth/crypto"
-	"lux.network/geth/ethclient"
+	"lux.network/crypto/evm"
 )
 
 func main() {
@@ -66,14 +62,14 @@ func anchorRoot(ctx context.Context) error {
 	if err != nil || len(rootBytes) != 32 {
 		return fmt.Errorf("ANCHOR_ROOT must be 32-byte hex, got %q", rootHex)
 	}
-	priv, err := crypto.HexToECDSA(trim0x(sk))
+	priv, err := evm.HexToECDSA(trim0x(sk))
 	if err != nil {
 		return fmt.Errorf("parse SIGNER_KEY: %w", err)
 	}
-	signer := common.Address(crypto.PubkeyToAddress(priv.PublicKey))
-	contract := common.HexToAddress(contractHex)
+	signer := evm.PubkeyToAddress(priv.PublicKey)
+	contract := evm.HexToAddress(contractHex)
 
-	cl, err := ethclient.DialContext(ctx, rpc)
+	cl, err := evm.DialContext(ctx, rpc)
 	if err != nil {
 		return fmt.Errorf("dial %s: %w", rpc, err)
 	}
@@ -83,21 +79,21 @@ func anchorRoot(ctx context.Context) error {
 		return fmt.Errorf("chainID: %w", err)
 	}
 	// anchor(bytes32) selector — keccak256("anchor(bytes32)")[:4].
-	sel := crypto.Keccak256([]byte("anchor(bytes32)"))[:4]
+	sel := evm.Keccak256([]byte("anchor(bytes32)"))[:4]
 	data := append(append([]byte{}, sel...), rootBytes...)
-	txh, rcpt, err := sendTx(ctx, cl, chainID, priv, &contract, big.NewInt(0), 200_000, data)
+	txh, rcpt, txType, err := sendTx(ctx, rpc, cl, chainID, priv, &contract, big.NewInt(0), 200_000, data)
 	if err != nil {
 		return fmt.Errorf("anchor tx: %w", err)
 	}
 	if rcpt == nil {
 		return fmt.Errorf("anchor tx %s: no receipt within timeout", txh.Hex())
 	}
-	if rcpt.Status != types.ReceiptStatusSuccessful {
+	if rcpt.Status != evm.ReceiptStatusSuccessful {
 		return fmt.Errorf("anchor tx %s reverted (onlyOwner? signer %s)", txh.Hex(), signer.Hex())
 	}
 	// Read back count() (0x06661abd) and latestRoot() (0xd7b0fef1) to confirm.
-	countRaw, _ := cl.CallContract(ctx, ethereum.CallMsg{To: &contract, Data: crypto.Keccak256([]byte("count()"))[:4]}, nil)
-	latestRaw, _ := cl.CallContract(ctx, ethereum.CallMsg{To: &contract, Data: crypto.Keccak256([]byte("latestRoot()"))[:4]}, nil)
+	countRaw, _ := cl.CallContract(ctx, evm.CallMsg{To: &contract, Data: evm.Keccak256([]byte("count()"))[:4]}, nil)
+	latestRaw, _ := cl.CallContract(ctx, evm.CallMsg{To: &contract, Data: evm.Keccak256([]byte("latestRoot()"))[:4]}, nil)
 	out := map[string]any{
 		"chainId":      chainID.String(),
 		"contract":     contract.Hex(),
@@ -105,7 +101,7 @@ func anchorRoot(ctx context.Context) error {
 		"anchoredRoot": "0x" + hex.EncodeToString(rootBytes),
 		"txHash":       txh.Hex(),
 		"block":        rcpt.BlockNumber.Uint64(),
-		"txType":       rcpt.Type,
+		"txType":       txType,
 		"count":        new(big.Int).SetBytes(countRaw).String(),
 		"latestRoot":   "0x" + hex.EncodeToString(latestRaw),
 		"rootMatches":  len(latestRaw) == 32 && string(latestRaw) == string(rootBytes),
@@ -133,7 +129,7 @@ func bootstrap(ctx context.Context) error {
 	if rpc == "" {
 		return fmt.Errorf("RPC_URL required")
 	}
-	cl, err := ethclient.DialContext(ctx, rpc)
+	cl, err := evm.DialContext(ctx, rpc)
 	if err != nil {
 		return fmt.Errorf("dial %s: %w", rpc, err)
 	}
@@ -148,16 +144,16 @@ func bootstrap(ctx context.Context) error {
 	var priv *ecdsa.PrivateKey
 	generated := false
 	if sk := env.Or("SIGNER_KEY", ""); sk != "" {
-		if priv, err = crypto.HexToECDSA(trim0x(sk)); err != nil {
+		if priv, err = evm.HexToECDSA(trim0x(sk)); err != nil {
 			return fmt.Errorf("parse SIGNER_KEY: %w", err)
 		}
 	} else {
-		if priv, err = crypto.GenerateKey(); err != nil {
+		if priv, err = evm.GenerateKey(); err != nil {
 			return fmt.Errorf("generate signer key: %w", err)
 		}
 		generated = true
 	}
-	signer := common.Address(crypto.PubkeyToAddress(priv.PublicKey))
+	signer := evm.PubkeyToAddress(priv.PublicKey)
 	res.SignerAddr = signer.Hex()
 
 	// 2) Store the private key in KMS (never printed, never on disk).
@@ -165,7 +161,7 @@ func bootstrap(ctx context.Context) error {
 	kmsKey := env.Or("KMS_KEY", "TREASURY_ANCHOR_SIGNER_KEY")
 	res.SignerKMSRef = fmt.Sprintf("%s/%s/%s", env.Or("KMS_ORG", "hanzo"), kmsPath, kmsKey)
 	if env.Or("KMS_CLIENT_ID", "") != "" {
-		privHex := hex.EncodeToString(crypto.FromECDSA(priv))
+		privHex := hex.EncodeToString(evm.FromECDSA(priv))
 		if err := kmsPut(ctx, kmsPath, kmsKey, privHex); err != nil {
 			return fmt.Errorf("kms put %s: %w", res.SignerKMSRef, err)
 		}
@@ -186,12 +182,12 @@ func bootstrap(ctx context.Context) error {
 		if anvil == "" {
 			return fmt.Errorf("signer underfunded (%s wei) and ANVIL_KEY unset — fund %s with >= %s wei", bal, signer.Hex(), want)
 		}
-		fpriv, err := crypto.HexToECDSA(trim0x(anvil))
+		fpriv, err := evm.HexToECDSA(trim0x(anvil))
 		if err != nil {
 			return fmt.Errorf("parse ANVIL_KEY: %w", err)
 		}
 		topUp := new(big.Int).Sub(want, bal)
-		txh, _, err := sendTx(ctx, cl, chainID, fpriv, &signer, topUp, 21000, nil)
+		txh, _, _, err := sendTx(ctx, rpc, cl, chainID, fpriv, &signer, topUp, 21000, nil)
 		if err != nil {
 			return fmt.Errorf("fund tx: %w", err)
 		}
@@ -209,13 +205,13 @@ func bootstrap(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		gas, err := cl.EstimateGas(ctx, ethereum.CallMsg{From: signer, To: nil, Data: code})
+		gas, err := cl.EstimateGas(ctx, evm.CallMsg{From: signer, To: nil, Data: code})
 		if err != nil {
 			gas = 1_000_000 // generous fallback; ~916-byte contract deploys well under this
 		} else {
 			gas = gas + gas/5 // +20% headroom
 		}
-		txh, rcpt, err := sendTx(ctx, cl, chainID, priv, nil, big.NewInt(0), gas, code)
+		txh, rcpt, _, err := sendTx(ctx, rpc, cl, chainID, priv, nil, big.NewInt(0), gas, code)
 		if err != nil {
 			return fmt.Errorf("deploy tx: %w", err)
 		}
@@ -223,7 +219,7 @@ func bootstrap(ctx context.Context) error {
 		if rcpt == nil {
 			return fmt.Errorf("deploy tx %s: no receipt within timeout", txh.Hex())
 		}
-		if rcpt.Status != types.ReceiptStatusSuccessful {
+		if rcpt.Status != evm.ReceiptStatusSuccessful {
 			return fmt.Errorf("deploy tx %s reverted (status 0)", txh.Hex())
 		}
 		res.ContractAddr = rcpt.ContractAddress.Hex()
@@ -234,7 +230,7 @@ func bootstrap(ctx context.Context) error {
 	}
 
 	// 5) Verify owner() == signer (proves the contract is anchor-ready for this signer).
-	owner, err := callOwner(ctx, cl, common.HexToAddress(contract))
+	owner, err := callOwner(ctx, cl, evm.HexToAddress(contract))
 	if err != nil {
 		return fmt.Errorf("verify owner(): %w", err)
 	}
@@ -250,17 +246,17 @@ func bootstrap(ctx context.Context) error {
 
 // sendTx builds, signs and sends a DynamicFeeTx, then waits (bounded) for its receipt.
 // to == nil is contract creation.
-func sendTx(ctx context.Context, cl *ethclient.Client, chainID *big.Int, priv *ecdsa.PrivateKey, to *common.Address, value *big.Int, gas uint64, data []byte) (common.Hash, *types.Receipt, error) {
-	from := common.Address(crypto.PubkeyToAddress(priv.PublicKey))
+func sendTx(ctx context.Context, rpcURL string, cl *evm.Client, chainID *big.Int, priv *ecdsa.PrivateKey, to *evm.Address, value *big.Int, gas uint64, data []byte) (evm.Hash, *evm.Receipt, uint8, error) {
+	from := evm.PubkeyToAddress(priv.PublicKey)
 	nonce, err := cl.PendingNonceAt(ctx, from)
 	if err != nil {
-		return common.Hash{}, nil, fmt.Errorf("nonce: %w", err)
+		return evm.Hash{}, nil, 0, fmt.Errorf("nonce: %w", err)
 	}
-	tipCap, feeCap, err := dynamicFees(ctx, cl)
+	tipCap, feeCap, err := dynamicFees(ctx, rpcURL, cl)
 	if err != nil {
-		return common.Hash{}, nil, err
+		return evm.Hash{}, nil, 0, err
 	}
-	tx := types.NewTx(&types.DynamicFeeTx{
+	tx := evm.NewTx(&evm.DynamicFeeTx{
 		ChainID:   chainID,
 		Nonce:     nonce,
 		To:        to,
@@ -270,33 +266,77 @@ func sendTx(ctx context.Context, cl *ethclient.Client, chainID *big.Int, priv *e
 		GasFeeCap: feeCap,
 		Data:      data,
 	})
-	signed, err := types.SignTx(tx, types.LatestSignerForChainID(chainID), priv)
+	signed, err := evm.SignTx(tx, evm.LatestSignerForChainID(chainID), priv)
 	if err != nil {
-		return common.Hash{}, nil, fmt.Errorf("sign: %w", err)
+		return evm.Hash{}, nil, 0, fmt.Errorf("sign: %w", err)
 	}
 	if err := cl.SendTransaction(ctx, signed); err != nil {
-		return signed.Hash(), nil, fmt.Errorf("send: %w", err)
+		return signed.Hash(), nil, signed.Type(), fmt.Errorf("send: %w", err)
 	}
 	for range 45 {
 		if r, rerr := cl.TransactionReceipt(ctx, signed.Hash()); rerr == nil && r != nil {
-			return signed.Hash(), r, nil
+			return signed.Hash(), r, signed.Type(), nil
 		}
 		select {
 		case <-ctx.Done():
-			return signed.Hash(), nil, ctx.Err()
+			return signed.Hash(), nil, signed.Type(), ctx.Err()
 		case <-time.After(2 * time.Second):
 		}
 	}
-	return signed.Hash(), nil, nil
+	return signed.Hash(), nil, signed.Type(), nil
+}
+
+// latestBaseFee fetches baseFeePerGas from eth_getBlockByNumber("latest", false)
+// (lux.network/crypto/evm does not yet expose HeaderByNumber).
+func latestBaseFee(ctx context.Context, rpcURL string) (*big.Int, error) {
+	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"eth_getBlockByNumber","params":["latest",false]}`)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, rpcURL, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Result struct {
+			BaseFeePerGas string `json:"baseFeePerGas"`
+		} `json:"result"`
+		Error *struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	if out.Error != nil {
+		return nil, fmt.Errorf("eth_getBlockByNumber (%d): %s", out.Error.Code, out.Error.Message)
+	}
+	hexVal := trim0x(out.Result.BaseFeePerGas)
+	if hexVal == "" {
+		return nil, nil
+	}
+	bf, ok := new(big.Int).SetString(hexVal, 16)
+	if !ok {
+		return nil, fmt.Errorf("invalid baseFeePerGas %q", out.Result.BaseFeePerGas)
+	}
+	return bf, nil
 }
 
 // dynamicFees — identical to apps/treasury/anchor_evm.go's dynamicFees. See its doc.
-func dynamicFees(ctx context.Context, cl *ethclient.Client) (tipCap, feeCap *big.Int, err error) {
-	head, err := cl.HeaderByNumber(ctx, nil)
+func dynamicFees(ctx context.Context, rpcURL string, cl *evm.Client) (tipCap, feeCap *big.Int, err error) {
+	baseFee, err := latestBaseFee(ctx, rpcURL)
 	if err != nil {
 		return nil, nil, fmt.Errorf("latest header (base fee): %w", err)
 	}
-	if head.BaseFee == nil || head.BaseFee.Sign() == 0 {
+	if baseFee == nil || baseFee.Sign() == 0 {
 		gp, gerr := cl.SuggestGasPrice(ctx)
 		if gerr != nil {
 			return nil, nil, fmt.Errorf("gas price: %w", gerr)
@@ -310,21 +350,18 @@ func dynamicFees(ctx context.Context, cl *ethclient.Client) (tipCap, feeCap *big
 	if minTip := big.NewInt(1_000_000_000); tipCap.Cmp(minTip) < 0 {
 		tipCap = minTip
 	}
-	feeCap = new(big.Int).Add(new(big.Int).Mul(head.BaseFee, big.NewInt(2)), tipCap)
+	feeCap = new(big.Int).Add(new(big.Int).Mul(baseFee, big.NewInt(2)), tipCap)
 	return tipCap, feeCap, nil
 }
 
 // callOwner reads TreasuryAnchor.owner() (selector 0x8da5cb5b).
-func callOwner(ctx context.Context, cl *ethclient.Client, contract common.Address) (common.Address, error) {
-	sel := crypto.Keccak256([]byte("owner()"))[:4]
-	out, err := cl.CallContract(ctx, ethereum.CallMsg{To: &contract, Data: sel}, nil)
+func callOwner(ctx context.Context, cl *evm.Client, contract evm.Address) (evm.Address, error) {
+	sel := evm.Keccak256([]byte("owner()"))[:4]
+	out, err := cl.CallContract(ctx, evm.CallMsg{To: &contract, Data: sel}, nil)
 	if err != nil {
-		return common.Address{}, err
+		return evm.Address{}, err
 	}
-	if len(out) < 32 {
-		return common.Address{}, fmt.Errorf("owner() returned %d bytes", len(out))
-	}
-	return common.BytesToAddress(out[12:32]), nil
+	return evm.UnpackAddress(out)
 }
 
 // kmsPut stores value at org/path/name over the KMS HTTP API, with a token from

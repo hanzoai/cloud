@@ -29,7 +29,7 @@ import (
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
 	protocol "hanzo.ai/commerce/payment/x402"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 
@@ -286,7 +286,7 @@ func newHarness(t *testing.T) *harness {
 
 	h := &harness{t: t, app: app, fin: ledger, ledger: ledger, plane: pl,
 		payerOrg: "payerorg", payeeOrg: "payeeorg"}
-	h.payerKey, _ = crypto.GenerateKey()
+	h.payerKey, _ = evm.GenerateKey()
 	h.recipient = h.createRecipient(h.payeeOrg)
 	if _, err := ledger.FinanceClient.Deposit(context.Background(), depositUSD(h.payerOrg, h.payerOrg, funded, "fund")); err != nil {
 		t.Fatalf("fund payer: %v", err)

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // TestRecoverableSig proves recoverableSig reconstructs the EVM recovery id from a
@@ -13,13 +13,13 @@ import (
 // the exact fix the treasury anchor needs (the ring returns 64 bytes; EVM needs 65).
 func TestRecoverableSig(t *testing.T) {
 	for i := range 8 { // exercise both parities
-		priv, err := crypto.GenerateKey()
+		priv, err := evm.GenerateKey()
 		if err != nil {
 			t.Fatal(err)
 		}
-		addr := crypto.PubkeyToAddress(priv.PublicKey).Hex()
-		digest := crypto.Keccak256([]byte{byte(i), 'a', 'n', 'c', 'h', 'o', 'r'})
-		full, err := crypto.Sign(digest, priv) // 65-byte r‖s‖v
+		addr := evm.PubkeyToAddress(priv.PublicKey).Hex()
+		digest := evm.Keccak256([]byte{byte(i), 'a', 'n', 'c', 'h', 'o', 'r'})
+		full, err := evm.Sign(digest, priv) // 65-byte r‖s‖v
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -32,21 +32,21 @@ func TestRecoverableSig(t *testing.T) {
 		if len(got) != 65 {
 			t.Fatalf("recoverableSig len = %d, want 65", len(got))
 		}
-		pub, err := crypto.SigToPub(digest, got)
+		pub, err := evm.SigToPub(digest, got)
 		if err != nil {
 			t.Fatalf("recover: %v", err)
 		}
-		if !strings.EqualFold(crypto.PubkeyToAddress(*pub).Hex(), addr) {
-			t.Fatalf("recovered %s, want %s", crypto.PubkeyToAddress(*pub).Hex(), addr)
+		if !strings.EqualFold(evm.PubkeyToAddress(*pub).Hex(), addr) {
+			t.Fatalf("recovered %s, want %s", evm.PubkeyToAddress(*pub).Hex(), addr)
 		}
 	}
 }
 
 // TestRecoverableSig_NoMatch fails closed when neither v recovers to the address.
 func TestRecoverableSig_NoMatch(t *testing.T) {
-	priv, _ := crypto.GenerateKey()
-	digest := crypto.Keccak256([]byte("x"))
-	full, _ := crypto.Sign(digest, priv)
+	priv, _ := evm.GenerateKey()
+	digest := evm.Keccak256([]byte("x"))
+	full, _ := evm.Sign(digest, priv)
 	if _, err := recoverableSig(digest, full[:64], "0x0000000000000000000000000000000000000001"); err == nil {
 		t.Fatal("expected error for a signature that recovers to a different address")
 	}
@@ -57,10 +57,10 @@ func TestRecoverableSig_NoMatch(t *testing.T) {
 // anchor's "invalid sender" — geth rejects s > N/2).
 func TestRecoverableSig_LowSNormalization(t *testing.T) {
 	for i := range 8 {
-		priv, _ := crypto.GenerateKey()
-		addr := crypto.PubkeyToAddress(priv.PublicKey).Hex()
-		digest := crypto.Keccak256([]byte{byte(i), 'l', 'o', 'w', 's'})
-		full, _ := crypto.Sign(digest, priv) // low-S 65-byte
+		priv, _ := evm.GenerateKey()
+		addr := evm.PubkeyToAddress(priv.PublicKey).Hex()
+		digest := evm.Keccak256([]byte{byte(i), 'l', 'o', 'w', 's'})
+		full, _ := evm.Sign(digest, priv) // low-S 65-byte
 		// Force HIGH-S: s' = N - s (the equivalent upper-half scalar).
 		s := new(big.Int).SetBytes(full[32:64])
 		s.Sub(secp256k1N, s)
@@ -77,9 +77,9 @@ func TestRecoverableSig_LowSNormalization(t *testing.T) {
 		if new(big.Int).SetBytes(got[32:64]).Cmp(secp256k1HalfN) > 0 {
 			t.Fatal("output is still high-S — not normalized")
 		}
-		pub, _ := crypto.SigToPub(digest, got)
-		if !strings.EqualFold(crypto.PubkeyToAddress(*pub).Hex(), addr) {
-			t.Fatalf("normalized sig recovers to %s, want %s", crypto.PubkeyToAddress(*pub).Hex(), addr)
+		pub, _ := evm.SigToPub(digest, got)
+		if !strings.EqualFold(evm.PubkeyToAddress(*pub).Hex(), addr) {
+			t.Fatalf("normalized sig recovers to %s, want %s", evm.PubkeyToAddress(*pub).Hex(), addr)
 		}
 	}
 }

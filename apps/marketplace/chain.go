@@ -27,7 +27,7 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/client"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // unbound names what the chain rail waits on, in every refusal that cites it.
@@ -49,7 +49,7 @@ var (
 
 func topic(sig string) [32]byte {
 	var t [32]byte
-	copy(t[:], crypto.Keccak256([]byte(sig)))
+	copy(t[:], evm.Keccak256([]byte(sig)))
 	return t
 }
 

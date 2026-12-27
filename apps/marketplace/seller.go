@@ -33,7 +33,7 @@ import (
 	"hanzo.ai/cloud/money"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	"zap-proto.io/zip"
 )
 
@@ -376,7 +376,7 @@ var errSpent = errors.New("marketplace: the challenge was already used")
 // personal is the EIP-191 hash of a message: what personal_sign signs.
 func personal(msg string) [32]byte {
 	var out [32]byte
-	copy(out[:], crypto.Keccak256([]byte(fmt.Sprintf("\x19Ethereum Signed Message:\n%d%s", len(msg), msg))))
+	copy(out[:], evm.Keccak256([]byte(fmt.Sprintf("\x19Ethereum Signed Message:\n%d%s", len(msg), msg))))
 	return out
 }
 
@@ -392,9 +392,9 @@ func recoverAddress(digest [32]byte, sigHex string) (string, error) {
 	if sig[64] > 1 {
 		return "", errors.New("the signature's recovery id is not 0 or 1")
 	}
-	pub, err := crypto.SigToPub(digest[:], sig)
+	pub, err := evm.SigToPub(digest[:], sig)
 	if err != nil {
 		return "", errors.New("the signature does not recover")
 	}
-	return crypto.PubkeyToAddress(*pub).Hex(), nil
+	return evm.PubkeyToAddress(*pub).Hex(), nil
 }

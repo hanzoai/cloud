@@ -40,7 +40,7 @@ import (
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/meter"
 	protocol "hanzo.ai/commerce/payment/x402"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 
@@ -226,7 +226,7 @@ func newEnv(t *testing.T, offered ...string) *env {
 		_ = rec.Close()
 	})
 	e := &env{t: t, app: app, fin: fin, events: events, rec: rec, peers: peers, dsn: dsn, master: raw, kms: kmsc}
-	e.key, _ = crypto.GenerateKey()
+	e.key, _ = evm.GenerateKey()
 	return e
 }
 

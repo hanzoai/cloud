@@ -12,10 +12,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/env"
 
-	"lux.network/geth/common"
-	"lux.network/geth/core/types"
-	"lux.network/geth/crypto"
-	"lux.network/geth/ethclient"
+	"lux.network/crypto/evm"
 	luxlog "lux.network/log"
 )
 
@@ -37,7 +34,7 @@ var equityGenesisMagic = []byte("HZEG")
 
 // anchorSelector is keccak256("recordGenesis(bytes32)")[:4] — the calldata prefix
 // for the EquityGenesis contract call when COMPANY_GENESIS_CONTRACT is set.
-var anchorSelector = crypto.Keccak256([]byte("recordGenesis(bytes32)"))[:4]
+var anchorSelector = evm.Keccak256([]byte("recordGenesis(bytes32)"))[:4]
 
 const anchorGasLimit = 200_000
 
@@ -70,7 +67,7 @@ func genesisRoot(f *Formation) [32]byte {
 	}
 	b, _ := json.Marshal(alloc)
 	var root [32]byte
-	copy(root[:], crypto.Keccak256(b))
+	copy(root[:], evm.Keccak256(b))
 	return root
 }
 
@@ -139,17 +136,17 @@ func (a *evmAnchor) Anchor(ctx context.Context, f *Formation) (*Genesis, error) 
 }
 
 // submit signs and sends the genesis root to the Hanzo L1, then waits (bounded) for
-// the receipt. Uses the luxfi/geth EVM client; the signer key is provisioned from
+// the receipt. Uses the pure-Go luxfi/crypto/evm client; the signer key is provisioned from
 // KMS. Prefers the EquityGenesis contract call when COMPANY_GENESIS_CONTRACT is set,
 // else a 0-value self-tx carrying the root.
 func (a *evmAnchor) submit(ctx context.Context, root [32]byte, g *Genesis) error {
-	priv, err := crypto.HexToECDSA(trim0x(a.signerKeyHex()))
+	priv, err := evm.HexToECDSA(trim0x(a.signerKeyHex()))
 	if err != nil {
 		return fmt.Errorf("parse KMS-provisioned signer key: %w", err)
 	}
-	from := common.Address(crypto.PubkeyToAddress(priv.PublicKey))
+	from := evm.PubkeyToAddress(priv.PublicKey)
 
-	cl, err := ethclient.DialContext(ctx, a.rpcURL())
+	cl, err := evm.DialContext(ctx, a.rpcURL())
 	if err != nil {
 		return fmt.Errorf("dial %s: %w", a.rpcURL(), err)
 	}
@@ -168,22 +165,22 @@ func (a *evmAnchor) submit(ctx context.Context, root [32]byte, g *Genesis) error
 		return fmt.Errorf("gas price: %w", err)
 	}
 
-	var to common.Address
+	var to evm.Address
 	var data []byte
 	if c := a.contract(); c != "" {
-		to = common.HexToAddress(c)
+		to = evm.HexToAddress(c)
 		data = append(append([]byte{}, anchorSelector...), root[:]...) // recordGenesis(bytes32)
 	} else {
 		to = from // self-tx: the root lives in the data field of a 0-value tx to self
 		data = append(append([]byte{}, equityGenesisMagic...), root[:]...)
 	}
 
-	tx := types.NewTx(&types.LegacyTx{
+	tx := evm.NewTx(&evm.LegacyTx{
 		Nonce: nonce, To: &to, Value: big.NewInt(0),
 		Gas: anchorGasLimit, GasPrice: gasPrice, Data: data,
 	})
-	signer := types.LatestSignerForChainID(chainID)
-	sig, err := crypto.Sign(signer.Hash(tx).Bytes(), priv)
+	signer := evm.LatestSignerForChainID(chainID)
+	sig, err := evm.Sign(signer.Hash(tx).Bytes(), priv)
 	if err != nil {
 		return fmt.Errorf("sign tx: %w", err)
 	}

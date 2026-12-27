@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // secp256k1N is the curve order; secp256k1HalfN is N/2, the EIP-2 low-S ceiling.
 var (
-	secp256k1N     = crypto.S256().Params().N
+	secp256k1N     = evm.S256().Params().N
 	secp256k1HalfN = new(big.Int).Rsh(secp256k1N, 1)
 )
 
@@ -142,11 +142,11 @@ func recoverableSig(hash, sig []byte, addr string) ([]byte, error) {
 		full := make([]byte, 65)
 		copy(full, norm)
 		full[64] = v
-		pub, err := crypto.SigToPub(hash, full)
+		pub, err := evm.SigToPub(hash, full)
 		if err != nil {
 			continue
 		}
-		if strings.ToLower(strings.TrimPrefix(crypto.PubkeyToAddress(*pub).Hex(), "0x")) == want {
+		if strings.ToLower(strings.TrimPrefix(evm.PubkeyToAddress(*pub).Hex(), "0x")) == want {
 			return full, nil
 		}
 	}

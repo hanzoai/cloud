@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"lux.network/crypto/mldsa"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	"lux.network/zap"
 	"lux.network/zap/handshake"
 )
@@ -88,7 +88,7 @@ func TestKMSPulsarMLDSA65CreateSignRotate(t *testing.T) {
 	}
 
 	// Sign and cryptographically verify ML-DSA-65 signature.
-	digest := crypto.Keccak256([]byte("post-quantum pulsar payload"))
+	digest := evm.Keccak256([]byte("post-quantum pulsar payload"))
 	code, signBody := req(t, app, http.MethodPost, "/v1/wallet/"+w.ID+"/sign", "acme", map[string]any{
 		"digest": "0x" + hex.EncodeToString(digest),
 	})
@@ -169,7 +169,7 @@ func TestKMSHybridEVMAndMLDSA65(t *testing.T) {
 		t.Fatalf("unexpected hybrid wallet fields: %+v", w)
 	}
 
-	digest := crypto.Keccak256([]byte("hybrid dual signature"))
+	digest := evm.Keccak256([]byte("hybrid dual signature"))
 	code, signBody := req(t, app, http.MethodPost, "/v1/wallet/"+w.ID+"/sign", "acme", map[string]any{
 		"digest": "0x" + hex.EncodeToString(digest),
 	})
@@ -188,11 +188,11 @@ func TestKMSHybridEVMAndMLDSA65(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode evm sig: %v", err)
 	}
-	ecPub, err := crypto.SigToPub(digest, ecSig)
+	ecPub, err := evm.SigToPub(digest, ecSig)
 	if err != nil {
 		t.Fatalf("SigToPub: %v", err)
 	}
-	if got := crypto.PubkeyToAddress(*ecPub).Hex(); got != w.Address {
+	if got := evm.PubkeyToAddress(*ecPub).Hex(); got != w.Address {
 		t.Fatalf("hybrid EVM sig recovered to %s, want %s", got, w.Address)
 	}
 	// 2. Verify ML-DSA-65 PQ signature against wallet's pq_public_key.
@@ -237,7 +237,7 @@ func TestKMSFrostEd25519CreateAndSign(t *testing.T) {
 	if err != nil || len(pub) != ed25519.PublicKeySize {
 		t.Fatalf("frost address not 32-byte Ed25519 pubkey hex: %q", w.Address)
 	}
-	digest := crypto.Keccak256([]byte("frost ed25519 message"))
+	digest := evm.Keccak256([]byte("frost ed25519 message"))
 	sig := signOnce(t, app, "acme", w.ID, digest)
 	if !ed25519.Verify(ed25519.PublicKey(pub), digest, sig) {
 		t.Fatal("Ed25519 signature failed verification")
@@ -456,7 +456,7 @@ func TestMPCPQZAPTransportPreferredOverHTTP(t *testing.T) {
 		t.Fatalf("unexpected mpc hybrid wallet: %+v", hw)
 	}
 
-	digest := crypto.Keccak256([]byte("mpc zap+pq hybrid sign"))
+	digest := evm.Keccak256([]byte("mpc zap+pq hybrid sign"))
 	code, signBody := req(t, app, http.MethodPost, "/v1/wallet/"+hw.ID+"/sign", "acme", map[string]any{
 		"digest": "0x" + hex.EncodeToString(digest),
 	})

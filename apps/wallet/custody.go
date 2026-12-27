@@ -14,7 +14,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/secret"
 	"lux.network/crypto/mldsa"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // Kind selects a wallet's custody backend. One interface, four backends.
@@ -281,12 +281,12 @@ func (k kmsCustody) Provision(ctx context.Context, w *Wallet) (string, error) {
 
 	switch scheme {
 	case SchemeSecp256k1:
-		priv, err := crypto.GenerateKey()
+		priv, err := evm.GenerateKey()
 		if err != nil {
 			return "", fmt.Errorf("wallets: generate key: %w", err)
 		}
-		addr := crypto.PubkeyToAddress(priv.PublicKey).Hex()
-		if err := k.kms.PutSecret(ctx, ref, []byte(hex.EncodeToString(crypto.FromECDSA(priv)))); err != nil {
+		addr := evm.PubkeyToAddress(priv.PublicKey).Hex()
+		if err := k.kms.PutSecret(ctx, ref, []byte(hex.EncodeToString(evm.FromECDSA(priv)))); err != nil {
 			return "", fmt.Errorf("wallets: seal key: %w", err)
 		}
 		w.KeyRef = ref
@@ -310,7 +310,7 @@ func (k kmsCustody) Provision(ctx context.Context, w *Wallet) (string, error) {
 		return pqAddress("pulsar", pubBytes), nil
 
 	case SchemeHybrid:
-		ecPriv, err := crypto.GenerateKey()
+		ecPriv, err := evm.GenerateKey()
 		if err != nil {
 			return "", fmt.Errorf("wallets: generate secp256k1 key: %w", err)
 		}
@@ -320,7 +320,7 @@ func (k kmsCustody) Provision(ctx context.Context, w *Wallet) (string, error) {
 		}
 		pqPub := pqPriv.Public().(*mldsa.PublicKey)
 		envBytes, err := json.Marshal(kmsHybridEnvelope{
-			ECDSA: hex.EncodeToString(crypto.FromECDSA(ecPriv)),
+			ECDSA: hex.EncodeToString(evm.FromECDSA(ecPriv)),
 			MLDSA: hex.EncodeToString(pqPriv.Bytes()),
 		})
 		if err != nil {
@@ -332,7 +332,7 @@ func (k kmsCustody) Provision(ctx context.Context, w *Wallet) (string, error) {
 		w.KeyRef = ref
 		w.PQPublicKey = hex.EncodeToString(pqPub.Bytes())
 		w.PQProtected = true
-		return crypto.PubkeyToAddress(ecPriv.PublicKey).Hex(), nil
+		return evm.PubkeyToAddress(ecPriv.PublicKey).Hex(), nil
 
 	case SchemeFrost:
 		pub, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -379,11 +379,11 @@ func (k kmsCustody) SignWithPQ(ctx context.Context, w *Wallet, digest []byte) ([
 
 	switch scheme {
 	case SchemeSecp256k1:
-		priv, err := crypto.HexToECDSA(strings.TrimSpace(string(raw)))
+		priv, err := evm.HexToECDSA(strings.TrimSpace(string(raw)))
 		if err != nil {
 			return nil, nil, fmt.Errorf("wallets: parse sealed key: %w", err)
 		}
-		sig, err := crypto.Sign(digest, priv)
+		sig, err := evm.Sign(digest, priv)
 		if err != nil {
 			return nil, nil, fmt.Errorf("wallets: sign: %w", err)
 		}
@@ -409,11 +409,11 @@ func (k kmsCustody) SignWithPQ(ctx context.Context, w *Wallet, digest []byte) ([
 		if err := json.Unmarshal(raw, &env); err != nil {
 			return nil, nil, fmt.Errorf("wallets: parse sealed hybrid key: %w", err)
 		}
-		ecPriv, err := crypto.HexToECDSA(strings.TrimSpace(env.ECDSA))
+		ecPriv, err := evm.HexToECDSA(strings.TrimSpace(env.ECDSA))
 		if err != nil {
 			return nil, nil, fmt.Errorf("wallets: parse sealed secp256k1 key: %w", err)
 		}
-		ecSig, err := crypto.Sign(digest, ecPriv)
+		ecSig, err := evm.Sign(digest, ecPriv)
 		if err != nil {
 			return nil, nil, fmt.Errorf("wallets: hybrid secp256k1 sign: %w", err)
 		}

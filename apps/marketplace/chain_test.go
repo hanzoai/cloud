@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // word is v as one ABI word.
@@ -26,7 +26,7 @@ func topicOf(v int64) [32]byte {
 func TestTopicsAreTheContractsSignatures(t *testing.T) {
 	for sig, topic := range map[string][32]byte{TransitionEvent: TransitionTopic, RatedEvent: RatedTopic} {
 		var want [32]byte
-		copy(want[:], crypto.Keccak256([]byte(sig)))
+		copy(want[:], evm.Keccak256([]byte(sig)))
 		if topic != want {
 			t.Fatalf("%s topic %x, want %x", sig, topic, want)
 		}

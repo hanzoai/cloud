@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/harness/sqltest"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // TestSafeCustody exercises the KindSafe backend end-to-end against a stub that
@@ -168,7 +168,7 @@ func TestSafeCustody(t *testing.T) {
 		}
 
 		// Owner-sign via the uniform /sign route reaches :9800 and returns the sig.
-		digest := crypto.Keccak256([]byte("safe owner sign"))
+		digest := evm.Keccak256([]byte("safe owner sign"))
 		sig := signOnce(t, app, "acme", w.ID, digest)
 		if hex.EncodeToString(sig) != trim0x(stubSig) {
 			t.Fatalf("owner sign = %s, want %s", hex.EncodeToString(sig), trim0x(stubSig))

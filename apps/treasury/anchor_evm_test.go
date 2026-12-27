@@ -2,13 +2,39 @@ package treasury
 
 import (
 	"context"
+	"fmt"
 	"math/big"
 	"testing"
 
-	"lux.network/geth/common"
-	"lux.network/geth/core/types"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
+
+// recoverSender recovers the signer address of a signed tx via evm.SigToPub
+// (lux.network/crypto/evm does not yet expose Sender).
+func recoverSender(s evm.Signer, tx *evm.Transaction) (evm.Address, error) {
+	v, r, sv := tx.RawSignatureValues()
+	if v == nil || r == nil || sv == nil {
+		return evm.Address{}, fmt.Errorf("unsigned transaction")
+	}
+	var recID byte
+	if tx.Type() == evm.DynamicFeeTxType {
+		recID = byte(v.Uint64())
+	} else if cid := s.ChainID(); cid != nil && cid.Sign() > 0 {
+		base := new(big.Int).Add(new(big.Int).Mul(cid, big.NewInt(2)), big.NewInt(35))
+		recID = byte(new(big.Int).Sub(v, base).Uint64())
+	} else {
+		recID = byte(v.Uint64() - 27)
+	}
+	var sig [evm.SignatureLength]byte
+	r.FillBytes(sig[:32])
+	sv.FillBytes(sig[32:64])
+	sig[64] = recID
+	pub, err := evm.SigToPub(s.Hash(tx).Bytes(), sig[:])
+	if err != nil {
+		return evm.Address{}, err
+	}
+	return evm.PubkeyToAddress(*pub), nil
+}
 
 // TestAnchorSignerClient proves the anchor's signing was decoupled from a single
 // in-process key into a quorum-gateable client WITHOUT changing the on-chain result:
@@ -20,17 +46,17 @@ import (
 //     path, exercised with a stand-in ring signer (the real ring is a config swap).
 func TestAnchorSignerClient(t *testing.T) {
 	chainID := big.NewInt(defaultHanzoChainID)
-	evmSigner := types.LatestSignerForChainID(chainID)
-	to := common.HexToAddress("0x00112233445566778899aabbccddeeff00112233")
-	newTx := func() *types.Transaction {
-		return types.NewTx(&types.LegacyTx{
+	evmSigner := evm.LatestSignerForChainID(chainID)
+	to := evm.HexToAddress("0x00112233445566778899aabbccddeeff00112233")
+	newTx := func() *evm.Transaction {
+		return evm.NewTx(&evm.LegacyTx{
 			Nonce: 7, To: &to, Value: big.NewInt(0),
 			Gas: anchorGasLimit, GasPrice: big.NewInt(1_000_000_000), Data: append(selfTxMagic, []byte("root")...),
 		})
 	}
 
-	// ── keySigner: client output == reference types.SignTx, recovers to address ──
-	priv, err := crypto.GenerateKey()
+	// ── keySigner: client output == reference evm.SignTx, recovers to address ──
+	priv, err := evm.GenerateKey()
 	if err != nil {
 		t.Fatalf("gen key: %v", err)
 	}
@@ -43,14 +69,14 @@ func TestAnchorSignerClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply signature: %v", err)
 	}
-	sender, err := types.Sender(evmSigner, signed)
+	sender, err := recoverSender(evmSigner, signed)
 	if err != nil {
 		t.Fatalf("recover sender: %v", err)
 	}
 	if sender != ks.address() {
 		t.Fatalf("keySigner tx recovered to %s, want %s", sender, ks.address())
 	}
-	ref, err := types.SignTx(newTx(), evmSigner, priv)
+	ref, err := evm.SignTx(newTx(), evmSigner, priv)
 	if err != nil {
 		t.Fatalf("reference SignTx: %v", err)
 	}
@@ -59,17 +85,17 @@ func TestAnchorSignerClient(t *testing.T) {
 	}
 
 	// ── mpcSigner (quorum-gated) via BindAnchorSigner wins over the local key ──
-	ringPriv, err := crypto.GenerateKey()
+	ringPriv, err := evm.GenerateKey()
 	if err != nil {
 		t.Fatalf("gen ring key: %v", err)
 	}
-	ringAddr := common.Address(crypto.PubkeyToAddress(ringPriv.PublicKey))
+	ringAddr := evm.PubkeyToAddress(ringPriv.PublicKey)
 	called := 0
 	BindAnchorSigner(ringAddr, func(_ context.Context, hash []byte) ([]byte, error) {
 		called++
-		return crypto.Sign(hash, ringPriv)
+		return evm.Sign(hash, ringPriv)
 	})
-	t.Cleanup(func() { BindAnchorSigner(common.Address{}, nil) })
+	t.Cleanup(func() { BindAnchorSigner(evm.Address{}, nil) })
 
 	a := &anchorer{} // NO local key: only the bound quorum signer is available
 	sgn, err := a.signer(context.Background())
@@ -87,7 +113,7 @@ func TestAnchorSignerClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply mpc signature: %v", err)
 	}
-	rsender, err := types.Sender(evmSigner, rsigned)
+	rsender, err := recoverSender(evmSigner, rsigned)
 	if err != nil {
 		t.Fatalf("recover mpc sender: %v", err)
 	}

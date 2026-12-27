@@ -12,7 +12,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/money"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // Where a seller stands, in one read, from the owners of each fact — and the one
@@ -71,9 +71,9 @@ func TestSellerOnboarding(t *testing.T) {
 		var ch PayoutChallenge
 		e.must(200, http.MethodPost, "/v1/marketplace/seller/payout", admin(seller), map[string]any{"wallet": wallet}, &ch)
 		// Signed by anyone else, it binds nothing.
-		stranger, _ := crypto.GenerateKey()
+		stranger, _ := evm.GenerateKey()
 		digest := personal(ch.Message)
-		forged, _ := crypto.Sign(digest[:], stranger)
+		forged, _ := evm.Sign(digest[:], stranger)
 		if code, _, _ := e.req(http.MethodPost, "/v1/marketplace/seller/payout/verify", admin(seller), "",
 			map[string]any{"signature": "0x" + hex.EncodeToString(forged)}); code != http.StatusForbidden {
 			t.Fatalf("a stranger's signature = %d, want 403", code)

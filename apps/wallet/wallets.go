@@ -35,7 +35,7 @@ import (
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/principal"
 	cloudzt "hanzo.ai/cloud/sdk/zt"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -823,7 +823,7 @@ func resolveDigest(digestHex, message string) ([]byte, error) {
 		return d, nil
 	}
 	if strings.TrimSpace(message) != "" {
-		return crypto.Keccak256([]byte(message)), nil
+		return evm.Keccak256([]byte(message)), nil
 	}
 	return nil, errors.New("provide a message or a 32-byte hex digest")
 }

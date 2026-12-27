@@ -18,7 +18,7 @@ import (
 
 	"hanzo.ai/cloud/apps/kms"
 	"hanzo.ai/cloud/sdk"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 
@@ -177,13 +177,13 @@ func TestKMSSingleSigEndToEnd(t *testing.T) {
 
 	// Sign a digest; the signature must recover to the wallet address — proof the
 	// custody actually holds and uses the wallet's own key.
-	digest := crypto.Keccak256([]byte("hello wallets"))
+	digest := evm.Keccak256([]byte("hello wallets"))
 	sig := signOnce(t, app, "acme", w.ID, digest)
-	pub, err := crypto.SigToPub(digest, sig)
+	pub, err := evm.SigToPub(digest, sig)
 	if err != nil {
 		t.Fatalf("SigToPub: %v", err)
 	}
-	if got := crypto.PubkeyToAddress(*pub).Hex(); got != w.Address {
+	if got := evm.PubkeyToAddress(*pub).Hex(); got != w.Address {
 		t.Fatalf("signature recovered to %s, want wallet address %s", got, w.Address)
 	}
 
@@ -196,11 +196,11 @@ func TestKMSSingleSigEndToEnd(t *testing.T) {
 	if string(stored) == w.Address || "0x"+string(stored) == w.Address {
 		t.Fatal("custodied secret must not be the public address (passthrough)")
 	}
-	priv2, err := crypto.HexToECDSA(strings.TrimSpace(string(stored)))
+	priv2, err := evm.HexToECDSA(strings.TrimSpace(string(stored)))
 	if err != nil {
 		t.Fatalf("custodied secret not a private key: %v", err)
 	}
-	if crypto.PubkeyToAddress(priv2.PublicKey).Hex() != w.Address {
+	if evm.PubkeyToAddress(priv2.PublicKey).Hex() != w.Address {
 		t.Fatal("custodied secret is not the key backing the wallet address")
 	}
 	// Sealed at rest: the plaintext key hex must NEVER appear on disk (the KMS
@@ -223,11 +223,11 @@ func TestKMSSingleSigEndToEnd(t *testing.T) {
 		t.Fatalf("rotated address not a 0x address: %q", w2.Address)
 	}
 	sig2 := signOnce(t, app, "acme", w.ID, digest)
-	pub2, err := crypto.SigToPub(digest, sig2)
+	pub2, err := evm.SigToPub(digest, sig2)
 	if err != nil {
 		t.Fatalf("SigToPub after rotate: %v", err)
 	}
-	if got := crypto.PubkeyToAddress(*pub2).Hex(); got != w2.Address {
+	if got := evm.PubkeyToAddress(*pub2).Hex(); got != w2.Address {
 		t.Fatalf("post-rotate signature recovered to %s, want %s", got, w2.Address)
 	}
 }
@@ -406,7 +406,7 @@ func TestMPCPathWiredCompiles(t *testing.T) {
 		}
 
 		// Sign reaches the ring's /sign route and returns the threshold signature.
-		digest := crypto.Keccak256([]byte("mpc sign"))
+		digest := evm.Keccak256([]byte("mpc sign"))
 		sig := signOnce(t, app, "acme", w.ID, digest)
 		if hex.EncodeToString(sig) != trim0x(stubSig) {
 			t.Fatalf("mpc signature = %s, want stub %s", hex.EncodeToString(sig), trim0x(stubSig))

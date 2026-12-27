@@ -11,10 +11,7 @@ import (
 
 	"hanzo.ai/cloud/apps/treasury/ledger"
 	"hanzo.ai/cloud/apps/wallet"
-	"lux.network/geth/common"
-	"lux.network/geth/core/types"
-	"lux.network/geth/crypto"
-	"lux.network/geth/ethclient"
+	"lux.network/crypto/evm"
 )
 
 // anchorGasLimit is a generous fixed limit for a single bytes32 store — the
@@ -24,7 +21,7 @@ const anchorGasLimit = 200_000
 
 // anchorSelector is keccak256("anchor(bytes32)")[:4] == 0xeecdf927 — the calldata
 // prefix for the TreasuryAnchor contract call.
-var anchorSelector = crypto.Keccak256([]byte("anchor(bytes32)"))[:4]
+var anchorSelector = evm.Keccak256([]byte("anchor(bytes32)"))[:4]
 
 // selfTxMagic tags a contract-less anchor: a 0-value self-tx whose data is
 // "HZTA"+root, so an anchor is identifiable on-chain even without a deployed contract.
@@ -36,7 +33,7 @@ var selfTxMagic = []byte("HZTA")
 // the reserve's 3-of-5, bound via BindAnchorSigner). submit() is agnostic to which
 // one signs; the signature is applied identically.
 type txSigner interface {
-	address() common.Address
+	address() evm.Address
 	signHash(ctx context.Context, hash []byte) ([]byte, error)
 }
 
@@ -44,22 +41,22 @@ type txSigner interface {
 // single-signer path this refactor generalizes away from as the default).
 type keySigner struct{ priv *ecdsa.PrivateKey }
 
-func (k keySigner) address() common.Address {
-	return common.Address(crypto.PubkeyToAddress(k.priv.PublicKey))
+func (k keySigner) address() evm.Address {
+	return evm.PubkeyToAddress(k.priv.PublicKey)
 }
 func (k keySigner) signHash(_ context.Context, hash []byte) ([]byte, error) {
-	return crypto.Sign(hash, k.priv)
+	return evm.Sign(hash, k.priv)
 }
 
 // mpcSigner delegates the signing hash to a quorum-gated custody backend — the
 // reserve's treasury MPC wallet (3-of-5). The address is the wallet's fixed EVM
 // address; the signature is produced by the threshold ring, never a local key.
 type mpcSigner struct {
-	addr common.Address
+	addr evm.Address
 	sign func(ctx context.Context, hash []byte) ([]byte, error)
 }
 
-func (m mpcSigner) address() common.Address { return m.addr }
+func (m mpcSigner) address() evm.Address { return m.addr }
 func (m mpcSigner) signHash(ctx context.Context, hash []byte) ([]byte, error) {
 	return m.sign(ctx, hash)
 }
@@ -74,7 +71,7 @@ var boundAnchorSigner txSigner
 // delegates the 32-byte signing hash to the threshold ring. A nil sign unbinds
 // (revert to the local key). This is the finance client — the treasury reserve
 // wallet, not a single key, governs on-chain anchors.
-func BindAnchorSigner(addr common.Address, sign func(ctx context.Context, hash []byte) ([]byte, error)) {
+func BindAnchorSigner(addr evm.Address, sign func(ctx context.Context, hash []byte) ([]byte, error)) {
 	if sign == nil {
 		boundAnchorSigner = nil
 		return
@@ -99,14 +96,14 @@ func (a *anchorer) signer(ctx context.Context) (txSigner, error) {
 		if !ok {
 			return nil, fmt.Errorf("the anchor is signed by org %s's treasury wallet and this replica cannot reach it", org)
 		}
-		BindAnchorSigner(common.HexToAddress(addr), sign)
+		BindAnchorSigner(evm.HexToAddress(addr), sign)
 		return boundAnchorSigner, nil
 	}
 	keyHex := a.signerKeyHex()
 	if keyHex == "" {
 		return nil, fmt.Errorf("no anchor signer: bind a treasury MPC wallet (BindAnchorSigner) or provision TREASURY_ANCHOR_SIGNER_KEY from KMS")
 	}
-	priv, err := crypto.HexToECDSA(trim0x(keyHex))
+	priv, err := evm.HexToECDSA(trim0x(keyHex))
 	if err != nil {
 		return nil, fmt.Errorf("parse KMS-provisioned signer key: %w", err)
 	}
@@ -139,10 +136,10 @@ func (a *anchorer) submit(ctx context.Context, b ledger.Backend) (*anchorRecord,
 	}
 	// The sender is the signer's address — a local KMS key's pubkey address, or the
 	// reserve treasury MPC wallet's fixed EVM address (quorum-gated). Both are
-	// luxfi/geth [20]byte common.Address.
+	// pure-Go [20]byte evm.Address.
 	from := sgn.address()
 
-	cl, err := ethclient.DialContext(ctx, a.rpcURL)
+	cl, err := evm.DialContext(ctx, a.rpcURL)
 	if err != nil {
 		return nil, fmt.Errorf("dial %s: %w", a.rpcURL, err)
 	}
@@ -161,17 +158,17 @@ func (a *anchorer) submit(ctx context.Context, b ledger.Backend) (*anchorRecord,
 		return nil, fmt.Errorf("gas price: %w", err)
 	}
 
-	var to common.Address
+	var to evm.Address
 	var data []byte
 	if a.contract != "" {
-		to = common.HexToAddress(a.contract)
+		to = evm.HexToAddress(a.contract)
 		data = append(append([]byte{}, anchorSelector...), root[:]...) // anchor(bytes32)
 	} else {
 		to = from // self-tx: the root lives in the data field of a 0-value tx to self
 		data = append(append([]byte{}, selfTxMagic...), root[:]...)
 	}
 
-	tx := types.NewTx(&types.LegacyTx{
+	tx := evm.NewTx(&evm.LegacyTx{
 		Nonce:    nonce,
 		To:       &to,
 		Value:    big.NewInt(0),
@@ -183,7 +180,7 @@ func (a *anchorer) submit(ctx context.Context, b ledger.Backend) (*anchorRecord,
 	// signing hash to the resolved backend (local key OR the reserve's 3-of-5 MPC
 	// wallet), then apply the recoverable signature. Decouples the tx builder from
 	// WHERE the private material lives.
-	evmSigner := types.LatestSignerForChainID(chainID)
+	evmSigner := evm.LatestSignerForChainID(chainID)
 	sig, err := sgn.signHash(ctx, evmSigner.Hash(tx).Bytes())
 	if err != nil {
 		return nil, fmt.Errorf("sign tx: %w", err)

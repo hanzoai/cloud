@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 )
 
 // ── scope derivation (the extension of the org-only keyRef) ───────────────────
@@ -105,13 +105,13 @@ func TestScopedWalletSealsAtScopedRef(t *testing.T) {
 	}
 
 	// And it signs: the signature recovers to the wallet address.
-	digest := crypto.Keccak256([]byte("scoped sign"))
+	digest := evm.Keccak256([]byte("scoped sign"))
 	sig := signOnce(t, app, "acme", w.ID, digest)
-	pub, err := crypto.SigToPub(digest, sig)
+	pub, err := evm.SigToPub(digest, sig)
 	if err != nil {
 		t.Fatalf("SigToPub: %v", err)
 	}
-	if got := crypto.PubkeyToAddress(*pub).Hex(); got != w.Address {
+	if got := evm.PubkeyToAddress(*pub).Hex(); got != w.Address {
 		t.Fatalf("scoped signature recovered to %s, want %s", got, w.Address)
 	}
 }

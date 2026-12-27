@@ -9,7 +9,7 @@ import (
 
 	"hanzo.ai/cloud/apps/wallet"
 	"hanzo.ai/cloud/sdk/principal"
-	"lux.network/geth/common"
+	"lux.network/crypto/evm"
 	"zap-proto.io/zip"
 )
 
@@ -54,7 +54,7 @@ func (o ops) adminSetAnchorSigner(ctx context.Context, _ *cloud.Unit) (*signerOu
 		return nil, zip.Errorf(http.StatusServiceUnavailable,
 			"treasury MPC custody not configured (deploy the ring + set CLOUD_WALLETS_MPC_ADDR)")
 	}
-	BindAnchorSigner(common.HexToAddress(addr), sign)
+	BindAnchorSigner(evm.HexToAddress(addr), sign)
 	// Remembered for the deployment, so every replica binds the same wallet and an
 	// anchor does not depend on which one an operator reached.
 	if err := o.s.State.anchor.records.SetSignerOrg(ctx, org); err != nil {

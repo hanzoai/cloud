@@ -42,7 +42,7 @@ import (
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/plane"
 	protocol "hanzo.ai/commerce/payment/x402"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -308,7 +308,7 @@ func (e *env) fund(org string) {
 	if e.keys[org] != nil {
 		return
 	}
-	k, err := crypto.GenerateKey()
+	k, err := evm.GenerateKey()
 	if err != nil {
 		e.t.Fatal(err)
 	}

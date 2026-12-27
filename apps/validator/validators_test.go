@@ -9,8 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"lux.network/geth/common"
-	"lux.network/geth/crypto"
+	"lux.network/crypto/evm"
 
 	// devmaster keys this test binary: cek opens nothing without a master and a
 	// test process has no KMS.
@@ -28,11 +27,11 @@ import (
 func TestRecoverSigner_OwnershipProof(t *testing.T) {
 	// A deterministic test wallet (fixed key → fixed address), so the assertion
 	// is stable and reviewable.
-	key, err := crypto.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
+	key, err := evm.HexToECDSA("b71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291")
 	if err != nil {
 		t.Fatalf("test key: %v", err)
 	}
-	want := common.Address(crypto.PubkeyToAddress(key.PublicKey))
+	want := evm.PubkeyToAddress(key.PublicKey)
 
 	org := "gda-capital"
 	tokenID := uint64(42)
@@ -42,7 +41,7 @@ func TestRecoverSigner_OwnershipProof(t *testing.T) {
 	// Sign the EIP-191 digest exactly as a wallet's personal_sign would, then
 	// re-shape v to the 27/28 form window.ethereum returns (recoverSigner
 	// normalizes it back).
-	sig, err := crypto.Sign(personalSignHash(msg), key)
+	sig, err := evm.Sign(personalSignHash(msg), key)
 	if err != nil {
 		t.Fatalf("sign: %v", err)
 	}
@@ -124,14 +123,7 @@ func TestValidatorTier(t *testing.T) {
 // TestOwnerOfABIPacking proves the on-chain read path is well-formed: ownerOf
 // packs to the canonical 4-byte selector + a 32-byte tokenId.
 func TestOwnerOfABIPacking(t *testing.T) {
-	r, err := newNFTReader("http://unused", GenesisNFTContract, 100)
-	if err != nil {
-		t.Fatalf("newNFTReader: %v", err)
-	}
-	data, err := r.parsed.Pack("ownerOf", new(big.Int).SetUint64(1))
-	if err != nil {
-		t.Fatalf("pack ownerOf: %v", err)
-	}
+	data := evm.PackCall("ownerOf(uint256)", evm.PackUint256(new(big.Int).SetUint64(1)))
 	if len(data) != 36 {
 		t.Fatalf("ownerOf calldata = %d bytes, want 36 (4 selector + 32 arg)", len(data))
 	}
