@@ -12,7 +12,6 @@ import (
 	"hanzo.ai/cloud/apps/admission"
 	"hanzo.ai/cloud/apps/affiliate"
 	"hanzo.ai/cloud/apps/analytics"
-	"hanzo.ai/cloud/apps/ask"
 	"hanzo.ai/cloud/apps/auditlog"
 	"hanzo.ai/cloud/apps/author"
 	"hanzo.ai/cloud/apps/blueprint"
@@ -20,7 +19,6 @@ import (
 	"hanzo.ai/cloud/apps/bot"
 	"hanzo.ai/cloud/apps/campaign"
 	"hanzo.ai/cloud/apps/captable"
-	"hanzo.ai/cloud/apps/catalog"
 	"hanzo.ai/cloud/apps/ci"
 	"hanzo.ai/cloud/apps/cloudflare"
 	"hanzo.ai/cloud/apps/code"
@@ -66,13 +64,11 @@ import (
 	"hanzo.ai/cloud/apps/review"
 	"hanzo.ai/cloud/apps/search"
 	"hanzo.ai/cloud/apps/security"
-	"hanzo.ai/cloud/apps/seo"
 	"hanzo.ai/cloud/apps/social"
 	"hanzo.ai/cloud/apps/space"
 	"hanzo.ai/cloud/apps/studio"
 	"hanzo.ai/cloud/apps/sync"
 	"hanzo.ai/cloud/apps/tax"
-	"hanzo.ai/cloud/apps/taxonomy"
 	"hanzo.ai/cloud/apps/team"
 	"hanzo.ai/cloud/apps/template"
 	"hanzo.ai/cloud/apps/translate"
@@ -440,27 +436,11 @@ var fleetPlugins = []cloud.Plugin{
 		Use:   exec.Use,
 	},
 	{
-		Name:  "seo",
-		Price: cloud.Metered,
-		Use:   seo.Use,
-	},
-	{
 		Name:       "index",
 		Price:      cloud.Free,
 		Use:        index.Use,
 		Shutdown:   cloud.CtxShutdown(index.Shutdown),
 		OwnsHealth: true,
-	},
-	{
-		Name:  "catalog",
-		Price: cloud.Free,
-		Use:   catalog.Use,
-	},
-	{
-		Name:     "taxonomy",
-		Price:    cloud.Free,
-		Use:      taxonomy.Use,
-		Shutdown: taxonomy.Shutdown,
 	},
 	{
 		Name:     "world",
@@ -503,6 +483,7 @@ var fleetPlugins = []cloud.Plugin{
 		Name:     "search",
 		Price:    cloud.Free,
 		Use:      search.Use,
+		Shutdown: search.Shutdown,
 		Prefixes: manifest.PrefixesFor("search"),
 	},
 	{
@@ -591,11 +572,6 @@ var fleetPlugins = []cloud.Plugin{
 		Price:    cloud.Free,
 		Use:      principals.Use,
 		Shutdown: cloud.CtxShutdown(principals.Shutdown),
-	},
-	{
-		Name:  "ask",
-		Price: cloud.Metered,
-		Use:   ask.Use,
 	},
 	{
 		Name:     "translate",

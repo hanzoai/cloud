@@ -31,10 +31,12 @@ func mount(t *testing.T) *zip.App {
 	t.Helper()
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	compose(app)
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	t.Setenv("CLOUD_DOMAIN", "api.test")
-	if err := Use(app, cloud.Deps{}); err != nil {
+	if err := Use(app, cloud.Deps{KMS: stubKMS{}}); err != nil {
 		t.Fatalf("search.Use:  %v", err)
 	}
+	t.Cleanup(func() { _ = Shutdown(context.Background()) })
 	return app
 }
 

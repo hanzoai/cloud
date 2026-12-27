@@ -34,10 +34,12 @@ func mountWithDeps(t *testing.T, deps cloud.Deps) *zip.App {
 	t.Helper()
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	compose(app)
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	t.Setenv("CLOUD_DOMAIN", "api.test")
 	if err := Use(app, deps); err != nil {
 		t.Fatalf("search.Use: %v", err)
 	}
+	t.Cleanup(func() { _ = Shutdown(context.Background()) })
 	return app
 }
 
@@ -170,7 +172,7 @@ func TestAdminSearchInventoryDegradesOnUnreachableMeili(t *testing.T) {
 	srv.Close()
 
 	t.Setenv("CLOUD_SEARCH_ADMIN_URL", addr)
-	app := mountWithDeps(t, cloud.Deps{})
+	app := mountWithDeps(t, cloud.Deps{KMS: stubKMS{}})
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/admin/search/indexes", nil)
 	req.Header.Set("X-User-Id", "u_root")

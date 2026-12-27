@@ -143,7 +143,7 @@ var allowedRequestUses = map[string]string{
 	"apps/agents/folders.go": "recordFolderDecision — records HTTP attribution (method, path, source IP, " +
 		"user-agent, request id) on the tamper-evident folder-grant audit entry when invoked over HTTP; tenant " +
 		"ownership itself is resolved from the validated principal.",
-	"apps/taxonomy/ops.go": "writable — the product catalogue's authority, and an identity gate reading " +
+	"apps/search/taxonomy/ops.go": "writable — the product catalogue's authority, and an identity gate reading " +
 		"strictly more than the org. Every row belongs to an org, so the question is WHICH catalogue this " +
 		"caller may change, and it is answered from two facts principal.OrgFrom does not carry: platform " +
 		"sudo (cloud.Super over cloud.AuthorityOf, for the hanzo-owned rows every tenant sees) and " +
@@ -261,7 +261,7 @@ var allowedRequestUses = map[string]string{
 		"audit trail before it commits, and that record needs what erase's does: the caller's subject " +
 		"and email, admin-ness, the method and path reached, the client IP and the request id. It is " +
 		"reached only through assert, whose tenantOf has already refused a call with no request.",
-	"apps/seo/typed.go": "who — an identity gate reading strictly more than the org, and the two facts " +
+	"apps/search/seo/typed.go": "who — an identity gate reading strictly more than the org, and the two facts " +
 		"it reads are not the same fact. cloud.Request says a request EXISTS; principal.ValidatedFrom " +
 		"says the identity middleware minted the caller from a verified credential rather than the " +
 		"caller writing X-Org-Id on a bearer-less request themselves. A surface that checks only the " +
@@ -435,7 +435,7 @@ var allowedRequestUses = map[string]string{
 		"TestTheLedgerSelectorStaysOnTheURLForBodyWrites (apps/books/wire_test.go) is that measurement " +
 		"and goes red the day it moves. ONE function, which every body-carrying op asks, reading " +
 		"through the same sandboxQuery the untyped handlers beside them use; LIVE off the HTTP path.",
-	"apps/catalog/catalog.go": "browse — the published corpus is read as PublicOrg by everyone, " +
+	"apps/search/catalog/catalog.go": "browse — the published corpus is read as PublicOrg by everyone, " +
 		"signed in or not, so the tenant is re-pointed for the index Ask while the caller's authority " +
 		"travels whole. cloud.As needs the request to do that; cloud.For alone drops the caller and the " +
 		"public browse 500s with \"index: no org on the call\".",

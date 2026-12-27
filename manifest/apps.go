@@ -549,17 +549,7 @@ var Apps = []App{
 	// The Web Bot Auth key directory is named exactly, as iam's documents are: crawl
 	// signs every page it fetches and publishes the keys it signs with (#423).
 	{Name: "crawl", Prefixes: []string{"/.well-known/http-message-signatures-directory", "/v1/crawl"}, Turn: true, Embedded: true},
-	// Beside the two surfaces that read the web, because it measures the same web
-	// one layer up: websearch asks what a query returns, crawl reads one page, and
-	// seo asks what a phrase is worth and where a domain places for it.
-	{Name: "seo", Prefixes: []string{"/v1/seo"}, Embedded: true, Lazy: true},
 	{Name: "index", Prefixes: []string{"/v1/index"}, Embedded: true},
-	{Name: "catalog", Prefixes: []string{"/v1/catalog"}, Embedded: true, Lazy: true},
-	// The product TAXONOMY — categories, tags and display order — beside catalog
-	// rather than inside it, and beside commerce rather than inside it. catalog is
-	// the deployed-sites corpus and commerce's `product` is a priced SKU; this is
-	// navigation copy, most of which is not purchasable and has no price.
-	{Name: "taxonomy", Prefixes: []string{"/v1/taxonomy"}, Embedded: true, Lazy: true},
 	{Name: "world", Prefixes: []string{"/v1/world"}, Embedded: true, Lazy: true},
 	// web3 is named for the domain and serves none of it under /v1/web3, so the
 	// /v1/<name> default would cover nothing it registers — the apps/plan defect.
@@ -589,7 +579,7 @@ var Apps = []App{
 	// capabilities that owned its roots, the Meilisearch inventory at
 	// /v1/search/{indexes,stats}. Allocating a search index is a different act and
 	// lives at /v1/provisioning/search.
-	{Name: "search", Prefixes: []string{"/v1/search", "/v1/admin/search"}, Embedded: true, Lazy: true},
+	{Name: "search", Prefixes: []string{"/v1/search", "/v1/admin/search", "/v1/seo", "/v1/taxonomy", "/v1/catalog", "/v1/ask"}, Embedded: true, Lazy: true},
 	{Name: "research", Prefixes: []string{"/v1/research"}, Embedded: true},
 	{Name: "science", Prefixes: []string{"/v1/science", "/v1/benchmark", "/v1/eval", "/v1/experiment", "/v1/leaderboard", "/v1/admin/leaderboard", "/v1/zoo"}, Embedded: true, Lazy: true},
 	// train is ga for every org: a job on Hanzo's devices needs funds and a budget
@@ -668,7 +658,6 @@ var Apps = []App{
 	// is the leaf the root and every app import for who the caller is, and a
 	// served app imports the root, so the two cannot be one package.
 	{Name: "principal", Pkg: "principals", Prefixes: []string{"/v1/principal"}, Embedded: true},
-	{Name: "ask", Prefixes: []string{"/v1/ask"}, Embedded: true, Lazy: true},
 	{Name: "translate", Prefixes: []string{"/v1/translate"}, Embedded: true, Lazy: true},
 	// Everything a person made, from every product, in one index: Chat's images
 	// and files, Dev's patches and reports, Studio's posters and renders, what a

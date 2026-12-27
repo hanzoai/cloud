@@ -50,11 +50,11 @@ apps/ai tenant
 apps/allowance apps/flags
 apps/allowance tenant
 apps/analytics datastore
-apps/ask apps/crawl
-apps/ask apps/websearch
-apps/ask forge
-apps/ask harness/planetest
-apps/ask internal/aimodel
+apps/search/ask apps/crawl
+apps/search/ask apps/websearch
+apps/search/ask forge
+apps/search/ask harness/planetest
+apps/search/ask internal/aimodel
 apps/author apps/blueprint
 apps/author harness/sqltest
 apps/author internal/migratetest
@@ -86,9 +86,9 @@ apps/bot apps/compute
 apps/campaign apps/event
 apps/campaign harness/sqltest
 apps/captable harness/sqltest
-apps/catalog apps/index
-apps/catalog apps/projects
-apps/catalog apps/template
+apps/search/catalog apps/index
+apps/search/catalog apps/projects
+apps/search/catalog apps/template
 apps/cloudflare apps/provider
 apps/cloudflare harness/planetest
 apps/cloudflare internal/cloudflare
@@ -389,7 +389,7 @@ apps/security/sbom datastore
 apps/security/sbom openapi
 apps/search harness/planetest
 apps/security harness/sqltest
-apps/seo money
+apps/search/seo money
 apps/settings harness/sqltest
 apps/sites apps/template
 apps/social apps/kms
@@ -422,7 +422,7 @@ apps/tax harness/sqltest
 apps/tax internal/driver
 apps/tax internal/twopod
 apps/tax money
-apps/taxonomy harness/sqltest
+apps/search/taxonomy harness/sqltest
 apps/team apps/agents
 apps/team apps/kms
 apps/team apps/search

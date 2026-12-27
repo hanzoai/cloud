@@ -130,7 +130,7 @@ var portedDirs = []string{
 	"apps/sync",
 	"apps/task",
 	"apps/tax",
-	"apps/taxonomy",
+	"apps/search/taxonomy",
 	"apps/team",
 	"apps/notify/tel",
 	"apps/tools",

@@ -20,7 +20,19 @@
       "name": "admin"
     },
     {
+      "name": "ask"
+    },
+    {
+      "name": "catalog"
+    },
+    {
       "name": "search"
+    },
+    {
+      "name": "seo"
+    },
+    {
+      "name": "taxonomy"
     }
   ],
   "paths": {
@@ -90,6 +102,200 @@
         "x-tool": true
       }
     },
+    "/v1/ask": {
+      "post": {
+        "operationId": "post_ask",
+        "summary": "Ask a grounded question about your own org",
+        "description": "Answers a natural-language question about the CALLER'S OWN org, from real figures rather than from the model's memory.\n\nThe question is classified to a grounded domain, that domain's read runs IN-PROCESS under the caller's own credentials, and only then is the result narrated. So the figures and their sources are the domain's, resolved before any model call and never altered by one — a wrong answer is a wrong query, never an invention.\n\nDomains: books (the org's ledger), projects (what is built and what of it is deployed), git (the org's repositories and what changed in them), and web (search, news, research, deep). A validated principal is required; the answer is scoped to that principal's org and nothing else.",
+        "tags": [
+          "ask"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/askRequest"
+              }
+            }
+          }
+        },
+        "x-public": true
+      }
+    },
+    "/v1/ask/web": {
+      "post": {
+        "operationId": "research_web",
+        "summary": "Research a question on the live web and answer it with sources cited",
+        "description": "Researches a question on the live web and answers it with its\nsources cited.\n\nThis is the DEEP one. It plans the question into topics, runs several web\nsearches, FETCHES AND READS the pages it finds, ranks them, and writes a\ngrounded answer with inline markdown citations. Use it for anything that needs\nevidence, comparison or current fact — \"what changed in X\", \"compare A and B\",\n\"is this claim true\". For a plain list of links, use search_web instead; for\none page you already have the URL of, use read_page.\n\n`mode` buys depth: `search` is a single fast pass, `news` biases to recency,\n`research` plans and iterates, `deep` surveys widest. `sources` narrows the\nevidence to `web`, `news`, `academic`, `github`, `reddit` or `x` — each becomes\na site-scoped search, which is how this reaches X/Twitter posts.\n\nEVERY CITATION IS A PAGE THIS CALL FETCHED. That is a property of the text and\nnot an instruction to the model: each source is fenced with a per-request nonce\nso a crawled page cannot print itself a source number, and every markdown link\nin the answer is checked against the gathered set before it is returned. So a\nlink in `answer` always appears in `sources`, and a page that was not read\ncannot be cited.\n\nIt is BOUNDED and it degrades rather than failing: a mode's rounds, wall clock\nand token ceiling all cap it, and a search that finds little or a page that\nwill not load yields a thinner answer, never an error. A validated principal is\nrequired, and the answer is billed once to that principal's org.",
+        "tags": [
+          "ask"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/search.webQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.Report"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/catalog": {
+      "get": {
+        "operationId": "get_catalog",
+        "summary": "Searches AND browses the cross-org catalog: every project, app and site the fleet has built, whichever org built it.",
+        "description": "Searches AND browses the cross-org catalog: every project, app and site\nthe fleet has built, whichever org built it.\n\nIt reads TWO corpora and returns them as one page — the published,\nworld-readable catalog that every caller sees, plus the caller's OWN org's\nprivate entries when the request carries a validated principal. Each row says\nwhich it came from in `scope`, so a client can warn before sharing a link. An\nanonymous caller simply gets the published one; no filter can ever widen a\ncaller into another tenant's corpus, because the query that would return it is\nnever run for them.\n\nA request with no q is a browse rather than a search, and both answer the same\nshape: the page, the total before paging, and the facet counts over the whole\nmatching set.",
+        "tags": [
+          "catalog"
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Q is the free-text query the lexical index scores relevance on. Empty is a\nbrowse rather than a search — the same request either way.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "description": "Org narrows to one builder org: hanzo | lux | zoo. Case-insensitive.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "Kind narrows to repo | site. Case-insensitive.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": false,
+            "description": "Origin narrows to what a row IS to you: template | community | third-party |\nproduct. This is the axis the two hanzo.app lanes are cut on.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "template"
+          },
+          {
+            "name": "archetype",
+            "in": "query",
+            "required": false,
+            "description": "Archetype narrows to one project archetype. Case-insensitive.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "description": "Language narrows to one implementation language. Case-insensitive.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "typescript"
+          },
+          {
+            "name": "template",
+            "in": "query",
+            "required": false,
+            "description": "Template narrows a lane to ONE lineage: the id of the parent everything\nreturned was forked from.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "forkable",
+            "in": "query",
+            "required": false,
+            "description": "Forkable is tri-state: \"true\" selects the forkable rows, \"false\" selects the\nrest, and anything else — including absent — applies no filter at all.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "true"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit caps the page at 200, default 50. A value that is not a non-negative\ninteger falls back to the default.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "20"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Offset is where the page starts, default 0, with the same tolerance.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.catalogPage"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/search": {
       "post": {
         "operationId": "search",
@@ -133,10 +339,606 @@
         "x-public": true,
         "x-tool": true
       }
+    },
+    "/v1/seo/audit": {
+      "post": {
+        "operationId": "seoAudit",
+        "summary": "Fetch one page and report what it gets wrong",
+        "description": "Fetches one page and reports what it gets wrong.\n\nIt returns the page's on-page score, its title and description, how much readable\ntext it carries, and the full set of named checks — is it https, does it have one\nh1, is the title duplicated, is it slow, is it a redirect, is anything on it\nbroken. It is the technical half of search visibility, and it is the half a\ndeveloper can act on this afternoon.\n\nONE PAGE, LIVE, IN THIS REQUEST. It is deliberately not a site crawl: a crawl is\na job with a lifecycle, and this answers the same questions about the page\nsomebody is actually looking at, now, with no task id to poll. Point it at the\npages that matter one at a time.\n\nIt is priced per page fetched, which is one.",
+        "tags": [
+          "seo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/search.seoAuditIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.seoAuditOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/seo/backlinks": {
+      "post": {
+        "operationId": "seoBacklink",
+        "summary": "Who links to a target, and how much of it is broken or spam",
+        "description": "Summarises who links to a target.\n\nIt returns the authority score, how many links point at it and from how many\ndistinct sites, how many of those are broken, and how much of the profile reads\nas spam. Distinct sites is the number to read: a thousand links from one domain\nis one endorsement, and a profile that grew fast in links and not in domains is\nusually a profile somebody bought.\n\nThe target can be a whole domain, a subdomain, or one page URL — the summary is\nscoped to whatever is named. It is priced per request, so a domain with ten\nmillion links costs the same as one with ten.",
+        "tags": [
+          "seo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/search.seoBacklinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.seoBacklinkOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/seo/competitors": {
+      "post": {
+        "operationId": "seoCompetitor",
+        "summary": "The domains that place for the same phrases",
+        "description": "Names the domains that place for the same phrases.\n\nGiven a set of phrases it returns the sites that appear across them, with each\none's average position, how many of the phrases it places for, its share of the\navailable attention and the visits that earns. It answers \"who am I actually up\nagainst here\", which is a different question from \"who do I think my competitors\nare\" and frequently a different answer.\n\nPair it with seoRank: this says who is in the race, seoRank says where any one of\nthem finishes. It is priced per row, so Limit decides the cost.",
+        "tags": [
+          "seo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/search.seoCompetitorIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.seoCompetitorOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/seo/ideas": {
+      "post": {
+        "operationId": "seoIdea",
+        "summary": "Grow a seed phrase into the phrases nobody named yet",
+        "description": "Grows a seed phrase into the phrases nobody named yet.\n\nIt takes phrases you have and returns phrases in the same category that you do\nnot — relevant rather than merely containing the seed — each with its search\nvolume, click cost, competition and how hard its first page is to reach. This is\nwhere a keyword list comes FROM; seoKeyword is where a list you already have gets\nmeasured.\n\nIt is priced per row, so Limit is the knob that decides what the call costs.\nTotal says how many more there were.",
+        "tags": [
+          "seo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/search.seoIdeaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.seoIdeaOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/seo/keywords": {
+      "post": {
+        "operationId": "seoKeyword",
+        "summary": "How often named phrases are searched, and what a click costs",
+        "description": "Measures phrases the caller already has.\n\nIt answers, for each phrase named, how many people search it in a month, what an\nadvertising click on it costs, and how contested that advertising is. This is the\nground fact of search: everything else on this surface is a question about\nphrases, and this is the one that says whether a phrase is worth having.\n\nGive it phrases you already suspect. To find phrases you have not thought of,\nuse seoIdea; to find the ones a site already places for, use seoRank.\n\nThe market defaults to the United States in English. It is priced per request\nrather than per phrase, so asking about fifty phrases costs what asking about\none does.",
+        "tags": [
+          "seo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/search.seoKeywordIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.seoKeywordOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/seo/rankings": {
+      "post": {
+        "operationId": "seoRank",
+        "summary": "Every phrase a domain already places for, with its position",
+        "description": "Reports every phrase a domain already places for.\n\nFor each one it gives the phrase, the position on the results page, the page of\nthe site that placed, that result's headline, the phrase's monthly searches and\nthe visits the placement is estimated to earn. It is the single most direct\nquestion about a site's search visibility — yours or a competitor's, since it\ntakes any domain.\n\nPosition is the ABSOLUTE rank, counting every element on the page — the ads, the\nanswer boxes, the map — because that is what a person scrolling actually passes.\nAn organic-only rank flatters a result that sits below half a screen of other\nthings.\n\nIt is priced per row, so Limit decides what the call costs, and Total says how\nmany more there were.",
+        "tags": [
+          "seo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/search.seoRankIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.seoRankOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/seo/rates": {
+      "get": {
+        "operationId": "seoRate",
+        "summary": "What each call on this surface costs, from the vendor's own list",
+        "description": "Publishes what every call on this surface costs.\n\nThe numbers are read from the upstream's own published price list, not from a\ntable kept here, so a price change on their side moves this card within the hour\nand moves what is debited with it. That is the whole of the pricing model: this\nsurface resells at cost, and the cost is theirs to state.\n\nA row has two numbers because a call has two costs: a flat charge for asking, and\na charge per row returned. An op priced per request reports zero for the second,\nand for one priced per row the total is `request + result x limit` — which is the\namount your balance is authorized against before the call, and roughly what you\nwill be debited after it.\n\nIt is a read and it is free: asking what something costs must not require the\nbalance that would pay for it. If the upstream cannot be reached the card comes\nback empty rather than stale — a price nobody can confirm is not a price.",
+        "tags": [
+          "seo"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.seoRateOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/taxonomy": {
+      "get": {
+        "operationId": "get_taxonomy",
+        "summary": "Returns the product catalogue as this caller sees it: the PLATFORM catalogue — Hanzo's own products, the part that is true for everyone — plus the caller's own org's rows, every category in display order and each carrying the products filed under it in theirs.",
+        "description": "Returns the product catalogue as this caller sees it: the PLATFORM\ncatalogue — Hanzo's own products, the part that is true for everyone — plus the\ncaller's own org's rows, every category in display order and each carrying the\nproducts filed under it in theirs. Another customer's rows are never in it. It\nis readable signed out, and a signed-out visitor gets the platform catalogue\nalone, which is what the marketing landing renders from.\n\nWhere the caller's org and the platform hold the same id, the caller's own row\nis the one served. That rule exists because ids are unique per ORG and not\nglobally — two customers may each have a \"crm\", and refusing the second would\ntell one of them the other exists — so a collision with the platform is possible\nby construction and something has to win deterministically. Yours does: your own\ncatalogue is the one you edited.\n\n`?brand=` narrows it the way a brand's own console does: only the categories\nthat brand admits, and within them only the taxa scoped to it. An unpublished\nrow is served only to whoever may edit it — a SuperAdmin for the platform's, an\norg admin for their own — so a product can be staged before anyone sees it\nwithout becoming invisible to the person staging it.",
+        "tags": [
+          "taxonomy"
+        ],
+        "parameters": [
+          {
+            "name": "brand",
+            "in": "query",
+            "required": false,
+            "description": "Brand returns only what that brand's console shows — the categories it\nadmits, and within them the taxa scoped to it. Empty returns everything.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.Taxonomy"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/taxonomy/categories/{id}": {
+      "delete": {
+        "operationId": "delete_taxonomy_categories_by_id",
+        "summary": "Removes one empty category.",
+        "description": "Removes one empty category. A category that still has taxa\nfiled under it is refused with 409 and a count: deleting the label off a group\nmust never silently take the products wearing it, and the alternative — orphan\nrows naming a category that no longer exists — is a catalogue that cannot be\nrendered. Move or delete its taxa first. An id no category holds is a 404.",
+        "tags": [
+          "taxonomy"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the slug to act on, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.deleted"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_taxonomy_categories_by_id",
+        "summary": "Creates or replaces one category and returns it as stored.",
+        "description": "Creates or replaces one category and returns it as stored. The id in\nthe URL is the one it is filed under whatever the body says, so a category can\nnever be written under a name it was not addressed by — which also makes create\nand replace the same act, and is why there is no POST beside this.\n\nPlatform SuperAdmin only: one catalogue serves every tenant, so an org admin who\ncould rename a category would rename it for all of them.",
+        "tags": [
+          "taxonomy"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the category slug to write, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "label": "Observe",
+                "order": 6,
+                "summary": "Traces, metrics, logs and alerts."
+              },
+              "schema": {
+                "$ref": "#/components/schemas/search.categoryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.Category"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/taxonomy/taxa/{id}": {
+      "delete": {
+        "operationId": "delete_taxonomy_taxa_by_id",
+        "summary": "Removes one product from the catalogue.",
+        "description": "Removes one product from the catalogue. An id no taxon holds is a\n404. To take a product out of view without losing what was written about it, set\n`published` to false instead.",
+        "tags": [
+          "taxonomy"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the slug to act on, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.deleted"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_taxonomy_taxa_by_id",
+        "summary": "Creates or replaces one product and returns it as stored.",
+        "description": "Creates or replaces one product and returns it as stored. The id in the\nURL is the one it is filed under whatever the body says. The category must\nalready exist — a taxon naming a category that does not is refused with 400\nrather than stored where nothing can render it.\n\nA taxon opens exactly one way: `route` for a product the console renders\nitself, or `href` for one that genuinely lives at its own domain. Giving both,\nor neither, is refused.\n\nPlatform SuperAdmin only.",
+        "tags": [
+          "taxonomy"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the taxon slug to write, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "category": "data",
+                "description": "Managed vector search.",
+                "icon": "Database",
+                "name": "Vector",
+                "order": 3,
+                "route": "/vector",
+                "tags": [
+                  "search"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/search.taxonIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/search.Taxon"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
     }
   },
   "components": {
     "schemas": {
+      "askRequest": {
+        "type": "object",
+        "properties": {
+          "followUps": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": "string"
+          },
+          "maxQueries": {
+            "type": "integer"
+          },
+          "maxSources": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "system": {
+            "type": "string"
+          }
+        }
+      },
       "problem-details": {
         "description": "An RFC 9457 problem document.",
         "properties": {
@@ -196,6 +998,128 @@
             "description": "TookMS is how long this leg took, in milliseconds, timed around its own call\nand excluding fusion. 0 for a leg that was skipped or is disabled, since\nnothing was called.",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.Category": {
+        "properties": {
+          "brands": {
+            "description": "Brands are the brands whose console shows this category. Absent means every\nbrand.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "ID is the stable slug this category is addressed by, e.g. \"observe\".",
+            "type": "string"
+          },
+          "label": {
+            "description": "Label is the display name, e.g. \"Observe\".",
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is where the category sits among its siblings, ascending.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner": {
+            "description": "Owner is the org this category belongs to: the platform's own org for a\ncategory every tenant sees, or your org for one you added. It tells a console\nwhich rows it may offer to edit.",
+            "type": "string"
+          },
+          "summary": {
+            "description": "Summary is the one line describing what the category groups, shown as the\nheader copy on its landing page.",
+            "type": "string"
+          },
+          "taxa": {
+            "description": "Taxa are the products filed under this category, in display order.",
+            "items": {
+              "$ref": "#/components/schemas/search.Taxon"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "search.Entry": {
+        "properties": {
+          "archetype": {
+            "description": "Archetype is WHAT KIND OF THING this is, from a closed and ordered list —\nmodel | contract | chain | sdk | template | infra | site | app — derived from\nthe repository's own topics, name and description, first match winning, and\nalways `site` for a deployed site. It is DERIVED, never guessed by a model,\nbecause a wrong archetype hides a row from the browse rail more thoroughly\nthan a missing one does. Empty when no topic matched: unclassified, not\nuncategorisable.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description is the repository's own one-line GitHub description, carried\nverbatim. It comes from the SOURCE half of a row, so a site that was never\nmatched to a repository has none, and nothing here is written by us.",
+            "type": "string"
+          },
+          "forkable": {
+            "description": "Forkable is NOT omitempty: false is an answer here, not a missing field.\nOmitted, a client could not tell \"you cannot fork this\" from \"nobody said\".",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "ID is \"\u003corg\u003e/\u003cname\u003e\" and is the corpus's primary key: a re-published entry\nupdates in place under it rather than accumulating duplicates, so it is the\none handle stable enough to link to or to name in a `template` filter. Two\norgs can spell the same id, and `canonical` picks which one keeps it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "repo | site",
+            "type": "string"
+          },
+          "language": {
+            "description": "Language is the repository's primary implementation language as GitHub\ncomputes it (\"Go\", \"TypeScript\"), and the case is GitHub's. Empty for a site\nwith no source half and for a repository GitHub could not classify.",
+            "type": "string"
+          },
+          "license": {
+            "description": "License is the terms that upstream work carries, in whichever form the half\nthat credited it had: an SPDX id (\"MIT\", \"Apache-2.0\") on a GitHub fork,\nfree text on a site whose publisher declared it. GitHub's NOASSERTION — \"we\ncould not identify it\" — reads as none rather than as a licence by that name.\nSo empty means UNDECLARED and never unencumbered, and Upstream is what says\nwhether the question applies at all.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the short identifier inside the org — the repository's name, or the\nsite's slug — and is the half of ID after the slash. Not a display name;\nTitle is.",
+            "type": "string"
+          },
+          "note": {
+            "description": "Note is why a row is NOT in the published catalog, set by the admission gate\n(gate.go) on the sites it holds back. It is the difference between a demo\nthat silently vanished from the public lens and one whose owner can read the\nreason and fix it. A published row never carries one.",
+            "type": "string"
+          },
+          "org": {
+            "description": "hanzo | lux | zoo",
+            "type": "string"
+          },
+          "origin": {
+            "description": "Origin is WHAT THIS IS TO YOU: template | community | third-party | product\n(origin.go owns the four nouns and derives them). Not omitempty, for the\nsame reason Forkable is not: every row has an answer, and a missing one is\nexactly the flattening this field exists to end.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "source",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Scope is provenance, not storage: \"public\" for a row from the published\ncorpus, \"org\" for one only this caller can see. A UI that cannot tell them\napart cannot warn before sharing a link.",
+            "type": "string"
+          },
+          "stars": {
+            "description": "Stars is GitHub's stargazer count for the source repository, read at the last\nsync and never accumulated here. It is not a ranking — the page sorts on\nUpdated — but it is the tiebreak when two orgs claim one ID. Absent for a\nsite with no repository behind it, and for a repository nobody has starred.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "template": {
+            "description": "lineage, if forked from one",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is what to SHOW. A site's human name wins where it has one; a repo row\nfalls back to the repository name, so on a repo this usually just repeats\nName. Absent only for a site whose project was never named — render Name.",
+            "type": "string"
+          },
+          "updated": {
+            "description": "Updated is when the thing last MOVED, as RFC 3339 in UTC: a repository's last\npush, or a site's last deploy. The page is ordered on it, most recent first,\nby comparing these strings — so the format is load-bearing and not cosmetic.\nAbsent means the source reported no timestamp, and such a row sorts last.",
+            "type": "string"
+          },
+          "upstream": {
+            "description": "Upstream/License credit the third-party work an entry was published from:\nthe difference between \"this org built it\" and \"somebody else built it and\nwe are showing it to you\".\n\nWHO built it is Org, above — the account that paid for the project. There\nwas once a separate admin-gated `official` boolean here claiming the same\nthing, and because it was gated it disagreed: apps Hanzo wrote and hosts\nwere published by a script holding an ordinary org token, so it stayed\nfalse on all of them and this directory filed our own work as somebody\nelse's. A field that restates an unforgeable fact can only ever be the\nwrong copy of it.",
+            "type": "string"
+          },
+          "url": {
+            "description": "live, if it is deployed",
+            "type": "string"
           }
         },
         "type": "object"
@@ -296,6 +1220,37 @@
         },
         "type": "object"
       },
+      "search.Report": {
+        "properties": {
+          "answer": {
+            "description": "Answer is the grounded prose, with inline markdown citations. Every link in\nit points at a page in Sources: the citation check runs on the text before\nit leaves the engine, so a cited URL is one THIS call fetched.",
+            "type": "string"
+          },
+          "follow_ups": {
+            "description": "FollowUps are the questions worth asking next. Best-effort — an empty list\nis a normal outcome, not a fault.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "Mode is the profile that ran: search, news, research or deep.",
+            "type": "string"
+          },
+          "model": {
+            "description": "Model is the model that synthesized the answer.",
+            "type": "string"
+          },
+          "sources": {
+            "description": "Sources are the pages the answer was written from, deduplicated and ranked.\nAlways an array, never null.",
+            "items": {
+              "$ref": "#/components/schemas/search.Source"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "search.Request": {
         "properties": {
           "doctypes": {
@@ -334,6 +1289,160 @@
         },
         "type": "object"
       },
+      "search.Source": {
+        "properties": {
+          "engine": {
+            "description": "Engine is the search backend the hit came from: bing, ddg, mojeek or brave.\nOmitted when the backend did not name itself. Results are merged across\nbackends, so two sources in one answer can carry different engines.",
+            "type": "string"
+          },
+          "favicon": {
+            "description": "Favicon is a 64px icon URL derived from the host for the client to render\nbeside the citation. It is Google's s2 service, not something we host or\nfetched — an empty host yields the empty string.",
+            "type": "string"
+          },
+          "snippet": {
+            "description": "Snippet is the engine's summary of the page, clipped to 600 runes. THIS IS\nWHAT THE CLIENT SHOWS. What the model reads is the fetched page, which is\nfar larger and deliberately never on the wire.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the page title the engine reported, stripped of the bracketed\nfurniture engines staple on (\"[PDF]\", \"(Official Site)\"). It falls back to\nthe www-stripped host when the engine gave none, so it is never empty and\nis safe to use as link text.",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL is the page, absolute, exactly as the engine gave it. It is also the\ndedupe key — one source per URL, and at most hostCap per host — and what a\nmarkdown citation in the answer is checked against, so a link in the prose\nalways matches a URL here.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "search.Taxon": {
+        "properties": {
+          "brands": {
+            "description": "Brands are the brands whose console shows this taxon. Absent means every\nbrand its category admits.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category": {
+            "description": "Category is the id of the category this taxon is filed under.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description is the one line shown beneath the name in the catalogue and nav.",
+            "type": "string"
+          },
+          "href": {
+            "description": "Href is the absolute URL an external product launches, for the taxa that\ngenuinely live at their own domain. Empty for an in-console product.",
+            "type": "string"
+          },
+          "icon": {
+            "description": "Icon names the icon the surface renders, e.g. \"Database\". It is a NAME, not\nan image: which icon set draws it is the rendering surface's business.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the stable slug this taxon is addressed by, e.g. \"vector\".",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the display name, e.g. \"Vector\".",
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is where the taxon sits within its category, ascending.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner": {
+            "description": "Owner is the org this product belongs to: the platform's own org for one\nevery tenant sees, or your org for one you added. Where two rows share an id,\nyours is the one served.",
+            "type": "string"
+          },
+          "published": {
+            "description": "Published is whether the taxon is shown. An unpublished taxon is served only\nto an editor, so a product can be staged before anyone sees it.",
+            "type": "boolean"
+          },
+          "route": {
+            "description": "Route is the in-console path this taxon opens, e.g. \"/vector\". Set for a\nproduct the console renders itself; empty for an external one.",
+            "type": "string"
+          },
+          "tags": {
+            "description": "Tags are free-form labels for search and grouping across categories.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "search.Taxonomy": {
+        "properties": {
+          "categories": {
+            "description": "Categories are the groupings, in display order, each with its own taxa.",
+            "items": {
+              "$ref": "#/components/schemas/search.Category"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "search.catalogPage": {
+        "properties": {
+          "data": {
+            "description": "Data is the page of matching entries, most recently updated first.",
+            "items": {
+              "$ref": "#/components/schemas/search.Entry"
+            },
+            "type": "array"
+          },
+          "facets": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "description": "Facets counts the whole matching set along every browse axis, so a rail a\nclient renders is a rail that has results behind it. Keyed axis → value → count.",
+            "type": "object"
+          },
+          "total": {
+            "description": "Total is how many entries matched BEFORE paging — what a pager sizes itself on.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.categoryIn": {
+        "properties": {
+          "brands": {
+            "description": "Brands are the brands whose console shows it. Omit for every brand.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "ID is the category slug to write, from the path.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Label is the display name. Required.",
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is where the category sits among its siblings, ascending.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "summary": {
+            "description": "Summary is the one line describing what the category groups.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "search.dayCount": {
         "properties": {
           "count": {
@@ -343,6 +1452,15 @@
           },
           "date": {
             "description": "Date is the day, YYYY-MM-DD.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "search.deleted": {
+        "properties": {
+          "deleted": {
+            "description": "Deleted is the id that no longer exists.",
             "type": "string"
           }
         },
@@ -405,6 +1523,497 @@
             "description": "TotalSessions is always 0, for the same reason as totalSearches.",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoAuditIn": {
+        "properties": {
+          "url": {
+            "description": "URL is the page, absolute and http or https.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoAuditOut": {
+        "properties": {
+          "checks": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Checks is every named finding, each a yes or no — \"is_https\", \"no_h1_tag\",\n\"high_loading_time\", around fifty of them. It is an OPEN set the upstream adds\nto, so it is published as an object of booleans rather than as fifty declared\nfields that would be wrong the next time they name a fifty-first.",
+            "type": "object"
+          },
+          "cost": {
+            "description": "Cost is what this call cost, in USD, as an exact decimal string.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description is its meta description.",
+            "type": "string"
+          },
+          "score": {
+            "description": "Score is the upstream's on-page score, 0 to 100.",
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "description": "Status is the HTTP status the page answered with.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "Title is the page's title.",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL is the address actually read, after redirects.",
+            "type": "string"
+          },
+          "words": {
+            "description": "Words is how many words of readable text the page carries.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoBacklinkIn": {
+        "properties": {
+          "target": {
+            "description": "Target is a domain, a subdomain or a single page URL. A domain summarises the\nwhole site; a URL summarises that page.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoBacklinkOut": {
+        "properties": {
+          "backlinks": {
+            "description": "Backlinks is how many links point at it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "broken": {
+            "description": "Broken is how many of those links point at something that no longer answers.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cost": {
+            "description": "Cost is what this call cost, in USD, as an exact decimal string.",
+            "type": "string"
+          },
+          "domains": {
+            "description": "Domains is how many distinct sites those links come from — the number that\nmatters, since a thousand links from one site is one site.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "firstSeen": {
+            "description": "FirstSeen is when the upstream first saw a link to this target, RFC 3339.",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Pages is how many distinct pages link in.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rank": {
+            "description": "Rank is the upstream's authority score for the target, 0 to 1000.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "spam": {
+            "description": "Spam is the share of the profile judged spam, 0 to 100.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "target": {
+            "description": "Target is the target as the upstream resolved it.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoCharge": {
+        "properties": {
+          "op": {
+            "description": "Op is the operation id — seoKeyword, seoRank — so a line here and a tool in a\nmodel's list are the same name.",
+            "type": "string"
+          },
+          "request": {
+            "description": "Request is the flat charge for making the call, in USD, as an exact decimal\nstring.",
+            "type": "string"
+          },
+          "result": {
+            "description": "Result is the charge for each row returned, in USD, as an exact decimal\nstring. Zero for the ops priced per request.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoCompetitorIn": {
+        "properties": {
+          "keywords": {
+            "description": "Keywords are the phrases. At least one; blanks are dropped.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "language": {
+            "description": "Language is the ISO code. Defaults to \"en\".",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Limit is how many domains to return, 1 to 1000. Defaults to 100.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "location": {
+            "description": "Location is the market, as the upstream's numeric code. Defaults to 2840.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoCompetitorOut": {
+        "properties": {
+          "competitors": {
+            "description": "Competitors is one row per domain, strongest first.",
+            "items": {
+              "$ref": "#/components/schemas/search.seoDomain"
+            },
+            "type": "array"
+          },
+          "cost": {
+            "description": "Cost is what this call cost, in USD, as an exact decimal string.",
+            "type": "string"
+          },
+          "total": {
+            "description": "Total is how many domains the upstream holds for these phrases.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoDomain": {
+        "properties": {
+          "domain": {
+            "description": "Domain is the competitor.",
+            "type": "string"
+          },
+          "keywords": {
+            "description": "Keywords is how many of the phrases it places for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "position": {
+            "description": "Position is its average rank across the phrases.",
+            "format": "double",
+            "type": "number"
+          },
+          "traffic": {
+            "description": "Traffic is the estimated monthly visits those placements earn.",
+            "format": "double",
+            "type": "number"
+          },
+          "visibility": {
+            "description": "Visibility is its share of the possible attention across those phrases.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoIdeaIn": {
+        "properties": {
+          "keywords": {
+            "description": "Keywords are the seeds. At least one; blanks are dropped.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "language": {
+            "description": "Language is the ISO code. Defaults to \"en\".",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Limit is how many phrases to return, 1 to 1000. Defaults to 100. It is what\nthis call is priced on, because the upstream charges per row.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "location": {
+            "description": "Location is the market, as the upstream's numeric code. Defaults to 2840.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoIdeaOut": {
+        "properties": {
+          "cost": {
+            "description": "Cost is what this call cost, in USD, as an exact decimal string.",
+            "type": "string"
+          },
+          "keywords": {
+            "description": "Keywords is the phrases found, each measured.",
+            "items": {
+              "$ref": "#/components/schemas/search.seoMetric"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total is how many the upstream holds, which is usually more than Limit\nreturned — it is what raising the limit would reach.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoKeywordIn": {
+        "properties": {
+          "keywords": {
+            "description": "Keywords are the phrases. At least one; blanks are dropped.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "language": {
+            "description": "Language is the ISO code. Defaults to \"en\".",
+            "type": "string"
+          },
+          "location": {
+            "description": "Location is the market, as the upstream's numeric code. Defaults to 2840,\nthe United States.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoKeywordOut": {
+        "properties": {
+          "cost": {
+            "description": "Cost is what this call cost, in USD, as an exact decimal string. It is the\nupstream's own number and it is what was debited.",
+            "type": "string"
+          },
+          "keywords": {
+            "description": "Keywords is one measurement per phrase, in the order the upstream answered.",
+            "items": {
+              "$ref": "#/components/schemas/search.seoMetric"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoMetric": {
+        "properties": {
+          "competition": {
+            "description": "Competition is how contested the advertising is, from 0 to 1. The upstream\nreports it as an index out of a hundred on one endpoint and as this fraction\non another; it is the fraction here in both cases.",
+            "format": "double",
+            "type": "number"
+          },
+          "cpc": {
+            "description": "CPC is the average cost of one advertising click, in USD. It is a reported\nstatistic about somebody else's auction, not an amount this API moves.",
+            "format": "double",
+            "type": "number"
+          },
+          "difficulty": {
+            "description": "Difficulty is how hard the first page is to reach organically, 0 to 100.\nPresent on seoIdea, which measures it; absent on seoKeyword, which does not.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "keyword": {
+            "description": "Keyword is the phrase.",
+            "type": "string"
+          },
+          "level": {
+            "description": "Level is the same fact as a word: low, medium or high.",
+            "type": "string"
+          },
+          "volume": {
+            "description": "Volume is the average monthly searches.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoRankIn": {
+        "properties": {
+          "domain": {
+            "description": "Domain is the site, with or without a subdomain — \"hanzo.ai\", \"docs.hanzo.ai\".",
+            "type": "string"
+          },
+          "language": {
+            "description": "Language is the ISO code. Defaults to \"en\".",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Limit is how many placements to return, 1 to 1000. Defaults to 100.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "location": {
+            "description": "Location is the market, as the upstream's numeric code. Defaults to 2840.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoRankOut": {
+        "properties": {
+          "cost": {
+            "description": "Cost is what this call cost, in USD, as an exact decimal string.",
+            "type": "string"
+          },
+          "rankings": {
+            "description": "Rankings is one row per phrase the domain places for.",
+            "items": {
+              "$ref": "#/components/schemas/search.seoRanking"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Total is how many placements the upstream holds for this domain.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoRanking": {
+        "properties": {
+          "keyword": {
+            "description": "Keyword is the phrase searched.",
+            "type": "string"
+          },
+          "position": {
+            "description": "Position is the absolute rank on the results page, counting every element —\nso it is what a person scrolling actually passes, not the organic-only rank.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "Title is that result's headline.",
+            "type": "string"
+          },
+          "traffic": {
+            "description": "Traffic is the estimated monthly visits this placement earns.",
+            "format": "double",
+            "type": "number"
+          },
+          "url": {
+            "description": "URL is the page of the target that placed.",
+            "type": "string"
+          },
+          "volume": {
+            "description": "Volume is the phrase's average monthly searches.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "search.seoRateOut": {
+        "properties": {
+          "rates": {
+            "description": "Rates is one row per op on this surface.",
+            "items": {
+              "$ref": "#/components/schemas/search.seoCharge"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "search.taxonIn": {
+        "properties": {
+          "brands": {
+            "description": "Brands are the brands whose console shows it. Omit for every brand its\ncategory admits.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category": {
+            "description": "Category is the id of an EXISTING category to file it under. Required.",
+            "type": "string"
+          },
+          "description": {
+            "description": "Description is the one line shown beneath the name.",
+            "type": "string"
+          },
+          "href": {
+            "description": "Href is the absolute URL an external product launches. Give this or route,\nnever both.",
+            "type": "string"
+          },
+          "icon": {
+            "description": "Icon names the icon the surface renders, e.g. \"Database\".",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the taxon slug to write, from the path.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the display name. Required.",
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is where it sits within its category, ascending.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "published": {
+            "description": "Published is whether it is shown. Omitted means published — a taxon someone\ntook the trouble to write is meant to be seen, and hiding one is the\ndeliberate act.",
+            "type": "boolean"
+          },
+          "route": {
+            "description": "Route is the in-console path it opens, e.g. \"/vector\". Give this or href,\nnever both.",
+            "type": "string"
+          },
+          "tags": {
+            "description": "Tags are free-form labels for search and grouping across categories.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "search.webQuestion": {
+        "properties": {
+          "language": {
+            "description": "Language narrows the search to a locale, BCP-47-ish (\"en\", \"ja\"). Empty\nmeans no narrowing.",
+            "type": "string"
+          },
+          "max_sources": {
+            "description": "MaxSources caps how many pages are read. Empty means the mode's own budget.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mode": {
+            "description": "Mode is how much work to do: `search` (fast, one pass), `news` (recency\nbiased), `research` (a plan and several rounds) or `deep` (the widest\nsurvey). Empty means research.",
+            "type": "string"
+          },
+          "q": {
+            "description": "Q is the question, in plain language. Required.",
+            "type": "string"
+          },
+          "sources": {
+            "description": "Sources narrows where the evidence comes from: any of `web`, `news`,\n`academic`, `github`, `reddit`, `x`. Each becomes a site-scoped search, so\n`[\"x\"]` researches X/Twitter posts rather than the open web.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"

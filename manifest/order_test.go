@@ -33,8 +33,8 @@ var frozen = []string{
 	"compute", "captable", "code", "lsp", "network", "patent", "form", "review",
 	"dataroom", "explorer", "market", "security", "provider", "destination", "edge", "cloudflare",
 	"team", "meet", "settings", "notify",
-	"transport", "entitlement", "exec", "sandbox", "websearch", "crawl", "seo",
-	"index", "catalog", "taxonomy", "world", "bot", "author",
+	"transport", "entitlement", "exec", "sandbox", "websearch", "crawl",
+	"index", "world", "bot", "author",
 	"audit", "affiliate", "esign", "search",
 	"research", "science", "train", "finance", "treasury", "analytics",
 	"admission", "workflow", "auto", "engine", "registry", "tool", "marketplace", "referral",
@@ -62,7 +62,7 @@ var frozen = []string{
 	// reads it, and the catalog loop — open at BOTH ends, since commerce publishes
 	// product.created only when PUBSUB_URL is set and nothing sets it — was deleted
 	// rather than rehomed.
-	"guide", "company", "legal", "tax", "principal", "ask",
+	"guide", "company", "legal", "tax", "principal",
 	// ai precedes zen — a DECISION, not drift: both claim "/v1", equal patterns
 	// resolve by mount order, and the /v1 remainder (the OpenAI-compatible
 	// surface) must land on ai. zen's row is deliberately shadowed on the light

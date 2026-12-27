@@ -27,7 +27,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/apps/auditlog"
-	"hanzo.ai/cloud/apps/catalog"
+	"hanzo.ai/cloud/apps/search/catalog"
 	"hanzo.ai/cloud/apps/commerce"
 	cloud "hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"

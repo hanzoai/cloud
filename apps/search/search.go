@@ -10,7 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/apps/search/ask"
+	"hanzo.ai/cloud/apps/search/catalog"
 	"hanzo.ai/cloud/apps/search/rank"
+	"hanzo.ai/cloud/apps/search/seo"
+	"hanzo.ai/cloud/apps/search/taxonomy"
 	"hanzo.ai/cloud/client"
 	codepeer "hanzo.ai/cloud/client/code"
 	indexpeer "hanzo.ai/cloud/client/index"
@@ -229,8 +233,26 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		zip.WithSummary("Hybrid search over the org's own corpora"),
 		zip.WithTags("search"))
 	mountInventory(app, deps)
+	// Folded seo, taxonomy, catalog, and ask surfaces share the /v1/search owner.
+	if err := seo.Use(app, deps); err != nil {
+		return err
+	}
+	if err := taxonomy.Use(app, deps); err != nil {
+		return err
+	}
+	if err := catalog.Use(app, deps); err != nil {
+		return err
+	}
+	if err := ask.Use(app, deps); err != nil {
+		return err
+	}
 	b.Log.Info("search surface mounted")
 	return nil
+}
+
+// Shutdown stops the folded taxonomy surface cleanly.
+func Shutdown(ctx context.Context) error {
+	return taxonomy.Shutdown(ctx)
 }
 
 // log is the surface's logger, set at mount. Degradation is logged as well as

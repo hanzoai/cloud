@@ -142,7 +142,7 @@ var externalEgressCapabilities = map[string]bool{
 	"domain":      true,
 	"notify":      true,
 	"provider":    true,
-	"seo":         true,
+	"search":      true,
 	"share":       true,
 	"social":      true,
 	"transport":   true,

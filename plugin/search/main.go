@@ -20,6 +20,7 @@ func main() {
 		Name:     "search",
 		Price:    cloud.Free,
 		Use:      search.Use,
+		Shutdown: search.Shutdown,
 		Prefixes: manifest.PrefixesFor("search"),
 	}}, []string{"search"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)

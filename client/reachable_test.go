@@ -35,7 +35,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/apps/ask"
+	"hanzo.ai/cloud/apps/search/ask"
 	"hanzo.ai/cloud/apps/crawl"
 	"hanzo.ai/cloud/apps/exec"
 	"hanzo.ai/cloud/apps/websearch"

@@ -45,11 +45,8 @@ var Egress = map[string]EgressRule{
 	// Edge talks to Cloudflare's API with the org's token, which the app already
 	// holds; its address is the one constant in provider_cf.go.
 	"edge": {Hosts: []string{"api.cloudflare.com"}},
-	// SEO's keyword and SERP data come from one vendor (apps/seo/dataforseo.go).
-	"seo": {Hosts: []string{"api.dataforseo.com"}},
-	// Catalog reads GitHub's public API to describe repositories
-	// (apps/catalog/sync.go), with GH_PAT when the operator set one.
-	"catalog": {Hosts: []string{"api.github.com"}},
+	// Folded seo (api.dataforseo.com) and catalog (api.github.com) share search's egress grant.
+	"search": {Hosts: []string{"api.dataforseo.com", "api.github.com"}},
 	// Ad launches and reads campaigns on Meta's and LinkedIn's marketing APIs
 	// (apps/ad/provider.go) with the org's own connector token.
 	"ad": {Hosts: []string{"graph.facebook.com", "api.linkedin.com"}},

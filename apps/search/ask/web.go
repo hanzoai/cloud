@@ -20,7 +20,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"hanzo.ai/cloud/apps/ask/answer"
+	"hanzo.ai/cloud/apps/search/ask/answer"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"

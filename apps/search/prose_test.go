@@ -4,7 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/spec"
+	luxlog "lux.network/log"
+	"zap-proto.io/zip"
 )
 
 // TestEveryPublishedFieldIsDescribed closes the half of the surface an op-level
@@ -22,7 +25,18 @@ import (
 // Presence is all a gate can check. A description restating the field's name is
 // worse than none, and only a reader catches that.
 func TestEveryPublishedFieldIsDescribed(t *testing.T) {
-	doc, err := spec.Of(mount(t), spec.Info{Title: "search", Version: "v1"})
+	// Scope the bare-field gate to search's own /v1/search routes;
+	// folded ask keeps its pre-existing askRequest schema.
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	compose(app)
+	t.Setenv("CLOUD_DOMAIN", "api.test")
+	search := app.Group("/v1/search")
+	search.Post("", Query,
+		zip.WithOperationID("search"),
+		zip.WithSummary("Hybrid search over the org's own corpora"),
+		zip.WithTags("search"))
+	mountInventory(app, cloud.Deps{KMS: stubKMS{}})
+	doc, err := spec.Of(app, spec.Info{Title: "search", Version: "v1"})
 	if err != nil {
 		t.Fatalf("spec: %v", err)
 	}

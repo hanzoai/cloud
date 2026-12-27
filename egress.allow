@@ -46,7 +46,6 @@ plugin/ai link-aws link-nats link-pg link-tls link-ws
 plugin/allowance link-nats link-pg link-tls
 plugin/amqp link-nats link-pg link-tls
 plugin/analytics link-nats link-pg link-tls
-plugin/ask link-nats link-pg link-tls
 plugin/audit link-nats link-pg link-tls
 plugin/author link-nats link-pg link-tls
 plugin/authz link-nats link-pg link-tls
@@ -57,7 +56,6 @@ plugin/blueprint link-nats link-pg link-tls
 plugin/bot link-nats link-pg link-tls
 plugin/campaign link-nats link-pg link-tls
 plugin/captable link-nats link-pg link-tls
-plugin/catalog link-nats link-pg link-tls
 plugin/ci link-nats link-pg link-tls
 plugin/cloudflare link-nats link-pg link-tls
 plugin/code link-nats link-pg link-tls
@@ -130,7 +128,6 @@ plugin/sandbox link-nats link-pg link-tls link-ws
 plugin/science link-nats link-pg link-tls
 plugin/search link-nats link-pg link-tls
 plugin/security link-nats link-pg link-tls
-plugin/seo link-nats link-pg link-tls
 plugin/settings link-nats link-pg link-tls
 plugin/skills link-nats link-pg link-tls
 plugin/smoke link-tls
@@ -140,7 +137,6 @@ plugin/studio link-nats link-pg link-tls
 plugin/sync link-nats link-pg link-tls
 plugin/task link-nats link-pg link-tls
 plugin/tax link-nats link-pg link-tls
-plugin/taxonomy link-nats link-pg link-tls
 plugin/team link-nats link-pg link-tls
 plugin/template link-nats link-pg link-tls
 plugin/tool link-nats link-pg link-tls
