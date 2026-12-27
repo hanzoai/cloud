@@ -3,6 +3,7 @@ package content
 import (
 	"strings"
 
+	"hanzo.ai/cloud/apps/cms"
 	"hanzo.ai/cloud/apps/framework"
 )
 
@@ -31,6 +32,24 @@ var (
 // enforces status edges on each (hooks.go) and the board aggregates over them
 // (content.go). The ONE list both read.
 var publishableDocTypes = []framework.ID{DocTypeCampaign, DocTypeSocialPost, DocTypeAsset}
+
+// cmsDistributableDocTypes are the CMS editorial DocTypes that integrate with
+// /v1/content/publish for idempotent channel distribution via native /v1/post.
+var cmsDistributableDocTypes = []framework.ID{cms.DocTypePage, cms.DocTypePost, cms.DocTypeArticle}
+
+// distributable resolves any content DocType (marketing.* or cms.*) that
+// /v1/content/publish may fan out to native channels.
+func distributable(addr string) (framework.ID, bool) {
+	if id, ok := publishable(addr); ok {
+		return id, true
+	}
+	for _, id := range cmsDistributableDocTypes {
+		if id.String() == addr {
+			return id, true
+		}
+	}
+	return framework.ID{}, false
+}
 
 // init registers the marketing content model with the framework engine. The lifecycle
 // hooks are wired here too (hooks.go) so both the fixtures and their behavior are

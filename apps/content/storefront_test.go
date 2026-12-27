@@ -4,19 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"testing"
-	"time"
-
-	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/sdk"
-	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/apps/commerce/transport"
+	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/harness/planetest"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/kit"
+	"zap-proto.io/zip"
 )
 
 // storefront_test.go proves the ONE catalog client: a PUBLISHED product Asset surfaces
@@ -251,15 +249,6 @@ func TestCommerceStorefrontWire(t *testing.T) {
 	// plane. What replaces them is stronger — the op reads the org out of the
 	// call itself, so a tenant leak would have to forge a capability rather than
 	// a header.
-	dir, err := os.MkdirTemp("", "sf")
-	if err != nil {
-		t.Fatalf("run dir: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	t.Setenv("ZIP_RUNTIME_DIR", dir)
-	cloud.ResetPlane()
-	t.Cleanup(cloud.ResetPlane)
-
 	var (
 		gotStoreOrg, gotListingOrg string
 		gotKey, gotStoreID         string
@@ -278,15 +267,7 @@ func TestCommerceStorefrontWire(t *testing.T) {
 			_ = json.Unmarshal(in.Patch, &gotBody)
 			return &client.Listed{Existed: false}, nil
 		}, zip.WithOperationID(client.StoreListing))
-	go func() { _ = app.Listen(zip.SocketPath("commerce")) }()
-	t.Cleanup(func() { _ = app.Shutdown() })
-	for range 400 {
-		if c, derr := net.DialTimeout("unix", zip.SocketPath("commerce"), time.Second); derr == nil {
-			_ = c.Close()
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	planetest.Bind(t, "commerce", app)
 
 	const org = "karma"
 	const imgURL = "https://s3.hanzo.ai/hanzo-studio/orgs/karma/output/valentina/product_front.png"
@@ -323,6 +304,9 @@ func TestCommerceStorefrontWire(t *testing.T) {
 // An org with no provisioned store (store/current returns the "default" placeholder)
 // fails closed — there is nowhere to attach the image, so it is not_configured, not a 5xx.
 func TestCommerceStorefrontNoStore(t *testing.T) {
+	t.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(t))
+	cloud.ResetPlane()
+	t.Cleanup(cloud.ResetPlane)
 	t.Setenv(commerceURLEnv, "")
 	transport.SetHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

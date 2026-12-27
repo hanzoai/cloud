@@ -20,12 +20,19 @@ const RoleContentEditor = "Content Editor"
 // The DocType set, by address. One value per content type carries both halves of
 // its identity, so a Link target and an in-process call name the same thing.
 var (
-	dtAuthor     = framework.ID{Module: Module, Name: "Author"}
-	dtMedia      = framework.ID{Module: Module, Name: "Media"}
-	dtPage       = framework.ID{Module: Module, Name: "Page"}
-	dtPost       = framework.ID{Module: Module, Name: "Post"}
-	dtArticle    = framework.ID{Module: Module, Name: "Article"}
-	dtNavigation = framework.ID{Module: Module, Name: "Navigation"}
+	DocTypeAuthor     = framework.ID{Module: Module, Name: "Author"}
+	DocTypeMedia      = framework.ID{Module: Module, Name: "Media"}
+	DocTypePage       = framework.ID{Module: Module, Name: "Page"}
+	DocTypePost       = framework.ID{Module: Module, Name: "Post"}
+	DocTypeArticle    = framework.ID{Module: Module, Name: "Article"}
+	DocTypeNavigation = framework.ID{Module: Module, Name: "Navigation"}
+
+	dtAuthor     = DocTypeAuthor
+	dtMedia      = DocTypeMedia
+	dtPage       = DocTypePage
+	dtPost       = DocTypePost
+	dtArticle    = DocTypeArticle
+	dtNavigation = DocTypeNavigation
 )
 
 func init() { framework.RegisterModule(Module, DocTypes()) }
@@ -136,6 +143,8 @@ func baseContentFields() []framework.DocField {
 		{Fieldname: "status", Fieldtype: framework.FieldSelect, Label: "Status", Options: "Draft\nPublished", Default: "Draft", InListView: true},
 		{Fieldname: "author", Fieldtype: framework.FieldLink, Label: "Author", Options: dtAuthor.String()},
 		{Fieldname: "featured_image", Fieldtype: framework.FieldAttach, Label: "Featured Image"},
+		{Fieldname: "channels", Fieldtype: framework.FieldData, Label: "Channels"},
+		{Fieldname: "external_ids", Fieldtype: framework.FieldJSON, Label: "External IDs", ReadOnly: true},
 		{Fieldname: "tags", Fieldtype: framework.FieldData, Label: "Tags"},
 		// Optional project scope: the console's org→project switcher filters content
 		// by this field (empty = org-level). One CMS engine; project is a filter.

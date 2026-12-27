@@ -10,8 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/apps/cms"
 	"hanzo.ai/cloud/apps/framework"
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/harness/planetest"
+	"hanzo.ai/cloud/sdk"
+	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
 
@@ -593,4 +597,112 @@ func (slowSocial) Channels(context.Context, string) ([]client.PlaneChannel, erro
 
 func (slowSocial) Create(context.Context, string, *client.PlanePostCreateIn) (*client.PlanePostCreateOut, error) {
 	return nil, socialErr(context.DeadlineExceeded)
+}
+
+// TestPublishCMSPostIntegratedAndIdempotent proves integrated CMS publishing:
+// a cms.Post distributes through POST /v1/content/publish onto native Hanzo
+// channels (/v1/post via social_post_create), forwards excerpt + featured_image,
+// rejects client-forged external_ids (422), and stays idempotent on repeat
+// publish and empty-skip-set replay (zero duplicate posts).
+func TestPublishCMSPostIntegratedAndIdempotent(t *testing.T) {
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	compose(app)
+	planetest.Manager(t)
+	planetest.Entitled(t, func(_, product string) bool { return product == Module || product == cms.Module })
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+	if err := framework.Use(app, cloud.Deps{}); err != nil {
+		t.Fatalf("framework.Use: %v", err)
+	}
+	t.Setenv("CLOUD_DOMAIN", "api.test")
+	if err := Use(app, cloud.Deps{}); err != nil {
+		t.Fatalf("content.Use: %v", err)
+	}
+	t.Cleanup(func() { _ = Shutdown(); _ = framework.Shutdown() })
+
+	const org = "acme"
+	if code, b := req(t, app, http.MethodPost, "/v1/framework/modules/cms/install", org, nil); code != http.StatusOK {
+		t.Fatalf("install cms: %d %s", code, b)
+	}
+	stub := newSocialStub(t, threeChannels)
+	useStub(t, stub)
+
+	code, b := req(t, app, http.MethodPost, "/v1/framework/"+cms.DocTypePost.String(), org, map[string]any{
+		"title":          "Native Launch",
+		"slug":           "native-launch",
+		"excerpt":        "Shipped native channel publishing.",
+		"body":           "<p>Full post body.</p>",
+		"featured_image": "https://cdn.test/orgs/acme/hero.png",
+		"channels":       "x,instagram",
+		"status":         "Published",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create cms.Post: %d %s", code, b)
+	}
+
+	// Client forging external_ids on a CMS post must be rejected (422).
+	if code, _ := req(t, app, http.MethodPut, "/v1/framework/"+cms.DocTypePost.String()+"/native-launch", org, map[string]any{
+		"title":        "Native Launch",
+		"slug":         "native-launch",
+		"channels":     "x,instagram",
+		"external_ids": map[string]any{"int_x": "forged"},
+	}); code < 400 || code >= 500 {
+		t.Fatalf("forging external_ids on cms.Post must be 4xx, got %d", code)
+	}
+
+	// First publish distributes to both enabled channels and records external_ids.
+	pubBody := map[string]any{"doctype": cms.DocTypePost.String(), "name": "native-launch"}
+	code, b = req(t, app, http.MethodPost, "/v1/content/publish", org, pubBody)
+	if code != http.StatusOK {
+		t.Fatalf("publish#1 cms.Post: %d %s", code, b)
+	}
+	var pr1 PublishResult
+	if err := json.Unmarshal(b, &pr1); err != nil {
+		t.Fatalf("decode publish#1: %v", err)
+	}
+	if pr1.Status != "distributed" || pr1.ExternalIDs["int_x"] == "" || pr1.ExternalIDs["int_ig"] == "" {
+		t.Fatalf("publish#1 incomplete: %+v", pr1)
+	}
+	if len(stub.posts) != 2 {
+		t.Fatalf("expected 2 native posts, got %d", len(stub.posts))
+	}
+	if stub.posts[0].Content != "Shipped native channel publishing." {
+		t.Fatalf("excerpt not forwarded as post content: %q", stub.posts[0].Content)
+	}
+	if len(stub.posts[0].Media) != 1 || stub.posts[0].Media[0] != "https://cdn.test/orgs/acme/hero.png" {
+		t.Fatalf("featured_image not forwarded: %+v", stub.posts[0].Media)
+	}
+	if !strings.HasPrefix(stub.posts[0].IdempotencyKey, "content/cms.Post/native-launch|") {
+		t.Fatalf("unexpected idempotency key: %q", stub.posts[0].IdempotencyKey)
+	}
+
+	// Repeat publish (idempotent via recorded external_ids): zero additional posts.
+	code, b = req(t, app, http.MethodPost, "/v1/content/publish", org, pubBody)
+	if code != http.StatusOK {
+		t.Fatalf("publish#2 cms.Post: %d %s", code, b)
+	}
+	var pr2 PublishResult
+	_ = json.Unmarshal(b, &pr2)
+	if pr2.Status != "distributed" || pr2.ExternalIDs["int_x"] != pr1.ExternalIDs["int_x"] || pr2.ExternalIDs["int_ig"] != pr1.ExternalIDs["int_ig"] {
+		t.Fatalf("repeat publish drifted: pr1=%+v pr2=%+v", pr1, pr2)
+	}
+	if len(stub.posts) != 2 {
+		t.Fatalf("repeat publish created duplicate posts: got %d, want 2", len(stub.posts))
+	}
+
+	// Replay with empty skip-set (e.g., webhook/retry after lost write): native
+	// /v1/post idempotency key still prevents duplicate posts.
+	replayed, err := mounted.State.dist.Publish(context.Background(), org, DistributeRequest{
+		Key:      "content/cms.Post/native-launch",
+		Content:  "Shipped native channel publishing.",
+		Channels: []string{"x", "instagram"},
+	})
+	if err != nil {
+		t.Fatalf("replay publish: %v", err)
+	}
+	if len(stub.posts) != 2 {
+		t.Fatalf("empty-skip-set replay created duplicate posts: got %d, want 2", len(stub.posts))
+	}
+	if replayed.ExternalIDs["int_x"] != pr1.ExternalIDs["int_x"] || replayed.ExternalIDs["int_ig"] != pr1.ExternalIDs["int_ig"] {
+		t.Fatalf("replayed external ids mismatch: got %+v want %+v", replayed.ExternalIDs, pr1.ExternalIDs)
+	}
 }

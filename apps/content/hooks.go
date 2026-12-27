@@ -29,6 +29,9 @@ func registerHooks() {
 		framework.RegisterHook(dt, framework.ActionBeforeSave, enforceLifecycle)
 		framework.RegisterHook(dt, framework.ActionBeforeSave, enforceServerOwned)
 	}
+	for _, dt := range cmsDistributableDocTypes {
+		framework.RegisterHook(dt, framework.ActionBeforeSave, enforceCMSExternalIDs)
+	}
 	// Campaign carries the ONE explicit commerce join key (`product`); the integrity gate
 	// verifies it resolves to a real catalog product. It is Campaign-only on purpose:
 	// Asset.`design` is a studio design slug that only BY CONVENTION equals a product slug
@@ -77,10 +80,18 @@ func isTrustedWrite(ctx context.Context) bool {
 //     drops reconciliation state); a field byte-equal to the stored value is a no-op
 //     (a full-doc round-trip is fine); a DIFFERENT value is a client mutation → reject.
 func enforceServerOwned(ctx context.Context, ev *framework.Event) error {
+	return enforceOwnedFields(ctx, ev, serverOwnedFields)
+}
+
+func enforceCMSExternalIDs(ctx context.Context, ev *framework.Event) error {
+	return enforceOwnedFields(ctx, ev, []string{"external_ids"})
+}
+
+func enforceOwnedFields(ctx context.Context, ev *framework.Event, fields []string) error {
 	if isTrustedWrite(ctx) {
 		return nil // Publish/Transition are the trusted writers
 	}
-	for _, f := range serverOwnedFields {
+	for _, f := range fields {
 		newVal, present := ev.Doc.Data[f]
 		if ev.Prev == nil { // create
 			if present && !isEmptyServerField(newVal) {

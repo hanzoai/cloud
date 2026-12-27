@@ -72,6 +72,12 @@ func TestContentModelSpec(t *testing.T) {
 		if !ok || author.Fieldtype != framework.FieldLink || author.Options != dtAuthor.String() {
 			t.Fatalf("%s: expected an author Link to %s, got %+v", name, dtAuthor, author)
 		}
+		if ch, ok := fieldOf(dt, "channels"); !ok || ch.Fieldtype != framework.FieldData {
+			t.Fatalf("%s: expected Data channels field for integrated publishing, got %+v", name, ch)
+		}
+		if ext, ok := fieldOf(dt, "external_ids"); !ok || ext.Fieldtype != framework.FieldJSON || !ext.ReadOnly {
+			t.Fatalf("%s: expected ReadOnly JSON external_ids field, got %+v", name, ext)
+		}
 	}
 	// Media is Attach-backed (the DAM).
 	if file, ok := fieldOf(byName["Media"], "file"); !ok || file.Fieldtype != framework.FieldAttach || !file.Reqd {

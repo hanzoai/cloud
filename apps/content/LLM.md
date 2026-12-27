@@ -9,7 +9,7 @@ its own — content IS framework documents; content is a stateless orchestrator.
 Multi-tenant for ANY brand with zero brand-specific code: org = tenant (validated IAM
 owner), `project` field = brand/site sub-scope.
 
-## The pieces
+## Components
 
 | File | Concern |
 |------|---------|
@@ -65,7 +65,7 @@ The `content` automations connector exposes `content_generate`/`content_transiti
 `content_publish` as flow steps AND as tools on the unified plane (`POST /v1/tools/call`,
 and therefore on the fleet's one MCP endpoint). It calls the
 ops IN-PROCESS (org-scoped by `rc.Org`) — NOT `core.http_request`, whose SSRF guard
-blocks internal `/v1/*`. Canonical flow (cron polling trigger):
+blocks internal `/v1/*`. Canonical flow (event-driven or scheduled trigger):
 
 ```
 content_generate → core.wait_for_approval → content_transition → content_publish

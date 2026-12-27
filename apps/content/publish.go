@@ -176,7 +176,7 @@ func Publish(ctx context.Context, org string, in PublishInput) (PublishResult, e
 	if s == nil {
 		return PublishResult{}, errNotMounted
 	}
-	if _, ok := publishable(in.DocType); !ok {
+	if _, ok := distributable(in.DocType); !ok {
 		return PublishResult{}, errUnknownDocType
 	}
 
@@ -225,7 +225,7 @@ func publishHeld(ctx context.Context, org string, in PublishInput) (PublishResul
 		return PublishResult{}, errNotMounted
 	}
 
-	id, ok := publishable(in.DocType)
+	id, ok := distributable(in.DocType)
 	if !ok {
 		return PublishResult{}, errUnknownDocType
 	}
@@ -359,16 +359,29 @@ func mergeExternalIDs(prior, fresh map[string]string) map[string]string {
 }
 
 // distributeRequestFromDoc extracts the provider-agnostic post from a content document:
-// caption (falling back to body), the comma-separated channels, and the media array.
+// caption (falling back to excerpt, body, then title), the comma-separated channels,
+// and the media array (falling back to featured_image for CMS posts/pages/articles).
 func distributeRequestFromDoc(data map[string]any) DistributeRequest {
-	content, _ := data["caption"].(string)
-	if strings.TrimSpace(content) == "" {
-		content, _ = data["body"].(string)
+	content := strings.TrimSpace(dataString(data, "caption"))
+	if content == "" {
+		content = strings.TrimSpace(dataString(data, "excerpt"))
+	}
+	if content == "" {
+		content = strings.TrimSpace(dataString(data, "body"))
+	}
+	if content == "" {
+		content = strings.TrimSpace(dataString(data, "title"))
+	}
+	media := mediaRefsFrom(data["media"])
+	if len(media) == 0 {
+		if img := strings.TrimSpace(dataString(data, "featured_image")); img != "" {
+			media = []MediaRef{{URL: img, Alt: strings.TrimSpace(dataString(data, "title"))}}
+		}
 	}
 	return DistributeRequest{
-		Content:  strings.TrimSpace(content),
+		Content:  content,
 		Channels: splitCSV(dataString(data, "channels")),
-		Media:    mediaRefsFrom(data["media"]),
+		Media:    media,
 	}
 }
 
