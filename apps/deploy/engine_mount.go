@@ -58,10 +58,10 @@ func pruneFuse() PruneFuse {
 	}
 }
 func engineRepo() string {
-	return env.Or("DEPLOY_ENGINE_REPO", "https://github.com/hanzoai/universe")
+	return env.Or("DEPLOY_ENGINE_REPO", "https://git.hanzo.ai/hanzo-inc/universe.git")
 }
 func engineRef() string       { return env.Or("DEPLOY_ENGINE_REF", "main") }
-func enginePath() string      { return env.Or("DEPLOY_ENGINE_PATH", "infra/k8s/operator/crs") }
+func enginePath() string      { return env.Or("DEPLOY_ENGINE_PATH", "deploy/k3s-cloud") }
 func engineInstance() string  { return env.Or("DEPLOY_ENGINE_INSTANCE", "universe") }
 func engineDefaultNS() string { return env.Or("DEPLOY_ENGINE_NAMESPACE", "hanzo") }
 
