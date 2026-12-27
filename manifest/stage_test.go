@@ -33,7 +33,6 @@ var staged = map[string]string{
 	// Not customer surface: the launch-control gate for Hanzo's own hosted services
 	// and the private Sekai alpha runtime. research, graph, and train are all ga.
 	"admission": Alpha,
-	"worlds":    Alpha,
 }
 
 func TestStagedRowsAreTheOnesDeclared(t *testing.T) {
@@ -64,8 +63,8 @@ func TestStagedRowsAreTheOnesDeclared(t *testing.T) {
 // StageOf reads the row, and a name that was never routed here is ga — the same
 // answer the zero value gives, so a caller needs no second branch for it.
 func TestStageOfReadsTheRow(t *testing.T) {
-	if got := StageOf("worlds"); got != Alpha {
-		t.Errorf("StageOf(worlds) = %q, want %q", got, Alpha)
+	if got := StageOf("admission"); got != Alpha {
+		t.Errorf("StageOf(admission) = %q, want %q", got, Alpha)
 	}
 	if got := StageOf("research"); got != "" {
 		t.Errorf("StageOf(research) = %q, want ga", got)

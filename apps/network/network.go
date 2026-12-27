@@ -62,11 +62,14 @@ func Shutdown() error {
 // generic subsystem entrypoint, which hands the audit trail to the state beside
 // the controller client.
 func Use(app cloud.Router, deps cloud.Deps) error {
-	return cloud.Use(app, deps, "network", func(b cloud.Base) (state, error) {
+	if err := cloud.Use(app, deps, "network", func(b cloud.Base) (state, error) {
 		s, err := build(b)
 		s.trail = deps.Audit
 		return s, err
-	}, routes)
+	}, routes); err != nil {
+		return err
+	}
+	return useShare(app, deps)
 }
 
 // build constructs the state: the ZT controller client, logging in with the

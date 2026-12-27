@@ -138,7 +138,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	if luxlog.Default() != nil {
 		luxlog.Default().Info("dns relay mounted", "addresses", len(routes))
 	}
-	return nil
+	return useDomain(app, deps)
 }
 
 // forward relays one /v1/dns request to the DNS control plane under the CALLER'S

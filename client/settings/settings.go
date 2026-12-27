@@ -20,10 +20,18 @@ const App = "settings"
 // from source without the document drifting away from the program. See
 // plane_registry_test.go.
 var Ops = []string{
+	client.PrefOwn,
 	client.SettingsFleet,
 	client.SettingsFleetSet,
 	client.SettingsOrg,
 	client.SettingsOrgSet,
+}
+
+// PrefOwn the caller's own preference document.
+//
+// Calls client.PrefOwn on settings over the peer plane.
+func PrefOwn(ctx context.Context, in *client.PrefsIn) (*client.Prefs, error) {
+	return plane.Call[client.PrefsIn, client.Prefs](ctx, App, client.PrefOwn, in)
 }
 
 // SettingsFleet the platform's own configuration of a product.

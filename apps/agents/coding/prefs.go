@@ -20,7 +20,7 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/client"
-	prefpeer "hanzo.ai/cloud/client/pref"
+	settingspeer "hanzo.ai/cloud/client/settings"
 	"hanzo.ai/cloud/sdk/plane"
 )
 
@@ -48,7 +48,7 @@ var ErrSettings = errors.New("coding: your settings could not be read")
 func preferred(ctx context.Context) (Preferred, error) {
 	c, cancel := bounded(ctx)
 	defer cancel()
-	own, err := prefpeer.PrefOwn(c, &client.PrefsIn{})
+	own, err := settingspeer.PrefOwn(c, &client.PrefsIn{})
 	switch {
 	case errors.Is(err, plane.ErrNoPeer):
 		return Preferred{}, nil

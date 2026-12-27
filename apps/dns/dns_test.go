@@ -62,6 +62,7 @@ func dnsApp(t *testing.T, upstream string) *zip.App {
 	t.Helper()
 	t.Setenv("HANZO_DNS_URL", upstream)
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	if err := Use(app, cloud.Deps{}); err != nil {
 		t.Fatalf("Use:  %v", err)
 	}

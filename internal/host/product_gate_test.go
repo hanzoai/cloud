@@ -177,11 +177,9 @@ var unextracted = []string{
 	// what it held is retired, and no hanzoai/web3 exists. The decision this pin
 	// owes is the one this bucket names — become hanzoai/web3, or show the chain
 	// surface is cloud's own machinery and belongs below apps/.
-	"web3",
 	// worlds relays the private Sekai alpha runtime through Cloud identity
 	// (#467). It holds no weights and no training code, and the runtime it calls
 	// is private, so no hanzoai/worlds exists to mount.
-	"worlds",
 	"x402",
 }
 

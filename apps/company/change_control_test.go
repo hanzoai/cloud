@@ -59,6 +59,7 @@ var changesSomething = map[string]string{
 var quotes = map[string]string{
 	"POST /v1/company/tariff": "quotes a price from a structure and a jurisdiction (fees.go, pure)",
 	"POST /v1/company/ein":    "builds an EIN application plan from a responsible party and a NAICS code (ein.go, pure)",
+	"POST /v1/company/upkeep": "quotes yearly state franchise tax and agent-of-record upkeep (upkeep.go, pure)",
 }
 
 // TestEveryChangeIsClassified makes forgetting structurally impossible: the two

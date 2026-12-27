@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	prefpeer "hanzo.ai/cloud/client/pref"
+	settingspeer "hanzo.ai/cloud/client/settings"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
@@ -33,7 +33,7 @@ type fakePref struct {
 func servesPref(t *testing.T, doc string) *fakePref {
 	t.Helper()
 	s := &fakePref{doc: doc}
-	app := zip.New(zip.Config{AppName: prefpeer.App, DisableStartupMessage: true})
+	app := zip.New(zip.Config{AppName: settingspeer.App, DisableStartupMessage: true})
 	app.Post("/pref/own", func(ctx context.Context, _ *client.PrefsIn) (*client.Prefs, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -44,9 +44,9 @@ func servesPref(t *testing.T, doc string) *fakePref {
 		return &client.Prefs{Doc: s.doc}, nil
 	}, zip.WithOperationID(client.PrefOwn))
 	plane.Bind()
-	go func() { _ = app.Listen(zip.SocketPath(prefpeer.App)) }()
+	go func() { _ = app.Listen(zip.SocketPath(settingspeer.App)) }()
 	t.Cleanup(func() { _ = app.Shutdown() })
-	waitListening(t, prefpeer.App)
+	waitListening(t, settingspeer.App)
 	return s
 }
 

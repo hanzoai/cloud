@@ -67,8 +67,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	s := &service{store: store, kms: deps.KMS, log: log, trail: deps.Audit}
 	mounted = s
 
+	ps := &prefService{dataDir: cloud.DataDir(), log: log}
+	prefMounted = ps
 	routes(app, s)
+	prefRoutes(app, ps)
 	exposeFleet(s)
+	exposePref(ps)
 
 	log.Info("settings surface mounted", "prefix", "/v1/settings", "brand", cloud.Brand(), "kms", deps.KMS != nil)
 	return nil
@@ -106,6 +110,9 @@ func Shutdown(_ context.Context) error {
 		err = mounted.store.Close()
 	}
 	mounted = nil
+	if perr := shutdownPref(context.Background()); err == nil {
+		err = perr
+	}
 	return err
 }
 

@@ -21,7 +21,6 @@ import (
 	"hanzo.ai/cloud/apps/flags"
 	"hanzo.ai/cloud/apps/git"
 	"hanzo.ai/cloud/apps/notify"
-	"hanzo.ai/cloud/apps/pref"
 	"hanzo.ai/cloud/apps/prompt"
 	"hanzo.ai/cloud/apps/registry"
 	"hanzo.ai/cloud/apps/research"
@@ -61,6 +60,7 @@ var plugins = []cloud.Plugin{
 		Name:       "dns",
 		Price:      cloud.Free,
 		Use:        dns.Use,
+		Shutdown:   cloud.CtxShutdown(dns.Shutdown),
 		OwnsHealth: true,
 	},
 	// Skills serves the read-only embedded agent-skills discovery catalog
@@ -127,12 +127,6 @@ var plugins = []cloud.Plugin{
 		Price:    cloud.Free,
 		Use:      destination.Use,
 		Shutdown: cloud.CtxShutdown(destination.Shutdown),
-	},
-	{
-		Name:     "pref",
-		Price:    cloud.Free,
-		Use:      pref.Use,
-		Shutdown: pref.Shutdown,
 	},
 	{
 		Name:     "devices",

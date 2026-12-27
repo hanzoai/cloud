@@ -32,7 +32,6 @@ import (
 	"hanzo.ai/cloud/apps/dataroom"
 	"hanzo.ai/cloud/apps/dataset"
 	"hanzo.ai/cloud/apps/deploy"
-	"hanzo.ai/cloud/apps/domain"
 	"hanzo.ai/cloud/apps/edge"
 	"hanzo.ai/cloud/apps/email"
 	"hanzo.ai/cloud/apps/engine"
@@ -79,10 +78,8 @@ import (
 	"hanzo.ai/cloud/apps/search"
 	"hanzo.ai/cloud/apps/security"
 	"hanzo.ai/cloud/apps/seo"
-	"hanzo.ai/cloud/apps/share"
 	"hanzo.ai/cloud/apps/social"
 	"hanzo.ai/cloud/apps/space"
-	"hanzo.ai/cloud/apps/standing"
 	"hanzo.ai/cloud/apps/studio"
 	"hanzo.ai/cloud/apps/sync"
 	"hanzo.ai/cloud/apps/tax"
@@ -95,9 +92,7 @@ import (
 	"hanzo.ai/cloud/apps/trust"
 	"hanzo.ai/cloud/apps/validator"
 	"hanzo.ai/cloud/apps/wallet"
-	"hanzo.ai/cloud/apps/web3"
 	"hanzo.ai/cloud/apps/world"
-	"hanzo.ai/cloud/apps/worlds"
 	"hanzo.ai/cloud/apps/x402"
 	"hanzo.ai/cloud/internal/host"
 	"hanzo.ai/cloud/manifest"
@@ -213,13 +208,6 @@ var fleetPlugins = []cloud.Plugin{
 		Shutdown:   cloud.CtxShutdown(platform.Shutdown),
 		OwnsHealth: true,
 		Prefixes:   manifest.PrefixesFor("platform"),
-	},
-	{
-		Name:       "domain",
-		OwnsHealth: true,
-		Price:      cloud.Metered,
-		Use:        domain.Use,
-		Shutdown:   cloud.CtxShutdown(domain.Shutdown),
 	},
 	{
 		Name:     "link",
@@ -361,11 +349,6 @@ var fleetPlugins = []cloud.Plugin{
 		Shutdown: cloud.CtxShutdown(social.Shutdown),
 	},
 	{
-		Name:  "standing",
-		Price: cloud.Free,
-		Use:   standing.Use,
-	},
-	{
 		Name:     "ci",
 		Price:    cloud.Free,
 		Use:      ci.Use,
@@ -404,11 +387,6 @@ var fleetPlugins = []cloud.Plugin{
 		Price:    cloud.Free,
 		Use:      network.Use,
 		Shutdown: cloud.CtxShutdown(network.Shutdown),
-	},
-	{
-		Name:  "share",
-		Price: cloud.Metered,
-		Use:   share.Use,
 	},
 	{
 		Name:     "patent",
@@ -541,13 +519,6 @@ var fleetPlugins = []cloud.Plugin{
 		Price:    cloud.Free,
 		Use:      world.Use,
 		Shutdown: cloud.CtxShutdown(world.Shutdown),
-	},
-	{Name: "worlds", Price: cloud.Free, Use: worlds.Use},
-	{
-		Name:     "web3",
-		Price:    cloud.Free,
-		Use:      web3.Use,
-		Shutdown: cloud.CtxShutdown(web3.Shutdown),
 	},
 	{
 		Name:  "bot",

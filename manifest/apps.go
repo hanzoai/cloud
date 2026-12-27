@@ -253,7 +253,6 @@ var Apps = []App{
 	// Lazy (Embedded in-process): plane activity accounting keeps external site-edge and console instances warm without eager pinning.
 	{Name: "project", Pkg: "projects", Prefixes: []string{"/v1/project"}, Embedded: true},
 	{Name: "dns", Prefixes: []string{"/v1/dns"}, Embedded: true, Lazy: true},
-	{Name: "domain", Prefixes: []string{"/v1/domain"}, Embedded: true, Lazy: true},
 	{Name: "prompt", Prefixes: []string{"/v1/prompt"}, Embedded: true, Lazy: true},
 	// The coding endpoint answers at /v1/agent/coding. A coding run IS an agent run:
 	// the engine is in this process because it needs the live session store the
@@ -384,7 +383,6 @@ var Apps = []App{
 	// Unified social capability: /v1/channel and /v1/post are the two domain nouns
 	// over social's single account + post store (HIP-0139 §7.2).
 	{Name: "social", Prefixes: []string{"/v1/social", "/v1/channel", "/v1/post"}, Embedded: true},
-	{Name: "standing", Prefixes: []string{"/v1/standing"}, Embedded: true, Lazy: true},
 	// The INGESTION endpoint is load-bearing, not decorative: apps/event/event.go's
 	// `endpoints` table serves /v1/event, and every beacon the products emit lands on it.
 	// Listing only the read endpoints (as this row did) sent every write to commerce's
@@ -471,7 +469,6 @@ var Apps = []App{
 	// invite codes that let a person in (apps/network invites_admin.go), as
 	// marketing's operator view is /v1/admin/marketing.
 	{Name: "network", Prefixes: []string{"/v1/admin/network", "/v1/network"}, Embedded: true, Lazy: true},
-	{Name: "share", Prefixes: []string{"/v1/share"}, Embedded: true, Lazy: true},
 	// Who conceived what, and when the machine was asked to write it: the server
 	// orders and stamps every record, so the sequence is evidence, not a draft.
 	{Name: "patent", Prefixes: []string{"/v1/patent"}, Embedded: true, Lazy: true},
@@ -535,7 +532,6 @@ var Apps = []App{
 	// Turn because a sandbox reads its runtime here, over the plane, on every
 	// lease a coding run takes.
 	{Name: "settings", Prefixes: []string{"/v1/settings"}, Turn: true, Embedded: true},
-	{Name: "pref", Prefixes: []string{"/v1/pref"}, Embedded: true},
 	// Linked devices: /v1/devices is the one registry of every endpoint holding an
 	// Ed25519 key — a person's desktop, phone, tablet, browser extension and CLI,
 	// and the org's fleet nodes.
@@ -578,11 +574,9 @@ var Apps = []App{
 	// navigation copy, most of which is not purchasable and has no price.
 	{Name: "taxonomy", Prefixes: []string{"/v1/taxonomy"}, Embedded: true, Lazy: true},
 	{Name: "world", Prefixes: []string{"/v1/world"}, Embedded: true, Lazy: true},
-	{Name: "worlds", Prefixes: []string{"/v1/worlds"}, Stage: Alpha, Embedded: true, Lazy: true},
 	// web3 is named for the domain and serves none of it under /v1/web3, so the
 	// /v1/<name> default would cover nothing it registers — the apps/plan defect.
 	// The three prefixes are its whole surface (chains, rpc, tokens).
-	{Name: "web3", Prefixes: []string{"/v1/web3"}, Embedded: true, Lazy: true},
 	// A bot RUN and the relay to the executor that drives it — two route families
 	// under one prefix:
 	//

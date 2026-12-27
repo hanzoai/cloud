@@ -273,6 +273,29 @@ func init() {
 			"einIn.responsible":   "Responsible is the person the IRS holds answerable for the entity.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/company POST /v1/company/upkeep", zip.Doc{
+		Description: "Reports what keeping this entity costs every year, itemised.\n\nEach state line carries the authority that publishes it and the date it was\nchecked, and a franchise tax that scales is marked a minimum rather than\nquoted as final.",
+		Fields: map[string]string{
+			"Obligation.amountCents": "AmountCents is what it costs each period.",
+			"Obligation.asOf":        "AsOf is when that amount was last checked against its source, RFC 3339 date.",
+			"Obligation.code":        "Code names the obligation so a caller can branch without reading prose.",
+			"Obligation.every":       "Every is how often it falls due — \"yearly\" for every obligation known here.",
+			"Obligation.label":       "Label is what the payer sees.",
+			"Obligation.minimum":     "Minimum marks a floor rather than a fixed price.",
+			"Obligation.passThrough": "PassThrough marks money we collect and remit to the state rather than keep.",
+			"Obligation.source":      "Source names the authority that publishes a pass-through amount.",
+			"Obligation.stale":       "Stale reports that AsOf is older than the review window.",
+			"Upkeep.atLeast":         "AtLeast is true when any obligation is a minimum.",
+			"Upkeep.currency":        "Currency is the ISO 4217 code for every amount here.",
+			"Upkeep.jurisdiction":    "Jurisdiction is the state whose obligations these are.",
+			"Upkeep.obligations":     "Obligations lists every recurring line that makes up YearlyCents.",
+			"Upkeep.structure":       "Structure is the entity this prices.",
+			"Upkeep.yearlyCents":     "YearlyCents is the sum of the obligations.",
+			"upkeepIn.agentOfRecord": "AgentOfRecord includes our agent fee, which most entities owe someone.",
+			"upkeepIn.jurisdiction":  "Jurisdiction is the state the entity stands in.",
+			"upkeepIn.structure":     "Structure is the entity kind: c-corp, llc or dao-llc.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/company POST /v1/company/esign", zip.Doc{
 		Description: "Sends the generated formation documents for signature by every\nfounder and records the provider's reference on the formation. Available only\nat the esign stage.\n\nOnly a SuperAdmin or an admin of the org may call it; a member who is neither is\nrefused 403.",
 		Fields: map[string]string{

@@ -191,6 +191,7 @@ func routes(app cloud.Router, zapp *zip.App, s *cloud.Service[state]) {
 	// static paths are unambiguous.
 	g.Post("/tariff", o.tariff)
 	g.Post("/ein", o.ein)
+	g.Post("/upkeep", o.upkeep)
 	g.Get("/register", o.registerList)
 	g.Get("/register/summary", o.registerSummary)
 	g.Get("/review", o.registerReview)

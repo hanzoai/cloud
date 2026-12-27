@@ -147,7 +147,6 @@ var externalEgressCapabilities = map[string]bool{
 	"social":      true,
 	"tel":         true,
 	"transport":   true,
-	"web3":        true,
 	"webhook":     true,
 	"websearch":   true,
 	"world":       true,

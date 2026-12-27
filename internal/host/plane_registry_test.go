@@ -29,7 +29,7 @@ import (
 	"hanzo.ai/cloud/apps/flags"
 	"hanzo.ai/cloud/apps/graph"
 	"hanzo.ai/cloud/apps/leaderboard"
-	"hanzo.ai/cloud/apps/pref"
+	"hanzo.ai/cloud/apps/settings"
 	"hanzo.ai/cloud/apps/referral"
 	"hanzo.ai/cloud/apps/skills"
 	"hanzo.ai/cloud/apps/tools"
@@ -42,7 +42,7 @@ import (
 	flagspeer "hanzo.ai/cloud/client/flag"
 	graphpeer "hanzo.ai/cloud/client/graph"
 	leaderboardpeer "hanzo.ai/cloud/client/leaderboard"
-	prefpeer "hanzo.ai/cloud/client/pref"
+	settingspeer "hanzo.ai/cloud/client/settings"
 	referralpeer "hanzo.ai/cloud/client/referral"
 	skillspeer "hanzo.ai/cloud/client/skills"
 	toolpeer "hanzo.ai/cloud/client/tool"
@@ -202,8 +202,8 @@ func TestGeneratedSkillsSurfaceIsTheLiveSurface(t *testing.T) {
 // nothing as a deployment without it and starts bare, so an op that stopped being
 // registered would start every run without what its person and its org set up.
 func TestGeneratedPrefSurfaceIsTheLiveSurface(t *testing.T) {
-	live := liveOps(t, prefpeer.App, pref.Use, nil)
-	sameSurface(t, "pref", prefpeer.Ops, live,
+	live := liveOps(t, settingspeer.App, settings.Use, nil)
+	sameSurface(t, "settings", settingspeer.Ops, live,
 		"pref registered no plane ops at all — every coding run starts without its person's "+
 			"settings. Use must call expose.")
 }

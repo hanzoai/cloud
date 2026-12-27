@@ -20,9 +20,9 @@ import (
 	"zap-proto.io/zip"
 )
 
-// worlds is a manifest row and alpha, and a key that gates nothing is no stage.
+// admission is a manifest row and alpha, and a key that gates nothing is no stage.
 func TestTheStagedKeysAreDefined(t *testing.T) {
-	for key, want := range map[string]string{"worlds": "alpha", "waitlist_open": "", "new-editor": ""} {
+	for key, want := range map[string]string{"admission": "alpha", "waitlist_open": "", "new-editor": ""} {
 		if got := Stage(key); got != want {
 			t.Errorf("Stage(%q) = %q, want %q", key, got, want)
 		}
@@ -66,11 +66,11 @@ func (gone) Query(context.Context, audit.Filter) ([]audit.Record, int, error) {
 // rule exists to stop.
 func TestAStagedWriteTheTrailDidNotTakeIsRefused(t *testing.T) {
 	app := mountOn(t, audit.Remote("admin", gone{}))
-	if code := as(t, app, "super", http.MethodPut, "/v1/flag/defs/worlds", "hanzo", on); code != http.StatusServiceUnavailable {
+	if code := as(t, app, "super", http.MethodPut, "/v1/flag/defs/admission", "hanzo", on); code != http.StatusServiceUnavailable {
 		t.Fatalf("a staged write with no trail to take it answered %d, want 503", code)
 	}
-	if holds(t, "hanzo", "worlds") {
-		t.Fatal("a write the trail did not record let hanzo into worlds")
+	if holds(t, "hanzo", "admission") {
+		t.Fatal("a write the trail did not record let hanzo into admission")
 	}
 }
 
@@ -109,7 +109,7 @@ func holds(t *testing.T, org, key string) bool {
 	return got.On
 }
 
-const on = `{"key":"worlds","active":true,"filters":{"groups":[{"rollout_percentage":100}]}}`
+const on = `{"key":"admission","active":true,"filters":{"groups":[{"rollout_percentage":100}]}}`
 
 // AN ORG IS LET INTO AN ALPHA BY A SUPERADMIN ALONE. A member and an admin of the
 // org are refused 403 and nothing lands — neither the definition nor a trail row
@@ -118,7 +118,7 @@ const on = `{"key":"worlds","active":true,"filters":{"groups":[{"rollout_percent
 // other key is the org's to set, as it always was.
 func TestAStagedKeyIsASuperAdminsToSet(t *testing.T) {
 	app, rec := mountTrailed(t)
-	for _, key := range []string{"worlds"} {
+	for _, key := range []string{"admission"} {
 		for _, role := range []string{"member", "orgadmin"} {
 			if code := as(t, app, role, http.MethodPut, "/v1/flag/defs/"+key, "hanzo", on); code != http.StatusForbidden {
 				t.Fatalf("%s set %s: %d, want 403", role, key, code)
@@ -132,7 +132,7 @@ func TestAStagedKeyIsASuperAdminsToSet(t *testing.T) {
 		t.Fatalf("a refused write reached the trail: %+v", rows)
 	}
 
-	for _, key := range []string{"worlds"} {
+	for _, key := range []string{"admission"} {
 		if code := as(t, app, "super", http.MethodPut, "/v1/flag/defs/"+key, "hanzo", on); code != http.StatusOK {
 			t.Fatalf("SuperAdmin set %s: %d", key, code)
 		}
@@ -140,14 +140,14 @@ func TestAStagedKeyIsASuperAdminsToSet(t *testing.T) {
 			t.Fatalf("the SuperAdmin's write did not let hanzo into %s", key)
 		}
 	}
-	if holds(t, "acme", "worlds") {
+	if holds(t, "acme", "admission") {
 		t.Fatal("hanzo's grant reached another org")
 	}
-	if code := as(t, app, "orgadmin", http.MethodDelete, "/v1/flag/defs/worlds", "hanzo", ""); code != http.StatusForbidden {
+	if code := as(t, app, "orgadmin", http.MethodDelete, "/v1/flag/defs/admission", "hanzo", ""); code != http.StatusForbidden {
 		t.Fatalf("an org admin removed a staged key: %d", code)
 	}
-	if code := as(t, app, "super", http.MethodDelete, "/v1/flag/defs/worlds", "hanzo", ""); code != http.StatusOK {
-		t.Fatalf("SuperAdmin removed worlds: %d", code)
+	if code := as(t, app, "super", http.MethodDelete, "/v1/flag/defs/admission", "hanzo", ""); code != http.StatusOK {
+		t.Fatalf("SuperAdmin removed admission: %d", code)
 	}
 	rows, _, err := rec.Query(context.Background(), audit.Filter{Org: "hanzo"})
 	if err != nil {
@@ -160,7 +160,7 @@ func TestAStagedKeyIsASuperAdminsToSet(t *testing.T) {
 			t.Fatalf("the trail names %q, not the SuperAdmin", r.Actor.Sub)
 		}
 	}
-	want := map[string]int{"flag.stage.put worlds": 1, "flag.stage.delete worlds": 1}
+	want := map[string]int{"flag.stage.put admission": 1, "flag.stage.delete admission": 1}
 	if len(trail) != len(want) {
 		t.Fatalf("trail %v, want %v", trail, want)
 	}
@@ -227,12 +227,12 @@ func TestOnlyAnOrgAdminWritesAFlag(t *testing.T) {
 
 	// A staged key stays a SuperAdmin's: an org admin, owner included, is refused.
 	for _, role := range []string{"orgadmin", "owner"} {
-		if code := as(t, app, role, http.MethodPut, "/v1/flag/defs/worlds", "hanzo", on); code != http.StatusForbidden {
-			t.Fatalf("%s set worlds: %d, want 403", role, code)
+		if code := as(t, app, role, http.MethodPut, "/v1/flag/defs/admission", "hanzo", on); code != http.StatusForbidden {
+			t.Fatalf("%s set admission: %d, want 403", role, code)
 		}
 	}
-	if code := as(t, app, "super", http.MethodPut, "/v1/flag/defs/worlds", "hanzo", on); code != http.StatusOK {
-		t.Fatalf("SuperAdmin set worlds: %d, want 200", code)
+	if code := as(t, app, "super", http.MethodPut, "/v1/flag/defs/admission", "hanzo", on); code != http.StatusOK {
+		t.Fatalf("SuperAdmin set admission: %d, want 200", code)
 	}
 }
 
@@ -261,11 +261,11 @@ func TestPutDefRefusesAStagedKey(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		newTestClient(t)
 		def := json.RawMessage(on)
-		if err := PutDef("hanzo", "", "worlds", def, "u"); err == nil {
+		if err := PutDef("hanzo", "", "admission", def, "u"); err == nil {
 			t.Fatal("PutDef wrote a staged key")
 		}
-		if holds(t, "hanzo", "worlds") {
-			t.Fatal("PutDef let hanzo into worlds")
+		if holds(t, "hanzo", "admission") {
+			t.Fatal("PutDef let hanzo into admission")
 		}
 		if err := PutDef("hanzo", "", "exp_1", def, "u"); err != nil {
 			t.Fatalf("PutDef of an ordinary key: %v", err)

@@ -259,9 +259,9 @@ func TestFlowSingularNormalizesToFlows(t *testing.T) {
 		"/v1/zt/services":            "/v1/network/services",
 		"/v1/zt/services/svc-1":      "/v1/network/services/svc-1",
 		"/v1/zt/routers":             "/v1/network/routers",
-		"/v1/zt/share":               "/v1/share",
-		"/v1/zt/share/enable":        "/v1/share/enable",
-		"/v1/zt/share/rotate":        "/v1/share/rotate",
+		"/v1/zt/share":               "/v1/network/share",
+		"/v1/zt/share/enable":        "/v1/network/share/enable",
+		"/v1/zt/share/rotate":        "/v1/network/share/rotate",
 		"/v1/zt/edge/client/v1/ver":  "/v1/zt/edge/client/v1/ver",
 		"/v1/zerotrust/identities":   "/v1/zerotrust/identities",
 	} {
@@ -279,8 +279,8 @@ func TestZeroTrustCanonicalRouting(t *testing.T) {
 		"/v1/zt/services":        "network",
 		"/v1/zt/services/svc-1":  "network",
 		"/v1/zt/routers":         "network",
-		"/v1/zt/share":           "share",
-		"/v1/zt/share/enable":    "share",
+		"/v1/zt/share":           "network",
+		"/v1/zt/share/enable":    "network",
 	} {
 		if got := OwnerOf(path); got != want {
 			t.Errorf("OwnerOf(%q) = %q, want %q", path, got, want)
