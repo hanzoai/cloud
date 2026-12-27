@@ -34,6 +34,7 @@ type state struct {
 	models   ModelSource
 	chain    ChainSource
 	store    *zooStore
+	tracker  *zooTracker
 	hub      *eventHub
 }
 
@@ -60,6 +61,7 @@ func UseWithOptions(app cloud.Router, deps cloud.Deps, opt Options) error {
 		models:   opt.Models,
 		chain:    opt.Chain,
 		store:    zs,
+		tracker:  newZooTracker(b, opt),
 		hub:      newEventHub(),
 	}
 	if st.research == nil {
@@ -99,6 +101,11 @@ func Shutdown() error {
 				firstErr = err
 			}
 		}
+		if st.tracker != nil {
+			if err := st.tracker.close(); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
 	}
 	return firstErr
 }
@@ -107,8 +114,12 @@ func Shutdown() error {
 func routes(app cloud.Router, s *cloud.Service[*state]) {
 	o := ops{s: s}
 	g := app.Group("/v1/zoo")
+	g.Use(zip.H(o.zooRootHTMLMiddleware))
+	g.Get("", o.home)
 	g.Get("/health", o.health)
 	g.Get("/overview", o.overview)
+	g.Get("/generations", o.listFrontierGenerations)
+	g.Get("/generations/:gen", o.getFrontierGeneration)
 	g.Get("/families", o.listFamilies)
 	g.Get("/families/:family", o.getFamily)
 	g.Get("/families/:family/generations/:gen", o.getGeneration)
@@ -118,8 +129,11 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g.Get("/specimens/:id/ancestors", o.getSpecimenAncestors)
 	g.Get("/specimens/:id/descendants", o.getSpecimenDescendants)
 	g.Get("/updates", o.listUpdates)
+	g.Post("/updates", o.postZooUpdate, zip.WithStatus(http.StatusCreated))
 	g.Get("/models", o.listModels)
 	g.Get("/models/:id", o.getModel)
+	g.Post("/models/:id/status", o.updateModelStatus)
+	g.Post("/models/:id/gates", o.updateModelGates)
 	g.Get("/datasets", o.listDatasets)
 	g.Get("/runs", o.listRuns)
 	g.Get("/federated", o.federated)
@@ -415,17 +429,30 @@ func (o ops) listModels(ctx context.Context, in *ModelsIn) (*ModelsOut, error) {
 		return nil, err
 	}
 	overrides, _ := o.s.State.store.listOverrides(ctx, org)
-	all := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
+	observed := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
+	tracked, _ := o.s.State.tracker.listModels(ctx)
+	all := enrichObservedModels(observed, tracked, publicOnly)
 
 	famFilter := strings.ToLower(strings.TrimSpace(in.Family))
+	tierFilter := strings.ToLower(strings.TrimSpace(in.Tier))
+	statusFilter := strings.ToLower(strings.TrimSpace(in.Status))
 	qFilter := strings.ToLower(strings.TrimSpace(in.Q))
 	filtered := make([]ZooModel, 0, len(all))
 	for _, m := range all {
-		if famFilter != "" && !strings.EqualFold(m.Family, famFilter) && !strings.Contains(strings.ToLower(m.Family), famFilter) {
+		if famFilter != "" &&
+			!strings.EqualFold(m.Family, famFilter) &&
+			!strings.EqualFold(m.FamilySlug, famFilter) &&
+			!strings.Contains(strings.ToLower(m.Family), famFilter) {
+			continue
+		}
+		if tierFilter != "" && !strings.EqualFold(m.Tier, tierFilter) {
+			continue
+		}
+		if statusFilter != "" && !strings.EqualFold(m.Status, statusFilter) {
 			continue
 		}
 		if qFilter != "" {
-			hay := strings.ToLower(m.ID + " " + m.Name + " " + m.Family + " " + m.Architecture + " " + m.Tier)
+			hay := strings.ToLower(m.ID + " " + m.Name + " " + m.Family + " " + m.FamilySlug + " " + m.Architecture + " " + m.Foundation + " " + m.Tier)
 			if !strings.Contains(hay, qFilter) {
 				continue
 			}
@@ -442,7 +469,8 @@ func (o ops) listModels(ctx context.Context, in *ModelsIn) (*ModelsOut, error) {
 }
 
 // getModel returns one Zoo model by ID, including radar axes, benchmarks,
-// telemetry, recent runs, and compatible shared memory bank references.
+// telemetry, recent runs, shared memory banks, 12-gate format status, provenance,
+// and chronological updates (strictly redacting Zen 8 internals on public reads).
 func (o ops) getModel(ctx context.Context, in *ModelIDIn) (*ModelDetailOut, error) {
 	if in == nil || strings.TrimSpace(in.ID) == "" {
 		return nil, zip.ErrBadRequest("model id is required")
@@ -462,14 +490,35 @@ func (o ops) getModel(ctx context.Context, in *ModelIDIn) (*ModelDetailOut, erro
 		return nil, err
 	}
 	overrides, _ := o.s.State.store.listOverrides(ctx, org)
-	all := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
+	observed := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
+	tracked, _ := o.s.State.tracker.listModels(ctx)
+	all := enrichObservedModels(observed, tracked, publicOnly)
 	for _, m := range all {
 		if m.ID == wantID || strings.EqualFold(m.ID, wantID) {
-			return &ModelDetailOut{
+			out := &ModelDetailOut{
 				Visibility: visibilityLabel(allowPrivate),
 				Model:      m,
-			}, nil
+			}
+			if rec, ok, _ := o.s.State.tracker.getModel(ctx, m.ID); ok {
+				out.Provenance = buildProvenance(rec, publicOnly)
+				if !(publicOnly && isPrivateRecord(rec)) {
+					out.Updates, _ = o.s.State.tracker.listUpdates(ctx, "", rec.ID, allowPrivate, 30)
+				}
+			}
+			return out, nil
 		}
+	}
+	// Allow direct public metadata lookup for private Zen 8 record (redacted on public reads).
+	if rec, ok, _ := o.s.State.tracker.getModel(ctx, wantID); ok {
+		out := &ModelDetailOut{
+			Visibility: visibilityLabel(allowPrivate),
+			Model:      toPublicSafeZooModel(rec, publicOnly),
+			Provenance: buildProvenance(rec, publicOnly),
+		}
+		if !(publicOnly && isPrivateRecord(rec)) {
+			out.Updates, _ = o.s.State.tracker.listUpdates(ctx, "", rec.ID, allowPrivate, 30)
+		}
+		return out, nil
 	}
 	return nil, zip.ErrNotFound("model not found")
 }

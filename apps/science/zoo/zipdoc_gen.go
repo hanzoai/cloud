@@ -7,6 +7,15 @@ import (
 )
 
 func init() {
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo", zip.Doc{
+		Description: "Returns the full Frontier LLM Model Zoo overview summary (KPIs, all 8\ngenerations zen1..zen8, specialist family counts, recent updates, and\nhardware classes). Browsers sending Accept: text/html receive the dashboard.",
+		Fields: map[string]string{
+			"ScopeIn.include_private":   "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
+			"ScopeIn.org":               "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
+			"ZooGenerationSummary.kind": "core | specialist",
+			"ZooUpdateEntry.kind":       "milestone | gate | status | blocker | release | note",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/chain", zip.Doc{
 		Description: "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.",
 	})
@@ -35,6 +44,23 @@ func init() {
 			"ScopeIn.org":             "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/generations", zip.Doc{
+		Description: "Returns all 8 core generations (zen1..zen8) and all 6\npermanent specialist families with aggregate gate, format, and release progress.",
+		Fields: map[string]string{
+			"ScopeIn.include_private":   "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
+			"ScopeIn.org":               "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
+			"ZooGenerationSummary.kind": "core | specialist",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/generations/:gen", zip.Doc{
+		Description: "Returns full generation or specialist family detail\nincluding every model, paired format 12/12 gate breakdown (G1..G12), blockers,\nETA, and updates (strictly redacting Zen 8 internals on public reads).",
+		Fields: map[string]string{
+			"ZooGateResult.status":      "pass | fail | running | pending | blocked",
+			"ZooGenerationSummary.kind": "core | specialist",
+			"ZooModelFormat.role":       "master | quantized | specialist",
+			"ZooUpdateEntry.kind":       "milestone | gate | status | blocker | release | note",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/health", zip.Doc{
 		Description: "Reports liveness of /v1/zoo and live readiness of its composed\nupstream sources (research, models, and chain).",
 		Fields: map[string]string{
@@ -54,9 +80,18 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/models", zip.Doc{
 		Description: "Returns every model in the Model Zoo with real benchmark scores,\nstrictly measured 0..100 radar axes (null when unmeasured), telemetry, and\ncompatible shared memory banks.",
+		Fields: map[string]string{
+			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooModelFormat.role":  "master | quantized | specialist",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/models/:id", zip.Doc{
-		Description: "Returns one Zoo model by ID, including radar axes, benchmarks,\ntelemetry, recent runs, and compatible shared memory bank references.",
+		Description: "Returns one Zoo model by ID, including radar axes, benchmarks,\ntelemetry, recent runs, shared memory banks, 12-gate format status, provenance,\nand chronological updates (strictly redacting Zen 8 internals on public reads).",
+		Fields: map[string]string{
+			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooModelFormat.role":  "master | quantized | specialist",
+			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/overview", zip.Doc{
 		Description: "Returns the aggregated Zoo summary across models, studies, runs,\ndatasets, verified discoveries, Satori milestones, federated DSO status,\nshared memory banks / social commons, and live chain state.",
@@ -101,6 +136,29 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/updates", zip.Doc{
 		Description: "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live SSE status_update event.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/models/:id/gates", zip.Doc{
+		Description: "Upserts one or more one-gate (G1..G12) results for a model\nformat, recomputes GatesPassed and strict dual-format Certified status,\npersists the receipt, appends an update, and publishes a gate_updated SSE event.",
+		Fields: map[string]string{
+			"ZooGatePatch.status":  "pass | fail | running | pending | blocked",
+			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooModelFormat.role":  "master | quantized | specialist",
+			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/models/:id/status", zip.Doc{
+		Description: "Updates a model's release status, owner, ETA, blockers,\nactive GPU job ID, or notes, appends an audit entry, and publishes a live\nmodel_updated SSE event via /v1/zoo/stream.",
+		Fields: map[string]string{
+			"ZooGateResult.status": "pass | fail | running | pending | blocked",
+			"ZooModelFormat.role":  "master | quantized | specialist",
+			"ZooUpdateEntry.kind":  "milestone | gate | status | blocker | release | note",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/updates", zip.Doc{
+		Description: "Appends a chronological milestone or operator update to the\nshared Zoo feed and broadcasts an update_posted event to live SSE clients.",
+		Fields: map[string]string{
+			"ZooUpdateEntry.kind": "milestone | gate | status | blocker | release | note",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo PUT /v1/zoo/families/:family/generations/:gen", zip.Doc{
 		Description: "Persists authenticated updates to a generation's stage, docs,\nowner, formats, 12/12 gate progress, blockers, and next milestone, and\nimmediately broadcasts a live SSE generation_updated event.",

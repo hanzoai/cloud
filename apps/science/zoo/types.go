@@ -191,6 +191,8 @@ type OverviewOut struct {
 // ModelsIn filters GET /v1/zoo/models.
 type ModelsIn struct {
 	Family         string `json:"family"`
+	Tier           string `json:"tier"`
+	Status         string `json:"status"`
 	Q              string `json:"q"`
 	Org            string `json:"org"`
 	IncludePrivate bool   `json:"include_private"`
@@ -270,9 +272,31 @@ type ZooModel struct {
 	ID                string                    `json:"id"`
 	Name              string                    `json:"name"`
 	Family            string                    `json:"family"`
+	FamilySlug        string                    `json:"family_slug,omitempty"`
+	Generation        int                       `json:"generation,omitempty"`
 	Tier              string                    `json:"tier,omitempty"`
+	Visibility        string                    `json:"visibility,omitempty"`
+	Availability      string                    `json:"availability,omitempty"`
 	Architecture      string                    `json:"architecture,omitempty"`
+	Foundation        string                    `json:"foundation,omitempty"`
 	ContextLength     int                       `json:"context_length,omitempty"`
+	ThinkingMode      string                    `json:"thinking_mode,omitempty"`
+	LoopingMode       string                    `json:"looping_mode,omitempty"`
+	Capabilities      []string                  `json:"capabilities,omitempty"`
+	HardwareClass     string                    `json:"hardware_class,omitempty"`
+	SharedWeights     bool                      `json:"shared_weights,omitempty"`
+	SharedWeightsBase string                    `json:"shared_weights_base,omitempty"`
+	PairedRequired    bool                      `json:"paired_required,omitempty"`
+	Certified         bool                      `json:"certified"`
+	GatesSummary      *ZooGatesSummary          `json:"gates_summary,omitempty"`
+	Formats           []ZooModelFormat          `json:"formats,omitempty"`
+	HFRepos           []string                  `json:"hf_repos,omitempty"`
+	Blockers          []string                  `json:"blockers,omitempty"`
+	Owner             string                    `json:"owner,omitempty"`
+	ETA               string                    `json:"eta,omitempty"`
+	ActiveJobID       string                    `json:"active_job_id,omitempty"`
+	Notes             string                    `json:"notes,omitempty"`
+	UpdatedAt         string                    `json:"updated_at,omitempty"`
 	Pricing           *ModelPricing             `json:"pricing,omitempty"`
 	Status            string                    `json:"status"`
 	License           string                    `json:"license,omitempty"`
@@ -293,8 +317,10 @@ type ModelsOut struct {
 
 // ModelDetailOut is returned by GET /v1/zoo/models/:id.
 type ModelDetailOut struct {
-	Visibility string   `json:"visibility"`
-	Model      ZooModel `json:"model"`
+	Visibility string              `json:"visibility"`
+	Model      ZooModel            `json:"model"`
+	Provenance *ZooModelProvenance `json:"provenance,omitempty"`
+	Updates    []ZooUpdateEntry    `json:"updates,omitempty"`
 }
 
 // ── Datasets ─────────────────────────────────────────────────────────────────
