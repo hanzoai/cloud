@@ -512,6 +512,9 @@ type jobSubmit struct {
 	// ReservationID authorizes this job to run on a machine held under an active exclusive
 	// fleet reservation owned by the caller.
 	ReservationID string `json:"reservation_id,omitempty"`
+	// FencingToken optionally pins the expected monotonic Quasar fencing token for the
+	// targeted device reservation; stale or expired tokens are rejected fail-closed.
+	FencingToken uint64 `json:"fencing_token,omitempty"`
 	// WhenIdleOnly refuses or defers submission with 409 Conflict when the target machine
 	// (or any machine on the shared lane) currently has an active exclusive reservation,
 	// and sets input.when_idle_only=true for the claiming worker.
@@ -533,6 +536,9 @@ type jobSubmitted struct {
 	Status string `json:"status"`
 	// GPU is the targeted device id when pinned to "gpu:<id>", or omitted for the shared lane.
 	GPU string `json:"gpu,omitempty"`
+	// FencingToken is the authoritative Quasar fencing epoch bound to this job when an
+	// active device lease authorizes it.
+	FencingToken uint64 `json:"fencing_token,omitempty"`
 }
 
 // submitFleetJob enqueues a job onto the caller org's canonical `gpu` fleet queue —

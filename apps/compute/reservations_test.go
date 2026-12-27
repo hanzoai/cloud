@@ -46,6 +46,7 @@ func mountReservationApp(t *testing.T, clock func() time.Time) *zip.App {
 			store:        stores,
 			bill:         cloud.NewMeter(cloud.Deps{}, "compute"),
 			reservations: cloud.NewOrgStore[*reservationStore](b, "compute", openReservationStore),
+			leases:       NewQuasarLeaseAuthority(nil, "reservation-test", clock),
 			clock:        clock,
 		},
 	}

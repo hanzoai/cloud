@@ -35,6 +35,7 @@ type state struct {
 	fleet        *fleet.Registry
 	bill         *cloud.Meter
 	reservations *cloud.OrgStore[*reservationStore]
+	leases       *QuasarLeaseAuthority
 	clock        func() time.Time
 }
 
@@ -90,6 +91,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 	b := cloud.NewBase(deps, "visor")
 	stores := cloud.NewOrgStore[*computeStore](b, "compute", openComputeStore)
+	leases, leaseErr := NewQuasarLeaseAuthorityFromEnv("cloud-compute", nil)
+	if leaseErr != nil {
+		b.Log.Error("compute quasar lease authority failed closed", "err", leaseErr)
+		leases = newFailClosedQuasarAuthority("cloud-compute", nil, leaseErr)
+	}
 	s := &cloud.Service[state]{
 		Base: b,
 		State: state{
@@ -98,6 +104,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			fleet:        fleet.New(deps.KMS, luxlog.Default().New("subsystem", "fleet")),
 			bill:         cloud.NewMeter(deps, "compute"),
 			reservations: cloud.NewOrgStore[*reservationStore](b, "compute", openReservationStore),
+			leases:       leases,
 		},
 	}
 	o := ops{s}
@@ -155,6 +162,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		zip.WithOperationID("createFleetReservation"), zip.WithTags("fleet"))
 	g.Delete("/fleet/reservations/:id", o.deleteFleetReservation,
 		zip.WithOperationID("deleteFleetReservation"), zip.WithTags("fleet"))
+	mountedLeases.Store(s.State.leases)
 	exposeReservationCheck(s.State.reservations)
 	// BYO workers self-report GPU utilization here (POST); the GET on the same path
 	// (listFleetSamples, below) reads the org's series back.

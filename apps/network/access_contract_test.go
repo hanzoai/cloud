@@ -24,6 +24,7 @@ import (
 func TestAuthorizationContract(t *testing.T) {
 	t.Setenv("IAM_CLIENT_ID", "contract-test")
 	t.Setenv("IAM_CLIENT_SECRET", "contract-test")
+	t.Setenv("SHARE_ACCOUNT_SECRET", "contract-test")
 	t.Setenv("ZT_CONTROLLER_URL", "http://127.0.0.1:1")
 	t.Setenv("IAM_URL", "http://127.0.0.1:1")
 	authztest.Run(t, authztest.Contract{

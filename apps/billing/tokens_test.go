@@ -6,7 +6,7 @@ package billing
 // only that, decides who may change what an org pays.
 
 import (
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
 	"hanzo.ai/cloud/sdk/oidctest"
@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/authz"
 	luxlog "lux.network/log"
@@ -32,19 +31,19 @@ const testIssuer = "https://iam.test"
 
 // iam signs tokens the way IAM does and serves the key that verifies them.
 type iam struct {
-	key  *mldsa65.PrivateKey
+	key  *mldsa.PrivateKey
 	jwks *httptest.Server
 }
 
 func newIAM(t *testing.T) *iam {
 	t.Helper()
-	pub, key, err := mldsa65.GenerateKey(rand.Reader)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(map[string]any{"keys": []map[string]any{{
-		"kty": "MLDSA", "kid": "k", "use": "sig", "alg": authz.AlgMLDSA65,
-		"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
+		"kty": authz.KtyAKP, "kid": "k", "use": "sig", "alg": authz.AlgMLDSA65,
+		"pub": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()),
 	}}})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
 	t.Cleanup(srv.Close)

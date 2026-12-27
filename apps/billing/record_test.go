@@ -10,7 +10,7 @@ package billing
 
 import (
 	"context"
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
 	"hanzo.ai/cloud/sdk/oidctest"
@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/account"
 	"hanzo.ai/authz"
@@ -36,22 +35,22 @@ import (
 
 const recordIssuer = "https://record.test.iam"
 
-// issuer signs tokens the boundary under test will verify.
+// issuer signs tokens the way IAM does and serves the key that verifies them.
 type issuer struct {
 	t   *testing.T
-	key *mldsa65.PrivateKey
+	key *mldsa.PrivateKey
 	url string
 }
 
 func newIssuer(t *testing.T) *issuer {
 	t.Helper()
-	pub, key, err := mldsa65.GenerateKey(rand.Reader)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatalf("mldsa65: %v", err)
 	}
 	body, err := json.Marshal(map[string]any{"keys": []map[string]any{{
-		"kty": "MLDSA", "kid": "record-key", "use": "sig", "alg": authz.AlgMLDSA65,
-		"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
+		"kty": authz.KtyAKP, "kid": "record-key", "use": "sig", "alg": authz.AlgMLDSA65,
+		"pub": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()),
 	}}})
 	if err != nil {
 		t.Fatalf("jwks: %v", err)

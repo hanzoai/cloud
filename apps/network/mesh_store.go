@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"time"
 
+	"hanzo.ai/cloud/apps/billing"
 	"hanzo.ai/cloud/sdk/dialect"
 )
 
@@ -124,7 +125,17 @@ CREATE TABLE IF NOT EXISTS mesh_failover_receipts (
   reconciled_at    BIGINT NOT NULL,
   seq              BIGINT NOT NULL
 )`, `
-CREATE INDEX IF NOT EXISTS ix_mesh_failover_app ON mesh_failover_receipts(app, seq DESC)`} {
+CREATE INDEX IF NOT EXISTS ix_mesh_failover_app ON mesh_failover_receipts(app, seq DESC)`, `
+CREATE TABLE IF NOT EXISTS mesh_receipt_envelopes (
+  receipt_id    TEXT NOT NULL PRIMARY KEY,
+  app           TEXT NOT NULL,
+  seq           BIGINT NOT NULL,
+  service_kind  TEXT NOT NULL,
+  fencing_token BIGINT NOT NULL DEFAULT 0,
+  envelope_json TEXT NOT NULL,
+  created_at    BIGINT NOT NULL
+)`, `
+CREATE INDEX IF NOT EXISTS ix_mesh_receipt_envelopes_app ON mesh_receipt_envelopes(app, seq ASC)`} {
 			if _, err := tx.ExecContext(ctx, ddl); err != nil {
 				return err
 			}
@@ -465,6 +476,18 @@ ON CONFLICT(app) DO UPDATE SET
 		return meshManifestRow{}, nil, nil, err
 	}
 
+	var maxEnvSeq int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM mesh_receipt_envelopes WHERE app=$1`, manifest.App).Scan(&maxEnvSeq); err != nil {
+		return meshManifestRow{}, nil, nil, fmt.Errorf("max envelope seq: %w", err)
+	}
+	for i, p := range plan.active {
+		seq := maxEnvSeq + int64(i+1)
+		env := buildMeshPlacementReceiptEnvelope(mRow, p, seq, now.UTC())
+		if err := appendMeshReceiptEnvelopeTx(ctx, tx, manifest.App, seq, env); err != nil {
+			return meshManifestRow{}, nil, nil, err
+		}
+	}
+
 	receipts, err := queryReceipts(ctx, tx, manifest.App)
 	if err != nil {
 		return meshManifestRow{}, nil, nil, err
@@ -515,6 +538,10 @@ func (s *meshStore) Reconcile(ctx context.Context, app string, now time.Time, tt
 		return meshManifestRow{}, placementPlan{}, nil, err
 	}
 
+	var maxEnvSeq int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM mesh_receipt_envelopes WHERE app=$1`, app).Scan(&maxEnvSeq); err != nil {
+		return meshManifestRow{}, placementPlan{}, nil, fmt.Errorf("max envelope seq: %w", err)
+	}
 	tsMilli := nowUTC.UnixMilli()
 	for i, r := range newReceipts {
 		seq := maxSeq + int64(i+1)
@@ -527,6 +554,11 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 			return meshManifestRow{}, placementPlan{}, nil, fmt.Errorf("insert failover receipt: %w", err)
 		}
 		newReceipts[i].ReconciledAt = time.UnixMilli(tsMilli).UTC().Format(time.RFC3339Nano)
+		envSeq := maxEnvSeq + int64(i+1)
+		env := buildMeshFailoverReceiptEnvelope(mRow, newReceipts[i], envSeq, nowUTC)
+		if err := appendMeshReceiptEnvelopeTx(ctx, tx, app, envSeq, env); err != nil {
+			return meshManifestRow{}, placementPlan{}, nil, err
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -577,4 +609,176 @@ func (s *meshStore) ListApps(ctx context.Context) ([]meshManifestRow, map[string
 		byApp[m.App] = ps
 	}
 	return manifests, byApp, nodes, nil
+}
+
+func buildMeshPlacementReceiptEnvelope(mRow meshManifestRow, p meshPlacementRow, seq int64, now time.Time) billing.ReceiptEnvelopeV1 {
+	inBytes, _ := json.Marshal(map[string]any{
+		"app":             mRow.App,
+		"revision":        mRow.Revision,
+		"manifest_digest": mRow.ManifestDigest,
+		"seq":             seq,
+	})
+	outBytes, _ := json.Marshal(map[string]any{
+		"node_id":         p.NodeID,
+		"failure_domain":  p.FailureDomain,
+		"execution_class": p.ExecutionClass,
+		"trust_tier":      p.TrustTier,
+		"status":          p.Status,
+	})
+	workBytes, _ := json.Marshal(mRow.Manifest)
+	env := billing.ReceiptEnvelopeV1{
+		ProtocolVersion:    billing.ReceiptProtocolVersionV1,
+		ServiceKind:        billing.ServicePlacement,
+		NetworkID:          "hanzo-mesh",
+		OrgID:              mRow.Org,
+		ProviderID:         "hanzo-network-mesh",
+		WorkerID:           p.NodeID,
+		JobID:              fmt.Sprintf("%s:rev-%d:seq-%d", mRow.App, mRow.Revision, seq),
+		AttemptID:          fmt.Sprintf("%d", seq),
+		LeaseKey:           fmt.Sprintf("/hanzo/network/mesh/%s/%s", mRow.Org, mRow.App),
+		FencingToken:       uint64(max(mRow.Revision, 1)),
+		InputCommitment:    billing.SHA3Commitment(inBytes),
+		OutputCommitment:   billing.SHA3Commitment(outBytes),
+		WorkloadCommitment: billing.SHA3Commitment(workBytes),
+		Outcome:            billing.OutcomePlaced,
+		Verification: billing.ReceiptVerification{
+			Method:         "mesh-deterministic-placement",
+			EvidenceDigest: mRow.ManifestDigest,
+			Placement: &billing.PlacementEvidence{
+				App:            mRow.App,
+				Revision:       mRow.Revision,
+				ManifestDigest: mRow.ManifestDigest,
+				NodeID:         p.NodeID,
+				FailureDomain:  p.FailureDomain,
+				ExecutionClass: p.ExecutionClass,
+				TrustTier:      p.TrustTier,
+				Seq:            seq,
+			},
+		},
+		Finality: billing.FinalityRecorded,
+		IssuedAt: now.UTC(),
+	}
+	if id, err := env.ComputeReceiptID(); err == nil {
+		env.ReceiptID = id
+	}
+	return env
+}
+
+func buildMeshFailoverReceiptEnvelope(mRow meshManifestRow, r MeshFailoverReceipt, seq int64, now time.Time) billing.ReceiptEnvelopeV1 {
+	inBytes, _ := json.Marshal(map[string]any{
+		"failover_id":    r.ID,
+		"app":            r.App,
+		"evicted_node":   r.EvictedNode,
+		"evicted_domain": r.EvictedDomain,
+		"reason":         r.Reason,
+		"seq":            seq,
+	})
+	outBytes, _ := json.Marshal(map[string]any{
+		"replacement_node": r.ReplacementNode,
+		"failure_domain":   r.FailureDomain,
+		"status":           r.Status,
+	})
+	workBytes, _ := json.Marshal(mRow.Manifest)
+	outcome := billing.OutcomeReplaced
+	switch r.Status {
+	case FailoverStatusUnreplaced:
+		outcome = billing.OutcomeUnreplaced
+	case FailoverStatusPlaced:
+		outcome = billing.OutcomePlaced
+	}
+	env := billing.ReceiptEnvelopeV1{
+		ProtocolVersion:    billing.ReceiptProtocolVersionV1,
+		ServiceKind:        billing.ServiceFailover,
+		NetworkID:          "hanzo-mesh",
+		OrgID:              mRow.Org,
+		ProviderID:         "hanzo-network-mesh",
+		WorkerID:           r.ReplacementNode,
+		JobID:              r.ID,
+		AttemptID:          fmt.Sprintf("%d", seq),
+		LeaseKey:           fmt.Sprintf("/hanzo/network/mesh/%s/%s", mRow.Org, mRow.App),
+		FencingToken:       uint64(max(mRow.Revision, 1)),
+		InputCommitment:    billing.SHA3Commitment(inBytes),
+		OutputCommitment:   billing.SHA3Commitment(outBytes),
+		WorkloadCommitment: billing.SHA3Commitment(workBytes),
+		Outcome:            outcome,
+		Verification: billing.ReceiptVerification{
+			Method:         "mesh-failover-reconcile",
+			EvidenceDigest: mRow.ManifestDigest,
+			Placement: &billing.PlacementEvidence{
+				App:             r.App,
+				Revision:        mRow.Revision,
+				ManifestDigest:  mRow.ManifestDigest,
+				EvictedNode:     r.EvictedNode,
+				EvictedDomain:   r.EvictedDomain,
+				ReplacementNode: r.ReplacementNode,
+				FailureDomain:   r.FailureDomain,
+				Reason:          r.Reason,
+				Seq:             seq,
+			},
+		},
+		Finality: billing.FinalityRecorded,
+		IssuedAt: now.UTC(),
+	}
+	if id, err := env.ComputeReceiptID(); err == nil {
+		env.ReceiptID = id
+	}
+	return env
+}
+
+func appendMeshReceiptEnvelopeTx(ctx context.Context, tx *sql.Tx, app string, seq int64, env billing.ReceiptEnvelopeV1) error {
+	raw, err := json.Marshal(env)
+	if err != nil {
+		return fmt.Errorf("encode receipt envelope: %w", err)
+	}
+	_, err = tx.ExecContext(ctx, `
+INSERT INTO mesh_receipt_envelopes (receipt_id, app, seq, service_kind, fencing_token, envelope_json, created_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7)
+ON CONFLICT(receipt_id) DO NOTHING`,
+		env.ReceiptID, app, seq, string(env.ServiceKind), int64(env.FencingToken), string(raw), env.IssuedAt.UTC().UnixMilli())
+	if err != nil {
+		return fmt.Errorf("insert receipt envelope: %w", err)
+	}
+	return nil
+}
+
+// ListReceiptEnvelopes returns the ordered canonical ReceiptEnvelopeV1 log for
+// app (or all apps in the org when app is empty).
+func (s *meshStore) ListReceiptEnvelopes(ctx context.Context, app string) ([]billing.ReceiptEnvelopeV1, error) {
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if app != "" {
+		rows, err = s.db.QueryContext(ctx, `SELECT envelope_json FROM mesh_receipt_envelopes WHERE app=$1 ORDER BY seq ASC`, app)
+	} else {
+		rows, err = s.db.QueryContext(ctx, `SELECT envelope_json FROM mesh_receipt_envelopes ORDER BY app ASC, seq ASC`)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list receipt envelopes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]billing.ReceiptEnvelopeV1, 0)
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, fmt.Errorf("scan receipt envelope: %w", err)
+		}
+		var env billing.ReceiptEnvelopeV1
+		if err := json.Unmarshal([]byte(raw), &env); err != nil {
+			return nil, fmt.Errorf("decode receipt envelope: %w", err)
+		}
+		out = append(out, env)
+	}
+	return out, rows.Err()
+}
+
+// ReplayFromReceipts deterministically rebuilds placement and failover state
+// directly from the authoritative mesh_receipt_envelopes log.
+func (s *meshStore) ReplayFromReceipts(ctx context.Context, app string) (*billing.ReplayState, error) {
+	receipts, err := s.ListReceiptEnvelopes(ctx, app)
+	if err != nil {
+		return nil, err
+	}
+	return billing.ReplayReceipts(receipts)
 }

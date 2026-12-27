@@ -18,7 +18,8 @@ import (
 // keeps no address of its own to reach commerce by. trail is the audit trail plan
 // sales are put on (saleAudit); nil keeps none.
 type state struct {
-	trail *audit.Recorder
+	trail    *audit.Recorder
+	receipts *ReceiptLog
 }
 
 // Mount registers the customer-facing /v1/billing/* read surface on app.
@@ -34,7 +35,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // build constructs the billing state.
 func build(b cloud.Base, trail *audit.Recorder) (state, error) {
 	b.Log.Info("billing surface mounted", "prefix", "/v1/billing")
-	return state{trail: trail}, nil
+	return state{trail: trail, receipts: NewReceiptLog(nil)}, nil
 }
 
 // routes registers the customer-facing /v1/billing/* read surface.

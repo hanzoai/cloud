@@ -34,10 +34,12 @@ package billing
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/finance"
@@ -70,6 +72,9 @@ type usageReport struct {
 	// Project attributes the debit to one project of the org. Empty is the org's
 	// default project.
 	Project string `json:"project,omitempty" url:"-"`
+	// Receipt optionally carries a canonical signed ReceiptEnvelopeV1 binding
+	// commitments, Quasar fencing token, and ML-DSA-65 signature to this debit.
+	Receipt *ReceiptEnvelopeV1 `json:"receipt,omitempty" url:"-"`
 }
 
 // usageReceipt is what a recorded act answers. A retry of the same act answers
@@ -84,6 +89,11 @@ type usageReceipt struct {
 	Account string `json:"account"`
 	// Amount is the debit, exactly as recorded.
 	Amount client.Money `json:"amount"`
+	// ReceiptID is the deterministic canonical ReceiptEnvelopeV1 identifier bound
+	// to this settlement entry.
+	ReceiptID string `json:"receipt_id,omitempty"`
+	// Finality is the receipt's settlement finality status.
+	Finality ReceiptFinality `json:"finality,omitempty"`
 }
 
 // Bounds on the caller-named strings. Each is a key or a label the ledger and
@@ -133,6 +143,11 @@ func (o ops) recordUsage(ctx context.Context, in *usageReport) (*usageReceipt, e
 		return nil, zip.ErrForbidden("this token acts for " + org + ", not " + in.Org +
 			": an organization is billed only by an application it granted membership, selected with X-Org-Id")
 	}
+	if in.Receipt != nil && in.ID == "" {
+		if rid, err := in.Receipt.ComputeReceiptID(); err == nil {
+			in.ID = rid
+		}
+	}
 	amount, err := in.valid()
 	if err != nil {
 		return nil, zip.ErrBadRequest(err.Error())
@@ -140,23 +155,156 @@ func (o ops) recordUsage(ctx context.Context, in *usageReport) (*usageReceipt, e
 	payer := meter.Payer(c)
 	_, name, _ := strings.Cut(c.User(), "/")
 	app := cmp.Or(strings.TrimSpace(c.Header("X-User-Name")), name)
-	err = o.s.Bill.Debit(ctx, payer, meter.Usage{
-		Amount:   amount.Unwrap(),
-		Currency: usdCode,
-		Provider: app,
-		Service:  cmp.Or(in.Service, app),
-		Model:    in.Model,
-		Project:  in.Project,
-		Actor:    c.User(),
-		// The act's name, scoped to the application that named it, so two
-		// applications reporting into one wallet cannot spend each other's names.
-		Ref:       usageRefs + ":" + c.User() + ":" + in.ID,
-		RequestID: c.Header("X-Request-Id"),
-	})
-	if err != nil {
-		return nil, debitRefusal(err)
+	serviceSlug := cmp.Or(in.Service, app)
+	ref := usageRefs + ":" + c.User() + ":" + in.ID
+
+	var env ReceiptEnvelopeV1
+	if in.Receipt != nil {
+		env = *in.Receipt
+		if env.ProtocolVersion == "" {
+			env.ProtocolVersion = ReceiptProtocolVersionV1
+		}
+		if env.OrgID != "" && env.OrgID != org {
+			return nil, zip.ErrForbidden("receipt org_id " + env.OrgID + " does not match acting org " + org)
+		}
+		if env.OrgID == "" {
+			env.OrgID = org
+		}
+		if env.Pricing.AmountDecimal != "" {
+			rcptAmt, perr := credit.ParseUSD(env.Pricing.AmountDecimal)
+			if perr != nil {
+				return nil, zip.ErrBadRequest("receipt pricing.amount_decimal: " + perr.Error())
+			}
+			if rcptAmt.Cmp(amount) != 0 {
+				return nil, zip.ErrBadRequest("receipt pricing.amount_decimal does not match reported amount")
+			}
+		}
+	} else {
+		env = buildUsageReceiptEnvelope(org, app, c.User(), payer.Subject(), serviceSlug, in, amount)
 	}
-	return &usageReceipt{ID: in.ID, Org: org, Account: payer.Subject(), Amount: client.Amount(amount.Unwrap())}, nil
+
+	debitFn := func(dctx context.Context, _ ReceiptEnvelopeV1) (string, error) {
+		if derr := o.s.Bill.Debit(dctx, payer, meter.Usage{
+			Amount:   amount.Unwrap(),
+			Currency: usdCode,
+			Provider: app,
+			Service:  serviceSlug,
+			Model:    in.Model,
+			Project:  in.Project,
+			Actor:    c.User(),
+			// The act's name, scoped to the application that named it, so two
+			// applications reporting into one wallet cannot spend each other's names.
+			Ref:       ref,
+			RequestID: c.Header("X-Request-Id"),
+		}); derr != nil {
+			return "", debitRefusal(derr)
+		}
+		return ref, nil
+	}
+
+	receipts := o.s.State.receipts
+	if receipts == nil {
+		if _, err := debitFn(ctx, env); err != nil {
+			return nil, err
+		}
+		return &usageReceipt{ID: in.ID, Org: org, Account: payer.Subject(), Amount: client.Amount(amount.Unwrap())}, nil
+	}
+
+	res, err := receipts.IngestWithWriter(ctx, env, ReceiptIngestOptions{
+		RequireSignature: in.Receipt != nil && len(in.Receipt.Signature) > 0,
+		EnforceFencing:   in.Receipt != nil && strings.TrimSpace(in.Receipt.LeaseKey) != "",
+	}, ReceiptLedgerWriterFunc(debitFn))
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrReceiptSignatureInvalid), errors.Is(err, ErrInvalidReceipt):
+			return nil, zip.ErrBadRequest(err.Error())
+		case errors.Is(err, ErrStaleReceiptFence), errors.Is(err, ErrReceiptConflict):
+			return nil, zip.Errorf(http.StatusConflict, "%v", err)
+		}
+		return nil, err
+	}
+	return &usageReceipt{
+		ID:        in.ID,
+		Org:       org,
+		Account:   payer.Subject(),
+		Amount:    client.Amount(amount.Unwrap()),
+		ReceiptID: res.ReceiptID,
+		Finality:  res.Finality,
+	}, nil
+}
+
+func resolveUsageServiceKind(slug string) ReceiptServiceKind {
+	s := strings.ToLower(strings.TrimSpace(slug))
+	if ValidServiceKind(ReceiptServiceKind(s)) {
+		return ReceiptServiceKind(s)
+	}
+	switch {
+	case strings.Contains(s, "infer"), strings.Contains(s, "llm"), strings.Contains(s, "ai"):
+		return ServiceInference
+	case strings.Contains(s, "train"):
+		return ServiceTraining
+	case strings.Contains(s, "stor"), strings.Contains(s, "s3"):
+		return ServiceStorage
+	case strings.Contains(s, "db"), strings.Contains(s, "sql"), strings.Contains(s, "kv"):
+		return ServiceDatabase
+	case strings.Contains(s, "agent"), strings.Contains(s, "bot"):
+		return ServiceAgent
+	case strings.Contains(s, "build"), strings.Contains(s, "ci"):
+		return ServiceBuild
+	case strings.Contains(s, "science"):
+		return ServiceScience
+	default:
+		return ServiceCompute
+	}
+}
+
+func buildUsageReceiptEnvelope(org, app, actor, payerAccount, serviceSlug string, in *usageReport, amount credit.Amount) ReceiptEnvelopeV1 {
+	rawIn, _ := json.Marshal(map[string]any{
+		"actor":   actor,
+		"id":      in.ID,
+		"org":     org,
+		"service": serviceSlug,
+		"model":   in.Model,
+		"project": in.Project,
+		"amount":  amount.String(),
+	})
+	rawOut, _ := json.Marshal(map[string]any{
+		"account": payerAccount,
+		"amount":  amount.String(),
+		"status":  OutcomeSucceeded,
+	})
+	rawWork, _ := json.Marshal(map[string]any{
+		"provider": app,
+		"service":  serviceSlug,
+		"model":    in.Model,
+	})
+	env := ReceiptEnvelopeV1{
+		ProtocolVersion:    ReceiptProtocolVersionV1,
+		ServiceKind:        resolveUsageServiceKind(serviceSlug),
+		NetworkID:          "hanzo-cloud",
+		OrgID:              org,
+		ProviderID:         cmp.Or(app, actor),
+		JobID:              in.ID,
+		InputCommitment:    SHA3Commitment(rawIn),
+		OutputCommitment:   SHA3Commitment(rawOut),
+		WorkloadCommitment: SHA3Commitment(rawWork),
+		Outcome:            OutcomeSucceeded,
+		Pricing: ReceiptPricing{
+			Currency:      usdCode,
+			AmountDecimal: amount.String(),
+			PayerAccount:  payerAccount,
+			Model:         in.Model,
+			Project:       in.Project,
+		},
+		Finality: FinalityPending,
+		// Deterministic timestamp omitted for unsigned legacy usage synthesis so
+		// identical retries hash to the exact same canonical ReceiptID.
+		IssuedAt: time.Time{},
+	}
+	if id, err := env.ComputeReceiptID(); err == nil {
+		env.ReceiptID = id
+	}
+	return env
 }
 
 // valid checks the report's own fields and returns its amount.

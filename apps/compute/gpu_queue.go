@@ -81,6 +81,9 @@ type gpuRunReq struct {
 	// ReservationID authorizes this job to run on a device held under an active exclusive
 	// reservation owned by the caller.
 	ReservationID string `json:"reservation_id,omitempty"`
+	// FencingToken optionally pins the expected monotonic Quasar fencing token for the
+	// targeted device reservation; stale or expired tokens are rejected fail-closed.
+	FencingToken uint64 `json:"fencing_token,omitempty"`
 	// WhenIdleOnly refuses submission with 409 Conflict when the target device (or any
 	// device on the shared lane) currently has an active exclusive reservation, and sets
 	// input.when_idle_only=true for the claiming worker.
@@ -120,6 +123,9 @@ type gpuRunByIDReq struct {
 	// ReservationID authorizes this job to run on a device held under an active exclusive
 	// reservation owned by the caller.
 	ReservationID string `json:"reservation_id,omitempty"`
+	// FencingToken optionally pins the expected monotonic Quasar fencing token for the
+	// targeted device reservation; stale or expired tokens are rejected fail-closed.
+	FencingToken uint64 `json:"fencing_token,omitempty"`
 	// WhenIdleOnly refuses submission with 409 Conflict when the target device currently
 	// has an active exclusive reservation, and sets input.when_idle_only=true for the claiming worker.
 	WhenIdleOnly bool `json:"when_idle_only,omitempty"`
@@ -766,6 +772,7 @@ func (o ops) runGPU(ctx context.Context, in *gpuRunReq) (*jobSubmitted, error) {
 		TimeoutSeconds: in.TimeoutSeconds,
 		Attempts:       in.Attempts,
 		ReservationID:  in.ReservationID,
+		FencingToken:   in.FencingToken,
 		WhenIdleOnly:   in.WhenIdleOnly,
 		WhenIdle:       in.WhenIdle,
 	}, true)
@@ -792,6 +799,7 @@ func (o ops) runGPUByID(ctx context.Context, in *gpuRunByIDReq) (*jobSubmitted, 
 		TimeoutSeconds: in.TimeoutSeconds,
 		Attempts:       in.Attempts,
 		ReservationID:  in.ReservationID,
+		FencingToken:   in.FencingToken,
 		WhenIdleOnly:   in.WhenIdleOnly,
 		WhenIdle:       in.WhenIdle,
 	}, false)
@@ -849,14 +857,33 @@ func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobS
 	if attempts > maxJobAttempts {
 		attempts = maxJobAttempts
 	}
+	resID, whenIdle, presentedToken := fleetJobLeaseHints(in, rawInput)
+	whenIdle = whenIdle || whenIdleOnly
+	callerUser, _ := reservationHolder(c)
+	var admittedToken uint64
+	if o.State.leases != nil && target != "" {
+		tok, qerr := o.State.leases.CheckDeviceAdmission(ctx, target, resID, callerUser, principal.Super(c), presentedToken)
+		if qerr != nil {
+			var conflict *ReservationConflictError
+			if errors.As(qerr, &conflict) {
+				c.SetHeader("Retry-After", strconv.Itoa(conflict.RetryAfterSeconds))
+				return nil, conflict.HTTPError()
+			}
+			if errors.Is(qerr, ErrStaleFencingToken) || errors.Is(qerr, ErrLeaseExpired) {
+				return nil, zip.Errorf(http.StatusConflict, "%v", qerr)
+			}
+			if errors.Is(qerr, ErrLeaseQuorumLost) {
+				return nil, zip.Errorf(http.StatusServiceUnavailable, "quasar lease authority unavailable (fail-closed)")
+			}
+			return nil, qerr
+		}
+		admittedToken = tok
+	}
 	if o.State.reservations != nil {
 		st, err := o.reservationsFor(org)
 		if err != nil {
 			return nil, err
 		}
-		resID, whenIdle := fleetJobLeaseHints(in, rawInput)
-		whenIdle = whenIdle || whenIdleOnly
-		callerUser, _ := reservationHolder(c)
 		if err := st.checkJobAdmission(ctx, target, resID, callerUser, principal.Super(c), whenIdle, o.now()); err != nil {
 			var conflict *ReservationConflictError
 			if errors.As(err, &conflict) {
@@ -865,6 +892,9 @@ func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobS
 			}
 			return nil, err
 		}
+	}
+	if admittedToken > 0 && target != "" {
+		rawInput = attachJobFencingMetadata(rawInput, target, admittedToken)
 	}
 	act, err := workflow.WorkflowEnqueue(asCaller(ctx, org), &client.EnqueueIn{
 		Namespace: gpuNamespace,
@@ -906,12 +936,33 @@ func (o ops) enqueueGPUJob(ctx context.Context, c *zip.Ctx, org string, in *jobS
 		}
 	}
 	return &jobSubmitted{
-		ID:     id,
-		RunID:  runID,
-		Type:   jobType,
-		Status: status,
-		GPU:    target,
+		ID:           id,
+		RunID:        runID,
+		Type:         jobType,
+		Status:       status,
+		GPU:          target,
+		FencingToken: admittedToken,
 	}, nil
+}
+
+func attachJobFencingMetadata(rawInput json.RawMessage, deviceID string, token uint64) json.RawMessage {
+	if token == 0 || strings.TrimSpace(deviceID) == "" {
+		return rawInput
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(rawInput, &obj); err != nil || obj == nil {
+		return rawInput
+	}
+	obj["fencing_token"] = json.RawMessage(strconv.FormatUint(token, 10))
+	if key, err := QuasarDeviceLeaseKey(deviceID); err == nil {
+		if b, merr := json.Marshal(key); merr == nil {
+			obj["lease_key"] = b
+		}
+	}
+	if enc, err := json.Marshal(obj); err == nil {
+		return enc
+	}
+	return rawInput
 }
 
 func (o ops) getJob(ctx context.Context, org, rawID string) (*gpuJob, error) {
