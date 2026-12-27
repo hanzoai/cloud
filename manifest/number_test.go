@@ -248,15 +248,51 @@ func TestNoAliasIsPublished(t *testing.T) {
 
 func TestFlowSingularNormalizesToFlows(t *testing.T) {
 	for in, want := range map[string]string{
-		"/v1/flow":                 "/v1/flows",
-		"/v1/flow/runs":            "/v1/flows/runs",
-		"/v1/flow/runs/run_123":    "/v1/flows/runs/run_123",
-		"/v1/flow/status":          "/v1/flows/status",
-		"/v1/flows/runs":           "/v1/flows/runs",
-		"/v1/fleet/reservations":   "/v1/compute/fleet/reservations",
+		"/v1/flow":                   "/v1/flows",
+		"/v1/flow/runs":              "/v1/flows/runs",
+		"/v1/flow/runs/run_123":      "/v1/flows/runs/run_123",
+		"/v1/flow/status":            "/v1/flows/status",
+		"/v1/flows/runs":             "/v1/flows/runs",
+		"/v1/fleet/reservations":     "/v1/compute/fleet/reservations",
+		"/v1/zt/identities":          "/v1/network/identities",
+		"/v1/zt/identities/id-1":     "/v1/network/identities/id-1",
+		"/v1/zt/services":            "/v1/network/services",
+		"/v1/zt/services/svc-1":      "/v1/network/services/svc-1",
+		"/v1/zt/routers":             "/v1/network/routers",
+		"/v1/zt/share":               "/v1/share",
+		"/v1/zt/share/enable":        "/v1/share/enable",
+		"/v1/zt/share/rotate":        "/v1/share/rotate",
+		"/v1/zt/edge/client/v1/ver":  "/v1/zt/edge/client/v1/ver",
+		"/v1/zerotrust/identities":   "/v1/zerotrust/identities",
 	} {
 		if got := Normalize(in); got != want {
 			t.Errorf("Normalize(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestZeroTrustCanonicalRouting(t *testing.T) {
+	fleet := front(t)
+	for path, want := range map[string]string{
+		"/v1/zt/identities":      "network",
+		"/v1/zt/identities/id-1": "network",
+		"/v1/zt/services":        "network",
+		"/v1/zt/services/svc-1":  "network",
+		"/v1/zt/routers":         "network",
+		"/v1/zt/share":           "share",
+		"/v1/zt/share/enable":    "share",
+	} {
+		if got := OwnerOf(path); got != want {
+			t.Errorf("OwnerOf(%q) = %q, want %q", path, got, want)
+		}
+		if to := destination(t, fleet, path); to != want {
+			t.Errorf("route(%q) -> %q, want %q", path, to, want)
+		}
+	}
+	// /v1/zerotrust is retired and must never route to network or share.
+	for _, retiredPath := range []string{"/v1/zerotrust/identities", "/v1/zerotrust/services", "/v1/zerotrust/routers"} {
+		if got := OwnerOf(retiredPath); got == "network" || got == "share" {
+			t.Errorf("OwnerOf(%q) = %q, must not route to network/share", retiredPath, got)
 		}
 	}
 }

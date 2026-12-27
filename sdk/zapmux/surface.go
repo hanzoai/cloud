@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"sync"
 
 	"github.com/valyala/fasthttp"
 	"zap-proto.io/go/rpc"
@@ -159,6 +160,28 @@ func DecodeMCPReqBin(raw []byte) (method string, params []byte, err error) {
 	return method, raw[off+4 : off+4+pn], nil
 }
 
+var localReqCtxPool = sync.Pool{
+	New: func() any { return new(fasthttp.RequestCtx) },
+}
+
+type gqlWireReq struct {
+	Query         string          `json:"query"`
+	OperationName string          `json:"operationName,omitempty"`
+	Variables     json.RawMessage `json:"variables,omitempty"`
+}
+
+type mcpWireReq struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      uint32          `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+func isValidJSONObject(b []byte) bool {
+	trimmed := bytes.TrimSpace(b)
+	return len(trimmed) >= 2 && trimmed[0] == '{' && json.Valid(trimmed)
+}
+
 // BindHostAdapters wires MethodGraphQL (0x0020) and MethodMCP (0x0021) on m
 // directly into app's mounted `/v1/graphql` and `/v1/mcp` host handlers, so
 // any `/v1/zap` (QUIC WebTransport or HTTP/2) or `/v1/ws` client can invoke
@@ -182,9 +205,16 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 		}
 		r.SetBody(body)
 
-		var rc fasthttp.RequestCtx
+		rc := localReqCtxPool.Get().(*fasthttp.RequestCtx)
 		rc.Init(r, nil, nil)
-		app.Fiber().Handler()(&rc)
+		defer func() {
+			_ = rc.Response.CloseBodyStream()
+			rc.Request.Reset()
+			rc.Response.Reset()
+			localReqCtxPool.Put(rc)
+		}()
+
+		app.Fiber().Handler()(rc)
 		if rc.Response.IsBodyStream() {
 			var buf bytes.Buffer
 			if err := rc.Response.BodyWriteTo(&buf); err != nil {
@@ -208,18 +238,17 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 		if err != nil || query == "" {
 			return nil, http.StatusBadRequest, errBadFrame
 		}
-		gqlReq := map[string]any{"query": query}
-		if opName != "" {
-			gqlReq["operationName"] = opName
+		req := gqlWireReq{
+			Query:         query,
+			OperationName: opName,
 		}
 		if len(varsRaw) > 0 {
-			var vars map[string]any
-			if err := json.Unmarshal(varsRaw, &vars); err != nil {
-				return nil, http.StatusBadRequest, fmt.Errorf("zapmux: invalid graphql variables: %w", err)
+			if !isValidJSONObject(varsRaw) {
+				return nil, http.StatusBadRequest, fmt.Errorf("zapmux: invalid graphql variables")
 			}
-			gqlReq["variables"] = vars
+			req.Variables = json.RawMessage(varsRaw)
 		}
-		body, err := json.Marshal(gqlReq)
+		body, err := json.Marshal(&req)
 		if err != nil {
 			return nil, http.StatusInternalServerError, err
 		}
@@ -231,15 +260,15 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 		if err != nil || method == "" {
 			return nil, http.StatusBadRequest, errBadFrame
 		}
-		rpcReq := map[string]any{
-			"jsonrpc": "2.0",
-			"id":      call.PromiseID,
-			"method":  method,
+		req := mcpWireReq{
+			JSONRPC: "2.0",
+			ID:      call.PromiseID,
+			Method:  method,
 		}
 		if len(paramsRaw) > 0 {
-			rpcReq["params"] = json.RawMessage(paramsRaw)
+			req.Params = json.RawMessage(paramsRaw)
 		}
-		body, err := json.Marshal(rpcReq)
+		body, err := json.Marshal(&req)
 		if err != nil {
 			return nil, http.StatusInternalServerError, err
 		}

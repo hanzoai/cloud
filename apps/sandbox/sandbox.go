@@ -139,8 +139,8 @@ func classNames() []string {
 	return out
 }
 
-// KindSandbox is the sandbox this package provisions: a gVisor pod in our own
-// cluster. It is a VALUE on the shared /v1/sandbox resource, beside the kinds
+// KindSandbox is the sandbox this package provisions: a Hanzo microVM (`vm`) in
+// our own cluster. It is a VALUE on the shared /v1/sandbox resource, beside the kinds
 // the compute control plane provisions (droplets, GPUs, bot sandbox), because
 // "a sandbox the org has" is one noun and splitting it by who provisions it
 // would publish two.
@@ -643,7 +643,7 @@ func init() {
 			"stays 200, because \"the tests failed\" and \"the sandbox is broken\" are "+
 			"different facts.\n\n"+
 			"NOTHING RUNS IN cloud. The command is streamed to the Kubernetes exec "+
-			"subresource of the sandbox's pod, which runs under the gVisor runtime class. "+
+			"subresource of the sandbox's pod, which runs under the Hanzo microVM (`vm`) runtime class. "+
 			"The sandbox is addressed by pod NAME through the apiserver, never by address.")
 	spec.Describe("/v1/sandbox/:id/fs", http.MethodGet,
 		"Read a file, or list a directory",

@@ -207,8 +207,12 @@ var retired = map[string]string{
 // (/v1/k8s/* -> /v1/compute/k8s/*, /v1/fleet/* -> /v1/compute/fleet/*) so released
 // CLIs (`hanzo status` in 8.5.x) reach the compute app instead of 404ing.
 var relocated = map[string]string{
-	"/v1/k8s":   "/v1/compute/k8s",
-	"/v1/fleet": "/v1/compute/fleet",
+	"/v1/k8s":           "/v1/compute/k8s",
+	"/v1/fleet":         "/v1/compute/fleet",
+	"/v1/zt/identities": "/v1/network/identities",
+	"/v1/zt/services":   "/v1/network/services",
+	"/v1/zt/routers":    "/v1/network/routers",
+	"/v1/zt/share":      "/v1/share",
 }
 
 func computeAliases() map[string]string {
@@ -254,10 +258,26 @@ func computeAliases() map[string]string {
 	return out
 }
 
-var alias = computeAliases()
+var (
+	alias         = computeAliases()
+	maxAliasDepth = computeMaxAliasDepth(alias, relocated)
+)
+
+func computeMaxAliasDepth(maps ...map[string]string) int {
+	maxD := 0
+	for _, m := range maps {
+		for k := range m {
+			if d := len(segments(k)); d > maxD {
+				maxD = d
+			}
+		}
+	}
+	return maxD
+}
 
 func rebuildAliases() {
 	alias = computeAliases()
+	maxAliasDepth = computeMaxAliasDepth(alias, relocated)
 }
 
 // respell rewrites the segments of p that are exactly from to to. A prefix names
@@ -287,7 +307,57 @@ func respell(p, from, to string) string {
 // The match is the LONGEST alias prefix, for the reason OwnerOf matches the
 // longest declared one: prefixes nest, and a shorter alias from a different app
 // must not swallow a path a deeper one spells exactly.
+//
+// Zero-allocation fast path: walks slash boundaries up to maxAliasDepth directly
+// on clean paths so canonical requests (the 99.99% steady state) allocate 0 bytes.
 func Normalize(path string) string {
+	if len(path) == 0 {
+		return path
+	}
+	// Fast path for normal absolute paths without leading/embedded "//" (e.g. "/v1/...").
+	if path[0] == '/' && !strings.Contains(path, "//") {
+		clean := path
+		for len(clean) > 1 && clean[len(clean)-1] == '/' {
+			clean = clean[:len(clean)-1]
+		}
+		if clean == "/" {
+			return path
+		}
+		// Record the end byte offset of each segment up to maxAliasDepth.
+		var ends [8]int
+		limit := maxAliasDepth
+		if limit > len(ends) {
+			limit = len(ends)
+		}
+		nSeg := 0
+		for i := 1; i < len(clean) && nSeg < limit; i++ {
+			if clean[i] == '/' {
+				ends[nSeg] = i
+				nSeg++
+			}
+		}
+		if nSeg < limit {
+			ends[nSeg] = len(clean)
+			nSeg++
+		}
+		for n := nSeg; n > 0; n-- {
+			end := ends[n-1]
+			head := clean[:end]
+			to, ok := alias[head]
+			if !ok {
+				to, ok = relocated[head]
+			}
+			if !ok {
+				continue
+			}
+			if end == len(clean) {
+				return to
+			}
+			return to + clean[end:]
+		}
+		return path
+	}
+
 	segs := segments(path)
 	for n := len(segs); n > 0; n-- {
 		head := "/" + strings.Join(segs[:n], "/")

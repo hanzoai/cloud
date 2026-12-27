@@ -22,6 +22,7 @@
 package sandbox
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -39,6 +40,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	zaptransport "zap-proto.io/go/transport"
@@ -205,40 +207,80 @@ func decodeZAPPayload(expectedTransport string, payload []byte) ([]byte, error) 
 	return payload[cur : cur+bodyLen], nil
 }
 
-func writeZAPFrame(w io.Writer, flags, opcode uint16, reqID uint32, transport string, msg any) (zapHeader, error) {
+const (
+	vmFramePoolMaxCap = 64 * 1024
+	vmMaxIdleConns    = 8
+	vmIdleConnTTL     = 30 * time.Second
+)
+
+var vmFrameBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 0, 2048)
+		return &b
+	},
+}
+
+func appendZAPFrame(dst []byte, flags, opcode uint16, reqID uint32, transport string, msg any) (zapHeader, []byte, error) {
 	tFlag, err := transportFlagFor(transport)
 	if err != nil {
-		return zapHeader{}, err
+		return zapHeader{}, dst, err
 	}
 	fullFlags := flags | tFlag
 	if err := validateZAPFlags(fullFlags); err != nil {
-		return zapHeader{}, err
+		return zapHeader{}, dst, err
 	}
 	if opcode < zapOpState || opcode > zapOpCapabilities {
-		return zapHeader{}, fmt.Errorf("unknown ZAP opcode %d", opcode)
+		return zapHeader{}, dst, fmt.Errorf("unknown ZAP opcode %d", opcode)
 	}
-	payload, err := encodeZAPPayload(transport, msg)
+	body, err := json.Marshal(msg)
 	if err != nil {
-		return zapHeader{}, err
+		return zapHeader{}, dst, fmt.Errorf("marshal ZAP body: %w", err)
+	}
+	payloadLen := 1 + len(zapWireProtocol) + 1 + len(transport) + 4 + len(body)
+	if payloadLen > zapMaxFrameBytes {
+		return zapHeader{}, dst, fmt.Errorf("ZAP payload %d exceeds max %d", payloadLen, zapMaxFrameBytes)
 	}
 	hdr := zapHeader{
 		Magic:      zapMagic,
 		Flags:      fullFlags,
 		Opcode:     opcode,
 		RequestID:  reqID,
-		PayloadLen: uint32(len(payload)),
+		PayloadLen: uint32(payloadLen),
 	}
-	var raw [zapHeaderLen]byte
-	copy(raw[0:4], hdr.Magic[:])
-	binary.BigEndian.PutUint16(raw[4:6], hdr.Flags)
-	binary.BigEndian.PutUint16(raw[6:8], hdr.Opcode)
-	binary.BigEndian.PutUint32(raw[8:12], hdr.RequestID)
-	binary.BigEndian.PutUint32(raw[12:16], hdr.PayloadLen)
-	if _, err := w.Write(raw[:]); err != nil {
+	start := len(dst)
+	dst = append(dst,
+		hdr.Magic[0], hdr.Magic[1], hdr.Magic[2], hdr.Magic[3],
+		byte(hdr.Flags>>8), byte(hdr.Flags),
+		byte(hdr.Opcode>>8), byte(hdr.Opcode),
+		byte(hdr.RequestID>>24), byte(hdr.RequestID>>16), byte(hdr.RequestID>>8), byte(hdr.RequestID),
+		byte(hdr.PayloadLen>>24), byte(hdr.PayloadLen>>16), byte(hdr.PayloadLen>>8), byte(hdr.PayloadLen),
+	)
+	dst = append(dst, byte(len(zapWireProtocol)))
+	dst = append(dst, zapWireProtocol...)
+	dst = append(dst, byte(len(transport)))
+	dst = append(dst, transport...)
+	dst = binary.BigEndian.AppendUint32(dst, uint32(len(body)))
+	dst = append(dst, body...)
+	return hdr, dst[start:], nil
+}
+
+func writeZAPFrame(w io.Writer, flags, opcode uint16, reqID uint32, transport string, msg any) (zapHeader, error) {
+	bp := vmFrameBufPool.Get().(*[]byte)
+	hdr, frame, err := appendZAPFrame((*bp)[:0], flags, opcode, reqID, transport, msg)
+	if err != nil {
+		if cap(frame) <= vmFramePoolMaxCap {
+			*bp = frame[:0]
+			vmFrameBufPool.Put(bp)
+		}
 		return zapHeader{}, err
 	}
-	if _, err := w.Write(payload); err != nil {
-		return zapHeader{}, err
+	_, werr := w.Write(frame)
+	if cap(frame) <= vmFramePoolMaxCap {
+		*bp = frame[:0]
+		vmFrameBufPool.Put(bp)
+	}
+	if werr != nil {
+		return zapHeader{}, werr
 	}
 	return hdr, nil
 }
@@ -424,6 +466,13 @@ func isVMNotFound(err error) bool {
 // HanzoVMClient: native zap-v1 client driving hanzo-container directly
 // ---------------------------------------------------------------------------
 
+type vmIdleConn struct {
+	conn      net.Conn
+	br        *bufio.Reader
+	transport string
+	idleSince time.Time
+}
+
 // HanzoVMClient speaks the native zap-v1 binary protocol to hanzo-container
 // over zap+unix (/run/hanzo/vm.sock) or zap+tcp (zt://vm).
 type HanzoVMClient struct {
@@ -434,6 +483,87 @@ type HanzoVMClient struct {
 	mu         sync.Mutex
 	pingCached time.Time
 	pingOK     bool
+
+	idleMu sync.Mutex
+	idle   []vmIdleConn
+}
+
+// Close closes all idle connections pooled by this client.
+func (c *HanzoVMClient) Close() error {
+	if c == nil {
+		return nil
+	}
+	c.idleMu.Lock()
+	conns := c.idle
+	c.idle = nil
+	c.idleMu.Unlock()
+	for _, ic := range conns {
+		_ = ic.conn.Close()
+	}
+	return nil
+}
+
+func (c *HanzoVMClient) acquireConn(ctx context.Context) (net.Conn, *bufio.Reader, string, bool, error) {
+	now := time.Now()
+	c.idleMu.Lock()
+	for len(c.idle) > 0 {
+		last := len(c.idle) - 1
+		ic := c.idle[last]
+		c.idle[last] = vmIdleConn{}
+		c.idle = c.idle[:last]
+		if now.Sub(ic.idleSince) > vmIdleConnTTL {
+			_ = ic.conn.Close()
+			continue
+		}
+		c.idleMu.Unlock()
+		return ic.conn, ic.br, ic.transport, true, nil
+	}
+	c.idleMu.Unlock()
+
+	dialCtx := ctx
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		dialCtx, cancel = context.WithTimeout(ctx, zapDialTimeout)
+		defer cancel()
+	}
+	conn, transport, err := c.dial(dialCtx)
+	if err != nil {
+		return nil, nil, "", false, fmt.Errorf("dial hanzo-vm: %w", err)
+	}
+	return conn, bufio.NewReaderSize(conn, 4096), transport, false, nil
+}
+
+func (c *HanzoVMClient) releaseConn(conn net.Conn, br *bufio.Reader, transport string) {
+	_ = conn.SetDeadline(time.Time{})
+	c.idleMu.Lock()
+	if len(c.idle) >= vmMaxIdleConns {
+		c.idleMu.Unlock()
+		_ = conn.Close()
+		return
+	}
+	c.idle = append(c.idle, vmIdleConn{
+		conn:      conn,
+		br:        br,
+		transport: transport,
+		idleSince: time.Now(),
+	})
+	c.idleMu.Unlock()
+}
+
+func isVMStaleConnErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
+}
+
+func isVMIdempotentOp(opcode uint16) bool {
+	switch opcode {
+	case zapOpCapabilities, zapOpState, zapOpPids, zapOpStats:
+		return true
+	}
+	return false
 }
 
 // NewHanzoVMUnixClient builds a client targeting a zap+unix:// socket path.
@@ -478,6 +608,7 @@ func NewHanzoVMTCPClientWithTLS(addr, stateDir string, baseTLS *tls.Config) *Han
 	if h, _, err := net.SplitHostPort(addr); err == nil {
 		dialHost = h
 	}
+	tlsCache := newPQTLSResolverCache(dialHost, baseTLS)
 	return &HanzoVMClient{
 		stateDir: stateDir,
 		dial: func(ctx context.Context) (net.Conn, string, error) {
@@ -486,7 +617,10 @@ func NewHanzoVMTCPClientWithTLS(addr, stateDir string, baseTLS *tls.Config) *Han
 			if err != nil {
 				return nil, "", err
 			}
-			conn, err := wrapHanzoVMPQTLS(ctx, raw, dialHost, baseTLS)
+			if tc, ok := raw.(*net.TCPConn); ok {
+				_ = tc.SetNoDelay(true)
+			}
+			conn, err := wrapHanzoVMPQTLSWithResolver(ctx, raw, tlsCache)
 			if err != nil {
 				return nil, "", err
 			}
@@ -502,6 +636,7 @@ func newHanzoVMZTClient(service, stateDir string, ztDial func(context.Context, s
 	if ztDial == nil {
 		ztDial = cloudzt.DialContext
 	}
+	tlsCache := newPQTLSResolverCache(service, baseTLS)
 	return &HanzoVMClient{
 		stateDir: stateDir,
 		dial: func(ctx context.Context) (net.Conn, string, error) {
@@ -509,13 +644,51 @@ func newHanzoVMZTClient(service, stateDir string, ztDial func(context.Context, s
 			if err != nil {
 				return nil, "", err
 			}
-			conn, err := wrapHanzoVMPQTLS(ctx, raw, service, baseTLS)
+			if tc, ok := raw.(*net.TCPConn); ok {
+				_ = tc.SetNoDelay(true)
+			}
+			conn, err := wrapHanzoVMPQTLSWithResolver(ctx, raw, tlsCache)
 			if err != nil {
 				return nil, "", err
 			}
 			return conn, zapTCPTransport, nil
 		},
 	}
+}
+
+type pqTLSResolverCache struct {
+	dialHost string
+	override *tls.Config
+
+	mu  sync.Mutex
+	cfg *tls.Config
+}
+
+func newPQTLSResolverCache(dialHost string, override *tls.Config) *pqTLSResolverCache {
+	return &pqTLSResolverCache{dialHost: dialHost, override: override}
+}
+
+func (r *pqTLSResolverCache) get() (*tls.Config, error) {
+	r.mu.Lock()
+	if r.cfg != nil {
+		cfg := r.cfg
+		r.mu.Unlock()
+		return cfg, nil
+	}
+	r.mu.Unlock()
+
+	cfg, err := resolveHanzoVMPQTLS(r.dialHost, r.override)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	if r.cfg == nil {
+		r.cfg = cfg
+	} else {
+		cfg = r.cfg
+	}
+	r.mu.Unlock()
+	return cfg, nil
 }
 
 // resolveHanzoVMPQTLS resolves and hardens a strict Pure-PQ mTLS 1.3 client
@@ -631,6 +804,19 @@ func wrapHanzoVMPQTLS(ctx context.Context, raw net.Conn, dialHost string, baseTL
 		_ = raw.Close()
 		return nil, err
 	}
+	return handshakeHanzoVMPQTLS(ctx, raw, tlsCfg)
+}
+
+func wrapHanzoVMPQTLSWithResolver(ctx context.Context, raw net.Conn, cache *pqTLSResolverCache) (net.Conn, error) {
+	tlsCfg, err := cache.get()
+	if err != nil {
+		_ = raw.Close()
+		return nil, err
+	}
+	return handshakeHanzoVMPQTLS(ctx, raw, tlsCfg)
+}
+
+func handshakeHanzoVMPQTLS(ctx context.Context, raw net.Conn, tlsCfg *tls.Config) (net.Conn, error) {
 	tlsConn := tls.Client(raw, tlsCfg)
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
@@ -666,61 +852,76 @@ func (c *HanzoVMClient) call(ctx context.Context, opcode uint16, method string, 
 	if c == nil || c.dial == nil {
 		return nil, errors.New("hanzo-vm client not configured")
 	}
-	dialCtx := ctx
-	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-		var cancel context.CancelFunc
-		dialCtx, cancel = context.WithTimeout(ctx, zapDialTimeout)
-		defer cancel()
-	}
-	conn, transport, err := c.dial(dialCtx)
-	if err != nil {
-		return nil, fmt.Errorf("dial hanzo-vm: %w", err)
-	}
-	defer conn.Close()
 
-	if dl, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(dl)
-	} else {
-		_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
-	}
+	for attempt := range 2 {
+		conn, br, transport, fromPool, err := c.acquireConn(ctx)
+		if err != nil {
+			return nil, err
+		}
 
-	reqID := c.nextID.Add(1)
-	if reqID == 0 {
-		reqID = c.nextID.Add(1)
-	}
-	req := zapRPCRequest{Method: method, Params: params}
-	hdr, err := writeZAPFrame(conn, zapFlagRequest, opcode, reqID, transport, req)
-	if err != nil {
-		return nil, fmt.Errorf("write ZAP %s frame: %w", method, err)
-	}
+		if dl, ok := ctx.Deadline(); ok {
+			_ = conn.SetDeadline(dl)
+		} else {
+			_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+		}
 
-	respHdr, body, err := readZAPFrame(conn, transport)
-	if err != nil {
-		return nil, fmt.Errorf("read ZAP %s reply: %w", method, err)
-	}
-	if respHdr.Flags&zapFlagResponse == 0 {
-		return nil, fmt.Errorf("expected ZAP RESPONSE frame for %s, got flags 0x%04x", method, respHdr.Flags)
-	}
-	if respHdr.RequestID != hdr.RequestID {
-		return nil, fmt.Errorf("ZAP request_id mismatch: got %d, want %d", respHdr.RequestID, hdr.RequestID)
-	}
-	if respHdr.Opcode != hdr.Opcode {
-		return nil, fmt.Errorf("ZAP opcode mismatch: got %d, want %d", respHdr.Opcode, hdr.Opcode)
-	}
+		reqID := c.nextID.Add(1)
+		if reqID == 0 {
+			reqID = c.nextID.Add(1)
+		}
+		req := zapRPCRequest{Method: method, Params: params}
+		hdr, err := writeZAPFrame(conn, zapFlagRequest, opcode, reqID, transport, req)
+		if err != nil {
+			_ = conn.Close()
+			if attempt == 0 && fromPool && isVMStaleConnErr(err) {
+				continue
+			}
+			return nil, fmt.Errorf("write ZAP %s frame: %w", method, err)
+		}
 
-	var resp zapRPCResponse
-	if err := json.Unmarshal(body, &resp); err != nil {
-		return nil, fmt.Errorf("decode ZAP %s response: %w", method, err)
+		respHdr, body, err := readZAPFrame(br, transport)
+		if err != nil {
+			_ = conn.Close()
+			if attempt == 0 && fromPool && isVMIdempotentOp(opcode) && isVMStaleConnErr(err) {
+				continue
+			}
+			return nil, fmt.Errorf("read ZAP %s reply: %w", method, err)
+		}
+		if respHdr.Flags&zapFlagResponse == 0 {
+			_ = conn.Close()
+			return nil, fmt.Errorf("expected ZAP RESPONSE frame for %s, got flags 0x%04x", method, respHdr.Flags)
+		}
+		if respHdr.RequestID != hdr.RequestID {
+			_ = conn.Close()
+			return nil, fmt.Errorf("ZAP request_id mismatch: got %d, want %d", respHdr.RequestID, hdr.RequestID)
+		}
+		if respHdr.Opcode != hdr.Opcode {
+			_ = conn.Close()
+			return nil, fmt.Errorf("ZAP opcode mismatch: got %d, want %d", respHdr.Opcode, hdr.Opcode)
+		}
+
+		// Connection framing is cleanly aligned; return to idle pool if context is still live.
+		if ctx.Err() == nil {
+			c.releaseConn(conn, br, transport)
+		} else {
+			_ = conn.Close()
+		}
+
+		var resp zapRPCResponse
+		if err := json.Unmarshal(body, &resp); err != nil {
+			return nil, fmt.Errorf("decode ZAP %s response: %w", method, err)
+		}
+		hasErrFlag := respHdr.Flags&zapFlagError != 0
+		isErrCode := resp.Code != "OK"
+		if hasErrFlag != isErrCode {
+			return nil, fmt.Errorf("ZAP ERROR flag (%v) disagrees with code %q", hasErrFlag, resp.Code)
+		}
+		if isErrCode {
+			return nil, &VMRPCError{Code: resp.Code, Message: resp.Error}
+		}
+		return resp.Result, nil
 	}
-	hasErrFlag := respHdr.Flags&zapFlagError != 0
-	isErrCode := resp.Code != "OK"
-	if hasErrFlag != isErrCode {
-		return nil, fmt.Errorf("ZAP ERROR flag (%v) disagrees with code %q", hasErrFlag, resp.Code)
-	}
-	if isErrCode {
-		return nil, &VMRPCError{Code: resp.Code, Message: resp.Error}
-	}
-	return resp.Result, nil
+	return nil, fmt.Errorf("hanzo-vm %s failed after reconnect", method)
 }
 
 // Ping probes whether the hanzo-vm ZAP daemon is reachable and responsive.

@@ -208,21 +208,49 @@ func (s *alpnZAPServer) handleConn(raw net.Conn, tlsCfg *tls.Config, legacyLn *c
 	}
 }
 
+const streamBufMaxPool = 64 * 1024
+
+var (
+	streamCtxPool = sync.Pool{
+		New: func() any { return new(fasthttp.RequestCtx) },
+	}
+	streamBufPool = sync.Pool{
+		New: func() any {
+			b := make([]byte, 0, 4096)
+			return &b
+		},
+	}
+	streamChunkWriterPool = sync.Pool{
+		New: func() any { return new(zapStreamChunkWriter) },
+	}
+)
+
 func (s *alpnZAPServer) serveStream(peer net.Conn, method uint32, init []byte, stream zaptransport.Stream) {
 	if method != zapStreamMethodHTTP {
 		return
 	}
-	ctx := &fasthttp.RequestCtx{}
+	ctx := streamCtxPool.Get().(*fasthttp.RequestCtx)
 	ctx.Init2(peer, nil, false)
-	defer func() { _ = ctx.Response.CloseBodyStream() }()
+	defer func() {
+		_ = ctx.Response.CloseBodyStream()
+		ctx.Request.Reset()
+		ctx.Response.Reset()
+		streamCtxPool.Put(ctx)
+	}()
 
 	if err := zaphttp.UnmarshalRequest(init, &ctx.Request); err != nil {
-		var errResp fasthttp.Response
-		errResp.SetStatusCode(fasthttp.StatusBadRequest)
-		errResp.Header.SetContentType("text/plain; charset=utf-8")
-		errResp.SetBodyString("malformed request frame: " + err.Error())
-		if frame, merr := zaphttp.MarshalResponse(&errResp); merr == nil {
+		ctx.Response.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.Response.Header.SetContentType("text/plain; charset=utf-8")
+		ctx.Response.SetBodyString("malformed request frame: " + err.Error())
+		bp := streamBufPool.Get().(*[]byte)
+		if frame, merr := zaphttp.AppendResponse((*bp)[:0], &ctx.Response); merr == nil {
 			_ = stream.Send(frame)
+			if cap(frame) <= streamBufMaxPool {
+				*bp = frame[:0]
+				streamBufPool.Put(bp)
+			}
+		} else {
+			streamBufPool.Put(bp)
 		}
 		return
 	}
@@ -246,19 +274,32 @@ func (s *alpnZAPServer) serveStream(peer net.Conn, method uint32, init []byte, s
 		if err := stream.Send(head); err != nil {
 			return
 		}
-		cw := &zapStreamChunkWriter{stream: stream}
-		if err := ctx.Response.BodyWriteTo(cw); err != nil || cw.err != nil {
+		cw := streamChunkWriterPool.Get().(*zapStreamChunkWriter)
+		cw.stream = stream
+		cw.err = nil
+		err = ctx.Response.BodyWriteTo(cw)
+		cwErr := cw.err
+		cw.stream = nil
+		cw.err = nil
+		streamChunkWriterPool.Put(cw)
+		if err != nil || cwErr != nil {
 			return
 		}
 		_ = stream.Send(zaphttp.MarshalEnd(nil))
 		return
 	}
 
-	frame, err := zaphttp.MarshalResponse(&ctx.Response)
+	bp := streamBufPool.Get().(*[]byte)
+	frame, err := zaphttp.AppendResponse((*bp)[:0], &ctx.Response)
 	if err != nil {
+		streamBufPool.Put(bp)
 		return
 	}
 	_ = stream.Send(frame)
+	if cap(frame) <= streamBufMaxPool {
+		*bp = frame[:0]
+		streamBufPool.Put(bp)
+	}
 }
 
 func (s *alpnZAPServer) Close() error {
@@ -312,9 +353,9 @@ func (w *zapStreamChunkWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	chunk := make([]byte, len(p))
-	copy(chunk, p)
-	if err := w.stream.Send(zaphttp.MarshalData(chunk)); err != nil {
+	// zaphttp.MarshalData copies p into a freshly framed ZAP message, and
+	// stream.Send flushes or queues synchronously before returning.
+	if err := w.stream.Send(zaphttp.MarshalData(p)); err != nil {
 		w.err = err
 		return 0, err
 	}

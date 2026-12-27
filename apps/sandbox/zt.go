@@ -1,7 +1,7 @@
 package sandbox
 
-// zt.go — native Hanzo Zero Trust (hanzozt) networking isolation for kata-clh
-// microVM sandboxes.
+// zt.go — native Hanzo Zero Trust (hanzozt) networking isolation for Hanzo
+// microVM (`vm`) sandboxes.
 //
 // A sandbox leased with network="zt" runs as a dark microVM: the untrusted
 // sandbox container gets no ZT credentials and no direct cluster/internet path

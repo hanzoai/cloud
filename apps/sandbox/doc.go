@@ -1,5 +1,5 @@
-// Package sandbox is the ONE compute primitive: a sandbox is a gVisor pod that
-// runs somebody else's code, and every lifetime is the same object.
+// Package sandbox is the ONE compute primitive: a sandbox is a Hanzo microVM
+// (`vm`) that runs somebody else's code, and every lifetime is the same object.
 //
 //	a function invoke      = a sandbox with a seconds-long lease
 //	a code-exec call       = a sandbox with a session lease
@@ -46,7 +46,7 @@
 //
 // NOTHING RUNS IN THIS PACKAGE. There is no os/exec here and there must never
 // be. It creates Kubernetes objects and streams bytes to the apiserver; the work
-// happens inside the pod, under runsc, on the far side of a runtime boundary.
+// happens inside the microVM pod, under Hanzo microVM (`vm`, handler `hanzo-vm`), on the far side of a runtime boundary.
 //
 // THERE IS NO POOL. A sandbox is created for a lease and deleted at its end.
 // Claiming from a warm pool is what forced the recycle, the pod-IP address book

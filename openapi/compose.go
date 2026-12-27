@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk/spec"
 )
 
@@ -142,7 +141,7 @@ func Compose(parts []Part) (*spec.Document, error) {
 				// describing itself cannot know it and therefore never sets it.
 				op.Stage = p.Stage
 				if piloted[at] {
-					op.Stage = manifest.Alpha
+					op.Stage = "alpha"
 				}
 				// The operator's mark is the fleet's too (openapi/operator.go), and it
 				// is stamped here for the stage's reason: the app never sets it.

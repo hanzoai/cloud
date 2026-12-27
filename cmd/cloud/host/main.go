@@ -246,8 +246,10 @@ func run(addr, zapAddr string) (runErr error) {
 	})
 	unregisterActivity := rt.InstallHook()
 	defer unregisterActivity()
-	stopReaping := rt.StartReaper(30 * time.Second)
-	defer stopReaping()
+	if hasChildPlugins(selectedApps, embeddedSet) {
+		stopReaping := rt.StartReaper(30 * time.Second)
+		defer stopReaping()
+	}
 
 	// THE POD'S WRITER LEASE, and this is the only process that may take it.
 	//
@@ -360,7 +362,9 @@ func run(addr, zapAddr string) (runErr error) {
 	})
 	returnReason := "run_return"
 	defer func() { halt(returnReason, runErr) }()
-	go watchDeployment(hostCtx, co, app.Logger(), halt)
+	if co.Shared() {
+		go watchDeployment(hostCtx, co, app.Logger(), halt)
+	}
 
 	// composed is what THIS deployment put together, in manifest order — the app
 	// set spec() describes. Taken here rather than from the loops below because

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -43,6 +44,9 @@ var (
 // is cloud's deployment convention expressed in zip's ONE scheme, rather than a
 // second scheme that has to agree with it.
 func Bind() {
+	if cur := os.Getenv("ZIP_RUNTIME_DIR"); cur != "" && strings.TrimSpace(cur) != "" {
+		return
+	}
 	boundMu.Lock()
 	defer boundMu.Unlock()
 	if cur := strings.TrimSpace(os.Getenv("ZIP_RUNTIME_DIR")); cur != "" && cur != bound {
@@ -63,6 +67,7 @@ func Unbind() {
 	boundMu.Lock()
 	bound = ""
 	boundMu.Unlock()
+	closeAllPeers()
 	closeHostActivityConn()
 }
 
@@ -309,6 +314,84 @@ func wakeLazy(ctx context.Context, app string) error {
 	return nil
 }
 
+// peerPool caches one *zip.Conn per resolved plane socket path so cross-process
+// plane.Call reuses zaphttp.Transport's warm zero-alloc connection pool instead
+// of allocating two transports, running a probe dial, and tearing down the
+// socket on every single RPC.
+var (
+	peerPoolMu sync.RWMutex
+	peerPool   = map[string]*zip.Conn{}
+)
+
+func loadPeer(sock string) (*zip.Conn, bool) {
+	peerPoolMu.RLock()
+	c, ok := peerPool[sock]
+	peerPoolMu.RUnlock()
+	return c, ok
+}
+
+func getOrDialPeer(app, sock string) (*zip.Conn, error) {
+	if c, ok := loadPeer(sock); ok {
+		return c, nil
+	}
+	c, err := zip.DialApp(app)
+	if err != nil {
+		return nil, fmt.Errorf("peer %s: %w", app, err)
+	}
+	peerPoolMu.Lock()
+	if existing, ok := peerPool[sock]; ok {
+		peerPoolMu.Unlock()
+		_ = c.Close()
+		return existing, nil
+	}
+	peerPool[sock] = c
+	peerPoolMu.Unlock()
+	return c, nil
+}
+
+func evictPeer(sock string, stale *zip.Conn) {
+	peerPoolMu.Lock()
+	cur, ok := peerPool[sock]
+	if ok && (stale == nil || cur == stale) {
+		delete(peerPool, sock)
+	} else {
+		cur = nil
+	}
+	peerPoolMu.Unlock()
+	if cur != nil {
+		_ = cur.Close()
+	}
+}
+
+func closeAllPeers() {
+	peerPoolMu.Lock()
+	all := peerPool
+	peerPool = map[string]*zip.Conn{}
+	peerPoolMu.Unlock()
+	for _, c := range all {
+		_ = c.Close()
+	}
+}
+
+func isPeerDialErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOTSOCK) {
+		return true
+	}
+	return strings.Contains(err.Error(), "http: dial ")
+}
+
+func isPeerStaleConnErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET) ||
+		strings.Contains(err.Error(), "http: write request:")
+}
+
 func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error) {
 	Bind()
 	// THE PEER IS SOMETIMES THIS PROCESS. A fused binary mounts many apps, and
@@ -325,9 +408,20 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 		if err := wakeLazy(ctx, app); err != nil {
 			return nil, err
 		}
-		end := BeginActivity(ctx, app, ActivityPlane)
-		out, err := zip.Here[In, Out](ctx, a, op, in)
-		end()
+		var (
+			out *Out
+			err error
+		)
+		if h := activityHook.Load(); h != nil && *h != nil {
+			fn := *h
+			fn(ActivityIn{App: app, Kind: ActivityPlane, Delta: 1})
+			out, err = zip.Here[In, Out](ctx, a, op, in)
+			fn(ActivityIn{App: app, Kind: ActivityPlane, Delta: -1})
+		} else {
+			end := BeginActivity(ctx, app, ActivityPlane)
+			out, err = zip.Here[In, Out](ctx, a, op, in)
+			end()
+		}
 		if !isLocalInputTypeMismatch(err) {
 			return out, err
 		}
@@ -336,26 +430,74 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 		// types. zip.Here rejects mismatched *In before invoking the handler;
 		// fall through to the local plane socket so ZAP marshals across types.
 	}
-	if err := Reach(ctx, app); err != nil {
-		return nil, err
-	}
-	// Pin activity (+1) across the direct plane call so the host updates the
-	// target plugin's activity timestamp and never evicts it mid-call. If the
-	// host reports the target was evicted between Reach and pin, re-Reach once
-	// while pinned so the wake is linearizable.
-	end, needsWake := beginActivity(ctx, app, ActivityPlane)
-	defer end()
-	if needsWake {
+
+	sock := zip.SocketPath(app)
+	c, warm := loadPeer(sock)
+	if !warm {
 		if err := Reach(ctx, app); err != nil {
 			return nil, err
 		}
 	}
-	c, err := Peer(app)
-	if err != nil {
-		return nil, err
+
+	// Pin activity (+1) across the direct plane call so the host updates the
+	// target plugin's activity timestamp and never evicts it mid-call. If the
+	// host reports the target was evicted between Reach and pin, re-Reach once
+	// while pinned so the wake is linearizable.
+	var needsWake bool
+	if h := activityHook.Load(); h != nil && *h != nil {
+		fn := *h
+		ack := fn(ActivityIn{App: app, Kind: ActivityPlane, Delta: 1})
+		defer fn(ActivityIn{App: app, Kind: ActivityPlane, Delta: -1})
+		needsWake = ack.NeedsWake
+	} else {
+		var end func()
+		end, needsWake = beginActivity(ctx, app, ActivityPlane)
+		defer end()
 	}
-	defer func() { _ = c.Close() }()
+	if needsWake {
+		if warm {
+			evictPeer(sock, c)
+			c, warm = nil, false
+		}
+		if err := Reach(ctx, app); err != nil {
+			return nil, err
+		}
+	}
+	if c == nil {
+		var err error
+		c, err = getOrDialPeer(app, sock)
+		if err != nil {
+			return nil, err
+		}
+	}
 	out, err := zip.Call[In, Out](ctx, c, op, in)
+	if err != nil {
+		dialErr := isPeerDialErr(err)
+		staleErr := isPeerStaleConnErr(err)
+		if dialErr || staleErr {
+			evictPeer(sock, c)
+		}
+		if warm && (dialErr || staleErr) {
+			// Stale pooled conn whose peer exited or restarted: verify/wake
+			// via Reach so a gone peer surfaces ErrNoPeer and a restarted peer
+			// is reached cleanly. Only retry automatically when the request
+			// failed at dial or write (or before any reply arrived on a dead
+			// idle socket).
+			if rerr := Reach(ctx, app); rerr != nil {
+				return nil, rerr
+			}
+			if dialErr || errors.Is(err, syscall.EPIPE) || strings.Contains(err.Error(), "http: write request:") || errors.Is(err, io.EOF) {
+				c, derr := getOrDialPeer(app, sock)
+				if derr != nil {
+					return nil, derr
+				}
+				out, err = zip.Call[In, Out](ctx, c, op, in)
+				if err != nil && (isPeerDialErr(err) || isPeerStaleConnErr(err)) {
+					evictPeer(sock, c)
+				}
+			}
+		}
+	}
 	if out != nil {
 		// A reply that owns its wire detaches its own strings, in generated code
 		// with no walk at all — so the reflection below is for the types that have

@@ -363,9 +363,12 @@ func (m *Mux) Publish(org, topic string, payload []byte) uint64 {
 	m.logs[org] = ring
 
 	var targets []*subEntry
-	for _, k := range []string{subKey(org, topic), subKey(org, "*")} {
-		for s := range m.subs[k] {
-			targets = append(targets, s)
+	if len(m.subs) > 0 {
+		keys := [2]string{subKey(org, topic), subKey(org, "*")}
+		for _, k := range keys {
+			for s := range m.subs[k] {
+				targets = append(targets, s)
+			}
 		}
 	}
 	bc := m.broadcaster
@@ -427,9 +430,12 @@ func (m *Mux) DeliverReplicaEvent(org, topic string, seq uint64, payload []byte)
 	}
 
 	var targets []*subEntry
-	for _, k := range []string{subKey(org, topic), subKey(org, "*")} {
-		for s := range m.subs[k] {
-			targets = append(targets, s)
+	if len(m.subs) > 0 {
+		keys := [2]string{subKey(org, topic), subKey(org, "*")}
+		for _, k := range keys {
+			for s := range m.subs[k] {
+				targets = append(targets, s)
+			}
 		}
 	}
 	m.evMu.Unlock()
@@ -519,7 +525,11 @@ func (m *Mux) unsubscribeByID(sess *Session, subID uint32) bool {
 
 // ---- Zero-JSON Binary Wire Codecs for Core Bus (v1, Little-Endian) ----
 
-var errBadFrame = errors.New("zapmux: malformed binary frame")
+var (
+	errBadFrame = errors.New("zapmux: malformed binary frame")
+	ackOK       = []byte{WireVersion, 1}
+	ackFalse    = []byte{WireVersion, 0}
+)
 
 // EncodeSubscribeBin encodes MethodSubscribe: [u8 ver=1][u32 LE sub_id][u64 LE cursor_seq][u16 LE topic_len][topic].
 func EncodeSubscribeBin(subID uint32, cursorSeq uint64, topic string) []byte {
@@ -683,10 +693,10 @@ func (m *Mux) dispatch(ctx context.Context, sess **Session, call rpc.Call, pushF
 		return rpc.BuildResponse(http.StatusOK, call.PromiseID, EncodeAuthAckBin(s.ID, s.Org, s.Subject)), false
 
 	case MethodPing:
-		ack := make([]byte, 9)
+		var ack [9]byte
 		ack[0] = WireVersion
 		binary.LittleEndian.PutUint64(ack[1:9], uint64(time.Now().UTC().UnixNano()))
-		return rpc.BuildResponse(http.StatusOK, call.PromiseID, ack), false
+		return rpc.BuildResponse(http.StatusOK, call.PromiseID, ack[:]), false
 
 	case MethodTicket:
 		ticket, err := m.IssueTicket(s, DefaultTicketTTL)
@@ -720,18 +730,16 @@ func (m *Mux) dispatch(ctx context.Context, sess **Session, call rpc.Call, pushF
 			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte("invalid unsubscribe frame")), false
 		}
 		subID := binary.LittleEndian.Uint32(call.Payload[1:5])
-		removed := m.unsubscribeByID(s, subID)
-		var okByte byte
-		if removed {
-			okByte = 1
+		if m.unsubscribeByID(s, subID) {
+			return rpc.BuildResponse(http.StatusOK, call.PromiseID, ackOK), false
 		}
-		return rpc.BuildResponse(http.StatusOK, call.PromiseID, []byte{WireVersion, okByte}), false
+		return rpc.BuildResponse(http.StatusOK, call.PromiseID, ackFalse), false
 
 	case MethodAck:
 		if len(call.Payload) < 9 || call.Payload[0] != WireVersion {
 			return rpc.BuildResponse(http.StatusBadRequest, call.PromiseID, []byte("invalid ack frame")), false
 		}
-		return rpc.BuildResponse(http.StatusOK, call.PromiseID, []byte{WireVersion, 1}), false
+		return rpc.BuildResponse(http.StatusOK, call.PromiseID, ackOK), false
 	}
 
 	h := m.lookup(call.Method)
