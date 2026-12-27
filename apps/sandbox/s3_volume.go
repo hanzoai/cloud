@@ -93,11 +93,26 @@ func (r *runtime) prefetchS3Volume(ctx context.Context, m Sandbox) *s3Prefetch {
 	p := &s3Prefetch{done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
+		// The archive is still arriving after Open returns, so its time ends with it.
 		openCtx, cancel := context.WithTimeout(ctx, s3WorkspaceTimeout)
-		defer cancel()
-		p.body, p.err = r.s3Store().Open(openCtx, r.s3BucketName(), r.s3Key(m), object.Get{})
+		if p.body, p.err = r.s3Store().Open(openCtx, r.s3BucketName(), r.s3Key(m), object.Get{}); p.err != nil {
+			cancel()
+			return
+		}
+		p.body.ReadCloser = timed{p.body.ReadCloser, cancel}
 	}()
 	return p
+}
+
+// timed is a body that ends its context when it is closed.
+type timed struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b timed) Close() error {
+	defer b.cancel()
+	return b.ReadCloser.Close()
 }
 
 func (p *s3Prefetch) close() {

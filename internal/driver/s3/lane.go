@@ -42,8 +42,9 @@ const bulk = 8 << 10
 
 var errSilent = errors.New("s3 zap: the server stopped answering")
 
-// kind is the patience for a method, and whether it only reads.
-func (p patience) kind(method uint32) (quiet time.Duration, reads bool) {
+// kind is the patience for a method, and whether sending it again does no harm: it
+// only reads, or it writes a piece of an upload, which replaces the same piece.
+func (p patience) kind(method uint32) (quiet time.Duration, again bool) {
 	switch method {
 	case objectwire.HanzoS3ObjectGetObjectOrdinal, objectwire.HanzoS3ObjectStatObjectOrdinal,
 		objectwire.HanzoS3ObjectListObjectsOrdinal, objectwire.HanzoS3ObjectListBucketsOrdinal,
@@ -51,6 +52,8 @@ func (p patience) kind(method uint32) (quiet time.Duration, reads bool) {
 		return p.read, true
 	case objectwire.HanzoS3ObjectCompleteMultipartUploadOrdinal, objectwire.HanzoS3ObjectRemoveBucketOrdinal:
 		return p.join, false
+	case objectwire.HanzoS3ObjectUploadPartOrdinal:
+		return p.write, true
 	}
 	return p.write, false
 }
@@ -127,7 +130,7 @@ func (c channel) Call(envelope []byte) (rpc.Response, error) {
 	if err != nil {
 		return rpc.Response{}, err
 	}
-	quiet, reads := c.s.patience.kind(req.Method)
+	quiet, again := c.s.patience.kind(req.Method)
 	var res rpc.Response
 	var after time.Time // the second try wants a connection made since the first began
 	for range 2 {
@@ -136,7 +139,7 @@ func (c channel) Call(envelope []byte) (rpc.Response, error) {
 			return rpc.Response{}, err
 		}
 		after = time.Now()
-		if res, err = c.s.ride(c.ctx, l, envelope, quiet); !reads || !lost(err) || c.ctx.Err() != nil {
+		if res, err = c.s.ride(c.ctx, l, envelope, quiet); !again || !lost(err) || c.ctx.Err() != nil {
 			break
 		}
 	}

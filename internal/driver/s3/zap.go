@@ -403,20 +403,28 @@ func (s *zapStore) Drop(ctx context.Context, bucket string) error {
 func (s *zapStore) Put(ctx context.Context, bucket, key string, body io.Reader, size int64, o object.Put) (object.Info, error) {
 	cli := s.client(ctx)
 	var data []byte
-	var err error
 	if body != nil {
+		// A condition is checked by the message that carries the body, so such a body
+		// goes in one message or not at all.
+		conditional, limit := o.IfAbsent || o.IfMatch != "", int64(piece)
+		if conditional {
+			limit = most
+		}
 		if size >= 0 {
-			data = make([]byte, size)
-			n, err := io.ReadFull(body, data)
-			if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-				return object.Info{}, err
+			body = io.LimitReader(body, size)
+		}
+		buf := bytes.NewBuffer(make([]byte, 0, min(max(size, 0), limit)+bytes.MinRead))
+		if _, err := buf.ReadFrom(io.LimitReader(body, limit+1)); err != nil {
+			return object.Info{}, err
+		}
+		if data = buf.Bytes(); int64(len(data)) > limit {
+			if conditional {
+				return object.Info{}, wrap(&zapError{Code: "EntityTooLarge", Status: 413, Message: fmt.Sprintf("a conditional write holds at most %d bytes", limit)})
 			}
-			data = data[:n]
-		} else {
-			data, err = io.ReadAll(body)
-			if err != nil {
-				return object.Info{}, err
-			}
+			return s.putPieces(ctx, bucket, key, io.MultiReader(bytes.NewReader(data), body), size, o)
+		}
+		if size >= 0 && int64(len(data)) != size {
+			return object.Info{}, short(int64(len(data)), size)
 		}
 	}
 	in := objectwire.PutObjectRequestInput{
@@ -457,53 +465,6 @@ func (s *zapStore) Put(ctx context.Context, bucket, key string, body io.Reader, 
 		CacheControl: o.CacheControl,
 		Meta:         lowerMeta(o.Meta),
 		Modified:     mod,
-	}, nil
-}
-
-func (s *zapStore) Open(ctx context.Context, bucket, key string, o object.Get) (*object.Body, error) {
-	cli := s.client(ctx)
-	in := objectwire.GetObjectRequestInput{
-		Bucket: bucket,
-		Key:    key,
-	}
-	if o.Ranged {
-		in.HasRange = true
-		in.RangeStart = o.First
-		if o.Last >= o.First {
-			in.RangeEnd = o.Last
-		} else {
-			in.RangeEnd = -1
-		}
-	}
-	_, respBody, err := cli.GetObject(objectwire.NewGetObjectRequest(in))
-	if err != nil {
-		return nil, failed(err)
-	}
-	resp, err := objectwire.WrapGetObjectResponse(respBody)
-	if err != nil {
-		return nil, err
-	}
-	data := append([]byte(nil), resp.Data()...)
-	var mod time.Time
-	if ts := resp.LastModifiedUnix(); ts > 0 {
-		mod = time.Unix(ts, 0).UTC()
-	}
-	ml := resp.Metadata()
-	oi := object.Info{
-		Key:          key,
-		Size:         resp.Size(),
-		ETag:         strings.Trim(resp.Etag(), `"`),
-		ContentType:  resp.ContentType(),
-		CacheControl: resp.CacheControl(),
-		Meta:         zapMetaOut(ml.Length(), func(i int) objectwire.MetadataEntry { return objectwire.MetadataEntryFromObject(ml.ObjectAt(i)) }),
-		Modified:     mod,
-	}
-	if o.Ranged {
-		oi.Size = int64(len(data))
-	}
-	return &object.Body{
-		ReadCloser: io.NopCloser(bytes.NewReader(data)),
-		Info:       oi,
 	}, nil
 }
 
@@ -673,33 +634,16 @@ func (s *zapStore) List(ctx context.Context, bucket string, o object.List) iter.
 }
 
 func (s *zapStore) Copy(ctx context.Context, dst, src object.Ref, o object.Copy) (object.Info, error) {
-	cli := s.client(ctx)
-	getIn := objectwire.GetObjectRequestInput{
-		Bucket:  src.Bucket,
-		Key:     src.Key,
-		IfMatch: strings.Trim(o.IfMatch, `"`),
-	}
-	_, getBody, err := cli.GetObject(objectwire.NewGetObjectRequest(getIn))
-	if err != nil {
-		return object.Info{}, failed(err)
-	}
-	getResp, err := objectwire.WrapGetObjectResponse(getBody)
+	body, err := s.open(ctx, src.Bucket, src.Key, object.Get{}, strings.Trim(o.IfMatch, `"`))
 	if err != nil {
 		return object.Info{}, err
 	}
-	ml := getResp.Metadata()
-	putOpts := object.Put{
-		ContentType:  getResp.ContentType(),
-		CacheControl: getResp.CacheControl(),
-		Meta:         zapMetaOut(ml.Length(), func(i int) objectwire.MetadataEntry { return objectwire.MetadataEntryFromObject(ml.ObjectAt(i)) }),
-	}
+	defer body.Close()
+	in := object.Put{ContentType: body.Info.ContentType, CacheControl: body.Info.CacheControl, Meta: body.Info.Meta}
 	if o.Replace {
-		putOpts.ContentType = o.ContentType
-		putOpts.CacheControl = o.CacheControl
-		putOpts.Meta = o.Meta
+		in = object.Put{ContentType: o.ContentType, CacheControl: o.CacheControl, Meta: o.Meta}
 	}
-	data := append([]byte(nil), getResp.Data()...)
-	return s.Put(ctx, dst.Bucket, dst.Key, bytes.NewReader(data), int64(len(data)), putOpts)
+	return s.Put(ctx, dst.Bucket, dst.Key, body, body.Info.Size, in)
 }
 
 func (s *zapStore) Begin(ctx context.Context, bucket, key string, o object.Put) (string, error) {

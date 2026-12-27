@@ -624,3 +624,41 @@ zstd() { cat; return ` + tc.compressor + `; }
 		})
 	}
 }
+
+// arriving is a store whose bodies are read under the context they were opened with.
+type arriving struct{ object.Store }
+
+type underway struct{ ctx context.Context }
+
+func (u underway) Read(p []byte) (int, error) {
+	if err := u.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return copy(p, "archive"), io.EOF
+}
+
+func (underway) Close() error { return nil }
+
+func (arriving) Open(ctx context.Context, _, _ string, _ object.Get) (*object.Body, error) {
+	return &object.Body{ReadCloser: underway{ctx}}, nil
+}
+
+// An archive opened ahead of its sandbox is still readable when the sandbox is ready,
+// and its context ends when it is closed.
+func TestAnArchiveOpenedAheadCanStillBeRead(t *testing.T) {
+	r := &runtime{s3Native: true, s3: arriving{}, str: &podFS{}}
+	p := r.prefetchS3Volume(t.Context(), Sandbox{ID: "m_1", Org: "acme", Volume: "v"})
+	<-p.done
+	if p.err != nil {
+		t.Fatal(p.err)
+	}
+	if got, err := io.ReadAll(p.body); err != nil || string(got) != "archive" {
+		t.Fatalf("read %q, %v", got, err)
+	}
+	if err := p.body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(p.body); !errors.Is(err, context.Canceled) {
+		t.Fatalf("after Close: %v, want its context ended", err)
+	}
+}

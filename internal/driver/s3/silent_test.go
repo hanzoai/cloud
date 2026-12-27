@@ -108,10 +108,14 @@ func (p *path) silence() {
 // behind is a native store whose server is reached over a path.
 func behind(t *testing.T) (*zapStore, *path) {
 	t.Helper()
+	return over(t, newMemObjectStore())
+}
+
+func over(t *testing.T, mem *memObjectStore) (*zapStore, *path) {
+	t.Helper()
 	clearZAPEnv(t)
 	dir := t.TempDir()
 	caFile, cliCert, cliKey, caPool, srvCert := mintMLDSA65Files(t, dir)
-	mem := newMemObjectStore()
 	srv, err := s3obj.ServePurePQ("tcp", "127.0.0.1:0", mem, &tls.Config{
 		Certificates: []tls.Certificate{srvCert},
 		ClientCAs:    caPool,
