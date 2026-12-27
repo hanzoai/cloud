@@ -365,11 +365,6 @@ var Apps = []App{
 	// two owners for one prefix at compose time.
 	{Name: "dataset", Prefixes: []string{"/v1/dataset"}, Embedded: true, Lazy: true},
 	{Name: "usage", Prefixes: []string{"/v1/usage"}, Embedded: true},
-	// It sat inside usage's prefix and answered under usage's name. The two are
-	// two capabilities — leaderboard keeps the opt-in store, usage keeps none —
-	// so it took its own name rather than folding into that one. The backfill is
-	// the SuperAdmin view of this capability and lives where those live.
-	{Name: "leaderboard", Prefixes: []string{"/v1/admin/leaderboard", "/v1/leaderboard"}, Embedded: true},
 	// Eager because the email drip runs here: its schedule and worker live in this
 	// child's own durable engine (apps/marketing/drip.go), so a step comes due only
 	// while the child is up, and a lazy one sends nothing until somebody asks. The
@@ -597,11 +592,8 @@ var Apps = []App{
 	// /v1/search/{indexes,stats}. Allocating a search index is a different act and
 	// lives at /v1/provisioning/search.
 	{Name: "search", Prefixes: []string{"/v1/search", "/v1/admin/search"}, Embedded: true, Lazy: true},
-	{Name: "eval", Prefixes: []string{"/v1/eval"}, Embedded: true, Lazy: true},
-	{Name: "benchmark", Prefixes: []string{"/v1/benchmark"}, Embedded: true, Lazy: true},
 	{Name: "research", Prefixes: []string{"/v1/research"}, Embedded: true},
-	{Name: "science", Prefixes: []string{"/v1/science"}, Embedded: true, Lazy: true},
-	{Name: "zoo", Prefixes: []string{"/v1/zoo"}, Embedded: true, Lazy: true},
+	{Name: "science", Prefixes: []string{"/v1/science", "/v1/benchmark", "/v1/eval", "/v1/experiment", "/v1/leaderboard", "/v1/admin/leaderboard", "/v1/zoo"}, Embedded: true, Lazy: true},
 	// train is ga for every org: a job on Hanzo's devices needs funds and a budget
 	// and is stopped by the clock inside them (apps/train/money.go); the engine's
 	// clients are a SuperAdmin's by their own check, not by a stage.
@@ -609,7 +601,6 @@ var Apps = []App{
 	// over train's store, kept in its bucket under its org key and installed in its
 	// published set, and a store has one owner.
 	{Name: "train", Prefixes: []string{"/v1/train", "/v1/capabilities"}, Embedded: true},
-	{Name: "experiment", Prefixes: []string{"/v1/experiment"}, Embedded: true, Lazy: true},
 	{Name: "finance", Pkg: "books", Prefixes: []string{"/v1/finance"}, Embedded: true},
 	{Name: "treasury", Prefixes: []string{"/v1/admin/treasury", "/v1/treasury"}, Embedded: true, Lazy: true},
 	// Eager for kms's reason: admin holds the deployment's one audit trail, and

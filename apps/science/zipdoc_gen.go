@@ -61,8 +61,8 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science GET /v1/science/health", zip.Doc{
 		Description: "Reports liveness of the /v1/science composition surface.",
 		Fields: map[string]string{
-			"healthOut.ok":        "OK is true when the /v1/science composition routes are mounted and dispatching.",
-			"healthOut.subsystem": "Subsystem names the subsystem (\"science\").",
+			"scienceHealthOut.ok":        "OK is true when the /v1/science composition routes are mounted and dispatching.",
+			"scienceHealthOut.subsystem": "Subsystem names the subsystem (\"science\").",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science GET /v1/science/operations", zip.Doc{

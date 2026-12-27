@@ -8,6 +8,7 @@ package science
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -15,6 +16,11 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/apps/science/benchmark"
+	"hanzo.ai/cloud/apps/science/eval"
+	"hanzo.ai/cloud/apps/science/experiment"
+	"hanzo.ai/cloud/apps/science/leaderboard"
+	"hanzo.ai/cloud/apps/science/zoo"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/memproof"
 	"hanzo.ai/cloud/sdk/mint"
@@ -39,16 +45,43 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 	svc := &cloud.Service[*state]{Base: b, State: mounted}
 	routes(app, svc)
+	// Folded benchmark, eval, experiment, leaderboard, and zoo surfaces share
+	// the /v1/science composition owner.
+	if err := benchmark.Use(app, deps); err != nil {
+		return err
+	}
+	if err := eval.Use(app, deps); err != nil {
+		return err
+	}
+	if err := experiment.Use(app, deps); err != nil {
+		return err
+	}
+	if err := leaderboard.Use(app, deps); err != nil {
+		return err
+	}
+	if err := zoo.Use(app, deps); err != nil {
+		return err
+	}
 	b.Log.Info("science composition layer mounted", "prefix", "/v1/science", "surfaces", len(AllSurfaces))
 	return nil
 }
 
-// Shutdown closes every open per-org science metadata store.
+// Shutdown closes every open per-org science metadata store and stops the
+// folded benchmark, eval, experiment, leaderboard, and zoo surfaces.
 func Shutdown() error {
-	if mounted == nil || mounted.stores == nil {
-		return nil
+	var err error
+	if mounted != nil && mounted.stores != nil {
+		err = mounted.stores.CloseAll()
+		mounted = nil
 	}
-	return mounted.stores.CloseAll()
+	return errors.Join(
+		err,
+		benchmark.Shutdown(),
+		eval.Shutdown(),
+		experiment.Shutdown(),
+		leaderboard.Shutdown(context.Background()),
+		zoo.Shutdown(),
+	)
 }
 
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
@@ -120,7 +153,7 @@ func refusal(code, msg string) error {
 
 // ── health & topology ─────────────────────────────────────────────────────────
 
-type healthOut struct {
+type scienceHealthOut struct {
 	// OK is true when the /v1/science composition routes are mounted and dispatching.
 	OK bool `json:"ok"`
 	// Subsystem names the subsystem ("science").
@@ -128,8 +161,8 @@ type healthOut struct {
 }
 
 // health reports liveness of the /v1/science composition surface.
-func (o ops) health(_ context.Context, _ *noIn) (*healthOut, error) {
-	return &healthOut{OK: true, Subsystem: "science"}, nil
+func (o ops) health(_ context.Context, _ *noIn) (*scienceHealthOut, error) {
+	return &scienceHealthOut{OK: true, Subsystem: "science"}, nil
 }
 
 // topology returns the Unified Hanzo Science composition map linking the nine

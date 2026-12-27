@@ -52,7 +52,6 @@ plugin/author link-nats link-pg link-tls
 plugin/authz link-nats link-pg link-tls
 plugin/auto link-nats link-pg link-tls
 plugin/base link-nats link-pg link-smtp link-tls
-plugin/benchmark link-nats link-pg link-tls
 plugin/billing link-nats link-pg link-tls
 plugin/blueprint link-nats link-pg link-tls
 plugin/bot link-nats link-pg link-tls
@@ -79,10 +78,8 @@ plugin/engine link-nats link-pg link-tls
 plugin/entitlement link-nats link-pg link-tls
 plugin/environment link-nats link-pg link-tls
 plugin/esign link-nats link-pg link-tls
-plugin/eval link-nats link-pg link-tls
 plugin/event link-nats link-pg link-tls
 plugin/exec link-nats link-pg link-tls
-plugin/experiment link-nats link-pg link-tls
 plugin/explorer link-nats link-pg link-tls
 plugin/finance link-nats link-pg link-tls
 plugin/flag link-nats link-pg link-tls
@@ -102,7 +99,6 @@ plugin/kmsreseal exec link-pg link-tls
 plugin/knowledge link-nats link-pg link-tls
 plugin/kv link-nats link-pg link-tls
 plugin/label link-nats link-pg link-tls
-plugin/leaderboard link-nats link-pg link-tls
 plugin/legal link-nats link-pg link-tls
 plugin/library link-nats link-pg link-tls
 plugin/lsp link-nats link-pg link-tls
@@ -165,7 +161,6 @@ plugin/websearch link-nats link-pg link-tls
 plugin/workflow link-nats link-pg link-tls
 plugin/world link-nats link-pg link-tls
 plugin/x402 link-nats link-pg link-tls
-plugin/zoo link-nats link-pg link-tls
 sdk dial
 sdk/botauth capture
 sdk/bus tls

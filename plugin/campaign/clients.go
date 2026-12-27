@@ -7,7 +7,7 @@ import (
 
 	"hanzo.ai/cloud/apps/ad"
 	"hanzo.ai/cloud/apps/campaign"
-	"hanzo.ai/cloud/apps/experiment"
+	"hanzo.ai/cloud/apps/science/experiment"
 	"hanzo.ai/cloud/sdk/principal"
 )
 

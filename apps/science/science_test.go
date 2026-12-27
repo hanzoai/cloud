@@ -24,7 +24,7 @@ func mountScience(t *testing.T) *zip.App {
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
 	app.Use(cloud.Bridge())
-	if err := Use(app, cloud.Deps{}); err != nil {
+	if err := Use(app, cloud.Deps{MasterKey: bytes.Repeat([]byte{0x42}, 32)}); err != nil {
 		t.Fatalf("science.Use: %v", err)
 	}
 	t.Cleanup(func() { _ = Shutdown() })
@@ -310,7 +310,15 @@ func TestScienceEpistemicModesAndConfirmatoryGuards(t *testing.T) {
 
 func TestEveryScienceRouteIsTypedAndDescribed(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		app := mountScience(t)
+		// Scope the bare-field check to science's own /v1/science routes;
+		// folded leaderboard and zoo sub-packages keep their own pre-existing schemas.
+		t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+		app := zip.New(zip.Config{Logger: luxlog.New("test")})
+		app.Use(cloud.Bridge())
+		b := cloud.NewBase(cloud.Deps{}, "science")
+		st := &state{stores: cloud.NewOrgStore[*store](b, "science", openStore)}
+		t.Cleanup(func() { _ = st.stores.CloseAll() })
+		routes(app, &cloud.Service[*state]{Base: b, State: st})
 		doc, err := spec.Of(app, spec.Info{Title: "science", Version: "v1"})
 		if err != nil {
 			t.Fatalf("spec.Of: %v", err)

@@ -174,7 +174,7 @@ var allowedRequestUses = map[string]string{
 		"top-level keys a PATCH body sent as null, the difference between clearing a field and leaving it, " +
 		"which a typed In cannot carry. Off the HTTP path each fails closed: no email, no admin, and a null " +
 		"reads as absent.",
-	"apps/benchmark/claims.go": "claims — two facts beyond the org, both about the request itself: " +
+	"apps/science/benchmark/claims.go": "claims — two facts beyond the org, both about the request itself: " +
 		"the body's byte size, bounded before a batch of claims is decoded, and the method, path and " +
 		"user agent the audit record carries beside the validated actor. The tenant is resolved from " +
 		"the principal, never through the request.",
@@ -486,7 +486,7 @@ var allowedRequestUses = map[string]string{
 		"tenant itself is read with principal.OrgFrom (tenant, right beside them), never through the " +
 		"request. All fail closed off the HTTP path: no request, no attested reviewer, no audit actor " +
 		"to invent, nothing cached.",
-	"apps/leaderboard/leaderboard.go": "requestOf — the leaderboard's ONE identity client, asked by the " +
+	"apps/science/leaderboard/leaderboard.go": "requestOf — the leaderboard's ONE identity client, asked by the " +
 		"two readers beside it. A public board is a CONSENT surface, so it turns on facts " +
 		"principal.OrgFrom does not carry: the caller's own ledger row is keyed by the validated username " +
 		"(X-User-Name, selfLedgerID — without it a member cannot find or set their own opt-in), and naming " +
@@ -827,7 +827,7 @@ var allowedRequestUses = map[string]string{
 		"principal.OrgFrom does not carry and an In field must never supply, since a caller naming its " +
 		"own payer would charge another org. The tenant is read with principal.OrgFrom (tenant, in " +
 		"functions.go). Fails closed off the HTTP path: no request, no payer, and no free compute.",
-	"apps/experiment/experiments.go": "actorOf / orgAdmin — the experiment plane's two identity clients, " +
+	"apps/science/experiment/experiments.go": "actorOf / orgAdmin — the experiment plane's two identity clients, " +
 		"and neither of them is the tenant. actorOf is the credential's email (c.UserEmail()), what a " +
 		"create and a decision are STAMPED with — an attribution, never an authority. orgAdmin is the " +
 		"gate promoting a winner takes, org-admin-ness (principal.IsOrgAdmin, X-User-IsOrgAdmin), because " +

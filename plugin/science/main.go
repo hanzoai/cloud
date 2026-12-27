@@ -7,6 +7,7 @@ import (
 	"hanzo.ai/cloud/apps/science"
 	_ "hanzo.ai/cloud/internal/driver"
 	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -16,6 +17,7 @@ func main() {
 		Name:       "science",
 		Price:      cloud.Free,
 		OwnsHealth: true,
+		Prefixes:   manifest.PrefixesFor("science"),
 		Use:        science.Use,
 		Shutdown:   cloud.CtxShutdown(science.Shutdown),
 	}}, []string{"science"}); err != nil {

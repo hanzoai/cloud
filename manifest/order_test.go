@@ -28,15 +28,15 @@ var frozen = []string{
 	"dns", "prompt", "agent", "environment", "wallet",
 	"x402", "cd", "function", "task", "template", "blueprint",
 	"framework", "knowledge", "graph", "help", "patrol", "content", "webhook",
-	"ml", "label", "reference", "dataset", "usage", "leaderboard", "ad",
+	"ml", "label", "reference", "dataset", "usage", "ad",
 	"campaign", "validator", "social", "event", "ci", "git", "sync",
 	"compute", "captable", "code", "lsp", "network", "patent", "form", "review",
 	"dataroom", "explorer", "market", "security", "cyber", "provider", "destination", "edge", "cloudflare",
 	"sbom", "team", "meet", "settings", "notify",
 	"transport", "entitlement", "exec", "sandbox", "websearch", "crawl", "seo",
 	"index", "catalog", "taxonomy", "world", "bot", "author",
-	"audit", "affiliate", "esign", "search", "eval",
-	"benchmark", "research", "science", "zoo", "train", "experiment", "finance", "treasury", "analytics",
+	"audit", "affiliate", "esign", "search",
+	"research", "science", "train", "finance", "treasury", "analytics",
 	"admission", "workflow", "auto", "engine", "registry", "tool", "marketplace", "referral",
 	// `agent` is GONE from this sequence on purpose: it was a second app beside
 	// `agents`, one concept with two plugins and a pair of names differing by an

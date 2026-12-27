@@ -34,7 +34,6 @@ import (
 	"hanzo.ai/cloud/apps/webhook"
 	"hanzo.ai/cloud/apps/websearch"
 	"hanzo.ai/cloud/apps/workflow"
-	"hanzo.ai/cloud/apps/zoo"
 	"hanzo.ai/cloud/cmd/cloud/core"
 	"hanzo.ai/cloud/manifest"
 	cloud "hanzo.ai/cloud/sdk"
@@ -217,15 +216,9 @@ var plugins = []cloud.Plugin{
 		Name:       "science",
 		Price:      cloud.Free,
 		OwnsHealth: true,
+		Prefixes:   manifest.PrefixesFor("science"),
 		Use:        science.Use,
 		Shutdown:   cloud.CtxShutdown(science.Shutdown),
-	},
-	{
-		Name:       "zoo",
-		Price:      cloud.Free,
-		OwnsHealth: true,
-		Use:        zoo.Use,
-		Shutdown:   cloud.CtxShutdown(zoo.Shutdown),
 	},
 	{
 		Name:     "train",

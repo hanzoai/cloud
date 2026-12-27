@@ -57,7 +57,6 @@ var kvGlobalSpaces = []string{
 	"authz",
 	"auto",
 	"base",
-	"benchmark",
 	"billing",
 	"blueprint",
 	"books",
@@ -86,10 +85,8 @@ var kvGlobalSpaces = []string{
 	"entitlement",
 	"environment",
 	"esign",
-	"eval",
 	"event",
 	"exec",
-	"experiment",
 	"explorer",
 	"finance",
 	"flag",
@@ -108,7 +105,6 @@ var kvGlobalSpaces = []string{
 	"knowledge",
 	"kv",
 	"label",
-	"leaderboard",
 	"legal",
 	"library",
 	"lsp",
@@ -172,7 +168,6 @@ var kvGlobalSpaces = []string{
 	"workflow",
 	"world",
 	"x402",
-	"zoo",
 }
 
 // KVGlobal is the names of KVSpaces(app) that are kvGlobalSpaces.

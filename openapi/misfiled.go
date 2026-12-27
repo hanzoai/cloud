@@ -119,6 +119,9 @@ func misfiled(path, app string) (string, bool) {
 	case app == "compute" && (r == "/v1/devices" || r == "/v1/link" || r == "/v1/node"):
 		// /v1/devices, /v1/link, and /v1/node are folded into compute (Wave 2).
 		return r, false
+	case app == "science" && (r == "/v1/benchmark" || r == "/v1/eval" || r == "/v1/experiment" || r == "/v1/leaderboard" || (r == "/v1/admin" && second(path) == "leaderboard") || r == "/v1/zoo"):
+		// /v1/benchmark, /v1/eval, /v1/experiment, /v1/leaderboard, /v1/admin/leaderboard, and /v1/zoo are folded into science (Wave 3).
+		return r, false
 	case app == "openapi" && Host(path):
 		// The host's own endpoints (HIP-0139 §3.2): the document, its well-known
 		// alias and command projection, the agent MCP server, and the index a client

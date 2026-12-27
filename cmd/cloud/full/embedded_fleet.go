@@ -15,7 +15,6 @@ import (
 	"hanzo.ai/cloud/apps/ask"
 	"hanzo.ai/cloud/apps/auditlog"
 	"hanzo.ai/cloud/apps/author"
-	"hanzo.ai/cloud/apps/benchmark"
 	"hanzo.ai/cloud/apps/blueprint"
 	"hanzo.ai/cloud/apps/books"
 	"hanzo.ai/cloud/apps/bot"
@@ -35,9 +34,7 @@ import (
 	"hanzo.ai/cloud/apps/edge"
 	"hanzo.ai/cloud/apps/engine"
 	"hanzo.ai/cloud/apps/esign"
-	"hanzo.ai/cloud/apps/eval"
 	"hanzo.ai/cloud/apps/exec"
-	"hanzo.ai/cloud/apps/experiment"
 	"hanzo.ai/cloud/apps/explorer"
 	"hanzo.ai/cloud/apps/form"
 	"hanzo.ai/cloud/apps/framework"
@@ -49,7 +46,6 @@ import (
 	"hanzo.ai/cloud/apps/knowledge"
 	"hanzo.ai/cloud/apps/kv"
 	"hanzo.ai/cloud/apps/label"
-	"hanzo.ai/cloud/apps/leaderboard"
 	"hanzo.ai/cloud/apps/legal"
 	"hanzo.ai/cloud/apps/library"
 	"hanzo.ai/cloud/apps/lsp"
@@ -297,16 +293,6 @@ var fleetPlugins = []cloud.Plugin{
 		Use:   dataset.Use,
 	},
 	{
-		Name: "leaderboard",
-		// Declared: undeclared falls back to /v1/leaderboard, which this app does not
-		// serve — the scope then guards a path with no routes and zip refuses to
-		// compose (see plugin/account/main.go).
-		Prefixes: manifest.PrefixesFor("leaderboard"),
-		Price:    cloud.Free,
-		Use:      leaderboard.Use,
-		Shutdown: leaderboard.Shutdown,
-	},
-	{
 		Name:     "ad",
 		Price:    cloud.Free,
 		Use:      ad.Use,
@@ -533,25 +519,6 @@ var fleetPlugins = []cloud.Plugin{
 		Price:    cloud.Free,
 		Use:      search.Use,
 		Prefixes: manifest.PrefixesFor("search"),
-	},
-	{
-		Name:     "eval",
-		Price:    cloud.Free,
-		Use:      eval.Use,
-		Shutdown: cloud.CtxShutdown(eval.Shutdown),
-	},
-	{
-		Name:     "benchmark",
-		Price:    cloud.Free,
-		Use:      benchmark.Use,
-		Shutdown: cloud.CtxShutdown(benchmark.Shutdown),
-	},
-	{
-		Name:       "experiment",
-		OwnsHealth: true,
-		Price:      cloud.Free,
-		Use:        experiment.Use,
-		Shutdown:   cloud.CtxShutdown(experiment.Shutdown),
 	},
 	{
 		Name:     "finance",

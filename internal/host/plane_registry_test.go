@@ -28,7 +28,7 @@ import (
 	"hanzo.ai/cloud/apps/event"
 	"hanzo.ai/cloud/apps/flags"
 	"hanzo.ai/cloud/apps/graph"
-	"hanzo.ai/cloud/apps/leaderboard"
+	"hanzo.ai/cloud/apps/science/leaderboard"
 	"hanzo.ai/cloud/apps/settings"
 	"hanzo.ai/cloud/apps/referral"
 	"hanzo.ai/cloud/apps/skills"

@@ -7,35 +7,35 @@ import (
 )
 
 func init() {
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/chain", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/chain", zip.Doc{
 		Description: "Returns live on-chain Zoo/Hanzo L1 and Quasar consensus state (15s TTL\ncached, graceful degradation on timeout), PoAI anchor receipts, and ZIP links.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/commons", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/commons", zip.Doc{
 		Description: "Returns the unified zoo.network Open Network Social Commons feed\nacross all shareable AI artifact kinds (weight, mem, agent, dataset, policy,\nsystem, study). Accepts ?kind=hmem as a backwards-compatible alias for mem.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/commons/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/commons/:id", zip.Doc{
 		Description: "Returns one Open Network Social Commons artifact by ID.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/datasets", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/datasets", zip.Doc{
 		Description: "Indexes training & evaluation datasets referenced across visible\nresearch studies, benchmarks, runs, and artifacts.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/families", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/families", zip.Doc{
 		Description: "Returns all canonical AI species (Zen, Kai, Enso, Sekai, Jin,\nSatori, Zoo, Search, Guard, Agents) with generation counts, release readiness,\nformat coverage, and 12/12 hanzo-gate dual-format status.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/families/:family", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/families/:family", zip.Doc{
 		Description: "Returns full detail for one canonical AI species, including every\ngeneration card, documentation, formats, 12/12 gate progress, live joined\nscience runs, and recent status updates.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/families/:family/generations/:gen", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/families/:family/generations/:gen", zip.Doc{
 		Description: "Returns a deep view of one generation inside an AI species,\nincluding full documentation, formats, gate receipts, benchmarks, blockers,\nlive runs, and status update timeline.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/federated", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/federated", zip.Doc{
 		Description: "Returns open network federated training & DSO status (ZIP-0410 /\nZIP-0423), honestly distinguishing spec_and_reference from live_rounds.",
 		Fields: map[string]string{
 			"ScopeIn.include_private": "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
 			"ScopeIn.org":             "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/health", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/health", zip.Doc{
 		Description: "Reports liveness of /v1/zoo and live readiness of its composed\nupstream sources (research, models, and chain).",
 		Fields: map[string]string{
 			"HealthOut.ok":              "OK is true whenever the embedded /v1/zoo plugin is mounted and serving.",
@@ -46,38 +46,38 @@ func init() {
 			"UpstreamStatus.status":     "Status is ready, degraded, or unavailable.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/memory-banks", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/memory-banks", zip.Doc{
 		Description: "Returns cross-model Shared Memory Banks mountable across\ncompatible Zoo models and monetizable on zoo.network.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/memory-banks/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/memory-banks/:id", zip.Doc{
 		Description: "Returns one Shared Memory Bank by ID, enforcing scope visibility.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/models", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/models", zip.Doc{
 		Description: "Returns every model in the Model Zoo with real benchmark scores,\nstrictly measured 0..100 radar axes (null when unmeasured), telemetry, and\ncompatible shared memory banks.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/models/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/models/:id", zip.Doc{
 		Description: "Returns one Zoo model by ID, including radar axes, benchmarks,\ntelemetry, recent runs, and compatible shared memory bank references.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/overview", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/overview", zip.Doc{
 		Description: "Returns the aggregated Zoo summary across models, studies, runs,\ndatasets, verified discoveries, Satori milestones, federated DSO status,\nshared memory banks / social commons, and live chain state.",
 		Fields: map[string]string{
 			"ScopeIn.include_private": "IncludePrivate requests private lab runs, studies, datasets, and org/personal\nmemory banks. Refused 403 unless the caller is a SuperAdmin (owner==\"admin\")\nor authenticated into the target organization.",
 			"ScopeIn.org":             "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/runs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/runs", zip.Doc{
 		Description: "Provides a filterable, cursor-paginated explorer across all visible\ntraining, evolution, inference, systems, memory, federated, and benchmark runs.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/stream", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/stream", zip.Doc{
 		Description: "Serves GET /v1/zoo/stream as a purely event-driven SSE feed.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/updates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/updates", zip.Doc{
 		Description: "Returns the filterable live status update activity stream across\nall AI species and generations, strictly filtered by visibility and sanitized\non public reads.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo POST /v1/zoo/families/:family/generations/:gen/updates", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/updates", zip.Doc{
 		Description: "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live SSE status_update event.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/zoo PUT /v1/zoo/families/:family/generations/:gen", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo PUT /v1/zoo/families/:family/generations/:gen", zip.Doc{
 		Description: "Persists authenticated updates to a generation's stage, docs,\nowner, formats, 12/12 gate progress, blockers, and next milestone, and\nimmediately broadcasts a live SSE generation_updated event.",
 	})
 }

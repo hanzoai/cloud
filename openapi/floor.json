@@ -16,7 +16,6 @@
     "authz": 3,
     "auto": 39,
     "base": 5,
-    "benchmark": 11,
     "billing": 83,
     "blueprint": 3,
     "bot": 9,
@@ -43,10 +42,8 @@
     "entitlement": 3,
     "environment": 6,
     "esign": 16,
-    "eval": 17,
     "event": 17,
     "exec": 4,
-    "experiment": 7,
     "explorer": 2,
     "finance": 37,
     "flag": 12,
@@ -63,7 +60,6 @@
     "knowledge": 19,
     "kv": 6,
     "label": 7,
-    "leaderboard": 14,
     "legal": 11,
     "library": 6,
     "lsp": 5,
@@ -95,7 +91,7 @@
     "s3": 15,
     "sandbox": 37,
     "sbom": 3,
-    "science": 17,
+    "science": 78,
     "search": 3,
     "security": 7,
     "seo": 7,
@@ -124,7 +120,6 @@
     "websearch": 11,
     "workflow": 21,
     "world": 6,
-    "x402": 4,
-    "zoo": 12
+    "x402": 4
   }
 }
