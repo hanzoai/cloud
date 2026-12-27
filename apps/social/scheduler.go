@@ -24,10 +24,10 @@ import (
 //
 //  1. Durable hanzoai/tasks mode (production / whenever EmbeddedTasks is available):
 //     Every scheduled post enqueues ONE exact durable one-shot workflow
-//     (SocialPublishWorkflow) with idempotency workflow ID
-//     `social-publish:<org>:<postID>:<scheduledAt>`. Inside the workflow,
+//     (PublishWorkflow) with idempotency workflow ID
+//     `post:<org>:<id>:<at>`. Inside the workflow,
 //     workflow.Sleep sleeps durably until scheduledAt, then runs
-//     ExecuteSocialPublishActivity once.
+//     ExecutePublishActivity once.
 //
 //  2. Embedded/unit fallback (when no tasks engine is installed):
 //     A single exact time.AfterFunc wake timer armed to the earliest upcoming
@@ -57,42 +57,42 @@ const (
 	publishStale = 2 * publishTimeout
 
 	// Durable hanzoai/tasks wiring.
-	socialTasksNamespace = "default"
-	socialTasksQueue     = "social-publish"
-	socialPublishWFName  = "SocialPublishWorkflow"
-	socialPublishActName = "ExecuteSocialPublishActivity"
+	tasksNamespace      = "default"
+	tasksQueue          = "post"
+	publishWorkflowName = "PublishWorkflow"
+	publishActivityName = "ExecutePublishActivity"
 
 	// Coordinator lease + wake bus subject for embedded/standby fallback.
-	schedulerLoop        = "social:scheduler"
-	schedulerWakeSubject = "social.scheduled"
+	schedulerLoop        = "post:scheduler"
+	schedulerWakeSubject = "post.scheduled"
 )
 
 // Package hooks so unit tests can inject an in-process tasks engine without
 // booting the full cloud host. Production never reassigns these.
 var (
-	socialTasksEngine = cloud.EmbeddedTasks
-	waitSocialTasks   = cloud.WaitEmbeddedTasks
+	tasksEngine = cloud.EmbeddedTasks
+	waitTasks   = cloud.WaitEmbeddedTasks
 )
 
-// socialPublishInput is the server-stamped durable workflow payload for one
+// publishInput is the server-stamped durable workflow payload for one
 // scheduled post. Org is always stamped from the validated store row.
-type socialPublishInput struct {
+type publishInput struct {
 	Org        string `json:"org"`
 	PostID     string `json:"post_id"`
 	ScheduleAt int64  `json:"schedule_at"`
 }
 
-// socialPublishWorkflowID builds the deterministic idempotency key for one
-// scheduled post delivery: `social-publish:<org>:<postID>:<scheduledAt>`.
-func socialPublishWorkflowID(org, postID string, scheduleAt int64) string {
-	return fmt.Sprintf("social-publish:%s:%s:%d", org, postID, scheduleAt)
+// publishWorkflowID builds the deterministic idempotency key for one
+// scheduled post delivery: `post:<org>:<id>:<at>`.
+func publishWorkflowID(org, postID string, scheduleAt int64) string {
+	return fmt.Sprintf("post:%s:%s:%d", org, postID, scheduleAt)
 }
 
-// SocialPublishWorkflow is the durable one-shot timer workflow executed on the
+// PublishWorkflow is the durable one-shot timer workflow executed on the
 // shared hanzoai/tasks engine. It sleeps durably until in.ScheduleAt using the
 // deterministic workflow clock (workflow.Now + workflow.Sleep), then executes
-// ExecuteSocialPublishActivity at most once.
-func SocialPublishWorkflow(ctx workflow.Context, in socialPublishInput) error {
+// ExecutePublishActivity at most once.
+func PublishWorkflow(ctx workflow.Context, in publishInput) error {
 	if in.ScheduleAt > 0 {
 		delay := time.Unix(in.ScheduleAt, 0).Sub(workflow.Now(ctx))
 		if delay > 0 {
@@ -107,10 +107,10 @@ func SocialPublishWorkflow(ctx workflow.Context, in socialPublishInput) error {
 			InitialInterval:    5 * time.Second,
 			BackoffCoefficient: 2.0,
 			MaximumInterval:    time.Minute,
-			MaximumAttempts:    1, // external social publish side effects: never auto-retry blindly
+			MaximumAttempts:    1, // external publish side effects: never auto-retry blindly
 		},
 	})
-	return workflow.ExecuteActivity(actCtx, socialPublishActName, in).Get(actCtx, nil)
+	return workflow.ExecuteActivity(actCtx, publishActivityName, in).Get(actCtx, nil)
 }
 
 // schedulerEnabled reports whether scheduled publishing is enabled. "0", "off",
@@ -186,13 +186,13 @@ func startScheduler(s *cloud.Service[state]) func() {
 	// If the embedded tasks engine is already available, attach immediately;
 	// otherwise wait asynchronously on WaitEmbeddedTasks (channel wait, zero
 	// polling) while the single exact AfterFunc timer handles any local posts.
-	if eng := socialTasksEngine(); eng != nil {
+	if eng := tasksEngine(); eng != nil {
 		sc.attachTasks(eng)
 	} else {
 		sc.wg.Add(1)
 		go func() {
 			defer sc.wg.Done()
-			eng := waitSocialTasks(ctx)
+			eng := waitTasks(ctx)
 			if eng == nil || ctx.Err() != nil {
 				return
 			}
@@ -206,13 +206,13 @@ func startScheduler(s *cloud.Service[state]) func() {
 		defer sc.wg.Done()
 		if locus.BootMigrateDisabled() {
 			if err := recoverStale(s); err != nil && ctx.Err() == nil {
-				s.Log.Warn("social: deferred stale-publish recovery failed", "err", err)
+				s.Log.Warn("post: deferred stale-publish recovery failed", "err", err)
 			}
 		}
 		sc.rearmAll()
 	}()
 
-	s.Log.Info("social scheduler started (event/timer-driven)", "queue", socialTasksQueue, "batch", schedulerBatch)
+	s.Log.Info("post scheduler started (event/timer-driven)", "queue", tasksQueue, "batch", schedulerBatch)
 
 	var once sync.Once
 	return func() {
@@ -221,7 +221,7 @@ func startScheduler(s *cloud.Service[state]) func() {
 }
 
 // attachTasks connects to the embedded hanzoai/tasks engine, starts the shared
-// social-publish worker, disables the local fallback AfterFunc timer, and
+// post publish worker, disables the local fallback AfterFunc timer, and
 // idempotently enqueues one durable one-shot workflow for every scheduled post.
 func (sc *postScheduler) attachTasks(eng *tasksengine.Embedded) {
 	if eng == nil {
@@ -229,26 +229,26 @@ func (sc *postScheduler) attachTasks(eng *tasksengine.Embedded) {
 	}
 	cli, err := tasksclient.Dial(tasksclient.Options{
 		Address:   eng.Address(),
-		Namespace: socialTasksNamespace,
-		Identity:  "social",
+		Namespace: tasksNamespace,
+		Identity:  "post",
 	})
 	if err != nil {
-		sc.s.Log.Warn("social: dial embedded tasks engine failed; keeping single-shot timer fallback", "err", err)
+		sc.s.Log.Warn("post: dial embedded tasks engine failed; keeping single-shot timer fallback", "err", err)
 		return
 	}
-	w := tasksworker.New(cli, socialTasksQueue, tasksworker.Options{
-		Identity: "social",
+	w := tasksworker.New(cli, tasksQueue, tasksworker.Options{
+		Identity: "post",
 		Logger:   sc.s.Log,
 	})
-	w.RegisterWorkflowWithOptions(SocialPublishWorkflow, tasksworker.RegisterWorkflowOptions{
-		Name: socialPublishWFName,
+	w.RegisterWorkflowWithOptions(PublishWorkflow, tasksworker.RegisterWorkflowOptions{
+		Name: publishWorkflowName,
 	})
 	w.RegisterActivityWithOptions(sc.executeDurablePublish, tasksworker.RegisterActivityOptions{
-		Name: socialPublishActName,
+		Name: publishActivityName,
 	})
 	if err := w.Start(); err != nil {
 		cli.Close()
-		sc.s.Log.Warn("social: start durable publish worker failed; keeping single-shot timer fallback", "err", err)
+		sc.s.Log.Warn("post: start durable publish worker failed; keeping single-shot timer fallback", "err", err)
 		return
 	}
 
@@ -267,7 +267,7 @@ func (sc *postScheduler) attachTasks(eng *tasksengine.Embedded) {
 	}
 	sc.mu.Unlock()
 
-	sc.s.Log.Info("social: durable tasks publisher attached", "namespace", socialTasksNamespace, "queue", socialTasksQueue)
+	sc.s.Log.Info("post: durable tasks publisher attached", "namespace", tasksNamespace, "queue", tasksQueue)
 	sc.rearmAll()
 }
 
@@ -275,7 +275,7 @@ func (sc *postScheduler) attachTasks(eng *tasksengine.Embedded) {
 // scheduled_at. It reloads the post to ensure it is still scheduled and due
 // (handling edits, reschedules, deletes, or prior manual publishes cleanly) and
 // then runs the atomic idempotent publishPost path.
-func (sc *postScheduler) executeDurablePublish(ctx context.Context, in socialPublishInput) error {
+func (sc *postScheduler) executeDurablePublish(ctx context.Context, in publishInput) error {
 	if strings.TrimSpace(in.Org) == "" || strings.TrimSpace(in.PostID) == "" {
 		return nil
 	}
@@ -324,15 +324,15 @@ func (sc *postScheduler) enqueueDurable(org, postID string, scheduleAt int64) bo
 	if stopped || cli == nil {
 		return false
 	}
-	wfID := socialPublishWorkflowID(org, postID, scheduleAt)
+	wfID := publishWorkflowID(org, postID, scheduleAt)
 	_, err := cli.ExecuteWorkflow(
 		sc.ctx,
 		tasksclient.StartWorkflowOptions{
 			ID:        wfID,
-			TaskQueue: socialTasksQueue,
+			TaskQueue: tasksQueue,
 		},
-		socialPublishWFName,
-		socialPublishInput{Org: org, PostID: postID, ScheduleAt: scheduleAt},
+		publishWorkflowName,
+		publishInput{Org: org, PostID: postID, ScheduleAt: scheduleAt},
 	)
 	if err != nil {
 		msg := strings.ToLower(err.Error())

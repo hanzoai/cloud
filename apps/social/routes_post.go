@@ -31,13 +31,13 @@ func mountPostRoutes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/:id/analytics", o.analytics)
 }
 
-// postItem is one social post owned by the caller's organization.
+// postItem is one post owned by the caller's organization.
 type postItem struct {
 	// ID is the unique post identifier.
 	ID string `json:"id"`
 	// Content is the post body text (up to 8192 characters).
 	Content string `json:"content"`
-	// Channel is the target social network identifier (for example "x", "linkedin", "bluesky").
+	// Channel is the target network identifier (for example "x", "linkedin", "bluesky").
 	Channel string `json:"channel"`
 	// Status is the post lifecycle state: draft, scheduled, submitted, published, failed, or rejected.
 	Status string `json:"status"`
@@ -246,7 +246,7 @@ func fromPlanePost(p client.PlanePost) postItem {
 	}
 }
 
-// list returns the caller organization's social posts, optionally filtered by
+// list returns the caller organization's posts, optionally filtered by
 // status, network channel, specific channel ID (`accountId`), or employee/brand `group`.
 func (o postOps) list(ctx context.Context, in *postListFilter) (*postList, error) {
 	org, err := principal.Acting(ctx)
@@ -320,13 +320,13 @@ func (o postOps) create(ctx context.Context, in *postCreateIn) (*postCreateOut, 
 	return out, nil
 }
 
-// channels returns the caller organization's connected social and CMS publishing channels,
+// channels returns the caller organization's connected publishing channels,
 // optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).
 func (o postOps) channels(ctx context.Context, in *channelListFilter) (*channelList, error) {
 	return channelOps{s: o.s}.list(ctx, in)
 }
 
-// get returns one social post by id for the caller's organization.
+// get returns one post by id for the caller's organization.
 func (o postOps) get(ctx context.Context, in *postRef) (*postItem, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
@@ -340,7 +340,7 @@ func (o postOps) get(ctx context.Context, in *postRef) (*postItem, error) {
 	return &item, nil
 }
 
-// update replaces one social post's content, target channel, schedule, status, and media.
+// update replaces one post's content, target channel, schedule, status, and media.
 func (o postOps) update(ctx context.Context, in *postUpdateIn) (*postItem, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
@@ -362,7 +362,7 @@ func (o postOps) update(ctx context.Context, in *postUpdateIn) (*postItem, error
 	return &item, nil
 }
 
-// patch partially updates one social post's content, target channel, schedule, status, or media
+// patch partially updates one post's content, target channel, schedule, status, or media
 // while preserving omitted fields.
 func (o postOps) patch(ctx context.Context, in *postPatchIn) (*postItem, error) {
 	org, err := principal.Acting(ctx)
@@ -408,7 +408,7 @@ func (o postOps) patch(ctx context.Context, in *postPatchIn) (*postItem, error) 
 	return &item, nil
 }
 
-// delete removes one social post record from the caller's organization.
+// delete removes one post record from the caller's organization.
 func (o postOps) delete(ctx context.Context, in *postRef) (*cloud.Unit, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {

@@ -203,15 +203,15 @@ func TestPublish_ConcurrentIdempotent(t *testing.T) {
 // fallback uses a single exact time.AfterFunc timer (zero polling ticker) that
 // fires when a future scheduled post comes due.
 func TestScheduler_SingleShotAfterFuncFiresAtScheduleAt(t *testing.T) {
-	oldEngine, oldWait := socialTasksEngine, waitSocialTasks
-	socialTasksEngine = func() *tasksengine.Embedded { return nil }
-	waitSocialTasks = func(ctx context.Context) *tasksengine.Embedded {
+	oldEngine, oldWait := tasksEngine, waitTasks
+	tasksEngine = func() *tasksengine.Embedded { return nil }
+	waitTasks = func(ctx context.Context) *tasksengine.Embedded {
 		<-ctx.Done()
 		return nil
 	}
 	t.Cleanup(func() {
-		socialTasksEngine = oldEngine
-		waitSocialTasks = oldWait
+		tasksEngine = oldEngine
+		waitTasks = oldWait
 	})
 
 	fake := &fakePublisher{extID: "https://x.com/hanzo/status/afterfunc"}
@@ -252,7 +252,7 @@ func TestScheduler_SingleShotAfterFuncFiresAtScheduleAt(t *testing.T) {
 
 // TestScheduler_DurableTasksOneShotPublishesOnce proves that when an embedded
 // hanzoai/tasks engine is attached, scheduled posts run via durable one-shot
-// workflows keyed by `social-publish:<org>:<postID>:<scheduledAt>` and skip
+// workflows keyed by `post:<org>:<id>:<at>` and skip
 // posts that were deleted or moved back to draft before firing.
 func TestScheduler_DurableTasksOneShotPublishesOnce(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -273,12 +273,12 @@ func TestScheduler_DurableTasksOneShotPublishesOnce(t *testing.T) {
 		_ = eng.Stop(stopCtx)
 	})
 
-	oldEngine, oldWait := socialTasksEngine, waitSocialTasks
-	socialTasksEngine = func() *tasksengine.Embedded { return eng }
-	waitSocialTasks = func(context.Context) *tasksengine.Embedded { return eng }
+	oldEngine, oldWait := tasksEngine, waitTasks
+	tasksEngine = func() *tasksengine.Embedded { return eng }
+	waitTasks = func(context.Context) *tasksengine.Embedded { return eng }
 	t.Cleanup(func() {
-		socialTasksEngine = oldEngine
-		waitSocialTasks = oldWait
+		tasksEngine = oldEngine
+		waitTasks = oldWait
 	})
 
 	fake := &fakePublisher{extID: "https://x.com/hanzo/status/durable"}
@@ -330,8 +330,8 @@ func TestScheduler_DurableTasksOneShotPublishesOnce(t *testing.T) {
 			if cancelled.Status != statusDraft {
 				t.Fatalf("cancelled post status = %q, want draft", cancelled.Status)
 			}
-			wantWF := socialPublishWorkflowID("hanzo", "post_durable", dueAt)
-			if wantWF == "" || wantWF[:15] != "social-publish:" {
+			wantWF := publishWorkflowID("hanzo", "post_durable", dueAt)
+			if len(wantWF) < 5 || wantWF[:5] != "post:" {
 				t.Fatalf("unexpected workflow id format: %q", wantWF)
 			}
 			return

@@ -16,7 +16,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/social DELETE /v1/post/:id", zip.Doc{
-		Description: "Removes one social post record from the caller's organization.",
+		Description: "Removes one post record from the caller's organization.",
 		Fields: map[string]string{
 			"postRef.id": "ID is the post identifier from the URL path.",
 		},
@@ -116,10 +116,10 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/post", zip.Doc{
-		Description: "Returns the caller organization's social posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
+		Description: "Returns the caller organization's posts, optionally filtered by\nstatus, network channel, specific channel ID (`accountId`), or employee/brand `group`.",
 		Fields: map[string]string{
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
-			"postItem.channel":               "Channel is the target social network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
+			"postItem.channel":               "Channel is the target network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
 			"postItem.content":               "Content is the post body text (up to 8192 characters).",
 			"postItem.createdAt":             "CreatedAt is when the post was created, in unix seconds.",
 			"postItem.error":                 "Error records the failure or partial-fanout reason from the last publish attempt, if any.",
@@ -142,10 +142,10 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/post/:id", zip.Doc{
-		Description: "Returns one social post by id for the caller's organization.",
+		Description: "Returns one post by id for the caller's organization.",
 		Fields: map[string]string{
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
-			"postItem.channel":               "Channel is the target social network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
+			"postItem.channel":               "Channel is the target network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
 			"postItem.content":               "Content is the post body text (up to 8192 characters).",
 			"postItem.createdAt":             "CreatedAt is when the post was created, in unix seconds.",
 			"postItem.error":                 "Error records the failure or partial-fanout reason from the last publish attempt, if any.",
@@ -181,7 +181,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/social GET /v1/post/channels", zip.Doc{
-		Description: "Returns the caller organization's connected social and CMS publishing channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).",
+		Description: "Returns the caller organization's connected publishing channels,\noptionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).",
 		Fields: map[string]string{
 			"channelItem.createdAt":      "CreatedAt is when the channel was recorded, in unix seconds.",
 			"channelItem.disabled":       "Disabled reports whether publishing to this channel is paused.",
@@ -318,10 +318,10 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/social PATCH /v1/post/:id", zip.Doc{
-		Description: "Partially updates one social post's content, target channel, schedule, status, or media\nwhile preserving omitted fields.",
+		Description: "Partially updates one post's content, target channel, schedule, status, or media\nwhile preserving omitted fields.",
 		Fields: map[string]string{
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
-			"postItem.channel":               "Channel is the target social network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
+			"postItem.channel":               "Channel is the target network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
 			"postItem.content":               "Content is the post body text (up to 8192 characters).",
 			"postItem.createdAt":             "CreatedAt is when the post was created, in unix seconds.",
 			"postItem.error":                 "Error records the failure or partial-fanout reason from the last publish attempt, if any.",
@@ -447,7 +447,7 @@ func init() {
 			"postCreateOut.status":           "Status is the resulting lifecycle state after creation (and immediate publish when requested).",
 			"postCreateOut.updatedAt":        "UpdatedAt is when the post was last updated, in unix seconds.",
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
-			"postItem.channel":               "Channel is the target social network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
+			"postItem.channel":               "Channel is the target network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
 			"postItem.content":               "Content is the post body text (up to 8192 characters).",
 			"postItem.createdAt":             "CreatedAt is when the post was created, in unix seconds.",
 			"postItem.error":                 "Error records the failure or partial-fanout reason from the last publish attempt, if any.",
@@ -467,7 +467,7 @@ func init() {
 		Description: "Immediately publishes a draft, scheduled, or failed post to its target channel(s)\nand returns the updated post record with its external post ID or failure reason.",
 		Fields: map[string]string{
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
-			"postItem.channel":               "Channel is the target social network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
+			"postItem.channel":               "Channel is the target network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
 			"postItem.content":               "Content is the post body text (up to 8192 characters).",
 			"postItem.createdAt":             "CreatedAt is when the post was created, in unix seconds.",
 			"postItem.error":                 "Error records the failure or partial-fanout reason from the last publish attempt, if any.",
@@ -600,10 +600,10 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/social PUT /v1/post/:id", zip.Doc{
-		Description: "Replaces one social post's content, target channel, schedule, status, and media.",
+		Description: "Replaces one post's content, target channel, schedule, status, and media.",
 		Fields: map[string]string{
 			"postItem.accountId":             "AccountID is the specific connected channel ID targeted by or used to publish this post.",
-			"postItem.channel":               "Channel is the target social network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
+			"postItem.channel":               "Channel is the target network identifier (for example \"x\", \"linkedin\", \"bluesky\").",
 			"postItem.content":               "Content is the post body text (up to 8192 characters).",
 			"postItem.createdAt":             "CreatedAt is when the post was created, in unix seconds.",
 			"postItem.error":                 "Error records the failure or partial-fanout reason from the last publish attempt, if any.",

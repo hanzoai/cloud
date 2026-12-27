@@ -1,19 +1,18 @@
-// Package social is posting to every social account you own, now or on a schedule.
+// Package social is Post (/v1/post): publishing to every channel you own, now or on a schedule.
 //
 // An org's connected channels (X, Facebook, Instagram, LinkedIn, TikTok,
 // YouTube, Threads, Bluesky, Mastodon, and Hanzo CMS) and the posts it publishes
 // or schedules to them.
 //
-// Two entities. A channel/account is a connected social or publishing target, and
-// a post is content published or scheduled to one or more channels. Scheduling is
-// not a third entity — it is a post with Status=="scheduled" carrying a future
-// ScheduleAt.
+// Two entities. A channel is a connected publishing target, and a post is content
+// published or scheduled to one or more channels. Scheduling is not a third entity
+// — it is a post with Status=="scheduled" carrying a future ScheduleAt.
 //
 // ONE PUBLISH AND SCHEDULE LIFECYCLE. This app is the only place a post is published or
-// scheduled, for every org, whatever surface made it: /v1/post, /v1/social/posts, the
-// social_post_* plane ops, and apps/content's distribution, which asks social over the
-// plane (social_post_create with an idempotency key) instead of calling a social API of
-// its own. A post exists once, here.
+// scheduled, for every org, whatever surface made it: canonical /v1/post and /v1/channel,
+// compatibility /v1/social/* routes, the plane ops, and apps/content's distribution, which
+// asks over the plane (with an idempotency key) instead of calling a publishing API of its
+// own. A post exists once, here.
 //
 //	draft → scheduled → (publishing) → published
 //	                                 ↘ failed (retryable) | rejected (edit to retry)
@@ -31,7 +30,7 @@
 //
 // Scheduling is 100% event/timer-driven with zero polling loops: when hanzoai/tasks
 // (/v1/tasks) is wired, each scheduled post enqueues one exact durable one-shot timer
-// workflow keyed by `social-publish:<org>:<postID>:<scheduledAt>`; in standalone/unit
+// workflow (PublishWorkflow) keyed by `post:<org>:<id>:<at>`; in standalone/unit
 // mode with no external tasks engine, a single exact time.AfterFunc wake timer arms
 // strictly to the earliest upcoming scheduled_at.
 //
