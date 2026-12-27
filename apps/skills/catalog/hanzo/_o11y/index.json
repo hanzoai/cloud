@@ -12,8 +12,8 @@
   "skill_count": 72,
   "skills": [
     {
-      "description": "Read o11y alerts: Returns the org's current alerts., Reports whether the alert path's heartbeat is still arriving: the dead-man's switch for paging., Replay the alert records this process took.",
-      "digest": "sha256:66b024876cbb37e1558b50d2d80b90fa261ac3d63434166a2b1374acaf8744ed",
+      "description": "Read o11y alerts: Returns the org's current alerts., Replay the alert records this process took.",
+      "digest": "sha256:5bf52d8da8b98046bea422056c08f98ca9a8b60b911625e42449467024392cf8",
       "name": "o11y_alerts",
       "service": "o11y",
       "type": "skill-md",
@@ -165,7 +165,7 @@
     },
     {
       "description": "Read o11y global: Returns the deployment's global configuration: its public endpoints and which identity providers are enabled..",
-      "digest": "sha256:938ea4a6cf318109ff6551acdfa60f549037d901dd80ef1ed081d5c81118a370",
+      "digest": "sha256:29ad300b969636b9a72815f0b6425816ed047733fc0f655548898671b60eaf27",
       "name": "o11y_global",
       "service": "o11y",
       "type": "skill-md",
@@ -173,7 +173,7 @@
     },
     {
       "description": "Read o11y health: Reports service health..",
-      "digest": "sha256:9d5b39b5805060b51c3102bc211f108b4b892f069af1e9e4f75a8f5ad904327b",
+      "digest": "sha256:ce008f4a1bbac1858f4bc19b67c03cf0a3daf86f0a8a06036759159b194f7d52",
       "name": "o11y_health",
       "service": "o11y",
       "type": "skill-md",
@@ -181,7 +181,7 @@
     },
     {
       "description": "Read o11y healthz: Health of the observability runtime's services.",
-      "digest": "sha256:4763d28efa8197cc7ba154c75520e4730f75402d94583ee40d75203558f1eef9",
+      "digest": "sha256:0cc33becf4b41904439f0e732befa7fd3ba23f67a40d4f5d5a019cf6c603ce5e",
       "name": "o11y_healthz",
       "service": "o11y",
       "type": "skill-md",
@@ -245,7 +245,7 @@
     },
     {
       "description": "Read o11y livez: Liveness of the observability process.",
-      "digest": "sha256:46b4d800a996e6c001fc5e2bfc33236c1d5a7a61312871929496f882f52fffd2",
+      "digest": "sha256:89620ab5df5010c27dda8cd05aa08a64d20c2ee253e0da0054d57db349f4aa7a",
       "name": "o11y_livez",
       "service": "o11y",
       "type": "skill-md",
@@ -413,7 +413,7 @@
     },
     {
       "description": "Read o11y readyz: Readiness of the observability runtime to serve.",
-      "digest": "sha256:de514118397bb3907af1907360046c0c711bdaa5f690a6a74889733b07b837c5",
+      "digest": "sha256:18bec2451133a6e2bb84b1e0e7ea5d6ae537aed7cc190fb1dc918ac7263e2e11",
       "name": "o11y_readyz",
       "service": "o11y",
       "type": "skill-md",
@@ -573,7 +573,7 @@
     },
     {
       "description": "Read o11y version: Reports the running build: its version, whether an enterprise edition is present (\"N\" in this build), and whether first-user setup has completed..",
-      "digest": "sha256:5c43635483d16b5c47423146ffab393e78711afbf62ade45538fcc982c22e97e",
+      "digest": "sha256:f790fc0a47f146a1b133875daf9e009f92d42e16725a47c5e01ade566362f56f",
       "name": "o11y_version",
       "service": "o11y",
       "type": "skill-md",

@@ -65,50 +65,6 @@
         "x-tool": true
       }
     },
-    "/v1/o11y/alerts/heartbeat": {
-      "get": {
-        "operationId": "get_o11y_alerts_heartbeat",
-        "summary": "Reports whether the alert path's heartbeat is still arriving: the dead-man's switch for paging.",
-        "description": "Reports whether the alert path's heartbeat is still arriving:\nthe dead-man's switch for paging. The o11y ruler fires one alert forever,\nlabelled watchdog=\"true\", and every notification of it that reaches this\nprocess is a heartbeat — recorded as ALERT-HEARTBEAT, never sent to a human.\n\nIt answers 200 with the heartbeat's age while one arrived within the last 15\nminutes, and 503 once none has. A 503 means the path from the ruler to this\nreceiver stopped — the ruler, its Alertmanager, or this process — which nothing\ninside the cluster can be trusted to say, so something OUTSIDE it polls this and\npages on the 503. Process-local, like the replay ring: a restart starts the\nclock again rather than answering 503 before the first beat can arrive.",
-        "tags": [
-          "o11y"
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/o11y.Heartbeat"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Approval"
-                }
-              }
-            },
-            "description": "held for approval"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
     "/v1/o11y/alerts/last": {
       "get": {
         "operationId": "get_o11y_alerts_last",
@@ -124,7 +80,7 @@
       "post": {
         "operationId": "post_o11y_alerts_by_receiver",
         "summary": "Take an Alertmanager notification and page a human",
-        "description": "Records one Alertmanager webhook delivery and pages the on-call. Each alert prints an `ALERT-RECEIVED` line and joins the replay ring, then the batch is carried out of the process by the egress chain: the org's KMS-custodied Slack bot token first (the ONE product Slack egress, not a second webhook credential), then an email to `CLOUD_ALERTS_EMAIL_TO` on the org's own notify credential, then a plain POST to `CLOUD_ALERTS_WEBHOOK_URL` — which needs no Slack connection and so works in exactly the state that silences the first. Resolved notifications page too: \"it recovered\" is the half of an incident people are actually waiting for. An alert labelled `watchdog=\"true\"` is the path's heartbeat (see `GET /v1/o11y/alerts/heartbeat`) and pages nobody.\n\nTHE STATUS CODE REPORTS DELIVERY, NOT ARRIVAL. 200 `ok` means an egress accepted the batch. If none did — including when none is configured at all — it answers **503** naming the failure, so Alertmanager retries and counts it in `alertmanager_notifications_failed_total`. An alert nobody could be told about must never answer the same way as one that was delivered.\n\nA body that will not parse is still recorded (with empty fields) rather than rejected: the delivery happened, which is the fact being recorded, and a 400 would make Alertmanager retry a malformed payload forever.\n\nThe receiver segment is Alertmanager's own receiver name, a parameter rather than a hand-listed route because the receiver set is config, not code.",
+        "description": "Records one Alertmanager webhook delivery and pages the on-call. Each alert prints an `ALERT-RECEIVED` line and joins the replay ring, then the batch is carried out of the process by the egress chain: the org's KMS-custodied Slack bot token first (the ONE product Slack egress, not a second webhook credential), then an email to `CLOUD_ALERTS_EMAIL_TO` on the org's own notify credential, then a plain POST to `CLOUD_ALERTS_WEBHOOK_URL` — which needs no Slack connection and so works in exactly the state that silences the first. Resolved notifications page too: \"it recovered\" is the half of an incident people are actually waiting for. An alert labelled `severity=\"none\"` is recorded and pages nobody.\n\nTHE STATUS CODE REPORTS DELIVERY, NOT ARRIVAL. 200 `ok` means an egress accepted the batch. If none did — including when none is configured at all — it answers **503** naming the failure, so Alertmanager retries and counts it in `alertmanager_notifications_failed_total`. An alert nobody could be told about must never answer the same way as one that was delivered.\n\nA body that will not parse is still recorded (with empty fields) rather than rejected: the delivery happened, which is the fact being recorded, and a 400 would make Alertmanager retry a malformed payload forever.\n\nThe receiver segment is Alertmanager's own receiver name, a parameter rather than a hand-listed route because the receiver set is config, not code.",
         "tags": [
           "o11y"
         ],
@@ -5610,6 +5566,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -5665,6 +5622,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -5677,6 +5635,7 @@
         "tags": [
           "o11y"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -7345,6 +7304,7 @@
         "tags": [
           "o11y"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -11931,6 +11891,17 @@
         "x-tool": true
       }
     },
+    "/v1/o11y/poai/ingest": {
+      "post": {
+        "operationId": "post_o11y_poai_ingest",
+        "summary": "Ingest verified Proof-of-AI compute receipts, epoch commitments, and settlements",
+        "description": "Accepts canonical JSON ingest frames (`{\"table\":\"event.compute_receipt\"|\"event.poai_epoch_commitment\"|\"event.poai_settlement\",\"row\":{...}}`) and writes them to the unified Hanzo Datastore event plane via `hanzo.ai/o11y/pkg/poaireceipt.IngestHandler`.\n\nAuthenticated and fail-closed: callers must present a validated Hanzo IAM principal (an org-scoped credential or platform SuperAdmin), and any compute receipt claiming `verified: true` is independently re-verified against its FIPS 204 ML-DSA-65 signature and optional node/model registries before landing. Tampered or unauthorized receipts are rejected with 422 Unprocessable Entity; an uninitialized datastore sink fails closed with 503.",
+        "tags": [
+          "o11y"
+        ],
+        "x-public": true
+      }
+    },
     "/v1/o11y/pods/attribute_keys": {
       "get": {
         "operationId": "get_o11y_pods_attribute_keys",
@@ -13382,6 +13353,7 @@
         "tags": [
           "o11y"
         ],
+        "security": [],
         "x-public": true
       }
     },
@@ -20972,6 +20944,7 @@
             "description": "refused"
           }
         },
+        "security": [],
         "x-public": true,
         "x-tool": true
       }
@@ -21385,6 +21358,12 @@
       "o11y.AlertStatus": {
         "properties": {
           "inhibitedBy": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mutedBy": {
             "items": {
               "type": "string"
             },
@@ -22422,9 +22401,6 @@
           "NotifierConfig": {
             "$ref": "#/components/schemas/o11y.NotifierConfig"
           },
-          "avatar_url": {
-            "type": "string"
-          },
           "content": {
             "type": "string"
           },
@@ -22435,9 +22411,6 @@
             "type": "string"
           },
           "title": {
-            "type": "string"
-          },
-          "username": {
             "type": "string"
           },
           "webhook_url": {},
@@ -23391,21 +23364,6 @@
         },
         "type": "object"
       },
-      "o11y.Heartbeat": {
-        "properties": {
-          "ageSeconds": {
-            "description": "AgeSeconds is how long ago the last heartbeat arrived — or this process\nstarted, before its first.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "limitSeconds": {
-            "description": "LimitSeconds is how old the heartbeat may get before this answers 503.",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "type": "object"
-      },
       "o11y.Host": {
         "properties": {
           "is_default": {
@@ -23707,39 +23665,6 @@
         },
         "type": "object"
       },
-      "o11y.IncidentioConfig": {
-        "properties": {
-          "NotifierConfig": {
-            "$ref": "#/components/schemas/o11y.NotifierConfig"
-          },
-          "alert_source_token": {
-            "description": "AlertSourceToken is the key used to authenticate with the alert source in incident.io."
-          },
-          "alert_source_token_file": {
-            "type": "string"
-          },
-          "http_config": {
-            "$ref": "#/components/schemas/o11y.HTTPClientConfig"
-          },
-          "max_alerts": {
-            "description": "MaxAlerts is the maximum number of alerts to be sent per incident.io message.\nAlerts exceeding this threshold will be truncated. Setting this to 0\nallows an unlimited number of alerts. Note that if the payload exceeds\nincident.io's size limits, you will receive a 429 response and alerts\nwill not be ingested.",
-            "format": "uint64",
-            "type": "integer"
-          },
-          "timeout": {
-            "description": "Timeout is the maximum time allowed to invoke incident.io. Setting this to 0\ndoes not impose a timeout.",
-            "format": "int64",
-            "type": "integer"
-          },
-          "url": {
-            "description": "URL to send POST request to."
-          },
-          "url_file": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "o11y.IncidentsOut": {
         "properties": {
           "active": {
@@ -24010,16 +23935,9 @@
           "NotifierConfig": {
             "$ref": "#/components/schemas/o11y.NotifierConfig"
           },
-          "api_type": {
-            "type": "string"
-          },
           "api_url": {},
-          "custom_fields": {
-            "additionalProperties": {},
-            "type": "object"
-          },
           "description": {
-            "$ref": "#/components/schemas/o11y.JiraFieldConfig"
+            "type": "string"
           },
           "http_config": {
             "$ref": "#/components/schemas/o11y.HTTPClientConfig"
@@ -24039,30 +23957,7 @@
           "project": {
             "type": "string"
           },
-          "reopen_duration": {},
-          "reopen_transition": {
-            "type": "string"
-          },
-          "resolve_transition": {
-            "type": "string"
-          },
           "summary": {
-            "$ref": "#/components/schemas/o11y.JiraFieldConfig"
-          },
-          "wont_fix_resolution": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "o11y.JiraFieldConfig": {
-        "properties": {
-          "enable_update": {
-            "description": "EnableUpdate indicates whether this field should be omitted when updating an existing issue.",
-            "type": "boolean"
-          },
-          "template": {
-            "description": "Template is the template string used to render the field.",
             "type": "string"
           }
         },
@@ -24417,66 +24312,10 @@
         },
         "type": "object"
       },
-      "o11y.MattermostAttachment": {
-        "properties": {
-          "author_icon": {
-            "type": "string"
-          },
-          "author_link": {
-            "type": "string"
-          },
-          "author_name": {
-            "type": "string"
-          },
-          "color": {
-            "type": "string"
-          },
-          "fallback": {
-            "type": "string"
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/o11y.MattermostField"
-            },
-            "type": "array"
-          },
-          "footer": {
-            "type": "string"
-          },
-          "footer_icon": {
-            "type": "string"
-          },
-          "image_url": {
-            "type": "string"
-          },
-          "pretext": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "thumb_url": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "title_link": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "o11y.MattermostConfig": {
         "properties": {
           "NotifierConfig": {
             "$ref": "#/components/schemas/o11y.NotifierConfig"
-          },
-          "attachments": {
-            "items": {
-              "$ref": "#/components/schemas/o11y.MattermostAttachment"
-            },
-            "type": "array"
           },
           "channel": {
             "type": "string"
@@ -24484,67 +24323,13 @@
           "http_config": {
             "$ref": "#/components/schemas/o11y.HTTPClientConfig"
           },
-          "icon_emoji": {
-            "type": "string"
-          },
-          "icon_url": {
-            "type": "string"
-          },
-          "priority": {
-            "$ref": "#/components/schemas/o11y.MattermostPriority"
-          },
-          "props": {
-            "$ref": "#/components/schemas/o11y.MattermostProps"
-          },
           "text": {
-            "type": "string"
-          },
-          "type": {
             "type": "string"
           },
           "username": {
             "type": "string"
           },
-          "webhook_url": {},
-          "webhook_url_file": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "o11y.MattermostField": {
-        "properties": {
-          "short": {
-            "type": "boolean"
-          },
-          "title": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "o11y.MattermostPriority": {
-        "properties": {
-          "persistent_notifications": {
-            "type": "boolean"
-          },
-          "priority": {
-            "type": "string"
-          },
-          "requested_ack": {
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "o11y.MattermostProps": {
-        "properties": {
-          "card": {
-            "type": "string"
-          }
+          "webhook_url": {}
         },
         "type": "object"
       },
@@ -34770,13 +34555,7 @@
           "NotifierConfig": {
             "$ref": "#/components/schemas/o11y.NotifierConfig"
           },
-          "device": {
-            "type": "string"
-          },
-          "expire": {
-            "format": "int64",
-            "type": "integer"
-          },
+          "expire": {},
           "html": {
             "type": "boolean"
           },
@@ -34786,16 +34565,10 @@
           "message": {
             "type": "string"
           },
-          "monospace": {
-            "type": "boolean"
-          },
           "priority": {
             "type": "string"
           },
-          "retry": {
-            "format": "int64",
-            "type": "integer"
-          },
+          "retry": {},
           "sound": {
             "type": "string"
           },
@@ -34805,10 +34578,6 @@
           "token": {},
           "token_file": {
             "type": "string"
-          },
-          "ttl": {
-            "format": "int64",
-            "type": "integer"
           },
           "url": {
             "type": "string"
@@ -34944,12 +34713,6 @@
             },
             "type": "array"
           },
-          "incidentio_configs": {
-            "items": {
-              "$ref": "#/components/schemas/o11y.IncidentioConfig"
-            },
-            "type": "array"
-          },
           "jira_configs": {
             "items": {
               "$ref": "#/components/schemas/o11y.JiraConfig"
@@ -35043,6 +34806,12 @@
               "$ref": "#/components/schemas/o11y.WechatConfig"
             },
             "type": "array"
+          },
+          "zap_configs": {
+            "items": {
+              "$ref": "#/components/schemas/o11y.ZAPConfig"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -35061,62 +34830,10 @@
         },
         "type": "object"
       },
-      "o11y.RocketchatAttachmentAction": {
-        "properties": {
-          "image_url": {
-            "type": "string"
-          },
-          "is_webview": {
-            "type": "boolean"
-          },
-          "msg": {
-            "type": "string"
-          },
-          "msg_in_chat_window": {
-            "type": "boolean"
-          },
-          "msg_processing_type": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          },
-          "webview_height_ratio": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "o11y.RocketchatAttachmentField": {
-        "properties": {
-          "short": {
-            "type": "boolean"
-          },
-          "title": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "o11y.RocketchatConfig": {
         "properties": {
           "NotifierConfig": {
             "$ref": "#/components/schemas/o11y.NotifierConfig"
-          },
-          "actions": {
-            "items": {
-              "$ref": "#/components/schemas/o11y.RocketchatAttachmentAction"
-            },
-            "type": "array"
           },
           "api_url": {},
           "channel": {
@@ -35126,34 +34843,10 @@
           "color": {
             "type": "string"
           },
-          "emoji": {
-            "type": "string"
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/o11y.RocketchatAttachmentField"
-            },
-            "type": "array"
-          },
           "http_config": {
             "$ref": "#/components/schemas/o11y.HTTPClientConfig"
           },
-          "icon_url": {
-            "type": "string"
-          },
-          "image_url": {
-            "type": "string"
-          },
-          "link_names": {
-            "type": "boolean"
-          },
-          "short_fields": {
-            "type": "boolean"
-          },
           "text": {
-            "type": "string"
-          },
-          "thumb_url": {
             "type": "string"
           },
           "title": {
@@ -35163,13 +34856,7 @@
             "type": "string"
           },
           "token": {},
-          "token_file": {
-            "type": "string"
-          },
-          "token_id": {},
-          "token_id_file": {
-            "type": "string"
-          }
+          "token_id": {}
         },
         "type": "object"
       },
@@ -35281,9 +34968,6 @@
           },
           "phone_number": {
             "type": "string"
-          },
-          "sigv4": {
-            "$ref": "#/components/schemas/o11y.SigV4Config"
           },
           "subject": {
             "type": "string"
@@ -35446,33 +35130,6 @@
           },
           "title": {
             "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "o11y.SigV4Config": {
-        "properties": {
-          "AccessKey": {
-            "type": "string"
-          },
-          "ExternalID": {
-            "type": "string"
-          },
-          "Profile": {
-            "type": "string"
-          },
-          "Region": {
-            "type": "string"
-          },
-          "RoleARN": {
-            "type": "string"
-          },
-          "SecretKey": {},
-          "ServiceName": {
-            "type": "string"
-          },
-          "UseFIPSSTSEndpoint": {
-            "type": "boolean"
           }
         },
         "type": "object"
@@ -36252,9 +35909,6 @@
             "format": "int64",
             "type": "integer"
           },
-          "chat_file": {
-            "type": "string"
-          },
           "disable_notifications": {
             "type": "boolean"
           },
@@ -36788,9 +36442,6 @@
             "type": "string"
           },
           "api_secret": {},
-          "api_secret_file": {
-            "type": "string"
-          },
           "api_url": {},
           "corp_id": {
             "type": "string"
@@ -36812,6 +36463,28 @@
           },
           "to_user": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "o11y.ZAPConfig": {
+        "properties": {
+          "NotifierConfig": {
+            "$ref": "#/components/schemas/o11y.NotifierConfig"
+          },
+          "endpoint": {},
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "http_config": {
+            "$ref": "#/components/schemas/o11y.HTTPClientConfig"
+          },
+          "timeout": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"

@@ -48,6 +48,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"math/bits"
 	"sort"
 	"time"
@@ -56,6 +57,7 @@ import (
 	referralpeer "hanzo.ai/cloud/client/referral"
 	rewardpeer "hanzo.ai/cloud/client/reward"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/principal"
 )
 
@@ -187,6 +189,30 @@ type galaxyRead struct {
 	at     map[string]int
 }
 
+// galaxyWire is a galaxy as the deployment's cache keeps it.
+type galaxyWire struct {
+	View   GalaxyView     `json:"view"`
+	Points []int          `json:"points"`
+	Masks  []string       `json:"masks"`
+	At     map[string]int `json:"at"`
+}
+
+// MarshalJSON writes the read for the cache. No answer carries it: a reader gets
+// window's view alone.
+func (g *galaxyRead) MarshalJSON() ([]byte, error) {
+	return json.Marshal(galaxyWire{View: g.view, Points: g.points, Masks: g.masks, At: g.at})
+}
+
+// UnmarshalJSON reads a galaxy the cache kept.
+func (g *galaxyRead) UnmarshalJSON(b []byte) error {
+	var w galaxyWire
+	if err := json.Unmarshal(b, &w); err != nil {
+		return err
+	}
+	*g = galaxyRead{view: w.View, points: w.Points, masks: w.Masks, at: w.At}
+	return nil
+}
+
 // window is the galaxy as org may see it: the shared columns, with the exact points and
 // the names of the stars in the reveal window and -1 and none for the rest. org is empty
 // for a reader who is not signed in; a reader's own star is always in their window.
@@ -215,7 +241,7 @@ func (g *galaxyRead) window(org string, signed bool) GalaxyView {
 }
 
 // galaxies is the one shared read of the galaxy.
-var galaxies memo[galaxyRead]
+var galaxies = coord.Cached[*galaxyRead]{Name: "leaderboard.galaxy", Fresh: galaxyTTL, Keep: boardKeep}
 
 // galaxyCenterSQL is the tokens used and the orgs active since `from`, in one row, from
 // the ledger the pulse reads by the hour. The bound is bound.
@@ -380,7 +406,7 @@ func levelsOf(ctx context.Context, log reader) *table {
 // Example: {}
 func (o boardOps) galaxy(ctx context.Context, _ *cloud.Unit) (*GalaxyView, error) {
 	noStore(ctx)
-	g, err := galaxies.get(galaxyTTL, func() (*galaxyRead, error) { return readGalaxy(ctx, o.s.State.store, o.s.Log) })
+	g, err := galaxies.Get(ctx, "all", func(ctx context.Context) (*galaxyRead, error) { return readGalaxy(ctx, o.s.State.store, o.s.Log) })
 	if err != nil {
 		o.s.Log.Warn("galaxy sources unreadable; honest-empty", "err", err)
 		return &GalaxyView{Bands: bandNames[:], Stars: GalaxyStars{ID: []string{}, Points: []int{}, Size: []int{}, Band: []int{}, Sponsor: []string{}, Mask: []string{}}}, nil

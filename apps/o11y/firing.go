@@ -74,8 +74,8 @@ func planePage(ctx context.Context, in *client.Page) (*client.Paged, error) {
 
 // planeAlerts answers what the platform's own ruler holds firing: the active alerts
 // nobody silenced or inhibited, in the o11y org the fleet's rules live in — the org the
-// egresses page as (CLOUD_ALERTS_ORG, hanzo by default). The watchdog is left out: it
-// fires forever by design and says only that the ruler is alive.
+// egresses page as (CLOUD_ALERTS_ORG, hanzo by default). One whose severity is "none" is
+// left out, as it is from paging.
 //
 // SuperAdmin only. A process with no alerting runtime answers 503 rather than an empty
 // list, because "nothing is firing" and "nothing could be asked" are opposite facts.
@@ -102,11 +102,11 @@ func planeAlerts(ctx context.Context, _ *cloud.Unit) (*client.Firing, error) {
 	return &client.Firing{Alerts: firing(got)}, nil
 }
 
-// firing projects the ruler's alerts, the watchdog dropped, the longest-firing first.
+// firing projects the ruler's alerts, severity "none" dropped, the longest-firing first.
 func firing(in alertmanagertypes.DeprecatedGettableAlerts) []client.Fired {
 	out := make([]client.Fired, 0, len(in))
 	for _, a := range in {
-		if a == nil || a.Alert == nil || a.Labels["watchdog"] == "true" {
+		if a == nil || a.Alert == nil || a.Labels["severity"] == "none" {
 			continue
 		}
 		labels := map[string]string{}

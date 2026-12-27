@@ -1,5 +1,5 @@
 {
-  "operations": 976,
+  "operations": 977,
   "products": {
     "account": 2,
     "ad": 1,
@@ -38,7 +38,7 @@
     "metrics": 11,
     "ml": 3,
     "notify": 2,
-    "o11y": 10,
+    "o11y": 11,
     "openapi": 6,
     "patrol": 2,
     "platform": 1,

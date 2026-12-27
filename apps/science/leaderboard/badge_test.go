@@ -175,7 +175,7 @@ func TestLeaderboardBadgeCachesHourlyRevalidatesAndSurvivesBlip(t *testing.T) {
 		// Past 1 hour, if the backing source blips (and line memo has no copy), the badge cache
 		// falls back to the last good SVG rather than breaking README embeds.
 		clock = clock.Add(31 * time.Minute)
-		lines.reset()
+		lines.Reset()
 		dirFail.Store(true)
 		code, _, bStale := doBadge(t, app, "/v1/leaderboard/badge/acme.svg", nil)
 		if code != http.StatusOK || string(bStale) != string(b1) {
@@ -184,7 +184,7 @@ func TestLeaderboardBadgeCachesHourlyRevalidatesAndSurvivesBlip(t *testing.T) {
 
 		// Once the source recovers past the hourly TTL, the badge recomputes with updated points.
 		dirFail.Store(false)
-		lines.reset()
+		lines.Reset()
 		code, h3, b3 := doBadge(t, app, "/v1/leaderboard/badge/acme.svg", nil)
 		if code != http.StatusOK || !strings.Contains(string(b3), "9000 pts") || h3.Get("ETag") == etag {
 			t.Fatalf("post-TTL refresh = %d etag=%s body=%s", code, h3.Get("ETag"), b3)

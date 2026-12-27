@@ -13,7 +13,7 @@
   "skills": [
     {
       "description": "Read benchmark catalog: Is the canonical benchmarks this arena reads — the id, title, axis, item count, upstream source and direction of each, with native marking the ones the standardized harness runs today..",
-      "digest": "sha256:857806150e2481af11361f34c61ca77b27944c86ce10ce1cab75b336f268b42f",
+      "digest": "sha256:719cb96e4f857337b686b445f9f0cba411c8d9014b7e9b9456b63fd221fc0b41",
       "name": "benchmark_catalog",
       "service": "benchmark",
       "type": "skill-md",
@@ -21,7 +21,7 @@
     },
     {
       "description": "Read benchmark claims: Lists the effective claims the caller may read, each labelled with the org that made it and the user who recorded it..",
-      "digest": "sha256:b323ebcacc3731054f25f3147eb4c3f4c1260589e2283bd987fdb69e70fb1500",
+      "digest": "sha256:3552436aa168c5de8418b05077cabd315b9cfccacb6f869c8ede29eb744a7d19",
       "name": "benchmark_claims",
       "service": "benchmark",
       "type": "skill-md",
@@ -40,7 +40,7 @@
     },
     {
       "description": "Read benchmark history: Returns each model's measured score per run over time, oldest first, with the change between runs..",
-      "digest": "sha256:95bb5c50a9bd72d384733d88c3fe97bef2cc0dccecc0dc3155a11eaeb726227b",
+      "digest": "sha256:099f6da34e788451f1fadfaec8e507f0f3ce8edc0f568cd7e5b0ef97e6e3fb95",
       "name": "benchmark_history",
       "service": "benchmark",
       "type": "skill-md",
@@ -48,7 +48,7 @@
     },
     {
       "description": "Read benchmark leaderboard: Answers one row per model for the benchmark named — what our own harness measured, beside what the vendor claims, and the gap between them..",
-      "digest": "sha256:17cea2c6816290958279e00213b233a1dd67b83a61b412704cc6f0d033398c2c",
+      "digest": "sha256:a7f58606a9222f013cacde1aebe8606ac4d8b2888d597f2fbd45783431dca6b6",
       "name": "benchmark_leaderboard",
       "service": "benchmark",
       "type": "skill-md",
@@ -56,7 +56,7 @@
     },
     {
       "description": "Read benchmark presets: Are the router blends available to compose from — a named set of model arms, the rank they escalate through and the panel width that bounds fan-out — each named for the model layer as enso-<name>..",
-      "digest": "sha256:9e0bebe9ccbbc9a2fbfa493d3472657144b289cc4b9000887174207396842363",
+      "digest": "sha256:06fda98de4e3e13d72e4f8772c17d67a8c404aaf4b639b5e0d2383ec30e1c029",
       "name": "benchmark_presets",
       "service": "benchmark",
       "type": "skill-md",

@@ -33,7 +33,7 @@
     },
     {
       "description": "Read experiment health: Is whether the experiments subsystem is mounted and serving in this process..",
-      "digest": "sha256:8ab86d23a0225fd5da4eaa671c291aedf3e97cafe83496f603497a879b08e3af",
+      "digest": "sha256:001e56bf8a0b4e71d3a283c6876bef45e6eaeabc68b41aae886520c9ac793f5f",
       "name": "experiment_health",
       "service": "experiment",
       "type": "skill-md",

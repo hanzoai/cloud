@@ -176,8 +176,7 @@ func init() {
 			"`CLOUD_ALERTS_WEBHOOK_URL` — which needs no Slack connection and so works in "+
 			"exactly the state that silences the first. Resolved notifications page "+
 			"too: \"it recovered\" is the half of an incident people are actually waiting for. "+
-			"An alert labelled `watchdog=\"true\"` is the path's heartbeat (see "+
-			"`GET /v1/o11y/alerts/heartbeat`) and pages nobody.\n\n"+
+			"An alert labelled `severity=\"none\"` is recorded and pages nobody.\n\n"+
 			"THE STATUS CODE REPORTS DELIVERY, NOT ARRIVAL. 200 `ok` means an egress accepted "+
 			"the batch. If none did — including when none is configured at all — it answers "+
 			"**503** naming the failure, so Alertmanager retries and counts it in "+
@@ -200,7 +199,6 @@ func mountAlerts(a *zip.App) {
 	g := a.Group("/v1/o11y/alerts")
 	// Raw: the replay serves text/plain lines for an operator's tail, not JSON.
 	g.Raw(http.MethodGet, "/last", replay)
-	g.Get("/heartbeat", handleHeartbeat)
 	a.Get("/v1/o11y/incidents", handleIncidents)
 	// Raw: this speaks Alertmanager's webhook protocol, whose unparseable body
 	// must reach the handler rather than be refused — a typed op would decode
@@ -230,9 +228,6 @@ func receive(c *zip.Ctx) error {
 	// empty fields rather than rejected.
 	_ = json.Unmarshal(c.Body(), &p)
 
-	// A watchdog alert is the alert path proving it is alive. It is recorded as a
-	// heartbeat and goes to no human: an always-firing alert on a person's pager
-	// is how the alerts that matter get ignored.
 	var (
 		as         []alert
 		notifyList []alert
@@ -241,11 +236,10 @@ func receive(c *zip.Ctx) error {
 	ctx, cancel := context.WithTimeout(c.Context(), egressBudget)
 	defer cancel()
 	for _, a := range alerts(&p) {
-		if a.Labels["watchdog"] == "true" {
-			beat(c.Path(), &p, a)
+		record(receipt(c.Path(), &p, a))
+		if !pages(a) {
 			continue
 		}
-		record(receipt(c.Path(), &p, a))
 		as = append(as, a)
 		inc, shouldNotify, transition := incidents.evaluate(c.Path(), &p, a)
 		if shouldNotify && claimCrossPeerNotify(ctx, c.Path(), inc, transition) {
@@ -288,65 +282,9 @@ func receive(c *zip.Ctx) error {
 	return c.String(http.StatusOK, "ok")
 }
 
-// heartbeatWindow is how long the path may go without a heartbeat before the
-// switch reports it dead. The watchdog renotifies every 5 minutes, so three
-// missed beats in a row.
-const heartbeatWindow = 15 * time.Minute
-
-// lastBeat is when this process last heard the watchdog fire, starting at boot so
-// a restart is not reported as a dead path before the first beat can arrive.
-var lastBeat = struct {
-	sync.Mutex
-	at time.Time
-}{at: time.Now()}
-
-// beat records one watchdog notification. Only a firing one is a heartbeat: the
-// watchdog resolving means it stopped, which is the opposite of a beat.
-func beat(path string, p *webhook, a alert) {
-	status := or(a.Status, or(p.Status, "?"))
-	now := time.Now()
-	if strings.EqualFold(status, "firing") {
-		lastBeat.Lock()
-		lastBeat.at = now
-		lastBeat.Unlock()
-	}
-	record(fmt.Sprintf("ALERT-HEARTBEAT path=%s receiver=%s status=%s alert=%s at=%s",
-		path, or(p.Receiver, "?"), status, or(a.Labels["alertname"], "?"), now.UTC().Format(time.RFC3339)))
-}
-
-// Heartbeat is the alert path's pulse.
-type Heartbeat struct {
-	// AgeSeconds is how long ago the last heartbeat arrived — or this process
-	// started, before its first.
-	AgeSeconds int64 `json:"ageSeconds"`
-	// LimitSeconds is how old the heartbeat may get before this answers 503.
-	LimitSeconds int64 `json:"limitSeconds"`
-}
-
-// handleHeartbeat reports whether the alert path's heartbeat is still arriving:
-// the dead-man's switch for paging. The o11y ruler fires one alert forever,
-// labelled watchdog="true", and every notification of it that reaches this
-// process is a heartbeat — recorded as ALERT-HEARTBEAT, never sent to a human.
-//
-// It answers 200 with the heartbeat's age while one arrived within the last 15
-// minutes, and 503 once none has. A 503 means the path from the ruler to this
-// receiver stopped — the ruler, its Alertmanager, or this process — which nothing
-// inside the cluster can be trusted to say, so something OUTSIDE it polls this and
-// pages on the 503. Process-local, like the replay ring: a restart starts the
-// clock again rather than answering 503 before the first beat can arrive.
-//
-// Example: {}
-func handleHeartbeat(_ context.Context, _ *cloud.Unit) (*Heartbeat, error) {
-	lastBeat.Lock()
-	at := lastBeat.at
-	lastBeat.Unlock()
-	age := time.Since(at).Round(time.Second)
-	if age > heartbeatWindow {
-		return nil, zip.Errorf(http.StatusServiceUnavailable,
-			"no heartbeat for %s (limit %s): the alert path has stopped", age, heartbeatWindow)
-	}
-	return &Heartbeat{AgeSeconds: int64(age / time.Second), LimitSeconds: int64(heartbeatWindow / time.Second)}, nil
-}
+// pages reports whether an alert is for a person. A rule states severity "none" to be
+// recorded and never paged.
+func pages(a alert) bool { return !strings.EqualFold(a.Labels["severity"], "none") }
 
 // record prints one line to the process log and joins the replay ring. Both or
 // neither — a line an operator can grep but not replay (or the reverse) is a

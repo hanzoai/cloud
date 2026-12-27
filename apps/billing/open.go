@@ -11,4 +11,6 @@ func init() {
 	spec.Open("/v1/billing/plans", http.MethodGet)
 	spec.Open("/v1/billing/invoices/hosted/:link", http.MethodGet)
 	spec.Open("/v1/billing/invoices/hosted/:link/pdf", http.MethodGet)
+	spec.Open("/v1/billing/catalog", http.MethodGet)
+	spec.Open("/v1/billing/discovery", http.MethodGet)
 }

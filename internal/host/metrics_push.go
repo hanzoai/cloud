@@ -16,23 +16,23 @@ package host
 
 import (
 	"context"
+	"errors"
 	"time"
 
-	dto "github.com/prometheus/client_model/go"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/env"
 	luxlog "lux.network/log"
 	luxmetric "lux.network/metric"
 )
 
-// metricsPushEvery is how often PushMetrics ships this process's registry.
+// metricsPushEvery is how often PushMetrics ships this process's measurements.
 const metricsPushEvery = time.Minute
 
 // PushMetrics ships this process's measurements to the o11y metrics receiver
 // named by O11Y_METRICS_ADDR, once a minute until ctx ends.
 //
-// The o11y process writes its own registry to the store in-process
-// (apps/o11y/metricspush.go). Every other process's registry is gathered by
+// The o11y process writes its own measurements to the store in-process
+// (apps/o11y/metricspush.go). Every other process's are read by
 // nothing, so a subsystem whose measurements must be seen — the platform cron's
 // schedule gauges, read by CronScheduleMissed, CronScheduleFailing and
 // BackupStale — calls this from the process that records them. Unset address,
@@ -43,7 +43,7 @@ const metricsPushEvery = time.Minute
 // name, and the receiver admits one connection per identity, so three pods
 // pushing as "cloud-workflow" would each knock the others off in turn and the
 // store would hold whichever batch landed last. A pod's identity is its own and
-// its batches carry it as service.instance.id, so the registries of three pods are
+// its batches carry it as service.instance.id, so the measurements of three pods are
 // three series and not one series written three times.
 func PushMetrics(ctx context.Context, log luxlog.Logger, service string) {
 	addr := env.Or("O11Y_METRICS_ADDR", "")
@@ -80,67 +80,12 @@ func PushMetrics(ctx context.Context, log luxlog.Logger, service string) {
 	log.Info("metrics push to o11y", "addr", addr, "every", metricsPushEvery, "service", service)
 }
 
-// pushMetricsOnce gathers the registry and ships it as one batch.
+// pushMetricsOnce reads this process's measurements and ships them as one batch. A
+// partial read is shipped and reported: one bad instrument costs itself alone.
 func pushMetricsOnce(ctx context.Context, exp *luxmetric.ZAPExporter) error {
-	fams, err := metricRegistry.Gather()
-	if err != nil {
+	fams, err := ReadMetrics(ctx)
+	if len(fams) == 0 {
 		return err
 	}
-	if len(fams) == 0 {
-		return nil
-	}
-	return exp.Export(ctx, luxFamilies(fams))
-}
-
-// luxFamilies restates Prometheus families in luxfi/metric's model, which is
-// what the ZAP exporter serializes and zapmetricreceiver decodes.
-func luxFamilies(in []*dto.MetricFamily) []*luxmetric.MetricFamily {
-	out := make([]*luxmetric.MetricFamily, 0, len(in))
-	for _, f := range in {
-		lf := &luxmetric.MetricFamily{Name: f.GetName(), Help: f.GetHelp(), Type: luxType(f.GetType())}
-		for _, m := range f.GetMetric() {
-			lm := luxmetric.Metric{}
-			for _, l := range m.GetLabel() {
-				lm.Labels = append(lm.Labels, luxmetric.LabelPair{Name: l.GetName(), Value: l.GetValue()})
-			}
-			switch f.GetType() {
-			case dto.MetricType_COUNTER:
-				lm.Value.Value = m.GetCounter().GetValue()
-			case dto.MetricType_GAUGE:
-				lm.Value.Value = m.GetGauge().GetValue()
-			case dto.MetricType_HISTOGRAM:
-				h := m.GetHistogram()
-				lm.Value.SampleCount, lm.Value.SampleSum = h.GetSampleCount(), h.GetSampleSum()
-				for _, b := range h.GetBucket() {
-					lm.Value.Buckets = append(lm.Value.Buckets, luxmetric.Bucket{UpperBound: b.GetUpperBound(), CumulativeCount: b.GetCumulativeCount()})
-				}
-			case dto.MetricType_SUMMARY:
-				s := m.GetSummary()
-				lm.Value.SampleCount, lm.Value.SampleSum = s.GetSampleCount(), s.GetSampleSum()
-				for _, q := range s.GetQuantile() {
-					lm.Value.Quantiles = append(lm.Value.Quantiles, luxmetric.Quantile{Quantile: q.GetQuantile(), Value: q.GetValue()})
-				}
-			default:
-				lm.Value.Value = m.GetUntyped().GetValue()
-			}
-			lf.Metrics = append(lf.Metrics, lm)
-		}
-		out = append(out, lf)
-	}
-	return out
-}
-
-func luxType(t dto.MetricType) luxmetric.MetricType {
-	switch t {
-	case dto.MetricType_COUNTER:
-		return luxmetric.MetricTypeCounter
-	case dto.MetricType_GAUGE:
-		return luxmetric.MetricTypeGauge
-	case dto.MetricType_HISTOGRAM:
-		return luxmetric.MetricTypeHistogram
-	case dto.MetricType_SUMMARY:
-		return luxmetric.MetricTypeSummary
-	default:
-		return luxmetric.MetricTypeUntyped
-	}
+	return errors.Join(err, exp.Export(ctx, fams))
 }

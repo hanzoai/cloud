@@ -54,6 +54,7 @@ import (
 	"hanzo.ai/cloud/client"
 	iampeer "hanzo.ai/cloud/client/iam"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
@@ -245,6 +246,42 @@ type line struct {
 	at map[string]int
 }
 
+// lineWire is a line as the deployment's cache keeps it; at is worked out again.
+type lineWire struct {
+	Ranked []entryWire `json:"ranked"`
+	Scored int         `json:"scored"`
+}
+
+type entryWire struct {
+	Org    string         `json:"org"`
+	Src    client.Sources `json:"src"`
+	Points int            `json:"points"`
+	Since  time.Time      `json:"since"`
+}
+
+// MarshalJSON writes the line for the cache. No answer carries it.
+func (l *line) MarshalJSON() ([]byte, error) {
+	w := lineWire{Ranked: make([]entryWire, len(l.ranked)), Scored: l.scored}
+	for i, e := range l.ranked {
+		w.Ranked[i] = entryWire{Org: e.org, Src: e.src, Points: e.points, Since: e.since}
+	}
+	return json.Marshal(w)
+}
+
+// UnmarshalJSON reads a line the cache kept.
+func (l *line) UnmarshalJSON(b []byte) error {
+	var w lineWire
+	if err := json.Unmarshal(b, &w); err != nil {
+		return err
+	}
+	*l = line{ranked: make([]entry, len(w.Ranked)), scored: w.Scored, at: make(map[string]int, len(w.Ranked))}
+	for i, e := range w.Ranked {
+		l.ranked[i] = entry{org: e.Org, src: e.Src, points: e.Points, since: e.Since}
+		l.at[e.Org] = i
+	}
+	return nil
+}
+
 // entry is org's entry, if it is on the line.
 func (l *line) entry(org string) (entry, bool) {
 	i, ok := l.at[org]
@@ -276,23 +313,26 @@ const lineTTL = time.Minute
 // stop: the read is shared, and one reader leaving must not fail it for the rest.
 const lineTimeout = 45 * time.Second
 
+// boardKeep is how long a board's last good read may stand in for a new one.
+const boardKeep = time.Hour
+
 // lines is the one shared read of the line.
-var lines memo[line]
+var lines = coord.Cached[*line]{Name: "leaderboard.line", Fresh: lineTTL, Keep: boardKeep}
 
 // directoryFn is IAM's directory, a variable so a test can answer it.
 var directoryFn = iampeer.IAMDirectory
 
 // resetStanding forgets what the public boards have read.
 func resetStanding() {
-	lines.reset()
-	pulses.reset()
-	galaxies.reset()
+	lines.Reset()
+	pulses.Reset()
+	galaxies.Reset()
 	badges.reset()
 }
 
 // current is the line, as the shared read last had it.
 func current(ctx context.Context, st *optinStore) (*line, error) {
-	return lines.get(lineTTL, func() (*line, error) { return readLine(ctx, st) })
+	return lines.Get(ctx, "all", func(ctx context.Context) (*line, error) { return readLine(ctx, st) })
 }
 
 // readLine reads every source and ranks the orgs.

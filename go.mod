@@ -80,7 +80,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	hanzo.ai/account v0.3.4
 	hanzo.ai/agent v1.0.19
-	hanzo.ai/ai v1.833.404-0.20261225181213-604a66cc76d7
+	hanzo.ai/ai v1.833.406
 	hanzo.ai/amqp v0.4.5
 	hanzo.ai/authz v1.10.60-0.20261227084507-15fee48fc33c
 	hanzo.ai/backoff v0.1.0

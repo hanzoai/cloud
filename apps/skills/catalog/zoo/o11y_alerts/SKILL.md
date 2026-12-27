@@ -1,7 +1,7 @@
 ---
 name: o11y_alerts
 version: "8.0.0"
-description: "Read o11y alerts: Returns the org's current alerts., Reports whether the alert path's heartbeat is still arriving: the dead-man's switch for paging., Replay the alert records this process took."
+description: "Read o11y alerts: Returns the org's current alerts., Replay the alert records this process took."
 ---
 
 # Zoo · O11Y · alerts
@@ -15,13 +15,11 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 ## Endpoints
 
 - `GET https://api.zoo.ngo/v1/o11y/alerts` — Returns the org's current alerts.
-- `GET https://api.zoo.ngo/v1/o11y/alerts/heartbeat` — Reports whether the alert path's heartbeat is still arriving: the dead-man's switch for paging.
 - `GET https://api.zoo.ngo/v1/o11y/alerts/last` — Replay the alert records this process took
 
 ## Response
 
 - `/v1/o11y/alerts` → `o11y.O11yAlertsOut` object with fields: `data`, `status`.
-- `/v1/o11y/alerts/heartbeat` → `o11y.Heartbeat` object with fields: `ageSeconds`, `limitSeconds`.
 - `/v1/o11y/alerts/last` → JSON object.
 
 ## Example

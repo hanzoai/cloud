@@ -66,11 +66,8 @@ import (
 	"time"
 	"zap-proto.io/zip"
 
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/otlptranslator"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	otelprom "go.opentelemetry.io/otel/exporters/prometheus"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -213,74 +210,23 @@ func TraceInprocEnabled() bool {
 	}
 }
 
-// metricRegistry is where this process's measurements are collected. It is
-// private and NOT prometheus.DefaultRegisterer: the default is a global that any
-// linked library can also write to, and the exposition served from it is a
-// published surface — what appears on it should be what this process chose to
-// instrument, not whatever happened to be compiled in.
-var metricRegistry = prometheus.NewRegistry()
-
-// MetricGatherer exposes the registry for the in-process push to the telemetry
-// store (apps/o11y/metricspush.go), which is the ONLY way measurements leave
-// this process now that Prometheus is retired.
+// installMeter installs this process's meter provider and returns its shutdown. The
+// provider is ALWAYS installed: without one every instrument in the process binds to
+// the global no-op and every measurement is discarded while the code looks perfectly
+// instrumented.
 //
-// The registry is no longer a PUBLISHED SURFACE — there is no exposition and no
-// scraper — it is the buffer the meter provider renders into and the push
-// drains, in the same family model the datastore receiver already speaks.
-// Handing out the Gatherer rather than the *Registry keeps the rule this
-// registry exists to enforce: what appears here is what this process chose to
-// instrument, so a reader cannot quietly become a registrant.
-func MetricGatherer() prometheus.Gatherer { return metricRegistry }
-
-// installMeter installs this process's meter provider and returns it with a
-// shutdown. The provider is ALWAYS installed and the shutdown is ALWAYS non-nil,
-// including when the exporter cannot be built — without a provider here every
-// instrument in the process binds to the global no-op and every measurement is
-// discarded while the code looks perfectly instrumented, which is exactly what
-// cloud's request counters (metrics_http.go) did before this existed.
-//
-// ONE reader, and NOBODY PULLS IT: the provider collects into this process's
-// registry (metricRegistry), and apps/o11y's metricspush.go gathers that
-// registry on a timer and writes it straight to the telemetry store in-process.
-// The registry is a buffer, not a published surface — no port is bound for it
-// and there is no exposition to scrape.
-//
-// It was a pull once, and briefly for a good reason: the store every metric
-// READER queried was VictoriaMetrics, VM was filled by scraping, and a push into
-// a store nothing reads is not a second transport but a missing one. That
-// premise is retired with VM. Every metric reader in this codebase now queries
-// the datastore — /v1/o11y/summary, status.go's up-inventory and
-// /v1/o11y/availability all go through apps/o11y/metricsgauge.go — so metrics
-// travel the same in-process road as traces and logs, to the same place, and the
-// measurements are once again where the readers look.
-func installMeter(log luxlog.Logger, res *resource.Resource) (*sdkmetric.MeterProvider, func(context.Context)) {
-	exp, err := otelprom.New(
-		otelprom.WithRegisterer(metricRegistry),
-		// Our instruments are already NAMED in Prometheus convention
-		// (hanzo_service_up, hanzo_http_requests_total,
-		// hanzo_service_probe_duration_seconds). Translating would append suffixes
-		// a second time and yield ..._seconds_seconds, so the series the prober
-		// writes would not be the series /v1/o11y/summary reads.
-		otelprom.WithTranslationStrategy(otlptranslator.NoTranslation),
-		// The instrumentation scope is a fact about which library emitted a point,
-		// not about the thing measured; as labels it multiplies every series
-		// without narrowing any query anyone runs.
-		otelprom.WithoutScopeInfo(),
-		// The scrape supplies this target's identity (job, instance). target_info
-		// would restate it under dotted label names that PromQL can only reach
-		// through quoting.
-		otelprom.WithoutTargetInfo(),
-	)
-	if err != nil {
-		log.Warn("metric reader unavailable; this process publishes no metrics", "err", err)
-		return nil, func(context.Context) {}
-	}
-	mp := sdkmetric.NewMeterProvider(
-		sdkmetric.WithReader(exp),
-		sdkmetric.WithResource(res),
-	)
+// Nothing scrapes it. [ReadMetrics] collects on demand, and the two pushes call it:
+// apps/o11y's metricspush.go writes to the telemetry store in-process, and
+// [PushMetrics] ships over ZAP from every other process. Names reach the store as
+// the instrument spells them; nothing appends a unit or a suffix, so the series an
+// instrument writes is the series a rule reads.
+func installMeter(log luxlog.Logger, res *resource.Resource) func(context.Context) {
+	r := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(r), sdkmetric.WithResource(res))
+	metricReader.Store(r)
 	otel.SetMeterProvider(mp)
-	return mp, func(ctx context.Context) {
+	return func(ctx context.Context) {
+		metricReader.CompareAndSwap(r, nil)
 		if err := mp.Shutdown(ctx); err != nil {
 			log.Warn("meter provider shutdown", "err", err)
 		}
@@ -328,7 +274,7 @@ func InstallTelemetry(ctx context.Context, log luxlog.Logger, serviceName string
 	// off O11Y_TRACES_ZAP_INPROCESS and hanzo_service_up silently stops existing,
 	// with /v1/o11y/summary answering 503 for a reason nothing in tracing explains.
 	// Two signals, two destinations, two decisions.
-	mp, stopMeter := installMeter(log, res)
+	stopMeter := installMeter(log, res)
 
 	// Seed the data-plane instruments the moment the provider exists.
 	//
@@ -338,7 +284,7 @@ func InstallTelemetry(ctx context.Context, log luxlog.Logger, serviceName string
 	// is indistinguishable in the store from one that was never built — which is
 	// exactly how span ingest stayed dead for four and a half months without a
 	// single rule being able to notice. Seeding at boot means zero is on the
-	// wire from the first scrape, and silence becomes a measurement.
+	// wire from the first push, and silence becomes a measurement.
 	planeInstruments()
 
 	// TRACES. Enabled when a ZAP endpoint is set OR (legacy) any OTLP endpoint is
@@ -432,8 +378,7 @@ func InstallTelemetry(ctx context.Context, log luxlog.Logger, serviceName string
 		"service.name", serviceName,
 		"environment", deploymentEnvironment(),
 		"inproc_sink", TraceInprocEnabled(),
-		"wire", wireDesc,
-		"metrics", mp != nil)
+		"wire", wireDesc)
 
 	return func(ctx context.Context) {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

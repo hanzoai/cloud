@@ -1413,7 +1413,7 @@
     },
     {
       "description": "Read benchmark catalog: Is the canonical benchmarks this arena reads — the id, title, axis, item count, upstream source and direction of each, with native marking the ones the standardized harness runs today..",
-      "digest": "sha256:76b28441dd75e2d17c29530776dd0c780cd5301466a9fa5656384e43848ea3bc",
+      "digest": "sha256:80f16f758231b75c1e15c59f75f05cc83f116b8f3e52fa01092a59bf867ce034",
       "name": "benchmark_catalog",
       "service": "benchmark",
       "type": "skill-md",
@@ -1421,7 +1421,7 @@
     },
     {
       "description": "Read benchmark claims: Lists the effective claims the caller may read, each labelled with the org that made it and the user who recorded it..",
-      "digest": "sha256:5deab81bd9625160f00784210a81d54eab15163f1520bdeb922591baebf5de23",
+      "digest": "sha256:53c40f273679e59b42641b5ffb58ecd554860c1ccfba912266f01e81ececdea0",
       "name": "benchmark_claims",
       "service": "benchmark",
       "type": "skill-md",
@@ -1440,7 +1440,7 @@
     },
     {
       "description": "Read benchmark history: Returns each model's measured score per run over time, oldest first, with the change between runs..",
-      "digest": "sha256:5a7e9ae484cad983914381c73c2b970b0be24af3a6d83d11847156ad83e01a93",
+      "digest": "sha256:14bdd1ebfb481cf9ed8fa4bc366e968c2bae3c89f3bc9590691a41fbd69ebb7e",
       "name": "benchmark_history",
       "service": "benchmark",
       "type": "skill-md",
@@ -1448,7 +1448,7 @@
     },
     {
       "description": "Read benchmark leaderboard: Answers one row per model for the benchmark named — what our own harness measured, beside what the vendor claims, and the gap between them..",
-      "digest": "sha256:2faa552c4adfa1bcf86cfd6c9483e18578a2f0c36de6607d63cf57d32b949686",
+      "digest": "sha256:a0d96764a3be8fd3f833b5ea86c5e12734cafe9f5f4fd57418fb8bb8ea0db4f0",
       "name": "benchmark_leaderboard",
       "service": "benchmark",
       "type": "skill-md",
@@ -1456,7 +1456,7 @@
     },
     {
       "description": "Read benchmark presets: Are the router blends available to compose from — a named set of model arms, the rank they escalate through and the panel width that bounds fan-out — each named for the model layer as enso-<name>..",
-      "digest": "sha256:5f24c6aa17ea805ef11e05ea8d3c4b09093bbed46b092fa8f9f686102efcb705",
+      "digest": "sha256:d0f69a2cc41baf8b7cc41849df104f8508140643fa64ee21c95a71f62cc2223a",
       "name": "benchmark_presets",
       "service": "benchmark",
       "type": "skill-md",
@@ -3265,7 +3265,7 @@
     },
     {
       "description": "Read experiment health: Is whether the experiments subsystem is mounted and serving in this process..",
-      "digest": "sha256:5a5e215b3ca0ed75a83474d45bf69bddeb1951751d39251bb99ceb4b9c10f3cf",
+      "digest": "sha256:df2ded0c3ae531175c4e9063a20f6a50c654093ce8434de0ff91824d05b5201e",
       "name": "experiment_health",
       "service": "experiment",
       "type": "skill-md",
@@ -4368,7 +4368,7 @@
     },
     {
       "description": "Read leaderboard bounty: Returns the ranked bug hunters and bounty contributors, and the recent bug and bounty awards..",
-      "digest": "sha256:65109baabfc513a1317da5d49c7a26dc43898f6c3441ffb1014f6f96f55cafaa",
+      "digest": "sha256:873f2c3232d9282e0f24a8be2c1cbc4984df5bdccceee32d459cb80ed6b0d72f",
       "name": "leaderboard_bounty",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4384,7 +4384,7 @@
     },
     {
       "description": "Read leaderboard galaxy: Returns every ranked org as a star, for a page to draw the community as a galaxy: each star holds its band in the reward program's level table, a coarse size (a factor of two), the star of the org that referred it, if any, and, only for the ranks the read",
-      "digest": "sha256:834281ee2276d75403ad17f5c986f9e67b0fd066173709095d90e49a275b71b0",
+      "digest": "sha256:3ca2127eb2b0c690aeaf28c6199e4e10815e6f9da87addb5769e159691f21bfe",
       "name": "leaderboard_galaxy",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4416,7 +4416,7 @@
     },
     {
       "description": "Read leaderboard pulse: Returns how fast the platform is being used and is spreading, as counts by day for thirty days and by hour for the last day: tokens used, orgs active, orgs signed up, orgs that came through a referral link, orgs using a model for the first time (with the m",
-      "digest": "sha256:f37057213871a7c2a51605c2b4dca089ec44fa3427d9db8ac4e2790d7d88ca4a",
+      "digest": "sha256:2dc13b64c249789d4dc0a61a19860ffc8870a3c7f0b120aa7fe3664da2de77af",
       "name": "leaderboard_pulse",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4424,7 +4424,7 @@
     },
     {
       "description": "Read leaderboard standing: Returns the public board of who has used and built the most on Hanzo, shown as a window around the reader..",
-      "digest": "sha256:6d9af879f150c870eb1ce1e20b740e7abd9ad7ebe15c719e8f61f71b210444b7",
+      "digest": "sha256:3c2022a3ff321007ff383cbb88e7aa244013413cce10d69854eb0f502d8c862d",
       "name": "leaderboard_standing",
       "service": "leaderboard",
       "type": "skill-md",
@@ -4850,8 +4850,8 @@
       "url": "/.well-known/agent-skills/notify_health/SKILL.md"
     },
     {
-      "description": "Read o11y alerts: Returns the org's current alerts., Reports whether the alert path's heartbeat is still arriving: the dead-man's switch for paging., Replay the alert records this process took.",
-      "digest": "sha256:66b024876cbb37e1558b50d2d80b90fa261ac3d63434166a2b1374acaf8744ed",
+      "description": "Read o11y alerts: Returns the org's current alerts., Replay the alert records this process took.",
+      "digest": "sha256:5bf52d8da8b98046bea422056c08f98ca9a8b60b911625e42449467024392cf8",
       "name": "o11y_alerts",
       "service": "o11y",
       "type": "skill-md",
@@ -5003,7 +5003,7 @@
     },
     {
       "description": "Read o11y global: Returns the deployment's global configuration: its public endpoints and which identity providers are enabled..",
-      "digest": "sha256:938ea4a6cf318109ff6551acdfa60f549037d901dd80ef1ed081d5c81118a370",
+      "digest": "sha256:29ad300b969636b9a72815f0b6425816ed047733fc0f655548898671b60eaf27",
       "name": "o11y_global",
       "service": "o11y",
       "type": "skill-md",
@@ -5011,7 +5011,7 @@
     },
     {
       "description": "Read o11y health: Reports service health..",
-      "digest": "sha256:9d5b39b5805060b51c3102bc211f108b4b892f069af1e9e4f75a8f5ad904327b",
+      "digest": "sha256:ce008f4a1bbac1858f4bc19b67c03cf0a3daf86f0a8a06036759159b194f7d52",
       "name": "o11y_health",
       "service": "o11y",
       "type": "skill-md",
@@ -5019,7 +5019,7 @@
     },
     {
       "description": "Read o11y healthz: Health of the observability runtime's services.",
-      "digest": "sha256:4763d28efa8197cc7ba154c75520e4730f75402d94583ee40d75203558f1eef9",
+      "digest": "sha256:0cc33becf4b41904439f0e732befa7fd3ba23f67a40d4f5d5a019cf6c603ce5e",
       "name": "o11y_healthz",
       "service": "o11y",
       "type": "skill-md",
@@ -5083,7 +5083,7 @@
     },
     {
       "description": "Read o11y livez: Liveness of the observability process.",
-      "digest": "sha256:46b4d800a996e6c001fc5e2bfc33236c1d5a7a61312871929496f882f52fffd2",
+      "digest": "sha256:89620ab5df5010c27dda8cd05aa08a64d20c2ee253e0da0054d57db349f4aa7a",
       "name": "o11y_livez",
       "service": "o11y",
       "type": "skill-md",
@@ -5251,7 +5251,7 @@
     },
     {
       "description": "Read o11y readyz: Readiness of the observability runtime to serve.",
-      "digest": "sha256:de514118397bb3907af1907360046c0c711bdaa5f690a6a74889733b07b837c5",
+      "digest": "sha256:18bec2451133a6e2bb84b1e0e7ea5d6ae537aed7cc190fb1dc918ac7263e2e11",
       "name": "o11y_readyz",
       "service": "o11y",
       "type": "skill-md",
@@ -5411,7 +5411,7 @@
     },
     {
       "description": "Read o11y version: Reports the running build: its version, whether an enterprise edition is present (\"N\" in this build), and whether first-user setup has completed..",
-      "digest": "sha256:5c43635483d16b5c47423146ffab393e78711afbf62ade45538fcc982c22e97e",
+      "digest": "sha256:f790fc0a47f146a1b133875daf9e009f92d42e16725a47c5e01ade566362f56f",
       "name": "o11y_version",
       "service": "o11y",
       "type": "skill-md",
@@ -6439,7 +6439,7 @@
     },
     {
       "description": "Read science health: Reports liveness of the /v1/science composition surface..",
-      "digest": "sha256:ddff039de254acd5caf8963978a3ab2bd74ba4bd312da33c948f12fbf5bf8a21",
+      "digest": "sha256:a40a00d3c8ae35b72399abee252756f867f40e85ae1db68a28d0024a4c3acff1",
       "name": "science_health",
       "service": "science",
       "type": "skill-md",
@@ -6487,7 +6487,7 @@
     },
     {
       "description": "Read science topology: Returns the Unified Hanzo Science composition map linking the nine canonical operations (design..publish) onto the eight existing Hanzo APIs with zero duplicate evidence databases..",
-      "digest": "sha256:03448ef03ee84ba74d85e5b8a26573d90f660855016d86c9633bbafaec3f1eab",
+      "digest": "sha256:fe1b9bede1e7e21b26f14e2376c7e519a64cc32dbcee25c1a766178ea1480d40",
       "name": "science_topology",
       "service": "science",
       "type": "skill-md",

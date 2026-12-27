@@ -29,7 +29,7 @@
     },
     {
       "description": "Read science health: Reports liveness of the /v1/science composition surface..",
-      "digest": "sha256:ddff039de254acd5caf8963978a3ab2bd74ba4bd312da33c948f12fbf5bf8a21",
+      "digest": "sha256:a40a00d3c8ae35b72399abee252756f867f40e85ae1db68a28d0024a4c3acff1",
       "name": "science_health",
       "service": "science",
       "type": "skill-md",
@@ -77,7 +77,7 @@
     },
     {
       "description": "Read science topology: Returns the Unified Hanzo Science composition map linking the nine canonical operations (design..publish) onto the eight existing Hanzo APIs with zero duplicate evidence databases..",
-      "digest": "sha256:03448ef03ee84ba74d85e5b8a26573d90f660855016d86c9633bbafaec3f1eab",
+      "digest": "sha256:fe1b9bede1e7e21b26f14e2376c7e519a64cc32dbcee25c1a766178ea1480d40",
       "name": "science_topology",
       "service": "science",
       "type": "skill-md",

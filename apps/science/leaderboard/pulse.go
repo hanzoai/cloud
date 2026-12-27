@@ -31,6 +31,7 @@ import (
 	"hanzo.ai/cloud/client"
 	referralpeer "hanzo.ai/cloud/client/referral"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"zap-proto.io/zip"
 )
 
@@ -105,7 +106,7 @@ type PulseView struct {
 type reader interface{ Warn(msg string, args ...any) }
 
 // pulses is the one shared read of the pulse.
-var pulses memo[PulseView]
+var pulses = coord.Cached[*PulseView]{Name: "leaderboard.pulse", Fresh: pulseTTL, Keep: boardKeep}
 
 // stamp reads a time cell: the driver's time.Time, or a string a JSON transport gives.
 func stamp(v any) (time.Time, bool) {
@@ -328,7 +329,7 @@ func readPulse(ctx context.Context, log reader) (*PulseView, error) {
 // Example: {}
 func (o boardOps) pulse(ctx context.Context, _ *cloud.Unit) (*PulseView, error) {
 	noStore(ctx)
-	v, err := pulses.get(pulseTTL, func() (*PulseView, error) { return readPulse(ctx, o.s.Log) })
+	v, err := pulses.Get(ctx, "all", func(ctx context.Context) (*PulseView, error) { return readPulse(ctx, o.s.Log) })
 	if err != nil {
 		return nil, zip.Errorf(503, "the pulse could not be read")
 	}

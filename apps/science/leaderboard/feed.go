@@ -374,7 +374,7 @@ func (h *hub) read(ctx context.Context) {
 		tried = h.triedNow()
 	}
 	h.observe(l, tried, nowFn())
-	if p, err := pulses.get(pulseTTL, func() (*PulseView, error) { return readPulse(ctx, h.log) }); err == nil {
+	if p, err := pulses.Get(ctx, "all", func(ctx context.Context) (*PulseView, error) { return readPulse(ctx, h.log) }); err == nil {
 		h.hourly(p)
 	}
 }

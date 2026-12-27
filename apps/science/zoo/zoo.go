@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"zap-proto.io/zip"
 )
 
@@ -37,12 +38,20 @@ type state struct {
 	store    *zooStore
 	tracker  *zooTracker
 	hub      *eventHub
+	// public is each org's public research, and catalog the model list: neither
+	// varies by who asks, and both cost a second or more to read.
+	public  coord.Cached[ResearchData]
+	catalog coord.Cached[[]CatalogModelEntry]
 }
 
 var (
 	mountedMu     sync.Mutex
 	mountedStates []*state
 )
+
+// publicKeep bounds how long work an org has just made private can still be
+// answered here.
+const publicKeep = 2 * time.Minute
 
 // Use mounts the embedded /v1/zoo/* plugin on app using default in-process
 // plane clients (apps/research, apps/ai) and the 15s-cached public chain reader.
@@ -64,6 +73,8 @@ func UseWithOptions(app cloud.Router, deps cloud.Deps, opt Options) error {
 		store:    zs,
 		tracker:  newZooTracker(b, opt),
 		hub:      newEventHub(),
+		public:   coord.Cached[ResearchData]{Name: "zoo.research", Fresh: 30 * time.Second, Keep: publicKeep},
+		catalog:  coord.Cached[[]CatalogModelEntry]{Name: "zoo.catalog", Fresh: time.Minute, Keep: time.Hour},
 	}
 	if st.research == nil {
 		st.research = planeResearchSource{}
@@ -158,7 +169,22 @@ type ops struct{ s *cloud.Service[*state] }
 // loadResearch fetches canonical research data with strict visibility isolation
 // and graceful degradation when the research peer is unavailable.
 func (o ops) loadResearch(ctx context.Context, org string, includePrivate bool) (ResearchData, error) {
-	data, err := o.s.State.research.Snapshot(ctx, org, includePrivate)
+	read := func(ctx context.Context) (ResearchData, error) {
+		return o.s.State.research.Snapshot(ctx, org, includePrivate)
+	}
+	var data ResearchData
+	var err error
+	if includePrivate {
+		data, err = read(ctx)
+	} else {
+		data, err = o.s.State.public.Get(ctx, org, func(ctx context.Context) (ResearchData, error) {
+			d, err := read(ctx)
+			if err != nil {
+				return d, err
+			}
+			return filterPublicResearch(d), nil
+		})
+	}
 	if err != nil {
 		// Propagate explicit 403/401 auth refusals; degrade gracefully on transport/peer errors.
 		var he *zip.HTTPError
@@ -168,14 +194,11 @@ func (o ops) loadResearch(ctx context.Context, org string, includePrivate bool) 
 		o.s.Log.Warn("zoo: research snapshot degraded", "org", org, "err", err)
 		return ResearchData{Org: org, PublicOnly: !includePrivate}, nil
 	}
-	if !includePrivate {
-		data = filterPublicResearch(data)
-	}
 	return data, nil
 }
 
 func (o ops) loadCatalog(ctx context.Context) []CatalogModelEntry {
-	rows, err := o.s.State.models.ListModels(ctx)
+	rows, err := o.s.State.catalog.Get(ctx, "all", o.s.State.models.ListModels)
 	if err != nil {
 		o.s.Log.Warn("zoo: model catalog degraded", "err", err)
 		return nil

@@ -22,7 +22,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/sdk/resource"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
 	"hanzo.ai/o11y/pkg/zapmetricreceiver"
@@ -66,10 +69,7 @@ func TestPushMetricsReachesTheReceiver(t *testing.T) {
 	}
 	defer rcv.Stop()
 
-	g := prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "test_push_last_action_timestamp_seconds", Help: "test"}, []string{"entry"})
-	metricRegistry.MustRegister(g)
-	defer metricRegistry.Unregister(g)
-	g.WithLabelValues("cron-sql-backup").Set(1790776417)
+	measure(t, "test_push_last_action_timestamp_seconds", 1790776417, attribute.String("entry", "cron-sql-backup"))
 
 	exp, err := luxmetric.NewZAPExporter(luxmetric.ZAPExporterConfig{Endpoint: "127.0.0.1:" + strconv.Itoa(port), AppName: "cloud"})
 	if err != nil {
@@ -138,10 +138,7 @@ func TestEveryPodPushesUnderItsOwnName(t *testing.T) {
 	}
 	defer rcv.Stop()
 
-	g := prometheus.NewGauge(prometheus.GaugeOpts{Name: "test_pods_gauge", Help: "test"})
-	metricRegistry.MustRegister(g)
-	defer metricRegistry.Unregister(g)
-	g.Set(1)
+	measure(t, "test_pods_gauge", 1)
 
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -167,5 +164,96 @@ func TestEveryPodPushesUnderItsOwnName(t *testing.T) {
 			t.Fatalf("the receiver heard %d of %d pods: %v", n, len(pods), heard)
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// measure installs a meter provider for the test and records one gauge through it.
+func measure(t *testing.T, name string, v float64, attrs ...attribute.KeyValue) {
+	t.Helper()
+	prev := otel.GetMeterProvider()
+	stop := installMeter(luxlog.New("test"), resource.Empty())
+	t.Cleanup(func() {
+		stop(context.Background())
+		otel.SetMeterProvider(prev)
+	})
+	g, err := otel.GetMeterProvider().Meter("test").Float64Gauge(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Record(t.Context(), v, metric.WithAttributes(attrs...))
+}
+
+// What a read says of each instrument is what the store files: a sum that only grows
+// is a counter, one that can fall is a gauge, a histogram's buckets accumulate, and
+// one name from two scopes is one family.
+func TestReadMetricsStatesEveryInstrument(t *testing.T) {
+	measure(t, "g", 0, attribute.String("service", "iam"))
+	ctx, mp := t.Context(), otel.GetMeterProvider()
+	c, _ := mp.Meter("a").Int64Counter("c_total")
+	c.Add(ctx, 2, metric.WithAttributes(attribute.String("k", "a")))
+	c2, _ := mp.Meter("b").Int64Counter("c_total")
+	c2.Add(ctx, 3, metric.WithAttributes(attribute.String("k", "b")))
+	u, _ := mp.Meter("a").Int64UpDownCounter("u")
+	u.Add(ctx, -4)
+	h, _ := mp.Meter("a").Float64Histogram("h_seconds", metric.WithExplicitBucketBoundaries(1, 5))
+	for _, v := range []float64{0.5, 2, 3, 9} {
+		h.Record(ctx, v)
+	}
+
+	fams, err := ReadMetrics(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]*luxmetric.MetricFamily{}
+	for _, f := range fams {
+		if by[f.Name] != nil {
+			t.Errorf("%s is two families", f.Name)
+		}
+		by[f.Name] = f
+	}
+	for name, kind := range map[string]luxmetric.MetricType{
+		"g": luxmetric.MetricTypeGauge, "c_total": luxmetric.MetricTypeCounter,
+		"u": luxmetric.MetricTypeGauge, "h_seconds": luxmetric.MetricTypeHistogram,
+	} {
+		if by[name] == nil || by[name].Type != kind {
+			t.Fatalf("%s = %+v, want a %v", name, by[name], kind)
+		}
+	}
+	if m := by["g"].Metrics[0]; m.Value.Value != 0 || len(m.Labels) != 1 || m.Labels[0].Value != "iam" {
+		t.Errorf("gauge = %+v", m)
+	}
+	if n := len(by["c_total"].Metrics); n != 2 {
+		t.Errorf("c_total holds %d series, want both scopes'", n)
+	}
+	if v := by["u"].Metrics[0].Value.Value; v != -4 {
+		t.Errorf("u = %v", v)
+	}
+	v := by["h_seconds"].Metrics[0].Value
+	if v.SampleCount != 4 || v.SampleSum != 14.5 || len(v.Buckets) != 2 || v.Buckets[0].CumulativeCount != 1 || v.Buckets[1].CumulativeCount != 3 {
+		t.Errorf("histogram = %+v", v)
+	}
+}
+
+// TestReadMetricsHoldsWhatAModuleDeclares: a module this process embeds declares its
+// counters in the default registry, and they leave with the host's own.
+func TestReadMetricsHoldsWhatAModuleDeclares(t *testing.T) {
+	refused := luxmetric.NewCounterVec(luxmetric.CounterOpts{
+		Name: "test_read_refused", Help: "refusals",
+	}, []string{"provider"})
+	refused.WithLabelValues("vendor-a").Inc()
+	measure(t, "test_read_depth", 3)
+
+	fams, err := ReadMetrics(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	for _, f := range fams {
+		for _, m := range f.Metrics {
+			got[f.Name] += m.Value.Value
+		}
+	}
+	if got["test_read_refused"] != 1 || got["test_read_depth"] != 3 {
+		t.Fatalf("read %v, want the module's counter at 1 and the host's gauge at 3", got)
 	}
 }

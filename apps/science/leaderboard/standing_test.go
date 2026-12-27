@@ -720,7 +720,7 @@ func TestStandingIsCachedAndSurvivesABlip(t *testing.T) {
 			t.Fatalf("the warehouse was read %d times for two readers, want 1", n)
 		}
 		// Past the TTL a failed read serves the last good line.
-		lines.expire()
+		lines.Expire()
 		directoryFn = func(context.Context) (*client.Directory, error) { return nil, errors.New("iam down") }
 		if v, _ := standing(t, app, nil); !v.Available || v.Total != 44 {
 			t.Fatalf("a blip must serve the last line: %+v", v)

@@ -231,8 +231,7 @@ func TestRingIsBoundedAndKeepsTheNewest(t *testing.T) {
 	}
 }
 
-// The trail is the platform's: a stranger and an ordinary member are refused, the
-// heartbeat stays public.
+// The trail is the platform's: a stranger and an ordinary member are refused.
 func TestTheTrailIsAPlatformAdministrators(t *testing.T) {
 	a := alertsApp(t)
 	for _, path := range []string{"/v1/o11y/incidents", "/v1/o11y/alerts/last"} {
@@ -251,9 +250,6 @@ func TestTheTrailIsAPlatformAdministrators(t *testing.T) {
 		if code, _ := getAdmin(t, a, path); code != http.StatusOK {
 			t.Errorf("an administrator %s: %d", path, code)
 		}
-	}
-	if code, body := do(t, a, httptest.NewRequest(http.MethodGet, "/v1/o11y/alerts/heartbeat", nil)); code == http.StatusUnauthorized || code == http.StatusForbidden {
-		t.Errorf("the heartbeat is public: %d %s", code, body)
 	}
 }
 

@@ -20,123 +20,70 @@ import (
 	"testing"
 	"time"
 
-	dto "github.com/prometheus/client_model/go"
-
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	luxlog "lux.network/log"
+	luxmetric "lux.network/metric"
 
 	"hanzo.ai/cloud/internal/host"
 	"hanzo.ai/o11y/pkg/zapmetricreceiver"
 )
 
-//go:fix inline
-func f64(v float64) *float64 { return new(v) }
-
-//go:fix inline
-func u64(v uint64) *uint64 { return new(v) }
-
-// family builds one gathered family the way the registry hands it over.
-func family(name string, t dto.MetricType, ms ...*dto.Metric) *dto.MetricFamily {
-	return &dto.MetricFamily{Name: new(name), Type: t.Enum(), Metric: ms}
+func labelled(name, value string) []luxmetric.LabelPair {
+	return []luxmetric.LabelPair{{Name: name, Value: value}}
 }
 
-func labelled(pairs map[string]string) []*dto.LabelPair {
-	out := make([]*dto.LabelPair, 0, len(pairs))
-	for k, v := range pairs {
-		out = append(out, &dto.LabelPair{Name: new(k), Value: new(v)})
-	}
-	return out
-}
-
-// TestBatchFromCarriesEveryShape — the translation is the ONE encoder between
-// the registry and the store, so every shape the registry can hand over has to
-// arrive intact. A gauge that silently lost its labels, or a histogram that
-// arrived without buckets, would be a measurement the store cannot answer with.
+// Every shape a read hands over arrives intact: a gauge that lost its labels, or a
+// histogram without buckets, is a measurement the store cannot answer with.
 func TestBatchFromCarriesEveryShape(t *testing.T) {
 	now := time.Unix(1750000000, 0)
-	fams := []*dto.MetricFamily{
-		family("hanzo_service_up", dto.MetricType_GAUGE, &dto.Metric{
-			Label: labelled(map[string]string{"service": "iam"}),
-			Gauge: &dto.Gauge{Value: f64(0)},
-		}),
-		family("hanzo_plane_rows_written_total", dto.MetricType_COUNTER, &dto.Metric{
-			Label:   labelled(map[string]string{"table": "event.span"}),
-			Counter: &dto.Counter{Value: f64(8241)},
-		}),
-		family("hanzo_service_probe_duration_seconds", dto.MetricType_HISTOGRAM, &dto.Metric{
-			Histogram: &dto.Histogram{
-				SampleCount: u64(3), SampleSum: new(0.42),
-				Bucket: []*dto.Bucket{{UpperBound: new(0.5), CumulativeCount: u64(2)}},
-			},
-		}),
-	}
+	b := batchFrom([]*luxmetric.MetricFamily{
+		{Name: "hanzo_service_up", Type: luxmetric.MetricTypeGauge, Metrics: []luxmetric.Metric{
+			{Labels: labelled("service", "iam")},
+		}},
+		{Name: "hanzo_plane_rows_written_total", Type: luxmetric.MetricTypeCounter, Metrics: []luxmetric.Metric{
+			{Labels: labelled("table", "event.span"), Value: luxmetric.MetricValue{Value: 8241}},
+		}},
+		{Name: "hanzo_service_probe_duration_seconds", Type: luxmetric.MetricTypeHistogram, Metrics: []luxmetric.Metric{
+			{Value: luxmetric.MetricValue{SampleCount: 3, SampleSum: 0.42, Buckets: []luxmetric.Bucket{{UpperBound: 0.5, CumulativeCount: 2}}}},
+		}},
+	}, now)
 
-	b := batchFrom(fams, now)
-
-	if b.AppName != metricsPushAppName {
-		t.Fatalf("app name = %q", b.AppName)
-	}
-	if b.TimestampNs != now.UnixNano() {
-		t.Fatalf("timestamp = %d, want %d", b.TimestampNs, now.UnixNano())
+	if b.AppName != metricsPushAppName || b.TimestampNs != now.UnixNano() {
+		t.Fatalf("envelope = %q at %d", b.AppName, b.TimestampNs)
 	}
 	if len(b.Families) != 3 {
 		t.Fatalf("got %d families, want 3", len(b.Families))
 	}
-
-	// The gauge whose ZERO is the whole point: hanzo_service_up == 0 is a real
-	// negative answer, and a translation that dropped a zero value would turn a
-	// down service into a missing one.
+	// The gauge whose ZERO is the point: a dropped zero turns a down service into a
+	// missing one.
 	up := b.Families[0]
-	if up.Name != "hanzo_service_up" || up.Type != "gauge" {
-		t.Fatalf("gauge family = %+v", up)
-	}
-	if up.Metrics[0].Value == nil || *up.Metrics[0].Value != 0 {
-		t.Fatalf("a zero gauge did not survive: %+v", up.Metrics[0].Value)
+	if up.Type != "gauge" || up.Metrics[0].Value == nil || *up.Metrics[0].Value != 0 {
+		t.Fatalf("a zero gauge did not survive: %+v", up)
 	}
 	if up.Metrics[0].Labels["service"] != "iam" {
 		t.Fatalf("labels lost: %+v", up.Metrics[0].Labels)
 	}
-
 	if c := b.Families[1]; c.Type != "counter" || *c.Metrics[0].Value != 8241 {
 		t.Fatalf("counter family = %+v", c)
 	}
-
 	h := b.Families[2]
-	if h.Type != "histogram" {
-		t.Fatalf("histogram type = %q", h.Type)
-	}
-	if h.Metrics[0].SampleCount == nil || *h.Metrics[0].SampleCount != 3 {
-		t.Fatalf("histogram count lost")
+	if h.Type != "histogram" || h.Metrics[0].Value != nil || h.Metrics[0].SampleCount == nil || *h.Metrics[0].SampleCount != 3 || *h.Metrics[0].SampleSum != 0.42 {
+		t.Fatalf("histogram family = %+v", h)
 	}
 	if len(h.Metrics[0].Buckets) != 1 || h.Metrics[0].Buckets[0].CumulativeCount != 2 {
 		t.Fatalf("histogram buckets lost: %+v", h.Metrics[0].Buckets)
 	}
 }
 
-// An untyped sample is a number read at a moment, which is a gauge. The store
-// has no third option, so collapsing is correct — and pinned, because silently
-// dropping untyped families would lose whatever a linked library registered.
-func TestUntypedBecomesGauge(t *testing.T) {
-	b := batchFrom([]*dto.MetricFamily{
-		family("odd", dto.MetricType_UNTYPED, &dto.Metric{Untyped: &dto.Untyped{Value: f64(7)}}),
-	}, time.Now())
-	if len(b.Families) != 1 || b.Families[0].Type != "gauge" {
-		t.Fatalf("untyped did not collapse to gauge: %+v", b.Families)
-	}
-	if *b.Families[0].Metrics[0].Value != 7 {
-		t.Fatalf("untyped value lost")
-	}
-}
-
 // Families with no samples are dropped rather than written empty: a row that
 // names a metric and carries no measurement is not a measurement.
 func TestEmptyFamiliesAreDropped(t *testing.T) {
-	b := batchFrom([]*dto.MetricFamily{
-		family("nothing", dto.MetricType_GAUGE),
+	b := batchFrom([]*luxmetric.MetricFamily{
+		{Name: "nothing", Type: luxmetric.MetricTypeGauge},
 		nil,
-		family("", dto.MetricType_GAUGE, &dto.Metric{Gauge: &dto.Gauge{Value: f64(1)}}),
+		{Type: luxmetric.MetricTypeGauge, Metrics: []luxmetric.Metric{{}}},
 	}, time.Now())
 	if len(b.Families) != 0 {
 		t.Fatalf("empty/unnamed families survived: %+v", b.Families)
@@ -145,8 +92,7 @@ func TestEmptyFamiliesAreDropped(t *testing.T) {
 
 // TestPushOnceReachesTheSink drives the WHOLE real path end to end: install the
 // process meter provider, record through the ordinary OTel API, then push. What
-// arrives at the sink is what a scrape would have collected — which is the
-// proof the scrape is no longer needed.
+// arrives at the sink is what was recorded.
 func TestPushOnceReachesTheSink(t *testing.T) {
 	shutdown := host.InstallTelemetry(context.Background(), luxlog.New("test"), "cloud-test")
 	t.Cleanup(func() { shutdown(context.Background()) })

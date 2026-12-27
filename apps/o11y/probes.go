@@ -132,6 +132,7 @@ var fleetTargets = []prober.Target{
 	{Name: "datastore", URL: "http://datastore-http.zt:8123/ping"},
 	{Name: "billing", URL: "http://cloud-http.zt:8000/v1/billing/health"},
 	{Name: "cloud", URL: "http://cloud-http.zt:8000/v1/health"},
+	{Name: "compute", URL: "http://cloud-http.zt:8000/v1/compute/health"},
 	{Name: "base", URL: "http://cloud-http.zt:8000/v1/base/health"},
 	// console.hanzo.ai was retired in favor of platform.hanzo.ai (universe#344).
 	{Name: "platform", URL: "https://platform.hanzo.ai/v1/health"},

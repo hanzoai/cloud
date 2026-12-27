@@ -277,7 +277,7 @@ func TestIDsAreOpaqueAndConsistent(t *testing.T) {
 			t.Errorf("two readers, two sets of ids")
 		}
 		// A new read draws new ids: an id is of no use for following a star from one minute to the next.
-		galaxies.expire()
+		galaxies.Expire()
 		later, _ := galaxyOf(t, app, nil)
 		if len(later.Stars.ID) != 8 || slices.ContainsFunc(later.Stars.ID, func(id string) bool { return seen[id] }) {
 			t.Errorf("ids outlived their read: %q then %q", v.Stars.ID, later.Stars.ID)
@@ -330,7 +330,7 @@ func TestLinksAreAForest(t *testing.T) {
 			return out, nil
 		}
 		t.Cleanup(func() { referralEdgesFn = galaxyEdgesWere })
-		galaxies.reset()
+		galaxies.Reset()
 		v, _ := galaxyOf(t, app, nil)
 		up := map[string]string{}
 		for i, id := range v.Stars.ID {
@@ -484,8 +484,8 @@ func TestTheGalaxyIsReadOnceAMinuteAndSurvivesABlip(t *testing.T) {
 			t.Fatalf("three readers read the center %d times and the edges %d, want once each", centers, pages)
 		}
 		// Past the minute a source that fails serves the last good read: the same stars.
-		galaxies.expire()
-		lines.expire()
+		galaxies.Expire()
+		lines.Expire()
 		referralEdgesFn = func(context.Context, *client.ReferralEdgesIn) (*client.ReferralEdgeList, error) {
 			return nil, errors.New("referral down")
 		}
@@ -799,7 +799,7 @@ func TestBandsFallBackToTheSeededTableOnlyWhenTheProgramCannotBeRead(t *testing.
 					t.Errorf("%s: star %d band %d", name, i, v.Stars.Band[i])
 				}
 			}
-			galaxies.reset()
+			galaxies.Reset()
 		}
 	})
 }

@@ -17,14 +17,6 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"annq_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/o11y GET /v1/o11y/alerts/heartbeat", zip.Doc{
-		Description: "Reports whether the alert path's heartbeat is still arriving:\nthe dead-man's switch for paging. The o11y ruler fires one alert forever,\nlabelled watchdog=\"true\", and every notification of it that reaches this\nprocess is a heartbeat — recorded as ALERT-HEARTBEAT, never sent to a human.\n\nIt answers 200 with the heartbeat's age while one arrived within the last 15\nminutes, and 503 once none has. A 503 means the path from the ruler to this\nreceiver stopped — the ruler, its Alertmanager, or this process — which nothing\ninside the cluster can be trusted to say, so something OUTSIDE it polls this and\npages on the 503. Process-local, like the replay ring: a restart starts the\nclock again rather than answering 503 before the first beat can arrive.",
-		Fields: map[string]string{
-			"Heartbeat.ageSeconds":   "AgeSeconds is how long ago the last heartbeat arrived — or this process\nstarted, before its first.",
-			"Heartbeat.limitSeconds": "LimitSeconds is how old the heartbeat may get before this answers 503.",
-		},
-		Example: json.RawMessage(`{}`),
-	})
 	zip.Describe("hanzo.ai/cloud/apps/o11y GET /v1/o11y/alerts/last", zip.Doc{
 		Description: "Serves the ring as plain text, newest last, so `curl … | tail` reads\nin the order the records were made.",
 	})
@@ -279,7 +271,7 @@ func init() {
 		Example: json.RawMessage(`{"id":"annq_1","itemId":"annqi_1","status":"COMPLETED"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/o11y POST /o11y/alerts", zip.Doc{
-		Description: "Answers what the platform's own ruler holds firing: the active alerts\nnobody silenced or inhibited, in the o11y org the fleet's rules live in — the org the\negresses page as (CLOUD_ALERTS_ORG, hanzo by default). The watchdog is left out: it\nfires forever by design and says only that the ruler is alive.\n\nSuperAdmin only. A process with no alerting runtime answers 503 rather than an empty\nlist, because \"nothing is firing\" and \"nothing could be asked\" are opposite facts.",
+		Description: "Answers what the platform's own ruler holds firing: the active alerts\nnobody silenced or inhibited, in the o11y org the fleet's rules live in — the org the\negresses page as (CLOUD_ALERTS_ORG, hanzo by default). One whose severity is \"none\" is\nleft out, as it is from paging.\n\nSuperAdmin only. A process with no alerting runtime answers 503 rather than an empty\nlist, because \"nothing is firing\" and \"nothing could be asked\" are opposite facts.",
 		Fields: map[string]string{
 			"Field.name":     "Name is the field's name.",
 			"Field.value":    "Value is the field's value, verbatim.",

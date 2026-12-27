@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"hanzo.ai/namespace"
@@ -125,9 +124,8 @@ func carryLegacy(ctx context.Context, to *sql.DB, path string) error {
 // proper builds its own.
 func providerSettings() factory.ProviderSettings {
 	return factory.ProviderSettings{
-		Logger:               slog.Default(),
-		MeterProvider:        noop.NewMeterProvider(),
-		TracerProvider:       tracenoop.NewTracerProvider(),
-		PrometheusRegisterer: prometheus.NewRegistry(),
+		Logger:         slog.Default(),
+		MeterProvider:  noop.NewMeterProvider(),
+		TracerProvider: tracenoop.NewTracerProvider(),
 	}
 }

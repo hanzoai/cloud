@@ -1361,7 +1361,6 @@
    "delete_o11y_explorer_views_by_viewid",
    "delete_o11y_reviews_by_id",
    "delete_o11y_sentinel_projects_by_id",
-   "get_o11y_alerts_heartbeat",
    "get_o11y_autocomplete_aggregate_attributes",
    "get_o11y_autocomplete_attribute_keys",
    "get_o11y_autocomplete_attribute_values",

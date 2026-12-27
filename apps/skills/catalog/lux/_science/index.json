@@ -29,7 +29,7 @@
     },
     {
       "description": "Read science health: Reports liveness of the /v1/science composition surface..",
-      "digest": "sha256:118e3f0b1793dd700ae672de6f846008c57b36a7c18c027e731ec1956f2fe301",
+      "digest": "sha256:ff0acd18897c58d03d7545dbb38dacf0efeb8e91989b1a606e49ff3faa41068e",
       "name": "science_health",
       "service": "science",
       "type": "skill-md",
@@ -77,7 +77,7 @@
     },
     {
       "description": "Read science topology: Returns the Unified Lux Science composition map linking the nine canonical operations (design..publish) onto the eight existing Lux APIs with zero duplicate evidence databases..",
-      "digest": "sha256:4fdf001b73e78a1c93eae42a955e6175f17270bc7605944308e2ae7e1d8706fb",
+      "digest": "sha256:6f81ffadae64172f0fbeb69fd45af7d9564c791d8f09500ff15ae15dc1ab4ef7",
       "name": "science_topology",
       "service": "science",
       "type": "skill-md",

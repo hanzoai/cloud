@@ -4,11 +4,6 @@
 
 package o11y
 
-struct Heartbeat {
-    AgeSeconds   i64 @0
-    LimitSeconds i64 @8
-}
-
 struct IncidentsOut {
     Active    i64         @0
     Total     i64         @8
@@ -2092,17 +2087,6 @@ interface o11y {
     # events are not touched. Answers 204.
     # Callers need the editor role; the runtime's own gate enforces it.
     delete_o11y_sentinel_projects_by_id(req: O11ySentryProjectRef)
-    # Reports whether the alert path's heartbeat is still arriving:
-    # the dead-man's switch for paging. The o11y ruler fires one alert forever,
-    # labelled watchdog="true", and every notification of it that reaches this
-    # process is a heartbeat — recorded as ALERT-HEARTBEAT, never sent to a human.
-    # It answers 200 with the heartbeat's age while one arrived within the last 15
-    # minutes, and 503 once none has. A 503 means the path from the ruler to this
-    # receiver stopped — the ruler, its Alertmanager, or this process — which nothing
-    # inside the cluster can be trusted to say, so something OUTSIDE it polls this and
-    # pages on the 503. Process-local, like the replay ring: a restart starts the
-    # clock again rather than answering 503 before the first beat can arrive.
-    get_o11y_alerts_heartbeat() returns (rep: Heartbeat)
     # Lists the attributes usable as an aggregate target for
     # the given telemetry and operator — what a filter builder offers after the
     # aggregation is chosen.
@@ -2405,7 +2389,7 @@ interface o11y {
 }
 
 # ---------------------------------------------------------------------
-# 197 op(s) here. What follows is what this schema does not carry.
+# 196 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (7) — the value does not cross, and nothing fails:
 #   O11yErrorWithSpan.Timestamp  time.Time  (empty message)
@@ -2478,7 +2462,7 @@ interface o11y {
 #   PatchRuleByID  O11yRuleOut  o11y.O11yRuleOut  (reaches one)
 #   PatchRuleByID  O11yRuleUpdateIn.PostableRule  ruletypes.PostableRule  (reaches one)
 #   TestChannel  Receiver.GoogleChatConfigs  []*alertmanagertypes.GoogleChatReceiverConfig  (no wire form)
-#   TestChannel  Receiver.Receiver  config.Receiver  (reaches one)
+#   TestChannel  Receiver.Receiver  alerting.Receiver  (reaches one)
 #   TestChannelDeprecated  Receiver  alertmanagertypes.Receiver  (reaches one)
 #   TestRule  PostableRule  ruletypes.PostableRule  (reaches one)
 #   TestRuleNotification  PostableRule  ruletypes.PostableRule  (reaches one)

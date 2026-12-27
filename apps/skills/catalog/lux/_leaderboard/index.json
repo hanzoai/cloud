@@ -53,7 +53,7 @@
     },
     {
       "description": "Read leaderboard bounty: Returns the ranked bug hunters and bounty contributors, and the recent bug and bounty awards..",
-      "digest": "sha256:bbd09a44e41b919dfa567e59de2b5907b7f2f5a15c3671b6a8213501d9f66e3f",
+      "digest": "sha256:8b58d654ecf0a915f3cedb97ae63ff03be9219ecba2b87ae95e847ccf46f5fed",
       "name": "leaderboard_bounty",
       "service": "leaderboard",
       "type": "skill-md",
@@ -69,7 +69,7 @@
     },
     {
       "description": "Read leaderboard galaxy: Returns every ranked org as a star, for a page to draw the community as a galaxy: each star holds its band in the reward program's level table, a coarse size (a factor of two), the star of the org that referred it, if any, and, only for the ranks the read",
-      "digest": "sha256:ad0ce95beb7405b67d298fc92ab4fcd2334ef19b33a5199660fea2028575594e",
+      "digest": "sha256:d4978270b1af204aeec4f992ddcdd56af96571477656619d1d23ff214303ffa9",
       "name": "leaderboard_galaxy",
       "service": "leaderboard",
       "type": "skill-md",
@@ -101,7 +101,7 @@
     },
     {
       "description": "Read leaderboard pulse: Returns how fast the platform is being used and is spreading, as counts by day for thirty days and by hour for the last day: tokens used, orgs active, orgs signed up, orgs that came through a referral link, orgs using a model for the first time (with the m",
-      "digest": "sha256:901d3a689ace4f06ce5cba0e387c8f6ccd358d2f4f5804dc54916c9ff1588290",
+      "digest": "sha256:f8200688fd95f0f9f17f9f6a48889a30dfaf3383e293f0e1ed8679dcccf93dd1",
       "name": "leaderboard_pulse",
       "service": "leaderboard",
       "type": "skill-md",
@@ -109,7 +109,7 @@
     },
     {
       "description": "Read leaderboard standing: Returns the public board of who has used and built the most on Lux, shown as a window around the reader..",
-      "digest": "sha256:f5d7ba89cc26a3b2b809c273790e9cacb5f2f5bab8cc2960c2e79a93775103ff",
+      "digest": "sha256:70f59cc5d3484896ae66ed90f4e949b9054bc87a3e6550f2dd3ddd6e08229782",
       "name": "leaderboard_standing",
       "service": "leaderboard",
       "type": "skill-md",

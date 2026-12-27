@@ -41,14 +41,14 @@ func ruled(name, severity string, since time.Time, labels model.LabelSet) *alert
 	}}
 }
 
-// What reaches the console is what fired, oldest first: the watchdog, which fires
-// forever by design, is not an alert, and the ruler's bookkeeping labels are not facts
+// What reaches the console is what fired, oldest first: a severity of none is not
+// for a person, and the ruler's bookkeeping labels are not facts
 // about what fired.
-func TestFiringDropsTheHeartbeatAndTheBookkeeping(t *testing.T) {
+func TestFiringDropsSeverityNoneAndTheBookkeeping(t *testing.T) {
 	t0 := time.Date(2026, 10, 2, 1, 0, 0, 0, time.UTC)
 	got := firing(alertmanagertypes.DeprecatedGettableAlerts{
 		ruled("HanzoServiceDown", "critical", t0.Add(time.Minute), model.LabelSet{"service": "models"}),
-		ruled("HanzoMonitoringWatchdog", "none", t0, model.LabelSet{"watchdog": "true"}),
+		ruled("HanzoQuiet", "none", t0, nil),
 		ruled("AlertEgressFailing", "critical", t0, nil),
 		nil,
 	})

@@ -17,6 +17,7 @@ package host
 import (
 	"context"
 	"io"
+	luxlog "lux.network/log"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -24,13 +25,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/otlptranslator"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	otelprom "go.opentelemetry.io/otel/exporters/prometheus"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	"go.opentelemetry.io/otel/sdk/resource"
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/harness/planetest"
@@ -240,32 +239,15 @@ func TestAGateVerdictNamesWhoseProblemItIs(t *testing.T) {
 	}
 }
 
-// The series have to survive the step between the SDK and the store. The manual
-// reader above proves the instruments RECORD; the process writes them out through
-// the Prometheus exporter into cloud's own registry, which apps/o11y drains on a
-// timer, and a name the exporter rewrites is a name no alert rule matches.
-//
-// This is the step that has gone wrong here before — the estate ran four and a
-// half months of dead span ingest under a green dashboard — so it is measured
-// rather than reasoned about. The exporter is built exactly as installMeter builds
-// it, including NoTranslation, which is what keeps a unit from being appended to a
-// name that already carries one.
-func TestTheUsageSeriesReachTheRegistryUnrenamed(t *testing.T) {
-	reg := prometheus.NewRegistry()
-	exp, err := otelprom.New(
-		otelprom.WithRegisterer(reg),
-		otelprom.WithTranslationStrategy(otlptranslator.NoTranslation),
-		otelprom.WithoutScopeInfo(),
-		otelprom.WithoutTargetInfo(),
-	)
-	if err != nil {
-		t.Fatalf("exporter: %v", err)
-	}
+// The series have to survive the step between the SDK and the store: a name rewritten
+// on the way is a name no alert rule matches. So it is read the way both pushes read it.
+func TestTheUsageSeriesReachTheStoreUnrenamed(t *testing.T) {
 	prev := otel.GetMeterProvider()
-	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(exp)))
+	stop := installMeter(luxlog.New("test"), resource.Empty())
 	usageOnce = sync.Once{}
 	usageDebits, usageGate, usageCharged, usageTokens = nil, nil, nil, nil
 	t.Cleanup(func() {
+		stop(context.Background())
 		otel.SetMeterProvider(prev)
 		usageOnce = sync.Once{}
 		usageDebits, usageGate, usageCharged, usageTokens = nil, nil, nil, nil
@@ -281,13 +263,13 @@ func TestTheUsageSeriesReachTheRegistryUnrenamed(t *testing.T) {
 		t.Fatalf("usage records = %d, want 1", fc.usages())
 	}
 
-	families, err := reg.Gather()
+	families, err := ReadMetrics(t.Context())
 	if err != nil {
-		t.Fatalf("gather: %v", err)
+		t.Fatalf("read: %v", err)
 	}
 	seen := map[string]bool{}
 	for _, f := range families {
-		seen[f.GetName()] = true
+		seen[f.Name] = true
 	}
 	for _, name := range []string{
 		"hanzo_usage_gate_total",
@@ -301,7 +283,7 @@ func TestTheUsageSeriesReachTheRegistryUnrenamed(t *testing.T) {
 				got = append(got, n)
 			}
 			sort.Strings(got)
-			t.Fatalf("%s is absent from the registry apps/o11y drains — an alert rule on it "+
+			t.Fatalf("%s is absent from what the pushes read — an alert rule on it "+
 				"would match nothing. Present: %v", name, got)
 		}
 	}

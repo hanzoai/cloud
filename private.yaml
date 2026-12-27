@@ -52041,6 +52041,10 @@ components:
           items:
             type: string
           type: array
+        mutedBy:
+          items:
+            type: string
+          type: array
         silencedBy:
           items:
             type: string
@@ -52754,8 +52758,6 @@ components:
       properties:
         NotifierConfig:
           $ref: '#/components/schemas/o11y.NotifierConfig'
-        avatar_url:
-          type: string
         content:
           type: string
         http_config:
@@ -52763,8 +52765,6 @@ components:
         message:
           type: string
         title:
-          type: string
-        username:
           type: string
         webhook_url: {}
         webhook_url_file:
@@ -53433,20 +53433,6 @@ components:
           type: string
         value: {}
       type: object
-    o11y.Heartbeat:
-      properties:
-        ageSeconds:
-          description: |-
-            AgeSeconds is how long ago the last heartbeat arrived — or this process
-            started, before its first.
-          format: int64
-          type: integer
-        limitSeconds:
-          description: LimitSeconds is how old the heartbeat may get before this answers
-            503.
-          format: int64
-          type: integer
-      type: object
     o11y.Host:
       properties:
         is_default:
@@ -53679,37 +53665,6 @@ components:
             observation.
           type: string
       type: object
-    o11y.IncidentioConfig:
-      properties:
-        NotifierConfig:
-          $ref: '#/components/schemas/o11y.NotifierConfig'
-        alert_source_token:
-          description: AlertSourceToken is the key used to authenticate with the alert
-            source in incident.io.
-        alert_source_token_file:
-          type: string
-        http_config:
-          $ref: '#/components/schemas/o11y.HTTPClientConfig'
-        max_alerts:
-          description: |-
-            MaxAlerts is the maximum number of alerts to be sent per incident.io message.
-            Alerts exceeding this threshold will be truncated. Setting this to 0
-            allows an unlimited number of alerts. Note that if the payload exceeds
-            incident.io's size limits, you will receive a 429 response and alerts
-            will not be ingested.
-          format: uint64
-          type: integer
-        timeout:
-          description: |-
-            Timeout is the maximum time allowed to invoke incident.io. Setting this to 0
-            does not impose a timeout.
-          format: int64
-          type: integer
-        url:
-          description: URL to send POST request to.
-        url_file:
-          type: string
-      type: object
     o11y.IncidentsOut:
       properties:
         active:
@@ -53895,14 +53850,9 @@ components:
       properties:
         NotifierConfig:
           $ref: '#/components/schemas/o11y.NotifierConfig'
-        api_type:
-          type: string
         api_url: {}
-        custom_fields:
-          additionalProperties: {}
-          type: object
         description:
-          $ref: '#/components/schemas/o11y.JiraFieldConfig'
+          type: string
         http_config:
           $ref: '#/components/schemas/o11y.HTTPClientConfig'
         issue_type:
@@ -53915,24 +53865,7 @@ components:
           type: string
         project:
           type: string
-        reopen_duration: {}
-        reopen_transition:
-          type: string
-        resolve_transition:
-          type: string
         summary:
-          $ref: '#/components/schemas/o11y.JiraFieldConfig'
-        wont_fix_resolution:
-          type: string
-      type: object
-    o11y.JiraFieldConfig:
-      properties:
-        enable_update:
-          description: EnableUpdate indicates whether this field should be omitted
-            when updating an existing issue.
-          type: boolean
-        template:
-          description: Template is the template string used to render the field.
           type: string
       type: object
     o11y.JobListRecord:
@@ -54176,91 +54109,19 @@ components:
         webhook_url_file:
           type: string
       type: object
-    o11y.MattermostAttachment:
-      properties:
-        author_icon:
-          type: string
-        author_link:
-          type: string
-        author_name:
-          type: string
-        color:
-          type: string
-        fallback:
-          type: string
-        fields:
-          items:
-            $ref: '#/components/schemas/o11y.MattermostField'
-          type: array
-        footer:
-          type: string
-        footer_icon:
-          type: string
-        image_url:
-          type: string
-        pretext:
-          type: string
-        text:
-          type: string
-        thumb_url:
-          type: string
-        title:
-          type: string
-        title_link:
-          type: string
-      type: object
     o11y.MattermostConfig:
       properties:
         NotifierConfig:
           $ref: '#/components/schemas/o11y.NotifierConfig'
-        attachments:
-          items:
-            $ref: '#/components/schemas/o11y.MattermostAttachment'
-          type: array
         channel:
           type: string
         http_config:
           $ref: '#/components/schemas/o11y.HTTPClientConfig'
-        icon_emoji:
-          type: string
-        icon_url:
-          type: string
-        priority:
-          $ref: '#/components/schemas/o11y.MattermostPriority'
-        props:
-          $ref: '#/components/schemas/o11y.MattermostProps'
         text:
-          type: string
-        type:
           type: string
         username:
           type: string
         webhook_url: {}
-        webhook_url_file:
-          type: string
-      type: object
-    o11y.MattermostField:
-      properties:
-        short:
-          type: boolean
-        title:
-          type: string
-        value:
-          type: string
-      type: object
-    o11y.MattermostPriority:
-      properties:
-        persistent_notifications:
-          type: boolean
-        priority:
-          type: string
-        requested_ack:
-          type: boolean
-      type: object
-    o11y.MattermostProps:
-      properties:
-        card:
-          type: string
       type: object
     o11y.MetricsComponentEntry:
       properties:
@@ -61801,24 +61662,16 @@ components:
       properties:
         NotifierConfig:
           $ref: '#/components/schemas/o11y.NotifierConfig'
-        device:
-          type: string
-        expire:
-          format: int64
-          type: integer
+        expire: {}
         html:
           type: boolean
         http_config:
           $ref: '#/components/schemas/o11y.HTTPClientConfig'
         message:
           type: string
-        monospace:
-          type: boolean
         priority:
           type: string
-        retry:
-          format: int64
-          type: integer
+        retry: {}
         sound:
           type: string
         title:
@@ -61826,9 +61679,6 @@ components:
         token: {}
         token_file:
           type: string
-        ttl:
-          format: int64
-          type: integer
         url:
           type: string
         url_title:
@@ -61922,10 +61772,6 @@ components:
           items:
             $ref: '#/components/schemas/o11y.EmailConfig'
           type: array
-        incidentio_configs:
-          items:
-            $ref: '#/components/schemas/o11y.IncidentioConfig'
-          type: array
         jira_configs:
           items:
             $ref: '#/components/schemas/o11y.JiraConfig'
@@ -61989,6 +61835,10 @@ components:
           items:
             $ref: '#/components/schemas/o11y.WechatConfig'
           type: array
+        zap_configs:
+          items:
+            $ref: '#/components/schemas/o11y.ZAPConfig'
+          type: array
       type: object
     o11y.ReleStateItem:
       properties:
@@ -62000,80 +61850,26 @@ components:
           type: integer
         state: {}
       type: object
-    o11y.RocketchatAttachmentAction:
-      properties:
-        image_url:
-          type: string
-        is_webview:
-          type: boolean
-        msg:
-          type: string
-        msg_in_chat_window:
-          type: boolean
-        msg_processing_type:
-          type: string
-        text:
-          type: string
-        type:
-          type: string
-        url:
-          type: string
-        webview_height_ratio:
-          type: string
-      type: object
-    o11y.RocketchatAttachmentField:
-      properties:
-        short:
-          type: boolean
-        title:
-          type: string
-        value:
-          type: string
-      type: object
     o11y.RocketchatConfig:
       properties:
         NotifierConfig:
           $ref: '#/components/schemas/o11y.NotifierConfig'
-        actions:
-          items:
-            $ref: '#/components/schemas/o11y.RocketchatAttachmentAction'
-          type: array
         api_url: {}
         channel:
           description: 'RocketChat channel override, (like #other-channel or @username).'
           type: string
         color:
           type: string
-        emoji:
-          type: string
-        fields:
-          items:
-            $ref: '#/components/schemas/o11y.RocketchatAttachmentField'
-          type: array
         http_config:
           $ref: '#/components/schemas/o11y.HTTPClientConfig'
-        icon_url:
-          type: string
-        image_url:
-          type: string
-        link_names:
-          type: boolean
-        short_fields:
-          type: boolean
         text:
-          type: string
-        thumb_url:
           type: string
         title:
           type: string
         title_link:
           type: string
         token: {}
-        token_file:
-          type: string
         token_id: {}
-        token_id_file:
-          type: string
       type: object
     o11y.RuleStateHistory:
       properties:
@@ -62150,8 +61946,6 @@ components:
           type: string
         phone_number:
           type: string
-        sigv4:
-          $ref: '#/components/schemas/o11y.SigV4Config'
         subject:
           type: string
         target_arn:
@@ -62261,24 +62055,6 @@ components:
           type: string
         title:
           type: string
-      type: object
-    o11y.SigV4Config:
-      properties:
-        AccessKey:
-          type: string
-        ExternalID:
-          type: string
-        Profile:
-          type: string
-        Region:
-          type: string
-        RoleARN:
-          type: string
-        SecretKey: {}
-        ServiceName:
-          type: string
-        UseFIPSSTSEndpoint:
-          type: boolean
       type: object
     o11y.SignalConnectionStatus:
       properties:
@@ -62870,8 +62646,6 @@ components:
         chat:
           format: int64
           type: integer
-        chat_file:
-          type: string
         disable_notifications:
           type: boolean
         http_config:
@@ -63244,8 +63018,6 @@ components:
         agent_id:
           type: string
         api_secret: {}
-        api_secret_file:
-          type: string
         api_url: {}
         corp_id:
           type: string
@@ -63261,6 +63033,21 @@ components:
           type: string
         to_user:
           type: string
+      type: object
+    o11y.ZAPConfig:
+      properties:
+        NotifierConfig:
+          $ref: '#/components/schemas/o11y.NotifierConfig'
+        endpoint: {}
+        headers:
+          additionalProperties:
+            type: string
+          type: object
+        http_config:
+          $ref: '#/components/schemas/o11y.HTTPClientConfig'
+        timeout:
+          format: int64
+          type: integer
       type: object
     o11y.addItemsIn:
       properties:
@@ -120291,6 +120078,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Is the canonical benchmarks this arena reads — the id, title, axis,
         item count, upstream source and direction of each, with native marking the
         ones the standardized harness runs today.
@@ -120374,6 +120162,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Lists the effective claims the caller may read, each labelled with
         the org that made it and the user who recorded it.
       tags:
@@ -120585,6 +120374,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Returns each model's measured score per run over time, oldest first,
         with the change between runs.
       tags:
@@ -120639,6 +120429,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Answers one row per model for the benchmark named — what our own harness
         measured, beside what the vendor claims, and the gap between them.
       tags:
@@ -120677,6 +120468,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Are the router blends available to compose from — a named set of model
         arms, the rank they escalate through and the panel width that bounds fan-out
         — each named for the model layer as enso-<name>.
@@ -151370,6 +151162,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Is whether the experiments subsystem is mounted and serving in this
         process.
       tags:
@@ -170802,6 +170595,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Returns the ranked bug hunters and bounty contributors, and the recent
         bug and bounty awards.
       tags:
@@ -170864,6 +170658,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: 'Returns every ranked org as a star, for a page to draw the community
         as a galaxy: each star holds its band in the reward program''s level table,
         a coarse size (a factor of two), the star of the org that referred it, if
@@ -171025,6 +170820,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: 'Returns how fast the platform is being used and is spreading, as counts
         by day for thirty days and by hour for the last day: tokens used, orgs active,
         orgs signed up, orgs that came through a referral link, orgs using a model
@@ -171060,6 +170856,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Returns the public board of who has used and built the most on Hanzo,
         shown as a window around the reader.
       tags:
@@ -177203,7 +177000,7 @@ paths:
   /v1/o11y/alerts/{receiver}:
     post:
       description: |-
-        Records one Alertmanager webhook delivery and pages the on-call. Each alert prints an `ALERT-RECEIVED` line and joins the replay ring, then the batch is carried out of the process by the egress chain: the org's KMS-custodied Slack bot token first (the ONE product Slack egress, not a second webhook credential), then an email to `CLOUD_ALERTS_EMAIL_TO` on the org's own notify credential, then a plain POST to `CLOUD_ALERTS_WEBHOOK_URL` — which needs no Slack connection and so works in exactly the state that silences the first. Resolved notifications page too: "it recovered" is the half of an incident people are actually waiting for. An alert labelled `watchdog="true"` is the path's heartbeat (see `GET /v1/o11y/alerts/heartbeat`) and pages nobody.
+        Records one Alertmanager webhook delivery and pages the on-call. Each alert prints an `ALERT-RECEIVED` line and joins the replay ring, then the batch is carried out of the process by the egress chain: the org's KMS-custodied Slack bot token first (the ONE product Slack egress, not a second webhook credential), then an email to `CLOUD_ALERTS_EMAIL_TO` on the org's own notify credential, then a plain POST to `CLOUD_ALERTS_WEBHOOK_URL` — which needs no Slack connection and so works in exactly the state that silences the first. Resolved notifications page too: "it recovered" is the half of an incident people are actually waiting for. An alert labelled `severity="none"` is recorded and pages nobody.
 
         THE STATUS CODE REPORTS DELIVERY, NOT ARRIVAL. 200 `ok` means an egress accepted the batch. If none did — including when none is configured at all — it answers **503** naming the failure, so Alertmanager retries and counts it in `alertmanager_notifications_failed_total`. An alert nobody could be told about must never answer the same way as one that was delivered.
 
@@ -177222,47 +177019,6 @@ paths:
       - o11y
       x-app: o11y
       x-public: true
-  /v1/o11y/alerts/heartbeat:
-    get:
-      description: |-
-        Reports whether the alert path's heartbeat is still arriving:
-        the dead-man's switch for paging. The o11y ruler fires one alert forever,
-        labelled watchdog="true", and every notification of it that reaches this
-        process is a heartbeat — recorded as ALERT-HEARTBEAT, never sent to a human.
-
-        It answers 200 with the heartbeat's age while one arrived within the last 15
-        minutes, and 503 once none has. A 503 means the path from the ruler to this
-        receiver stopped — the ruler, its Alertmanager, or this process — which nothing
-        inside the cluster can be trusted to say, so something OUTSIDE it polls this and
-        pages on the 503. Process-local, like the replay ring: a restart starts the
-        clock again rather than answering 503 before the first beat can arrive.
-      operationId: get_o11y_alerts_heartbeat
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/o11y.Heartbeat'
-          description: ok
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Approval'
-          description: held for approval
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: 'Reports whether the alert path''s heartbeat is still arriving: the
-        dead-man''s switch for paging.'
-      tags:
-      - o11y
-      x-app: o11y
-      x-public: true
-      x-tool: true
   /v1/o11y/alerts/last:
     get:
       description: |-
@@ -181277,6 +181033,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: 'Returns the deployment''s global configuration: its public endpoints
         and which identity providers are enabled.'
       tags:
@@ -181320,6 +181077,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Reports service health.
       tags:
       - o11y
@@ -181333,6 +181091,7 @@ paths:
 
         UNAUTHENTICATED by design, like the other two probes: it carries no tenant data and is reached by k8s and by external checks that hold no principal.
       operationId: get_o11y_healthz
+      security: []
       summary: Health of the observability runtime's services
       tags:
       - o11y
@@ -182629,6 +182388,7 @@ paths:
 
         UNAUTHENTICATED by design, and one of exactly three /v1/o11y paths that are. It carries no tenant data, and gating it would break the k8s probes and the external health checks without protecting anything. Use the health probe, not this one, to ask whether the runtime can actually serve.
       operationId: get_o11y_livez
+      security: []
       summary: Liveness of the observability process
       tags:
       - o11y
@@ -186002,6 +185762,19 @@ paths:
       x-app: o11y
       x-public: true
       x-tool: true
+  /v1/o11y/poai/ingest:
+    post:
+      description: |-
+        Accepts canonical JSON ingest frames (`{"table":"event.compute_receipt"|"event.poai_epoch_commitment"|"event.poai_settlement","row":{...}}`) and writes them to the unified Hanzo Datastore event plane via `hanzo.ai/o11y/pkg/poaireceipt.IngestHandler`.
+
+        Authenticated and fail-closed: callers must present a validated Hanzo IAM principal (an org-scoped credential or platform SuperAdmin), and any compute receipt claiming `verified: true` is independently re-verified against its FIPS 204 ML-DSA-65 signature and optional node/model registries before landing. Tampered or unauthorized receipts are rejected with 422 Unprocessable Entity; an uninitialized datastore sink fails closed with 503.
+      operationId: post_o11y_poai_ingest
+      summary: Ingest verified Proof-of-AI compute receipts, epoch commitments, and
+        settlements
+      tags:
+      - o11y
+      x-app: o11y
+      x-public: true
   /v1/o11y/pods/attribute_keys:
     get:
       description: |-
@@ -187119,6 +186892,7 @@ paths:
 
         UNAUTHENTICATED by design, like the other two probes. It reads the same service registry the health probe reads, so the two agree by construction; readiness is the question a router asks and health is the question an operator asks.
       operationId: get_o11y_readyz
+      security: []
       summary: Readiness of the observability runtime to serve
       tags:
       - o11y
@@ -192589,6 +192363,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: 'Reports the running build: its version, whether an enterprise edition
         is present ("N" in this build), and whether first-user setup has completed.'
       tags:
@@ -209666,6 +209441,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Returns the canonical model-agnostic Hanzo Science benchmark specifications
         (including recursive-si-v1 with its 6 tracks, 6 ablation arms, and efficiency/attribution
         schema).
@@ -209773,6 +209549,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Reports liveness of the /v1/science composition surface.
       tags:
       - science
@@ -210013,6 +209790,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Returns all canonical model-agnostic Hanzo Science autopilot protocol
         specifications (including surgical-1by1-autopilot-v1).
       tags:
@@ -210241,6 +210019,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/problem-details'
           description: refused
+      security: []
       summary: Returns the Unified Hanzo Science composition map linking the nine
         canonical operations (design..publish) onto the eight existing Hanzo APIs
         with zero duplicate evidence databases.

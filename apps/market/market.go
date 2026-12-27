@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"
 )
@@ -30,12 +31,13 @@ const prefix = "/v1/market"
 const patience = 15 * time.Second
 
 // state is this subsystem's own data: where the registry is, and one client to reach
-// everything with. There is no store, and therefore no Shutdown: nothing is held
+// everything with, and the last roster read. There is no store, and therefore no Shutdown: nothing is held
 // that outliving the process would leak, and an empty release hook is a line that
 // only ever needs maintaining.
 type state struct {
 	base string
 	http *http.Client
+	kept *coord.Cached[*Roster]
 }
 
 // Use registers the read surface.
@@ -48,7 +50,8 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // mounts: the operations answer Unconfigured, which is the true report, where
 // refusing to mount would take the surface away and say nothing at all.
 func build(b cloud.Base) (state, error) {
-	s := state{base: base(b.Env), http: &http.Client{Timeout: patience}}
+	s := state{base: base(b.Env), http: &http.Client{Timeout: patience},
+		kept: &coord.Cached[*Roster]{Name: "market.chains", Fresh: 30 * time.Second, Keep: 10 * time.Minute}}
 	b.Log.Info("market surface mounted", "prefix", prefix, "env", b.Env, "registry", s.base)
 	return s, nil
 }
@@ -136,9 +139,19 @@ func (o ops) chains(ctx context.Context, _ *cloud.Unit) (*Roster, error) {
 	if s.base == "" {
 		return &Roster{Reach: unconfigured()}, nil
 	}
+	r, err := s.kept.Get(ctx, "all", s.read)
+	if r == nil {
+		return &Roster{Reach: reachOf(err)}, nil
+	}
+	return r, nil
+}
+
+// read asks the registry and every chain's indexer. A registry that did not answer
+// is a failed read, so the last roster it gave stands.
+func (s *state) read(ctx context.Context) (*Roster, error) {
 	rows, err := s.roster(ctx)
 	if err != nil {
-		return &Roster{Reach: reachOf(err)}, nil
+		return nil, err
 	}
 	out := &Roster{Reach: read(), Chains: make([]Market, len(rows))}
 	var wg sync.WaitGroup
