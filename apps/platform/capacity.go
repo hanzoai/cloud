@@ -39,9 +39,9 @@ import (
 
 	"hanzo.ai/cloud/client"
 	flagsplane "hanzo.ai/cloud/client/flag"
-	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk/coord"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -313,14 +313,14 @@ func runnerTolerations() []toleration {
 
 // node is one machine as placement reads it.
 type node struct {
-	name   string
-	labels map[string]string
-	accel  string // its accelerator's vendor; "" when it has none
-	taints []taint
-	alloc  amount // allocatable
-	held   amount // requested by the pods bound to it, and by runners pinned to it and not yet bound
-	used   amount // what metrics.k8s.io says it uses now; zero when the API is absent
-	down   string // why it takes no pod now: not Ready, or a pressure condition; "" when it does
+	name     string
+	labels   map[string]string
+	accel    string // its accelerator's vendor; "" when it has none
+	taints   []taint
+	alloc    amount // allocatable
+	held     amount // requested by the pods bound to it, and by runners pinned to it and not yet bound
+	used     amount // what metrics.k8s.io says it uses now; zero when the API is absent
+	down     string // why it takes no pod now: not Ready, or a pressure condition; "" when it does
 	limits   int64  // the memory every microVM on it, or runner pinned to it, boots with: limits and overhead
 	other    int64  // the memory of every pod on it that is not a microVM: requested, or used when metrics say more
 	otherCPU int64  // the CPU requested by every non-runner pod on it (which runners finishing never free)
@@ -1729,12 +1729,9 @@ func (v view) vmRoom(p policy) int64 {
 	return room
 }
 
-// room is how many runners of the least size — the baseline CPU and floorMem,
-// the smallest a runner with history is — the cluster could start now, in its
-// nodes' room for requests and microVM memory and its quotas' pods, requests and
-// limits, and, when it could start none, why: each node's reason and each
-// quota's. The queue loop asks the providers for that many; admission still
-// decides each one at its own size.
+// room estimates a queue batch at baseline CPU and floorMem. Admission still
+// sizes each job individually. If no runner fits the estimate, check whether
+// placement can start one with a smaller request before stalling the queue.
 func (v view) room(p policy) (int, string) {
 	pl := v.placement(need{}, runnerPriorityClass, p, nil)
 	sh := shape{req: amount{pl.baseCPU(), pl.minMem(), runnerDisk}, lim: amount{baselineCPULimit, pl.minMem(), runnerDiskLimit}.min(v.bounds.max)}
@@ -1774,6 +1771,11 @@ func (v view) room(p policy) (int, string) {
 	}
 	if n > 0 {
 		return int(n), ""
+	}
+	// Non-runner pods can leave less than baselineCPU. Use the same limits,
+	// overhead and reserve as a new delivery, without assuming any history.
+	if _, err := pl.place(v.nodes); err == nil {
+		return 1, ""
 	}
 	return 0, strings.Join(why, "; ")
 }
