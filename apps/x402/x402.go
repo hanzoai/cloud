@@ -84,12 +84,14 @@ const (
 // signature fails to recover. Values are read from env in Mount; tests inject
 // Config directly.
 type Config struct {
-	Asset         string // EIP-3009 token contract (EIP-712 verifyingContract)
-	AssetName     string // EIP-712 domain name (default "USD Coin")
-	AssetVersion  string // EIP-712 domain version (default "2")
-	AssetDecimals int    // asset atomic-unit scale (default 6)
-	Network       string // CAIP-2 settlement network (default "eip155:36963")
-	MaxTimeout    int64  // advertised maxTimeoutSeconds (default 300)
+	Asset           string                    // EIP-3009 token contract (EIP-712 verifyingContract)
+	AssetName       string                    // EIP-712 domain name (default "USD Coin")
+	AssetVersion    string                    // EIP-712 domain version (default "2")
+	AssetDecimals   int                       // asset atomic-unit scale (default 6)
+	Network         string                    // CAIP-2 settlement network (default "eip155:36963")
+	MaxTimeout      int64                     // advertised maxTimeoutSeconds (default 300)
+	RPCURL          string                    // optional EVM JSON-RPC endpoint for ERC-1271 contract/PQ Safe verification
+	ERC1271Verifier ContractSignatureVerifier // optional in-process ERC-1271 verifier override
 }
 
 func (c Config) assetName() string {
@@ -583,7 +585,7 @@ func verify(s *cloud.Service[state], ctx context.Context, payer account.Account,
 	}
 	g := challenge(req, resource, "", "")
 	g.payer = pay.Payload.Authorization.From
-	if err := protocol.Verify(req, pay); err != nil {
+	if err := verifyPayment(ctx, s.State.cfg, req, pay); err != nil {
 		g.code, g.msg = reasonOf(err), err.Error()
 		return checked{req: req, target: target}, g
 	}
@@ -1216,6 +1218,7 @@ func configFromEnv() Config {
 		AssetDecimals: env.Int("CLOUD_X402_ASSET_DECIMALS", DefaultAssetDecimals),
 		Network:       env.Or("CLOUD_X402_NETWORK", DefaultNetwork),
 		MaxTimeout:    int64(env.Int("CLOUD_X402_MAX_TIMEOUT_SECONDS", DefaultMaxTimeoutSeconds)),
+		RPCURL:        env.Or("CLOUD_X402_RPC_URL", ""),
 	}
 }
 

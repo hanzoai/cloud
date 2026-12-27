@@ -90,6 +90,14 @@ type Device struct {
 	MemoryGB int `json:"memory_gb,omitempty"`
 	// GPUs lists each physical accelerator reported by the device (index 0..N-1).
 	GPUs []DeviceGPU `json:"gpus,omitempty"`
+	// TeeTier classifies the device's hardware confidential-computing attestation tier: `confidential-tee-io`, `confidential-cc`, `confidential-cpu`, `public`, or `unattested`.
+	TeeTier string `json:"tee_tier,omitempty"`
+	// AttestationReady reports whether the device holds a verified hardware attestation quote ready for confidential workloads.
+	AttestationReady bool `json:"attestation_ready,omitempty"`
+	// CompositeAttestationRoot is the 64-hex (32-byte) composite hardware attestation root per LP-5626.
+	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
+	// WorkloadClasses lists supported workload classes advertised by this device (e.g. `confidential_inference`, `tee_training`, `tier0_edge`).
+	WorkloadClasses []string `json:"workload_classes,omitempty"`
 	// Providers is the optional provider state reported by the device (state only, never secrets).
 	Providers []SourceProvider `json:"providers,omitempty"`
 }
@@ -119,6 +127,14 @@ type DeviceLink struct {
 	MemoryGB int `json:"memory_gb,omitempty"`
 	// GPUs optionally reports each physical accelerator on a multi-GPU device (index 0..N-1).
 	GPUs []DeviceGPU `json:"gpus,omitempty"`
+	// TeeTier optionally declares the device's hardware confidential-computing attestation tier (`confidential-tee-io`, `confidential-cc`, `confidential-cpu`, `public`, or `unattested`).
+	TeeTier string `json:"tee_tier,omitempty"`
+	// AttestationReady optionally reports whether the device holds a verified hardware attestation quote ready for confidential workloads.
+	AttestationReady bool `json:"attestation_ready,omitempty"`
+	// CompositeAttestationRoot optionally carries the 64-hex (32-byte) composite hardware attestation root per LP-5626.
+	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
+	// WorkloadClasses optionally declares supported workload classes (e.g. `confidential_inference`, `tee_training`, `tier0_edge`).
+	WorkloadClasses []string `json:"workload_classes,omitempty"`
 	// ShareScope optionally sets the device's sharing scope at registration (`private` default, `devices`, `team`, `org`, or `network` for community compute pool opt-in).
 	ShareScope string `json:"share_scope,omitempty"`
 }
@@ -257,7 +273,8 @@ func (o ops) deviceView(r row, callerSubject string) Device {
 		LastSeen: stamp(r.LastSeen), LinkedAt: stamp(r.LinkedAt), Zap: r.Zap,
 		ShareScope: normalizeShareScope(r.ShareScope), RunJobs: owned && opened(r), Owned: owned, Fleet: fleet(r.Subject),
 		ExecutionClasses: slices.Clone(r.ExecutionClasses), Accelerator: r.Accelerator, MemoryGB: r.MemoryGB,
-		GPUs:      slices.Clone(r.GPUs),
+		GPUs: slices.Clone(r.GPUs), TeeTier: r.TeeTier, AttestationReady: r.AttestationReady,
+		CompositeAttestationRoot: r.CompositeAttestationRoot, WorkloadClasses: slices.Clone(r.WorkloadClasses),
 		Providers: []SourceProvider{}, State: "offline",
 	}
 	if !owned {
@@ -335,6 +352,18 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 	if err != nil {
 		return nil, err
 	}
+	teeTier, err := normalizeTeeTier(in.TeeTier)
+	if err != nil {
+		return nil, err
+	}
+	attRoot, err := normalizeAttestationRoot(in.CompositeAttestationRoot)
+	if err != nil {
+		return nil, err
+	}
+	workloads, err := normalizeWorkloadClasses(in.WorkloadClasses)
+	if err != nil {
+		return nil, err
+	}
 	shareScope := strings.ToLower(strings.TrimSpace(in.ShareScope))
 	if shareScope != "" {
 		if !isValidDeviceShareScope(shareScope) {
@@ -348,6 +377,7 @@ func (o ops) linkDevice(ctx context.Context, in *DeviceLink) (*DeviceLinked, err
 		Subject: subject, Kind: kind, Name: strings.TrimSpace(in.Name), OS: strings.TrimSpace(in.OS),
 		Arch: strings.TrimSpace(in.Arch), Version: strings.TrimSpace(in.Version), Key: in.Key, Zap: in.Zap,
 		ShareScope: shareScope, ExecutionClasses: ecs, Accelerator: accel, MemoryGB: in.MemoryGB, GPUs: gpus,
+		TeeTier: teeTier, AttestationReady: in.AttestationReady, CompositeAttestationRoot: attRoot, WorkloadClasses: workloads,
 	}, mint.ID("dev"), o.s.State.now())
 	switch {
 	case errors.Is(err, errKind):

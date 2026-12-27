@@ -66,6 +66,24 @@ type fleetSpec struct {
 	// the set; GPUs carries how many. Empty for a cluster, whose cards are counted
 	// rather than modelled, and for a unit with none.
 	GPUModel string `json:"gpuModel,omitempty"`
+	// TeeTier classifies the unit's hardware confidential-computing attestation
+	// tier: confidential-tee-io, confidential-cc, confidential-cpu, public, or
+	// unattested.
+	TeeTier string `json:"tee_tier,omitempty"`
+	// AttestationReady reports whether the unit holds a verified hardware
+	// attestation quote ready for confidential workloads.
+	AttestationReady bool `json:"attestation_ready,omitempty"`
+	// CompositeAttestationRoot is the 64-hex (32-byte) composite hardware
+	// attestation root per LP-5626.
+	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
+	// WorkloadClasses lists supported workload classes advertised by this unit.
+	WorkloadClasses []string `json:"workload_classes,omitempty"`
+}
+
+func (s fleetSpec) empty() bool {
+	return s.OS == "" && s.Arch == "" && s.CPUs == 0 && s.Memory == 0 &&
+		s.GPUs == 0 && s.GPUModel == "" && s.TeeTier == "" &&
+		!s.AttestationReady && s.CompositeAttestationRoot == "" && len(s.WorkloadClasses) == 0
 }
 
 // fleetMetrics is a unit's live utilization. `at` is when it was measured — the
@@ -325,11 +343,15 @@ func byoUnit(w byoWorker) fleetUnit {
 		Source: samples.SourceBYO, Unit: w.ID, Kind: samples.KindWorker,
 		Label: w.Hostname, Host: w.Hostname, Status: w.Status,
 	}
-	sp := fleetSpec{OS: w.Os, Arch: w.Arch, CPUs: w.CPUs, Memory: w.Memory, GPUs: len(w.GPUs)}
+	sp := fleetSpec{
+		OS: w.Os, Arch: w.Arch, CPUs: w.CPUs, Memory: w.Memory, GPUs: len(w.GPUs),
+		TeeTier: w.TeeTier, AttestationReady: w.AttestationReady,
+		CompositeAttestationRoot: w.CompositeAttestationRoot, WorkloadClasses: w.WorkloadClasses,
+	}
 	if len(w.GPUs) > 0 {
 		sp.GPUModel = w.GPUs[0].Name
 	}
-	if sp != (fleetSpec{}) {
+	if !sp.empty() {
 		u.Spec = &sp
 	}
 	return u
@@ -379,7 +401,7 @@ func machineUnits(s *cloud.Service[state], c *zip.Ctx, org string) []fleetUnit {
 		if v.GPU != "" {
 			sp.GPUs, sp.GPUModel = 1, v.GPU
 		}
-		if sp != (fleetSpec{}) {
+		if !sp.empty() {
 			u.Spec = &sp
 		}
 		out = append(out, u)

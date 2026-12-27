@@ -167,6 +167,19 @@ type byoWorker struct {
 	// BusyReason names why Busy is true (e.g. "local_gpu_lock_held" or
 	// "gpu_utilization_high"); omitted when the node is idle.
 	BusyReason string `json:"busyReason,omitempty"`
+	// TeeTier classifies the worker's hardware confidential-computing attestation
+	// tier: confidential-tee-io, confidential-cc, confidential-cpu, public, or
+	// unattested.
+	TeeTier string `json:"tee_tier,omitempty"`
+	// AttestationReady reports whether this worker holds a verified hardware
+	// attestation quote ready for confidential workloads.
+	AttestationReady bool `json:"attestation_ready,omitempty"`
+	// CompositeAttestationRoot is the 64-hex (32-byte) composite hardware
+	// attestation root per LP-5626.
+	CompositeAttestationRoot string `json:"composite_attestation_root,omitempty"`
+	// WorkloadClasses lists supported workload classes advertised by this worker
+	// (e.g. confidential_inference, tee_training, tier0_edge).
+	WorkloadClasses []string `json:"workload_classes,omitempty"`
 }
 
 // laneModel is one weight set a node holds: its id, the lane it serves first, and
@@ -200,8 +213,12 @@ type fleetRegistration struct {
 	Engine       *engineAdvertisement `json:"engine,omitempty"`
 	Lanes        []string             `json:"lanes,omitempty"`
 	Models       []laneModel          `json:"models,omitempty"`
-	Busy         bool                 `json:"busy,omitempty"`
-	BusyReason   string               `json:"busyReason,omitempty"`
+	Busy                     bool                 `json:"busy,omitempty"`
+	BusyReason               string               `json:"busyReason,omitempty"`
+	TeeTier                  string               `json:"tee_tier,omitempty"`
+	AttestationReady         bool                 `json:"attestation_ready,omitempty"`
+	CompositeAttestationRoot string               `json:"composite_attestation_root,omitempty"`
+	WorkloadClasses          []string             `json:"workload_classes,omitempty"`
 }
 
 // heartbeatBusyState decodes optional busy telemetry attached to a worker's
@@ -292,8 +309,12 @@ func byoWorkers(ctx context.Context, org string) []byoWorker {
 			Engine:        reg.Engine,
 			Lanes:         reg.Lanes,
 			Models:        reg.Models,
-			Busy:          busy,
-			BusyReason:    busyReason,
+			Busy:                     busy,
+			BusyReason:               busyReason,
+			TeeTier:                  strings.ToLower(strings.TrimSpace(reg.TeeTier)),
+			AttestationReady:         reg.AttestationReady,
+			CompositeAttestationRoot: strings.ToLower(strings.TrimSpace(reg.CompositeAttestationRoot)),
+			WorkloadClasses:          reg.WorkloadClasses,
 		})
 	}
 	return out

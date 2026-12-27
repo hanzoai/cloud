@@ -337,7 +337,11 @@ type beatDoc struct {
 	ExecutionClasses []string         `json:"execution_classes,omitempty"`
 	Accelerator      string           `json:"accelerator,omitempty"`
 	MemoryGB         int              `json:"memory_gb,omitempty"`
-	GPUs             []DeviceGPU      `json:"gpus,omitempty"`
+	GPUs                     []DeviceGPU      `json:"gpus,omitempty"`
+	TeeTier                  string           `json:"tee_tier,omitempty"`
+	AttestationReady         *bool            `json:"attestation_ready,omitempty"`
+	CompositeAttestationRoot string           `json:"composite_attestation_root,omitempty"`
+	WorkloadClasses          []string         `json:"workload_classes,omitempty"`
 }
 
 // SourceBeatReply is the answer to a heartbeat.
@@ -435,6 +439,57 @@ func validateMemoryGB(v int) error {
 		return zip.ErrBadRequest("memory_gb must be a non-negative integer up to 1048576")
 	}
 	return nil
+}
+
+func normalizeTeeTier(raw string) (string, error) {
+	t := strings.ToLower(strings.TrimSpace(raw))
+	switch t {
+	case "", "confidential-tee-io", "confidential-cc", "confidential-cpu", "public", "unattested":
+		return t, nil
+	default:
+		return "", zip.ErrBadRequest("tee_tier must be one of confidential-tee-io, confidential-cc, confidential-cpu, public, unattested")
+	}
+}
+
+func normalizeAttestationRoot(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", nil
+	}
+	hexPart := s
+	if strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X") {
+		hexPart = s[2:]
+	}
+	if len(hexPart) != 64 {
+		return "", zip.ErrBadRequest("composite_attestation_root must be a 32-byte (64-hex) LP-5626 digest")
+	}
+	if _, err := hex.DecodeString(hexPart); err != nil {
+		return "", zip.ErrBadRequest("composite_attestation_root must be valid hex")
+	}
+	return strings.ToLower(s), nil
+}
+
+func normalizeWorkloadClasses(in []string) ([]string, error) {
+	if in == nil {
+		return nil, nil
+	}
+	if len(in) > 32 {
+		return nil, zip.ErrBadRequest("too many workload_classes")
+	}
+	out := make([]string, 0, len(in))
+	seen := make(map[string]struct{}, len(in))
+	for _, raw := range in {
+		c := strings.ToLower(strings.TrimSpace(raw))
+		if c == "" || len(c) > 64 || strings.IndexFunc(c, unicode.IsControl) >= 0 {
+			return nil, zip.ErrBadRequest("workload_classes entries must be 1..64 non-control characters")
+		}
+		if _, dup := seen[c]; dup {
+			continue
+		}
+		seen[c] = struct{}{}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 var validGPUBackends = map[string]bool{
@@ -661,11 +716,26 @@ func (o ops) heartbeat(ctx context.Context, in *SourceBeat) (*SourceBeatReply, e
 	if err != nil {
 		return nil, err
 	}
+	teeTier, err := normalizeTeeTier(doc.TeeTier)
+	if err != nil {
+		return nil, err
+	}
+	attRoot, err := normalizeAttestationRoot(doc.CompositeAttestationRoot)
+	if err != nil {
+		return nil, err
+	}
+	workloads, err := normalizeWorkloadClasses(doc.WorkloadClasses)
+	if err != nil {
+		return nil, err
+	}
 	err = sto.Beat(ctx, subject, in.ID, beat{
 		At: at.Unix(), Version: strings.TrimSpace(doc.Version), Zap: doc.Zap,
 		ExecutionClasses: ecs, HasExecClasses: doc.ExecutionClasses != nil,
 		Accelerator: accel, MemoryGB: doc.MemoryGB,
 		GPUs: gpus, HasGPUs: doc.GPUs != nil,
+		TeeTier: teeTier, AttestationReady: doc.AttestationReady,
+		CompositeAttestationRoot: attRoot,
+		WorkloadClasses:          workloads, HasWorkloadClasses: doc.WorkloadClasses != nil,
 		Providers: ps,
 	}, now)
 	switch {

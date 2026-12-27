@@ -130,10 +130,14 @@ type row struct {
 	LinkedAt         int64
 	RevokedAt        int64  // 0 = active
 	ShareScope       string // private | devices | team | org; default private
-	ExecutionClasses []string
-	Accelerator      string
-	MemoryGB         int
-	GPUs             []DeviceGPU
+	ExecutionClasses         []string
+	Accelerator              string
+	MemoryGB                 int
+	GPUs                     []DeviceGPU
+	TeeTier                  string
+	AttestationReady         bool
+	CompositeAttestationRoot string
+	WorkloadClasses          []string
 	// RunJobs is the owner's opt-in to teammates' jobs running on this machine: a
 	// separate choice from sharing a model provider, off at link, never set for a fleet device.
 	RunJobs   bool
@@ -161,9 +165,14 @@ type beat struct {
 	HasExecClasses   bool
 	Accelerator      string
 	MemoryGB         int
-	GPUs             []DeviceGPU
-	HasGPUs          bool
-	Providers        []prov
+	GPUs                     []DeviceGPU
+	HasGPUs                  bool
+	TeeTier                  string
+	AttestationReady         *bool
+	CompositeAttestationRoot string
+	WorkloadClasses          []string
+	HasWorkloadClasses       bool
+	Providers                []prov
 }
 
 func openStore(db *sql.DB) (*Store, error) {
@@ -190,9 +199,13 @@ CREATE TABLE IF NOT EXISTS sources (
   share_scope            TEXT NOT NULL DEFAULT 'private',
   execution_classes_json TEXT NOT NULL DEFAULT '[]',
   accelerator            TEXT NOT NULL DEFAULT '',
-  memory_gb              BIGINT NOT NULL DEFAULT 0,
-  gpus_json              TEXT NOT NULL DEFAULT '[]',
-  run_jobs               BIGINT NOT NULL DEFAULT 0
+  memory_gb                  BIGINT NOT NULL DEFAULT 0,
+  gpus_json                  TEXT NOT NULL DEFAULT '[]',
+  tee_tier                   TEXT NOT NULL DEFAULT '',
+  attestation_ready          BIGINT NOT NULL DEFAULT 0,
+  composite_attestation_root TEXT NOT NULL DEFAULT '',
+  workload_classes_json      TEXT NOT NULL DEFAULT '[]',
+  run_jobs                   BIGINT NOT NULL DEFAULT 0
 )`, `
 CREATE INDEX IF NOT EXISTS ix_sources_subject ON sources(subject, last_seen)`, `
 CREATE INDEX IF NOT EXISTS ix_sources_key ON sources(key)`, `
@@ -263,6 +276,10 @@ CREATE INDEX IF NOT EXISTS ix_provider_accounts_subject ON provider_accounts(sub
 			{"sources", "accelerator", `ALTER TABLE sources ADD COLUMN accelerator TEXT NOT NULL DEFAULT ''`},
 			{"sources", "memory_gb", `ALTER TABLE sources ADD COLUMN memory_gb BIGINT NOT NULL DEFAULT 0`},
 			{"sources", "gpus_json", `ALTER TABLE sources ADD COLUMN gpus_json TEXT NOT NULL DEFAULT '[]'`},
+			{"sources", "tee_tier", `ALTER TABLE sources ADD COLUMN tee_tier TEXT NOT NULL DEFAULT ''`},
+			{"sources", "attestation_ready", `ALTER TABLE sources ADD COLUMN attestation_ready BIGINT NOT NULL DEFAULT 0`},
+			{"sources", "composite_attestation_root", `ALTER TABLE sources ADD COLUMN composite_attestation_root TEXT NOT NULL DEFAULT ''`},
+			{"sources", "workload_classes_json", `ALTER TABLE sources ADD COLUMN workload_classes_json TEXT NOT NULL DEFAULT '[]'`},
 			{"sources", "run_jobs", `ALTER TABLE sources ADD COLUMN run_jobs BIGINT NOT NULL DEFAULT 0`},
 			{"source_providers", "shared", `ALTER TABLE source_providers ADD COLUMN shared BIGINT NOT NULL DEFAULT 0`},
 			{"source_providers", "models_json", `ALTER TABLE source_providers ADD COLUMN models_json TEXT NOT NULL DEFAULT '[]'`},
@@ -291,16 +308,18 @@ CREATE INDEX IF NOT EXISTS ix_provider_accounts_subject ON provider_accounts(sub
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 
-const cols = `id, subject, kind, name, os, arch, version, key, zap, last_seen, beat_at, linked_at, revoked_at, share_scope, execution_classes_json, accelerator, memory_gb, gpus_json, run_jobs`
+const cols = `id, subject, kind, name, os, arch, version, key, zap, last_seen, beat_at, linked_at, revoked_at, share_scope, execution_classes_json, accelerator, memory_gb, gpus_json, tee_tier, attestation_ready, composite_attestation_root, workload_classes_json, run_jobs`
 
 type scanner interface{ Scan(...any) error }
 
 func scan(r scanner) (row, error) {
 	var d row
-	var execClassesJSON, gpusJSON string
-	var runJobs int64
+	var execClassesJSON, gpusJSON, workloadsJSON string
+	var attReady, runJobs int64
 	err := r.Scan(&d.ID, &d.Subject, &d.Kind, &d.Name, &d.OS, &d.Arch, &d.Version, &d.Key, &d.Zap,
-		&d.LastSeen, &d.BeatAt, &d.LinkedAt, &d.RevokedAt, &d.ShareScope, &execClassesJSON, &d.Accelerator, &d.MemoryGB, &gpusJSON, &runJobs)
+		&d.LastSeen, &d.BeatAt, &d.LinkedAt, &d.RevokedAt, &d.ShareScope, &execClassesJSON, &d.Accelerator, &d.MemoryGB, &gpusJSON,
+		&d.TeeTier, &attReady, &d.CompositeAttestationRoot, &workloadsJSON, &runJobs)
+	d.AttestationReady = attReady != 0
 	d.RunJobs = runJobs != 0
 	d.ShareScope = normalizeShareScope(d.ShareScope)
 	if execClassesJSON != "" && execClassesJSON != "[]" {
@@ -313,6 +332,12 @@ func scan(r scanner) (row, error) {
 		var gpus []DeviceGPU
 		if json.Unmarshal([]byte(gpusJSON), &gpus) == nil && len(gpus) > 0 {
 			d.GPUs = gpus
+		}
+	}
+	if workloadsJSON != "" && workloadsJSON != "[]" {
+		var wcs []string
+		if json.Unmarshal([]byte(workloadsJSON), &wcs) == nil && len(wcs) > 0 {
+			d.WorkloadClasses = wcs
 		}
 	}
 	return d, err
@@ -385,7 +410,11 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 	if err != nil {
 		return row{}, false, err
 	}
-	if err := dialect.Text(d.Subject, d.Kind, d.Name, d.OS, d.Arch, d.Version, d.Key, d.Zap, d.ShareScope, execClassesJSON, d.Accelerator, gpusJSON); err != nil {
+	workloadsJSON, err := encodeExecutionClasses(d.WorkloadClasses)
+	if err != nil {
+		return row{}, false, err
+	}
+	if err := dialect.Text(d.Subject, d.Kind, d.Name, d.OS, d.Arch, d.Version, d.Key, d.Zap, d.ShareScope, execClassesJSON, d.Accelerator, gpusJSON, d.TeeTier, d.CompositeAttestationRoot, workloadsJSON); err != nil {
 		return row{}, false, fmt.Errorf("source: %w", err)
 	}
 	tx, err := s.d.BeginWrite(ctx, s.db)
@@ -432,9 +461,26 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 		if d.ShareScope != "" {
 			shareScope = d.ShareScope
 		}
+		teeTier := got.TeeTier
+		if d.TeeTier != "" {
+			teeTier = d.TeeTier
+		}
+		attReady := got.AttestationReady || d.AttestationReady
+		attRoot := got.CompositeAttestationRoot
+		if d.CompositeAttestationRoot != "" {
+			attRoot = d.CompositeAttestationRoot
+		}
+		wcs := got.WorkloadClasses
+		if d.WorkloadClasses != nil {
+			wcs = d.WorkloadClasses
+		}
+		relinkWCsJSON, err := encodeExecutionClasses(wcs)
+		if err != nil {
+			return row{}, false, err
+		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE sources SET name=$1, os=$2, arch=$3, version=$4, zap=$5, share_scope=$6, execution_classes_json=$7, accelerator=$8, memory_gb=$9, gpus_json=$10 WHERE id=$11 AND subject=$12`,
-			d.Name, d.OS, d.Arch, d.Version, d.Zap, shareScope, ecsJSON, accel, memGB, relinkGPUsJSON, got.ID, d.Subject); err != nil {
+			`UPDATE sources SET name=$1, os=$2, arch=$3, version=$4, zap=$5, share_scope=$6, execution_classes_json=$7, accelerator=$8, memory_gb=$9, gpus_json=$10, tee_tier=$11, attestation_ready=$12, composite_attestation_root=$13, workload_classes_json=$14 WHERE id=$15 AND subject=$16`,
+			d.Name, d.OS, d.Arch, d.Version, d.Zap, shareScope, ecsJSON, accel, memGB, relinkGPUsJSON, teeTier, bit(attReady), attRoot, relinkWCsJSON, got.ID, d.Subject); err != nil {
 			return row{}, false, fmt.Errorf("relink: %w", err)
 		}
 		if err := providers(ctx, tx, &got); err != nil {
@@ -446,6 +492,7 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 		got.Name, got.OS, got.Arch, got.Version, got.Zap = d.Name, d.OS, d.Arch, d.Version, d.Zap
 		got.ShareScope = shareScope
 		got.ExecutionClasses, got.Accelerator, got.MemoryGB, got.GPUs = ecs, accel, memGB, gpus
+		got.TeeTier, got.AttestationReady, got.CompositeAttestationRoot, got.WorkloadClasses = teeTier, attReady, attRoot, wcs
 		return got, false, nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return row{}, false, fmt.Errorf("lookup: %w", err)
@@ -471,9 +518,9 @@ func (s *Store) Link(ctx context.Context, owner string, d row, id string, now ti
 	d.ID, d.LinkedAt = id, now.Unix()
 	d.ShareScope = normalizeShareScope(d.ShareScope)
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO sources (owner, subject, kind, id, name, os, arch, version, key, zap, linked_at, share_scope, execution_classes_json, accelerator, memory_gb, gpus_json)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-		owner, d.Subject, d.Kind, d.ID, d.Name, d.OS, d.Arch, d.Version, d.Key, d.Zap, d.LinkedAt, d.ShareScope, execClassesJSON, d.Accelerator, d.MemoryGB, gpusJSON); err != nil {
+		`INSERT INTO sources (owner, subject, kind, id, name, os, arch, version, key, zap, linked_at, share_scope, execution_classes_json, accelerator, memory_gb, gpus_json, tee_tier, attestation_ready, composite_attestation_root, workload_classes_json)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+		owner, d.Subject, d.Kind, d.ID, d.Name, d.OS, d.Arch, d.Version, d.Key, d.Zap, d.LinkedAt, d.ShareScope, execClassesJSON, d.Accelerator, d.MemoryGB, gpusJSON, d.TeeTier, bit(d.AttestationReady), d.CompositeAttestationRoot, workloadsJSON); err != nil {
 		return row{}, false, fmt.Errorf("insert: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -844,12 +891,32 @@ func (s *Store) Beat(ctx context.Context, subject, id string, b beat, now time.T
 	if err != nil {
 		return err
 	}
-	if err := dialect.Text(gpusJSON); err != nil {
+	teeTier := d.TeeTier
+	if b.TeeTier != "" {
+		teeTier = b.TeeTier
+	}
+	attReady := d.AttestationReady
+	if b.AttestationReady != nil {
+		attReady = *b.AttestationReady
+	}
+	attRoot := d.CompositeAttestationRoot
+	if b.CompositeAttestationRoot != "" {
+		attRoot = b.CompositeAttestationRoot
+	}
+	wcs := d.WorkloadClasses
+	if b.HasWorkloadClasses {
+		wcs = b.WorkloadClasses
+	}
+	wcsJSON, err := encodeExecutionClasses(wcs)
+	if err != nil {
+		return err
+	}
+	if err := dialect.Text(gpusJSON, teeTier, attRoot, wcsJSON); err != nil {
 		return fmt.Errorf("source: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE sources SET version=$1, zap=$2, last_seen=$3, beat_at=$4, execution_classes_json=$5, accelerator=$6, memory_gb=$7, gpus_json=$8 WHERE id=$9 AND subject=$10`,
-		b.Version, b.Zap, now.Unix(), b.At, ecsJSON, accel, memGB, gpusJSON, id, subject); err != nil {
+		`UPDATE sources SET version=$1, zap=$2, last_seen=$3, beat_at=$4, execution_classes_json=$5, accelerator=$6, memory_gb=$7, gpus_json=$8, tee_tier=$9, attestation_ready=$10, composite_attestation_root=$11, workload_classes_json=$12 WHERE id=$13 AND subject=$14`,
+		b.Version, b.Zap, now.Unix(), b.At, ecsJSON, accel, memGB, gpusJSON, teeTier, bit(attReady), attRoot, wcsJSON, id, subject); err != nil {
 		return fmt.Errorf("beat: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM source_providers WHERE id=$1`, id); err != nil {
