@@ -21,7 +21,7 @@ import (
 
 	cloud "hanzo.ai/cloud/sdk"
 
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"hanzo.ai/cloud/internal/driver/kv/kvtest"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/coord/coordtest"

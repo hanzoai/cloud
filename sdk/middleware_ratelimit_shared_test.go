@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"hanzo.ai/cloud/sdk/coord"
 	"zap-proto.io/zip"
 )

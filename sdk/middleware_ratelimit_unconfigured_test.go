@@ -11,7 +11,7 @@ package cloud
 import (
 	"testing"
 
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 )
 
 // THE DEFAULT CAP IS ITS OWN KNOB. Nobody writing the platform's org_rpm leaves

@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
+	// devmaster keys this test binary so folded ingress store opens in unit tests.
+	_ "hanzo.ai/cloud/sdk/kit/master"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )

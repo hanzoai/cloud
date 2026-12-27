@@ -51,7 +51,7 @@ const modulePath = "hanzo.ai/cloud/"
 // the two apps whose co-residence the client's safety currently rests on.
 const (
 	scorerApp = "hanzo.ai/cloud/apps/commerce"
-	gateApp   = "hanzo.ai/cloud/apps/gateway"
+	gateApp   = "hanzo.ai/cloud/apps/edge/gateway"
 )
 
 func TestComposition_NoRootLinksBothTheScorerAndTheAbuseGate(t *testing.T) {

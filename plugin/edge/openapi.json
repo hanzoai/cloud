@@ -555,6 +555,922 @@
         "x-public": true,
         "x-tool": true
       }
+    },
+    "/v1/gateway/config": {
+      "get": {
+        "operationId": "get_gateway_config",
+        "summary": "Returns the EFFECTIVE edge policy the caller is subject to: the platform CORS allowlist and pre-auth per-IP flood cap in force, plus the caller's own authenticated rate ceiling, edge-cache TTLs and accepted-method allowlist.",
+        "description": "Returns the EFFECTIVE edge policy the caller is subject to: the platform CORS\nallowlist and pre-auth per-IP flood cap in force, plus the caller's own authenticated\nrate ceiling, edge-cache TTLs and accepted-method allowlist. A SuperAdmin may inspect\na specific tenant's effective policy with ?org=<slug>.",
+        "tags": [
+          "edge"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/gateway.Policy"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_gateway_config",
+        "summary": "Updates one policy scope and returns the policy in force after the write.",
+        "description": "Updates one policy scope and returns the policy in force after the write.\nWriting requires a signed-in admin of the organization, or a SuperAdmin; a\nmember and every API key are refused 403, and so is a browser session's change\nthat its own page did not send.\nA body carrying any PLATFORM field (cors_origins, per_ip_rpm, window_sec) is a\nplatform write and requires SuperAdmin; otherwise it is a per-org write (org_rpm,\ncache_ttl_sec, cache_paths, methods) scoped to the caller's own org \u2014 or, for a\nSuperAdmin, the tenant named by ?org=<slug>. A body that sets nothing is a 400.\nThe abuse gate's mode and an organization's rate cap (org_cap) are OPERATOR\nfields: setting either requires SuperAdmin, whichever organization it lands on,\nand an org_cap change is recorded on the audit trail with the cap before and\nafter (gateway.org_cap), or refused (503) when the trail cannot take it. The\nplatform's org_rpm is every organization's default cap, so moving it is recorded\nthe same way (gateway.default_cap). An\norganization's own org_rpm may lower its ceiling but not raise it past its cap. updated_at and updated_by are server-stamped; a client-supplied value is\nignored.",
+        "tags": [
+          "edge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "cache_ttl_sec": 30,
+                "methods": [
+                  "GET",
+                  "POST"
+                ],
+                "org_rpm": 120
+              },
+              "schema": {
+                "$ref": "#/components/schemas/gateway.Policy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/gateway.Policy"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/gateway/traffic": {
+      "get": {
+        "operationId": "gatewayTraffic",
+        "summary": "Report who is calling this org's API right now",
+        "description": "Reports who is calling this organization's API right now: the request\ncount for the last minute split by AGENCY LANE \u2014 agent, human, bot, unknown \u2014\nand the busiest callers behind it, each with its request count, its\nauthentication-failure count, how many distinct paths it touched, and any\nverdict currently held against it.\n\nThe lane split is the answer to the question a generic bot filter cannot\nanswer: which of this traffic is the customer's own automation and which is\nsomebody working through a list. It is computed from credentials we issued, not\nfrom the client's self-description, so a scraper cannot move itself into the\nagent lane by editing a header.\n\nA validated caller appears as a FINGERPRINT \u2014 a one-way, per-process digest. It\nis stable enough to recognise the same caller across a minute and cannot be\nturned back into a key, so this report is safe to read, screenshot and paste.\n\nIt also reports what the sensor's own ceilings are doing (strain, tracked,\nceiling, refused) and how many screens the scorer did not answer (unscored), so\na control that has stopped measuring or a judge that has stopped answering is a\nnumber here rather than a quiet day.\n\nScoped to the caller's own validated organization. A SuperAdmin may inspect a\nspecific tenant with ?org=<slug>, or the lane that has no tenant \u2014 every caller\nthe identity boundary could not validate \u2014 with an empty ?org=.",
+        "tags": [
+          "edge"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/gateway.TrafficView"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ingress/middlewares": {
+      "get": {
+        "operationId": "get_ingress_middlewares",
+        "summary": "Returns every edge transform the caller's org has configured, ordered by id.",
+        "description": "Returns every edge transform the caller's org has configured,\nordered by id. A route names the ones it wants, in order.",
+        "tags": [
+          "edge"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.ingressMiddlewares"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_ingress_middlewares",
+        "summary": "Creates or replaces one edge transform and hot-applies it.",
+        "description": "Creates or replaces one edge transform and hot-applies it. POST\nmints an id when the body omits one; PUT takes the id from the URL, which wins\nover any id in the body. type must be one of redirectScheme, stripPrefix,\naddPrefix or headers, and stripPrefix/addPrefix each require their config key.",
+        "tags": [
+          "edge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "config": {
+                  "prefixes": "/api"
+                },
+                "id": "strip-api",
+                "type": "stripPrefix"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ingress.Middleware"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.Middleware"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ingress/middlewares/{id}": {
+      "delete": {
+        "operationId": "delete_ingress_middlewares_by_id",
+        "summary": "Removes one of the caller org's edge transforms and hot-applies the change.",
+        "description": "Removes one of the caller org's edge transforms and hot-applies\nthe change. Routes still naming it stop being served (they compile as skipped)\nuntil they name a transform that exists. Answers 204; an id this org does not\nhold is 404.",
+        "tags": [
+          "edge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the object to act on, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "strip-api"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "get": {
+        "operationId": "get_ingress_middlewares_by_id",
+        "summary": "Returns one of the caller org's edge transforms by id.",
+        "description": "Returns one of the caller org's edge transforms by id.",
+        "tags": [
+          "edge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the object to act on, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "strip-api"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.Middleware"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_ingress_middlewares_by_id",
+        "summary": "Creates or replaces one edge transform and hot-applies it.",
+        "description": "Creates or replaces one edge transform and hot-applies it. POST\nmints an id when the body omits one; PUT takes the id from the URL, which wins\nover any id in the body. type must be one of redirectScheme, stripPrefix,\naddPrefix or headers, and stripPrefix/addPrefix each require their config key.",
+        "tags": [
+          "edge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID identifies the transform within the org: [A-Za-z0-9-_.], at most 128\nchars. A create that omits it gets a generated one. Routes reference it by\nthis id.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "strip-api"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "config": {
+                  "prefixes": "/api"
+                },
+                "id": "strip-api",
+                "type": "stripPrefix"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ingress.Middleware"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.Middleware"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ingress/routes": {
+      "get": {
+        "operationId": "get_ingress_routes",
+        "summary": "Returns every routing rule the caller's org has configured, ordered by id.",
+        "description": "Returns every routing rule the caller's org has configured, ordered\nby id. A route maps an exact Host (and optional path prefix) to a service.",
+        "tags": [
+          "edge"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.ingressRoutes"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_ingress_routes",
+        "summary": "Creates or replaces one routing rule and hot-applies the new table \u2014 there is no config file and no restart.",
+        "description": "Creates or replaces one routing rule and hot-applies the new table \u2014\nthere is no config file and no restart. POST mints an id when the body omits\none; PUT takes the id from the URL, which wins over any id in the body. A\nroute's host is a GLOBALLY unique DNS claim: a host another org's route already\nholds is refused 409, so no tenant can hijack another's hostname.",
+        "tags": [
+          "edge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "host": "app.example.com",
+                "id": "web",
+                "service": "app-pool",
+                "tls": true
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ingress.Route"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.Route"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ingress/routes/{id}": {
+      "delete": {
+        "operationId": "delete_ingress_routes_by_id",
+        "summary": "Removes one of the caller org's routing rules and hot-applies the shrunken table, freeing its host for another claim.",
+        "description": "Removes one of the caller org's routing rules and hot-applies the\nshrunken table, freeing its host for another claim. Answers 204; an id this org\ndoes not hold is 404.",
+        "tags": [
+          "edge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the object to act on, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "web"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "get": {
+        "operationId": "get_ingress_routes_by_id",
+        "summary": "Returns one of the caller org's routing rules by id.",
+        "description": "Returns one of the caller org's routing rules by id.",
+        "tags": [
+          "edge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the object to act on, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "a1b2c3d4e5f60718"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.Route"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_ingress_routes_by_id",
+        "summary": "Creates or replaces one routing rule and hot-applies the new table \u2014 there is no config file and no restart.",
+        "description": "Creates or replaces one routing rule and hot-applies the new table \u2014\nthere is no config file and no restart. POST mints an id when the body omits\none; PUT takes the id from the URL, which wins over any id in the body. A\nroute's host is a GLOBALLY unique DNS claim: a host another org's route already\nholds is refused 409, so no tenant can hijack another's hostname.",
+        "tags": [
+          "edge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID identifies the route within the org: [A-Za-z0-9-_.], at most 128 chars.\nA create that omits it gets a generated one.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "web"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "host": "app.example.com",
+                "id": "web",
+                "service": "app-pool",
+                "tls": true
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ingress.Route"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.Route"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ingress/services": {
+      "get": {
+        "operationId": "get_ingress_services",
+        "summary": "Returns every backend pool the caller's org has configured, ordered by id.",
+        "description": "Returns every backend pool the caller's org has configured,\nordered by id. A service is the weighted round-robin target a route dispatches\nto.",
+        "tags": [
+          "edge"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.ingressServices"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_ingress_services",
+        "summary": "Creates or replaces one backend pool and hot-applies it.",
+        "description": "Creates or replaces one backend pool and hot-applies it. POST mints\nan id when the body omits one; PUT takes the id from the URL, which wins over\nany id in the body. A pool needs at least one backend and every backend URL\nmust be http(s)://host[:port].",
+        "tags": [
+          "edge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "backends": [
+                  {
+                    "url": "http://10.0.0.7:8000",
+                    "weight": 1
+                  }
+                ],
+                "id": "app-pool"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ingress.Upstream"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.Upstream"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ingress/services/{id}": {
+      "delete": {
+        "operationId": "delete_ingress_services_by_id",
+        "summary": "Removes one of the caller org's backend pools and hot-applies the change.",
+        "description": "Removes one of the caller org's backend pools and hot-applies the\nchange. Routes still pointing at it stop being served (they compile as skipped)\nuntil they name a pool that exists. Answers 204; an id this org does not hold\nis 404.",
+        "tags": [
+          "edge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the object to act on, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "app-pool"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "get": {
+        "operationId": "get_ingress_services_by_id",
+        "summary": "Returns one of the caller org's backend pools by id.",
+        "description": "Returns one of the caller org's backend pools by id.",
+        "tags": [
+          "edge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the object to act on, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "app-pool"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.Upstream"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_ingress_services_by_id",
+        "summary": "Creates or replaces one backend pool and hot-applies it.",
+        "description": "Creates or replaces one backend pool and hot-applies it. POST mints\nan id when the body omits one; PUT takes the id from the URL, which wins over\nany id in the body. A pool needs at least one backend and every backend URL\nmust be http(s)://host[:port].",
+        "tags": [
+          "edge"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID identifies the pool within the org: [A-Za-z0-9-_.], at most 128 chars.\nA create that omits it gets a generated one. Routes reference it by this id.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "app-pool"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "backends": [
+                  {
+                    "url": "http://10.0.0.7:8000",
+                    "weight": 1
+                  }
+                ],
+                "id": "app-pool"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ingress.Upstream"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.Upstream"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ingress/status": {
+      "get": {
+        "operationId": "get_ingress_status",
+        "summary": "Reports the ingress edge's live posture: the role this instance runs in (app or edge), whether its listeners are bound and on which addresses, the ACME posture (staging flag and certificate cache directory), how many hosts the compiled route table currently serves, and how many the ACME HostPolicy will issue a certificate for.",
+        "description": "Reports the ingress edge's live posture: the role this instance runs in\n(app or edge), whether its listeners are bound and on which addresses, the ACME\nposture (staging flag and certificate cache directory), how many hosts the\ncompiled route table currently serves, and how many the ACME HostPolicy will\nissue a certificate for.",
+        "tags": [
+          "edge"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.ingressStatus"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/ingress/tls": {
+      "get": {
+        "operationId": "get_ingress_tls",
+        "summary": "Returns the caller org's ACME intent together with the edge-wide TLS facts it lands in: which role this instance runs in, whether its listeners are bound, every host the ACME HostPolicy will issue a certificate for (the union across ALL orgs of TLS-marked routes and configured extraHosts, because one process holds one certificate cache), and the ACME directory and account email the process was started with.",
+        "description": "Returns the caller org's ACME intent together with the edge-wide TLS\nfacts it lands in: which role this instance runs in, whether its listeners are\nbound, every host the ACME HostPolicy will issue a certificate for (the union\nacross ALL orgs of TLS-marked routes and configured extraHosts, because one\nprocess holds one certificate cache), and the ACME directory and account email\nthe process was started with.",
+        "tags": [
+          "edge"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.ingressTLS"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "put": {
+        "operationId": "put_ingress_tls",
+        "summary": "Replaces the caller org's ACME intent and hot-applies what can be hot-applied.",
+        "description": "Replaces the caller org's ACME intent and hot-applies what can be\nhot-applied. extraHosts are normalized and validated, then feed the ACME\nHostPolicy on the reload this op performs, alongside the per-route tls flags.\nacmeEmail and staging bind an ACME account for the lifetime of an edge process,\nso they only take effect when the edge (re)starts \u2014 the returned note says so.",
+        "tags": [
+          "edge"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "extraHosts": [
+                  "www.example.com"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ingress.TLSConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ingress.TLSConfig"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
     }
   },
   "components": {
@@ -577,7 +1493,7 @@
             "type": "boolean"
           },
           "expression": {
-            "description": "Expression is the edge filter expression (\u003c= 4096 bytes).",
+            "description": "Expression is the edge filter expression (<= 4096 bytes).",
             "type": "string"
           }
         },
@@ -719,13 +1635,418 @@
           "detail"
         ],
         "type": "object"
+      },
+      "gateway.Policy": {
+        "properties": {
+          "cache_paths": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "CachePaths overrides CacheTTLSec per path PREFIX (key \"/v1/models\" \u2192 seconds).\nThe longest matching prefix wins.",
+            "type": "object"
+          },
+          "cache_ttl_sec": {
+            "description": "CacheTTLSec is the org's default edge-cache TTL for its responses, in seconds;\n0 means no caching. Unset inherits the platform default.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cors_origins": {
+            "description": "CORSOrigins is the PLATFORM-scope CORS allowlist EdgeCORS admits: an exact\norigin, a bare host, or a \"*.host\" wildcard. Writable only by a SuperAdmin \u2014\nCORS is evaluated before identity, so it has no tenant to scope to.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "methods": {
+            "description": "Methods is the allowlist of HTTP methods the edge accepts for this org. Empty\nmeans all are accepted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "Mode is the abuse gate's posture for THIS scope: \"shadow\" scores traffic and\nrecords the verdict without acting on it, \"live\" enforces it. Unset means\nshadow.\n\nIt is the one per-org field that does NOT inherit. Every other field here\nlayers a platform default under the org's own value, which is right for a\ndefault: a tenant that sets no rate ceiling should get the platform's. Mode\nis not a default, it is an ARMING DECISION \u2014 it is what makes a statistical\njudgement start refusing real traffic \u2014 and inheriting it means arming one\nscope arms every tenant that never asked for it, without a write to their\nrow and without anything in their config changing. So a tenant is live only\nif that tenant's OWN row says live, and the platform row's mode governs\nexactly one scope: the anonymous lane, which has no tenant of its own.\n\nIt is also not self-service. Writing it requires SuperAdmin (see the\n/v1/gateway config op): the subject of an abuse control does not get to\nswitch the control off.",
+            "type": "string"
+          },
+          "org_cap": {
+            "description": "OrgCap is the most this organization's ceiling may be, requests per minute.\nUnset, it is the platform's org_rpm, else 60,000. Only a SuperAdmin sets it: it\nis how the platform raises one organization above the default, and the\norganization a limit governs does not get to remove it. It does not inherit\nfrom the platform row. Read back, it is the cap in force.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "org_rpm": {
+            "description": "OrgRPM is the org's OWN authenticated rate ceiling, requests per minute, as\nScopeRateLimit enforces it across the deployment. An organization may lower it\nbut never raise it past its cap (org_cap); unset, the org is held to its cap.\nOn the platform row it is every organization's default cap, and it does not\ninherit into any organization's own row. Read back, it is the ceiling in\nforce: the org's own, clipped to its cap.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "per_ip_rpm": {
+            "description": "PerIPRPM is the PLATFORM-scope flood cap: requests admitted per WindowSec from\none client IP that presents no credential, or a credential that resolves to\nnobody. A request presenting a credential is held to ten times this from its\naddress until the credential is checked; a validated caller is then held by\nits key and org ceilings instead. SuperAdmin-only, same reason.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_at": {
+            "description": "UpdatedAt is the unix second this policy row was last written. Server-stamped;\na client-supplied value is ignored.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updated_by": {
+            "description": "UpdatedBy is the validated user id that wrote this policy row. Server-stamped;\na client-supplied value is ignored.",
+            "type": "string"
+          },
+          "window_sec": {
+            "description": "WindowSec is the window PerIPRPM is counted over, in seconds. SuperAdmin-only.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "gateway.TrafficCaller": {
+        "properties": {
+          "action": {
+            "description": "Action is the verdict currently held against it, if any.",
+            "type": "string"
+          },
+          "cred": {
+            "description": "Cred is the caller's key: a credential fingerprint (a per-process one-way\ndigest, not a key) for a validated caller, and \"ip:<addr>\" for one that\npresented no credential we could validate.",
+            "type": "string"
+          },
+          "failures": {
+            "description": "Failures is how many ended 401 or 403.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "held_until": {
+            "description": "HeldUntil is when the held verdict lapses, unix seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "paths": {
+            "description": "Paths is the approximate number of distinct paths it touched (max 64).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Reason is why that verdict was reached.",
+            "type": "string"
+          },
+          "requests": {
+            "description": "Requests is its request count in the window.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "gateway.TrafficView": {
+        "properties": {
+          "blind": {
+            "description": "Blind is how many requests in the window carried no identity to attribute\nthem to \u2014 no validated credential and no client address. Non-zero on a\npublic plane means the client address is not reaching this process (a TCP\nload balancer with no PROXY protocol in front of it, typically), so this\nscope's callers cannot be told apart and nothing can be held against them.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "callers": {
+            "description": "Callers is the scope's busiest callers this window. A credentialed caller\nappears as a FINGERPRINT \u2014 a per-process one-way digest: enough to recognise\nthe same caller across requests, never enough to reconstruct the credential.",
+            "items": {
+              "$ref": "#/components/schemas/gateway.TrafficCaller"
+            },
+            "type": "array"
+          },
+          "ceiling": {
+            "description": "Ceiling is the most callers this scope may hold at once.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "denied": {
+            "description": "Denied is how many of them the gate refused.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lanes": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "Lanes is the request count per lane \u2014 agent, human, bot, unknown. This is\nthe split that separates a customer's automation from a scraper.",
+            "type": "object"
+          },
+          "mode": {
+            "description": "Mode is the abuse gate's posture for this scope: \"shadow\" records the scorer's\naction without enforcing it, \"live\" enforces it.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org is the scope this view was taken for \u2014 the validated principal's own,\nnever a value the caller supplied. Empty names the anonymous lane, the one\nscope that has no tenant.",
+            "type": "string"
+          },
+          "refused": {
+            "description": "Refused is how many callers this scope's ceilings turned away in the window.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "requests": {
+            "description": "Requests is how many requests this scope made in the window.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "screens": {
+            "description": "Screens is how many of them were put to the scorer \u2014 the billable unit of\nthe risk product. Counted from the first request, whatever the SKU costs.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "strain": {
+            "description": "Strain is what this scope's ceilings are doing: \"clear\" below them, \"full\"\nat them, \"refuse\" once a caller has been turned away inside this window \u2014\nwhich means that caller is UNMEASURED and the numbers here are a sample\nrather than a census. It is reported rather than logged because the\nalternative \u2014 a bound that degrades a scope silently \u2014 is the failure this\ndesign exists to rule out. No other scope can move it.",
+            "type": "string"
+          },
+          "tracked": {
+            "description": "Tracked is how many callers this scope holds state for right now, and\nCeiling is the most it may hold. Tracked == Ceiling is the fact a bound\nthat binds cannot hide.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unscored": {
+            "description": "Unscored is how many of those screens got NO answer \u2014 the scorer was absent,\nstuck, slow, erroring or silent. An unanswered screen allows ordinary\ntraffic, so this is the number that separates \"a quiet day\" from \"the judge\nstopped answering and nothing said so\".",
+            "format": "int64",
+            "type": "integer"
+          },
+          "window_sec": {
+            "description": "WindowSec is the span the counts cover, in seconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.Backend": {
+        "properties": {
+          "url": {
+            "description": "URL is the upstream server, http(s)://host[:port].",
+            "type": "string"
+          },
+          "weight": {
+            "description": "Weight is this member's share of the round-robin; must be >= 0.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.Middleware": {
+        "properties": {
+          "config": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Config is the transform's parameters: redirectScheme takes scheme (default\nhttps) and permanent (\"true\" \u21d2 301, else 302); stripPrefix REQUIRES\nprefixes (comma-separated, first match wins); addPrefix REQUIRES prefix;\nheaders is a header\u2192value map set on the response.",
+            "type": "object"
+          },
+          "id": {
+            "description": "ID identifies the transform within the org: [A-Za-z0-9-_.], at most 128\nchars. A create that omits it gets a generated one. Routes reference it by\nthis id.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Type is the transform: redirectScheme, stripPrefix, addPrefix or headers.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.Route": {
+        "properties": {
+          "host": {
+            "description": "Host is the exact hostname this route matches, lowercased with any trailing\ndot stripped. It is a GLOBALLY unique claim \u2014 one route across the whole\nedge may hold a host, so no tenant can hijack another's.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID identifies the route within the org: [A-Za-z0-9-_.], at most 128 chars.\nA create that omits it gets a generated one.",
+            "type": "string"
+          },
+          "middlewares": {
+            "description": "Middlewares are the ids of the edge transforms to apply, in this order,\nbefore the request reaches the service. At most 16.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pathPrefix": {
+            "description": "PathPrefix narrows the match to requests under this path; it must start\nwith \"/\". Empty matches every path on the host.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Priority orders routes that share a host: higher wins, and equal priorities\nfall back to the longer PathPrefix.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "service": {
+            "description": "Service is the id of the backend pool this route dispatches to. A route\nnaming a service that does not exist is skipped at compile, not served.",
+            "type": "string"
+          },
+          "tls": {
+            "description": "TLS asks the edge to terminate TLS for Host with an ACME-managed certificate.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.TLSConfig": {
+        "properties": {
+          "acmeEmail": {
+            "description": "ACMEEmail is the ACME account email. It binds an account for the lifetime\nof an edge process, so it applies only when the edge (re)starts.",
+            "type": "string"
+          },
+          "extraHosts": {
+            "description": "ExtraHosts get certificates without owning a route \u2014 at most 256. They feed\nthe ACME HostPolicy and hot-apply on the next reload.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "staging": {
+            "description": "Staging issues from Let's Encrypt's staging directory (untrusted certs, high\nrate limits). Like ACMEEmail it applies only when the edge (re)starts.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.Upstream": {
+        "properties": {
+          "backends": {
+            "description": "Backends are the upstream servers to balance across: 1..32 of them.",
+            "items": {
+              "$ref": "#/components/schemas/ingress.Backend"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "ID identifies the pool within the org: [A-Za-z0-9-_.], at most 128 chars.\nA create that omits it gets a generated one. Routes reference it by this id.",
+            "type": "string"
+          },
+          "passHostHeader": {
+            "description": "PassHostHeader forwards the client's original Host header upstream instead\nof rewriting it to the backend's.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.ingressMiddlewares": {
+        "properties": {
+          "middlewares": {
+            "description": "Middlewares is the org's middlewares, ordered by id.",
+            "items": {
+              "$ref": "#/components/schemas/ingress.Middleware"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.ingressRoutes": {
+        "properties": {
+          "routes": {
+            "description": "Routes is the org's routes, ordered by id.",
+            "items": {
+              "$ref": "#/components/schemas/ingress.Route"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.ingressServices": {
+        "properties": {
+          "services": {
+            "description": "Services is the org's services, ordered by id.",
+            "items": {
+              "$ref": "#/components/schemas/ingress.Upstream"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.ingressStatus": {
+        "properties": {
+          "acmeCacheDir": {
+            "description": "ACMECacheDir is where autocert persists accounts and certificates.",
+            "type": "string"
+          },
+          "acmeStaging": {
+            "description": "ACMEStaging is true when certificates are issued from Let's Encrypt staging.",
+            "type": "boolean"
+          },
+          "edgeEnabled": {
+            "description": "EdgeEnabled is true when the edge listeners are actually bound.",
+            "type": "boolean"
+          },
+          "httpAddr": {
+            "description": "HTTPAddr is the address the ACME HTTP-01 + HTTP router listens on.",
+            "type": "string"
+          },
+          "httpsAddr": {
+            "description": "HTTPSAddr is the address the SNI TLS terminator listens on.",
+            "type": "string"
+          },
+          "liveHosts": {
+            "description": "LiveHosts is how many hosts the compiled table routes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "proxy": {
+            "description": "Proxy names the reverse-proxy implementation behind every route.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role is \"edge\" when CLOUD_INGRESS_EDGE_ENABLED is set, else \"app\".",
+            "type": "string"
+          },
+          "tlsHosts": {
+            "description": "TLSHosts is how many hosts the ACME HostPolicy will issue a certificate\nfor. NOT a subset of LiveHosts: an extraHost owns no route, and a TLS route\nnaming a missing service is skipped while its host still wants a cert.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ingress.ingressTLS": {
+        "properties": {
+          "acmeDirectory": {
+            "description": "ACMEDirectory is the ACME endpoint in use: the staging URL, or\n\"letsencrypt-production\".",
+            "type": "string"
+          },
+          "acmeEmail": {
+            "description": "ACMEEmail is the account email the PROCESS was started with\n(CLOUD_INGRESS_ACME_EMAIL), not the stored config's.",
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/ingress.TLSConfig",
+            "description": "Config is the caller org's stored ACME intent."
+          },
+          "edgeEnabled": {
+            "description": "EdgeEnabled is true when the edge listeners are actually bound.",
+            "type": "boolean"
+          },
+          "managedHosts": {
+            "description": "ManagedHosts is every host the ACME HostPolicy will issue a certificate for\n\u2014 the union across ALL orgs of TLS-marked routes and configured extraHosts,\nbecause one process holds one certificate cache.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "description": "Note states which fields hot-apply and which need an edge restart.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role is \"edge\" when this instance binds the listeners, else \"app\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
       }
     },
     "securitySchemes": {
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The caller's credential, sent as `Authorization: Bearer \u003ctoken\u003e`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
+        "description": "The caller's credential, sent as `Authorization: Bearer <token>`. It is either an access token minted by Hanzo IAM or an API key (pk-/sk-). X-Authorization, and HTTP Basic carrying the token as the password, are accepted spellings of the same header for clients that cannot set Authorization; a browser presents the session cookie instead. Every operation requires it unless it says `security: []`."
       }
     }
   }

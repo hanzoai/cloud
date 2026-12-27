@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"zap-proto.io/zip"
 )
 

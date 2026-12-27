@@ -13,7 +13,7 @@ sdk_test apps/auditlog
 sdk_test apps/catalog
 sdk_test apps/commerce
 sdk_test apps/event
-sdk_test apps/gateway/edge
+sdk_test apps/edge/policy
 sdk_test apps/zen
 sdk_test client
 sdk_test client/commerce

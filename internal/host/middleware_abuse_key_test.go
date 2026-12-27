@@ -14,7 +14,7 @@ import (
 
 	cloud "hanzo.ai/cloud/sdk"
 
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 )
 
 // REGRESSION — a block hold was evaded five times out of five by rotating the

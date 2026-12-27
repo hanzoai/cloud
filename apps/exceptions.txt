@@ -190,8 +190,8 @@ apps/functions apps/tools
 apps/functions harness/planetest
 apps/functions harness/sqltest
 apps/functions internal/driver
-apps/gateway harness/sqltest
-apps/gateway internal/host
+apps/edge harness/sqltest
+apps/edge internal/host
 apps/git apps/provider
 apps/git contract
 apps/git forge
@@ -217,7 +217,6 @@ apps/iam harness/authztest
 apps/iam harness/planetest
 apps/iam manifest
 apps/index harness/sqltest
-apps/ingress harness/sqltest
 apps/kms harness/authztest
 apps/kms harness/sqltest
 apps/kms internal/host

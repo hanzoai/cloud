@@ -102,7 +102,6 @@ var Apps = []App{
 	// its endpoint now ships in github.com/hanzoai/o11y/metrics — but the capability
 	// did not: a shared module is shared code, not a second owner of the address.
 	{Name: "metrics", Prefixes: []string{"/v1/metrics"}, Embedded: true},
-	{Name: "ingress", Prefixes: []string{"/v1/ingress"}, Embedded: true},
 	{Name: "account", Prefixes: []string{"/v1/account"}, Embedded: true},
 	// The three root /.well-known documents are named EXACTLY, one prefix each, and
 	// naming them at all is new: OIDC discovery and JWKS live at the ISSUER root by
@@ -508,8 +507,9 @@ var Apps = []App{
 	// Eager: runs persistent destination JetStream consumer on the event plane with no HTTP wake trigger.
 	{Name: "destination", Prefixes: []string{"/v1/destination"}, Eager: true, Embedded: true},
 	// Hanzo Edge: provider-agnostic CDN & edge cache control plane (/v1/edge),
-	// configurable across edge providers via KMS; DNS stays on /v1/dns.
-	{Name: "edge", Prefixes: []string{"/v1/edge"}, Embedded: true, Lazy: true},
+	// embedded TLS/hostname ingress routing (/v1/ingress), and live gateway
+	// policy (/v1/gateway); DNS stays on /v1/dns.
+	{Name: "edge", Prefixes: []string{"/v1/edge", "/v1/ingress", "/v1/gateway"}, Embedded: true},
 	{Name: "cloudflare", Prefixes: []string{"/v1/cloudflare"}, Embedded: true, Lazy: true},
 	{Name: "sbom", Prefixes: []string{"/v1/sbom"}, Embedded: true, Lazy: true},
 	// The collaborator lanes — the Y.js WebSocket and the markup snapshot RPC — are
@@ -545,7 +545,6 @@ var Apps = []App{
 	// Turn because every chat turn runs here, and it is reached only over the
 	// plane, which the host never sees.
 	{Name: "transport", Prefixes: []string{"/v1/transport"}, Turn: true, Embedded: true},
-	{Name: "gateway", Prefixes: []string{"/v1/gateway"}, Embedded: true, Lazy: true},
 	{Name: "entitlement", Prefixes: []string{"/v1/entitlement"}, Embedded: true},
 	// The three file addresses used to be roots of their own — /v1/upload,
 	// /v1/download, /v1/files — because that is the shape the LibreChat code

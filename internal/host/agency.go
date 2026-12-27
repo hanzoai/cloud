@@ -50,7 +50,7 @@ import (
 	"hanzo.ai/cloud/sdk"
 	"strings"
 
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"hanzo.ai/cloud/sdk/geo"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"

@@ -40,7 +40,7 @@ import (
 
 	"hanzo.ai/account"
 	"hanzo.ai/authz"
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"hanzo.ai/cloud/client/commerce"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/openapi"

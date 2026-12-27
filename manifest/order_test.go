@@ -22,7 +22,7 @@ import "testing"
 // one-line diff in that app's own file, where it is reviewed in context.
 var frozen = []string{
 	"pubsub", "kv", "skills", "flag", "kms", "metrics",
-	"ingress", "account", "iam", "base", "o11y", "authz",
+	"account", "iam", "base", "o11y", "authz",
 	"commerce", "s3", "space", "provisioning",
 	"billing", "allowance", "platform", "project",
 	"dns", "prompt", "agent", "environment", "link", "wallet",
@@ -33,7 +33,7 @@ var frozen = []string{
 	"compute", "captable", "code", "lsp", "network", "patent", "form", "review",
 	"dataroom", "explorer", "market", "security", "cyber", "provider", "destination", "edge", "cloudflare",
 	"sbom", "team", "meet", "settings", "devices", "notify", "email",
-	"transport", "gateway", "entitlement", "exec", "sandbox", "websearch", "crawl", "seo",
+	"transport", "entitlement", "exec", "sandbox", "websearch", "crawl", "seo",
 	"index", "catalog", "taxonomy", "world", "bot", "node", "author",
 	"audit", "affiliate", "esign", "search", "eval",
 	"benchmark", "research", "science", "zoo", "train", "experiment", "finance", "treasury", "analytics",

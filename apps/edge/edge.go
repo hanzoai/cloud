@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"hanzo.ai/cloud/apps/edge/gateway"
+	"hanzo.ai/cloud/apps/edge/ingress"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -22,11 +24,23 @@ var zoneIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$`)
 
 type state struct{}
 
-// Use mounts the Hanzo Edge control plane at /v1/edge.
+// Use mounts the unified Hanzo Edge surface: CDN/cache control (/v1/edge),
+// ingress TLS and hostname routing (/v1/ingress), and gateway policy (/v1/gateway).
 func Use(app cloud.Router, deps cloud.Deps) error {
-	return cloud.Use(app, deps, "edge",
+	if err := cloud.Use(app, deps, "edge",
 		func(cloud.Base) (state, error) { return state{}, nil },
-		routes)
+		routes); err != nil {
+		return err
+	}
+	if err := ingress.Use(app, deps); err != nil {
+		return err
+	}
+	return gateway.Use(app, deps)
+}
+
+// Shutdown stops the folded ingress edge listeners cleanly.
+func Shutdown(ctx context.Context) error {
+	return ingress.Shutdown(ctx)
 }
 
 type ops struct{ s *cloud.Service[state] }

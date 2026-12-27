@@ -92,14 +92,12 @@ plugin/flow link-nats link-pg link-tls
 plugin/form link-nats link-pg link-tls
 plugin/framework link-nats link-pg link-tls
 plugin/function link-nats link-pg link-tls
-plugin/gateway link-nats link-pg link-tls
 plugin/git link-nats link-pg link-tls
 plugin/graph link-nats link-pg link-tls
 plugin/guide link-nats link-pg link-tls
 plugin/help link-nats link-pg link-tls
 plugin/iam link-nats link-pg link-tls
 plugin/index link-nats link-pg link-tls
-plugin/ingress link-nats link-pg link-tls
 plugin/kafka link-nats link-pg link-tls
 plugin/kms link-nats link-pg link-tls
 plugin/kmsreseal exec link-pg link-tls

@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"github.com/valyala/fasthttp"
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	cloud "hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )

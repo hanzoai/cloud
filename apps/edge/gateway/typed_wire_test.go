@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"hanzo.ai/cloud/sdk/spec"
 )
 
@@ -93,7 +93,7 @@ func TestEveryTypedOpIsDescribed(t *testing.T) {
 	}
 	for key, desc := range typed {
 		if strings.TrimSpace(desc) == "" {
-			t.Errorf("%s has no description — run: go generate -run zipdoc ./apps/gateway/...", key)
+			t.Errorf("%s has no description — run: go generate -run zipdoc ./apps/edge/gateway/...", key)
 		}
 	}
 }

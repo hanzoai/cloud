@@ -45,7 +45,7 @@ import (
 
 	"github.com/valyala/fasthttp"
 	"hanzo.ai/ai/address"
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	sdkedge "hanzo.ai/cloud/sdk/edge"
 	"hanzo.ai/cloud/sdk/geo"
 	"zap-proto.io/zip"

@@ -25,7 +25,7 @@ import (
 
 	cloud "hanzo.ai/cloud/sdk"
 
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )

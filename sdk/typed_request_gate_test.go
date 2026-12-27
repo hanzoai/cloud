@@ -316,7 +316,7 @@ var allowedRequestUses = map[string]string{
 		"LINKED forge account, which is the strong proof of a login and the difference between a claimed " +
 		"and a proven identity. requireBody replays the c.Bind refusal the payout route has always answered " +
 		"on a bodyless request. All fail closed off the HTTP path.",
-	"apps/ingress/ingress.go": "admin — the SuperAdmin gate on the fleet EDGE's config. The edge is platform " +
+	"apps/edge/ingress/ingress.go": "admin — the SuperAdmin gate on the fleet EDGE's config. The edge is platform " +
 		"infrastructure (AC-6), so every /v1/ingress op requires SuperAdmin, which is X-User-IsAdmin — a claim " +
 		"principal.OrgFrom does not carry. Fails closed off the HTTP path: no request, no attested admin, no " +
 		"edge config.",
@@ -616,7 +616,7 @@ var allowedRequestUses = map[string]string{
 		"nothing else — it is not identity, and modeling it as a second In field would let a caller set " +
 		"the fallback, which is the one thing a fallback must not be. Empty off the HTTP path, which " +
 		"resolves to known=false: the same fail-open answer an unregistered host gets.",
-	"apps/gateway/gateway.go": "caller / target — the edge config plane's identity client. The PLATFORM " +
+	"apps/edge/gateway/gateway.go": "caller / target — the edge config plane's identity client. The PLATFORM " +
 		"scope (CORS allowlist, pre-auth per-IP cap) is SuperAdmin-only, which is X-User-IsAdmin, and every " +
 		"write is stamped with the validated user id (X-User-Id) — neither is what principal.OrgFrom carries. " +
 		"The ?org=<slug> a SuperAdmin targets another tenant with is read off the URL rather than modelled as " +

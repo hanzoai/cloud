@@ -6,7 +6,7 @@ import (
 	luxlog "lux.network/log"
 
 	"hanzo.ai/authz"
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/locus"

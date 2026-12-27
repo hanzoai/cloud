@@ -37,7 +37,7 @@ import (
 	"hanzo.ai/vfs/replica"
 	luxlog "lux.network/log"
 
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"hanzo.ai/cloud/finance"
 	"hanzo.ai/cloud/sdk/infer"
 )

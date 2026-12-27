@@ -53,7 +53,7 @@ import (
 	luxlog "lux.network/log"
 
 	"hanzo.ai/account"
-	"hanzo.ai/cloud/apps/gateway/edge"
+	"hanzo.ai/cloud/apps/edge/policy"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk/meter"
 	"hanzo.ai/cloud/sdk/principal"

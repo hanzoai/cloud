@@ -43,12 +43,10 @@ import (
 	"hanzo.ai/cloud/apps/form"
 	"hanzo.ai/cloud/apps/framework"
 	"hanzo.ai/cloud/apps/functions"
-	"hanzo.ai/cloud/apps/gateway"
 	"hanzo.ai/cloud/apps/graph"
 	"hanzo.ai/cloud/apps/guide"
 	"hanzo.ai/cloud/apps/help"
 	"hanzo.ai/cloud/apps/index"
-	"hanzo.ai/cloud/apps/ingress"
 	"hanzo.ai/cloud/apps/knowledge"
 	"hanzo.ai/cloud/apps/kv"
 	"hanzo.ai/cloud/apps/label"
@@ -165,12 +163,6 @@ var fleetPlugins = []cloud.Plugin{
 		OwnsHealth: true,
 		Price:      cloud.Free,
 		Use:        host.UseMetrics,
-	},
-	{
-		Name:     "ingress",
-		Price:    cloud.Free,
-		Use:      ingress.Use,
-		Shutdown: ingress.Shutdown,
 	},
 	{
 		Name:  "account",
@@ -450,8 +442,11 @@ var fleetPlugins = []cloud.Plugin{
 		Shutdown: provider.Shutdown,
 	},
 	{
-		Name: "edge",
-		Use:  edge.Use,
+		Name:     "edge",
+		Price:    cloud.Free,
+		Use:      edge.Use,
+		Shutdown: edge.Shutdown,
+		Prefixes: manifest.PrefixesFor("edge"),
 	},
 	{
 		Name:  "cloudflare",
@@ -480,11 +475,6 @@ var fleetPlugins = []cloud.Plugin{
 		Name:  "email",
 		Price: cloud.Free,
 		Use:   email.Use,
-	},
-	{
-		Name:  "gateway",
-		Price: cloud.Free,
-		Use:   gateway.Use,
 	},
 	{
 		Name:  "exec",
