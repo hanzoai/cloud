@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -184,6 +185,17 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		return gateJob(ctx, s, owner, ev.Repository.Name, ev.Job.RunID)
 	})
 	if ev.Action != "queued" {
+		if ev.Action == "in_progress" || ev.Action == "completed" {
+			doneEv := cloud.JobEvent{
+				Provider: "forge",
+				Repo:     owner + "/" + ev.Repository.Name,
+				ID:       ev.Job.ID,
+			}
+			cloud.OnWorkflowJobDone(c.Context(), doneEv)
+			if s.Coord != nil {
+				s.Coord.Mark(c.Context(), cloud.ForgeJobDoneMarks, doneEv.Repo+"/"+strconv.FormatInt(doneEv.ID, 10), 3*time.Hour)
+			}
+		}
 		return c.JSON(http.StatusOK, map[string]any{"ignored": ev.Action})
 	}
 	org, err := forge.Org(owner)
@@ -206,9 +218,9 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		Labels: ev.Job.Labels, URL: "https://" + fc.Host(),
 	})
 	if errors.Is(err, cloud.ErrRunnerCapacity) {
-		// A full cluster defers the job; it does not fail the delivery. The job
-		// stays queued on the Factory, and a delivery sent again starts it once a
-		// slot frees: platform's queue loop does not sweep the Factory's queue.
+		// A full cluster defers the job; it does not fail the delivery. Platform
+		// holds the deferred job in its pending Factory queue and launches it on
+		// the next drain pass once a slot frees.
 		s.Log.Info("forge job left queued: no runner slot free", "org", org, "repo", ev.Repository.Name, "job", ev.Job.ID)
 		return c.JSON(http.StatusAccepted, map[string]any{
 			"queued": true, "reason": cloud.ErrRunnerCapacity.Error(),

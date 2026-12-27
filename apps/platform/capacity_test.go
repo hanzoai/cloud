@@ -885,3 +885,94 @@ func TestAQuotaThatBoundsNoRunnerKeepsTheWarning(t *testing.T) {
 		t.Fatalf("a quota of services and configmaps alone silenced the warning\n%s", buf.String())
 	}
 }
+
+// Non-runner pods' CPU requests clamp a runner's CPU request symmetrically to
+// limitRoom for memory: an evo-sized node (7250m allocatable, 20% reserve ->
+// 5800m room, 3961m serving pods, 100m overhead -> 1739m net request room)
+// admits a linux-amd64 runner whose history asks for 2426m at 1739m request
+// with its burst limit intact instead of refusing it permanently.
+func TestOtherPodsCPUClampsRunnerRequestOnEvoSizedNode(t *testing.T) {
+	evo := node{
+		name:     "evo",
+		labels:   map[string]string{"kubernetes.io/arch": "amd64", microVMNodeLabel: "true"},
+		alloc:    amount{cpu: 7250, mem: 64 * gi, disk: 400 * gi},
+		held:     amount{cpu: 3961, mem: 10 * gi, disk: 20 * gi},
+		other:    10 * gi,
+		otherCPU: 3961,
+	}
+	pl := placement{
+		need:     need{arch: "amd64"},
+		selector: map[string]string{microVMNodeLabel: "true"},
+		overhead: amount{cpu: 100, mem: 6 * gi, disk: 0},
+		bounds:   open,
+		// 2426m history mean CPU (with 0% headroom -> want.cpu == 2426m).
+		runs:   map[string][]run{"amd64": {{cpu: 2426, peak: 7250, mem: 4 * gi}}},
+		policy: policy{reserve: 20, headroom: 0, window: 20},
+	}
+	ch, err := pl.place([]node{evo})
+	if err != nil {
+		t.Fatalf("evo-sized node refused linux-amd64 runner: %v", err)
+	}
+	if ch.node != "evo" {
+		t.Fatalf("placed on %q, want evo", ch.node)
+	}
+	if ch.shape.req.cpu != 1739 {
+		t.Fatalf("req.cpu = %dm, want 1739m (5800m room - 3961m otherCPU - 100m overhead)", ch.shape.req.cpu)
+	}
+	if ch.shape.lim.cpu != 7250 {
+		t.Fatalf("lim.cpu = %dm, want 7250m burst limit intact", ch.shape.lim.cpu)
+	}
+
+	// If non-runner CPU leaves less than floorCPU (250m), the node is refused.
+	cramped := evo
+	cramped.otherCPU = 5500
+	cramped.held.cpu = 5500 // 5800 - 5500 - 100 = 200m < floorCPU(250m)
+	if _, err := pl.place([]node{cramped}); !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "too small for a runner") {
+		t.Fatalf("otherCPU leaving 200m: got %v, want errTooManyRunners (too small for a runner)", err)
+	}
+
+	// readCluster populates otherCPU from non-runner pods only (not runner pods).
+	const ns = "hanzo"
+	evoObj := testNode("evo", "amd64", "7250m", "64Gi", nil)
+	servingPod := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1", "kind": "Pod",
+		"metadata": map[string]any{"name": "serving-api", "namespace": "default"},
+		"spec": map[string]any{
+			"nodeName": "evo",
+			"containers": []any{map[string]any{
+				"name":      "api",
+				"resources": map[string]any{"requests": map[string]any{"cpu": "3961m", "memory": "10Gi"}},
+			}},
+		},
+		"status": map[string]any{"phase": "Running"},
+	}}
+	runnerPod := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1", "kind": "Pod",
+		"metadata": map[string]any{
+			"name": "runner-factory-1", "namespace": ns,
+			"labels": map[string]any{"hanzo.ai/runner": "forge"},
+		},
+		"spec": map[string]any{
+			"nodeName": "evo",
+			"containers": []any{map[string]any{
+				"name":      "runner",
+				"resources": map[string]any{"requests": map[string]any{"cpu": "1500m", "memory": "8Gi"}},
+			}},
+		},
+		"status": map[string]any{"phase": "Running"},
+	}}
+	rc := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass",
+		"metadata": map[string]any{"name": microVMRuntime},
+		"handler":  runtimeHandlerFor(microVMRuntime),
+		"overhead": map[string]any{"podFixed": map[string]any{"cpu": "100m", "memory": "6Gi"}},
+	}}
+	k := fakeK8sRaw(evoObj, servingPod, runnerPod, rc)
+	v, err := k.readCluster(context.Background(), ns)
+	if err != nil {
+		t.Fatalf("readCluster: %v", err)
+	}
+	if len(v.nodes) != 1 || v.nodes[0].otherCPU != 3961 {
+		t.Fatalf("readCluster otherCPU = %+v, want 3961m (excluding runner pod)", v.nodes)
+	}
+}

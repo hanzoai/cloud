@@ -17,6 +17,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/secret"
 	luxlog "lux.network/log"
@@ -228,5 +229,46 @@ func TestAForgePushInAnEstateAccountTellsGit(t *testing.T) {
 	w := client.LandedIn{CloneURL: "https://factory.hanzo.ai/hanzo-ml/x.git", Ref: "refs/heads/main", Before: "0000", After: "1111"}
 	if len(got) != 1 || got[0].org != want || got[0].in != w {
 		t.Fatalf("git was told %+v, want %+v for %s once", got, w, want)
+	}
+}
+
+// in_progress and completed workflow_job deliveries evict any deferred pending
+// Factory job (via cloud.OnWorkflowJobDone and Coord's ForgeJobDoneMarks)
+// without launching a runner; waiting does not evict.
+func TestForgeWebhookEvictsPendingJobOnInProgressAndCompleted(t *testing.T) {
+	launched := 0
+	cloud.RegisterRunner(func(context.Context, cloud.JobEvent) (string, error) { launched++; return "x", nil })
+	t.Cleanup(func() { cloud.RegisterRunner(nil) })
+
+	var evicted []cloud.JobEvent
+	cloud.RegisterRunnerDone(func(_ context.Context, ev cloud.JobEvent) {
+		evicted = append(evicted, ev)
+	})
+	t.Cleanup(func() { cloud.RegisterRunnerDone(nil) })
+
+	co := coordtest.Memory(t)("cloud-0")
+	s := &cloud.Service[state]{
+		Base:  cloud.Base{Log: luxlog.New("test"), Coord: co},
+		State: state{kms: oneSecretKMS{ref: forge.WebhookRef, value: "s3cret"}, flight: &flight{m: map[string]*hold{}}},
+	}
+	app := zip.New(zip.Config{Logger: luxlog.New("test")})
+	app.Raw(http.MethodPost, forgeWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
+
+	for _, action := range []string{"waiting", "in_progress", "completed"} {
+		resp := forgePost(t, app, "s3cret", jobBody(t, action, "hanzoai"))
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: got %d, want 200", action, resp.StatusCode)
+		}
+	}
+	if launched != 0 {
+		t.Fatalf("launched %d runners for non-queued actions", launched)
+	}
+	if len(evicted) != 2 || evicted[0].Repo != "hanzoai/gui" || evicted[0].ID != 7 || evicted[1].ID != 7 {
+		t.Fatalf("evicted = %+v, want 2 evictions for hanzoai/gui#7 (in_progress, completed)", evicted)
+	}
+	marks := co.Marked(context.Background(), cloud.ForgeJobDoneMarks, 3*time.Hour)
+	if marks["hanzoai/gui/7"].IsZero() {
+		t.Fatalf("expected Coord ForgeJobDoneMarks to record hanzoai/gui/7; got %v", marks)
 	}
 }

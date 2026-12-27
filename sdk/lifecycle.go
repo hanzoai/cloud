@@ -292,6 +292,11 @@ func Podless(label string) bool {
 	return false
 }
 
+// ForgeJobDoneMarks is the Coord mark set where any replica receiving an
+// in_progress or completed Factory workflow_job records "<repo>/<id>" so the
+// platform queue leader drops any deferred pending launch for that job.
+const ForgeJobDoneMarks = "platform:forge-done"
+
 // runner is the registered launcher: platform installs it in Use when
 // co-resident. Same inversion as pushBuilder, and exactly one registration.
 var runner func(ctx context.Context, ev JobEvent) (string, error)
@@ -299,6 +304,25 @@ var runner func(ctx context.Context, ev JobEvent) (string, error)
 // RegisterRunner installs the launcher that turns a queued job into a runner.
 func RegisterRunner(f func(ctx context.Context, ev JobEvent) (string, error)) {
 	runner = f
+}
+
+// runnerDone is the registered eviction callback: platform installs it in Use
+// when co-resident. Cross-process and multi-replica eviction also writes to
+// Coord's ForgeJobDoneMarks set.
+var runnerDone func(ctx context.Context, ev JobEvent)
+
+// RegisterRunnerDone installs the hook called when a workflow job transitions
+// to in_progress or completed so any deferred pending launch is evicted.
+func RegisterRunnerDone(f func(ctx context.Context, ev JobEvent)) {
+	runnerDone = f
+}
+
+// OnWorkflowJobDone notifies platform that a workflow job is no longer queued
+// (in_progress or completed) so any pending deferred launch is dropped.
+func OnWorkflowJobDone(ctx context.Context, ev JobEvent) {
+	if runnerDone != nil {
+		runnerDone(ctx, ev)
+	}
 }
 
 // OnWorkflowJob launches one runner for a queued job: the registered launcher

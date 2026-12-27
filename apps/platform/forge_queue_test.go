@@ -1,0 +1,364 @@
+package platform
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/coord/coordtest"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+)
+
+// valuedMem wraps a coord.Backend with an in-memory coord.Valued KV so tests
+// can exercise persisted forgeQueue snapshots across leader handovers/restarts.
+type valuedMem struct {
+	coord.Backend
+	mu   sync.Mutex
+	vals map[string][]byte
+}
+
+func newValuedMem() *valuedMem {
+	b, _ := coord.NewMemory().Pod("seed").Backing()
+	return &valuedMem{Backend: b, vals: map[string][]byte{}}
+}
+
+func (m *valuedMem) Get(_ context.Context, key string) ([]byte, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.vals[key]
+	if !ok {
+		return nil, false, nil
+	}
+	cp := make([]byte, len(v))
+	copy(cp, v)
+	return cp, true, nil
+}
+
+func (m *valuedMem) Set(_ context.Context, key string, val []byte, _ time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := make([]byte, len(val))
+	copy(cp, val)
+	m.vals[key] = cp
+	return nil
+}
+
+func (m *valuedMem) Renew(ctx context.Context, key string, val []byte, ttl time.Duration) (bool, error) {
+	if err := m.Set(ctx, key, val, ttl); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (m *valuedMem) Release(_ context.Context, key string, _ []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.vals, key)
+	return nil
+}
+
+func (m *valuedMem) Ping(context.Context) error { return nil }
+
+// oneSlotCluster builds a cluster whose single amd64 node has room for exactly
+// one baseline runner (16Gi + 6Gi overhead = 22Gi on a 32Gi node with 20%
+// reserve -> 25.6Gi room).
+func oneSlotCluster(t *testing.T) *cloud.Service[state] {
+	t.Helper()
+	t.Setenv(runnerRuntimeEnv, "")
+	n := testNode("amd-one", "amd64", "8", "32Gi", nil)
+	rc := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass",
+		"metadata": map[string]any{"name": microVMRuntime},
+		"handler":  runtimeHandlerFor(microVMRuntime),
+		"overhead": map[string]any{"podFixed": map[string]any{"cpu": "100m", "memory": "6Gi"}},
+	}}
+	return clusterService(t, nil, n, rc)
+}
+
+// 1. A Factory job deferred for cluster capacity is recorded in the pending
+// queue and automatically launched on the next drain() once room frees.
+func TestForgePendingQueueDrainsWhenCapacityFrees(t *testing.T) {
+	s := oneSlotCluster(t)
+	ctx := context.Background()
+
+	ev1 := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 101, Labels: []string{"linux-amd64"}}
+	ev2 := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 102, Labels: []string{"linux-amd64"}}
+
+	job1, err := launch(s, ctx, ev1)
+	if err != nil {
+		t.Fatalf("first launch: %v", err)
+	}
+	if _, err := launch(s, ctx, ev2); !errors.Is(err, cloud.ErrRunnerCapacity) {
+		t.Fatalf("second launch on full cluster: got %v, want ErrRunnerCapacity", err)
+	}
+	if got := s.State.pending.len(); got != 1 {
+		t.Fatalf("pending len = %d, want 1", got)
+	}
+
+	// While full, drain launches nothing and keeps ev2 pending.
+	drain(s, ctx, false)
+	if got := s.State.pending.len(); got != 1 {
+		t.Fatalf("pending len while full = %d, want 1", got)
+	}
+
+	// Free the slot by deleting job1, then run drain(): ev2 must launch.
+	if err := deleteJob(ctx, s.State.k8s, "hanzo", job1, ""); err != nil {
+		t.Fatalf("delete job1: %v", err)
+	}
+	drain(s, ctx, false)
+	if got := s.State.pending.len(); got != 0 {
+		t.Fatalf("pending len after drain = %d, want 0", got)
+	}
+	wantName := cloud.RunnerName("forge", "cloud", 102, 0)
+	if _, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, wantName, metav1.GetOptions{}); err != nil {
+		t.Fatalf("expected deferred forge job %s to be launched by drain: %v", wantName, err)
+	}
+}
+
+// 2. An in_progress or completed transition evicts a pending Factory job so
+// drain() never launches a runner for a claimed or cancelled job (both locally
+// and across replicas via Coord's ForgeJobDoneMarks / eviction RPC).
+func TestForgePendingQueueEvictedOnInProgressAndCompleted(t *testing.T) {
+	t.Run("local eviction", func(t *testing.T) {
+		s := oneSlotCluster(t)
+		ctx := context.Background()
+
+		ev1 := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 201, Labels: []string{"linux-amd64"}}
+		ev2 := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 202, Labels: []string{"linux-amd64"}}
+		job1, err := launch(s, ctx, ev1)
+		if err != nil {
+			t.Fatalf("first launch: %v", err)
+		}
+		if _, err := launch(s, ctx, ev2); !errors.Is(err, cloud.ErrRunnerCapacity) {
+			t.Fatalf("second launch: got %v, want ErrRunnerCapacity", err)
+		}
+
+		// Job 202 transitions to completed/in_progress before capacity frees.
+		evictPendingForgeJob(s, ctx, cloud.JobEvent{Provider: "forge", Repo: "hanzoai/cloud", ID: 202})
+		if got := s.State.pending.len(); got != 0 {
+			t.Fatalf("pending len after eviction = %d, want 0", got)
+		}
+		if err := deleteJob(ctx, s.State.k8s, "hanzo", job1, ""); err != nil {
+			t.Fatal(err)
+		}
+		drain(s, ctx, false)
+		jobs, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(ctx, metav1.ListOptions{})
+		if err != nil || len(jobs.Items) != 0 {
+			t.Fatalf("evicted job must not be launched on drain; jobs=%d err=%v", len(jobs.Items), err)
+		}
+	})
+
+	t.Run("cross-replica Coord mark evicts before drain", func(t *testing.T) {
+		pods := coordtest.Replicas(t, 2)
+		leader := oneSlotCluster(t)
+		leader.Coord = pods("cloud-0")
+		peer := oneSlotCluster(t)
+		peer.Coord = pods("cloud-1")
+
+		ctx := context.Background()
+		ev1 := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 211, Labels: []string{"linux-amd64"}}
+		ev2 := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 212, Labels: []string{"linux-amd64"}}
+
+		// Acquire lease on leader via launch.
+		job1, err := launchLocal(leader, ctx, ev1)
+		if err != nil {
+			t.Fatalf("leader launch1: %v", err)
+		}
+		if _, err := launchLocal(leader, ctx, ev2); !errors.Is(err, cloud.ErrRunnerCapacity) {
+			t.Fatalf("leader launch2: got %v, want ErrRunnerCapacity", err)
+		}
+		if leader.State.pending.len() != 1 {
+			t.Fatalf("leader pending = %d, want 1", leader.State.pending.len())
+		}
+
+		// Peer (e.g. separate provider process or non-leader replica) marks job
+		// done in Coord's shared ForgeJobDoneMarks set.
+		peer.Coord.Mark(ctx, cloud.ForgeJobDoneMarks, forgeDoneKey("hanzoai/cloud", 212), pendingForgeTTL)
+
+		if err := deleteJob(ctx, leader.State.k8s, "hanzo", job1, ""); err != nil {
+			t.Fatal(err)
+		}
+		drain(leader, ctx, false)
+		jobs, err := leader.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").List(ctx, metav1.ListOptions{})
+		if err != nil || len(jobs.Items) != 0 {
+			t.Fatalf("cross-replica evicted job must not launch; jobs=%d err=%v", len(jobs.Items), err)
+		}
+	})
+}
+
+// 3. errElsewhere, errNoNode, errOutgrown, and cloud.ErrRunnerRefused are NOT
+// enqueued into the pending Factory queue.
+func TestForgePendingQueueIgnoresNonRetryableAndElsewhere(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("ErrRunnerRefused not enqueued", func(t *testing.T) {
+		s := oneSlotCluster(t)
+		ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "unpaired-owner/repo", ID: 301, Labels: []string{"linux-amd64"}}
+		if _, err := launchLocal(s, ctx, ev); !errors.Is(err, cloud.ErrRunnerRefused) {
+			t.Fatalf("got %v, want ErrRunnerRefused", err)
+		}
+		if s.State.pending.len() != 0 {
+			t.Fatalf("ErrRunnerRefused was enqueued (len=%d)", s.State.pending.len())
+		}
+	})
+
+	t.Run("errNoNode not enqueued", func(t *testing.T) {
+		s := oneSlotCluster(t) // amd64 only
+		ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 302, Labels: []string{"linux-arm64"}}
+		if _, err := launchLocal(s, ctx, ev); !errors.Is(err, errNoNode) {
+			t.Fatalf("got %v, want errNoNode", err)
+		}
+		if s.State.pending.len() != 0 {
+			t.Fatalf("errNoNode was enqueued (len=%d)", s.State.pending.len())
+		}
+	})
+
+	t.Run("errOutgrown not enqueued", func(t *testing.T) {
+		s := oneSlotCluster(t)
+		work := workload("forge", "hanzoai/cloud", []string{"heavy-linux-amd64"})
+		if err := s.State.store.recordRun(ctx, record{
+			org: "hanzo", workload: work, arch: "amd64", pod: "p0",
+			cpu: 1000, cpuPeak: 2000, mem: 30 * gi, samples: 10,
+		}, recent(0)); err != nil {
+			t.Fatal(err)
+		}
+		ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 303, Labels: []string{"heavy-linux-amd64"}}
+		if _, err := launchLocal(s, ctx, ev); !errors.Is(err, errOutgrown) {
+			t.Fatalf("got %v, want errOutgrown", err)
+		}
+		if s.State.pending.len() != 0 {
+			t.Fatalf("errOutgrown was enqueued (len=%d)", s.State.pending.len())
+		}
+	})
+
+	t.Run("errElsewhere not enqueued", func(t *testing.T) {
+		pods := coordtest.Replicas(t, 2)
+		leader := oneSlotCluster(t)
+		leader.Coord = pods("cloud-0")
+		follower := oneSlotCluster(t)
+		follower.Coord = pods("cloud-1")
+
+		// Leader claims queueLease.
+		if err := leader.Coord.Lead(queueLease).Do(ctx, func(context.Context) {}); err != nil {
+			t.Fatalf("leader claim: %v", err)
+		}
+		ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 304, Labels: []string{"linux-amd64"}}
+		if _, err := launchLocal(follower, ctx, ev); !errors.Is(err, errElsewhere) {
+			t.Fatalf("follower launchLocal: got %v, want errElsewhere", err)
+		}
+		if follower.State.pending.len() != 0 {
+			t.Fatalf("errElsewhere was enqueued on follower (len=%d)", follower.State.pending.len())
+		}
+	})
+}
+
+// 4. Entries older than pendingForgeTTL (runnerDeadline = 3h) are pruned
+// cleanly and never launched.
+func TestForgePendingQueuePrunesExpiredEntries(t *testing.T) {
+	s := oneSlotCluster(t)
+	ctx := context.Background()
+	now := time.Now()
+
+	stale := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 401, Labels: []string{"linux-amd64"}}
+	fresh := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 402, Labels: []string{"linux-amd64"}}
+
+	s.State.pending.enqueueAt(s, ctx, stale, now.Add(-pendingForgeTTL-time.Minute))
+	s.State.pending.enqueueAt(s, ctx, fresh, now.Add(-time.Minute))
+
+	entries := s.State.pending.snapshot(s, ctx, now)
+	if len(entries) != 1 || entries[0].job.Event.ID != 402 {
+		t.Fatalf("snapshot after expiry = %+v, want only job 402", entries)
+	}
+	if s.State.pending.len() != 1 {
+		t.Fatalf("pending len = %d, want 1", s.State.pending.len())
+	}
+}
+
+// 5. The pending queue enforces its bounded cap (256) and never grows
+// unbounded, dropping the oldest entries when saturated.
+func TestForgePendingQueueBoundedCap(t *testing.T) {
+	s := oneSlotCluster(t)
+	ctx := context.Background()
+	base := time.Now().Add(-time.Hour)
+
+	const total = pendingForgeMax + 44
+	for i := range total {
+		ev := cloud.JobEvent{
+			Org:      "hanzo",
+			Provider: "forge",
+			Repo:     fmt.Sprintf("hanzoai/repo-%d", i),
+			ID:       int64(i + 1),
+			Labels:   []string{"linux-amd64"},
+		}
+		s.State.pending.enqueueAt(s, ctx, ev, base.Add(time.Duration(i)*time.Second))
+	}
+	if got := s.State.pending.len(); got != pendingForgeMax {
+		t.Fatalf("pending len = %d, want bounded cap %d", got, pendingForgeMax)
+	}
+	entries := s.State.pending.snapshot(s, ctx, time.Now())
+	if len(entries) != pendingForgeMax {
+		t.Fatalf("snapshot len = %d, want %d", len(entries), pendingForgeMax)
+	}
+	// Oldest 44 entries were evicted; oldest surviving is ID 45.
+	if entries[0].job.Event.ID != 45 || entries[len(entries)-1].job.Event.ID != total {
+		t.Fatalf("surviving range = [%d..%d], want [45..%d]",
+			entries[0].job.Event.ID, entries[len(entries)-1].job.Event.ID, total)
+	}
+}
+
+// 6. Pending Factory jobs persist in Coord KV (Values) so a new replica or
+// restarted leader recovers and launches them on drain().
+func TestForgePendingQueuePersistsInCoordKV(t *testing.T) {
+	t.Setenv(runnerRuntimeEnv, "")
+	kv := newValuedMem()
+	cfg := func(id string) coord.Config {
+		return coord.Config{
+			Deployment: "test-forge-queue",
+			Self:       coord.Member{ID: id},
+			Instance:   id + "-inst",
+			Secret:     coordtest.Secret,
+		}
+	}
+	c1 := coord.OnBackend(kv, cfg("cloud-0"))
+	t.Cleanup(func() { c1.Close(context.Background()) })
+	c2 := coord.OnBackend(kv, cfg("cloud-1"))
+	t.Cleanup(func() { c2.Close(context.Background()) })
+
+	objs := []runtime.Object{
+		testNode("amd-one", "amd64", "8", "32Gi", nil),
+		&unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "node.k8s.io/v1", "kind": "RuntimeClass",
+			"metadata": map[string]any{"name": microVMRuntime},
+			"handler":  runtimeHandlerFor(microVMRuntime),
+			"overhead": map[string]any{"podFixed": map[string]any{"cpu": "100m", "memory": "6Gi"}},
+		}},
+	}
+	s1 := clusterService(t, nil, objs...)
+	s1.Coord = c1
+	s2 := clusterService(t, nil, objs...)
+	s2.Coord = c2
+
+	ctx := context.Background()
+	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 505, Labels: []string{"linux-amd64"}}
+	s1.State.pending.enqueue(s1, ctx, ev)
+
+	// Fresh replica s2 (empty in-memory queue) must recover ev from Coord KV and launch it.
+	if s2.State.pending.len() != 0 {
+		t.Fatalf("fresh replica started non-empty: %d", s2.State.pending.len())
+	}
+	drain(s2, ctx, false)
+	wantName := cloud.RunnerName("forge", "cloud", 505, 0)
+	if _, err := s2.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(ctx, wantName, metav1.GetOptions{}); err != nil {
+		t.Fatalf("new replica did not recover and launch persisted forge job %s: %v", wantName, err)
+	}
+	if s2.State.pending.len() != 0 {
+		t.Fatalf("persisted job remained pending after launch: %d", s2.State.pending.len())
+	}
+}

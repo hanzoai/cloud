@@ -324,14 +324,15 @@ func unmarshalLaunchReply(b []byte) (string, error) {
 	}
 }
 
-// serveRunnerLaunch answers forwarded runner launches on the replica that holds
-// queueLease. Non-leader replicas return yes=false so the leader answers alone,
-// eliminating the 2/3 drop rate when Forge webhooks land on non-leader pods.
+// serveRunnerLaunch answers forwarded runner launches and pending-job evictions
+// on the replica that holds queueLease. Non-leader replicas return yes=false so
+// the leader answers alone, eliminating the 2/3 drop rate when Forge webhooks
+// land on non-leader pods.
 func serveRunnerLaunch(s *cloud.Service[state]) func() {
 	if s == nil || s.Coord == nil {
 		return func() {}
 	}
-	return s.Coord.Serve(runnerLaunchSubject, func(ctx context.Context, _ string, body []byte) ([]byte, bool) {
+	unsubLaunch := s.Coord.Serve(runnerLaunchSubject, func(ctx context.Context, _ string, body []byte) ([]byte, bool) {
 		if s.Coord.Lead(queueLease).Hold(ctx) != nil {
 			return nil, false
 		}
@@ -345,6 +346,20 @@ func serveRunnerLaunch(s *cloud.Service[state]) func() {
 		}
 		return marshalLaunchReply(name, err), true
 	})
+	unsubEvict := s.Coord.Serve(runnerEvictSubject, func(ctx context.Context, _ string, body []byte) ([]byte, bool) {
+		if s.Coord.Lead(queueLease).Hold(ctx) != nil {
+			return nil, false
+		}
+		var ev cloud.JobEvent
+		if err := json.Unmarshal(body, &ev); err == nil && ev.Repo != "" && ev.ID > 0 {
+			s.State.pending.evict(s, ctx, ev.Repo, ev.ID)
+		}
+		return []byte("ok"), true
+	})
+	return func() {
+		unsubLaunch()
+		unsubEvict()
+	}
 }
 
 func forwardRunnerLaunch(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent) (string, error, bool) {
@@ -644,9 +659,15 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 			if !forgeProvider(ev.Provider) && !errors.Is(err, errShare) && !errors.Is(err, errElsewhere) {
 				contends(s, ctx, ev.Provider, waitsOn(err, arch)) // refused for room, not for its org's share or the lease
 			}
+			if forgeProvider(ev.Provider) && !errors.Is(err, errElsewhere) {
+				s.State.pending.enqueue(s, ctx, ev)
+			}
 			s.Log.Info("runner deferred", "org", ev.Org, "provider", ev.Provider, "repo", ev.Repo, "queued", ev.ID, "err", err)
 		}
 		return "", err
+	}
+	if forgeProvider(ev.Provider) {
+		s.State.pending.remove(s, ctx, pendingForgeKey(ev))
 	}
 	return name, nil
 }

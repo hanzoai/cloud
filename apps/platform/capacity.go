@@ -321,8 +321,9 @@ type node struct {
 	held   amount // requested by the pods bound to it, and by runners pinned to it and not yet bound
 	used   amount // what metrics.k8s.io says it uses now; zero when the API is absent
 	down   string // why it takes no pod now: not Ready, or a pressure condition; "" when it does
-	limits int64  // the memory every microVM on it, or runner pinned to it, boots with: limits and overhead
-	other  int64  // the memory of every pod on it that is not a microVM: requested, or used when metrics say more
+	limits   int64  // the memory every microVM on it, or runner pinned to it, boots with: limits and overhead
+	other    int64  // the memory of every pod on it that is not a microVM: requested, or used when metrics say more
+	otherCPU int64  // the CPU requested by every non-runner pod on it (which runners finishing never free)
 }
 
 func readNode(obj *unstructured.Unstructured) node {
@@ -740,6 +741,9 @@ func (k *k8sClient) readCluster(ctx context.Context, ns string) (view, error) {
 		if j, ok := at[on]; ok && !ran {
 			req := podRequest(spec)
 			v.nodes[j].held = v.nodes[j].held.add(req)
+			if !isRunner {
+				v.nodes[j].otherCPU += req.cpu
+			}
 			// A microVM — a runner's, a build's, a sandbox's — boots at its limit and
 			// keeps what its guest touches, so it holds its memory.max of the node
 			// whatever it uses.
@@ -1134,16 +1138,22 @@ func (pl placement) room(n node) amount { return n.alloc.percent(100 - pl.policy
 // room less what every other pod on it holds.
 func (pl placement) limitRoom(n node) int64 { return pl.room(n).mem - n.other }
 
+// cpuRoom is the CPU n's runners may request in all: its room less what every
+// non-runner pod on it holds.
+func (pl placement) cpuRoom(n node) int64 { return pl.room(n).cpu - n.otherCPU }
+
 // size is the runner's shape on n, the least its limits may be, and the quota
 // limit that took them below what it would take. A request is held to half of
 // each quota's requests, so a runner the halves (view.share) leave room for
 // always fits, and no request waits for more than the quota can ever give it. A
 // limit is held to what each quota's limits have left, down to the floor; fits
-// refuses one held below it. Memory is held to what the node's room leaves
-// beside its other pods (limitRoom), which runners finishing never free: a
-// workload whose headroom does not fit there is sized toward its peak instead.
+// refuses one held below it. CPU and memory requests are held to what the
+// node's room leaves beside its non-runner/other pods (cpuRoom, limitRoom),
+// which runners finishing never free: a workload whose headroom does not fit
+// there is sized to what remains (down to floorCPU / its peak) instead.
 func (pl placement) size(n node) (shape, amount, string, int) {
 	top := shape{req: pl.room(n).sub(pl.overhead), lim: n.alloc.min(pl.bounds.pod.sub(pl.overhead))}
+	top.req.cpu = max(0, pl.cpuRoom(n)-pl.overhead.cpu)
 	top.req.mem = max(0, pl.limitRoom(n)-pl.overhead.mem)
 	top.req = top.req.min(top.lim)
 	for _, q := range pl.quotas {

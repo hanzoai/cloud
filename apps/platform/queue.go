@@ -89,21 +89,16 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 	})
 }
 
-// drain fills the cluster's room for runners from GitHub's failed deliveries,
-// then — when github is set — from GitHub's queue counted against its runners,
-// and answers whether it reconciled GitHub's queue. A full cluster reads none,
-// says why — each node's reason and each quota's — and while it is full no org's
-// wait lapses (stall): nothing it waits for has been offered. Every pass first
-// hears the waits other processes marked (heard). free counts runners of the
-// least size (view.room); each launch is still admitted on its own size. A
-// runner stranded on a node that takes no pod (view.stranded) is deleted first,
-// so its job is placed again.
-//
-// The Factory's queue is not drained here. Listing every job waiting across the Factory is
-// a SuperAdmin's call and no service is one: a job of the Factory starts its runner when
-// its delivery arrives, as the org it bills to, with that org's credential, and a delivery
-// that starts none stays queued until the Factory sends it again. A sweep of every owner's
-// queue with one platform identity does not exist.
+// drain fills the cluster's room for runners first from deferred Factory jobs
+// held in the pending queue (forge_queue.go), then from GitHub's failed
+// deliveries, and — when github is set — from GitHub's queue counted against
+// its runners, answering whether it reconciled GitHub's queue. A full cluster
+// reads none, says why — each node's reason and each quota's — and while it is
+// full no org's wait lapses (stall): nothing it waits for has been offered.
+// Every pass first hears the waits other processes marked (heard). free counts
+// runners of the least size (view.room); each launch is still admitted on its
+// own size. A runner stranded on a node that takes no pod (view.stranded) is
+// deleted first, so its job is placed again.
 func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
 	k := s.State.k8s
 	ns, err := runnerNamespace(ctx, s)
@@ -126,6 +121,12 @@ func drain(s *cloud.Service[state], ctx context.Context, github bool) bool {
 		}
 		s.Log.Info("runner queue: no room for a runner; queued jobs wait", "why", why)
 		return false
+	}
+	if launched := drainForgePending(s, ctx, free); launched > 0 {
+		free -= launched
+		if free <= 0 {
+			return false
+		}
 	}
 	hc, base, err := githubApp()
 	if err != nil {

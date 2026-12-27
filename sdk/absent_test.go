@@ -75,6 +75,10 @@ var kinds = map[string]struct {
 		"binds this process's AuditTrail recorder to its in-process embedded tasks " +
 			"audit-append drain worker; each process with an embedded engine drains " +
 			"the shared queue into its own configured audit recorder"},
+	"RegisterRunnerDone": {local,
+		"best-effort process-local eviction of a deferred Factory job when " +
+			"in_progress/completed arrives; cross-process and multi-replica eviction " +
+			"rides Coord's shared ForgeJobDoneMarks set directly"},
 }
 
 // probes is every remote capability, as a call. Each runs with nothing
