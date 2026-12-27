@@ -157,10 +157,11 @@ restores the error from the 422, and the Factory webhook answers 200 `ignored`, 
 job later and a delivery sent again is refused again. A repository or owner named `.` or `..` is no
 coordinate (`safeSegment`).
 
-The Factory's queue is not drained here: listing every job waiting across the Factory is a SuperAdmin's
-call and no service is one. A Factory job starts its runner when its delivery arrives; one a full cluster
-defers (429, the webhook's 202) stays queued until the Factory sends the delivery again. GitHub runners are
-unchanged: a just-in-time configuration is single-use, and the queue loop redelivers and reconciles them.
+The queue leader retries deferred Hanzo Factory deliveries from the pending queue before
+reconciling GitHub. It retains the submitting org and removes claimed or completed jobs.
+Only the replica holding `platform:queue` writes the pending snapshot. Other replicas
+record completions and forward evictions to the leader.
+Listing every waiting job across Hanzo Factory still requires a SuperAdmin.
 
 ## A queued GitHub job is counted against the runners that will take it
 
@@ -232,7 +233,7 @@ refuses with `errElsewhere` (an `errTooManyRunners`) and marks the org waiting; 
 the lease again (`Hold`) right before it creates the Job, so a process that stalled since it read
 the cluster creates nothing after a takeover. The job stays
 queued, and starts once room frees: a GitHub job by the holder's queue loop at the next reconcile
-(5 minutes), a Factory job by its delivery sent again. A launch whose context ends after its Job is made deletes the Job on a
+(5 minutes), a Hanzo Factory job through the pending queue or a repeat delivery. A launch whose context ends after its Job is made deletes the Job on a
 context of its own (`cleanupTimeout`).
 
 - **Size** (`size`). A workload is a pool, `<provider>/<owner>/<labels, sorted>` per architecture:
@@ -329,8 +330,10 @@ context of its own (`cleanupTimeout`).
   refusal says what an operator can change. All three are `cloud.ErrRunnerCapacity`, which the job op
   answers 429. A refusal says why, each node's reason and each quota's with what was asked and what is free
   (`van: no room for memory: 14Gi asked, 5885Mi free`), and asks providers for `view.room`
-  runners: how many of the least size (1.5 cores, `floorMem`) the nodes and the quotas' pods,
-  requests and limits all hold. A pass with room for none reads no queue and logs `runner queue: no
+  runners. The queue estimates a batch at 1.5 cores and `floorMem`. If that estimate is zero,
+  it tries placement for one new runner using the node's remaining CPU after serving workloads,
+  the reserve and VM overhead. Each actual launch still checks the job's history and quotas.
+  A pass with room for none reads no queue and logs `runner queue: no
   room for a runner; queued jobs wait` with the same reasons.
 - **Deploy priority.** `hanzo-deploy` goes only to the `admin` org's jobs whose labels say deploy;
   every other job is `hanzo-ci`, whatever its labels. A deploy runner is held to the quota that holds

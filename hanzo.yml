@@ -51,6 +51,10 @@ test:
       export GOPROXY=off
       go build ./...
       go vet ./...
+  - name: runner-queue
+    run: |
+      set -euo pipefail
+      GOWORK=off go test -p 2 -count=1 -run '^Test(ViewRoom|OtherPodsCPU|TheLiveQuota|ForgePendingQueue|Place)' ./apps/platform
   - name: license
     run: |
       set -euo pipefail

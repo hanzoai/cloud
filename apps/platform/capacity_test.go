@@ -517,6 +517,42 @@ func TestViewRoom(t *testing.T) {
 	}
 }
 
+func TestViewRoomUsesPlacementWhenBaselineDoesNotFit(t *testing.T) {
+	// Eight cores after the reserve, six requested by services and one for
+	// the VM. A new delivery can request the remaining core.
+	n := machine("evo", "amd64", "", 10, 64)
+	n.otherCPU, n.held.cpu = 6000, 6000
+	v := view{
+		nodes:   []node{n},
+		runtime: runtimeClass{overhead: amount{cpu: 1000, mem: 2 * gi}},
+		bounds:  open,
+	}
+	p := policy{reserve: 20}
+	pl := v.placement(need{arch: "amd64"}, runnerPriorityClass, p, nil)
+	if pick, err := pl.place(v.nodes); err != nil || pick.shape.req.cpu != 1000 {
+		t.Fatalf("new delivery: got %+v, %v, want a 1 CPU runner", pick, err)
+	}
+	if got, why := v.room(p); got != 1 || why != "" {
+		t.Fatalf("deferred delivery: got %d (%q), want one retry", got, why)
+	}
+	for reason, mutate := range map[string]func(*node){
+		"below CPU floor": func(n *node) { n.otherCPU, n.held.cpu = 6751, 6751 },
+		"busy runner":     func(n *node) { n.held.cpu += 500 },
+		"memory":          func(n *node) { n.used.mem = 45 * gi },
+		"disk pressure":   func(n *node) { n.down = "DiskPressure" },
+	} {
+		v.nodes[0] = with(n, mutate)
+		if got, why := v.room(p); got != 0 || why == "" {
+			t.Errorf("%s: got %d (%q), want no room and a reason", reason, got, why)
+		}
+	}
+	v.nodes[0] = n
+	v.quotas = []quota{{name: "q", hard: charge{pods: 1, req: boundless, lim: boundless}, used: charge{pods: 1}}}
+	if got, why := v.room(p); got != 0 || !strings.Contains(why, "quota q pods") {
+		t.Fatalf("exhausted quota: got %d (%q), want no room", got, why)
+	}
+}
+
 // A runner whose pod has waited unbound for strandGrace is stranded, whatever
 // its node: gone, taking no pod, or Ready without room for it, or none at all —
 // a runner made without admission, which the scheduler places where it finds a
