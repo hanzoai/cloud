@@ -452,8 +452,17 @@ func newReconciler(cfg *rest.Config, namespaces []string, instance string, log l
 	}
 }
 
-// run starts the cluster informer cache; the returned StopFunc tears it down.
-func (r *reconciler) run() (engine.StopFunc, error) { return r.engine.Run() }
+// run starts the cluster informer cache; the returned StopFunc tears it down. A start
+// that fails has already opened a watch for every kind it could list, and leaves the
+// caller no StopFunc, so run closes them itself.
+func (r *reconciler) run() (engine.StopFunc, error) {
+	stop, err := r.engine.Run()
+	if err != nil {
+		r.cache.Invalidate()
+		return nil, err
+	}
+	return stop, nil
+}
 
 // stamp puts the tracking annotation (exact scoped ID) and Kubernetes-valid
 // tracking label on every desired object so an applied object is cached as
