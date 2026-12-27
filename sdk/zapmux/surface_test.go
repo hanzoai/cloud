@@ -129,3 +129,37 @@ func TestUnifiedFiveAdaptersBindGraphQLAndMCP(t *testing.T) {
 		t.Fatalf("MethodMCP body missing tools: %s", rpcResp2.Body)
 	}
 }
+
+func TestAppendSurfaceJSONParity(t *testing.T) {
+	q := "query Q {\n\titem(name: \"a\\b\", ctl: \"\x01\") { id }\n}"
+	op := "Op\"Name"
+	vars := []byte(`{"x":1,"y":"ok"}`)
+	got := appendGraphQLJSON(nil, []byte(q), []byte(op), vars)
+	var decoded struct {
+		Query         string         `json:"query"`
+		OperationName string         `json:"operationName"`
+		Variables     map[string]any `json:"variables"`
+	}
+	if err := json.Unmarshal(got, &decoded); err != nil {
+		t.Fatalf("unmarshal GraphQL JSON (%s): %v", got, err)
+	}
+	if decoded.Query != q || decoded.OperationName != op || decoded.Variables["y"] != "ok" {
+		t.Fatalf("GraphQL JSON mismatch: got %+v", decoded)
+	}
+
+	m := "tools/call\"x"
+	params := []byte(`{"name":"echo","arguments":{"k":"v"}}`)
+	gotMCP := appendMCPJSON(nil, 42, []byte(m), params)
+	var decodedMCP struct {
+		JSONRPC string         `json:"jsonrpc"`
+		ID      uint32         `json:"id"`
+		Method  string         `json:"method"`
+		Params  map[string]any `json:"params"`
+	}
+	if err := json.Unmarshal(gotMCP, &decodedMCP); err != nil {
+		t.Fatalf("unmarshal MCP JSON (%s): %v", gotMCP, err)
+	}
+	if decodedMCP.JSONRPC != "2.0" || decodedMCP.ID != 42 || decodedMCP.Method != m || decodedMCP.Params["name"] != "echo" {
+		t.Fatalf("MCP JSON mismatch: got %+v", decodedMCP)
+	}
+}

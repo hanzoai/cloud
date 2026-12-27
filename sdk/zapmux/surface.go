@@ -8,9 +8,13 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"sort"
+	"strconv"
 	"sync"
+	"time"
 
 	"github.com/valyala/fasthttp"
 	"zap-proto.io/go/rpc"
@@ -102,24 +106,32 @@ func EncodeGraphQLReqBin(query, operationName string, variables []byte) []byte {
 // DecodeGraphQLReqBin decodes MethodGraphQL (0x0020) returning a zero-copy
 // slice view into variables.
 func DecodeGraphQLReqBin(raw []byte) (query, operationName string, variables []byte, err error) {
+	q, op, vars, err := decodeGraphQLReqBinRaw(raw)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return string(q), string(op), vars, nil
+}
+
+func decodeGraphQLReqBinRaw(raw []byte) (query, operationName, variables []byte, err error) {
 	if len(raw) < 9 || raw[0] != WireVersion {
-		return "", "", nil, errBadFrame
+		return nil, nil, nil, errBadFrame
 	}
 	qn := int(binary.LittleEndian.Uint16(raw[1:3]))
 	if 3+qn+2 > len(raw) {
-		return "", "", nil, errBadFrame
+		return nil, nil, nil, errBadFrame
 	}
-	query = string(raw[3 : 3+qn])
+	query = raw[3 : 3+qn]
 	off := 3 + qn
 	on := int(binary.LittleEndian.Uint16(raw[off : off+2]))
 	if off+2+on+4 > len(raw) {
-		return "", "", nil, errBadFrame
+		return nil, nil, nil, errBadFrame
 	}
-	operationName = string(raw[off+2 : off+2+on])
+	operationName = raw[off+2 : off+2+on]
 	off += 2 + on
 	vn := int(binary.LittleEndian.Uint32(raw[off : off+4]))
 	if off+4+vn > len(raw) {
-		return "", "", nil, errBadFrame
+		return nil, nil, nil, errBadFrame
 	}
 	return query, operationName, raw[off+4 : off+4+vn], nil
 }
@@ -144,42 +156,141 @@ func EncodeMCPReqBin(method string, params []byte) []byte {
 // DecodeMCPReqBin decodes MethodMCP (0x0021) returning a zero-copy slice view
 // into params.
 func DecodeMCPReqBin(raw []byte) (method string, params []byte, err error) {
+	m, p, err := decodeMCPReqBinRaw(raw)
+	if err != nil {
+		return "", nil, err
+	}
+	return string(m), p, nil
+}
+
+func decodeMCPReqBinRaw(raw []byte) (method, params []byte, err error) {
 	if len(raw) < 7 || raw[0] != WireVersion {
-		return "", nil, errBadFrame
+		return nil, nil, errBadFrame
 	}
 	mn := int(binary.LittleEndian.Uint16(raw[1:3]))
 	if 3+mn+4 > len(raw) {
-		return "", nil, errBadFrame
+		return nil, nil, errBadFrame
 	}
-	method = string(raw[3 : 3+mn])
+	method = raw[3 : 3+mn]
 	off := 3 + mn
 	pn := int(binary.LittleEndian.Uint32(raw[off : off+4]))
 	if off+4+pn > len(raw) {
-		return "", nil, errBadFrame
+		return nil, nil, errBadFrame
 	}
 	return method, raw[off+4 : off+4+pn], nil
 }
 
-var localReqCtxPool = sync.Pool{
-	New: func() any { return new(fasthttp.RequestCtx) },
+const maxPooledJSONBuf = 64 * 1024
+
+var (
+	localReqCtxPool = sync.Pool{
+		New: func() any { return new(fasthttp.RequestCtx) },
+	}
+	localJSONBufPool = sync.Pool{
+		New: func() any {
+			b := make([]byte, 0, 512)
+			return &b
+		},
+	}
+
+	bHostCloud       = []byte("cloud")
+	bMethodPost      = []byte(http.MethodPost)
+	bGraphQLPath     = []byte(GraphQLPath)
+	bMCPPath         = []byte(MCPPath)
+	bContentTypeJSON = []byte("application/json")
+	bHeaderAccept    = []byte("Accept")
+	bHeaderAuth      = []byte("Authorization")
+
+	localZeroTCPAddr  = &net.TCPAddr{IP: net.IPv4zero}
+	localLoopbackConn = &localAddrConn{addr: localZeroTCPAddr}
+)
+
+type localAddrConn struct {
+	addr net.Addr
 }
 
-type gqlWireReq struct {
-	Query         string          `json:"query"`
-	OperationName string          `json:"operationName,omitempty"`
-	Variables     json.RawMessage `json:"variables,omitempty"`
-}
-
-type mcpWireReq struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      uint32          `json:"id"`
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params,omitempty"`
-}
+func (c *localAddrConn) Read([]byte) (int, error)         { return 0, io.EOF }
+func (c *localAddrConn) Write([]byte) (int, error)        { return 0, io.ErrClosedPipe }
+func (c *localAddrConn) Close() error                     { return nil }
+func (c *localAddrConn) LocalAddr() net.Addr              { return c.addr }
+func (c *localAddrConn) RemoteAddr() net.Addr             { return c.addr }
+func (c *localAddrConn) SetDeadline(time.Time) error      { return nil }
+func (c *localAddrConn) SetReadDeadline(time.Time) error  { return nil }
+func (c *localAddrConn) SetWriteDeadline(time.Time) error { return nil }
 
 func isValidJSONObject(b []byte) bool {
 	trimmed := bytes.TrimSpace(b)
 	return len(trimmed) >= 2 && trimmed[0] == '{' && json.Valid(trimmed)
+}
+
+// appendJSONQuoted appends a valid RFC 8259 JSON string literal for s into dst
+// without heap allocations.
+func appendJSONQuoted(dst, s []byte) []byte {
+	const hexDigits = "0123456789abcdef"
+	dst = append(dst, '"')
+	start := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 0x20 && c != '"' && c != '\\' && c < 0x80 {
+			continue
+		}
+		if c >= 0x80 {
+			// Pass through valid UTF-8 bytes directly (JSON allows unescaped UTF-8).
+			continue
+		}
+		if start < i {
+			dst = append(dst, s[start:i]...)
+		}
+		switch c {
+		case '"':
+			dst = append(dst, '\\', '"')
+		case '\\':
+			dst = append(dst, '\\', '\\')
+		case '\b':
+			dst = append(dst, '\\', 'b')
+		case '\f':
+			dst = append(dst, '\\', 'f')
+		case '\n':
+			dst = append(dst, '\\', 'n')
+		case '\r':
+			dst = append(dst, '\\', 'r')
+		case '\t':
+			dst = append(dst, '\\', 't')
+		default:
+			dst = append(dst, '\\', 'u', '0', '0', hexDigits[c>>4], hexDigits[c&0x0f])
+		}
+		start = i + 1
+	}
+	if start < len(s) {
+		dst = append(dst, s[start:]...)
+	}
+	return append(dst, '"')
+}
+
+func appendGraphQLJSON(dst, query, opName, vars []byte) []byte {
+	dst = append(dst, `{"query":`...)
+	dst = appendJSONQuoted(dst, query)
+	if len(opName) > 0 {
+		dst = append(dst, `,"operationName":`...)
+		dst = appendJSONQuoted(dst, opName)
+	}
+	if len(vars) > 0 {
+		dst = append(dst, `,"variables":`...)
+		dst = append(dst, vars...)
+	}
+	return append(dst, '}')
+}
+
+func appendMCPJSON(dst []byte, id uint32, method, params []byte) []byte {
+	dst = append(dst, `{"jsonrpc":"2.0","id":`...)
+	dst = strconv.AppendUint(dst, uint64(id), 10)
+	dst = append(dst, `,"method":`...)
+	dst = appendJSONQuoted(dst, method)
+	if len(params) > 0 {
+		dst = append(dst, `,"params":`...)
+		dst = append(dst, params...)
+	}
+	return append(dst, '}')
 }
 
 // BindHostAdapters wires MethodGraphQL (0x0020) and MethodMCP (0x0021) on m
@@ -192,21 +303,32 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 		return
 	}
 
-	dispatchLocal := func(_ context.Context, sess *Session, targetPath string, body []byte) ([]byte, uint32, error) {
-		r := fasthttp.AcquireRequest()
-		defer fasthttp.ReleaseRequest(r)
-		r.SetHost("cloud")
-		r.Header.SetMethod(http.MethodPost)
-		r.URI().SetPath(targetPath)
-		r.Header.SetContentType("application/json")
-		r.Header.Set("Accept", "application/json")
-		if sess != nil && sess.Bearer != "" {
-			r.Header.Set("Authorization", "Bearer "+sess.Bearer)
-		}
-		r.SetBody(body)
+	var (
+		handlerOnce sync.Once
+		handler     fasthttp.RequestHandler
+	)
+	getHandler := func() fasthttp.RequestHandler {
+		handlerOnce.Do(func() {
+			handler = app.Fiber().Handler()
+		})
+		return handler
+	}
 
+	dispatchLocal := func(_ context.Context, sess *Session, targetPath []byte, body []byte) ([]byte, uint32, error) {
 		rc := localReqCtxPool.Get().(*fasthttp.RequestCtx)
-		rc.Init(r, nil, nil)
+		rc.Init2(localLoopbackConn, nil, false)
+		rc.Request.SetHostBytes(bHostCloud)
+		rc.Request.Header.SetMethodBytes(bMethodPost)
+		rc.Request.URI().SetPathBytes(targetPath)
+		rc.Request.Header.SetContentTypeBytes(bContentTypeJSON)
+		rc.Request.Header.SetBytesKV(bHeaderAccept, bContentTypeJSON)
+		if sess != nil && sess.Bearer != "" {
+			var authBuf [1024]byte
+			auth := append(authBuf[:0], "Bearer "...)
+			auth = append(auth, sess.Bearer...)
+			rc.Request.Header.SetBytesKV(bHeaderAuth, auth)
+		}
+		rc.Request.SetBodyRaw(body)
 		defer func() {
 			_ = rc.Response.CloseBodyStream()
 			rc.Request.Reset()
@@ -214,7 +336,7 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 			localReqCtxPool.Put(rc)
 		}()
 
-		app.Fiber().Handler()(rc)
+		getHandler()(rc)
 		if rc.Response.IsBodyStream() {
 			var buf bytes.Buffer
 			if err := rc.Response.BodyWriteTo(&buf); err != nil {
@@ -234,44 +356,38 @@ func (m *Mux) BindHostAdapters(app *zip.App) {
 	}
 
 	m.Handle(MethodGraphQL, func(ctx context.Context, sess *Session, call rpc.Call) ([]byte, uint32, error) {
-		query, opName, varsRaw, err := DecodeGraphQLReqBin(call.Payload)
-		if err != nil || query == "" {
+		query, opName, varsRaw, err := decodeGraphQLReqBinRaw(call.Payload)
+		if err != nil || len(query) == 0 {
 			return nil, http.StatusBadRequest, errBadFrame
 		}
-		req := gqlWireReq{
-			Query:         query,
-			OperationName: opName,
+		if len(varsRaw) > 0 && !isValidJSONObject(varsRaw) {
+			return nil, http.StatusBadRequest, fmt.Errorf("zapmux: invalid graphql variables")
 		}
-		if len(varsRaw) > 0 {
-			if !isValidJSONObject(varsRaw) {
-				return nil, http.StatusBadRequest, fmt.Errorf("zapmux: invalid graphql variables")
-			}
-			req.Variables = json.RawMessage(varsRaw)
+		bp := localJSONBufPool.Get().(*[]byte)
+		body := appendGraphQLJSON((*bp)[:0], query, opName, varsRaw)
+		resp, status, derr := dispatchLocal(ctx, sess, bGraphQLPath, body)
+		if cap(body) <= maxPooledJSONBuf {
+			*bp = body[:0]
+			localJSONBufPool.Put(bp)
 		}
-		body, err := json.Marshal(&req)
-		if err != nil {
-			return nil, http.StatusInternalServerError, err
-		}
-		return dispatchLocal(ctx, sess, GraphQLPath, body)
+		return resp, status, derr
 	})
 
 	m.Handle(MethodMCP, func(ctx context.Context, sess *Session, call rpc.Call) ([]byte, uint32, error) {
-		method, paramsRaw, err := DecodeMCPReqBin(call.Payload)
-		if err != nil || method == "" {
+		method, paramsRaw, err := decodeMCPReqBinRaw(call.Payload)
+		if err != nil || len(method) == 0 {
 			return nil, http.StatusBadRequest, errBadFrame
 		}
-		req := mcpWireReq{
-			JSONRPC: "2.0",
-			ID:      call.PromiseID,
-			Method:  method,
+		if len(paramsRaw) > 0 && !json.Valid(paramsRaw) {
+			return nil, http.StatusInternalServerError, fmt.Errorf("zapmux: invalid mcp params json")
 		}
-		if len(paramsRaw) > 0 {
-			req.Params = json.RawMessage(paramsRaw)
+		bp := localJSONBufPool.Get().(*[]byte)
+		body := appendMCPJSON((*bp)[:0], call.PromiseID, method, paramsRaw)
+		resp, status, derr := dispatchLocal(ctx, sess, bMCPPath, body)
+		if cap(body) <= maxPooledJSONBuf {
+			*bp = body[:0]
+			localJSONBufPool.Put(bp)
 		}
-		body, err := json.Marshal(&req)
-		if err != nil {
-			return nil, http.StatusInternalServerError, err
-		}
-		return dispatchLocal(ctx, sess, MCPPath, body)
+		return resp, status, derr
 	})
 }

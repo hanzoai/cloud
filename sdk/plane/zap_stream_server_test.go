@@ -479,3 +479,19 @@ func TestALPNZapStreamServer_DefaultPQTLSPathFallback(t *testing.T) {
 		t.Fatalf("expected zip.NewZAPServer when no TLS bundle exists, got *alpnZAPServer")
 	}
 }
+
+func TestAppendZAPDataFrameMatchesMarshalData(t *testing.T) {
+	for _, chunk := range [][]byte{
+		nil,
+		{},
+		[]byte("x"),
+		[]byte("data: token-chunk-payload-0123456789abcdef\n\n"),
+		bytes.Repeat([]byte("a"), 4096),
+	} {
+		want := zaphttp.MarshalData(chunk)
+		got := appendZAPDataFrame(nil, chunk)
+		if !bytes.Equal(got, want) {
+			t.Fatalf("len=%d mismatch:\n got %x\nwant %x", len(chunk), got, want)
+		}
+	}
+}

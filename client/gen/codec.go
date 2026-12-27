@@ -229,33 +229,37 @@ func emit(w *bytes.Buffer, name string, lay layout.Layout, declared map[string]l
 	// a non-nil interface holding one, so without this the generated path panics
 	// exactly where the reflective path answered.
 	fmt.Fprintf(w, "\tif x == nil {\n\t\treturn nil, nil\n\t}\n")
-	fmt.Fprintf(w, "\tb := zap.NewBuilder(zap.HeaderSize + %sSize + %s)\n", lo, capacity(lo, lay))
+	if isFlatLayout(lay) {
+		emitFlatMarshal(w, lo, lay)
+	} else {
+		fmt.Fprintf(w, "\tb := zap.NewBuilder(zap.HeaderSize + %sSize + %s)\n", lo, capacity(lo, lay))
 
-	// Lists are written before the object, because SetList takes an offset that
-	// must already exist. Same order the reflective encoder uses.
-	for _, f := range lay.Fields {
-		if f.Kind != layout.List {
-			continue
+		// Lists are written before the object, because SetList takes an offset that
+		// must already exist. Same order the reflective encoder uses.
+		for _, f := range lay.Fields {
+			if f.Kind != layout.List {
+				continue
+			}
+			if err := emitListWrite(w, lo, f); err != nil {
+				return err
+			}
 		}
-		if err := emitListWrite(w, lo, f); err != nil {
-			return err
+		fmt.Fprintf(w, "\tob := b.StartObject(%sSize)\n", lo)
+		for _, f := range lay.Fields {
+			if f.Kind == layout.List {
+				continue
+			}
+			emitSet(w, lo, f)
 		}
+		for _, f := range lay.Fields {
+			if f.Kind != layout.List {
+				continue
+			}
+			fmt.Fprintf(w, "\tif %sN > 0 {\n\t\tob.SetList(%s%sOff, %sOff, %sN)\n\t}\n",
+				lower(f.Name), lo, f.Name, lower(f.Name), lower(f.Name))
+		}
+		fmt.Fprintf(w, "\tob.FinishAsRoot()\n\treturn b.Finish(), nil\n}\n\n")
 	}
-	fmt.Fprintf(w, "\tob := b.StartObject(%sSize)\n", lo)
-	for _, f := range lay.Fields {
-		if f.Kind == layout.List {
-			continue
-		}
-		emitSet(w, lo, f)
-	}
-	for _, f := range lay.Fields {
-		if f.Kind != layout.List {
-			continue
-		}
-		fmt.Fprintf(w, "\tif %sN > 0 {\n\t\tob.SetList(%s%sOff, %sOff, %sN)\n\t}\n",
-			lower(f.Name), lo, f.Name, lower(f.Name), lower(f.Name))
-	}
-	fmt.Fprintf(w, "\tob.FinishAsRoot()\n\treturn b.Finish(), nil\n}\n\n")
 
 	// ---- Unmarshal
 	fmt.Fprintf(w, "// UnmarshalZAP reads %s out of the buffer that arrived.\n", name)
@@ -273,6 +277,80 @@ func emit(w *bytes.Buffer, name string, lay layout.Layout, declared map[string]l
 	}
 	fmt.Fprintf(w, "\treturn nil\n}\n\n")
 	return nil
+}
+
+// isFlatLayout reports whether lay has no nested Struct or List fields and can
+// be encoded directly into a single exact-sized ZAP message buffer without
+// allocating *zap.Builder, *zap.ObjectBuilder, or deferred offset copies.
+func isFlatLayout(lay layout.Layout) bool {
+	for _, f := range lay.Fields {
+		if f.Kind == layout.List || f.Kind == layout.Struct {
+			return false
+		}
+	}
+	return true
+}
+
+func emitFlatMarshal(w *bytes.Buffer, lo string, lay layout.Layout) {
+	hasVar := false
+	fmt.Fprintf(w, "\ttotal := zap.HeaderSize + %sSize\n", lo)
+	for _, f := range lay.Fields {
+		if f.Kind != layout.Text && f.Kind != layout.Bytes {
+			continue
+		}
+		hasVar = true
+		if f.Ptr {
+			fmt.Fprintf(w, "\tif x.%s != nil {\n\t\ttotal += len(*x.%s)\n\t}\n", f.Name, f.Name)
+		} else {
+			fmt.Fprintf(w, "\ttotal += len(x.%s)\n", f.Name)
+		}
+	}
+	fmt.Fprintf(w, "\tbuf := make([]byte, total)\n")
+	fmt.Fprintf(w, "\tbuf[0], buf[1], buf[2], buf[3] = 'Z', 'A', 'P', 0\n")
+	fmt.Fprintf(w, "\tbinary.LittleEndian.PutUint16(buf[4:], uint16(zap.Version))\n")
+	fmt.Fprintf(w, "\tbinary.LittleEndian.PutUint32(buf[8:], uint32(zap.HeaderSize))\n")
+	fmt.Fprintf(w, "\tbinary.LittleEndian.PutUint32(buf[12:], uint32(total))\n")
+	if hasVar {
+		fmt.Fprintf(w, "\tpos := zap.HeaderSize + %sSize\n", lo)
+	}
+	for _, f := range lay.Fields {
+		off := "zap.HeaderSize+" + lo + f.Name + "Off"
+		ref := "x." + f.Name
+		indent := "\t"
+		if f.Ptr {
+			fmt.Fprintf(w, "\tif x.%s != nil {\n", f.Name)
+			ref = "*x." + f.Name
+			indent = "\t\t"
+		}
+		switch f.Kind {
+		case layout.Bool:
+			fmt.Fprintf(w, "%sif %s {\n%s\tbuf[%s] = 1\n%s}\n", indent, ref, indent, off, indent)
+		case layout.Int8, layout.Uint8:
+			fmt.Fprintf(w, "%sbuf[%s] = byte(%s)\n", indent, off, ref)
+		case layout.Int16, layout.Uint16:
+			fmt.Fprintf(w, "%sbinary.LittleEndian.PutUint16(buf[%s:], uint16(%s))\n", indent, off, ref)
+		case layout.Int32, layout.Uint32:
+			fmt.Fprintf(w, "%sbinary.LittleEndian.PutUint32(buf[%s:], uint32(%s))\n", indent, off, ref)
+		case layout.Int64, layout.Uint64:
+			fmt.Fprintf(w, "%sbinary.LittleEndian.PutUint64(buf[%s:], uint64(%s))\n", indent, off, ref)
+		case layout.Float32:
+			fmt.Fprintf(w, "%sbinary.LittleEndian.PutUint32(buf[%s:], math.Float32bits(float32(%s)))\n", indent, off, ref)
+		case layout.Float64:
+			fmt.Fprintf(w, "%sbinary.LittleEndian.PutUint64(buf[%s:], math.Float64bits(float64(%s)))\n", indent, off, ref)
+		case layout.Fixed:
+			fmt.Fprintf(w, "%scopy(buf[%s:], %s[:])\n", indent, off, ref)
+		case layout.Text, layout.Bytes:
+			fmt.Fprintf(w, "%sif n := len(%s); n > 0 {\n", indent, ref)
+			fmt.Fprintf(w, "%s\tbinary.LittleEndian.PutUint32(buf[%s:], uint32(pos-(%s)))\n", indent, off, off)
+			fmt.Fprintf(w, "%s\tbinary.LittleEndian.PutUint32(buf[%s+4:], uint32(n))\n", indent, off)
+			fmt.Fprintf(w, "%s\tcopy(buf[pos:], %s)\n", indent, ref)
+			fmt.Fprintf(w, "%s\tpos += n\n%s}\n", indent, indent)
+		}
+		if f.Ptr {
+			fmt.Fprintf(w, "\t}\n")
+		}
+	}
+	fmt.Fprintf(w, "\treturn buf, nil\n}\n\n")
 }
 
 // capacity is the builder size that holds the whole message without growing:

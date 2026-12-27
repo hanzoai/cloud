@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/binary"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/valyala/fasthttp"
 	"hanzo.ai/fabric"
+	zap "zap-proto.io/go"
 	zaptransport "zap-proto.io/go/transport"
 	zaphttp "zap-proto.io/http"
 	"zap-proto.io/zip"
@@ -221,8 +223,11 @@ var (
 		},
 	}
 	streamChunkWriterPool = sync.Pool{
-		New: func() any { return new(zapStreamChunkWriter) },
+		New: func() any {
+			return &zapStreamChunkWriter{buf: make([]byte, 0, 4096)}
+		},
 	}
+	zapStreamEndFrame = zaphttp.MarshalEnd(nil)
 )
 
 func (s *alpnZAPServer) serveStream(peer net.Conn, method uint32, init []byte, stream zaptransport.Stream) {
@@ -281,11 +286,16 @@ func (s *alpnZAPServer) serveStream(peer net.Conn, method uint32, init []byte, s
 		cwErr := cw.err
 		cw.stream = nil
 		cw.err = nil
+		if cap(cw.buf) > streamBufMaxPool {
+			cw.buf = nil
+		} else {
+			cw.buf = cw.buf[:0]
+		}
 		streamChunkWriterPool.Put(cw)
 		if err != nil || cwErr != nil {
 			return
 		}
-		_ = stream.Send(zaphttp.MarshalEnd(nil))
+		_ = stream.Send(zapStreamEndFrame)
 		return
 	}
 
@@ -339,7 +349,32 @@ func (s *alpnZAPServer) Close() error {
 
 type zapStreamChunkWriter struct {
 	stream zaptransport.Stream
+	buf    []byte
 	err    error
+}
+
+// appendZAPDataFrame encodes a ZAP-HTTP FrameData chunk into dst with zero
+// allocations (byte-identical to zaphttp.MarshalData).
+func appendZAPDataFrame(dst, chunk []byte) []byte {
+	const fixedLen = zap.HeaderSize + 8
+	total := fixedLen + len(chunk)
+	start := len(dst)
+	dst = append(dst,
+		'Z', 'A', 'P', 0,
+		byte(zap.Version), byte(zap.Version>>8),
+		0, byte(zaphttp.FrameData),
+		byte(zap.HeaderSize), 0, 0, 0,
+		0, 0, 0, 0,
+		0, 0, 0, 0,
+		0, 0, 0, 0,
+	)
+	binary.LittleEndian.PutUint32(dst[start+12:], uint32(total))
+	if len(chunk) > 0 {
+		binary.LittleEndian.PutUint32(dst[start+16:], 8)
+		binary.LittleEndian.PutUint32(dst[start+20:], uint32(len(chunk)))
+		dst = append(dst, chunk...)
+	}
+	return dst
 }
 
 func (w *zapStreamChunkWriter) Write(p []byte) (int, error) {
@@ -353,9 +388,10 @@ func (w *zapStreamChunkWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	// zaphttp.MarshalData copies p into a freshly framed ZAP message, and
-	// stream.Send flushes or queues synchronously before returning.
-	if err := w.stream.Send(zaphttp.MarshalData(p)); err != nil {
+	// stream.Send writes or copies frame synchronously before returning, so
+	// reusing w.buf across chunks eliminates per-chunk heap allocations.
+	w.buf = appendZAPDataFrame(w.buf[:0], p)
+	if err := w.stream.Send(w.buf); err != nil {
 		w.err = err
 		return 0, err
 	}

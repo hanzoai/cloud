@@ -178,8 +178,9 @@ func decodeZAPPayload(expectedTransport string, payload []byte) ([]byte, error) 
 	if cur+protoLen > len(payload) {
 		return nil, errors.New("truncated ZAP payload: wire_protocol out of bounds")
 	}
-	if proto := string(payload[cur : cur+protoLen]); proto != zapWireProtocol {
-		return nil, fmt.Errorf("unsupported ZAP wire_protocol %q (expected %q)", proto, zapWireProtocol)
+	protoBytes := payload[cur : cur+protoLen]
+	if string(protoBytes) != zapWireProtocol {
+		return nil, fmt.Errorf("unsupported ZAP wire_protocol %q (expected %q)", string(protoBytes), zapWireProtocol)
 	}
 	cur += protoLen
 
@@ -191,8 +192,9 @@ func decodeZAPPayload(expectedTransport string, payload []byte) ([]byte, error) 
 	if cur+trLen > len(payload) {
 		return nil, errors.New("truncated ZAP payload: transport out of bounds")
 	}
-	if tr := string(payload[cur : cur+trLen]); tr != expectedTransport {
-		return nil, fmt.Errorf("ZAP transport mismatch: got %q, expected %q", tr, expectedTransport)
+	trBytes := payload[cur : cur+trLen]
+	if string(trBytes) != expectedTransport {
+		return nil, fmt.Errorf("ZAP transport mismatch: got %q, expected %q", string(trBytes), expectedTransport)
 	}
 	cur += trLen
 
@@ -213,14 +215,19 @@ const (
 	vmIdleConnTTL     = 30 * time.Second
 )
 
-var vmFrameBufPool = sync.Pool{
-	New: func() any {
-		b := make([]byte, 0, 2048)
-		return &b
-	},
-}
+var (
+	vmFrameBufPool = sync.Pool{
+		New: func() any {
+			b := make([]byte, 0, 2048)
+			return &b
+		},
+	}
+	vmHeaderBufPool = sync.Pool{
+		New: func() any { return new([zapHeaderLen]byte) },
+	}
+)
 
-func appendZAPFrame(dst []byte, flags, opcode uint16, reqID uint32, transport string, msg any) (zapHeader, []byte, error) {
+func appendZAPFrameBody(dst []byte, flags, opcode uint16, reqID uint32, transport string, body []byte) (zapHeader, []byte, error) {
 	tFlag, err := transportFlagFor(transport)
 	if err != nil {
 		return zapHeader{}, dst, err
@@ -231,10 +238,6 @@ func appendZAPFrame(dst []byte, flags, opcode uint16, reqID uint32, transport st
 	}
 	if opcode < zapOpState || opcode > zapOpCapabilities {
 		return zapHeader{}, dst, fmt.Errorf("unknown ZAP opcode %d", opcode)
-	}
-	body, err := json.Marshal(msg)
-	if err != nil {
-		return zapHeader{}, dst, fmt.Errorf("marshal ZAP body: %w", err)
 	}
 	payloadLen := 1 + len(zapWireProtocol) + 1 + len(transport) + 4 + len(body)
 	if payloadLen > zapMaxFrameBytes {
@@ -264,6 +267,96 @@ func appendZAPFrame(dst []byte, flags, opcode uint16, reqID uint32, transport st
 	return hdr, dst[start:], nil
 }
 
+func appendZAPFrame(dst []byte, flags, opcode uint16, reqID uint32, transport string, msg any) (zapHeader, []byte, error) {
+	body, err := json.Marshal(msg)
+	if err != nil {
+		return zapHeader{}, dst, fmt.Errorf("marshal ZAP body: %w", err)
+	}
+	return appendZAPFrameBody(dst, flags, opcode, reqID, transport, body)
+}
+
+func appendZAPRequestFrame(dst []byte, opcode uint16, reqID uint32, transport, method string, params any) (zapHeader, []byte, error) {
+	tFlag, err := transportFlagFor(transport)
+	if err != nil {
+		return zapHeader{}, dst, err
+	}
+	fullFlags := zapFlagRequest | tFlag
+	if err := validateZAPFlags(fullFlags); err != nil {
+		return zapHeader{}, dst, err
+	}
+	if opcode < zapOpState || opcode > zapOpCapabilities {
+		return zapHeader{}, dst, fmt.Errorf("unknown ZAP opcode %d", opcode)
+	}
+	var paramsJSON []byte
+	if params != nil {
+		paramsJSON, err = json.Marshal(params)
+		if err != nil {
+			return zapHeader{}, dst, fmt.Errorf("marshal ZAP params: %w", err)
+		}
+	}
+	// Exact body size for {"method":"<method>"} or {"method":"<method>","params":<paramsJSON>}
+	// (all hanzo-vm method names are ASCII identifiers without quotes/backslashes).
+	bodyLen := len(`{"method":""}`) + len(method)
+	if len(paramsJSON) > 0 {
+		bodyLen += len(`,"params":`) + len(paramsJSON)
+	}
+	payloadLen := 1 + len(zapWireProtocol) + 1 + len(transport) + 4 + bodyLen
+	if payloadLen > zapMaxFrameBytes {
+		return zapHeader{}, dst, fmt.Errorf("ZAP payload %d exceeds max %d", payloadLen, zapMaxFrameBytes)
+	}
+	hdr := zapHeader{
+		Magic:      zapMagic,
+		Flags:      fullFlags,
+		Opcode:     opcode,
+		RequestID:  reqID,
+		PayloadLen: uint32(payloadLen),
+	}
+	start := len(dst)
+	dst = append(dst,
+		hdr.Magic[0], hdr.Magic[1], hdr.Magic[2], hdr.Magic[3],
+		byte(hdr.Flags>>8), byte(hdr.Flags),
+		byte(hdr.Opcode>>8), byte(hdr.Opcode),
+		byte(hdr.RequestID>>24), byte(hdr.RequestID>>16), byte(hdr.RequestID>>8), byte(hdr.RequestID),
+		byte(hdr.PayloadLen>>24), byte(hdr.PayloadLen>>16), byte(hdr.PayloadLen>>8), byte(hdr.PayloadLen),
+	)
+	dst = append(dst, byte(len(zapWireProtocol)))
+	dst = append(dst, zapWireProtocol...)
+	dst = append(dst, byte(len(transport)))
+	dst = append(dst, transport...)
+	dst = binary.BigEndian.AppendUint32(dst, uint32(bodyLen))
+	dst = append(dst, `{"method":"`...)
+	dst = append(dst, method...)
+	if len(paramsJSON) > 0 {
+		dst = append(dst, `","params":`...)
+		dst = append(dst, paramsJSON...)
+		dst = append(dst, '}')
+	} else {
+		dst = append(dst, `"}`...)
+	}
+	return hdr, dst[start:], nil
+}
+
+func writeZAPRequestFrame(w io.Writer, opcode uint16, reqID uint32, transport, method string, params any) (zapHeader, error) {
+	bp := vmFrameBufPool.Get().(*[]byte)
+	hdr, frame, err := appendZAPRequestFrame((*bp)[:0], opcode, reqID, transport, method, params)
+	if err != nil {
+		if cap(frame) <= vmFramePoolMaxCap {
+			*bp = frame[:0]
+			vmFrameBufPool.Put(bp)
+		}
+		return zapHeader{}, err
+	}
+	_, werr := w.Write(frame)
+	if cap(frame) <= vmFramePoolMaxCap {
+		*bp = frame[:0]
+		vmFrameBufPool.Put(bp)
+	}
+	if werr != nil {
+		return zapHeader{}, werr
+	}
+	return hdr, nil
+}
+
 func writeZAPFrame(w io.Writer, flags, opcode uint16, reqID uint32, transport string, msg any) (zapHeader, error) {
 	bp := vmFrameBufPool.Get().(*[]byte)
 	hdr, frame, err := appendZAPFrame((*bp)[:0], flags, opcode, reqID, transport, msg)
@@ -285,31 +378,72 @@ func writeZAPFrame(w io.Writer, flags, opcode uint16, reqID uint32, transport st
 	return hdr, nil
 }
 
-func readZAPFrame(r io.Reader, expectedTransport string) (zapHeader, []byte, error) {
-	var raw [zapHeaderLen]byte
-	if _, err := io.ReadFull(r, raw[:]); err != nil {
-		return zapHeader{}, nil, err
-	}
+func parseZAPHeader(raw []byte, expectedTransport string) (zapHeader, error) {
 	var hdr zapHeader
 	copy(hdr.Magic[:], raw[0:4])
 	if hdr.Magic != zapMagic {
-		return zapHeader{}, nil, fmt.Errorf("invalid ZAP frame magic %x: expected ZAP\\x01", hdr.Magic)
+		return zapHeader{}, fmt.Errorf("invalid ZAP frame magic %x: expected ZAP\\x01", hdr.Magic)
 	}
 	hdr.Flags = binary.BigEndian.Uint16(raw[4:6])
 	if err := validateZAPFlags(hdr.Flags); err != nil {
-		return zapHeader{}, nil, err
+		return zapHeader{}, err
 	}
 	hdr.Opcode = binary.BigEndian.Uint16(raw[6:8])
 	if hdr.Opcode < zapOpState || hdr.Opcode > zapOpCapabilities {
-		return zapHeader{}, nil, fmt.Errorf("unknown ZAP opcode %d", hdr.Opcode)
+		return zapHeader{}, fmt.Errorf("unknown ZAP opcode %d", hdr.Opcode)
 	}
 	hdr.RequestID = binary.BigEndian.Uint32(raw[8:12])
 	hdr.PayloadLen = binary.BigEndian.Uint32(raw[12:16])
 	if hdr.PayloadLen == 0 || hdr.PayloadLen > zapMaxFrameBytes {
-		return zapHeader{}, nil, fmt.Errorf("ZAP payload_len %d out of bounds", hdr.PayloadLen)
+		return zapHeader{}, fmt.Errorf("ZAP payload_len %d out of bounds", hdr.PayloadLen)
 	}
 	if tr := hdr.expectedTransport(); tr != expectedTransport {
-		return zapHeader{}, nil, fmt.Errorf("ZAP header transport %q does not match expected %q", tr, expectedTransport)
+		return zapHeader{}, fmt.Errorf("ZAP header transport %q does not match expected %q", tr, expectedTransport)
+	}
+	return hdr, nil
+}
+
+// readZAPFrameInto reads one zap-v1 frame into dst (growing only when needed)
+// and returns the parsed header, the JSON body subslice aliasing buf, and buf
+// for pooling. Zero heap allocations once dst is warm.
+func readZAPFrameInto(r io.Reader, expectedTransport string, dst []byte) (zapHeader, []byte, []byte, error) {
+	if cap(dst) < zapHeaderLen {
+		dst = make([]byte, zapHeaderLen, 2048)
+	}
+	raw := dst[:zapHeaderLen]
+	if _, err := io.ReadFull(r, raw); err != nil {
+		return zapHeader{}, nil, dst, err
+	}
+	hdr, err := parseZAPHeader(raw, expectedTransport)
+	if err != nil {
+		return zapHeader{}, nil, dst, err
+	}
+	n := int(hdr.PayloadLen)
+	if cap(dst) < n {
+		dst = make([]byte, n)
+	}
+	payload := dst[:n]
+	if _, err := io.ReadFull(r, payload); err != nil {
+		return zapHeader{}, nil, dst, err
+	}
+	body, err := decodeZAPPayload(expectedTransport, payload)
+	if err != nil {
+		return zapHeader{}, nil, dst, err
+	}
+	return hdr, body, dst, nil
+}
+
+func readZAPFrame(r io.Reader, expectedTransport string) (zapHeader, []byte, error) {
+	raw := vmHeaderBufPool.Get().(*[zapHeaderLen]byte)
+	_, err := io.ReadFull(r, raw[:])
+	if err != nil {
+		vmHeaderBufPool.Put(raw)
+		return zapHeader{}, nil, err
+	}
+	hdr, err := parseZAPHeader(raw[:], expectedTransport)
+	vmHeaderBufPool.Put(raw)
+	if err != nil {
+		return zapHeader{}, nil, err
 	}
 	payload := make([]byte, hdr.PayloadLen)
 	if _, err := io.ReadFull(r, payload); err != nil {
@@ -848,15 +982,51 @@ func probeHanzoVM() *HanzoVMClient {
 	return nil
 }
 
-func (c *HanzoVMClient) call(ctx context.Context, opcode uint16, method string, params any) (*zapRPCResult, error) {
+type vmIDParams struct {
+	ID string `json:"id"`
+}
+
+type vmIDExecParams struct {
+	ID     string `json:"id"`
+	ExecID string `json:"exec_id"`
+}
+
+type vmKillParams struct {
+	ID     string `json:"id"`
+	ExecID string `json:"exec_id"`
+	Signal uint32 `json:"signal"`
+	All    bool   `json:"all"`
+}
+
+type vmPIDOut struct {
+	PID uint32 `json:"pid"`
+}
+
+type zapRPCResultInto[T any] struct {
+	Kind string `json:"kind"`
+	Data *T     `json:"data,omitempty"`
+}
+
+type zapRPCResponseInto[T any] struct {
+	Code   string              `json:"code"`
+	Error  string              `json:"error,omitempty"`
+	Result zapRPCResultInto[T] `json:"result"`
+}
+
+type zapRPCVoidResponse struct {
+	Code  string `json:"code"`
+	Error string `json:"error,omitempty"`
+}
+
+func (c *HanzoVMClient) roundtrip(ctx context.Context, opcode uint16, method string, params any, decode func(respHdr zapHeader, body []byte) error) error {
 	if c == nil || c.dial == nil {
-		return nil, errors.New("hanzo-vm client not configured")
+		return errors.New("hanzo-vm client not configured")
 	}
 
 	for attempt := range 2 {
 		conn, br, transport, fromPool, err := c.acquireConn(ctx)
 		if err != nil {
-			return nil, err
+			return err
 		}
 
 		if dl, ok := ctx.Deadline(); ok {
@@ -869,35 +1039,51 @@ func (c *HanzoVMClient) call(ctx context.Context, opcode uint16, method string, 
 		if reqID == 0 {
 			reqID = c.nextID.Add(1)
 		}
-		req := zapRPCRequest{Method: method, Params: params}
-		hdr, err := writeZAPFrame(conn, zapFlagRequest, opcode, reqID, transport, req)
+		hdr, err := writeZAPRequestFrame(conn, opcode, reqID, transport, method, params)
 		if err != nil {
 			_ = conn.Close()
 			if attempt == 0 && fromPool && isVMStaleConnErr(err) {
 				continue
 			}
-			return nil, fmt.Errorf("write ZAP %s frame: %w", method, err)
+			return fmt.Errorf("write ZAP %s frame: %w", method, err)
 		}
 
-		respHdr, body, err := readZAPFrame(br, transport)
+		rbp := vmFrameBufPool.Get().(*[]byte)
+		respHdr, body, rbuf, err := readZAPFrameInto(br, transport, *rbp)
 		if err != nil {
+			if cap(rbuf) <= vmFramePoolMaxCap {
+				*rbp = rbuf[:0]
+				vmFrameBufPool.Put(rbp)
+			}
 			_ = conn.Close()
 			if attempt == 0 && fromPool && isVMIdempotentOp(opcode) && isVMStaleConnErr(err) {
 				continue
 			}
-			return nil, fmt.Errorf("read ZAP %s reply: %w", method, err)
+			return fmt.Errorf("read ZAP %s reply: %w", method, err)
 		}
 		if respHdr.Flags&zapFlagResponse == 0 {
+			if cap(rbuf) <= vmFramePoolMaxCap {
+				*rbp = rbuf[:0]
+				vmFrameBufPool.Put(rbp)
+			}
 			_ = conn.Close()
-			return nil, fmt.Errorf("expected ZAP RESPONSE frame for %s, got flags 0x%04x", method, respHdr.Flags)
+			return fmt.Errorf("expected ZAP RESPONSE frame for %s, got flags 0x%04x", method, respHdr.Flags)
 		}
 		if respHdr.RequestID != hdr.RequestID {
+			if cap(rbuf) <= vmFramePoolMaxCap {
+				*rbp = rbuf[:0]
+				vmFrameBufPool.Put(rbp)
+			}
 			_ = conn.Close()
-			return nil, fmt.Errorf("ZAP request_id mismatch: got %d, want %d", respHdr.RequestID, hdr.RequestID)
+			return fmt.Errorf("ZAP request_id mismatch: got %d, want %d", respHdr.RequestID, hdr.RequestID)
 		}
 		if respHdr.Opcode != hdr.Opcode {
+			if cap(rbuf) <= vmFramePoolMaxCap {
+				*rbp = rbuf[:0]
+				vmFrameBufPool.Put(rbp)
+			}
 			_ = conn.Close()
-			return nil, fmt.Errorf("ZAP opcode mismatch: got %d, want %d", respHdr.Opcode, hdr.Opcode)
+			return fmt.Errorf("ZAP opcode mismatch: got %d, want %d", respHdr.Opcode, hdr.Opcode)
 		}
 
 		// Connection framing is cleanly aligned; return to idle pool if context is still live.
@@ -907,21 +1093,47 @@ func (c *HanzoVMClient) call(ctx context.Context, opcode uint16, method string, 
 			_ = conn.Close()
 		}
 
-		var resp zapRPCResponse
-		if err := json.Unmarshal(body, &resp); err != nil {
-			return nil, fmt.Errorf("decode ZAP %s response: %w", method, err)
+		derr := decode(respHdr, body)
+		if cap(rbuf) <= vmFramePoolMaxCap {
+			*rbp = rbuf[:0]
+			vmFrameBufPool.Put(rbp)
 		}
-		hasErrFlag := respHdr.Flags&zapFlagError != 0
-		isErrCode := resp.Code != "OK"
-		if hasErrFlag != isErrCode {
-			return nil, fmt.Errorf("ZAP ERROR flag (%v) disagrees with code %q", hasErrFlag, resp.Code)
-		}
-		if isErrCode {
-			return nil, &VMRPCError{Code: resp.Code, Message: resp.Error}
-		}
-		return resp.Result, nil
+		return derr
 	}
-	return nil, fmt.Errorf("hanzo-vm %s failed after reconnect", method)
+	return fmt.Errorf("hanzo-vm %s failed after reconnect", method)
+}
+
+func checkVMResponseCode(respHdr zapHeader, code, errMsg string) error {
+	hasErrFlag := respHdr.Flags&zapFlagError != 0
+	isErrCode := code != "OK"
+	if hasErrFlag != isErrCode {
+		return fmt.Errorf("ZAP ERROR flag (%v) disagrees with code %q", hasErrFlag, code)
+	}
+	if isErrCode {
+		return &VMRPCError{Code: code, Message: errMsg}
+	}
+	return nil
+}
+
+func callVMInto[T any](c *HanzoVMClient, ctx context.Context, opcode uint16, method string, params any, out *T) error {
+	return c.roundtrip(ctx, opcode, method, params, func(respHdr zapHeader, body []byte) error {
+		var resp zapRPCResponseInto[T]
+		resp.Result.Data = out
+		if err := json.Unmarshal(body, &resp); err != nil {
+			return fmt.Errorf("decode ZAP %s response: %w", method, err)
+		}
+		return checkVMResponseCode(respHdr, resp.Code, resp.Error)
+	})
+}
+
+func (c *HanzoVMClient) callVoid(ctx context.Context, opcode uint16, method string, params any) error {
+	return c.roundtrip(ctx, opcode, method, params, func(respHdr zapHeader, body []byte) error {
+		var resp zapRPCVoidResponse
+		if err := json.Unmarshal(body, &resp); err != nil {
+			return fmt.Errorf("decode ZAP %s response: %w", method, err)
+		}
+		return checkVMResponseCode(respHdr, resp.Code, resp.Error)
+	})
 }
 
 // Ping probes whether the hanzo-vm ZAP daemon is reachable and responsive.
@@ -953,165 +1165,97 @@ func (c *HanzoVMClient) Ping(ctx context.Context) error {
 
 // Capabilities queries host hypervisor and HIP-1146 capability metadata over ZAP.
 func (c *HanzoVMClient) Capabilities(ctx context.Context) (*VMCapabilities, error) {
-	res, err := c.call(ctx, zapOpCapabilities, "Capabilities", nil)
-	if err != nil {
-		return nil, err
-	}
 	var caps VMCapabilities
-	if res != nil && len(res.Data) > 0 {
-		if err := json.Unmarshal(res.Data, &caps); err != nil {
-			return nil, fmt.Errorf("decode Capabilities: %w", err)
-		}
+	if err := callVMInto(c, ctx, zapOpCapabilities, "Capabilities", nil, &caps); err != nil {
+		return nil, err
 	}
 	return &caps, nil
 }
 
 // Create provisions a new sandbox microVM (or warm-restores from a snapshot/checkpoint).
 func (c *HanzoVMClient) Create(ctx context.Context, p VMCreateParams) (uint32, error) {
-	res, err := c.call(ctx, zapOpCreate, "Create", p)
-	if err != nil {
+	var out vmPIDOut
+	if err := callVMInto(c, ctx, zapOpCreate, "Create", p, &out); err != nil {
 		return 0, err
-	}
-	var out struct {
-		PID uint32 `json:"pid"`
-	}
-	if res != nil && len(res.Data) > 0 {
-		if err := json.Unmarshal(res.Data, &out); err != nil {
-			return 0, fmt.Errorf("decode Create pid: %w", err)
-		}
 	}
 	return out.PID, nil
 }
 
 // Start boots a created sandbox microVM or starts a registered exec process.
 func (c *HanzoVMClient) Start(ctx context.Context, id, execID string) (uint32, error) {
-	res, err := c.call(ctx, zapOpStart, "Start", map[string]any{
-		"id":      id,
-		"exec_id": execID,
-	})
-	if err != nil {
+	var out vmPIDOut
+	if err := callVMInto(c, ctx, zapOpStart, "Start", vmIDExecParams{ID: id, ExecID: execID}, &out); err != nil {
 		return 0, err
-	}
-	var out struct {
-		PID uint32 `json:"pid"`
-	}
-	if res != nil && len(res.Data) > 0 {
-		if err := json.Unmarshal(res.Data, &out); err != nil {
-			return 0, fmt.Errorf("decode Start pid: %w", err)
-		}
 	}
 	return out.PID, nil
 }
 
 // State queries the runtime state of a sandbox container or exec process.
 func (c *HanzoVMClient) State(ctx context.Context, id, execID string) (*VMTaskState, error) {
-	res, err := c.call(ctx, zapOpState, "State", map[string]any{
-		"id":      id,
-		"exec_id": execID,
-	})
-	if err != nil {
-		return nil, err
-	}
 	var st VMTaskState
-	if res != nil && len(res.Data) > 0 {
-		if err := json.Unmarshal(res.Data, &st); err != nil {
-			return nil, fmt.Errorf("decode State: %w", err)
-		}
+	if err := callVMInto(c, ctx, zapOpState, "State", vmIDExecParams{ID: id, ExecID: execID}, &st); err != nil {
+		return nil, err
 	}
 	return &st, nil
 }
 
 // Exec registers a command to run inside an active microVM (started via Start).
 func (c *HanzoVMClient) Exec(ctx context.Context, p VMExecParams) error {
-	_, err := c.call(ctx, zapOpExec, "Exec", p)
-	return err
+	return c.callVoid(ctx, zapOpExec, "Exec", p)
 }
 
 // Wait blocks until the container or exec process finishes and returns its exit outcome.
 func (c *HanzoVMClient) Wait(ctx context.Context, id, execID string) (*VMExitOutcome, error) {
-	res, err := c.call(ctx, zapOpWait, "Wait", map[string]any{
-		"id":      id,
-		"exec_id": execID,
-	})
-	if err != nil {
-		return nil, err
-	}
 	var out VMExitOutcome
-	if res != nil && len(res.Data) > 0 {
-		if err := json.Unmarshal(res.Data, &out); err != nil {
-			return nil, fmt.Errorf("decode Wait: %w", err)
-		}
+	if err := callVMInto(c, ctx, zapOpWait, "Wait", vmIDExecParams{ID: id, ExecID: execID}, &out); err != nil {
+		return nil, err
 	}
 	return &out, nil
 }
 
 // Pause freezes the microVM vCPUs in-place while preserving RAM.
 func (c *HanzoVMClient) Pause(ctx context.Context, id string) error {
-	_, err := c.call(ctx, zapOpPause, "Pause", map[string]any{"id": id})
-	return err
+	return c.callVoid(ctx, zapOpPause, "Pause", vmIDParams{ID: id})
 }
 
 // Resume unfreezes a paused microVM in-place.
 func (c *HanzoVMClient) Resume(ctx context.Context, id string) error {
-	_, err := c.call(ctx, zapOpResume, "Resume", map[string]any{"id": id})
-	return err
+	return c.callVoid(ctx, zapOpResume, "Resume", vmIDParams{ID: id})
 }
 
 // Checkpoint seals an AES-256-GCM checkpoint (with optional live memory snapshot).
 func (c *HanzoVMClient) Checkpoint(ctx context.Context, p VMCheckpointParams) (*VMCheckpointReceipt, error) {
-	res, err := c.call(ctx, zapOpCheckpoint, "Checkpoint", p)
-	if err != nil {
-		return nil, err
-	}
 	var out VMCheckpointReceipt
-	if res != nil && len(res.Data) > 0 {
-		if err := json.Unmarshal(res.Data, &out); err != nil {
-			return nil, fmt.Errorf("decode Checkpoint: %w", err)
-		}
+	if err := callVMInto(c, ctx, zapOpCheckpoint, "Checkpoint", p, &out); err != nil {
+		return nil, err
 	}
 	return &out, nil
 }
 
 // Restore warm-restores a sandbox microVM from a sealed checkpoint / memory snapshot.
 func (c *HanzoVMClient) Restore(ctx context.Context, p VMRestoreParams) (*VMRestoreResult, error) {
-	res, err := c.call(ctx, zapOpRestore, "Restore", p)
-	if err != nil {
-		return nil, err
-	}
 	var out VMRestoreResult
-	if res != nil && len(res.Data) > 0 {
-		if err := json.Unmarshal(res.Data, &out); err != nil {
-			return nil, fmt.Errorf("decode Restore: %w", err)
-		}
+	if err := callVMInto(c, ctx, zapOpRestore, "Restore", p, &out); err != nil {
+		return nil, err
 	}
 	return &out, nil
 }
 
 // Kill delivers a POSIX signal to the container or exec process.
 func (c *HanzoVMClient) Kill(ctx context.Context, id, execID string, signal uint32, all bool) error {
-	_, err := c.call(ctx, zapOpKill, "Kill", map[string]any{
-		"id":      id,
-		"exec_id": execID,
-		"signal":  signal,
-		"all":     all,
+	return c.callVoid(ctx, zapOpKill, "Kill", vmKillParams{
+		ID:     id,
+		ExecID: execID,
+		Signal: signal,
+		All:    all,
 	})
-	return err
 }
 
 // Delete removes a stopped container or exec process and returns its exit outcome.
 func (c *HanzoVMClient) Delete(ctx context.Context, id, execID string) (*VMExitOutcome, error) {
-	res, err := c.call(ctx, zapOpDelete, "Delete", map[string]any{
-		"id":      id,
-		"exec_id": execID,
-	})
-	if err != nil {
-		return nil, err
-	}
 	var out VMExitOutcome
-	if res != nil && len(res.Data) > 0 {
-		if err := json.Unmarshal(res.Data, &out); err != nil {
-			return nil, fmt.Errorf("decode Delete: %w", err)
-		}
+	if err := callVMInto(c, ctx, zapOpDelete, "Delete", vmIDExecParams{ID: id, ExecID: execID}, &out); err != nil {
+		return nil, err
 	}
 	return &out, nil
 }

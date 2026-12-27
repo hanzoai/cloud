@@ -43,18 +43,21 @@ var (
 // Bind points zip's runtime dir at cloud's, before anything serves or dials. It
 // is cloud's deployment convention expressed in zip's ONE scheme, rather than a
 // second scheme that has to agree with it.
-func Bind() {
+func Bind() { _ = bindDir() }
+
+func bindDir() string {
 	if cur := os.Getenv("ZIP_RUNTIME_DIR"); cur != "" && strings.TrimSpace(cur) != "" {
-		return
+		return cur
 	}
 	boundMu.Lock()
 	defer boundMu.Unlock()
 	if cur := strings.TrimSpace(os.Getenv("ZIP_RUNTIME_DIR")); cur != "" && cur != bound {
-		return // set by someone other than us: always wins, for both halves alike
+		return cur // set by someone other than us: always wins, for both halves alike
 	}
 	// ONE rule, in the leaf both halves import — a caller that resolved the directory
 	// differently from a callee would miss it silently (see BindRuntimeDir).
 	bound = BindRuntimeDir()
+	return bound
 }
 
 // Unbind forgets what Bind resolved, so the next Bind reads the environment
@@ -314,62 +317,78 @@ func wakeLazy(ctx context.Context, app string) error {
 	return nil
 }
 
-// peerPool caches one *zip.Conn per resolved plane socket path so cross-process
-// plane.Call reuses zaphttp.Transport's warm zero-alloc connection pool instead
-// of allocating two transports, running a probe dial, and tearing down the
-// socket on every single RPC.
-var (
-	peerPoolMu sync.RWMutex
-	peerPool   = map[string]*zip.Conn{}
-)
-
-func loadPeer(sock string) (*zip.Conn, bool) {
-	peerPoolMu.RLock()
-	c, ok := peerPool[sock]
-	peerPoolMu.RUnlock()
-	return c, ok
+// peerPool caches one *zip.Conn per app (qualified by runtime dir) so
+// cross-process plane.Call reuses zaphttp.Transport's warm zero-alloc
+// connection pool without recomputing zip.SocketPath(app) on every call.
+type peerEntry struct {
+	dir  string
+	sock string
+	conn *zip.Conn
 }
 
-func getOrDialPeer(app, sock string) (*zip.Conn, error) {
-	if c, ok := loadPeer(sock); ok {
+var (
+	peerPoolMu sync.RWMutex
+	peerPool   = map[string]peerEntry{}
+)
+
+func loadPeer(app, dir string) (*zip.Conn, string, bool) {
+	peerPoolMu.RLock()
+	e, ok := peerPool[app]
+	peerPoolMu.RUnlock()
+	if ok && e.dir == dir && e.conn != nil {
+		return e.conn, e.sock, true
+	}
+	return nil, "", false
+}
+
+func getOrDialPeer(app, dir, sock string) (*zip.Conn, error) {
+	if c, _, ok := loadPeer(app, dir); ok {
 		return c, nil
 	}
 	c, err := zip.DialApp(app)
 	if err != nil {
 		return nil, fmt.Errorf("peer %s: %w", app, err)
 	}
+	var replaced *zip.Conn
 	peerPoolMu.Lock()
-	if existing, ok := peerPool[sock]; ok {
+	if existing, ok := peerPool[app]; ok && existing.dir == dir && existing.conn != nil {
 		peerPoolMu.Unlock()
 		_ = c.Close()
-		return existing, nil
+		return existing.conn, nil
+	} else if ok {
+		replaced = existing.conn
 	}
-	peerPool[sock] = c
+	peerPool[app] = peerEntry{dir: dir, sock: sock, conn: c}
 	peerPoolMu.Unlock()
+	if replaced != nil {
+		_ = replaced.Close()
+	}
 	return c, nil
 }
 
-func evictPeer(sock string, stale *zip.Conn) {
+func evictPeer(app string, stale *zip.Conn) {
 	peerPoolMu.Lock()
-	cur, ok := peerPool[sock]
-	if ok && (stale == nil || cur == stale) {
-		delete(peerPool, sock)
-	} else {
-		cur = nil
+	cur, ok := peerPool[app]
+	var toClose *zip.Conn
+	if ok && (stale == nil || cur.conn == stale) {
+		delete(peerPool, app)
+		toClose = cur.conn
 	}
 	peerPoolMu.Unlock()
-	if cur != nil {
-		_ = cur.Close()
+	if toClose != nil {
+		_ = toClose.Close()
 	}
 }
 
 func closeAllPeers() {
 	peerPoolMu.Lock()
 	all := peerPool
-	peerPool = map[string]*zip.Conn{}
+	peerPool = map[string]peerEntry{}
 	peerPoolMu.Unlock()
-	for _, c := range all {
-		_ = c.Close()
+	for _, e := range all {
+		if e.conn != nil {
+			_ = e.conn.Close()
+		}
 	}
 }
 
@@ -393,7 +412,7 @@ func isPeerStaleConnErr(err error) bool {
 }
 
 func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error) {
-	Bind()
+	dir := bindDir()
 	// THE PEER IS SOMETIMES THIS PROCESS. A fused binary mounts many apps, and
 	// the ops of every one of them are registered on the same plane app; commerce
 	// asking commerce for a balance is then a function call wearing an address.
@@ -431,9 +450,9 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 		// fall through to the local plane socket so ZAP marshals across types.
 	}
 
-	sock := zip.SocketPath(app)
-	c, warm := loadPeer(sock)
+	c, sock, warm := loadPeer(app, dir)
 	if !warm {
+		sock = zip.SocketPath(app)
 		if err := Reach(ctx, app); err != nil {
 			return nil, err
 		}
@@ -456,8 +475,11 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 	}
 	if needsWake {
 		if warm {
-			evictPeer(sock, c)
+			evictPeer(app, c)
 			c, warm = nil, false
+		}
+		if sock == "" {
+			sock = zip.SocketPath(app)
 		}
 		if err := Reach(ctx, app); err != nil {
 			return nil, err
@@ -465,7 +487,7 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 	}
 	if c == nil {
 		var err error
-		c, err = getOrDialPeer(app, sock)
+		c, err = getOrDialPeer(app, dir, sock)
 		if err != nil {
 			return nil, err
 		}
@@ -475,7 +497,7 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 		dialErr := isPeerDialErr(err)
 		staleErr := isPeerStaleConnErr(err)
 		if dialErr || staleErr {
-			evictPeer(sock, c)
+			evictPeer(app, c)
 		}
 		if warm && (dialErr || staleErr) {
 			// Stale pooled conn whose peer exited or restarted: verify/wake
@@ -487,13 +509,16 @@ func Call[In, Out any](ctx context.Context, app, op string, in *In) (*Out, error
 				return nil, rerr
 			}
 			if dialErr || errors.Is(err, syscall.EPIPE) || strings.Contains(err.Error(), "http: write request:") || errors.Is(err, io.EOF) {
-				c, derr := getOrDialPeer(app, sock)
+				if sock == "" {
+					sock = zip.SocketPath(app)
+				}
+				c, derr := getOrDialPeer(app, dir, sock)
 				if derr != nil {
 					return nil, derr
 				}
 				out, err = zip.Call[In, Out](ctx, c, op, in)
 				if err != nil && (isPeerDialErr(err) || isPeerStaleConnErr(err)) {
-					evictPeer(sock, c)
+					evictPeer(app, c)
 				}
 			}
 		}

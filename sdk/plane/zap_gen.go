@@ -3,6 +3,7 @@
 package plane
 
 import (
+	"encoding/binary"
 	"fmt"
 	"strings"
 
@@ -25,11 +26,21 @@ func (x *StartIn) MarshalZAP() ([]byte, error) {
 	if x == nil {
 		return nil, nil
 	}
-	b := zap.NewBuilder(zap.HeaderSize + startInSize + len(x.App) + 16)
-	ob := b.StartObject(startInSize)
-	ob.SetText(startInAppOff, string(x.App))
-	ob.FinishAsRoot()
-	return b.Finish(), nil
+	total := zap.HeaderSize + startInSize
+	total += len(x.App)
+	buf := make([]byte, total)
+	buf[0], buf[1], buf[2], buf[3] = 'Z', 'A', 'P', 0
+	binary.LittleEndian.PutUint16(buf[4:], uint16(zap.Version))
+	binary.LittleEndian.PutUint32(buf[8:], uint32(zap.HeaderSize))
+	binary.LittleEndian.PutUint32(buf[12:], uint32(total))
+	pos := zap.HeaderSize + startInSize
+	if n := len(x.App); n > 0 {
+		binary.LittleEndian.PutUint32(buf[zap.HeaderSize+startInAppOff:], uint32(pos-(zap.HeaderSize+startInAppOff)))
+		binary.LittleEndian.PutUint32(buf[zap.HeaderSize+startInAppOff+4:], uint32(n))
+		copy(buf[pos:], x.App)
+		pos += n
+	}
+	return buf, nil
 }
 
 // UnmarshalZAP reads StartIn out of the buffer that arrived.
@@ -62,12 +73,24 @@ func (x *Started) MarshalZAP() ([]byte, error) {
 	if x == nil {
 		return nil, nil
 	}
-	b := zap.NewBuilder(zap.HeaderSize + startedSize + len(x.Addr) + 16)
-	ob := b.StartObject(startedSize)
-	ob.SetText(startedAddrOff, string(x.Addr))
-	ob.SetBool(startedKnownOff, bool(x.Known))
-	ob.FinishAsRoot()
-	return b.Finish(), nil
+	total := zap.HeaderSize + startedSize
+	total += len(x.Addr)
+	buf := make([]byte, total)
+	buf[0], buf[1], buf[2], buf[3] = 'Z', 'A', 'P', 0
+	binary.LittleEndian.PutUint16(buf[4:], uint16(zap.Version))
+	binary.LittleEndian.PutUint32(buf[8:], uint32(zap.HeaderSize))
+	binary.LittleEndian.PutUint32(buf[12:], uint32(total))
+	pos := zap.HeaderSize + startedSize
+	if n := len(x.Addr); n > 0 {
+		binary.LittleEndian.PutUint32(buf[zap.HeaderSize+startedAddrOff:], uint32(pos-(zap.HeaderSize+startedAddrOff)))
+		binary.LittleEndian.PutUint32(buf[zap.HeaderSize+startedAddrOff+4:], uint32(n))
+		copy(buf[pos:], x.Addr)
+		pos += n
+	}
+	if x.Known {
+		buf[zap.HeaderSize+startedKnownOff] = 1
+	}
+	return buf, nil
 }
 
 // UnmarshalZAP reads Started out of the buffer that arrived.
