@@ -23,7 +23,6 @@ import (
 	"sync"
 	"time"
 
-	amalert "github.com/prometheus/alertmanager/api/v2/restapi/operations/alert"
 	"hanzo.ai/o11y/pkg/types/alertmanagertypes"
 	"zap-proto.io/zip"
 
@@ -95,7 +94,7 @@ func planeAlerts(ctx context.Context, _ *cloud.Unit) (*client.Firing, error) {
 	}
 	yes, no := true, false
 	got, err := rt.Alertmanager.GetAlerts(ctx, org.ID.StringValue(), alertmanagertypes.GettableAlertsParams{
-		GetAlertsParams: amalert.GetAlertsParams{Active: &yes, Silenced: &no, Inhibited: &no, Unprocessed: &yes},
+		GetAlertsParams: alertmanagertypes.GetAlertsParams{Active: &yes, Silenced: &no, Inhibited: &no, Unprocessed: &yes},
 	})
 	if err != nil {
 		return nil, zip.Errorf(http.StatusBadGateway, "o11y alerts: the ruler could not be read: %v", err)

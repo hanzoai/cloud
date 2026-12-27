@@ -41,7 +41,7 @@ require (
 	github.com/hanzoai/trust v0.2.6-0.20261227042212-13e0ef3c87ab
 	github.com/hanzokv/go/v9 v9.22.0
 	github.com/hanzos3/go v1.0.3
-	github.com/hanzozt/sdk-golang v1.6.1
+	github.com/hanzozt/sdk-golang v1.6.5
 	github.com/kevinburke/rest v0.0.0-20240617045629-3ed0ad3487f0
 	github.com/klauspost/compress v1.20.0
 	github.com/luxwallet/connect/go v0.1.6
@@ -51,7 +51,6 @@ require (
 	github.com/nats-io/nats.go v1.51.0
 	github.com/oschwald/maxminddb-golang v1.13.0
 	github.com/pdfcpu/pdfcpu v0.11.0
-	github.com/prometheus/alertmanager v0.31.1
 	github.com/prometheus/client_golang v1.23.2
 	github.com/prometheus/client_model v0.6.2
 	github.com/prometheus/common v0.68.0
@@ -92,7 +91,7 @@ require (
 	hanzo.ai/dbx v1.17.6
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/doctype v0.1.6
-	hanzo.ai/fabric v0.1.1
+	hanzo.ai/fabric v0.1.5
 	hanzo.ai/form v0.1.7-0.20261227042214-88ebdd267368
 	hanzo.ai/framework v0.1.15
 	hanzo.ai/ha v1.3.2-0.20261227084348-d58af0d03da3
@@ -101,10 +100,10 @@ require (
 	hanzo.ai/kms v0.159.13
 	hanzo.ai/money v0.2.6
 	hanzo.ai/namespace v1.2.1
-	hanzo.ai/o11y v1.5.113-0.20261227093530-cf67d453cdfc
+	hanzo.ai/o11y v1.5.113-0.20261227104652-5e0c00d88c9d
 	hanzo.ai/orm v0.6.59-0.20261227073853-ff67232c2916
 	hanzo.ai/outbound v1.0.1
-	hanzo.ai/pubsub v1.5.10-0.20261227090046-455473181124
+	hanzo.ai/pubsub v1.5.10-0.20261227102835-8a696ee44441
 	hanzo.ai/reward v0.1.10
 	// The object store plugin/s3 embeds. Only that binary links it — the host
 	// imports no subsystem, and this require does not change what cmd/cloud links.
@@ -121,11 +120,10 @@ require (
 	lux.network/ids v1.3.6
 	lux.network/kms v1.12.30-0.20261227074043-4002c5c5b322
 	lux.network/log v1.6.5
-	lux.network/metric v1.11.5
-	lux.network/node v1.37.21
+	lux.network/metric v1.11.6-0.20261227102854-8b26db7e9205
 	lux.network/trace v1.4.1
 	lux.network/zap v1.2.15-0.20261227074439-9babd1952550
-	lux.network/zapdb v1.10.10-0.20261227083531-3d0a4312ee09
+	lux.network/zapdb v1.10.10-0.20261227105029-ff2dd90b4b08
 	rsc.io/pdf v0.1.1
 	sigs.k8s.io/yaml v1.6.0
 	zap-proto.io/fiber/v3 v3.4.2
@@ -177,7 +175,6 @@ require (
 	github.com/antithesishq/antithesis-sdk-go v0.7.2-default-no-op // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/apple/foundationdb/bindings/go v0.0.0-20250911184653-27f7192f47c3 // indirect
-	github.com/armon/go-metrics v0.4.1 // indirect
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
 	github.com/aws/aws-sdk-go v1.55.8 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.42.0 // indirect
@@ -195,7 +192,6 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.19.25 // indirect
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.102.2 // indirect
 	github.com/aws/aws-sdk-go-v2/service/signin v1.2.0 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sns v1.39.11 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sso v1.31.3 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.36.6 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.43.3 // indirect
@@ -232,11 +228,9 @@ require (
 	github.com/cockroachdb/pebble v1.1.5 // indirect
 	github.com/cockroachdb/redact v1.1.8 // indirect
 	github.com/cockroachdb/tokenbucket v0.0.0-20250429170803-42689b6311bb // indirect
-	github.com/coder/quartz v0.3.0 // indirect
 	github.com/cognusion/imaging v1.0.3 // indirect
 	github.com/cohere-ai/cohere-go/v2 v2.5.2 // indirect
 	github.com/consensys/gnark-crypto v0.20.1 // indirect
-	github.com/coreos/go-systemd/v22 v22.7.0 // indirect
 	github.com/corpix/uarand v0.2.0 // indirect
 	github.com/crate-crypto/go-eth-kzg v1.5.0 // indirect
 	github.com/cronokirby/saferith v0.33.0 // indirect
@@ -256,7 +250,6 @@ require (
 	github.com/dlclark/regexp2 v1.11.5 // indirect
 	github.com/docker/cli v29.5.3+incompatible // indirect
 	github.com/docker/docker-credential-helpers v0.9.5 // indirect
-	github.com/docker/go-units v0.5.0 // indirect
 	github.com/domodwyer/mailyak/v3 v3.6.2 // indirect
 	github.com/dunglas/httpsfv v1.1.1 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
@@ -334,7 +327,6 @@ require (
 	github.com/golang-sql/civil v0.0.0-20220223132316-b832511892a9 // indirect
 	github.com/golang-sql/sqlexp v0.1.0 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
-	github.com/golang/protobuf v1.5.4 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/google/btree v1.1.3 // indirect
 	github.com/google/flatbuffers v25.12.19+incompatible // indirect
@@ -343,7 +335,6 @@ require (
 	github.com/google/go-github/v84 v84.0.0 // indirect
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/google/go-tpm v0.9.8 // indirect
-	github.com/google/renameio/v2 v2.0.2 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
 	github.com/gorilla/mux v1.8.1 // indirect
 	github.com/gorilla/rpc v1.2.1 // indirect
@@ -353,7 +344,6 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // indirect
 	github.com/grafana/regexp v0.0.0-20250905093917-f7b3be9d1853 // indirect
 	github.com/grandcat/zeroconf v1.0.0 // indirect
-	github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0 // indirect
 	github.com/gtank/merlin v0.1.1 // indirect
 	github.com/gtank/ristretto255 v0.2.0 // indirect
 	github.com/hanzo-ds/mock v0.14.4 // indirect
@@ -382,26 +372,20 @@ require (
 	github.com/hanzos3/crc64nvme v1.1.2 // indirect
 	github.com/hanzos3/highwayhash v1.0.5 // indirect
 	github.com/hanzos3/md5-simd v1.1.3 // indirect
-	github.com/hanzozt/channel/v4 v4.3.10 // indirect
+	github.com/hanzozt/channel/v4 v4.3.12 // indirect
 	github.com/hanzozt/edge-api v0.27.7 // indirect
 	github.com/hanzozt/foundation/v2 v2.0.92 // indirect
-	github.com/hanzozt/identity v1.0.129 // indirect
-	github.com/hanzozt/metrics v1.4.6 // indirect
+	github.com/hanzozt/identity v1.0.130 // indirect
 	github.com/hanzozt/secretstream v0.1.51 // indirect
 	github.com/hanzozt/transport/v2 v2.0.216 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/hashicorp/go-cleanhttp v0.5.2 // indirect
-	github.com/hashicorp/go-immutable-radix v1.3.1 // indirect
-	github.com/hashicorp/go-metrics v0.5.4 // indirect
-	github.com/hashicorp/go-msgpack/v2 v2.1.5 // indirect
 	github.com/hashicorp/go-multierror v1.1.1 // indirect
 	github.com/hashicorp/go-retryablehttp v0.7.8 // indirect
-	github.com/hashicorp/go-sockaddr v1.0.7 // indirect
 	github.com/hashicorp/go-uuid v1.0.3 // indirect
 	github.com/hashicorp/go-version v1.9.0 // indirect
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
-	github.com/hashicorp/memberlist v0.5.4 // indirect
 	github.com/hbollon/go-edlib v1.7.0 // indirect
 	github.com/henomis/lingoose v0.1.0 // indirect
 	github.com/hhrutter/lzw v1.0.0 // indirect
@@ -423,7 +407,6 @@ require (
 	github.com/jcmturner/gofork v1.7.6 // indirect
 	github.com/jcmturner/gokrb5/v8 v8.4.4 // indirect
 	github.com/jcmturner/rpc/v2 v2.0.3 // indirect
-	github.com/jessevdk/go-flags v1.6.1 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jmespath/go-jmespath v0.4.0 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
@@ -458,9 +441,6 @@ require (
 	github.com/mattn/go-colorable v0.1.15 // indirect
 	github.com/mattn/go-isatty v0.0.22 // indirect
 	github.com/mattn/go-runewidth v0.0.22 // indirect
-	github.com/matttproud/golang_protobuf_extensions v1.0.4 // indirect
-	github.com/mdlayher/socket v0.5.1 // indirect
-	github.com/mdlayher/vsock v1.2.1 // indirect
 	github.com/mgutz/ansi v0.0.0-20200706080929-d51e80ef957d // indirect
 	github.com/mholt/binding v0.3.0 // indirect
 	github.com/michaelquigley/pfxlog v0.6.10 // indirect
@@ -492,10 +472,11 @@ require (
 	github.com/ncruces/go-strftime v1.0.0 // indirect
 	github.com/netlify/netlify-go v0.1.11 // indirect
 	github.com/oasisprotocol/curve25519-voi v0.0.0-20251114093237-2ab5a27a1729 // indirect
-	github.com/oklog/run v1.2.0 // indirect
 	github.com/oklog/ulid v1.3.1 // indirect
 	github.com/oklog/ulid/v2 v2.1.1 // indirect
 	github.com/olivere/elastic/v7 v7.0.32 // indirect
+	github.com/onsi/ginkgo/v2 v2.29.0 // indirect
+	github.com/onsi/gomega v1.40.0 // indirect
 	github.com/op/go-logging v0.0.0-20160315200505-970db520ece7 // indirect
 	github.com/open-feature/go-sdk v1.17.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/internal/coreinternal v0.144.0 // indirect
@@ -506,7 +487,6 @@ require (
 	github.com/opentracing/opentracing-go v1.2.1-0.20220228012449-10b1cf09e00b // indirect
 	github.com/orcaman/concurrent-map/v2 v2.0.1 // indirect
 	github.com/oschwald/geoip2-golang v1.11.0 // indirect
-	github.com/parallaxsecond/parsec-client-go v0.0.0-20221025095442-f0a77d263cf9 // indirect
 	github.com/pariz/gountries v0.1.6 // indirect
 	github.com/parquet-go/bitpack v1.0.0 // indirect
 	github.com/parquet-go/jsonlite v1.0.0 // indirect
@@ -529,10 +509,8 @@ require (
 	github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 // indirect
 	github.com/pquerna/cachecontrol v0.2.0 // indirect
 	github.com/pquerna/otp v1.5.0 // indirect
-	github.com/prometheus/exporter-toolkit v0.15.1 // indirect
 	github.com/prometheus/procfs v0.20.1 // indirect
 	github.com/prometheus/prometheus v0.311.3 // indirect
-	github.com/prometheus/sigv4 v0.4.1 // indirect
 	github.com/puzpuzpuz/xsync/v3 v3.5.1 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.62.0 // indirect
@@ -542,7 +520,6 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/rogpeppe/go-internal v1.15.0 // indirect
-	github.com/rs/cors v1.11.1 // indirect
 	github.com/rs/xid v1.6.0 // indirect
 	github.com/russross/blackfriday/v2 v2.1.0 // indirect
 	github.com/ryanuber/go-glob v1.0.0 // indirect
@@ -550,7 +527,6 @@ require (
 	github.com/samber/lo v1.47.0 // indirect
 	github.com/savsgio/gotils v0.0.0-20240704082632-aef3928b8a38 // indirect
 	github.com/schollz/progressbar/v3 v3.19.0 // indirect
-	github.com/sean-/seed v0.0.0-20170313163322-e2103e2c3529 // indirect
 	github.com/segmentio/analytics-go/v3 v3.2.1 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/segmentio/backo-go v1.0.1 // indirect
@@ -562,8 +538,6 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.3 // indirect
 	github.com/shoenig/go-m1cpu v0.1.6 // indirect
 	github.com/shopspring/decimal v1.4.0 // indirect
-	github.com/shurcooL/httpfs v0.0.0-20230704072500-f1e31cf0ba5c // indirect
-	github.com/shurcooL/vfsgen v0.0.0-20230704071429-0000e147ea92 // indirect
 	github.com/sirupsen/logrus v1.9.4 // indirect
 	github.com/skeema/knownhosts v1.3.1 // indirect
 	github.com/soheilhy/cmux v0.1.5 // indirect
@@ -644,14 +618,9 @@ require (
 	go.opentelemetry.io/collector/internal/componentalias v0.148.0 // indirect
 	go.opentelemetry.io/collector/pdata v1.54.0 // indirect
 	go.opentelemetry.io/collector/semconv v0.128.1-0.20250610090210-188191247685 // indirect
-	go.opentelemetry.io/contrib/instrumentation/net/http/httptrace/otelhttptrace v0.67.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.69.0 // indirect
-	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.43.0 // indirect
-	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.43.0 // indirect
-	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.43.0 // indirect
 	go.opentelemetry.io/otel/log v0.20.0 // indirect
 	go.opentelemetry.io/otel/sdk/log v0.20.0 // indirect
-	go.opentelemetry.io/proto/otlp v1.10.0 // indirect
 	go.uber.org/atomic v1.11.0 // indirect
 	go.uber.org/mock v0.6.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
@@ -663,7 +632,7 @@ require (
 	golang.org/x/term v0.47.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	gonum.org/v1/gonum v0.17.0 // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20260706201446-f0a921348800 // indirect
+	google.golang.org/api v0.278.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/grpc v1.84.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
@@ -672,10 +641,8 @@ require (
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/ini.v1 v1.67.1 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
-	gopkg.in/telebot.v3 v3.3.8 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	hanzo.ai/csqlite v0.1.4 // indirect
-	hanzo.ai/kms/sdk/go v1.1.10 // indirect
 	hanzo.ai/plugin v0.1.3-0.20261227042216-3955a93921c5 // indirect
 	hanzo.ai/pubsub-go v1.53.1 // indirect
 	hanzo.ai/sqlcipher v0.1.2 // indirect
@@ -695,7 +662,6 @@ require (
 	k8s.io/streaming v0.36.2 // indirect
 	k8s.io/utils v0.0.0-20260319190234-28399d86e0b5 // indirect
 	lux.network/accel v1.3.4 // indirect
-	lux.network/address v1.1.3 // indirect
 	lux.network/age v1.6.1 // indirect
 	lux.network/cache v1.3.7 // indirect
 	lux.network/compress v0.1.5 // indirect
@@ -707,11 +673,7 @@ require (
 	lux.network/crypto/ipa v1.2.5 // indirect
 	lux.network/database v1.21.7 // indirect
 	lux.network/dkg v0.5.2 // indirect
-	lux.network/filesystem v0.1.2 // indirect
 	lux.network/geth v1.20.8 // indirect
-	lux.network/go-bip32 v1.1.3 // indirect
-	lux.network/go-bip39 v1.2.2 // indirect
-	lux.network/keys v1.4.5 // indirect
 	lux.network/lattice/v7 v7.1.9 // indirect
 	lux.network/lens v0.2.4 // indirect
 	lux.network/magnetar v1.4.2 // indirect
@@ -719,11 +681,12 @@ require (
 	lux.network/mdns v0.2.2 // indirect
 	lux.network/mlwe v0.3.1 // indirect
 	lux.network/mock v0.2.1 // indirect
+	lux.network/p2p v1.22.6 // indirect
 	lux.network/pq v1.1.3 // indirect
+	lux.network/precompile v0.19.38 // indirect
 	lux.network/pulsar v1.9.8 // indirect
 	lux.network/sampler v1.2.1 // indirect
 	lux.network/threshold v1.12.19 // indirect
-	lux.network/tls v1.1.3 // indirect
 	modernc.org/libc v1.72.3 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect
