@@ -254,12 +254,14 @@ func TestCanonicalProjectsSocketIsLoadBearing(t *testing.T) {
 		t.Fatalf("with the socket reachable, List must succeed: %v", err)
 	}
 
-	// The peer is alive; only the socket the caller uses is gone.
+	// Unlinking leaves established Unix connections usable. Drop the pooled
+	// connection so the next List must dial the missing address.
 	if err := os.Remove(filepath.Join(front, "iam.sock")); err != nil {
 		t.Fatalf("unlink: %v", err)
 	}
+	plane.Unbind()
 	if _, err := c.List(context.Background(), "acme"); err == nil {
-		t.Fatal("the socket was unlinked and the call SUCCEEDED — nothing is crossing it")
+		t.Fatal("List reached the remote peer without a socket to dial")
 	}
 
 	// Rebind the caller's socket and it works again.
