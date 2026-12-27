@@ -113,6 +113,9 @@ func misfiled(path, app string) (string, bool) {
 	case app == "edge" && (r == "/v1/gateway" || r == "/v1/ingress"):
 		// /v1/gateway and /v1/ingress are folded into edge (Wave 2).
 		return r, false
+	case app == "notify" && (r == "/v1/email" || r == "/v1/tel"):
+		// /v1/email and /v1/tel are folded into notify (Wave 2).
+		return r, false
 	case app == "openapi" && Host(path):
 		// The host's own endpoints (HIP-0139 §3.2): the document, its well-known
 		// alias and command projection, the agent MCP server, and the index a client

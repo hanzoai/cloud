@@ -172,7 +172,6 @@ var noNumber = map[string]bool{
 	"s3":    true, // carries a digit
 	"sbom":  true, // initialism
 	"seo":   true, // initialism
-	"tel":   true, // abbreviation of telemetry
 	"x402":  true, // names a protocol and a status code
 }
 

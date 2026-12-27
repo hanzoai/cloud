@@ -76,7 +76,6 @@ plugin/destination link-nats link-pg link-tls
 plugin/devices link-nats link-pg link-tls
 plugin/dns link-nats link-pg link-tls
 plugin/edge link-nats link-pg link-tls
-plugin/email link-nats link-pg link-smtp link-tls
 plugin/engine link-nats link-pg link-tls
 plugin/entitlement link-nats link-pg link-tls
 plugin/environment link-nats link-pg link-tls
@@ -153,7 +152,6 @@ plugin/task link-nats link-pg link-tls
 plugin/tax link-nats link-pg link-tls
 plugin/taxonomy link-nats link-pg link-tls
 plugin/team link-nats link-pg link-tls
-plugin/tel link-nats link-pg link-tls
 plugin/template link-nats link-pg link-tls
 plugin/tool link-nats link-pg link-tls
 plugin/train link-nats link-pg link-tls

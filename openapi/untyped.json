@@ -26,7 +26,7 @@
     "destination": 1,
     "devices": 2,
     "dns": 12,
-    "email": 2,
+    "notify": 2,
     "event": 5,
     "exec": 2,
     "finance": 3,

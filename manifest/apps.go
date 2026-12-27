@@ -537,11 +537,8 @@ var Apps = []App{
 	// and the org's fleet nodes.
 	{Name: "devices", Pkg: "device", Prefixes: []string{"/v1/devices"}, Embedded: true},
 	// Eager: core auth OTP and sign-in code delivery path called by IAM at boot and login.
-	{Name: "notify", Prefixes: []string{"/v1/notify"}, Eager: true, Embedded: true},
-	// Mail as its own capability: verify an address, send through the org's own SES or
-	// SendGrid account, read a message's delivery status. notify sends to whatever
-	// channel a code or an alert needs; this is the address a person's mail lives at.
-	{Name: "email", Prefixes: []string{"/v1/email"}, Embedded: true},
+	// Also hosts folded commercial email (/v1/email) and telephony (/v1/tel).
+	{Name: "notify", Prefixes: []string{"/v1/notify", "/v1/email", "/v1/tel"}, Eager: true, Embedded: true},
 	// Turn because every chat turn runs here, and it is reached only over the
 	// plane, which the host never sees.
 	{Name: "transport", Prefixes: []string{"/v1/transport"}, Turn: true, Embedded: true},
@@ -643,7 +640,6 @@ var Apps = []App{
 	// Turn (Embedded in-process): runs platform cron schedules, /v1/admin/backup
 	// durable tasks, and the folded Hanzo Flow DAG/run surface (/v1/flows).
 	{Name: "workflow", Prefixes: []string{"/v1/workflow", "/v1/admin/backup", "/v1/flows"}, Turn: true, Embedded: true},
-	{Name: "tel", Prefixes: []string{"/v1/tel"}, Embedded: true, Lazy: true},
 	// The address was already the word: the product is Hanzo Auto, the app has
 	// always served one group at /v1/auto, and HIP-1063's front matter reads
 	// capability: auto. Only the package name was out of step, so HIP-0139 §7.3

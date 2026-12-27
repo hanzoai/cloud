@@ -2,7 +2,7 @@ package notify
 
 import (
 	ntypes "github.com/hanzoai/notify/pkg/types"
-	"hanzo.ai/cloud/apps/email"
+	"hanzo.ai/cloud/apps/notify/email"
 )
 
 // Amazon SES v2 carries a plain-text part beside the HTML body.

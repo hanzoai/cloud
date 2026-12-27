@@ -438,7 +438,7 @@ type SESStatusResult struct {
 	DNSRecords []SESDNSRecord `json:"dns_records"`
 }
 
-// SendGridStatusInput specifies query parameters for GET /v1/email/sendgrid/status.
+// SendGridStatusInput specifies query parameters for GET /v1/email/relay/status.
 type SendGridStatusInput struct {
 	// Domain is an optional sending domain to generate SendGrid whitelabel DKIM, Return-Path, and DMARC records for.
 	Domain string `json:"domain,omitempty" query:"domain"`
@@ -453,8 +453,8 @@ type SendGridStatusResult struct {
 	Configured bool `json:"configured"`
 	// ActiveProvider is the provider the org's mail leaves by when a request pins none.
 	ActiveProvider string `json:"active_provider"`
-	// SeparateFromTwilioNotify confirms that SendGrid outreach uses its own dedicated API key, sender identity, and IP pool distinct from standard Twilio transactional notifications.
-	SeparateFromTwilioNotify bool `json:"separate_from_twilio_notify"`
+	// SeparateFromTransactional confirms that SendGrid outreach uses its own dedicated API key, sender identity, and IP pool distinct from standard Twilio transactional notifications.
+	SeparateFromTransactional bool `json:"separate_from_transactional"`
 	// FromEmail is the configured SendGrid outreach sender email address.
 	FromEmail string `json:"from_email,omitempty"`
 	// FromName is the configured SendGrid outreach sender display name.

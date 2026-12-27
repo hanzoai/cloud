@@ -513,7 +513,7 @@ func (s *Service) GetSESStatus(ctx context.Context, org, domain string) (*SESSta
 // credentials, the account's credits as SendGrid answers them, what the ledger
 // counted sent by SendGrid in the last 24 hours, and the DNS records of the domain.
 func (s *Service) GetSendGridStatus(ctx context.Context, org, domain string) (*SendGridStatusResult, error) {
-	out := &SendGridStatusResult{Org: org, SeparateFromTwilioNotify: true}
+	out := &SendGridStatusResult{Org: org, SeparateFromTransactional: true}
 	if p, _, err := s.Route(ctx, org, ""); err == nil {
 		out.ActiveProvider = p
 	}

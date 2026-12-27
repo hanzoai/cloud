@@ -25,10 +25,12 @@ import (
 
 func wireApp(t *testing.T) *zip.App {
 	t.Helper()
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	if err := Use(app, cloud.Deps{}); err != nil {
+	if err := Use(app, cloud.Deps{MasterKey: bytes.Repeat([]byte{0x5a}, 32)}); err != nil {
 		t.Fatalf("Use:  %v", err)
 	}
+	t.Cleanup(func() { _ = Shutdown() })
 	return app
 }
 

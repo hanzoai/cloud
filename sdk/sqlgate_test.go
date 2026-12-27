@@ -132,7 +132,7 @@ var portedDirs = []string{
 	"apps/tax",
 	"apps/taxonomy",
 	"apps/team",
-	"apps/tel",
+	"apps/notify/tel",
 	"apps/tools",
 	"apps/train",
 	"apps/team/store.go",

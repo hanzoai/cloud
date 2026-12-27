@@ -33,7 +33,6 @@ import (
 	"hanzo.ai/cloud/apps/dataset"
 	"hanzo.ai/cloud/apps/deploy"
 	"hanzo.ai/cloud/apps/edge"
-	"hanzo.ai/cloud/apps/email"
 	"hanzo.ai/cloud/apps/engine"
 	"hanzo.ai/cloud/apps/esign"
 	"hanzo.ai/cloud/apps/eval"
@@ -83,7 +82,6 @@ import (
 	"hanzo.ai/cloud/apps/tax"
 	"hanzo.ai/cloud/apps/taxonomy"
 	"hanzo.ai/cloud/apps/team"
-	"hanzo.ai/cloud/apps/tel"
 	"hanzo.ai/cloud/apps/template"
 	"hanzo.ai/cloud/apps/translate"
 	"hanzo.ai/cloud/apps/treasury"
@@ -472,11 +470,6 @@ var fleetPlugins = []cloud.Plugin{
 		OwnsHealth: true,
 	},
 	{
-		Name:  "email",
-		Price: cloud.Free,
-		Use:   email.Use,
-	},
-	{
 		Name:  "exec",
 		Price: cloud.Metered,
 		Use:   exec.Use,
@@ -603,12 +596,6 @@ var fleetPlugins = []cloud.Plugin{
 		Price:    cloud.Free,
 		Use:      admission.Use,
 		Shutdown: cloud.CtxShutdown(admission.Shutdown),
-	},
-	{
-		Name:     "tel",
-		Price:    cloud.Metered,
-		Use:      tel.Use,
-		Shutdown: cloud.CtxShutdown(tel.Shutdown),
 	},
 	{
 		Name:  "engine",

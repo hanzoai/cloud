@@ -16,6 +16,8 @@ import (
 	"text/template"
 
 	ntypes "github.com/hanzoai/notify/pkg/types"
+	"hanzo.ai/cloud/apps/notify/email"
+	"hanzo.ai/cloud/apps/notify/tel"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/once"
 	"hanzo.ai/cloud/sdk/principal"
@@ -84,6 +86,13 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// ANY tenant without holding a credential — see send_rpc.go. The HTTP surface
 	// above is untouched: principal-derived org, customers only.
 	exposeSend(s)
+
+	if err := email.Use(app, deps); err != nil {
+		return err
+	}
+	if err := tel.Use(app, deps); err != nil {
+		return err
+	}
 
 	if log != nil {
 		log.Info("notify send surface mounted", "prefix", "/v1/notify")

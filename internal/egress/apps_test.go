@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"hanzo.ai/cloud/apps/email"
+	"hanzo.ai/cloud/apps/notify/email"
 	"hanzo.ai/cloud/apps/git/forgeimport"
 	"hanzo.ai/cloud/apps/provider"
 	"hanzo.ai/cloud/internal/egress"
@@ -39,7 +39,7 @@ func TestEmailSendsThroughTheHost(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer up.Close()
-	r := newRig(t, "email", ruleFor(up))
+	r := newRig(t, "notify", ruleFor(up))
 	through(t, r)
 
 	sg := email.NewSendGrid(map[string]string{"api-key": "SG.k", "from-email": "a@b.example", "endpoint": up.URL + "/v3/mail/send"}, []string{"c@d.example"})
@@ -51,7 +51,7 @@ func TestEmailSendsThroughTheHost(t *testing.T) {
 		t.Fatalf("upstream saw %q", v)
 	}
 	c := r.log.wait(t, 1)[0]
-	if c.Child != "email" || c.Method != "POST" || c.Status != 202 || c.In == 0 || c.Outcome != "ok" {
+	if c.Child != "notify" || c.Method != "POST" || c.Status != 202 || c.In == 0 || c.Outcome != "ok" {
 		t.Fatalf("record %+v", c)
 	}
 	if js, _ := json.Marshal(c); strings.Contains(string(js), "SG.k") {
@@ -63,7 +63,7 @@ func TestEmailCannotReachWhatItIsNotGiven(t *testing.T) {
 	var hits atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
 	defer up.Close()
-	r := newRig(t, "email", egress.Rule{Hosts: []string{"api.sendgrid.com"}})
+	r := newRig(t, "notify", egress.Rule{Hosts: []string{"api.sendgrid.com"}})
 	through(t, r)
 	sg := email.NewSendGrid(map[string]string{"api-key": "k", "from-email": "a@b.example", "endpoint": up.URL}, []string{"c@d.example"})
 	_, err := sg.SendWithID(context.Background(), "s", "b")
@@ -125,7 +125,7 @@ func TestDriveClientReadsThroughTheHost(t *testing.T) {
 // with no row is not on the gate at all.
 func TestDeclaredRowsAdmitTheRealEndpoints(t *testing.T) {
 	tab := egress.Declared()
-	rule, ok := tab.Rule("email")
+	rule, ok := tab.Rule("notify")
 	if !ok {
 		t.Fatal("email has no row")
 	}
@@ -161,8 +161,8 @@ func TestEmailCustomEndpointNeedsTheOrgsGrant(t *testing.T) {
 	defer up.Close()
 	host := strings.Split(hostOf(up), ":")[0]
 	l := &log{}
-	g := &egress.Gate{Policy: egress.Declared(), Upstream: plain(), Record: l, Grants: grants{"acme|email|" + host + "|POST": true}}
-	s := newSession(t, g, "email")
+	g := &egress.Gate{Policy: egress.Declared(), Upstream: plain(), Record: l, Grants: grants{"acme|notify|" + host + "|POST": true}}
+	s := newSession(t, g, "notify")
 	send := func(org string) error {
 		prev := http.DefaultTransport
 		http.DefaultTransport = s.Transport(org)

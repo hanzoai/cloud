@@ -155,9 +155,6 @@ apps/dns finance
 apps/dns harness/sqltest
 apps/dns internal/driver
 apps/dns money
-apps/email apps/crm
-apps/email harness/basetest
-apps/email harness/sqltest
 apps/entitlement apps/flags
 apps/entitlement harness/sqltest
 apps/entitlement internal/host
@@ -275,7 +272,12 @@ apps/network internal/driver
 apps/network internal/host
 apps/network internal/iamtest
 apps/network internal/kmstest
-apps/notify apps/email
+apps/notify apps/crm
+apps/notify harness/basetest
+apps/notify harness/planetest
+apps/notify harness/sqltest
+apps/notify internal/driver
+apps/notify internal/iamtest
 apps/o11y apps/event
 apps/o11y datastore
 apps/o11y harness/sqltest
@@ -429,10 +431,6 @@ apps/team harness/planetest
 apps/team harness/sqltest
 apps/team internal/iamtest
 apps/team internal/magic
-apps/tel harness/planetest
-apps/tel harness/sqltest
-apps/tel internal/driver
-apps/tel internal/iamtest
 apps/tools harness/sqltest
 apps/tools internal/aimodel
 apps/tools internal/escrow

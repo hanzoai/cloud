@@ -60,7 +60,7 @@ var Egress = map[string]EgressRule{
 		"api.fastly.com", "www.cloudflare.com", "geoip.linode.com", "digitalocean.com",
 		"check.torproject.org", "www.iana.org",
 	}},
-	"email": {Hosts: []string{"api.sendgrid.com", "api.eu.sendgrid.com", "email.*.amazonaws.com", "sns.*.amazonaws.com"}, Tenant: true},
+	"notify": {Hosts: []string{"api.sendgrid.com", "api.eu.sendgrid.com", "email.*.amazonaws.com", "sns.*.amazonaws.com"}, Tenant: true},
 }
 
 // Gated reports whether app makes its outbound calls through the host.

@@ -82,6 +82,10 @@ func composed(t *testing.T) (*zip.App, func(scope string) string) {
 		delete(serving, p)
 	}
 	serving["ai"] = true
+	// Folded commercial email and telephony are served by notify.
+	delete(serving, "email")
+	delete(serving, "tel")
+	serving["notify"] = true
 	var specs []cloud.Plugin
 	full.Register(func(p cloud.Plugin) {
 		if serving[p.Name] {

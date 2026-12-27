@@ -428,7 +428,7 @@ func (h *Handlers) getSESStatus(ctx context.Context, in *SESStatusInput) (*SESSt
 // the org's ledger counted sent by SendGrid in the last 24 hours, and the DNS
 // records of the sending domain.
 //
-// GET /v1/email/sendgrid/status
+// GET /v1/email/relay/status
 func (h *Handlers) getSendGridStatus(ctx context.Context, in *SendGridStatusInput) (*SendGridStatusResult, error) {
 	org, err := member(ctx)
 	if err != nil {

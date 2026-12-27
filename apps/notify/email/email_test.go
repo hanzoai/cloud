@@ -417,7 +417,7 @@ func TestHTTP_MessagesSendAndStatus(t *testing.T) {
 // order they were declared in, and a verification is a POST, never a lookup.
 func TestHTTP_StaticSegmentsAreNotMessageIDs(t *testing.T) {
 	app := setupTestApp(t)
-	for _, path := range []string{"/v1/email/ses/status", "/v1/email/sendgrid/status", "/v1/email/stats"} {
+	for _, path := range []string{"/v1/email/ses/status", "/v1/email/relay/status", "/v1/email/stats"} {
 		if got := call(t, app, http.MethodGet, path, "", "usr_123", nil); got != http.StatusOK {
 			t.Errorf("GET %s answered %d, want 200", path, got)
 		}

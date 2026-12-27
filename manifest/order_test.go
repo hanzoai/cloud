@@ -32,12 +32,12 @@ var frozen = []string{
 	"campaign", "validator", "social", "event", "ci", "git", "sync",
 	"compute", "captable", "code", "lsp", "network", "patent", "form", "review",
 	"dataroom", "explorer", "market", "security", "cyber", "provider", "destination", "edge", "cloudflare",
-	"sbom", "team", "meet", "settings", "devices", "notify", "email",
+	"sbom", "team", "meet", "settings", "devices", "notify",
 	"transport", "entitlement", "exec", "sandbox", "websearch", "crawl", "seo",
 	"index", "catalog", "taxonomy", "world", "bot", "node", "author",
 	"audit", "affiliate", "esign", "search", "eval",
 	"benchmark", "research", "science", "zoo", "train", "experiment", "finance", "treasury", "analytics",
-	"admission", "workflow", "tel", "auto", "engine", "registry", "tool", "marketplace", "referral",
+	"admission", "workflow", "auto", "engine", "registry", "tool", "marketplace", "referral",
 	// `agent` is GONE from this sequence on purpose: it was a second app beside
 	// `agents`, one concept with two plugins and a pair of names differing by an
 	// `s`. Its surface (/v1/agent and its presets/conversations) is mounted by

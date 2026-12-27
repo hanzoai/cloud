@@ -71,7 +71,7 @@ func RegisterRoutes(app cloud.Router, h *Handlers) {
 
 	// Amazon SES v2 & SendGrid outreach status, DNS records, and event webhook ingestion.
 	g.Get("/ses/status", h.getSESStatus)
-	g.Get("/sendgrid/status", h.getSendGridStatus)
+	g.Get("/relay/status", h.getSendGridStatus)
 
 	// The providers call these, and sign what they send; each receiver answers 401
 	// to a delivery it cannot verify and records nothing.

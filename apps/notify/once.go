@@ -45,6 +45,7 @@ import (
 	"time"
 
 	"github.com/kevinburke/rest/resterror"
+	"hanzo.ai/cloud/apps/notify/tel"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/once"
@@ -128,16 +129,17 @@ func (s *service) getKeys() *once.Keys {
 	return s.keys
 }
 
-// Shutdown closes the claims store. A process that mounted none has nothing to close.
+// Shutdown closes the claims store and folded telephony store.
 func Shutdown() error {
 	openedMu.Lock()
 	st := opened
 	opened = nil
 	openedMu.Unlock()
+	telErr := tel.Shutdown()
 	if st == nil {
-		return nil
+		return telErr
 	}
-	return st.Close()
+	return errors.Join(st.Close(), telErr)
 }
 
 // migrate creates the claims table. Idempotent (IF NOT EXISTS).
