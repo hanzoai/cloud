@@ -40,7 +40,7 @@ require (
 	github.com/hanzoai/pgx/v5 v5.13.2
 	github.com/hanzoai/pubsub-go v1.53.0
 	github.com/hanzoai/semantic v0.3.1
-	github.com/hanzoai/trust v0.2.5
+	github.com/hanzoai/trust v0.2.6-0.20261227042212-13e0ef3c87ab
 	github.com/hanzokv/go/v9 v9.22.0
 	github.com/hanzos3/go v1.0.3
 	github.com/hanzozt/sdk-golang v1.6.1
@@ -95,7 +95,7 @@ require (
 	hanzo.ai/decimal v0.1.3
 	hanzo.ai/doctype v0.1.6
 	hanzo.ai/fabric v0.1.1
-	hanzo.ai/form v0.1.6
+	hanzo.ai/form v0.1.7-0.20261227042214-88ebdd267368
 	hanzo.ai/framework v0.1.15
 	hanzo.ai/ha v1.3.1
 	hanzo.ai/iam v1.34.254
@@ -172,7 +172,7 @@ require (
 	github.com/alibabacloud-go/darabonba-openapi/v2 v2.1.16 // indirect
 	github.com/alibabacloud-go/debug v1.0.1 // indirect
 	github.com/alibabacloud-go/ecs-20140526/v4 v4.26.10 // indirect
-	github.com/alibabacloud-go/endpoint-util v1.1.0 // indirect
+	github.com/alibabacloud-go/endpoint-util v1.1.1 // indirect
 	github.com/alibabacloud-go/openapi-util v0.1.2 // indirect
 	github.com/alibabacloud-go/resourcecenter-20221201 v1.5.1 // indirect
 	github.com/alibabacloud-go/tea v1.4.0 // indirect
@@ -735,7 +735,7 @@ require (
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	hanzo.ai/csqlite v0.1.4 // indirect
 	hanzo.ai/kms/sdk/go v1.1.10 // indirect
-	hanzo.ai/plugin v0.1.2 // indirect
+	hanzo.ai/plugin v0.1.3-0.20261227042216-3955a93921c5 // indirect
 	hanzo.ai/pubsub-go v1.53.1 // indirect
 	hanzo.ai/sqlcipher v0.1.2 // indirect
 	k8s.io/apiextensions-apiserver v0.36.2 // indirect
@@ -793,7 +793,7 @@ require (
 	sigs.k8s.io/kustomize/kyaml v0.21.1 // indirect
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/structured-merge-diff/v6 v6.3.2 // indirect
-	zap-proto.io/zap2pb v0.2.1 // indirect
+	zap-proto.io/zap2pb v0.2.2-0.20261227042217-a135100baefd // indirect
 )
 
 replace github.com/apache/thrift => github.com/apache/thrift v0.16.0

@@ -4,16 +4,7 @@
 # those are removed, not excused. A GPL or LGPL entry is a first-party fork whose
 # upstream license cannot change, and names the owner's decision.
 lux.network/geth first-party fork: LICENSE is BSD-3 (Lux Industries Inc), the upstream COPYING and COPYING.LESSER files are retained and its license cannot change (owner decision 2026-12-16); the go-ethereum code that used to sit in luxfi/crypto now lives here (crypto, common, rlp, hexutil, kzg4844, math); every plugin links geth/common and rlp through luxfi/constants and IAM's wallet and DID code, and plugin/ai, company, treasury, validator, wallet and x402 call geth/crypto
-# Modules the build links that ship no license file at all (the gate denies the absence, since
-# nothing then says we may ship them). Measured 2026-12-17 against ./cmd/cloud and ./plugin/...
-# First-party: each repo needs a LICENSE file, which is the fix and removes the line.
-github.com/hanzoai/trust first-party: v0.2.5 ships no license file; add one upstream, then drop this line
-github.com/hanzoai/wasm first-party: the pinned snapshot ships no license file; add one upstream, then drop this line
-hanzo.ai/form first-party: v0.1.5 ships no license file; add one upstream, then drop this line
-hanzo.ai/plugin first-party: v0.1.2 ships no license file; add one upstream, then drop this line
-zap-proto.io/zap2pb first-party: v0.2.1 ships no license file; add one upstream, then drop this line
 # Third-party: the module's own directory holds no license file and its upstream terms are not
-# verified here; an owner decision keeps or replaces each.
-github.com/alibabacloud-go/endpoint-util third-party: v1.1.0 ships no license file; upstream terms unverified, owner to decide
+# verified here; removed in hanzoai/ai patch pending Factory repo repair of hanzoai/ai.
 github.com/leverly/ChatGLM third-party: v1.2.0 ships no license file; upstream terms unverified, owner to decide
 github.com/wangbin/jiebago third-party: v0.3.2 ships no license file; upstream terms unverified, owner to decide
