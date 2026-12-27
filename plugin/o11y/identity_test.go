@@ -7,14 +7,14 @@ package main
 // repaired shape: whatever else newApp does, an app it returns delivers the
 // validated org to a handler.
 //
-// The token is real. It is RS256-signed by a key generated here, published through
+// The token is real. It is ML-DSA-65-signed by a key generated here, published through
 // a JWKS endpoint served here, and validated by the code that validates production
 // traffic. A test that merely set X-Org-Id would assert the opposite of what
 // matters, because deleting the client's copy of that header is the boundary's
 // entire job — which is what the second test holds.
 
 import (
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
 	"hanzo.ai/cloud/sdk/oidctest"
@@ -23,7 +23,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
@@ -53,13 +52,13 @@ func issue(t *testing.T) (jwksURL, token string) {
 // the person's claims, for a test that signs more than one token.
 func keyed(t *testing.T) (jwksURL string, sign func(jwt.Claims) string, person authz.Claims) {
 	t.Helper()
-	pub, key, err := mldsa65.GenerateKey(rand.Reader)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
 	keys, err := json.Marshal(map[string]any{"keys": []map[string]any{{
-		"kty": "MLDSA", "kid": "test-key", "use": "sig", "alg": authz.AlgMLDSA65,
-		"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
+		"kty": "AKP", "kid": "test-key", "use": "sig", "alg": authz.AlgMLDSA65,
+		"pub": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()),
 	}}})
 	if err != nil {
 		t.Fatalf("marshal keys: %v", err)

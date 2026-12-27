@@ -19,8 +19,7 @@ package host
 //	UnresolvableOrgRefuses     — no payer ⟹ no charge, and no substitute payer.
 
 import (
-	"crypto/rand"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"hanzo.ai/cloud/sdk/oidctest"
 	"net/http"
 	"net/http/httptest"
@@ -43,11 +42,11 @@ import (
 // debit drains — read through identity, the SAME function BillingGate calls.
 func walletProbe(t *testing.T, claims idClaims, selected string) (billOrg, billUser, dataOrg string, ok bool) {
 	t.Helper()
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatalf("rsa key: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.PublicKey())
 	v := cloud.BoundaryOf(&cloud.Config{IAMIssuer: testIssuer, Discovery: oidctest.Discovery(testIssuer), DiscoveryClient: oidctest.Client(testIssuer, jwks.URL)})
 	tok := signWith(t, key, claims)
 

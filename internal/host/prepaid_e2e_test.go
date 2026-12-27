@@ -34,9 +34,8 @@ package host
 
 import (
 	"context"
-	"crypto/rand"
+	"crypto/mldsa"
 	"encoding/json"
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"hanzo.ai/cloud/sdk/oidctest"
 	"io"
 	"net"
@@ -133,7 +132,7 @@ func e2eCall(t *testing.T, base, method, path, tok string) (int, []byte) {
 }
 
 // e2eToken mints a real RS256 bearer for one person in one org.
-func e2eToken(t *testing.T, key *mldsa65.PrivateKey, owner, name string, orgs ...string) string {
+func e2eToken(t *testing.T, key *mldsa.PrivateKey, owner, name string, orgs ...string) string {
 	t.Helper()
 	c := tokenClaims("hanzo-console", owner, name+"@"+owner+".io", false, time.Now().Add(time.Hour))
 	c.Name = name
@@ -216,11 +215,11 @@ func TestPrepaidOverTheWire(t *testing.T) {
 }
 
 func prepaidOverTheWire(t *testing.T, p payer) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.PublicKey())
 
 	led := e2eLedger(t)
 	index(t, &cloud.Config{},
@@ -362,11 +361,11 @@ func prepaidOverTheWire(t *testing.T, p payer) {
 // wallet, never this one's funded balance. Same issuer, same signature, same
 // route — only the owner claim differs, and that is the whole boundary.
 func TestPrepaidOverTheWireIsOrgScoped(t *testing.T) {
-	_, key, err := mldsa65.GenerateKey(rand.Reader)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatalf("genkey: %v", err)
 	}
-	jwks := jwksServer(t, key.Public().(*mldsa65.PublicKey))
+	jwks := jwksServer(t, key.PublicKey())
 
 	led := e2eLedger(t)
 	index(t, &cloud.Config{}, cloud.Plugin{Name: e2ePricedSurface, Price: e2ePrice})

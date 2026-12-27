@@ -6,7 +6,7 @@ package host
 // only for an impersonation.
 
 import (
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"testing"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -20,7 +20,7 @@ type impClaims struct {
 	Imp bool              `json:"imp,omitempty"`
 }
 
-func signImp(t *testing.T, key *mldsa65.PrivateKey, c impClaims) string {
+func signImp(t *testing.T, key *mldsa.PrivateKey, c impClaims) string {
 	t.Helper()
 	tok := jwt.NewWithClaims(authz.SigningMethodMLDSA65, c)
 	tok.Header["kid"] = "test-key"

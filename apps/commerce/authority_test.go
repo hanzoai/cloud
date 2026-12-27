@@ -10,7 +10,6 @@ package commerce
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"hanzo.ai/cloud/sdk/oidctest"
@@ -21,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"crypto/mldsa"
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/authz"
 	luxlog "lux.network/log"
@@ -57,13 +56,13 @@ func authorityApp(t *testing.T) (*zip.App, *audit.Recorder, func(sub string, org
 // audience and lifetime are filled in, everything else is the caller's.
 func authorityHarness(t *testing.T) (*zip.App, *audit.Recorder, func(authz.Claims) string) {
 	t.Helper()
-	pub, key, err := mldsa65.GenerateKey(rand.Reader)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
-		t.Fatalf("mldsa65 key: %v", err)
+		t.Fatalf("mldsa key: %v", err)
 	}
 	jwks, err := json.Marshal(map[string]any{"keys": []map[string]any{{
-		"kty": "MLDSA", "kid": "test-key", "use": "sig", "alg": authz.AlgMLDSA65,
-		"x": base64.RawURLEncoding.EncodeToString(pub.Bytes()),
+		"kty": "AKP", "kid": "test-key", "use": "sig", "alg": authz.AlgMLDSA65,
+		"pub": base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()),
 	}}})
 	if err != nil {
 		t.Fatalf("jwks: %v", err)
