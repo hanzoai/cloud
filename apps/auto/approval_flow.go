@@ -128,6 +128,8 @@ func AwaitApprovalActivity(ctx context.Context, in ApprovalVerify) (ApprovalVerd
 	if mounted == nil {
 		return ApprovalVerdict{}, temporal.NewError("approvals need the automations store", errApprovalRefused, true)
 	}
+	wake, unsub := mounted.State.store.events.subscribeApproval(in.Owner, in.ApprovalID)
+	defer unsub()
 	end, wait := time.Now().Add(time.Duration(in.WaitMillis)*time.Millisecond), approvalPoll
 	for {
 		v, err := verifyApproval(ctx, in)
@@ -151,10 +153,14 @@ func AwaitApprovalActivity(ctx context.Context, in ApprovalVerify) (ApprovalVerd
 		// A sign of life, so the engine can tell a worker that died with the process
 		// from one that is waiting, and runs the await again within approvalBeat.
 		activity.RecordHeartbeat(ctx)
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return ApprovalVerdict{}, ctx.Err()
-		case <-time.After(wait):
+		case <-wake:
+			timer.Stop()
+		case <-timer.C:
 		}
 		wait = min(wait*2, approvalPollMax)
 	}

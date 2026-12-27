@@ -32,6 +32,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -189,7 +190,11 @@ started=excluded.started,finished=excluded.finished,updated=excluded.updated`,
 	if err != nil {
 		return jobRow{}, fmt.Errorf("track job: %w", err)
 	}
-	return j, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return jobRow{}, err
+	}
+	s.events.notifyJobs(org, owner)
+	return j, nil
 }
 
 // jobsOf reads one person's tracked jobs, newest first, changed after since.
@@ -627,11 +632,115 @@ func (o ops) getJob(ctx context.Context, in *jobRef) (*client.Job, error) {
 	return &out, nil
 }
 
-// The live stream's pace: how often it looks for changes, how often it says it
-// is still there, and how long one stream is held before its client reconnects —
-// which is when the credential it opened with is asked about again.
+// eventHub delivers in-process push notifications for job/run updates and
+// approval decisions so SSE streams and waitpoints are 100% event-driven with
+// zero polling loops.
+type eventHub struct {
+	mu        sync.Mutex
+	jobs      map[string]map[chan struct{}]struct{} // org -> subscribers
+	jobBySub  map[string]map[chan struct{}]struct{} // org\x00sub -> subscribers
+	approvals map[string]map[chan struct{}]struct{} // org\x00approvalID -> subscribers
+}
+
+func newEventHub() *eventHub {
+	return &eventHub{
+		jobs:      make(map[string]map[chan struct{}]struct{}),
+		jobBySub:  make(map[string]map[chan struct{}]struct{}),
+		approvals: make(map[string]map[chan struct{}]struct{}),
+	}
+}
+
+func (h *eventHub) subscribeJobs(org, sub string) (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	if h == nil {
+		return ch, func() {}
+	}
+	subKey := org + "\x00" + sub
+	h.mu.Lock()
+	if h.jobs[org] == nil {
+		h.jobs[org] = make(map[chan struct{}]struct{})
+	}
+	h.jobs[org][ch] = struct{}{}
+	if h.jobBySub[subKey] == nil {
+		h.jobBySub[subKey] = make(map[chan struct{}]struct{})
+	}
+	h.jobBySub[subKey][ch] = struct{}{}
+	h.mu.Unlock()
+	return ch, func() {
+		h.mu.Lock()
+		delete(h.jobs[org], ch)
+		if len(h.jobs[org]) == 0 {
+			delete(h.jobs, org)
+		}
+		delete(h.jobBySub[subKey], ch)
+		if len(h.jobBySub[subKey]) == 0 {
+			delete(h.jobBySub, subKey)
+		}
+		h.mu.Unlock()
+	}
+}
+
+func (h *eventHub) notifyJobs(org, sub string) {
+	if h == nil || org == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var targets map[chan struct{}]struct{}
+	if sub != "" {
+		targets = h.jobBySub[org+"\x00"+sub]
+	} else {
+		targets = h.jobs[org]
+	}
+	for ch := range targets {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (h *eventHub) subscribeApproval(org, approvalID string) (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	if h == nil {
+		return ch, func() {}
+	}
+	key := org + "\x00" + approvalID
+	h.mu.Lock()
+	if h.approvals[key] == nil {
+		h.approvals[key] = make(map[chan struct{}]struct{})
+	}
+	h.approvals[key][ch] = struct{}{}
+	h.mu.Unlock()
+	return ch, func() {
+		h.mu.Lock()
+		delete(h.approvals[key], ch)
+		if len(h.approvals[key]) == 0 {
+			delete(h.approvals, key)
+		}
+		h.mu.Unlock()
+	}
+}
+
+func (h *eventHub) notifyApproval(org, approvalID string) {
+	if h == nil || org == "" || approvalID == "" {
+		return
+	}
+	key := org + "\x00" + approvalID
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch := range h.approvals[key] {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// The live stream's keepalive cadence and maximum lifetime before the client
+// reconnects and re-validates its credential. Delivery itself is 100%
+// event-driven via store.events — zero periodic store polling.
 var (
-	eventsPoll  = 2 * time.Second
 	eventsBeat  = 15 * time.Second
 	eventsSpan  = 15 * time.Minute
 	eventsBatch = 200
@@ -670,44 +779,62 @@ func (o ops) events(c *zip.Ctx) error {
 	})
 }
 
-// pump writes frames until the span ends or a write fails. It starts from now:
-// what changed before the stream opened is what the lists already answered.
+// pump writes event-driven frames until the span ends, ctx is canceled, or a
+// write fails. It starts from now: what changed before the stream opened is
+// what the lists already answered. Zero polling timers — store reads run only
+// when store.events publishes a change for (org, sub).
 func (o ops) pump(ctx context.Context, w *bufio.Writer, org, sub string, until time.Time) {
 	since := time.Now().UnixMilli()
-	beat := time.Now()
 	autos := map[string]string{}
+	wake, unsub := o.s.State.store.events.subscribeJobs(org, sub)
+	defer unsub()
+
 	if _, err := w.WriteString(": open\n\n"); err != nil || w.Flush() != nil {
 		return
 	}
-	for time.Now().Before(until) {
-		time.Sleep(eventsPoll)
-		js, err := o.jobs(ctx, org, sub, since, eventsBatch)
-		if err != nil {
-			continue
-		}
-		for i := len(js) - 1; i >= 0; i-- {
-			j := js[i].job
-			if !frame(w, "job", j) {
-				return
-			}
-			since = max(since, js[i].at)
-			if j.Automation != nil {
-				autos[*j.Automation] = ""
-			}
-		}
-		for id := range autos {
-			if a, err := o.getAutomation(ctx, &automationRef{ID: id}); err == nil {
-				if !frame(w, "automation", a) {
-					return
-				}
-			}
-			delete(autos, id)
-		}
-		if time.Since(beat) >= eventsBeat {
+	remaining := time.Until(until)
+	if remaining <= 0 {
+		return
+	}
+	deadline := time.NewTimer(remaining)
+	defer deadline.Stop()
+	beat := time.NewTimer(eventsBeat)
+	defer beat.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-deadline.C:
+			return
+		case <-beat.C:
 			if _, err := w.WriteString(": ping\n\n"); err != nil || w.Flush() != nil {
 				return
 			}
-			beat = time.Now()
+			beat.Reset(eventsBeat)
+		case <-wake:
+			js, err := o.jobs(ctx, org, sub, since, eventsBatch)
+			if err != nil {
+				continue
+			}
+			for i := len(js) - 1; i >= 0; i-- {
+				j := js[i].job
+				if !frame(w, "job", j) {
+					return
+				}
+				since = max(since, js[i].at)
+				if j.Automation != nil {
+					autos[*j.Automation] = ""
+				}
+			}
+			for id := range autos {
+				if a, err := o.getAutomation(ctx, &automationRef{ID: id}); err == nil {
+					if !frame(w, "automation", a) {
+						return
+					}
+				}
+				delete(autos, id)
+			}
 		}
 	}
 }

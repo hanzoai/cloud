@@ -558,7 +558,7 @@ func (s BusinessFlowSpec) BuildFlow(org string, now int64) (Flow, FlowVersion, e
 	if _, ok := definitionOf(&v); !ok {
 		return Flow{}, FlowVersion{}, fmt.Errorf("business flow %q failed definitionOf round-trip validation", s.Key)
 	}
-	if cron, polling := pollingCron(v, nil); polling {
+	if cron, scheduled := scheduleCron(v, nil); scheduled {
 		if err := checkCron(cron); err != nil {
 			return Flow{}, FlowVersion{}, fmt.Errorf("business flow %q invalid cron %q: %w", s.Key, cron, err)
 		}

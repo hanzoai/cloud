@@ -61,7 +61,7 @@ func validateTrigger(t *FlowTrigger) error {
 			return errors.New("an agent or post step is written through /v1/auto/automations")
 		}
 	}
-	if cron, ok := pollingCron(FlowVersion{Trigger: t}, nil); ok {
+	if cron, ok := scheduleCron(FlowVersion{Trigger: t}, nil); ok {
 		if err := checkCron(cron); err != nil {
 			return err
 		}

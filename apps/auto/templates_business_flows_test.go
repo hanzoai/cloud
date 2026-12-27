@@ -92,10 +92,10 @@ func TestBusinessFlowsCatalogValid(t *testing.T) {
 		if len(steps) != 1 || steps[0].ProviderName != coreProvider || steps[0].ActionName != agentAction {
 			t.Errorf("flow %q steps = %+v, want single core.agent step", s.Key, steps)
 		}
-		// Must have either a valid polling cron OR a valid webhook trigger.
-		_, polling := pollingCron(v, nil)
+		// Must have either a valid durable cron schedule OR a valid webhook trigger.
+		_, scheduled := scheduleCron(v, nil)
 		src, ev, webhook := webhookKey(v, nil)
-		if !polling && !webhook {
+		if !scheduled && !webhook {
 			t.Errorf("flow %q must have either a cron schedule or a webhook event trigger", s.Key)
 		}
 		if webhook && (src == "" || ev == "") {

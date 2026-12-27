@@ -6,13 +6,81 @@ import (
 	"errors"
 	"net/http"
 
+	"hanzo.ai/cloud/apps/provider"
 	"hanzo.ai/cloud/client"
+	providerpeer "hanzo.ai/cloud/client/provider"
 	"hanzo.ai/cloud/script"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )
 
-// exposeProviderRun publishes the in-process connector run on the plane. Use
+// providerAct is the peer-plane fallback for executing an action on a provider
+// owned by apps/provider when that provider action is not registered in-process.
+// Package var only so unit tests can observe or stub peer dispatch; production
+// never reassigns it.
+var providerAct = func(ctx context.Context, org, providerID, action string, input map[string]any) (any, error) {
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return nil, err
+	}
+	out, err := providerpeer.IntegrationsRun(cloud.For(ctx, org), &client.PieceRunIn{
+		Provider: providerID,
+		Action:   action,
+		Input:    raw,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if out.Error != "" {
+		return nil, errors.New(out.Error)
+	}
+	var v any
+	if len(out.Output) > 0 {
+		if err := json.Unmarshal(out.Output, &v); err != nil {
+			return nil, err
+		}
+	}
+	return v, nil
+}
+
+// actProvider is the ONE canonical provider action dispatcher for /v1/autopilot,
+// /v1/auto flows, in-process InvokeTool, and the unified MCP tool plane.
+//
+// Resolution order:
+//  1. Local provider registry (`provider.ActionFor`), covering built-in core
+//     actions, native Go provider actions, and catalog-backed providers (whose
+//     Run delegates to apps/provider over the peer plane).
+//  2. Peer `apps/provider` fallback (`providerAct`) for non-core providers added
+//     in `apps/provider` that are not statically loaded into this process.
+//
+// In every path, credential custody is strictly pinned to the server-verified
+// `org` (never widened from action input).
+func actProvider(ctx context.Context, org, providerID, action string, input, prevOutputs map[string]any) (any, error) {
+	_, act, err := provider.ActionFor(providerID, action)
+	if err == nil {
+		return act.Run(ctx, provider.RunContext{
+			Org:         org,
+			Input:       input,
+			PrevOutputs: prevOutputs,
+			Token: func(secretName string) ([]byte, error) {
+				return tokenSource(ctx, org, providerID, secretName)
+			},
+		})
+	}
+	if providerID != coreProvider && providerAct != nil {
+		out, perr := providerAct(ctx, org, providerID, action, input)
+		if perr == nil {
+			return out, nil
+		}
+		if !errors.Is(perr, plane.ErrNoPeer) {
+			return nil, perr
+		}
+	}
+	return nil, err
+}
+
+// exposeProviderRun publishes the in-process provider run on the plane. Use
 // calls it.
 func exposeProviderRun() {
 	cloud.Plane().Post("/auto/provider/run", planeProviderRun,

@@ -207,6 +207,17 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/flows/:id/run", o.runFlow, zip.WithStatus(http.StatusCreated))
 	g.Post("/flows/:id/enable", o.enableFlow)
 	g.Post("/flows/:id/disable", o.disableFlow)
+	g.Get("/flows/:id/compile", o.compileFlowGraph)
+
+	// Canonical IFTTT autopilot rule surface (/v1/autopilot/rules, /v1/autopilot/compile).
+	// Compiles declarative IFTTT rules onto durable /v1/tasks flows + schedules and
+	// canonical /v1/flows (hanzo.flow/v1) graphs, dispatching external actions through
+	// the ONE provider layer (provider_run.go actProvider).
+	g.Post("/compile", o.compileAutopilotRule)
+	g.Get("/rules", o.listAutopilotRules)
+	g.Post("/rules", o.createAutopilotRule, zip.WithStatus(http.StatusCreated))
+	g.Get("/rules/:id", o.getAutopilotRule)
+	g.Delete("/rules/:id", o.deleteAutopilotRule)
 
 	// The Automation: a flow that is a schedule and one agent step, said in the
 	// words a person uses (automation.go). Typed, all eight.
@@ -1193,9 +1204,15 @@ func inboundHook(s *cloud.Service[state], c *zip.Ctx) error {
 			return zip.ErrBadRequest("event payload must be a JSON object")
 		}
 	}
-	// LOW-1: an absent idempotency key content-hashes the body, so a hammer of identical
+	// An absent idempotency key content-hashes the body, so a hammer of identical
 	// POSTs collapses to ONE run instead of minting a fresh run per POST.
 	dedupe := text.Trim(c.Header("X-Idempotency-Key"), maxField)
+	if dedupe == "" {
+		dedupe = text.Trim(c.Header("Idempotency-Key"), maxField)
+	}
+	if dedupe == "" {
+		dedupe = text.Trim(c.Header("X-Event-Id"), maxField)
+	}
 	if dedupe == "" {
 		dedupe = bodyDedupe(body)
 	}
@@ -1220,8 +1237,8 @@ func causationDepth(c *zip.Ctx) int {
 
 // ── enable / disable ──────────────────────────────────────────────────────────
 
-// EnableFlow arms a flow's trigger and marks it ENABLED. A POLLING trigger gets a
-// cron schedule on the durable engine; a WEBHOOK trigger gets a subscription in the
+// EnableFlow arms a flow's trigger and marks it ENABLED. A scheduled trigger gets
+// a durable cron schedule on /v1/tasks; a WEBHOOK trigger gets a subscription in the
 // routing index, so an inbound event starts it; a MANUAL trigger arms nothing and
 // still runs on demand.
 //
@@ -1299,18 +1316,18 @@ func setEnabled(s *cloud.Service[state], ctx context.Context, org, flowID string
 
 // armTrigger wires (enable) or removes (disable) a rule's trigger ARRIVAL — the ONE
 // place the trigger-source plane lives, orthogonal to the rule's actions and to its
-// status. Each source arms its own arrival: POLLING → a cron schedule on the shared
-// engine; WEBHOOK/APP_WEBHOOK → a subscription in the routing index; MANUAL → nothing.
-// The action chain is untouched here — any trigger source pairs with any actions.
+// status. Each source arms its own arrival: SCHEDULE → a durable cron schedule on
+// /v1/tasks; WEBHOOK/APP_WEBHOOK → an event-driven subscription in the routing
+// index; MANUAL → nothing. Zero polling loops exist anywhere in this path.
 // Disable always drops the subscription (idempotent), so a disabled rule is never a
 // live target.
 func armTrigger(s *cloud.Service[state], ctx context.Context, org string, f Flow, v FlowVersion, verr error, enable bool) error {
 	scheduleID := "flow-" + f.ID
-	cron, polling := pollingCron(v, verr)
-	provider, event, webhook := webhookKey(v, verr)
+	cron, scheduled := scheduleCron(v, verr)
+	providerID, event, webhook := webhookKey(v, verr)
 
 	if !enable {
-		if polling {
+		if scheduled {
 			if serr := disableSchedule(ctx, org, scheduleID); serr != nil {
 				s.Log.Warn("schedule disarm failed (continuing)", "flow", f.ID, "err", serr)
 			}
@@ -1320,7 +1337,7 @@ func armTrigger(s *cloud.Service[state], ctx context.Context, org string, f Flow
 		}
 		return nil
 	}
-	if polling {
+	if scheduled {
 		if err := checkCron(cron); err != nil {
 			return zip.Errorf(http.StatusUnprocessableEntity, "%v", err)
 		}
@@ -1329,17 +1346,25 @@ func armTrigger(s *cloud.Service[state], ctx context.Context, org string, f Flow
 		}
 	}
 	if webhook {
-		if serr := s.State.store.UpsertTrigger(ctx, org, provider, event, f.ID, v.ID); serr != nil {
+		if serr := s.State.store.UpsertTrigger(ctx, org, providerID, event, f.ID, v.ID); serr != nil {
 			return zip.Errorf(http.StatusInternalServerError, "subscribe trigger: %v", serr)
 		}
 	}
 	return nil
 }
 
-// pollingCron reports whether a flow's trigger is a POLLING schedule and returns its
-// cron expression. A version-load error or non-POLLING trigger yields (,"" false).
-func pollingCron(v FlowVersion, verr error) (string, bool) {
-	if verr != nil || v.Trigger == nil || v.Trigger.Strategy != provider.StrategyPolling {
+// strategySchedule is the canonical trigger strategy for durable /v1/tasks cron
+// schedules (accepted alongside legacy provider.StrategyPolling for existing flows).
+const strategySchedule provider.TriggerStrategy = "SCHEDULE"
+
+// scheduleCron reports whether a flow's trigger is a durable cron schedule and
+// returns its cron expression. A version-load error or non-scheduled trigger yields
+// ("", false).
+func scheduleCron(v FlowVersion, verr error) (string, bool) {
+	if verr != nil || v.Trigger == nil {
+		return "", false
+	}
+	if v.Trigger.Strategy != strategySchedule && v.Trigger.Strategy != provider.StrategyPolling {
 		return "", false
 	}
 	cron := ""

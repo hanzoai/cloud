@@ -43,7 +43,8 @@ var (
 // disk beside a .dek sidecar nothing opens any more: not a migration, a loss.
 // The fleet renames; the bytes do not.
 type Store struct {
-	db *sql.DB
+	db     *sql.DB
+	events *eventHub
 }
 
 var storeBootTimeout = 10 * time.Second
@@ -55,7 +56,7 @@ func openStore(dir string) (*Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), storeBootTimeout)
 	defer cancel()
 	s, err := locus.Use(ctx, nil, namespace.System(), "automations", dir, func(db *sql.DB) (*Store, error) {
-		s := &Store{db: db}
+		s := &Store{db: db, events: newEventHub()}
 		if err := s.migrate(); err != nil {
 			return nil, err
 		}
@@ -659,6 +660,7 @@ func (s *Store) SetRunOutputs(ctx context.Context, org, id, outputs string) erro
 		`UPDATE automations_runs SET outputs=$1,updated=$2 WHERE org=$3 AND id=$4`, outputs, time.Now().UnixMilli(), org, id); err != nil {
 		return fmt.Errorf("set run outputs: %w", err)
 	}
+	s.events.notifyJobs(org, "")
 	return nil
 }
 
@@ -728,6 +730,9 @@ func (s *Store) CreateRunIfAbsent(ctx context.Context, r FlowRun) (bool, error) 
 		return false, fmt.Errorf("insert run if absent: %w", err)
 	}
 	n, _ := res.RowsAffected()
+	if n > 0 {
+		s.events.notifyJobs(r.Org, r.Person)
+	}
 	return n > 0, nil
 }
 
@@ -776,6 +781,7 @@ func (s *Store) CreateRunExclusive(ctx context.Context, r FlowRun, stale int64) 
 	if err := tx.Commit(); err != nil {
 		return FlowRun{}, false, fmt.Errorf("commit: %w", err)
 	}
+	s.events.notifyJobs(r.Org, r.Person)
 	return r, true, nil
 }
 
@@ -874,6 +880,7 @@ func (s *Store) SetRunSummary(ctx context.Context, org, id, summary string) erro
 		summary, time.Now().UnixMilli(), org, id); err != nil {
 		return fmt.Errorf("set run summary: %w", err)
 	}
+	s.events.notifyJobs(org, "")
 	return nil
 }
 
@@ -1208,6 +1215,7 @@ func (s *Store) UpdateRunStatus(ctx context.Context, org, id string, status Flow
 	if err != nil {
 		return fmt.Errorf("update run status: %w", err)
 	}
+	s.events.notifyJobs(org, "")
 	return nil
 }
 

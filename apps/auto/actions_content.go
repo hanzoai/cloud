@@ -23,7 +23,7 @@ import (
 // asset, and social credentials live inside the content subsystem's own edges (deps.AI +
 // KMS), never here.
 //
-// The canonical autonomous loop is a flow with a POLLING (cron) trigger:
+// The canonical autonomous loop is a flow with a durable scheduled (cron) trigger:
 //
 //	content_generate → core.wait_for_approval → content_transition → content_publish
 //

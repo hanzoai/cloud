@@ -214,6 +214,14 @@ func FlowRunWorkflow(ctx workflow.Context, in FlowRunInput) (FlowRunResult, erro
 			return FlowRunResult{RunID: runID, Status: RunFailed, Outputs: outputs, Steps: len(outputs)}, err
 		}
 		outputs[step.Name] = out.Output
+		if step.ProviderName == coreProvider && step.ActionName == "conditional" {
+			if m, ok := out.Output.(map[string]any); ok {
+				if halt, _ := m["halt"].(bool); halt {
+					_ = workflow.ExecuteActivity(bkCtx, RecordRunEndActivity, RunEndInput{RunID: runID, Owner: in.Owner, Status: string(RunSucceeded)}).Get(bkCtx, nil)
+					return FlowRunResult{RunID: runID, Status: RunSucceeded, Outputs: outputs, Steps: len(outputs)}, nil
+				}
+			}
+		}
 	}
 	_ = workflow.ExecuteActivity(bkCtx, RecordRunEndActivity, RunEndInput{RunID: runID, Owner: in.Owner, Status: string(RunSucceeded)}).Get(bkCtx, nil)
 	return FlowRunResult{RunID: runID, Status: RunSucceeded, Outputs: outputs, Steps: len(outputs)}, nil
@@ -240,29 +248,15 @@ func RecordRunEndActivity(ctx context.Context, in RunEndInput) error {
 }
 
 // ExecuteStepActivity is the side-effecting body of ONE step. It is THE isolation
-// boundary: provider.RunContext.Token is bound to in.Owner (the VALIDATED org set at
-// flow-start) and the step's own connector id, so a flow authored by org A can
+// boundary: credentials are bound to in.Owner (the VALIDATED org set at flow-start)
+// and the step's own provider id via actProvider, so a flow authored by org A can
 // never reach org B's connection nor another provider's secret. in.Owner is used
 // for token custody and NOTHING from in.Input can change it.
 func ExecuteStepActivity(ctx context.Context, in StepInput) (StepOutput, error) {
-	_, action, err := provider.ActionFor(in.ProviderName, in.ActionName)
-	if err != nil {
-		return StepOutput{}, err
-	}
 	// Resolve {{step.field}} references against the threaded prior outputs before the
-	// connector sees its input.
+	// provider sees its input.
 	resolved, _ := resolveRefs(in.Input, in.PrevOutputs).(map[string]any)
-
-	owner := in.Owner // capture: the SOLE credential scope for this step
-	rc := provider.RunContext{
-		Org:         owner,
-		Input:       resolved,
-		PrevOutputs: in.PrevOutputs,
-		Token: func(secretName string) ([]byte, error) {
-			return tokenSource(ctx, owner, in.ProviderName, secretName)
-		},
-	}
-	out, err := action.Run(ctx, rc)
+	out, err := actProvider(ctx, in.Owner, in.ProviderName, in.ActionName, resolved, in.PrevOutputs)
 	if err != nil {
 		return StepOutput{}, err
 	}
@@ -356,7 +350,7 @@ func resumeWorkers(ctx context.Context, s *cloud.Service[state]) {
 	s.Log.Info("auto: workers resumed", "orgs", len(orgs), "schedules_armed", armed, "schedules_existing", existing, "schedules_failed", failed)
 }
 
-// resumeEnabledSchedules scans automations_flows for every ENABLED polling flow
+// resumeEnabledSchedules scans automations_flows for every ENABLED scheduled flow
 // and ensures its durable schedule ("flow-"+id) exists in the active embedded
 // tasks engine. Already-registered unchanged schedules are left untouched so
 // their fire anchor and history are preserved.
@@ -374,8 +368,8 @@ func resumeEnabledSchedules(ctx context.Context, s *cloud.Service[state]) (armed
 			break
 		}
 		v, verr := runVersion(s, ctx, f.Org, f)
-		cron, polling := pollingCron(v, verr)
-		if !polling {
+		cron, scheduled := scheduleCron(v, verr)
+		if !scheduled {
 			continue
 		}
 		if err := checkCron(cron); err != nil {

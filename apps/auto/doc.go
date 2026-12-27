@@ -12,27 +12,31 @@
 //   - sdk/principal     — the ONE tenant gate. Every data handler resolves the
 //     org from principal.Org; a client-forged X-Org-Id with no bearer is refused.
 //
-// Surface (all under /v1/auto/*, all org-gated except the compose-root
-// generic GET /v1/auto/health). A ✓ marks a TYPED op — one registry entry
-// from which the REST route, the OpenAPI operation, the MCP tool, the CLI command
-// and every generated SDK method follow; the four without one are routes and
-// nothing else, and each names the wire fact that keeps it there at its handler:
+// Surface (served at /v1/autopilot/* and /v1/auto/*, all org-gated except the
+// compose-root generic GET /v1/auto/health). A ✓ marks a TYPED op — one registry
+// entry from which the REST route, the OpenAPI operation, the MCP tool, the CLI
+// command and every generated SDK method follow; the four without one are routes
+// and nothing else, and each names the wire fact that keeps it there at its handler:
 //
-//	✓ GET    /v1/auto/provider             the connector catalogue (org-gated)
-//	✓ POST   /v1/auto/provider/:id/run     run ONE provider action written in JavaScript (script,
-//	                                                sub-mounted below — typed there, and the reason this
-//	                                                prefix serves 27 routes while routes() registers 26)
-//	✓ GET    /v1/auto/flows                  list flows
-//	✓ POST   /v1/auto/flows                  create a flow (+ initial draft version)
-//	✓ GET    /v1/auto/flows/:id              flow + latest version
-//	✓ PATCH  /v1/auto/flows/:id              update flow metadata
-//	✓ DELETE /v1/auto/flows/:id              delete a flow (+ versions + runs)
-//	✓ GET    /v1/auto/flows/:id/versions     list versions
-//	✓ POST   /v1/auto/flows/:id/versions     create a draft version
-//	  POST   /v1/auto/flows/:id/operations   apply a FlowOperation — TWO Out shapes
-//	✓ POST   /v1/auto/flows/:id/run          start a durable run
-//	✓ POST   /v1/auto/flows/:id/enable       enable (POLLING → CreateSchedule)
-//	✓ POST   /v1/auto/flows/:id/disable      disable (POLLING → DeleteSchedule)
+//	✓ GET    /v1/auto/provider             the provider catalogue (org-gated)
+//	✓ POST   /v1/auto/provider/:id/run     run ONE provider action written in JavaScript (script)
+//	✓ POST   /v1/auto/compile              compile an IFTTT rule onto /v1/flows (hanzo.flow/v1) + /v1/tasks
+//	✓ GET    /v1/auto/rules                list IFTTT autopilot rules
+//	✓ POST   /v1/auto/rules                create (and optionally arm) an IFTTT autopilot rule
+//	✓ GET    /v1/auto/rules/:id            one IFTTT autopilot rule + compiled /v1/flows graph
+//	✓ DELETE /v1/auto/rules/:id            delete an IFTTT autopilot rule (+ disarm trigger/schedule)
+//	✓ GET    /v1/auto/flows                list flows
+//	✓ POST   /v1/auto/flows                create a flow (+ initial draft version)
+//	✓ GET    /v1/auto/flows/:id            flow + latest version
+//	✓ PATCH  /v1/auto/flows/:id            update flow metadata
+//	✓ DELETE /v1/auto/flows/:id            delete a flow (+ versions + runs)
+//	✓ GET    /v1/auto/flows/:id/compile    compile a flow onto /v1/flows (hanzo.flow/v1)
+//	✓ GET    /v1/auto/flows/:id/versions   list versions
+//	✓ POST   /v1/auto/flows/:id/versions   create a draft version
+//	  POST   /v1/auto/flows/:id/operations apply a FlowOperation — TWO Out shapes
+//	✓ POST   /v1/auto/flows/:id/run        start a durable run
+//	✓ POST   /v1/auto/flows/:id/enable     enable (SCHEDULE → durable /v1/tasks schedule, WEBHOOK → event sub)
+//	✓ POST   /v1/auto/flows/:id/disable    disable (disarm durable schedule + event sub)
 //	✓ GET    /v1/auto/automations            list automations (?q=, ?sort=name|next|updated)
 //	✓ POST   /v1/auto/automations            create an automation and arm its schedule
 //	✓ GET    /v1/auto/automations/:id        one automation

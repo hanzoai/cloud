@@ -254,24 +254,22 @@ func TestCronAnswersASchedule(t *testing.T) {
 	})
 }
 
-// The live stream carries the caller's own rows and nobody else's.
+// The live stream carries the caller's own rows and nobody else's, pushed
+// immediately on change without polling.
 func TestEventsStreamOnlyYourRows(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		newApp(t)
 		o := ops{s: mounted}
-		was := eventsPoll
-		eventsPoll = 20 * time.Millisecond
-		t.Cleanup(func() { eventsPoll = was })
 		alice := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "alice"})
 		bob := zip.WithCaller(context.Background(), zip.Caller{Org: "acme", User: "bob"})
 		var buf bytes.Buffer
 		w := bufio.NewWriter(&buf)
 		done := make(chan struct{})
 		go func() {
-			o.pump(alice, w, "acme", "alice", time.Now().Add(400*time.Millisecond))
+			o.pump(alice, w, "acme", "alice", time.Now().Add(200*time.Millisecond))
 			close(done)
 		}()
-		time.Sleep(60 * time.Millisecond)
+		time.Sleep(40 * time.Millisecond)
 		if _, err := o.trackJob(alice, &client.JobTrackIn{Product: "studio", Ref: "mine", Title: "Mine", State: StateRunning}); err != nil {
 			t.Fatal(err)
 		}

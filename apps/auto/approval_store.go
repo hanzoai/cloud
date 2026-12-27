@@ -233,6 +233,9 @@ WHERE org=$5 AND id=$6 AND status='pending' AND expires_at>$7 AND policy_version
 		return false, fmt.Errorf("decide approval: %w", err)
 	}
 	n, _ := res.RowsAffected()
+	if n == 1 {
+		s.events.notifyApproval(a.Org, a.ID)
+	}
 	return n == 1, nil
 }
 
@@ -313,5 +316,6 @@ func (s *Store) ExpireApproval(ctx context.Context, org, id string) error {
 	if err != nil {
 		return fmt.Errorf("expire approval: %w", err)
 	}
+	s.events.notifyApproval(org, id)
 	return nil
 }

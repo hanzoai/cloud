@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,6 +52,18 @@ func init() {
 				{Name: "input", Type: "object", Description: "Values, optionally {{step.path}} references to prior outputs."},
 			},
 			Run: runCode,
+		},
+		"conditional": {
+			Name:        "conditional",
+			DisplayName: "Conditional",
+			Description: "Evaluate an IFTTT filter condition (eq, neq, contains, gt, lt, exists) against resolved inputs; halts the run cleanly when matched is false and haltOnFalse is true.",
+			Props: []provider.PropSpec{
+				{Name: "field", Type: "string", Description: "Left-hand value (typically a {{trigger.field}} reference)."},
+				{Name: "op", Type: "string", Description: "Comparison operator: eq (default), neq, contains, gt, lt, exists."},
+				{Name: "value", Type: "string", Description: "Right-hand comparison value."},
+				{Name: "haltOnFalse", Type: "boolean", Description: "Stop downstream steps cleanly when false (default true)."},
+			},
+			Run: runConditional,
 		},
 		"wait_for_approval": {
 			Name:        "wait_for_approval",
@@ -170,6 +183,87 @@ func runCode(_ context.Context, rc provider.RunContext) (any, error) {
 		return map[string]any{}, nil
 	}
 	return rc.Input, nil
+}
+
+// ── core.conditional ─────────────────────────────────────────────────────────
+
+// runConditional evaluates a filter predicate against already-resolved step inputs.
+// When matched is false and haltOnFalse is true (the default), FlowRunWorkflow
+// completes cleanly without invoking downstream actions.
+func runConditional(_ context.Context, rc provider.RunContext) (any, error) {
+	op := strings.ToLower(strInput(rc.Input, "op"))
+	if op == "" {
+		op = "eq"
+	}
+	left, hasLeft := rc.Input["field"]
+	if !hasLeft {
+		left, hasLeft = rc.Input["left"]
+	}
+	right, hasRight := rc.Input["value"]
+	if !hasRight {
+		right = rc.Input["right"]
+	}
+	haltOnFalse := true
+	if b, ok := rc.Input["haltOnFalse"].(bool); ok {
+		haltOnFalse = b
+	}
+
+	var matched bool
+	switch op {
+	case "exists":
+		matched = hasLeft && left != nil && strings.TrimSpace(fmt.Sprintf("%v", left)) != "" && !isUnresolvedRef(left)
+	case "eq":
+		matched = !isUnresolvedRef(left) && fmt.Sprintf("%v", left) == fmt.Sprintf("%v", right)
+	case "neq":
+		matched = isUnresolvedRef(left) || fmt.Sprintf("%v", left) != fmt.Sprintf("%v", right)
+	case "contains":
+		matched = !isUnresolvedRef(left) && strings.Contains(fmt.Sprintf("%v", left), fmt.Sprintf("%v", right))
+	case "gt", "lt":
+		lf, lok := toFloat(left)
+		rf, rok := toFloat(right)
+		if lok && rok {
+			if op == "gt" {
+				matched = lf > rf
+			} else {
+				matched = lf < rf
+			}
+		}
+	default:
+		return nil, fmt.Errorf("conditional: unsupported op %q (want eq, neq, contains, gt, lt, exists)", op)
+	}
+	return map[string]any{
+		"matched": matched,
+		"halt":    !matched && haltOnFalse,
+		"op":      op,
+	}, nil
+}
+
+func isUnresolvedRef(v any) bool {
+	s, ok := v.(string)
+	if !ok {
+		return false
+	}
+	s = strings.TrimSpace(s)
+	return strings.HasPrefix(s, "{{") && strings.HasSuffix(s, "}}")
+}
+
+func toFloat(v any) (float64, bool) {
+	switch x := v.(type) {
+	case float64:
+		return x, true
+	case int:
+		return float64(x), true
+	case int64:
+		return float64(x), true
+	case json.Number:
+		f, err := x.Float64()
+		return f, err == nil
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f, err == nil
+	default:
+		return 0, false
+	}
 }
 
 // ── core.wait_for_approval ───────────────────────────────────────────────────

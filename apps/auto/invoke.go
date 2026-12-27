@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"hanzo.ai/cloud/apps/provider"
-
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/principal"
@@ -40,30 +38,21 @@ var (
 	ErrNotMounted = errors.New("auto: not mounted")
 )
 
-// dispatchTool is the ONE tool-execution core. It resolves name → (connector,
-// action), bounds per-org concurrency, and runs the action with a provider.RunContext whose
-// Token is bound to (org, connector) — so a caller can reach no other tenant's and
-// no other provider's secret. org MUST be the caller's VALIDATED principal.
+// dispatchTool is the ONE tool-execution core. It resolves name → (provider,
+// action), bounds per-org concurrency, and runs the action through actProvider
+// with credentials pinned to (org, provider) — so a caller can reach no other
+// tenant's and no other provider's secret. org MUST be the caller's VALIDATED
+// principal.
 func dispatchTool(ctx context.Context, org, name string, args map[string]any) (any, error) {
-	connector, action, ok := resolveTool(name)
+	providerID, action, ok := resolveTool(name)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", errUnknownTool, name)
-	}
-	_, act, err := provider.ActionFor(connector, action)
-	if err != nil {
-		return nil, err
 	}
 	if !orgRunLimiter.acquire(org) {
 		return nil, errToolBusy
 	}
 	defer orgRunLimiter.release(org)
-	return act.Run(ctx, provider.RunContext{
-		Org:   org,
-		Input: args,
-		Token: func(secretName string) ([]byte, error) {
-			return tokenSource(ctx, org, connector, secretName)
-		},
-	})
+	return actProvider(ctx, org, providerID, action, args, nil)
 }
 
 // InvokeTool runs a single MCP tool as principal `org`, in-process — the same

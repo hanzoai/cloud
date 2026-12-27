@@ -3,11 +3,10 @@ package auto
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"regexp"
 
 	"hanzo.ai/cloud/apps/provider"
-
 	"hanzo.ai/cloud/apps/tools"
 )
 
@@ -51,27 +50,12 @@ func (connectorToolProvider) List(_ context.Context, _ tools.Scope) ([]tools.Too
 	return out, nil
 }
 
-// Dispatch runs a connector action bound to the principal's validated org, with the
-// per-org concurrency bound and the KMS-sealed token source the durable + MCP paths
-// already use.
+// Dispatch runs a provider action bound to the principal's validated org via
+// the ONE canonical dispatchTool → actProvider path.
 func (connectorToolProvider) Dispatch(ctx context.Context, p tools.Principal, name string, args map[string]any) (any, error) {
-	connector, action, ok := resolveTool(name)
-	if !ok {
+	out, err := dispatchTool(ctx, p.Org, name, args)
+	if errors.Is(err, errUnknownTool) {
 		return nil, tools.ErrUnknownTool
 	}
-	_, act, err := provider.ActionFor(connector, action)
-	if err != nil {
-		return nil, tools.ErrUnknownTool
-	}
-	if !orgRunLimiter.acquire(p.Org) {
-		return nil, fmt.Errorf("too many concurrent tool calls for this org")
-	}
-	defer orgRunLimiter.release(p.Org)
-	return act.Run(ctx, provider.RunContext{
-		Org:   p.Org,
-		Input: args,
-		Token: func(secretName string) ([]byte, error) {
-			return tokenSource(ctx, p.Org, connector, secretName)
-		},
-	})
+	return out, err
 }
