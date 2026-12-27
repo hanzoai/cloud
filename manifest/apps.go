@@ -432,16 +432,7 @@ var Apps = []App{
 	{Name: "sync", Prefixes: []string{"/v1/sync"}, Embedded: true},
 	{Name: "compute", Prefixes: []string{"/v1/compute", "/v1/gpus", "/v1/devices", "/v1/link", "/v1/node"}, Embedded: true},
 	{Name: "captable", Prefixes: []string{"/v1/captable"}, Embedded: true, Lazy: true},
-	{Name: "code", Prefixes: []string{"/v1/code"}, Embedded: true},
-	// lsp answers at its OWN root. code and lsp are two reads of one repository
-	// — code is the static index, lsp the live language server that resolves
-	// through dependencies — and that makes them SIBLINGS, each at the address
-	// its own name spells (HIP-0139 §3.1). lsp is a §2.5 word, so it needs no
-	// argument to be one. It used to sit under /v1/code, which read as one home
-	// for code intelligence and was an address answered by an app not named in
-	// it; the two are cross-referenced instead, which is what a reader actually
-	// follows. Adjacency in this list is documentation.
-	{Name: "lsp", Prefixes: []string{"/v1/lsp"}, Embedded: true, Lazy: true},
+	{Name: "code", Prefixes: []string{"/v1/code", "/v1/lsp", "/v1/review"}, Embedded: true},
 	// This row held "/v1/edge/nodes" — a top-level name for something that was never a
 	// product. Four unrelated things wore "edge": the on-device inference runtime
 	// (hanzoai/edge, a binary a customer runs on their own machine, so it has no cloud
@@ -469,10 +460,6 @@ var Apps = []App{
 	// every response routed to the event plane, the CRM, mail and webhooks. The
 	// platform's settings of forms answer at the operator's depth beside it.
 	{Name: "form", Prefixes: []string{"/v1/form", "/v1/admin/form"}, Embedded: true, Lazy: true},
-	// Product reviews from verified buyers: a storefront shows a product's
-	// published reviews, and a buyer sends one, proving the purchase against the
-	// store the org connected. Every review waits for an org admin to publish it.
-	{Name: "review", Prefixes: []string{"/v1/review"}, Embedded: true, Lazy: true},
 	// Two subtrees. The trust centre a data room backs is a PRODUCT any org runs,
 	// so its platform roster — the one cross-tenant read, refused to anyone who is
 	// not a SuperAdmin — answers at the operator's depth beside the tenant surface.

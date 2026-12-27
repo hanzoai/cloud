@@ -128,6 +128,9 @@ func misfiled(path, app string) (string, bool) {
 	case app == "search" && (r == "/v1/seo" || r == "/v1/taxonomy" || r == "/v1/catalog" || r == "/v1/ask"):
 		// /v1/seo, /v1/taxonomy, /v1/catalog, and /v1/ask are folded into search (Wave 3).
 		return r, false
+	case app == "code" && (r == "/v1/lsp" || r == "/v1/review"):
+		// /v1/lsp and /v1/review are folded into code (Wave 3).
+		return r, false
 	case app == "openapi" && Host(path):
 		// The host's own endpoints (HIP-0139 §3.2): the document, its well-known
 		// alias and command projection, the agent MCP server, and the index a client

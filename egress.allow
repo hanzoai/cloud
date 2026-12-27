@@ -97,7 +97,6 @@ plugin/kv link-nats link-pg link-tls
 plugin/label link-nats link-pg link-tls
 plugin/legal link-nats link-pg link-tls
 plugin/library link-nats link-pg link-tls
-plugin/lsp link-nats link-pg link-tls
 plugin/market link-nats link-pg link-tls
 plugin/marketplace link-nats link-pg link-tls
 plugin/meet link-nats link-pg link-tls
@@ -121,7 +120,6 @@ plugin/reference link-nats link-pg link-tls
 plugin/referral link-nats link-pg link-tls
 plugin/registry link-nats link-pg link-tls
 plugin/research link-nats link-pg link-tls
-plugin/review link-nats link-pg link-tls
 plugin/reward link-nats link-pg link-tls
 plugin/s3 dial link-aws link-nats link-pg link-tls listen
 plugin/sandbox link-nats link-pg link-tls link-ws

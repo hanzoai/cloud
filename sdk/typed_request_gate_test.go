@@ -115,7 +115,7 @@ var allowedRequestUses = map[string]string{
 		"attributed with. None of those are the org and none can be an In field — a caller that could " +
 		"name its own ledger would bill another org. ONE function, which every op asks; it fails closed " +
 		"off the HTTP path, where there is no principal and so no tenant to act for.",
-	"apps/lsp/lsp.go": "the money gate in front of a query, for the same reason as apps/flow/billing.go " +
+	"apps/code/lsp/lsp.go": "the money gate in front of a query, for the same reason as apps/flow/billing.go " +
 		"above: answering one may have to CHECK OUT the repository and index it, so standing is " +
 		"required before the work starts rather than after. The gate needs strictly more of the " +
 		"validated principal than the org — the payer (principal.Payer, which is the org's pool or " +
@@ -344,7 +344,7 @@ var allowedRequestUses = map[string]string{
 		"and the key is a credential rather than an addressing value, so it must not become an In field a " +
 		"caller can also put in the body. Fails closed off the HTTP path: no request, no key, and " +
 		"verifyClaimKey refuses an empty one.",
-	"apps/review/host.go": "visitor — a buyer's review and photo upload are rate-limited by the address " +
+	"apps/code/review/host.go": "visitor — a buyer's review and photo upload are rate-limited by the address " +
 		"they come from, which geo.IP reads off the HTTP request and no In field may carry (a caller could " +
 		"name any address). Off the HTTP path there is no request, and the address is the one shared " +
 		"budget an empty address spends.",

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"hanzo.ai/account"
+	"hanzo.ai/cloud/apps/code/lsp"
+	"hanzo.ai/cloud/apps/code/review"
 	"hanzo.ai/cloud/internal/aimodel"
 	"hanzo.ai/cloud/internal/vec"
 	"hanzo.ai/cloud/sdk"
@@ -73,6 +75,14 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	exposeGraph()
 
 	if err := routes(app, s); err != nil {
+		return err
+	}
+
+	// Folded lsp and review surfaces share the /v1/code owner.
+	if err := lsp.Use(app, deps); err != nil {
+		return err
+	}
+	if err := review.Use(app, deps); err != nil {
 		return err
 	}
 

@@ -7,6 +7,7 @@ import (
 	"hanzo.ai/cloud/apps/code"
 	_ "hanzo.ai/cloud/internal/driver"
 	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -21,6 +22,7 @@ func main() {
 	if err := cloud.Listen([]cloud.Plugin{{
 		Name:     "code",
 		Price:    cloud.Metered,
+		Prefixes: manifest.PrefixesFor("code"),
 		Use:      code.Use,
 		Shutdown: code.Shutdown,
 	}}, []string{"code"}); err != nil {

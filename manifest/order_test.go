@@ -30,7 +30,7 @@ var frozen = []string{
 	"framework", "knowledge", "graph", "help", "patrol", "content", "webhook",
 	"ml", "label", "reference", "dataset", "usage", "ad",
 	"campaign", "validator", "social", "event", "ci", "git", "sync",
-	"compute", "captable", "code", "lsp", "network", "patent", "form", "review",
+	"compute", "captable", "code", "network", "patent", "form",
 	"dataroom", "explorer", "market", "security", "provider", "destination", "edge", "cloudflare",
 	"team", "meet", "settings", "notify",
 	"transport", "entitlement", "exec", "sandbox", "websearch", "crawl",

@@ -241,7 +241,7 @@ apps/science/leaderboard harness/sqltest
 apps/legal harness/sqltest
 apps/library apps/flags
 apps/library internal/driver
-apps/lsp forge
+apps/code/lsp forge
 apps/marketplace apps/agents
 apps/marketplace apps/commerce
 apps/marketplace apps/kms

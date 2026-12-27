@@ -45,7 +45,6 @@ import (
 	"hanzo.ai/cloud/apps/label"
 	"hanzo.ai/cloud/apps/legal"
 	"hanzo.ai/cloud/apps/library"
-	"hanzo.ai/cloud/apps/lsp"
 	"hanzo.ai/cloud/apps/market"
 	"hanzo.ai/cloud/apps/marketplace"
 	"hanzo.ai/cloud/apps/meet"
@@ -61,7 +60,6 @@ import (
 	"hanzo.ai/cloud/apps/pubsub"
 	"hanzo.ai/cloud/apps/reference"
 	"hanzo.ai/cloud/apps/referral"
-	"hanzo.ai/cloud/apps/review"
 	"hanzo.ai/cloud/apps/search"
 	"hanzo.ai/cloud/apps/security"
 	"hanzo.ai/cloud/apps/social"
@@ -337,13 +335,9 @@ var fleetPlugins = []cloud.Plugin{
 	{
 		Name:     "code",
 		Price:    cloud.Metered,
+		Prefixes: manifest.PrefixesFor("code"),
 		Use:      code.Use,
 		Shutdown: code.Shutdown,
-	},
-	{
-		Name:  "lsp",
-		Price: cloud.Metered,
-		Use:   lsp.Use,
 	},
 	{
 		Name:     "network",
@@ -363,11 +357,6 @@ var fleetPlugins = []cloud.Plugin{
 		Name:  "form",
 		Price: cloud.Free,
 		Use:   form.Use,
-	},
-	{
-		Name:  "review",
-		Price: cloud.Free,
-		Use:   review.Use,
 	},
 	{
 		Name:       "dataroom",

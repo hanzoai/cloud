@@ -18,6 +18,12 @@
   "tags": [
     {
       "name": "code"
+    },
+    {
+      "name": "lsp"
+    },
+    {
+      "name": "review"
     }
   ],
   "paths": {
@@ -438,10 +444,781 @@
         "x-public": true,
         "x-tool": true
       }
+    },
+    "/v1/lsp/complete": {
+      "post": {
+        "operationId": "post_lsp_complete",
+        "summary": "Offers the candidates a language server has at a position, typed and resolved through the repository's dependencies rather than guessed from text.",
+        "description": "Offers the candidates a language server has at a position, typed and\nresolved through the repository's dependencies rather than guessed from text.",
+        "tags": [
+          "lsp"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "character": 18,
+                "line": 120,
+                "path": "apps/lsp/lsp.go",
+                "repo": "cloud"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/code.Query"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/code.Answer"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/lsp/diagnostics": {
+      "post": {
+        "operationId": "post_lsp_diagnostics",
+        "summary": "Reports every problem the language server finds in one file — compile errors, type errors and lints, each with its span and its severity (1 error, 2 warning, 3 information, 4 hint).",
+        "description": "Reports every problem the language server finds in one file —\ncompile errors, type errors and lints, each with its span and its severity (1\nerror, 2 warning, 3 information, 4 hint). The position is ignored.",
+        "tags": [
+          "lsp"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "path": "apps/lsp/lsp.go",
+                "repo": "cloud"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/code.Query"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/code.Answer"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/lsp/hover": {
+      "post": {
+        "operationId": "post_lsp_hover",
+        "summary": "Renders the type and documentation of the symbol at a position, as the language server itself renders it.",
+        "description": "Renders the type and documentation of the symbol at a position, as the\nlanguage server itself renders it.\n\nPositions are the LSP's: line and character are 0-BASED and character counts\nUTF-16 code units, so an editor's 1-based line must have 1 subtracted before it\nis sent. The repository is named by slug and is always one in the caller's own\norg; rev pins a branch, tag or commit sha, and empty means the default branch.",
+        "tags": [
+          "lsp"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "character": 18,
+                "line": 120,
+                "path": "apps/lsp/lsp.go",
+                "repo": "cloud"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/code.Query"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/code.Answer"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/lsp/locate": {
+      "post": {
+        "operationId": "post_lsp_locate",
+        "summary": "Finds where a symbol lives: its definition, its references, its type or its implementations, chosen by relation (definition, reference, type, implementation — empty means definition).",
+        "description": "Finds where a symbol lives: its definition, its references, its type or\nits implementations, chosen by relation (definition, reference, type,\nimplementation — empty means definition).\n\nIt resolves THROUGH dependencies. An answer whose external flag is set left the\nrepository, and its path is then the module coordinate it landed in — which is\nthe question a static index cannot answer and this service exists for.",
+        "tags": [
+          "lsp"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "character": 18,
+                "line": 120,
+                "path": "apps/lsp/lsp.go",
+                "relation": "definition",
+                "repo": "cloud"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/code.Query"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/code.Answer"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/lsp/symbols": {
+      "post": {
+        "operationId": "post_lsp_symbols",
+        "summary": "Outlines one file: every declaration in it, with its kind and its span.",
+        "description": "Outlines one file: every declaration in it, with its kind and its span.\nThe position is ignored — the answer is the whole file.",
+        "tags": [
+          "lsp"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "path": "apps/lsp/lsp.go",
+                "repo": "cloud"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/code.Query"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/code.Answer"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/public/{site}/products/{product}": {
+      "get": {
+        "operationId": "get_review_rating",
+        "summary": "Is what a product's published reviews add up to: how many, their mean rating and how many gave each rating.",
+        "description": "Is what a product's published reviews add up to: how many, their mean\nrating and how many gave each rating. A product nobody has reviewed, or one\nwhose reviews are all still waiting, is a count of 0. No credential is needed.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "description": "Site is the site's public id, \"\u003corg\u003e.\u003cname\u003e\", from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "description": "Product is the store's numeric product id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewRating"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/public/{site}/products/{product}/reviews": {
+      "get": {
+        "operationId": "list_product_reviews",
+        "summary": "Is a page of one product's published reviews, newest first, ten at a time, each with links to its photos.",
+        "description": "Is a page of one product's published reviews, newest first, ten\nat a time, each with links to its photos. A review that is waiting or was\nrejected is never in it. No credential is needed.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "description": "Site is the site's public id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "in": "path",
+            "required": true,
+            "description": "Product is the store's numeric product id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Page is 1-based; anything below 1 is the first page.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.PublicReviews"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/public/{site}/reviews": {
+      "post": {
+        "operationId": "submit_review",
+        "summary": "Receives a buyer's review of one product of their order.",
+        "description": "Receives a buyer's review of one product of their order. The order's\nnumber and email must match a fulfilled order of that product in the shop's\nconnected store; any mismatch is the same 403, so the answer says nothing\nabout which part was wrong. One order holds one review of each product: a\nsecond is a 409. Every review waits as pending until the shop publishes it.\nNo credential is needed.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "description": "Site is the site's public id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/review.ReviewSubmission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewReceipt"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/public/{site}/uploads": {
+      "post": {
+        "operationId": "create_review_upload",
+        "summary": "Signs a form a buyer posts one photo through: a JPEG of at most 2 MB, for a product of an order they prove with its number and email.",
+        "description": "Signs a form a buyer posts one photo through: a JPEG of at most 2 MB,\nfor a product of an order they prove with its number and email. The key it\nanswers goes in the review's photos; at most four go in one review. No\ncredential is needed.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "required": true,
+            "description": "Site is the site's public id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/review.ReviewUploadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewUpload"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/reviews": {
+      "get": {
+        "operationId": "list_reviews",
+        "summary": "Is a page of the org's reviews, newest first, fifty at a time: the moderation queue when asked for status pending.",
+        "description": "Is a page of the org's reviews, newest first, fifty at a time:\nthe moderation queue when asked for status pending. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Status narrows to pending, published or rejected; empty is every review.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "required": false,
+            "description": "Product narrows to one store product id; empty is every product.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Page is 1-based; anything below 1 is the first page.",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewRecords"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/reviews/{id}": {
+      "delete": {
+        "operationId": "delete_review",
+        "summary": "Erases one review.",
+        "description": "Erases one review. Its photos stay in the org's bucket, where no\nlink to them is signed again. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the review's id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "no content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "patch": {
+        "operationId": "moderate_review",
+        "summary": "Publishes, rejects or returns to pending one review, or sets the shop's reply to it.",
+        "description": "Publishes, rejects or returns to pending one review, or sets the\nshop's reply to it. A rejection needs a reason. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the review's id, from the path.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/review.ReviewPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewRecord"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/review/sites": {
+      "get": {
+        "operationId": "list_review_sites",
+        "summary": "Lists the org's sites.",
+        "description": "Lists the org's sites. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewSites"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "create_review_site",
+        "summary": "Makes a site the org's storefront sends reviews from and shows them on.",
+        "description": "Makes a site the org's storefront sends reviews from and shows them\non. Making one that exists answers it unchanged. Org admins only.",
+        "tags": [
+          "review"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/review.ReviewSiteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/review.ReviewSite"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
     }
   },
   "components": {
     "schemas": {
+      "code.Answer": {
+        "properties": {
+          "cold": {
+            "description": "Cold reports that this request paid to PREPARE the revision — the tree\nwrite, the dependency fetch and the language server's first index. It is\nthe billed event, surfaced so a caller can see what it was charged for.",
+            "type": "boolean"
+          },
+          "completions": {
+            "description": "Completions is complete's answer: the candidates at the position, typed and\nresolved through the repository's dependencies rather than guessed from text.",
+            "items": {
+              "$ref": "#/components/schemas/code.Completion"
+            },
+            "type": "array"
+          },
+          "diagnostics": {
+            "description": "Diagnostics is diagnostics' answer: every problem the server finds in the\nwhole file, position ignored. Empty means it found none.",
+            "items": {
+              "$ref": "#/components/schemas/code.Diagnostic"
+            },
+            "type": "array"
+          },
+          "hover": {
+            "description": "Hover is hover's answer: the type and documentation as the language server\nitself renders them, so it is prose meant to be shown, not parsed.",
+            "type": "string"
+          },
+          "lang": {
+            "description": "Lang is the language the server that answered speaks (\"go\"), as the daemon\nreports it. Empty when the daemon named none.",
+            "type": "string"
+          },
+          "locations": {
+            "description": "Locations is locate's answer: where the symbol is defined, referenced, typed\nor implemented, per the relation asked for. Empty means the server resolved\nnothing there, which is an answer.",
+            "items": {
+              "$ref": "#/components/schemas/code.Location"
+            },
+            "type": "array"
+          },
+          "op": {
+            "description": "Op is the question that was asked: hover, locate, symbols, diagnostics or\ncomplete. It names which result field below is the populated one.",
+            "type": "string"
+          },
+          "path": {
+            "description": "Path is the repo-relative file the question was about, echoed back.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is the repository the question was about, echoed back.",
+            "type": "string"
+          },
+          "rev": {
+            "description": "Rev is the RESOLVED commit sha, never the branch or tag that was asked for.\nIt is what makes an answer re-askable: a branch moves, this does not.",
+            "type": "string"
+          },
+          "symbols": {
+            "description": "Symbols is symbols' answer: the file's whole outline, position ignored.",
+            "items": {
+              "$ref": "#/components/schemas/code.Symbol"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "code.AskAnswer": {
         "properties": {
           "answer": {
@@ -493,6 +1270,24 @@
         },
         "type": "object"
       },
+      "code.Completion": {
+        "properties": {
+          "detail": {
+            "description": "Detail is the server's short elaboration, typically the type or signature.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is the LSP CompletionItemKind number (2 method, 3 function, 5 field, 6\nvariable, …), passed through as the protocol spells it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "description": "Label is the text a client would insert, and what an editor lists.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "code.ContextBundle": {
         "properties": {
           "budgetTokens": {
@@ -523,6 +1318,107 @@
             "description": "UsedTokens is what the returned spans actually cost, by the same estimate the\npacker used (roughly one token per four characters — an estimate, not a\ntokenizer's count, so size a real window with headroom).",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "code.Diagnostic": {
+        "properties": {
+          "code": {
+            "description": "Code is the checker's own identifier for the rule, a string or a number\ndepending on the server. Absent when it published none."
+          },
+          "message": {
+            "description": "Message is the problem in the server's own words, meant to be shown.",
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/code.Range",
+            "description": "Range is the span the problem is about."
+          },
+          "severity": {
+            "description": "Severity is the LSP's: 1 error, 2 warning, 3 information, 4 hint. A file with\nonly 3s and 4s still compiles.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "description": "Source is which checker reported it (\"compiler\", \"go vet\", a linter's name),\nwhich is what separates a build error from a style opinion.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "code.Location": {
+        "properties": {
+          "external": {
+            "description": "External is true when the answer left the repository — the case a static index\ncannot answer, and the reason this service resolves through dependencies.",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "Path is repo-relative while External is false, and the module coordinate\n(\"golang.org/x/mod@v0.14.0/semver/semver.go\") once it is true.",
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/code.Range",
+            "description": "Range is the span inside that file, in LSP positions."
+          }
+        },
+        "type": "object"
+      },
+      "code.Position": {
+        "properties": {
+          "character": {
+            "description": "Character is a 0-based UTF-16 code-unit offset within Line, per the LSP\nspecification: not a byte offset and not a rune index. An emoji before the\ncursor counts as one here and as two in Go's arithmetic.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "line": {
+            "description": "Line is 0-BASED, per the LSP specification — one less than the line an editor\nshows a human.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "code.Query": {
+        "properties": {
+          "character": {
+            "description": "Character is a 0-based UTF-16 code-unit offset within Line, per the LSP\nspecification — not a byte offset and not a rune index.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "line": {
+            "description": "Line is 0-based, per the LSP specification.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "path": {
+            "description": "Path is the repo-relative file, e.g. \"apps/lsp/lsp.go\".",
+            "type": "string"
+          },
+          "relation": {
+            "description": "Relation refines locate: definition, reference, type or implementation.\nEmpty means definition. Every other op ignores it.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo is the repository NAME within the caller's own org, e.g. \"cloud\".\nNot a URL and not an owner/name pair: the owner is the validated\nprincipal's org, so this names a repository the caller already owns.",
+            "type": "string"
+          },
+          "rev": {
+            "description": "Rev is a branch, tag or commit sha. Empty means the default branch. It is\nresolved to a commit before anything else happens, so an answer is always\nabout one immutable tree.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "code.Range": {
+        "properties": {
+          "end": {
+            "$ref": "#/components/schemas/code.Position",
+            "description": "End is the position just past the span, excluded — the range is half-open, so\nan empty range has Start equal to End."
+          },
+          "start": {
+            "$ref": "#/components/schemas/code.Position",
+            "description": "Start is the first position in the span, included."
           }
         },
         "type": "object"
@@ -571,6 +1467,28 @@
           "tier": {
             "description": "Tier is which retrieval produced the span: \"hybrid\" (the default — all three\nfused), \"text\" (trigram/FTS), \"regex\", \"semantic\" (vector), or \"symbol\". It is\nwhat explains a Score, so the two travel together.",
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "code.Symbol": {
+        "properties": {
+          "detail": {
+            "description": "Detail is the server's short elaboration, typically the signature. Absent when\nit offered none.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Kind is the LSP SymbolKind number (5 class, 6 method, 12 function, 23 struct,\n…), passed through rather than translated to a word — these callers already\nspeak LSP, and inventing a second vocabulary is how the two drift.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Name is the declared identifier.",
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/code.Range",
+            "description": "Range is the declaration's span in the file."
           }
         },
         "type": "object"
@@ -829,6 +1747,361 @@
           "status",
           "detail"
         ],
+        "type": "object"
+      },
+      "review.PublicReview": {
+        "properties": {
+          "body": {
+            "description": "Body is what the buyer wrote, as plain text: a page shows it as text and\nnever as markup.",
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the review's id.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the name the buyer chose to show.",
+            "type": "string"
+          },
+          "photos": {
+            "description": "Photos are links to the buyer's photos, each good for an hour.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "published": {
+            "description": "Published is when the shop published it, RFC 3339.",
+            "type": "string"
+          },
+          "rating": {
+            "description": "Rating is 1 to 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reply": {
+            "description": "Reply is the shop's answer, when it gave one.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the review's headline.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.PublicReviews": {
+        "properties": {
+          "items": {
+            "description": "Items are the reviews, newest first; empty when there are none.",
+            "items": {
+              "$ref": "#/components/schemas/review.PublicReview"
+            },
+            "type": "array"
+          },
+          "page": {
+            "description": "Page is this page; Total counts every published review of the product.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewField": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewPatch": {
+        "properties": {
+          "id": {
+            "description": "ID is the review's id, from the path.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Reason is why a review is rejected, and required to reject one: abuse,\noff-topic or personal data, never a low rating. At most 200 characters.",
+            "type": "string"
+          },
+          "reply": {
+            "description": "Reply is the shop's answer shown under the review; empty removes it,\nabsent leaves it. At most 2000 characters.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is published, rejected or pending; empty leaves it.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewRating": {
+        "properties": {
+          "average": {
+            "description": "Average is the mean rating to one decimal place; 0 when Count is 0.",
+            "format": "double",
+            "type": "number"
+          },
+          "count": {
+            "description": "Count is how many reviews are published; 0 when none are, and then a page\nshows nothing.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "product": {
+            "description": "Product is the product's id.",
+            "type": "string"
+          },
+          "stars": {
+            "description": "Stars counts the published reviews of each rating, five entries, one\nstar first.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewReceipt": {
+        "properties": {
+          "id": {
+            "description": "ID is the review's id.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is pending: the shop reads every review before it is shown.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewRecord": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "created": {
+            "description": "Created is when it was sent; Published when it was published, RFC 3339.",
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "id": {
+            "description": "ID is the review's id.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is the order number it was proved with, digits only.",
+            "type": "string"
+          },
+          "photos": {
+            "description": "Photos are links to the buyer's photos, each good for an hour.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "product": {
+            "description": "Product and Handle are the store product it is of.",
+            "type": "string"
+          },
+          "published": {
+            "type": "string"
+          },
+          "rating": {
+            "description": "Rating is 1 to 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reply": {
+            "description": "Reply is the shop's answer, shown under the review.",
+            "type": "string"
+          },
+          "site": {
+            "description": "Site is the site's public id it was sent from.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Status is pending, published or rejected; Reason is why one was rejected.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title, Body and Name are what the buyer wrote.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewRecords": {
+        "properties": {
+          "items": {
+            "description": "Items are the reviews, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/review.ReviewRecord"
+            },
+            "type": "array"
+          },
+          "page": {
+            "description": "Page is this page; Total counts every review the query matches.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewSite": {
+        "properties": {
+          "id": {
+            "description": "ID is the site's public id, \"\u003corg\u003e.\u003cname\u003e\": the storefront names it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the site's name in the org.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewSiteIn": {
+        "properties": {
+          "name": {
+            "description": "Name is the site's name in the org: 1 to 40 lowercase letters, digits\nand dashes. Its public id is \"\u003corg\u003e.\u003cname\u003e\".",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewSites": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/review.ReviewSite"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewSubmission": {
+        "properties": {
+          "body": {
+            "description": "Body is the review, at most 2000 characters.",
+            "type": "string"
+          },
+          "email": {
+            "description": "Email is the address the order was placed with. It is checked and not\nkept.",
+            "type": "string"
+          },
+          "handle": {
+            "description": "Handle is the product's handle, kept for links to it; at most 255\nlowercase letters, digits and dashes.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name is the name to show, at most 60 characters.",
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is the order number the buyer was given, e.g. #1001.",
+            "type": "string"
+          },
+          "photos": {
+            "description": "Photos are keys an upload for this product and order answered, at most 4.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "product": {
+            "description": "Product is the store's numeric product id.",
+            "type": "string"
+          },
+          "rating": {
+            "description": "Rating is 1 to 5.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "site": {
+            "description": "Site is the site's public id, from the path.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Title is the headline, at most 120 characters.",
+            "type": "string"
+          },
+          "website": {
+            "description": "Website is a field no person sees and no person fills: a submission that\nfills it is refused.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewUpload": {
+        "properties": {
+          "expiry": {
+            "description": "Expiry is how long the form is good for, in seconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fields": {
+            "description": "Fields go in the form ahead of the file, exactly as given, in order.",
+            "items": {
+              "$ref": "#/components/schemas/review.ReviewField"
+            },
+            "type": "array"
+          },
+          "key": {
+            "description": "Key is the photo's key: send it in the review's photos.",
+            "type": "string"
+          },
+          "url": {
+            "description": "URL is where the form posts.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "review.ReviewUploadIn": {
+        "properties": {
+          "email": {
+            "description": "Email is the address the order was placed with.",
+            "type": "string"
+          },
+          "order": {
+            "description": "Order is the order number the buyer was given, e.g. #1001.",
+            "type": "string"
+          },
+          "product": {
+            "description": "Product is the store's numeric product id the review is of.",
+            "type": "string"
+          },
+          "site": {
+            "description": "Site is the site's public id, from the path.",
+            "type": "string"
+          },
+          "website": {
+            "description": "Website is a field no person sees and no person fills: a request that\nfills it is refused.",
+            "type": "string"
+          }
+        },
         "type": "object"
       }
     },
