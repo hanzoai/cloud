@@ -48,7 +48,8 @@ func newEngine(dataDir string) (*engine, error) {
 		dialect.Column{Table: "document", Name: "drive_modified_time"},
 		dialect.Column{Table: "dataroom", Name: "last_synced_at"},
 		dialect.Column{Table: "dataroom_document", Name: "folder_path"},
-		dialect.Column{Table: "link", Name: "enable_watermark"})
+		dialect.Column{Table: "link", Name: "enable_watermark"},
+		dialect.Column{Table: "audit"})
 	if err != nil {
 		return nil, err
 	}

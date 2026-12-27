@@ -141,6 +141,7 @@ type tenantStoreConfig struct {
 	name    string
 	dataDir string
 	migrate func(context.Context, *sql.Tx, dialect.Dialect) error
+	newest  []dialect.Column // what migrate has grown since its first release (dialect.Migrate)
 	onOpen  func(context.Context, string, *sql.DB) error
 }
 
@@ -158,6 +159,7 @@ type tenantStore struct {
 	name    string
 	dataDir string
 	migrate func(context.Context, *sql.Tx, dialect.Dialect) error
+	newest  []dialect.Column // what migrate has grown since its first release (dialect.Migrate)
 	onOpen  func(context.Context, string, *sql.DB) error
 
 	stop  context.Context
@@ -181,6 +183,7 @@ func newTenantStore(cfg tenantStoreConfig) (*tenantStore, error) {
 		name:    cfg.name,
 		dataDir: cfg.dataDir,
 		migrate: cfg.migrate,
+		newest:  cfg.newest,
 		onOpen:  cfg.onOpen,
 		stop:    stop,
 		halt:    halt,
@@ -301,7 +304,7 @@ func (s *tenantStore) openDB(ctx context.Context, ns namespace.Namespace, tenant
 		if s.migrate != nil {
 			if err := dialect.Of(db).Migrate(ctx, db, func(tx *sql.Tx) error {
 				return s.migrate(ctx, tx, dialect.Of(db))
-			}); err != nil {
+			}, s.newest...); err != nil {
 				_ = db.Close()
 				return nil, fmt.Errorf("captable[%s]: migrate: %w", s.name, err)
 			}

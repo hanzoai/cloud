@@ -133,7 +133,8 @@ func (s *Store) migrate() error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error { return migrateIn(ctx, d, tx) },
-		dialect.Column{Table: "issues", Name: "request"}); err != nil {
+		dialect.Column{Table: "issues", Name: "request"}, dialect.Column{Table: "issue_idempotency"},
+		dialect.Column{Table: "task_idempotency"}, dialect.Column{Table: "task_checkpoints"}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	return nil

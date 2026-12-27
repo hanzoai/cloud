@@ -227,11 +227,11 @@ type tableCol struct {
 var migrateCatalogs sync.Map // *sql.Tx -> *txCatalog
 
 type txCatalog struct {
-	mu      sync.Mutex
-	loaded  bool
-	tables  map[string]bool   // base tables (relkind 'r', 'p')
-	rels    map[string]bool   // all column-bearing relations ('r', 'v', 'f', 'p')
-	cols    map[tableCol]bool // (relname, attname)
+	mu     sync.Mutex
+	loaded bool
+	tables map[string]bool   // base tables (relkind 'r', 'p')
+	rels   map[string]bool   // all column-bearing relations ('r', 'v', 'f', 'p')
+	cols   map[tableCol]bool // (relname, attname)
 }
 
 func (c *txCatalog) loadLocked(ctx context.Context, tx *sql.Tx) error {
@@ -476,10 +476,12 @@ func RegisterMigrationScope(db *sql.DB, pool any, schema string) {
 	}, wp)
 }
 
-// Migrate runs fn as described above. newest names the column added last to each
-// table the migration has grown since it was first released: a replica that leaves
-// populated schemas alone still runs fn on one that lacks any of them, so a store
-// made by an earlier release gets its new columns on its first open.
+// Migrate runs fn as described above. newest names what the migration has grown since
+// it was first released: each table it added, and the column it added last to each
+// older one. A replica that leaves populated schemas alone still runs fn on one that
+// lacks any of them, so a store made by an earlier release gets them on its first open.
+// Two migrations that share a schema each name a table of their own: whichever runs
+// second finds the schema populated.
 func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error, newest ...Column) error {
 	var cacheKey migrationCacheKey
 	var hasScope bool
@@ -542,15 +544,30 @@ func (d Dialect) Migrate(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) er
 	return nil
 }
 
-// Column is one column of one table.
+// Column is one column of one table, or the table itself when it has no Name.
 type Column struct{ Table, Name string }
+
+func (c Column) String() string {
+	if c.Name == "" {
+		return c.Table
+	}
+	return c.Table + "." + c.Name
+}
+
+// Has reports whether the schema q is on has c.
+func (d Dialect) Has(ctx context.Context, q Querier, c Column) (bool, error) {
+	if c.Name == "" {
+		return d.HasTable(ctx, q, c.Table)
+	}
+	return d.HasColumn(ctx, q, c.Table, c.Name)
+}
 
 // behind reports whether the schema db is on lacks one of newest.
 func (d Dialect) behind(ctx context.Context, db *sql.DB, newest []Column) (bool, error) {
 	for _, c := range newest {
-		has, err := d.HasColumn(ctx, db, c.Table, c.Name)
+		has, err := d.Has(ctx, db, c)
 		if err != nil {
-			return false, fmt.Errorf("migrate: read %s.%s: %w", c.Table, c.Name, err)
+			return false, fmt.Errorf("migrate: read %s: %w", c, err)
 		}
 		if !has {
 			return true, nil

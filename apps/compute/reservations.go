@@ -318,10 +318,11 @@ CREATE INDEX IF NOT EXISTS ix_fleet_reservation_idem
   ON fleet_reservation (holder_user, idempotency_key);`
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	// The machines' store (store.go) shares this schema and may have made it first.
 	return dialect.Of(s.db).Migrate(ctx, s.db, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, ddl)
 		return err
-	})
+	}, dialect.Column{Table: "fleet_reservation"})
 }
 
 type acquireReq struct {

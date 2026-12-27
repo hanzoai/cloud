@@ -88,7 +88,7 @@ CREATE INDEX IF NOT EXISTS ix_experiment_exposure_lookup
 			}
 		}
 		return nil
-	}, dialect.Column{Table: "experiment", Name: "policy_version"}); err != nil {
+	}, dialect.Column{Table: "experiment", Name: "policy_version"}, dialect.Column{Table: "experiment_exposure"}); err != nil {
 		return fmt.Errorf("experiments migrate: %w", err)
 	}
 	return nil

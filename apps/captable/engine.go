@@ -29,6 +29,7 @@ func newEngine(dataDir string) (*engine, error) {
 	base, err := newTenantStore(tenantStoreConfig{
 		name:    "captable",
 		migrate: migrate,
+		newest:  []dialect.Column{{Table: "transfer"}, {Table: "cancellation"}},
 		dataDir: dataDir,
 		onOpen:  seedCompany,
 	})
