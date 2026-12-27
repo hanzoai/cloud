@@ -682,11 +682,11 @@
     },
     {
       "name": "zoo",
-      "skill_count": 16,
+      "skill_count": 17,
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 831,
+  "skill_count": 832,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Lux surface..",
@@ -7439,7 +7439,7 @@
     },
     {
       "description": "Read zoo families: Returns all canonical AI species (Zen, Kai, Enso, Sekai, Jin, Satori, Zoo, Search, Guard, Agents) with generation counts, release readiness, format coverage, and 12/12 hanzo-gate dual-format status., Returns full detail for one canonical AI species, including e",
-      "digest": "sha256:6aa24411a005cee677afcf8df968fa1fbc7e490d619b8ad40adeea878561dba8",
+      "digest": "sha256:6597aab4d81d9879847dc0635b3dede708409db04fae80c97d741361ad359a3d",
       "name": "zoo_families",
       "service": "zoo",
       "type": "skill-md",
@@ -7494,6 +7494,14 @@
       "url": "/.well-known/agent-skills/zoo_overview/SKILL.md"
     },
     {
+      "description": "Read zoo release index: Returns the complete flat and lineage-indexed Release Audit Matrix across every visible AI species and generation (Zen 1–8 + specialist species), combining catalog weights, per-weight audit checks, active leases, and confirmation sign-offs while strictly e",
+      "digest": "sha256:be8e567dd6e7159d1ec9e2bffcd83d6b800dab95096fcc6d94c6618ee9b83164",
+      "name": "zoo_release-index",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_release-index/SKILL.md"
+    },
+    {
       "description": "Read zoo runs: Provides a filterable, cursor-paginated explorer across all visible training, evolution, inference, systems, memory, federated, and benchmark runs..",
       "digest": "sha256:337816a96544fffdab27ff44a504319e36968753c0b1ad9a4a0bda1b91673873",
       "name": "zoo_runs",
@@ -7510,8 +7518,8 @@
       "url": "/.well-known/agent-skills/zoo_specimens/SKILL.md"
     },
     {
-      "description": "Read zoo stream: Stream live Zoo species, generation, and status updates as Server-Sent Events.",
-      "digest": "sha256:3d211e5a215cd00760d3a3d6527795b2eab48702e946589c95baacd9c53dac15",
+      "description": "Read zoo stream: Stream live Zoo species, generation, lease, audit, and status updates as Server-Sent Events.",
+      "digest": "sha256:7eea23c9943987ada977c1a1eeb2b4c4cf58634afa81a361004a03a372da02d1",
       "name": "zoo_stream",
       "service": "zoo",
       "type": "skill-md",

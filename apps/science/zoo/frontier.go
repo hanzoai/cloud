@@ -32,6 +32,7 @@ func init() {
 		"/v1/zoo/families",
 		"/v1/zoo/families/:family",
 		"/v1/zoo/families/:family/generations/:gen",
+		"/v1/zoo/release-index",
 		"/v1/zoo/generations",
 		"/v1/zoo/generations/:gen",
 		"/v1/zoo/models",

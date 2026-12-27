@@ -36,10 +36,11 @@ const (
 func init() {
 	spec.Register("/v1/zoo/stream", http.MethodGet, nil, spec.Bytes{Type: "text/event-stream"})
 	spec.Describe("/v1/zoo/stream", http.MethodGet,
-		"Stream live Zoo species, generation, and status updates as Server-Sent Events",
+		"Stream live Zoo species, generation, lease, audit, and status updates as Server-Sent Events",
 		"100% event-driven Server-Sent Events stream with zero polling loops. Emits an initial `event: snapshot` "+
-			"frame on connect, followed immediately by `event: generation_updated` and `event: status_update` frames "+
-			"whenever authorized writes land. Strictly enforces public vs private visibility per subscriber.")
+			"frame on connect, followed immediately by `event: generation_updated`, `event: status_update`, "+
+			"`event: lease_claimed`, `event: lease_renewed`, `event: lease_released`, `event: audit_updated`, "+
+			"and `event: audit_confirmed` frames whenever authorized writes land. Strictly enforces public vs private visibility per subscriber.")
 }
 
 // streamEvent is the internal broadcast envelope shared across local subscribers
@@ -199,6 +200,22 @@ func sanitizeEventForSubscriber(sub *subscriber, ev streamEvent) streamEvent {
 		if json.Unmarshal(ev.Data, &u) == nil {
 			u = sanitizePublicUpdate(u)
 			if b, err := json.Marshal(u); err == nil {
+				ev.Data = b
+			}
+		}
+	case "lease_claimed", "lease_renewed", "lease_released":
+		var l GenerationLease
+		if json.Unmarshal(ev.Data, &l) == nil {
+			l = sanitizePublicLease(l)
+			if b, err := json.Marshal(l); err == nil {
+				ev.Data = b
+			}
+		}
+	case "audit_updated", "audit_confirmed":
+		var a WeightAudit
+		if json.Unmarshal(ev.Data, &a) == nil {
+			a = sanitizePublicAudit(a)
+			if b, err := json.Marshal(a); err == nil {
 				ev.Data = b
 			}
 		}

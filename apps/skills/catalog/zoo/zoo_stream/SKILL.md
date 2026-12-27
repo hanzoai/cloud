@@ -1,7 +1,7 @@
 ---
 name: zoo_stream
 version: "8.0.0"
-description: "Read zoo stream: Stream live Zoo species, generation, and status updates as Server-Sent Events."
+description: "Read zoo stream: Stream live Zoo species, generation, lease, audit, and status updates as Server-Sent Events."
 ---
 
 # Zoo · ZOO · stream
@@ -14,7 +14,7 @@ Public — no credential required.
 
 ## Endpoints
 
-- `GET https://api.zoo.ngo/v1/zoo/stream` — Stream live Zoo species, generation, and status updates as Server-Sent Events
+- `GET https://api.zoo.ngo/v1/zoo/stream` — Stream live Zoo species, generation, lease, audit, and status updates as Server-Sent Events
 
 ## Response
 

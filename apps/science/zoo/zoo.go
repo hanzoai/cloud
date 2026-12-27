@@ -27,6 +27,7 @@ type Options struct {
 	DB         *sql.DB
 	DataDir    string
 	MemoryOnly bool
+	Now        func() time.Time
 }
 
 type state struct {
@@ -125,6 +126,12 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g.Get("/families/:family/generations/:gen", o.getGeneration)
 	g.Put("/families/:family/generations/:gen", o.putGeneration)
 	g.Post("/families/:family/generations/:gen/updates", o.postGenerationUpdate)
+	g.Post("/families/:family/generations/:gen/claim", o.claimGenerationLease)
+	g.Post("/families/:family/generations/:gen/renew", o.renewGenerationLease)
+	g.Post("/families/:family/generations/:gen/release", o.releaseGenerationLease)
+	g.Post("/families/:family/generations/:gen/audits", o.postWeightAudit)
+	g.Post("/families/:family/generations/:gen/confirm", o.postConfirmWeightAudit)
+	g.Get("/release-index", o.getReleaseIndex)
 	g.Get("/specimens/:id", o.getSpecimen)
 	g.Get("/specimens/:id/ancestors", o.getSpecimenAncestors)
 	g.Get("/specimens/:id/descendants", o.getSpecimenDescendants)

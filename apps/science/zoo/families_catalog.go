@@ -76,9 +76,11 @@ type GenerationRecord struct {
 	ModelIDs        []string        `json:"model_ids"`
 	Gate            GateStatus      `json:"gate"`
 	Blockers        []string        `json:"blockers"`
-	NextMilestone   string          `json:"next_milestone,omitempty"`
-	UpdatedAt       string          `json:"updated_at,omitempty"`
-	UpdatedBy       string          `json:"updated_by,omitempty"`
+	NextMilestone   string            `json:"next_milestone,omitempty"`
+	Lease           *GenerationLease  `json:"lease,omitempty"`
+	Leases          []GenerationLease `json:"leases,omitempty"`
+	UpdatedAt       string            `json:"updated_at,omitempty"`
+	UpdatedBy       string            `json:"updated_by,omitempty"`
 }
 
 // FamilyCatalogEntry defines one of the 10 top-level canonical AI species.

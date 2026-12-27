@@ -36,6 +36,9 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/families/:family/generations/:gen", zip.Doc{
 		Description: "Returns a deep view of one generation inside an AI species,\nincluding full documentation, formats, gate receipts, benchmarks, blockers,\nlive runs, and status update timeline.",
+		Fields: map[string]string{
+			"AuditCheck.status": "Status is pass, fail, pending, or stale.",
+		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/federated", zip.Doc{
 		Description: "Returns open network federated training & DSO status (ZIP-0410 /\nZIP-0423), honestly distinguishing spec_and_reference from live_rounds.",
@@ -100,6 +103,12 @@ func init() {
 			"ScopeIn.org":             "Org optionally selects the target organization (defaults to the public org\n\"hanzo\" for public reads, or the caller's acting org when authenticated).",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/release-index", zip.Doc{
+		Description: "Returns the complete flat and lineage-indexed Release Audit\nMatrix across every visible AI species and generation (Zen 1–8 + specialist\nspecies), combining catalog weights, per-weight audit checks, active leases,\nand confirmation sign-offs while strictly enforcing privacy isolation.",
+		Fields: map[string]string{
+			"AuditCheck.status": "Status is pass, fail, pending, or stale.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/runs", zip.Doc{
 		Description: "Provides a filterable, cursor-paginated explorer across all visible\ntraining, evolution, inference, systems, memory, federated, and benchmark runs.",
 	})
@@ -134,6 +143,41 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/updates", zip.Doc{
 		Description: "Returns the filterable live status update activity stream across\nall AI species and generations, strictly filtered by visibility and sanitized\non public reads.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/audits", zip.Doc{
+		Description: "Upserts a per-weight audit record strictly bound to\nweight_sha256, rejects 2-bit ternary pretenders (422), automatically flags\nstale/copied receipts when measured_sha256 != weight_sha256, and broadcasts\nan event-driven SSE audit_updated event.",
+		Fields: map[string]string{
+			"AuditCheck.status": "Status is pass, fail, pending, or stale.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/claim", zip.Doc{
+		Description: "Atomically claims or idempotently renews a generation\nlease (exclusive when track==\"\", or parallel branch track when track!=\"\")\nwith TTL and a monotonically increasing fencing token.",
+		Fields: map[string]string{
+			"ClaimLeaseIn.agent_id":    "AgentID optionally suffixes an automatically derived principal holder.",
+			"ClaimLeaseIn.family":      "Family is the canonical AI species slug (e.g. zen, kai, jin).",
+			"ClaimLeaseIn.force":       "Force breaks another holder's live lease; strictly SuperAdmin-only (403 otherwise).",
+			"ClaimLeaseIn.gen":         "Gen is the canonical generation slug (e.g. zen6, zen7, zen8).",
+			"ClaimLeaseIn.holder":      "Holder identifies the agent or operator claiming the lease (defaulted from authenticated principal).",
+			"ClaimLeaseIn.job_id":      "JobID optionally correlates this lease with a Science gpu-jobs ID.",
+			"ClaimLeaseIn.mode":        "Mode is \"exclusive\" (when track is empty) or \"branch\" (when track is non-empty).",
+			"ClaimLeaseIn.node":        "Node optionally records the executing lab node (strictly stripped on public reads and public SSE).",
+			"ClaimLeaseIn.org":         "Org optionally targets an organization (defaults to caller org).",
+			"ClaimLeaseIn.track":       "Track selects an optional parallel experiment branch track (empty = exclusive release/closure track).",
+			"ClaimLeaseIn.ttl_seconds": "TTLSeconds is the requested lease duration (default 1800, clamped 60..86400).",
+			"ClaimLeaseIn.work":        "Work describes the active workstream (e.g. distill-v4, hanzo-gate-12/12, ptq1-qat).",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/confirm", zip.Doc{
+		Description: "Records or revokes explicit release sign-off for a\nspecific audited weight artifact, verifying weight_sha256 matches the\ncurrent audited digest (409 Conflict on digest mismatch or stale checks).",
+		Fields: map[string]string{
+			"AuditCheck.status": "Status is pass, fail, pending, or stale.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/release", zip.Doc{
+		Description: "Atomically releases an active generation lease when\nholder and fencing_token match (or SuperAdmin sets force: true).",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/renew", zip.Doc{
+		Description: "Atomically extends an active lease if and only if the\ncaller matches both holder and current fencing_token and the lease is live.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo POST /v1/zoo/families/:family/generations/:gen/updates", zip.Doc{
 		Description: "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live SSE status_update event.",
 	})
@@ -162,5 +206,8 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo PUT /v1/zoo/families/:family/generations/:gen", zip.Doc{
 		Description: "Persists authenticated updates to a generation's stage, docs,\nowner, formats, 12/12 gate progress, blockers, and next milestone, and\nimmediately broadcasts a live SSE generation_updated event.",
+		Fields: map[string]string{
+			"AuditCheck.status": "Status is pass, fail, pending, or stale.",
+		},
 	})
 }

@@ -34,7 +34,7 @@ Public — no credential required.
 
 - `/v1/zoo/families` → `science.FamiliesOut` object with fields: `data`, `summary`, `total`, `visibility`.
 - `/v1/zoo/families/{family}` → `science.FamilyDetailOut` object with fields: `experiments_count`, `family`, `recent_runs`, `recent_updates`, `visibility`.
-- `/v1/zoo/families/{family}/generations/{gen}` → `science.GenerationDetailOut` object with fields: `benchmarks`, `family`, `generation`, `recent_runs`, `recent_updates`, `species`, `visibility`.
+- `/v1/zoo/families/{family}/generations/{gen}` → `science.GenerationDetailOut` object with fields: `audits`, `benchmarks`, `family`, `generation`, `lease`, `leases`, `recent_runs`, `recent_updates`, `species`, `visibility`.
 
 ## Example
 

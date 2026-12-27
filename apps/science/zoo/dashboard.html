@@ -114,6 +114,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   <div class="toolbar">
     <nav class="tabs" id="main-tabs" role="tablist">
       <button class="tab active" data-tab="overview" role="tab">Overview <span class="tab-count num" id="cnt-core">0</span></button>
+      <button class="tab" data-tab="release-matrix" role="tab">Release Audit Matrix <span class="tab-count num" id="cnt-release">0</span></button>
       <button class="tab" data-tab="matrix" role="tab">12-Gate Matrix <span class="tab-count num" id="cnt-gates">12</span></button>
       <button class="tab" data-tab="specialists" role="tab">Specialists <span class="tab-count num" id="cnt-spec">0</span></button>
       <button class="tab" data-tab="species" role="tab">Global Species <span class="tab-count num" id="cnt-species">0</span></button>
@@ -123,6 +124,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
     <input id="search-input" class="input" type="search" placeholder="Filter models, foundations, HF repos…" autocomplete="off" />
   </div>
   <section id="view-overview"></section>
+  <section id="view-release-matrix" style="display:none"></section>
   <section id="view-matrix" style="display:none"></section>
   <section id="view-specialists" style="display:none"></section>
   <section id="view-species" style="display:none"></section>
@@ -264,9 +266,10 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   })();
 
   const state = {
-    tab:'overview', selectedGen:'all', selectedSpecFam:'all', query:'', mode:'connecting',
+    tab:'overview', selectedGen:'all', selectedSpecFam:'all', releaseSpecies:'all', releaseStatus:'all',
+    selectedCheckDetail:null, query:'', mode:'connecting',
     apiBase:(location.hostname.endsWith('hanzo.app') || location.protocol === 'file:') ? 'https://api.hanzo.ai' : '',
-    home:null, species:[], models:[], updates:[], hfMap:new Map(), gpuLive:null,
+    home:null, species:[], releaseIndex:null, models:[], updates:[], hfMap:new Map(), gpuLive:null,
     drawerModelId:null, drawerFormTab:'status', es:null
   };
 
@@ -339,6 +342,11 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
       es.addEventListener('generation_updated', onMut);
       es.addEventListener('status_update', onMut);
       es.addEventListener('update_posted', onMut);
+      es.addEventListener('lease_claimed', onMut);
+      es.addEventListener('lease_renewed', onMut);
+      es.addEventListener('lease_released', onMut);
+      es.addEventListener('audit_updated', onMut);
+      es.addEventListener('audit_confirmed', onMut);
       es.onerror = () => { if (state.mode === 'sse') setConnBadge('api'); };
     } catch (_) {}
   }
@@ -346,15 +354,17 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   async function loadLiveData(quiet = false) {
     try {
       const qs = privQS();
-      const [home, famsRes, modelsRes, updatesRes, gen8] = await Promise.all([
+      const [home, famsRes, releaseRes, modelsRes, updatesRes, gen8] = await Promise.all([
         fetchJSON('/v1/zoo' + qs),
         fetchJSON('/v1/zoo/families' + qs).catch(() => null),
+        fetchJSON('/v1/zoo/release-index' + qs).catch(() => null),
         fetchJSON('/v1/zoo/models' + qs),
         fetchJSON('/v1/zoo/updates' + qs).catch(() => null),
         fetchJSON('/v1/zoo/generations/zen8' + qs).catch(() => null)
       ]);
       state.home = home;
       state.species = (famsRes && Array.isArray(famsRes.data)) ? famsRes.data : [];
+      state.releaseIndex = releaseRes || null;
       const list = Array.isArray(modelsRes.data) ? [...modelsRes.data] : [];
       if (gen8 && Array.isArray(gen8.models)) {
         gen8.models.forEach(m => { if (!list.some(x => x.id === m.id)) list.push(m); });
@@ -405,6 +415,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
     const gpuMeta = state.gpuLive ? `${state.gpuLive.total} GPUs online · running / queued` : 'Sign in for live /v1/gpus queue';
     $('#cnt-core').textContent = core.length; $('#cnt-spec').textContent = spec.length;
     $('#cnt-species').textContent = state.species.length || 10;
+    $('#cnt-release').textContent = (state.releaseIndex && state.releaseIndex.total) || 0;
     $('#cnt-sci').textContent = sci.length; $('#cnt-feed').textContent = state.updates.length;
     $('#kpi-strip').innerHTML = `
       <div class="kpi-card"><div class="kpi-label">Core Models</div><div class="kpi-value num">${core.length}</div><div class="kpi-meta">8 Generations (Zen 1 → Zen 8)</div></div>
@@ -428,6 +439,48 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
     return `<div class="prog-wrap">${bar('BF16', master)}${quant ? bar(quant.format.replace('gguf-',''), quant) : ''}</div>`;
   }
 
+  function findGenerationRecord(familySlug, genSlug) {
+    for (const sp of state.species || []) {
+      if (familySlug && sp.id !== familySlug && sp.species !== familySlug) continue;
+      for (const g of sp.generations || []) {
+        if (g.id === genSlug) return {family: sp.id, gen: g};
+      }
+    }
+    return null;
+  }
+
+  function resolveModelFamilyGen(m) {
+    if (!m) return null;
+    if (m.generation >= 1 && m.generation <= 8) return {family:'zen', gen:'zen' + m.generation};
+    for (const sp of state.species || []) {
+      for (const g of sp.generations || []) {
+        if (g.id === m.id || (g.model_ids || []).includes(m.id)) return {family: sp.id, gen: g.id};
+      }
+    }
+    return null;
+  }
+
+  function formatLeaseTTL(l) {
+    if (!l || !l.active) return 'expired';
+    let mins = Math.max(1, Math.round((l.ttl_seconds || 0) / 60));
+    if (l.expires_at) {
+      const ms = Date.parse(l.expires_at) - Date.now();
+      if (!isNaN(ms)) mins = Math.max(0, Math.round(ms / 60000));
+    }
+    return mins >= 60 ? `${Math.floor(mins/60)}h${mins%60}m` : `${mins}m`;
+  }
+
+  function leaseBadgesHTML(leases) {
+    const active = (leases || []).filter(l => l && l.active);
+    if (!active.length) return '';
+    return active.map(l => {
+      const job = l.job_id ? ` · job:${l.job_id}` : '';
+      const cls = l.track ? 'pill-sky' : 'pill-amber';
+      const prefix = l.track ? `[${l.track}] ` : '';
+      return `<span class="pill ${cls} mono" title="${esc(l.work || l.mode)}">${esc(`${prefix}Leased by ${l.holder} · #${l.fencing_token} · expires in ${formatLeaseTTL(l)}${job}`)}</span>`;
+    }).join(' ');
+  }
+
   function renderOverview() {
     const core = coreModels();
     const gens = [1,2,3,4,5,6,7,8].map(g => {
@@ -435,7 +488,9 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
       const cert = ms.filter(m => m.certified).length;
       const isPriv = g === 8 && ms.every(m => m.visibility === 'private' && !m.formats);
       const st = isPriv ? 'private_research' : (ms.some(m => m.status === 'blocked') ? 'blocked' : (ms.some(m => m.status === 'in_gate') ? 'in_gate' : (ms.some(m => m.status === 'qat_recovery') ? 'qat_recovery' : (ms[0]?.status || 'staging_gate'))));
-      return {g, slug, name:'Zen ' + g, models:ms, cert, st, isPriv};
+      const rec = findGenerationRecord('zen', slug);
+      const leases = rec && rec.gen && Array.isArray(rec.gen.leases) ? rec.gen.leases : [];
+      return {g, slug, name:'Zen ' + g, models:ms, cert, st, isPriv, leases};
     });
     const filtered = core.filter(m => (state.selectedGen === 'all' || m.family_slug === state.selectedGen) && matchesQuery(m));
     $('#view-overview').innerHTML = `
@@ -444,6 +499,7 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
         return `<button type="button" class="gen-card ${sel}" data-gen="${x.slug}">
           <div class="gen-head"><span class="gen-name">${x.name}</span><span class="pill ${sm.cls}"><span class="dot"></span>${esc(sm.lbl)}</span></div>
           <div class="gen-desc">${x.isPriv ? 'Private research' : esc(x.models.map(m => m.name.replace(/^Zen \d+\s*/,'')).join(' · '))}</div>
+          ${x.leases.length ? `<div class="chip-row">${leaseBadgesHTML(x.leases)}</div>` : ''}
           <div class="gen-foot num"><span>${x.models.length} model${x.models.length===1?'':'s'}</span><span>${x.isPriv ? 'Restricted' : `${x.cert}/${x.models.length} certified`}</span></div>
         </button>`;
       }).join('')}</div>
@@ -466,6 +522,68 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
               <td><span class="pill ${sm.cls}"><span class="dot"></span>${esc(sm.lbl)}</span></td>
               <td>${isPrivRedacted ? '<span class="model-sub">—</span>' : `<div class="mono" style="font-size:12px">${esc(m.owner || '—')}</div><div class="model-sub num">${esc(m.eta || '—')}</div>`}</td>
               <td>${isPrivRedacted ? '<span class="model-sub">Private research</span>' : `${(m.blockers||[]).slice(0,1).map(b => `<div class="blocker-chip" title="${esc(b)}">${esc(b)}</div>`).join('')}<div style="margin-top:4px">${hfLinks}</div>`}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>
+      </div>`;
+  }
+
+  function renderReleaseMatrix() {
+    const idx = state.releaseIndex;
+    if (!idx || !Array.isArray(idx.data)) {
+      $('#view-release-matrix').innerHTML = '<div class="notice">Release Audit Matrix hydrates live from <code>/v1/zoo/release-index</code> when connected to the API.</div>';
+      return;
+    }
+    const checkCols = [
+      ['identity','Identity'],['propaganda','Propaganda'],['privacy','Privacy'],
+      ['safety','Safety'],['benchmarks','Bench'],['performance','Perf'],['checksum_provenance','HF SHA']
+    ];
+    const checkCls = st => st==='pass'?'g-pass':(st==='fail'?'g-fail':(st==='stale'?'g-blocked':'g-pending'));
+    const checkSym = st => st==='pass'?'P':(st==='fail'?'F':(st==='stale'?'S':'·'));
+    const q = state.query.trim().toLowerCase();
+    const speciesList = [...new Set(idx.data.map(e => e.species))];
+    const rows = idx.data.filter(e => {
+      if (state.releaseSpecies !== 'all' && e.species !== state.releaseSpecies) return false;
+      if (state.releaseStatus !== 'all' && e.audit.status !== state.releaseStatus) return false;
+      if (!q) return true;
+      return [e.family,e.generation,e.generation_name,e.audit.hf_repo,e.audit.format,e.audit.weight_sha256,e.audit.track||''].join(' ').toLowerCase().includes(q);
+    });
+    const sum = idx.summary || {};
+    const det = state.selectedCheckDetail;
+    $('#view-release-matrix').innerHTML = `
+      <div class="filter-pills">
+        <button type="button" class="btn ${state.releaseSpecies==='all'?'btn-primary':''}" data-rel-sp="all">All Species (${idx.total})</button>
+        ${speciesList.map(sp => `<button type="button" class="btn ${state.releaseSpecies===sp?'btn-primary':''}" data-rel-sp="${esc(sp)}">${esc(sp)}</button>`).join('')}
+        <span style="flex:1"></span>
+        ${['all','confirmed','ready','stale','failing','pending'].map(st => `<button type="button" class="btn ${state.releaseStatus===st?'btn-primary':''}" data-rel-st="${st}">${st}</button>`).join('')}
+      </div>
+      ${det ? `<div class="notice" style="margin-bottom:14px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+        <div><strong>${esc(det.artifact_key)} · ${esc(det.label)}</strong> — status: <span class="mono">${esc(det.check.status)}</span>${det.check.score!=null?` · score: <span class="mono">${det.check.score}</span>`:''}${det.check.measured_sha256?` · measured_sha256: <span class="mono">${esc(det.check.measured_sha256.slice(0,16))}</span>`:''}${det.weight_sha256?` · weight_sha256: <span class="mono">${esc(det.weight_sha256.slice(0,16))}</span>`:''}<div class="model-sub">${esc(det.check.summary || 'No summary recorded')}${det.check.receipt_url?` · <a href="${esc(det.check.receipt_url)}" target="_blank" rel="noopener" style="color:var(--sky)">receipt ↗</a>`:''}</div></div>
+        <button type="button" class="btn" id="close-check-detail">Dismiss</button>
+      </div>` : ''}
+      <div class="panel">
+        <div class="panel-head">
+          <div><div class="panel-title">Release Audit Matrix (Per-Weight SHA-256 &amp; Confirmation)</div>
+            <div class="panel-sub">Confirmed: ${sum.confirmed_artifacts||0}/${sum.total_artifacts||0} · Ready: ${sum.ready_artifacts||0} · Stale: ${sum.stale_artifacts||0} · Failing: ${sum.failing_artifacts||0} · Active Leases: ${sum.active_leases||0} (${sum.branch_tracks||0} branch tracks)</div></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill pill-emerald">P Pass</span><span class="pill pill-amber">S Stale SHA</span><span class="pill pill-rose">F Fail</span><span class="pill pill-zinc">· Pending</span></div>
+        </div>
+        <div class="table-scroll"><table>
+          <thead><tr><th>Lineage / Artifact</th><th>Format &amp; SHA-256</th>${checkCols.map(([,lbl]) => `<th>${lbl}</th>`).join('')}<th>Perf</th><th>Active Leases / Tracks</th><th>Sign-Off</th></tr></thead>
+          <tbody>${rows.map((e, i) => {
+            const a = e.audit, sm = statusMeta(a.status === 'confirmed' ? 'certified' : (a.status === 'stale' ? 'blocked' : (a.status === 'failing' ? 'fail' : (a.status === 'ready' ? 'available' : 'pending'))));
+            const perf = [a.decode_tok_s?`${a.decode_tok_s} tok/s`:'', a.ttft_ms?`${a.ttft_ms}ms`:'', a.peak_vram_gib?`${a.peak_vram_gib}GiB`:''].filter(Boolean).join(' · ') || '—';
+            const cells = checkCols.map(([k, lbl]) => {
+              const c = (a.checks && a.checks[k]) || {status:'pending'};
+              return `<td><button type="button" class="gate-cell ${checkCls(c.status)}" style="cursor:pointer" data-inspect-check="${i}:${k}:${lbl}" title="${esc(lbl+': '+c.status+(c.summary?' — '+c.summary:''))}">${checkSym(c.status)}</button></td>`;
+            }).join('');
+            const canConfirm = !!a.weight_sha256 && a.sha_verified;
+            return `<tr>
+              <td><div class="model-title">${esc(e.generation_name)} ${a.track?`<span class="pill pill-sky mono">${esc(a.track)}</span>`:''}</div><div class="model-sub mono">${esc(e.family)}/${esc(e.generation)} · ${a.hf_repo?`<a class="hf-link" href="${esc(a.hf_url||('https://huggingface.co/'+a.hf_repo))}" target="_blank" rel="noopener">${esc(a.hf_repo)}</a>`:esc(a.artifact_key)}</div></td>
+              <td><span class="chip mono">${esc(a.format)}</span> <span class="pill ${a.hf_sha256_match?'pill-emerald':'pill-zinc'}">${a.hf_sha256_match?'HF SHA ✓':'unmatched'}</span><div class="model-sub mono" title="${esc(a.weight_sha256||'')}">${a.weight_sha256?esc(a.weight_sha256.slice(0,14))+'…':'no digest'}</div></td>
+              ${cells}
+              <td class="mono num" style="font-size:11px">${esc(perf)}</td>
+              <td><div class="chip-row">${leaseBadgesHTML(e.leases) || '<span class="model-sub">unleased</span>'}</div></td>
+              <td><div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start"><span class="pill ${sm.cls}">${esc(a.confirmed ? 'confirmed' : a.status)}</span>${a.confirmed_by?`<span class="model-sub mono">${esc(a.confirmed_by)}</span>`:''}${canConfirm ? `<button type="button" class="btn" data-confirm-audit="${esc(e.family)}|${esc(e.generation)}|${esc(a.artifact_key)}|${esc(a.weight_sha256)}|${a.confirmed?'0':'1'}">${a.confirmed?'Revoke':'Confirm Release'}</button>` : ''}</div></td>
             </tr>`;
           }).join('')}</tbody>
         </table></div>
@@ -584,16 +702,21 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
 
   async function openDrawer(id) {
     state.drawerModelId = id;
-    let m = state.models.find(x => x.id === id), updates = state.updates.filter(u => u.model_slug === id), provenance = null, specimen = null;
+    let m = state.models.find(x => x.id === id), updates = state.updates.filter(u => u.model_slug === id), provenance = null, specimen = null, genDetail = null;
+    const fg = resolveModelFamilyGen(m);
     try {
-      const [det, specRes] = await Promise.all([
+      const [det, specRes, genRes] = await Promise.all([
         fetchJSON('/v1/zoo/models/' + encodeURIComponent(id) + privQS()).catch(() => null),
-        fetchJSON('/v1/zoo/specimens/' + encodeURIComponent(id)).catch(() => null)
+        fetchJSON('/v1/zoo/specimens/' + encodeURIComponent(id)).catch(() => null),
+        fg ? fetchJSON(`/v1/zoo/families/${encodeURIComponent(fg.family)}/generations/${encodeURIComponent(fg.gen)}` + privQS()).catch(() => null) : Promise.resolve(null)
       ]);
       if (det && det.model) { m = det.model; updates = det.updates || updates; provenance = det.provenance || null; }
       if (specRes && (specRes.id || specRes.specimen)) specimen = specRes.specimen || specRes;
+      if (genRes && genRes.generation) genDetail = genRes;
     } catch (_) {}
     if (!m) return;
+    const activeLeases = (genDetail && Array.isArray(genDetail.leases)) ? genDetail.leases : [];
+    const exclLease = (genDetail && genDetail.lease && genDetail.lease.active) ? genDetail.lease : null;
 
     const isPrivRedacted = m.visibility === 'private' && !m.formats, sm = statusMeta(m.status);
     $('#drawer-title').textContent = m.name;
@@ -624,6 +747,20 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
           </div>`).join('')}</div></div>` : ''}
         ${provenance ? `<div class="notice"><strong>Gate Policy:</strong> ${esc(provenance.gate_policy)}</div>` : ''}
         <div>
+          <div class="section-lbl">Generation Leases &amp; Parallel Tracks (${activeLeases.length} active)</div>
+          <div class="chip-row" style="margin-bottom:8px">${leaseBadgesHTML(activeLeases) || '<span class="model-sub">No active exclusive or branch lease on this generation.</span>'}</div>
+          ${fg ? `<form id="drawer-lease-form" class="form-stack" data-family="${esc(fg.family)}" data-gen="${esc(fg.gen)}">
+            <div class="form-row"><div class="field"><label>Holder</label><input name="holder" value="${esc(exclLease ? exclLease.holder : '')}" placeholder="agent:session-a or operator" /></div><div class="field"><label>Track (empty = exclusive)</label><input name="track" placeholder="e.g. lora-r32" /></div></div>
+            <div class="form-row"><div class="field"><label>Work</label><input name="work" value="${esc(exclLease ? exclLease.work : '')}" placeholder="hanzo-gate-12/12 / distill-v4" /></div><div class="field"><label>GPU Job ID / Fencing Token</label><div style="display:flex;gap:6px"><input name="job_id" value="${esc(exclLease ? exclLease.job_id : '')}" placeholder="gpu-job id" style="flex:1" /><input name="fencing_token" type="number" value="${exclLease ? exclLease.fencing_token : ''}" placeholder="#" style="width:74px" /></div></div></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn btn-primary" type="button" data-lease-action="claim">Claim Lease</button>
+              <button class="btn" type="button" data-lease-action="renew">Renew</button>
+              <button class="btn" type="button" data-lease-action="release">Release</button>
+            </div>
+            <div id="drawer-lease-msg" class="model-sub"></div>
+          </form>` : ''}
+        </div>
+        <div>
           <div class="section-lbl">Post Update / Gate Receipt (Authenticated)</div>
           <div style="display:flex;gap:6px;margin-bottom:10px">
             <button type="button" class="btn ${state.drawerFormTab==='status'?'btn-primary':''}" data-dform="status">Update Status</button>
@@ -650,8 +787,9 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
   function closeDrawer() { state.drawerModelId = null; $('#drawer-backdrop').classList.remove('open'); $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden','true'); }
   function renderAll() {
     renderKPIs();
-    ['overview','matrix','specialists','species','science','feed'].forEach(t => { $('#view-' + t).style.display = state.tab === t ? 'block' : 'none'; });
+    ['overview','release-matrix','matrix','specialists','species','science','feed'].forEach(t => { $('#view-' + t).style.display = state.tab === t ? 'block' : 'none'; });
     if (state.tab === 'overview') renderOverview();
+    if (state.tab === 'release-matrix') renderReleaseMatrix();
     if (state.tab === 'matrix') renderMatrix();
     if (state.tab === 'specialists') renderSpecialists();
     if (state.tab === 'species') renderSpecies();
@@ -659,9 +797,53 @@ tbody tr.clickable{cursor:pointer;transition:background .12s}tbody tr.clickable:
     if (state.tab === 'feed') renderFeed();
   }
 
-  document.addEventListener('click', e => {
+  document.addEventListener('click', async e => {
     const tabBtn = e.target.closest('.tab[data-tab]');
     if (tabBtn) { state.tab = tabBtn.dataset.tab; document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === tabBtn)); renderAll(); return; }
+    const relSp = e.target.closest('[data-rel-sp]');
+    if (relSp) { state.releaseSpecies = relSp.dataset.relSp; renderReleaseMatrix(); return; }
+    const relSt = e.target.closest('[data-rel-st]');
+    if (relSt) { state.releaseStatus = relSt.dataset.relSt; renderReleaseMatrix(); return; }
+    if (e.target.id === 'close-check-detail') { state.selectedCheckDetail = null; renderReleaseMatrix(); return; }
+    const chkBtn = e.target.closest('[data-inspect-check]');
+    if (chkBtn && state.releaseIndex) {
+      const [idxStr, k, lbl] = chkBtn.dataset.inspectCheck.split(':');
+      const q = state.query.trim().toLowerCase();
+      const rows = state.releaseIndex.data.filter(r => (state.releaseSpecies==='all'||r.species===state.releaseSpecies) && (state.releaseStatus==='all'||r.audit.status===state.releaseStatus) && (!q||[r.family,r.generation,r.generation_name,r.audit.hf_repo,r.audit.format,r.audit.weight_sha256,r.audit.track||''].join(' ').toLowerCase().includes(q)));
+      const row = rows[Number(idxStr)];
+      if (row) { state.selectedCheckDetail = {artifact_key:row.audit.artifact_key, weight_sha256:row.audit.weight_sha256, label:lbl, check:(row.audit.checks&&row.audit.checks[k])||{status:'pending'}}; renderReleaseMatrix(); }
+      return;
+    }
+    const confBtn = e.target.closest('[data-confirm-audit]');
+    if (confBtn) {
+      if (!getToken()) { alert('Set an Operator Token first to confirm release sign-off.'); return; }
+      const [fam, gen, artKey, sha, flag] = confBtn.dataset.confirmAudit.split('|');
+      try {
+        await fetchJSON(`/v1/zoo/families/${encodeURIComponent(fam)}/generations/${encodeURIComponent(gen)}/confirm`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({artifact_key:artKey, weight_sha256:sha, confirmed:flag==='1', note:flag==='1'?'Confirmed via Release Audit Matrix':'Revoked via Release Audit Matrix'})
+        });
+        await loadLiveData(true);
+      } catch (err) { alert('Confirmation failed: ' + err.message); }
+      return;
+    }
+    const leaseAct = e.target.closest('[data-lease-action]');
+    if (leaseAct) {
+      const form = $('#drawer-lease-form'), msg = $('#drawer-lease-msg');
+      if (!form || !msg) return;
+      if (!getToken()) { msg.textContent = 'Set an Operator Token first to manage leases.'; return; }
+      const action = leaseAct.dataset.leaseAction, v = Object.fromEntries(new FormData(form).entries());
+      const body = {holder:v.holder||undefined, track:v.track||undefined, work:v.work||undefined, job_id:v.job_id||undefined};
+      if (v.fencing_token) body.fencing_token = Number(v.fencing_token);
+      try {
+        await fetchJSON(`/v1/zoo/families/${encodeURIComponent(form.dataset.family)}/generations/${encodeURIComponent(form.dataset.gen)}/${action}`, {
+          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+        });
+        msg.textContent = `Lease ${action} succeeded.`; await loadLiveData(true);
+        if (state.drawerModelId) openDrawer(state.drawerModelId);
+      } catch (err) { msg.textContent = `Lease ${action} failed: ` + err.message; }
+      return;
+    }
     const genBtn = e.target.closest('[data-gen]');
     if (genBtn) { state.selectedGen = state.selectedGen === genBtn.dataset.gen ? 'all' : genBtn.dataset.gen; renderOverview(); return; }
     if (e.target.id === 'clear-gen') { state.selectedGen = 'all'; renderOverview(); return; }

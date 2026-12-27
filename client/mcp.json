@@ -131,11 +131,6 @@
    "analyticsQuery"
   ]
  },
- "ask": {
-  "ops": [
-   "research_web"
-  ]
- },
  "audit": {
   "ops": [
    "get_audit"
@@ -194,19 +189,6 @@
    "get_base_bases",
    "get_base_bases_by_org",
    "get_base_health"
-  ]
- },
- "benchmark": {
-  "ops": [
-   "get_benchmark_catalog",
-   "get_benchmark_claims",
-   "get_benchmark_compare",
-   "get_benchmark_history",
-   "get_benchmark_leaderboard",
-   "get_benchmark_presets",
-   "post_benchmark_claims",
-   "post_benchmark_presets",
-   "post_benchmark_runs"
   ]
  },
  "billing": {
@@ -337,11 +319,6 @@
    "put_captable_company"
   ]
  },
- "catalog": {
-  "ops": [
-   "get_catalog"
-  ]
- },
  "cd": {
   "ops": [
    "get_cd_applications",
@@ -419,14 +396,28 @@
  },
  "code": {
   "ops": [
+   "create_review_site",
+   "create_review_upload",
+   "delete_review",
    "get_code_ask",
    "get_code_file",
    "get_code_search",
    "get_code_tree",
+   "get_review_rating",
+   "list_product_reviews",
+   "list_review_sites",
+   "list_reviews",
+   "moderate_review",
    "post_code_ask",
    "post_code_context",
    "post_code_index",
-   "post_code_reindex"
+   "post_code_reindex",
+   "post_lsp_complete",
+   "post_lsp_diagnostics",
+   "post_lsp_hover",
+   "post_lsp_locate",
+   "post_lsp_symbols",
+   "submit_review"
   ]
  },
  "commerce": {
@@ -492,27 +483,8 @@
    "post_company_payment",
    "post_company_skip",
    "post_company_tariff",
+   "post_company_upkeep",
    "put_company_structure"
-  ]
- },
- "compliance": {
-  "ops": [
-   "get_compliance_accreditation",
-   "get_compliance_accreditation_by_id",
-   "get_compliance_audit",
-   "get_compliance_health",
-   "get_compliance_records",
-   "get_compliance_status",
-   "get_compliance_subjects",
-   "get_compliance_subjects_by_id",
-   "get_compliance_verifications",
-   "get_compliance_verifications_by_id",
-   "post_compliance_accreditation",
-   "post_compliance_accreditation_by_id_decision",
-   "post_compliance_subjects",
-   "post_compliance_verifications",
-   "post_compliance_verifications_by_id_decision",
-   "post_compliance_verifications_by_id_refresh"
   ]
  },
  "compute": {
@@ -527,6 +499,10 @@
    "deleteKubernetesCluster",
    "deleteMachine",
    "deleteNodePool",
+   "delete_devices_accounts_by_id",
+   "delete_devices_by_id",
+   "delete_devices_by_id_dispatch_by_lease",
+   "delete_link_by_id",
    "detachCluster",
    "getFleetJob",
    "getKubernetesCluster",
@@ -534,6 +510,20 @@
    "getMachineAgent",
    "get_compute_regions",
    "get_compute_sizes",
+   "get_devices",
+   "get_devices_accounts",
+   "get_devices_by_id",
+   "get_devices_usage",
+   "get_link",
+   "get_link_by_id",
+   "get_link_devices_by_machine",
+   "get_link_route",
+   "get_link_usage",
+   "get_link_usage_accounts",
+   "get_link_usage_summary",
+   "get_node",
+   "get_node_si-at-home_market-rates",
+   "get_node_si-at-home_status",
    "listClusters",
    "listFleet",
    "listFleetJobs",
@@ -546,6 +536,22 @@
    "listKubernetesNodes",
    "listMachineAgents",
    "listMachines",
+   "patch_devices_accounts_by_id_share",
+   "patch_devices_by_id_jobs",
+   "patch_devices_by_id_share",
+   "patch_link_by_id_share",
+   "post_devices",
+   "post_devices_accounts",
+   "post_devices_by_id_dispatch",
+   "post_devices_by_id_heartbeat",
+   "post_devices_revoke",
+   "post_link",
+   "post_link_devices_by_machine_revoke",
+   "post_link_usage",
+   "post_node_by_id_call",
+   "post_node_si-at-home_bind",
+   "post_node_si-at-home_evo_commit",
+   "post_node_si-at-home_receipts",
    "recordFleetSample",
    "scaleNodePool",
    "submitFleetJob",
@@ -566,36 +572,6 @@
   "ops": [
    "read_page",
    "render_page"
-  ]
- },
- "cyber": {
-  "ops": [
-   "delete_cyber_intercept_rules_by_id",
-   "get_cyber_approvals",
-   "get_cyber_attack",
-   "get_cyber_coa",
-   "get_cyber_dashboard",
-   "get_cyber_engagements",
-   "get_cyber_engagements_by_id_messages",
-   "get_cyber_findings",
-   "get_cyber_hardening",
-   "get_cyber_health",
-   "get_cyber_intercept_rules",
-   "get_cyber_tasks",
-   "get_cyber_tasks_by_id_graph",
-   "get_cyber_traffic",
-   "patch_cyber_findings_by_id",
-   "post_cyber_approvals",
-   "post_cyber_approvals_by_id_decide",
-   "post_cyber_engagements",
-   "post_cyber_engagements_by_id_chat",
-   "post_cyber_engagements_by_id_sandbox",
-   "post_cyber_findings",
-   "post_cyber_findings_by_id_verify",
-   "post_cyber_intercept_rules",
-   "post_cyber_tasks",
-   "post_cyber_tasks_by_id_nodes",
-   "post_cyber_traffic"
   ]
  },
  "dataroom": {
@@ -645,59 +621,49 @@
    "post_destination_by_platform_test"
   ]
  },
- "devices": {
+ "dns": {
   "ops": [
-   "delete_devices_accounts_by_id",
-   "delete_devices_by_id",
-   "delete_devices_by_id_dispatch_by_lease",
-   "get_devices",
-   "get_devices_accounts",
-   "get_devices_by_id",
-   "get_devices_usage",
-   "patch_devices_accounts_by_id_share",
-   "patch_devices_by_id_jobs",
-   "patch_devices_by_id_share",
-   "post_devices",
-   "post_devices_accounts",
-   "post_devices_by_id_dispatch",
-   "post_devices_by_id_heartbeat",
-   "post_devices_revoke"
-  ]
- },
- "domain": {
-  "ops": [
-   "get_domain_availability",
-   "get_domain_domains",
-   "get_domain_health",
-   "get_domain_search",
-   "post_domain_register",
-   "post_domain_renew",
-   "post_domain_transfer"
+   "get_dns_domain_availability",
+   "get_dns_domain_domains",
+   "get_dns_domain_health",
+   "get_dns_domain_search",
+   "post_dns_domain_register",
+   "post_dns_domain_renew",
+   "post_dns_domain_transfer"
   ]
  },
  "edge": {
   "ops": [
+   "delete_ingress_middlewares_by_id",
+   "delete_ingress_routes_by_id",
+   "delete_ingress_services_by_id",
+   "gatewayTraffic",
    "get_edge_providers",
    "get_edge_zones",
    "get_edge_zones_by_zone",
    "get_edge_zones_by_zone_analytics",
    "get_edge_zones_by_zone_cache-rules",
    "get_edge_zones_by_zone_tiered-cache",
+   "get_gateway_config",
+   "get_ingress_middlewares",
+   "get_ingress_middlewares_by_id",
+   "get_ingress_routes",
+   "get_ingress_routes_by_id",
+   "get_ingress_services",
+   "get_ingress_services_by_id",
+   "get_ingress_status",
+   "get_ingress_tls",
    "patch_edge_zones_by_zone_tiered-cache",
    "post_edge_zones_by_zone_purge",
-   "put_edge_zones_by_zone_cache-rules"
-  ]
- },
- "email": {
-  "ops": [
-   "get_email",
-   "get_email_by_id",
-   "get_email_sendgrid_status",
-   "get_email_ses_status",
-   "get_email_stats",
-   "post_email",
-   "post_email_verify",
-   "put_email_provider"
+   "post_ingress_middlewares",
+   "post_ingress_routes",
+   "post_ingress_services",
+   "put_edge_zones_by_zone_cache-rules",
+   "put_gateway_config",
+   "put_ingress_middlewares_by_id",
+   "put_ingress_routes_by_id",
+   "put_ingress_services_by_id",
+   "put_ingress_tls"
   ]
  },
  "engine": {
@@ -738,27 +704,6 @@
    "post_esign_documents_by_id_void"
   ]
  },
- "eval": {
-  "ops": [
-   "delete_eval_datasets_by_name",
-   "get_eval_datasets",
-   "get_eval_datasets_by_name",
-   "get_eval_datasets_by_name_items",
-   "get_eval_evaluators",
-   "get_eval_metrics",
-   "get_eval_rubrics",
-   "get_eval_runs",
-   "get_eval_runs_by_id",
-   "get_eval_scores",
-   "get_eval_traces",
-   "post_eval_datasets",
-   "post_eval_datasets_by_name_items",
-   "post_eval_evaluators",
-   "post_eval_rubrics",
-   "post_eval_runs",
-   "post_eval_scores"
-  ]
- },
  "event": {
   "ops": [
    "get_event_economic",
@@ -776,17 +721,6 @@
   "ops": [
    "get_exec_files_by_sid",
    "post_exec"
-  ]
- },
- "experiment": {
-  "ops": [
-   "get_experiment",
-   "get_experiment_by_id",
-   "get_experiment_by_id_assign",
-   "get_experiment_health",
-   "post_experiment",
-   "post_experiment_by_id_analyze",
-   "post_experiment_by_id_decide"
   ]
  },
  "explorer": {
@@ -847,21 +781,6 @@
    "put_flag_defs_by_key",
    "put_flag_optin",
    "put_flag_optin_org"
-  ]
- },
- "flow": {
-  "ops": [
-   "delete_flows_by_flow",
-   "get_flows",
-   "get_flows_by_flow",
-   "get_flows_runs",
-   "get_flows_status",
-   "patch_flows_by_flow",
-   "post_flows",
-   "post_flows_by_flow_disable",
-   "post_flows_by_flow_enable",
-   "post_flows_by_flow_run",
-   "post_flows_runs"
   ]
  },
  "form": {
@@ -925,13 +844,6 @@
    "get_function_triggers",
    "post_function",
    "post_function_by_name_invoke"
-  ]
- },
- "gateway": {
-  "ops": [
-   "gatewayTraffic",
-   "get_gateway_config",
-   "put_gateway_config"
   ]
  },
  "git": {
@@ -1101,28 +1013,6 @@
    "post_index_indexes_by_uid_search"
   ]
  },
- "ingress": {
-  "ops": [
-   "delete_ingress_middlewares_by_id",
-   "delete_ingress_routes_by_id",
-   "delete_ingress_services_by_id",
-   "get_ingress_middlewares",
-   "get_ingress_middlewares_by_id",
-   "get_ingress_routes",
-   "get_ingress_routes_by_id",
-   "get_ingress_services",
-   "get_ingress_services_by_id",
-   "get_ingress_status",
-   "get_ingress_tls",
-   "post_ingress_middlewares",
-   "post_ingress_routes",
-   "post_ingress_services",
-   "put_ingress_middlewares_by_id",
-   "put_ingress_routes_by_id",
-   "put_ingress_services_by_id",
-   "put_ingress_tls"
-  ]
- },
  "kms": {
   "ops": [
    "get_kms_config",
@@ -1172,20 +1062,6 @@
    "riskResolveLabels"
   ]
  },
- "leaderboard": {
-  "ops": [
-   "get_leaderboard",
-   "get_leaderboard_activity",
-   "get_leaderboard_beta",
-   "get_leaderboard_bounty",
-   "get_leaderboard_galaxy",
-   "get_leaderboard_optin",
-   "get_leaderboard_pulse",
-   "get_leaderboard_standing",
-   "put_leaderboard_optin",
-   "put_leaderboard_optin_org"
-  ]
- },
  "legal": {
   "ops": [
    "get_legal_documents",
@@ -1208,31 +1084,6 @@
    "get_library_unowned",
    "patch_library_by_id",
    "post_library"
-  ]
- },
- "link": {
-  "ops": [
-   "delete_link_by_id",
-   "get_link",
-   "get_link_by_id",
-   "get_link_devices_by_machine",
-   "get_link_route",
-   "get_link_usage",
-   "get_link_usage_accounts",
-   "get_link_usage_summary",
-   "patch_link_by_id_share",
-   "post_link",
-   "post_link_devices_by_machine_revoke",
-   "post_link_usage"
-  ]
- },
- "lsp": {
-  "ops": [
-   "post_lsp_complete",
-   "post_lsp_diagnostics",
-   "post_lsp_hover",
-   "post_lsp_locate",
-   "post_lsp_symbols"
   ]
  },
  "market": {
@@ -1288,31 +1139,13 @@
    "post_ml_models"
   ]
  },
- "mq": {
-  "ops": [
-   "delete_mq_stream_by_name",
-   "delete_mq_stream_by_name_message_by_seq",
-   "delete_mq_stream_by_stream_consumer_by_name",
-   "get_mq_health",
-   "get_mq_info",
-   "get_mq_stream",
-   "get_mq_stream_by_name",
-   "get_mq_stream_by_name_message",
-   "get_mq_stream_by_stream_consumer",
-   "get_mq_stream_by_stream_consumer_by_name",
-   "post_mq_stream",
-   "post_mq_stream_by_name_purge",
-   "post_mq_stream_by_stream_consumer",
-   "post_mq_stream_by_stream_consumer_by_name_next",
-   "put_mq_stream_by_name"
-  ]
- },
  "network": {
   "ops": [
    "delete_network_mesh_nodes_by_nodeid",
    "delete_network_services_by_id",
    "get_network",
    "get_network_by_id",
+   "get_network_cohort",
    "get_network_identities",
    "get_network_mesh_capacity",
    "get_network_mesh_nodes",
@@ -1320,30 +1153,46 @@
    "get_network_publish_by_app",
    "get_network_routers",
    "get_network_services",
+   "get_network_settlements",
+   "get_network_share",
+   "post_network_nodes_heartbeat",
+   "post_network_nodes_register",
    "post_network_publish_by_app_reconcile",
    "post_network_services",
+   "post_network_share_enable",
+   "post_network_share_rotate",
+   "post_network_tasks_enqueue",
+   "post_network_tasks_lease",
+   "post_network_tasks_submit",
    "post_network_waitlist",
    "put_network_mesh_nodes_by_nodeid",
    "put_network_publish_by_app"
   ]
  },
- "node": {
-  "ops": [
-   "get_node",
-   "get_node_si-at-home_market-rates",
-   "get_node_si-at-home_status",
-   "post_node_by_id_call",
-   "post_node_si-at-home_bind",
-   "post_node_si-at-home_evo_commit",
-   "post_node_si-at-home_receipts"
-  ]
- },
  "notify": {
   "ops": [
+   "delete_tel_calls_by_id",
+   "delete_tel_numbers_by_id",
+   "get_email",
+   "get_email_by_id",
+   "get_email_sendgrid_status",
+   "get_email_ses_status",
+   "get_email_stats",
    "get_notify_health",
+   "get_tel_calls",
+   "get_tel_messages",
+   "get_tel_numbers",
+   "get_tel_numbers_available",
+   "get_tel_summary",
+   "post_email",
+   "post_email_verify",
    "post_notify_send",
    "post_notify_send_email",
-   "post_notify_send_sms"
+   "post_notify_send_sms",
+   "post_tel_calls",
+   "post_tel_messages",
+   "post_tel_numbers",
+   "put_email_provider"
   ]
  },
  "o11y": {
@@ -1749,11 +1598,6 @@
    "put_platform_projects_by_project_apps_by_app_env"
   ]
  },
- "pref": {
-  "ops": [
-   "get_pref"
-  ]
- },
  "principal": {
   "ops": [
    "get_principal",
@@ -1913,8 +1757,23 @@
  },
  "pubsub": {
   "ops": [
+   "delete_mq_stream_by_name",
+   "delete_mq_stream_by_name_message_by_seq",
+   "delete_mq_stream_by_stream_consumer_by_name",
+   "get_mq_health",
+   "get_mq_info",
+   "get_mq_stream",
+   "get_mq_stream_by_name",
+   "get_mq_stream_by_name_message",
+   "get_mq_stream_by_stream_consumer",
+   "get_mq_stream_by_stream_consumer_by_name",
+   "post_mq_stream",
+   "post_mq_stream_by_name_purge",
+   "post_mq_stream_by_stream_consumer",
+   "post_mq_stream_by_stream_consumer_by_name_next",
    "post_pubsub_publish",
-   "post_pubsub_request"
+   "post_pubsub_request",
+   "put_mq_stream_by_name"
   ]
  },
  "reference": {
@@ -2006,19 +1865,6 @@
    "post_research_verify-input"
   ]
  },
- "review": {
-  "ops": [
-   "create_review_site",
-   "create_review_upload",
-   "delete_review",
-   "get_review_rating",
-   "list_product_reviews",
-   "list_review_sites",
-   "list_reviews",
-   "moderate_review",
-   "submit_review"
-  ]
- },
  "reward": {
   "ops": [
    "get_reward_me_posts",
@@ -2076,14 +1922,42 @@
    "write_sandbox_file"
   ]
  },
- "sbom": {
-  "ops": [
-   "get_sbom_by_wildcard1",
-   "get_sbom_health"
-  ]
- },
  "science": {
   "ops": [
+   "delete_eval_datasets_by_name",
+   "get_benchmark_catalog",
+   "get_benchmark_claims",
+   "get_benchmark_compare",
+   "get_benchmark_history",
+   "get_benchmark_leaderboard",
+   "get_benchmark_presets",
+   "get_eval_datasets",
+   "get_eval_datasets_by_name",
+   "get_eval_datasets_by_name_items",
+   "get_eval_evaluators",
+   "get_eval_metrics",
+   "get_eval_rubrics",
+   "get_eval_runs",
+   "get_eval_runs_by_id",
+   "get_eval_scores",
+   "get_eval_traces",
+   "get_experiment",
+   "get_experiment_by_id",
+   "get_experiment_by_id_assign",
+   "get_experiment_health",
+   "get_leaderboard",
+   "get_leaderboard_activity",
+   "get_leaderboard_allocation",
+   "get_leaderboard_benchmarks",
+   "get_leaderboard_benchmarks_by_id",
+   "get_leaderboard_benchmarks_summary",
+   "get_leaderboard_beta",
+   "get_leaderboard_bounty",
+   "get_leaderboard_galaxy",
+   "get_leaderboard_optin",
+   "get_leaderboard_payouts",
+   "get_leaderboard_pulse",
+   "get_leaderboard_standing",
    "get_science_benchmarks",
    "get_science_benchmarks_by_id",
    "get_science_credits",
@@ -2098,29 +1972,71 @@
    "get_science_studies_by_id",
    "get_science_studies_by_id_reconcile",
    "get_science_topology",
+   "get_zoo",
+   "get_zoo_chain",
+   "get_zoo_commons",
+   "get_zoo_commons_by_id",
+   "get_zoo_datasets",
+   "get_zoo_families",
+   "get_zoo_families_by_family",
+   "get_zoo_families_by_family_generations_by_gen",
+   "get_zoo_federated",
+   "get_zoo_generations",
+   "get_zoo_generations_by_gen",
+   "get_zoo_health",
+   "get_zoo_memory-banks",
+   "get_zoo_memory-banks_by_id",
+   "get_zoo_models",
+   "get_zoo_models_by_id",
+   "get_zoo_overview",
+   "get_zoo_release-index",
+   "get_zoo_runs",
+   "get_zoo_specimens_by_id",
+   "get_zoo_specimens_by_id_ancestors",
+   "get_zoo_specimens_by_id_descendants",
+   "get_zoo_updates",
+   "post_benchmark_claims",
+   "post_benchmark_presets",
+   "post_benchmark_runs",
+   "post_eval_datasets",
+   "post_eval_datasets_by_name_items",
+   "post_eval_evaluators",
+   "post_eval_rubrics",
+   "post_eval_runs",
+   "post_eval_scores",
+   "post_experiment",
+   "post_experiment_by_id_analyze",
+   "post_experiment_by_id_decide",
+   "post_leaderboard_benchmarks",
+   "post_leaderboard_benchmarks_challenge",
    "post_science_operations",
    "post_science_programs",
-   "post_science_studies"
+   "post_science_studies",
+   "post_zoo_families_by_family_generations_by_gen_audits",
+   "post_zoo_families_by_family_generations_by_gen_claim",
+   "post_zoo_families_by_family_generations_by_gen_confirm",
+   "post_zoo_families_by_family_generations_by_gen_release",
+   "post_zoo_families_by_family_generations_by_gen_renew",
+   "post_zoo_families_by_family_generations_by_gen_updates",
+   "post_zoo_models_by_id_gates",
+   "post_zoo_models_by_id_status",
+   "post_zoo_updates",
+   "put_leaderboard_allocation",
+   "put_leaderboard_optin",
+   "put_leaderboard_optin_org",
+   "put_zoo_families_by_family_generations_by_gen"
   ]
  },
  "search": {
   "ops": [
-   "search"
-  ]
- },
- "security": {
-  "ops": [
-   "get_security_findings",
-   "get_security_findings_by_id",
-   "get_security_health",
-   "get_security_rules",
-   "get_security_scans",
-   "get_security_scans_by_id",
-   "post_security_scans"
-  ]
- },
- "seo": {
-  "ops": [
+   "delete_taxonomy_categories_by_id",
+   "delete_taxonomy_taxa_by_id",
+   "get_catalog",
+   "get_taxonomy",
+   "put_taxonomy_categories_by_id",
+   "put_taxonomy_taxa_by_id",
+   "research_web",
+   "search",
    "seoAudit",
    "seoBacklink",
    "seoCompetitor",
@@ -2130,17 +2046,88 @@
    "seoRate"
   ]
  },
+ "security": {
+  "ops": [
+   "delete_cyber_intercept_rules_by_id",
+   "delete_trust_by_kind_by_id",
+   "get_compliance_accreditation",
+   "get_compliance_accreditation_by_id",
+   "get_compliance_audit",
+   "get_compliance_health",
+   "get_compliance_records",
+   "get_compliance_status",
+   "get_compliance_subjects",
+   "get_compliance_subjects_by_id",
+   "get_compliance_verifications",
+   "get_compliance_verifications_by_id",
+   "get_cyber_approvals",
+   "get_cyber_attack",
+   "get_cyber_coa",
+   "get_cyber_dashboard",
+   "get_cyber_engagements",
+   "get_cyber_engagements_by_id_messages",
+   "get_cyber_findings",
+   "get_cyber_hardening",
+   "get_cyber_health",
+   "get_cyber_intercept_rules",
+   "get_cyber_tasks",
+   "get_cyber_tasks_by_id_graph",
+   "get_cyber_traffic",
+   "get_sbom_by_wildcard1",
+   "get_sbom_health",
+   "get_security_findings",
+   "get_security_findings_by_id",
+   "get_security_health",
+   "get_security_pgp_public-key",
+   "get_security_rules",
+   "get_security_scans",
+   "get_security_scans_by_id",
+   "get_trust",
+   "get_trust_controls",
+   "get_trust_controls_by_id",
+   "get_trust_coverage",
+   "get_trust_coverage_by_framework",
+   "get_trust_documents",
+   "get_trust_evidence",
+   "get_trust_faq",
+   "get_trust_frameworks",
+   "get_trust_policies",
+   "get_trust_profile",
+   "get_trust_published_by_org",
+   "get_trust_risk",
+   "get_trust_subprocessors",
+   "get_trust_updates",
+   "patch_cyber_findings_by_id",
+   "post_compliance_accreditation",
+   "post_compliance_accreditation_by_id_decision",
+   "post_compliance_subjects",
+   "post_compliance_verifications",
+   "post_compliance_verifications_by_id_decision",
+   "post_compliance_verifications_by_id_refresh",
+   "post_cyber_approvals",
+   "post_cyber_approvals_by_id_decide",
+   "post_cyber_engagements",
+   "post_cyber_engagements_by_id_chat",
+   "post_cyber_engagements_by_id_sandbox",
+   "post_cyber_findings",
+   "post_cyber_findings_by_id_verify",
+   "post_cyber_intercept_rules",
+   "post_cyber_tasks",
+   "post_cyber_tasks_by_id_nodes",
+   "post_cyber_traffic",
+   "post_security_pgp_decrypt",
+   "post_security_pgp_encrypt",
+   "post_security_pgp_sign",
+   "post_security_pgp_verify",
+   "post_security_scans",
+   "put_trust_by_kind_by_id"
+  ]
+ },
  "settings": {
   "ops": [
    "get_settings_by_product",
+   "get_settings_pref",
    "put_settings_by_product"
-  ]
- },
- "share": {
-  "ops": [
-   "get_share",
-   "post_share_enable",
-   "post_share_rotate"
   ]
  },
  "social": {
@@ -2188,11 +2175,6 @@
    "post_space_by_space_drives",
    "post_space_spaces",
    "put_space_by_space_drives_by_drive_files_by_wildcard1"
-  ]
- },
- "standing": {
-  "ops": [
-   "post_standing_upkeep"
   ]
  },
  "studio": {
@@ -2286,15 +2268,6 @@
    "put_tax_profile"
   ]
  },
- "taxonomy": {
-  "ops": [
-   "delete_taxonomy_categories_by_id",
-   "delete_taxonomy_taxa_by_id",
-   "get_taxonomy",
-   "put_taxonomy_categories_by_id",
-   "put_taxonomy_taxa_by_id"
-  ]
- },
  "team": {
   "ops": [
    "delete_team_account_cookie",
@@ -2330,20 +2303,6 @@
    "post_team_messages_by_id_replies",
    "put_team_channels_by_id",
    "put_team_messages_by_id_reactions_by_emoji"
-  ]
- },
- "tel": {
-  "ops": [
-   "delete_tel_calls_by_id",
-   "delete_tel_numbers_by_id",
-   "get_tel_calls",
-   "get_tel_messages",
-   "get_tel_numbers",
-   "get_tel_numbers_available",
-   "get_tel_summary",
-   "post_tel_calls",
-   "post_tel_messages",
-   "post_tel_numbers"
   ]
  },
  "template": {
@@ -2443,27 +2402,6 @@
    "get_treasury_accounts"
   ]
  },
- "trust": {
-  "ops": [
-   "delete_trust_by_kind_by_id",
-   "get_trust",
-   "get_trust_controls",
-   "get_trust_controls_by_id",
-   "get_trust_coverage",
-   "get_trust_coverage_by_framework",
-   "get_trust_documents",
-   "get_trust_evidence",
-   "get_trust_faq",
-   "get_trust_frameworks",
-   "get_trust_policies",
-   "get_trust_profile",
-   "get_trust_published_by_org",
-   "get_trust_risk",
-   "get_trust_subprocessors",
-   "get_trust_updates",
-   "put_trust_by_kind_by_id"
-  ]
- },
  "usage": {
   "ops": [
    "get_usage_analytics",
@@ -2492,13 +2430,6 @@
    "post_wallet_by_id_transactions"
   ]
  },
- "web3": {
-  "ops": [
-   "get_web3_chains",
-   "get_web3_chains_by_chain",
-   "post_web3_rpc_by_chain"
-  ]
- },
  "webhook": {
   "ops": [
    "delete_webhook_by_id",
@@ -2517,6 +2448,21 @@
    "set_search_engines"
   ]
  },
+ "workflow": {
+  "ops": [
+   "delete_flows_by_flow",
+   "get_flows",
+   "get_flows_by_flow",
+   "get_flows_runs",
+   "get_flows_status",
+   "patch_flows_by_flow",
+   "post_flows",
+   "post_flows_by_flow_disable",
+   "post_flows_by_flow_enable",
+   "post_flows_by_flow_run",
+   "post_flows_runs"
+  ]
+ },
  "world": {
   "ops": [
    "get_world",
@@ -2532,22 +2478,6 @@
    "get_x402_prices_by_product",
    "get_x402_settlements",
    "get_x402_settlements_by_id"
-  ]
- },
- "zoo": {
-  "ops": [
-   "get_zoo_chain",
-   "get_zoo_commons",
-   "get_zoo_commons_by_id",
-   "get_zoo_datasets",
-   "get_zoo_federated",
-   "get_zoo_health",
-   "get_zoo_memory-banks",
-   "get_zoo_memory-banks_by_id",
-   "get_zoo_models",
-   "get_zoo_models_by_id",
-   "get_zoo_overview",
-   "get_zoo_runs"
   ]
  }
 }

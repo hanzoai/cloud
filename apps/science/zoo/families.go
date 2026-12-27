@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
 
@@ -81,6 +82,9 @@ type UpdateGenerationIn struct {
 	ReceiptRefs      []string        `json:"receipt_refs,omitempty"`
 	Formats          []FormatVariant `json:"formats,omitempty"`
 	Blockers         []string        `json:"blockers,omitempty"`
+	FencingToken     int64           `json:"fencing_token,omitempty"`
+	Holder           string          `json:"holder,omitempty"`
+	Track            string          `json:"track,omitempty"`
 }
 
 // PostUpdateIn is the body for POST /v1/zoo/families/:family/generations/:gen/updates.
@@ -179,6 +183,9 @@ type GenerationDetailOut struct {
 	Family        string                    `json:"family"`
 	Species       string                    `json:"species"`
 	Generation    GenerationRecord          `json:"generation"`
+	Lease         *GenerationLease          `json:"lease,omitempty"`
+	Leases        []GenerationLease         `json:"leases,omitempty"`
+	Audits        []WeightAudit             `json:"audits,omitempty"`
 	Benchmarks    map[string]BenchmarkScore `json:"benchmarks"`
 	RecentRuns    []ZooRun                  `json:"recent_runs"`
 	RecentUpdates []StatusUpdate            `json:"recent_updates"`
@@ -273,11 +280,15 @@ func (o ops) getGeneration(ctx context.Context, in *GenerationIDIn) (*Generation
 				runs := matchingRunsForGeneration(g, res, !allowPrivate)
 				benchmarks := benchmarksForGeneration(g, res, !allowPrivate)
 				updates, _ := o.buildUpdatesResponse(ctx, org, allowPrivate, f.ID, g.ID, "", 50)
+				audits := o.s.State.store.listWeightAuditsForGen(ctx, org, f.ID, g.ID, allowPrivate)
 				return &GenerationDetailOut{
 					Visibility:    visibilityLabel(allowPrivate),
 					Family:        f.ID,
 					Species:       f.Species,
 					Generation:    g,
+					Lease:         g.Lease,
+					Leases:        g.Leases,
+					Audits:        audits,
 					Benchmarks:    benchmarks,
 					RecentRuns:    runs,
 					RecentUpdates: updates.Data,
@@ -314,6 +325,14 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 		if v != "public" && v != "private" {
 			return nil, zip.Errorf(http.StatusUnprocessableEntity, "visibility must be public or private")
 		}
+	}
+
+	// Enforce active generation lease & fencing token before persisting any write.
+	callerHolder := resolveLeaseHolder(in.Holder, "", actor)
+	if leaseErr := o.s.State.store.checkWriteFencing(
+		ctx, org, baseFam.ID, baseGen.ID, in.Track, callerHolder, in.FencingToken, principal.SuperFrom(ctx),
+	); leaseErr != nil {
+		return nil, leaseErr
 	}
 
 	// Load existing override so partial PUT preserves unspecified fields cleanly.
@@ -386,6 +405,9 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 	}
 
 	merged := applyGenerationOverride(baseGen, ov)
+	if allLeases, lerr := o.s.State.store.listLeases(ctx, org); lerr == nil {
+		merged.Lease, merged.Leases = attachGenerationLeases(baseFam.ID, merged.ID, allLeases, false)
+	}
 	if data, err := json.Marshal(merged); err == nil {
 		o.s.State.hub.publish(streamEvent{
 			Event:      "generation_updated",
@@ -400,11 +422,15 @@ func (o ops) putGeneration(ctx context.Context, in *UpdateGenerationIn) (*Genera
 
 	res, _ := o.loadResearch(ctx, org, true)
 	updates, _ := o.buildUpdatesResponse(ctx, org, true, baseFam.ID, merged.ID, "", 50)
+	audits := o.s.State.store.listWeightAuditsForGen(ctx, org, baseFam.ID, merged.ID, true)
 	return &GenerationDetailOut{
 		Visibility:    "private_included",
 		Family:        baseFam.ID,
 		Species:       baseFam.Species,
 		Generation:    merged,
+		Lease:         merged.Lease,
+		Leases:        merged.Leases,
+		Audits:        audits,
 		Benchmarks:    benchmarksForGeneration(merged, res, false),
 		RecentRuns:    matchingRunsForGeneration(merged, res, false),
 		RecentUpdates: updates.Data,
@@ -556,6 +582,11 @@ func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate bool)
 		o.s.Log.Warn("zoo: generation overrides read degraded", "org", org, "err", err)
 		overrides = map[string]GenerationOverride{}
 	}
+	allLeases, lerr := o.s.State.store.listLeases(ctx, org)
+	if lerr != nil {
+		o.s.Log.Warn("zoo: generation leases read degraded", "org", org, "err", lerr)
+		allLeases = nil
+	}
 	graph := buildSpecimenGraph(o.loadCatalog(ctx), res, !allowPrivate)
 
 	raw := canonicalSpeciesCatalog()
@@ -576,6 +607,7 @@ func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate bool)
 			if !allowPrivate && (isPrivateVisibility(g.Visibility) || g.Stage == "private") {
 				continue
 			}
+			g.Lease, g.Leases = attachGenerationLeases(cat.ID, g.ID, allLeases, !allowPrivate)
 			if !allowPrivate {
 				g = sanitizePublicGeneration(g)
 			}
@@ -745,6 +777,17 @@ func sanitizePublicGeneration(g GenerationRecord) GenerationRecord {
 	}
 	for i := range g.Formats {
 		g.Formats[i].Notes = sanitizePublicText(g.Formats[i].Notes)
+	}
+	if g.Lease != nil {
+		clean := sanitizePublicLease(*g.Lease)
+		g.Lease = &clean
+	}
+	if len(g.Leases) > 0 {
+		clean := make([]GenerationLease, len(g.Leases))
+		for i, l := range g.Leases {
+			clean[i] = sanitizePublicLease(l)
+		}
+		g.Leases = clean
 	}
 	return g
 }

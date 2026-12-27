@@ -63,6 +63,61 @@ CREATE TABLE IF NOT EXISTS zoo_status_updates (
 
 CREATE INDEX IF NOT EXISTS idx_zoo_status_updates_created ON zoo_status_updates(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_zoo_status_updates_fg ON zoo_status_updates(family, generation, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS zoo_generation_leases (
+	org             TEXT NOT NULL DEFAULT 'hanzo',
+	family          TEXT NOT NULL,
+	species         TEXT NOT NULL DEFAULT '',
+	generation      TEXT NOT NULL,
+	track           TEXT NOT NULL DEFAULT '',
+	mode            TEXT NOT NULL DEFAULT 'exclusive',
+	holder          TEXT NOT NULL DEFAULT '',
+	work            TEXT NOT NULL DEFAULT '',
+	node            TEXT NOT NULL DEFAULT '',
+	job_id          TEXT NOT NULL DEFAULT '',
+	fencing_token   INTEGER NOT NULL DEFAULT 0,
+	claimed_at      TEXT NOT NULL DEFAULT '',
+	renewed_at      TEXT NOT NULL DEFAULT '',
+	expires_at      TEXT NOT NULL DEFAULT '',
+	expires_unix_ns INTEGER NOT NULL DEFAULT 0,
+	active          INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (org, family, generation, track)
+);
+
+CREATE INDEX IF NOT EXISTS idx_zoo_generation_leases_fg ON zoo_generation_leases(org, family, generation);
+
+CREATE TABLE IF NOT EXISTS zoo_weight_audits (
+	org              TEXT NOT NULL DEFAULT 'hanzo',
+	family           TEXT NOT NULL,
+	species          TEXT NOT NULL DEFAULT '',
+	generation       TEXT NOT NULL,
+	artifact_key     TEXT NOT NULL,
+	format           TEXT NOT NULL DEFAULT '',
+	hf_repo          TEXT NOT NULL DEFAULT '',
+	hf_revision      TEXT NOT NULL DEFAULT '',
+	weight_sha256    TEXT NOT NULL DEFAULT '',
+	hf_sha256_match  INTEGER NOT NULL DEFAULT 0,
+	sha_verified     INTEGER NOT NULL DEFAULT 1,
+	decode_tok_s     REAL,
+	ttft_ms          REAL,
+	peak_vram_gib    REAL,
+	gate_program     TEXT NOT NULL DEFAULT '',
+	gates_passed     INTEGER NOT NULL DEFAULT 0,
+	gates_total      INTEGER NOT NULL DEFAULT 12,
+	track            TEXT NOT NULL DEFAULT '',
+	visibility       TEXT NOT NULL DEFAULT 'public',
+	checks_json      TEXT NOT NULL DEFAULT '{}',
+	confirmed        INTEGER NOT NULL DEFAULT 0,
+	confirmed_by     TEXT NOT NULL DEFAULT '',
+	confirmed_at     TEXT NOT NULL DEFAULT '',
+	confirmed_sha256 TEXT NOT NULL DEFAULT '',
+	confirm_note     TEXT NOT NULL DEFAULT '',
+	updated_at       TEXT NOT NULL DEFAULT '',
+	updated_by       TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (org, family, generation, artifact_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_zoo_weight_audits_fg ON zoo_weight_audits(org, family, generation);
 `
 
 // GenerationOverride holds durable mutable overrides layered on top of the
@@ -121,6 +176,7 @@ func openSQLZooDB(raw *sql.DB) (*sqlZooDB, error) {
 }
 
 func initSQLZooDB(raw *sql.DB, owned bool) (*sqlZooDB, error) {
+	_, _ = raw.Exec(`PRAGMA busy_timeout = 5000;`)
 	if _, err := raw.Exec(zooSchemaSQL); err != nil {
 		if owned {
 			_ = raw.Close()
@@ -143,17 +199,28 @@ type zooStore struct {
 	direct   *sqlZooDB
 	orgStore *cloud.OrgStore[*sqlZooDB]
 	log      interface{ Warn(string, ...any) }
+	now      func() time.Time
+	leaseMu  sync.Mutex
 
 	memMu      sync.RWMutex
 	memStates  map[string]map[string]GenerationOverride // org -> "family/gen" -> override
 	memUpdates map[string][]StatusUpdate                // org -> updates
+	memLeases  map[string]map[string]leaseRow           // org -> "family/gen/track" -> leaseRow
+	memAudits  map[string]map[string]WeightAudit        // org -> "family/gen/artifact_key" -> audit
 }
 
 func newZooStore(b cloud.Base, opt Options) (*zooStore, error) {
+	nowFn := opt.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
 	st := &zooStore{
 		log:        b.Log,
+		now:        nowFn,
 		memStates:  map[string]map[string]GenerationOverride{},
 		memUpdates: map[string][]StatusUpdate{},
+		memLeases:  map[string]map[string]leaseRow{},
+		memAudits:  map[string]map[string]WeightAudit{},
 	}
 	if opt.DB != nil {
 		db, err := initSQLZooDB(opt.DB, false)
@@ -217,6 +284,13 @@ func (s *zooStore) syncOrg(org string) {
 	if ns, err := principal.OrgNamespace(org, ""); err == nil {
 		_, _ = s.orgStore.Sync(ns)
 	}
+}
+
+func (s *zooStore) nowUTC() time.Time {
+	if s != nil && s.now != nil {
+		return s.now().UTC()
+	}
+	return time.Now().UTC()
 }
 
 func stateKey(family, gen string) string {

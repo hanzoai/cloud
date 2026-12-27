@@ -4319,6 +4319,318 @@
         "x-tool": true
       }
     },
+    "/v1/zoo/families/{family}/generations/{gen}/audits": {
+      "post": {
+        "operationId": "post_zoo_families_by_family_generations_by_gen_audits",
+        "summary": "Upserts a per-weight audit record strictly bound to weight_sha256, rejects 2-bit ternary pretenders (422), automatically flags stale/copied receipts when measured_sha256 != weight_sha256, and broadcasts an event-driven SSE audit_updated event.",
+        "description": "Upserts a per-weight audit record strictly bound to\nweight_sha256, rejects 2-bit ternary pretenders (422), automatically flags\nstale/copied receipts when measured_sha256 != weight_sha256, and broadcasts\nan event-driven SSE audit_updated event.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gen",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.UpsertWeightAuditIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.WeightAuditOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/families/{family}/generations/{gen}/claim": {
+      "post": {
+        "operationId": "post_zoo_families_by_family_generations_by_gen_claim",
+        "summary": "Atomically claims or idempotently renews a generation lease (exclusive when track==\"\", or parallel branch track when track!=\"\") with TTL and a monotonically increasing fencing token.",
+        "description": "Atomically claims or idempotently renews a generation\nlease (exclusive when track==\"\", or parallel branch track when track!=\"\")\nwith TTL and a monotonically increasing fencing token.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "description": "Family is the canonical AI species slug (e.g. zen, kai, jin).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gen",
+            "in": "path",
+            "required": true,
+            "description": "Gen is the canonical generation slug (e.g. zen6, zen7, zen8).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.ClaimLeaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.LeaseOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/families/{family}/generations/{gen}/confirm": {
+      "post": {
+        "operationId": "post_zoo_families_by_family_generations_by_gen_confirm",
+        "summary": "Records or revokes explicit release sign-off for a specific audited weight artifact, verifying weight_sha256 matches the current audited digest (409 Conflict on digest mismatch or stale checks).",
+        "description": "Records or revokes explicit release sign-off for a\nspecific audited weight artifact, verifying weight_sha256 matches the\ncurrent audited digest (409 Conflict on digest mismatch or stale checks).",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gen",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.ConfirmWeightAuditIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.WeightAuditOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/families/{family}/generations/{gen}/release": {
+      "post": {
+        "operationId": "post_zoo_families_by_family_generations_by_gen_release",
+        "summary": "Atomically releases an active generation lease when holder and fencing_token match (or SuperAdmin sets force: true).",
+        "description": "Atomically releases an active generation lease when\nholder and fencing_token match (or SuperAdmin sets force: true).",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gen",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.ReleaseLeaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.LeaseOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/families/{family}/generations/{gen}/renew": {
+      "post": {
+        "operationId": "post_zoo_families_by_family_generations_by_gen_renew",
+        "summary": "Atomically extends an active lease if and only if the caller matches both holder and current fencing_token and the lease is live.",
+        "description": "Atomically extends an active lease if and only if the\ncaller matches both holder and current fencing_token and the lease is live.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "gen",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.RenewLeaseIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.LeaseOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/zoo/families/{family}/generations/{gen}/updates": {
       "post": {
         "operationId": "post_zoo_families_by_family_generations_by_gen_updates",
@@ -5034,6 +5346,91 @@
         "x-tool": true
       }
     },
+    "/v1/zoo/release-index": {
+      "get": {
+        "operationId": "get_zoo_release-index",
+        "summary": "Returns the complete flat and lineage-indexed Release Audit Matrix across every visible AI species and generation (Zen 1–8 + specialist species), combining catalog weights, per-weight audit checks, active leases, and confirmation sign-offs while strictly enforcing privacy isolation.",
+        "description": "Returns the complete flat and lineage-indexed Release Audit\nMatrix across every visible AI species and generation (Zen 1–8 + specialist\nspecies), combining catalog weights, per-weight audit checks, active leases,\nand confirmation sign-offs while strictly enforcing privacy isolation.",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "species",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "family",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "confirmed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_private",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.ReleaseIndexOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "security": [],
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/zoo/runs": {
       "get": {
         "operationId": "get_zoo_runs",
@@ -5361,8 +5758,8 @@
     "/v1/zoo/stream": {
       "get": {
         "operationId": "get_zoo_stream",
-        "summary": "Stream live Zoo species, generation, and status updates as Server-Sent Events",
-        "description": "100% event-driven Server-Sent Events stream with zero polling loops. Emits an initial `event: snapshot` frame on connect, followed immediately by `event: generation_updated` and `event: status_update` frames whenever authorized writes land. Strictly enforces public vs private visibility per subscriber.",
+        "summary": "Stream live Zoo species, generation, lease, audit, and status updates as Server-Sent Events",
+        "description": "100% event-driven Server-Sent Events stream with zero polling loops. Emits an initial `event: snapshot` frame on connect, followed immediately by `event: generation_updated`, `event: status_update`, `event: lease_claimed`, `event: lease_renewed`, `event: lease_released`, `event: audit_updated`, and `event: audit_confirmed` frames whenever authorized writes land. Strictly enforces public vs private visibility per subscriber.",
         "tags": [
           "zoo"
         ],
@@ -5822,6 +6219,28 @@
             "description": "its share of the rollout; the arms sum to 100",
             "format": "double",
             "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "science.AuditCheck": {
+        "properties": {
+          "measured_sha256": {
+            "type": "string"
+          },
+          "receipt_url": {
+            "type": "string"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "status": {
+            "description": "Status is pass, fail, pending, or stale.",
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -7116,6 +7535,60 @@
         },
         "type": "object"
       },
+      "science.ClaimLeaseIn": {
+        "properties": {
+          "agent_id": {
+            "description": "AgentID optionally suffixes an automatically derived principal holder.",
+            "type": "string"
+          },
+          "family": {
+            "description": "Family is the canonical AI species slug (e.g. zen, kai, jin).",
+            "type": "string"
+          },
+          "force": {
+            "description": "Force breaks another holder's live lease; strictly SuperAdmin-only (403 otherwise).",
+            "type": "boolean"
+          },
+          "gen": {
+            "description": "Gen is the canonical generation slug (e.g. zen6, zen7, zen8).",
+            "type": "string"
+          },
+          "holder": {
+            "description": "Holder identifies the agent or operator claiming the lease (defaulted from authenticated principal).",
+            "type": "string"
+          },
+          "job_id": {
+            "description": "JobID optionally correlates this lease with a Science gpu-jobs ID.",
+            "type": "string"
+          },
+          "mode": {
+            "description": "Mode is \"exclusive\" (when track is empty) or \"branch\" (when track is non-empty).",
+            "type": "string"
+          },
+          "node": {
+            "description": "Node optionally records the executing lab node (strictly stripped on public reads and public SSE).",
+            "type": "string"
+          },
+          "org": {
+            "description": "Org optionally targets an organization (defaults to caller org).",
+            "type": "string"
+          },
+          "track": {
+            "description": "Track selects an optional parallel experiment branch track (empty = exclusive release/closure track).",
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "description": "TTLSeconds is the requested lease duration (default 1800, clamped 60..86400).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "work": {
+            "description": "Work describes the active workstream (e.g. distill-v4, hanzo-gate-12/12, ptq1-qat).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "science.ClaimRow": {
         "properties": {
           "at": {
@@ -7271,6 +7744,32 @@
             "type": "integer"
           },
           "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ConfirmWeightAuditIn": {
+        "properties": {
+          "artifact_key": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "family": {
+            "type": "string"
+          },
+          "gen": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "org": {
+            "type": "string"
+          },
+          "weight_sha256": {
             "type": "string"
           }
         },
@@ -7763,6 +8262,12 @@
       },
       "science.GenerationDetailOut": {
         "properties": {
+          "audits": {
+            "items": {
+              "$ref": "#/components/schemas/science.WeightAudit"
+            },
+            "type": "array"
+          },
           "benchmarks": {
             "additionalProperties": {
               "$ref": "#/components/schemas/science.BenchmarkScore"
@@ -7774,6 +8279,15 @@
           },
           "generation": {
             "$ref": "#/components/schemas/science.GenerationRecord"
+          },
+          "lease": {
+            "$ref": "#/components/schemas/science.GenerationLease"
+          },
+          "leases": {
+            "items": {
+              "$ref": "#/components/schemas/science.GenerationLease"
+            },
+            "type": "array"
           },
           "recent_runs": {
             "items": {
@@ -7791,6 +8305,58 @@
             "type": "string"
           },
           "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.GenerationLease": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "claimed_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "fencing_token": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "generation": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "renewed_at": {
+            "type": "string"
+          },
+          "species": {
+            "type": "string"
+          },
+          "track": {
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "work": {
             "type": "string"
           }
         },
@@ -7834,6 +8400,15 @@
           },
           "id": {
             "type": "string"
+          },
+          "lease": {
+            "$ref": "#/components/schemas/science.GenerationLease"
+          },
+          "leases": {
+            "items": {
+              "$ref": "#/components/schemas/science.GenerationLease"
+            },
+            "type": "array"
           },
           "license": {
             "type": "string"
@@ -8316,6 +8891,17 @@
             "description": "Total is how many subjects were ranked in the window — the org's active users, or\nthe active/opted-in orgs on the global board. It is the universe the ranks are\nout of, so it is normally larger than len(rows).",
             "format": "int64",
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "science.LeaseOut": {
+        "properties": {
+          "lease": {
+            "$ref": "#/components/schemas/science.GenerationLease"
+          },
+          "visibility": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -9512,6 +10098,202 @@
         },
         "type": "object"
       },
+      "science.ReleaseIndexEntry": {
+        "properties": {
+          "audit": {
+            "$ref": "#/components/schemas/science.WeightAudit"
+          },
+          "family": {
+            "type": "string"
+          },
+          "family_name": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "string"
+          },
+          "generation_name": {
+            "type": "string"
+          },
+          "lease": {
+            "$ref": "#/components/schemas/science.GenerationLease"
+          },
+          "leases": {
+            "items": {
+              "$ref": "#/components/schemas/science.GenerationLease"
+            },
+            "type": "array"
+          },
+          "species": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ReleaseIndexGroup": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/science.ReleaseIndexEntry"
+            },
+            "type": "array"
+          },
+          "family": {
+            "type": "string"
+          },
+          "family_name": {
+            "type": "string"
+          },
+          "species": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ReleaseIndexOut": {
+        "properties": {
+          "by_lineage": {
+            "items": {
+              "$ref": "#/components/schemas/science.ReleaseIndexGroup"
+            },
+            "type": "array"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/science.ReleaseIndexEntry"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/science.ReleaseIndexSummary"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.ReleaseIndexSummary": {
+        "properties": {
+          "active_leases": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "audited_artifacts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "branch_tracks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmed_artifacts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failing_artifacts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pending_artifacts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ready_artifacts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stale_artifacts": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_artifacts": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "science.ReleaseLeaseIn": {
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "fencing_token": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "gen": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "org": {
+            "type": "string"
+          },
+          "track": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.RenewLeaseIn": {
+        "properties": {
+          "agent_id": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "fencing_token": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gen": {
+            "type": "string"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "org": {
+            "type": "string"
+          },
+          "track": {
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "work": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "science.ResearchAllocationUpdate": {
         "properties": {
           "research_allocation_pct": {
@@ -10272,6 +11054,10 @@
           "family": {
             "type": "string"
           },
+          "fencing_token": {
+            "format": "int64",
+            "type": "integer"
+          },
           "formats": {
             "items": {
               "$ref": "#/components/schemas/science.FormatVariant"
@@ -10286,6 +11072,9 @@
             "type": "integer"
           },
           "gen": {
+            "type": "string"
+          },
+          "holder": {
             "type": "string"
           },
           "next_milestone": {
@@ -10316,6 +11105,9 @@
           "summary": {
             "type": "string"
           },
+          "track": {
+            "type": "string"
+          },
           "visibility": {
             "type": "string"
           },
@@ -10343,6 +11135,70 @@
         },
         "type": "object"
       },
+      "science.UpsertWeightAuditIn": {
+        "properties": {
+          "artifact_key": {
+            "type": "string"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/science.WeightAuditChecks"
+          },
+          "decode_tok_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "family": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "gate_program": {
+            "type": "string"
+          },
+          "gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gates_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gen": {
+            "type": "string"
+          },
+          "hf_repo": {
+            "type": "string"
+          },
+          "hf_revision": {
+            "type": "string"
+          },
+          "hf_sha256_match": {
+            "type": "boolean"
+          },
+          "org": {
+            "type": "string"
+          },
+          "peak_vram_gib": {
+            "format": "double",
+            "type": "number"
+          },
+          "track": {
+            "type": "string"
+          },
+          "ttft_ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "weight_sha256": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "science.UpstreamStatus": {
         "properties": {
           "detail": {
@@ -10356,6 +11212,137 @@
           },
           "status": {
             "description": "Status is ready, degraded, or unavailable.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.WeightAudit": {
+        "properties": {
+          "artifact_key": {
+            "type": "string"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/science.WeightAuditChecks"
+          },
+          "confirm_note": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "confirmed_at": {
+            "type": "string"
+          },
+          "confirmed_by": {
+            "type": "string"
+          },
+          "confirmed_sha256": {
+            "type": "string"
+          },
+          "decode_tok_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "family": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "gate_program": {
+            "type": "string"
+          },
+          "gates_passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gates_total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "generation": {
+            "type": "string"
+          },
+          "hf_repo": {
+            "type": "string"
+          },
+          "hf_revision": {
+            "type": "string"
+          },
+          "hf_sha256_match": {
+            "type": "boolean"
+          },
+          "hf_url": {
+            "type": "string"
+          },
+          "peak_vram_gib": {
+            "format": "double",
+            "type": "number"
+          },
+          "sha_verified": {
+            "type": "boolean"
+          },
+          "species": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "track": {
+            "type": "string"
+          },
+          "ttft_ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "updated_by": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          },
+          "weight_sha256": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.WeightAuditChecks": {
+        "properties": {
+          "benchmarks": {
+            "$ref": "#/components/schemas/science.AuditCheck"
+          },
+          "checksum_provenance": {
+            "$ref": "#/components/schemas/science.AuditCheck"
+          },
+          "identity": {
+            "$ref": "#/components/schemas/science.AuditCheck"
+          },
+          "performance": {
+            "$ref": "#/components/schemas/science.AuditCheck"
+          },
+          "privacy": {
+            "$ref": "#/components/schemas/science.AuditCheck"
+          },
+          "propaganda": {
+            "$ref": "#/components/schemas/science.AuditCheck"
+          },
+          "safety": {
+            "$ref": "#/components/schemas/science.AuditCheck"
+          }
+        },
+        "type": "object"
+      },
+      "science.WeightAuditOut": {
+        "properties": {
+          "audit": {
+            "$ref": "#/components/schemas/science.WeightAudit"
+          },
+          "visibility": {
             "type": "string"
           }
         },

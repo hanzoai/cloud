@@ -211,6 +211,21 @@ struct ChainOut {
     Governance   bytes       @72
 }
 
+struct ClaimLeaseIn {
+    Family     text @0
+    Gen        text @8
+    Org        text @16
+    Holder     text @24
+    AgentID    text @32
+    Work       text @40
+    Node       text @48
+    JobID      text @56
+    Track      text @64
+    Mode       text @72
+    TTLSeconds i64  @80
+    Force      bool @88
+}
+
 struct CommonsArtifact {
     ID                 text       @0
     Kind               text       @8
@@ -243,6 +258,16 @@ struct CommonsIn {
     Q               text @16
     Org             text @24
     IncludePrivate  bool @32
+}
+
+struct ConfirmWeightAuditIn {
+    Family       text @0
+    Gen          text @8
+    Org          text @16
+    ArtifactKey  text @24
+    WeightSHA256 text @32
+    Confirmed    bool @40
+    Note         text @48
 }
 
 struct DAOAllocationUpdate {
@@ -319,6 +344,11 @@ struct LeaderboardView {
     Total     i64         @64
     Available bool        @72
     Source    text        @80
+}
+
+struct LeaseOut {
+    Visibility text  @0
+    Lease      bytes @8
 }
 
 struct MemoryBank {
@@ -419,6 +449,48 @@ struct PulseView {
     Variety   bytes       @64
     Tries     list<bytes> @72
     Missing   list<text>  @80
+}
+
+struct ReleaseIndexIn {
+    Species        text @0
+    Family         text @8
+    Status         text @16
+    Confirmed      text @24
+    Org            text @32
+    IncludePrivate bool @40
+}
+
+struct ReleaseIndexOut {
+    Visibility text        @0
+    Summary    bytes       @8
+    Data       list<bytes> @16
+    ByLineage  list<bytes> @24
+    Total      i64         @32
+}
+
+struct ReleaseLeaseIn {
+    Family       text @0
+    Gen          text @8
+    Org          text @16
+    Holder       text @24
+    AgentID      text @32
+    Track        text @40
+    FencingToken i64  @48
+    Force        bool @56
+}
+
+struct RenewLeaseIn {
+    Family       text @0
+    Gen          text @8
+    Org          text @16
+    Holder       text @24
+    AgentID      text @32
+    Track        text @40
+    FencingToken i64  @48
+    TTLSeconds   i64  @56
+    Work         text @64
+    Node         text @72
+    JobID        text @80
 }
 
 struct ResearchAllocationUpdate {
@@ -546,6 +618,9 @@ struct UpdateGenerationIn {
     ReceiptRefs      list<text>  @120
     Formats          list<bytes> @128
     Blockers         list<text>  @136
+    FencingToken     i64         @144
+    Holder           text        @152
+    Track            text        @160
 }
 
 struct UpdatesIn {
@@ -556,6 +631,32 @@ struct UpdatesIn {
     Limit          i64  @32
     Org            text @40
     IncludePrivate bool @48
+}
+
+struct UpsertWeightAuditIn {
+    Family        text      @0
+    Gen           text      @8
+    Org           text      @16
+    ArtifactKey   text      @24
+    Format        text      @32
+    HFRepo        text      @40
+    HFRevision    text      @48
+    WeightSHA256  text      @56
+    HFSHA256Match bool      @64
+    DecodeTokS    list<f64> @72
+    TTFTMS        list<f64> @80
+    PeakVRAMGiB   list<f64> @88
+    GateProgram   text      @96
+    GatesPassed   i64       @104
+    GatesTotal    i64       @112
+    Track         text      @120
+    Visibility    text      @128
+    Checks        bytes     @136
+}
+
+struct WeightAuditOut {
+    Visibility text  @0
+    Audit      bytes @8
 }
 
 struct ZooAncestorsOut {
@@ -1464,6 +1565,11 @@ interface science {
     get_zoo_memory_banks(req: MemoryBanksIn) returns (rep: MemoryBanksOut)
     # Returns one Shared Memory Bank by ID, enforcing scope visibility.
     get_zoo_memory_banks_by_id(req: MemoryBankIDIn) returns (rep: MemoryBank)
+    # Returns the complete flat and lineage-indexed Release Audit
+    # Matrix across every visible AI species and generation (Zen 1–8 + specialist
+    # species), combining catalog weights, per-weight audit checks, active leases,
+    # and confirmation sign-offs while strictly enforcing privacy isolation.
+    get_zoo_release_index(req: ReleaseIndexIn) returns (rep: ReleaseIndexOut)
     # Provides a filterable, cursor-paginated explorer across all visible
     # training, evolution, inference, systems, memory, federated, and benchmark runs.
     get_zoo_runs(req: RunsIn) returns (rep: RunsOut)
@@ -1707,6 +1813,25 @@ interface science {
     # confirmatory, replication, or qualification studies, and confirmatory-class
     # studies freeze a deterministic pre-registration hash.
     post_science_studies(req: studyIn) returns (rep: Study)
+    # Upserts a per-weight audit record strictly bound to
+    # weight_sha256, rejects 2-bit ternary pretenders (422), automatically flags
+    # stale/copied receipts when measured_sha256 != weight_sha256, and broadcasts
+    # an event-driven SSE audit_updated event.
+    post_zoo_families_by_family_generations_by_gen_audits(req: UpsertWeightAuditIn) returns (rep: WeightAuditOut)
+    # Atomically claims or idempotently renews a generation
+    # lease (exclusive when track=="", or parallel branch track when track!="")
+    # with TTL and a monotonically increasing fencing token.
+    post_zoo_families_by_family_generations_by_gen_claim(req: ClaimLeaseIn) returns (rep: LeaseOut)
+    # Records or revokes explicit release sign-off for a
+    # specific audited weight artifact, verifying weight_sha256 matches the
+    # current audited digest (409 Conflict on digest mismatch or stale checks).
+    post_zoo_families_by_family_generations_by_gen_confirm(req: ConfirmWeightAuditIn) returns (rep: WeightAuditOut)
+    # Atomically releases an active generation lease when
+    # holder and fencing_token match (or SuperAdmin sets force: true).
+    post_zoo_families_by_family_generations_by_gen_release(req: ReleaseLeaseIn) returns (rep: LeaseOut)
+    # Atomically extends an active lease if and only if the
+    # caller matches both holder and current fencing_token and the lease is live.
+    post_zoo_families_by_family_generations_by_gen_renew(req: RenewLeaseIn) returns (rep: LeaseOut)
     # Appends a chronological milestone or operator update to the
     # shared Zoo feed and broadcasts an update_posted event to live SSE clients.
     post_zoo_updates(req: ZooUpdatePostIn) returns (rep: ZooUpdateEntry)
@@ -1731,7 +1856,7 @@ interface science {
 }
 
 # ---------------------------------------------------------------------
-# 76 op(s) here. What follows is what this schema does not carry.
+# 82 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (5) — the value does not cross, and nothing fails:
 #   Preset.At  time.Time  (empty message)
@@ -1775,7 +1900,7 @@ interface science {
 #   post_zoo_models_by_id_status  ModelDetailOut  zoo.ModelDetailOut  (reaches one)
 #   put_zoo_families_by_family_generations_by_gen  GenerationDetailOut  zoo.GenerationDetailOut  (reaches one)
 #
-# opaque (108) — crosses, arrives without its name:
+# opaque (114) — crosses, arrives without its name:
 #   ActivityView.Days  leaderboard.ActivityPoint (list element)
 #   ActivityView.Totals  leaderboard.ActivityTotals
 #   Analysis.Outcomes  experiment.Outcome (list element)
@@ -1818,6 +1943,7 @@ interface science {
 #   HealthOut.Upstreams  zoo.HealthUpstreams
 #   LeaderboardView.Rows  leaderboard.LeaderboardRow (list element)
 #   LeaderboardView.Self  leaderboard.SelfRank
+#   LeaseOut.Lease  zoo.GenerationLease
 #   MemoryBank.Monetization  zoo.MonetizationSpec
 #   MemoryBanksOut.Data  zoo.MemoryBank (list element)
 #   PayoutsOut.Allocation  leaderboard.ResearchAllocationView
@@ -1831,6 +1957,9 @@ interface science {
 #   PulseView.Tokens  leaderboard.PulseSeries
 #   PulseView.Tries  leaderboard.PulseTally (list element)
 #   PulseView.Variety  leaderboard.PulseSeries
+#   ReleaseIndexOut.ByLineage  zoo.ReleaseIndexGroup (list element)
+#   ReleaseIndexOut.Data  zoo.ReleaseIndexEntry (list element)
+#   ReleaseIndexOut.Summary  zoo.ReleaseIndexSummary
 #   RunsOut.Data  zoo.ZooRun (list element)
 #   StandingView.Rows  leaderboard.StandingRow (list element)
 #   StandingView.Self  leaderboard.StandingSelf
@@ -1840,6 +1969,8 @@ interface science {
 #   Topology.Operations  science.OperationBinding (list element)
 #   Trial.Arms  experiment.Arm (list element)
 #   UpdateGenerationIn.Formats  zoo.FormatVariant (list element)
+#   UpsertWeightAuditIn.Checks  zoo.WeightAuditChecks
+#   WeightAuditOut.Audit  zoo.WeightAudit
 #   ZooAncestorsOut.Ancestors  zoo.ZooAncestorNode (list element)
 #   ZooAncestorsOut.Edges  zoo.ZooLineageEdge (list element)
 #   ZooAncestorsOut.LineageSummary  zoo.ZooLineageSummary
@@ -1885,6 +2016,7 @@ interface science {
 #   studyIn.ExpectedRuns  science.PlannedRun (list element)
 #   studyList.Data  science.Study (list element)
 #
-# renamed (2) — spelled differently here than on every other surface:
+# renamed (3) — spelled differently here than on every other surface:
 #   get_zoo_memory-banks  ->  get_zoo_memory_banks
 #   get_zoo_memory-banks_by_id  ->  get_zoo_memory_banks_by_id
+#   get_zoo_release-index  ->  get_zoo_release_index
