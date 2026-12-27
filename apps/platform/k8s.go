@@ -1659,12 +1659,12 @@ func solveSecrets(l lane, buildCtx string, github bool) []solveSecret {
 
 // buildkitRootlessImage runs as uid 1000 inside Kata, under rootlessContext and
 // processSandboxOff (sandbox_runtime.go), which are what its rootlesskit needs.
-// Pinned to our approved GHCR mirror by immutable digest so approved-image-registries
-// admits every BuildKit Job pod.
+// Pinned to our approved oci.hanzo.ai mirror by immutable digest so
+// approved-image-registries admits every BuildKit Job pod.
 //
 // v0.26 takes a tag that moved under a kept checkout (moby/buildkit#6259); older
 // ones fail the fetch. universe's warm builder runs the same release.
-const buildkitRootlessImage = "ghcr.io/hanzoai/buildkit:v0.26.3-rootless@sha256:6e4ce23cb3b49bdb2d6211e5a3c5bfe70aebf36cc8c7b94a765acc02dace718f"
+const buildkitRootlessImage = "oci.hanzo.ai/hanzoai/buildkit:v0.26.3-rootless@sha256:d2d84019c976ee62863bb5eb0c98c796a324cfbecb220d692119184382def15e"
 
 // buildCacheLimit bounds the buildkitd emptyDir — the build's whole working set,
 // and the only thing in the pod that grows without bound.
