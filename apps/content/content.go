@@ -125,7 +125,19 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/generate", o.postGenerate,
 		zip.WithStatus(http.StatusCreated, http.StatusPaymentRequired))
 	g.Post("/publish", o.postPublish)
+	g.Post("/latex/render", o.postLatexRender)
+	g.Post("/import", o.postImport)
+	g.Post("/audit", o.postAudit)
+	g.Post("/arxiv/package", o.postArxivPackage)
 	g.Post("/:doctype/:name/transition", o.postTransition)
+
+	// Backend-driven public feeds (spec.Open, declared in feeds.go init):
+	// ONLY Published items, zero drafts.
+	g.Get("/feed/posts", o.getFeedPosts)
+	g.Get("/feed/posts/:slug", o.getFeedPost)
+	g.Get("/feed/papers", o.getFeedPapers)
+	g.Get("/feed/papers/:slug", o.getFeedPaper)
+	g.Get("/feed/model-cards/:model_id", o.getFeedModelCard)
 }
 
 // Shutdown releases the mounted singleton. Idempotent; content owns no store, so this
@@ -204,18 +216,25 @@ func (o contentOps) getBoard(ctx context.Context, in *boardQuery) (*boardPage, e
 	}
 	limit := limitOf(in.Limit, 200)
 
-	filters := map[string]string{}
-	if status := strings.TrimSpace(in.Status); status != "" {
-		if !IsStatus(status) {
-			return nil, zip.ErrBadRequest("unknown status: " + status)
+	statusFilter := strings.TrimSpace(in.Status)
+	var marketingStatus, paperStatus string
+	if statusFilter != "" {
+		switch {
+		case IsStatus(statusFilter):
+			marketingStatus = statusFilter
+			if ps, ok := NormalizePaperStatus(statusFilter); ok {
+				paperStatus = ps
+			}
+		case IsPaperStatus(statusFilter):
+			paperStatus = statusFilter
+			marketingStatus = strings.ToLower(strings.ReplaceAll(statusFilter, " ", "_"))
+		default:
+			return nil, zip.ErrBadRequest("unknown status: " + statusFilter)
 		}
-		filters[StatusField] = status
 	}
-	if project := strings.TrimSpace(in.Project); project != "" {
-		filters["project"] = project
-	}
+	project := strings.TrimSpace(in.Project)
 
-	types := publishableDocTypes
+	types := boardDocTypes
 	if only := strings.TrimSpace(in.DocType); only != "" {
 		id, ok := publishable(only)
 		if !ok {
@@ -227,7 +246,21 @@ func (o contentOps) getBoard(ctx context.Context, in *boardQuery) (*boardPage, e
 	items := make([]boardItem, 0, limit)
 	for _, dt := range types {
 		if !framework.Installed(ctx, org, dt) {
-			continue // honest skip — the org has not installed the marketing module
+			continue // honest skip — the org has not installed this module
+		}
+		filters := map[string]string{}
+		if statusFilter != "" {
+			if dt == DocTypePaper || dt == DocTypePost {
+				if paperStatus == "" {
+					continue // e.g. queued/archived do not exist on cms.Paper
+				}
+				filters[StatusField] = paperStatus
+			} else {
+				filters[StatusField] = marketingStatus
+			}
+		}
+		if project != "" {
+			filters["project"] = project
 		}
 		docs, err := framework.Search(ctx, org, dt, filters, limit)
 		if err != nil {
@@ -250,6 +283,10 @@ type channelList struct {
 	// Data is every social channel the caller's org has connected, disabled ones
 	// included (Disabled says which).
 	Data []Channel `json:"data"`
+	// Research is the canonical first-party Hanzo research and editorial
+	// publishing channels (cms.hanzo.ai, papers.hanzo.ai, blog.hanzo.ai,
+	// zenlm.io, zoo).
+	Research []Channel `json:"research,omitempty"`
 }
 
 // GetChannels lists the distribution channels the caller's org has connected — the
@@ -264,7 +301,7 @@ func (o contentOps) getChannels(ctx context.Context, _ *cloud.Unit) (*channelLis
 	if err != nil {
 		return nil, opErr(err)
 	}
-	return &channelList{Data: chans}, nil
+	return &channelList{Data: chans, Research: ResearchChannels()}, nil
 }
 
 // Publish distributes one CMS content item to the channels recorded on it and
@@ -426,6 +463,10 @@ type TransitionResult struct {
 	// lifestyle. Absent for everything else, so absence reads as "not catalog
 	// imagery" rather than "the catalog failed".
 	Storefront *StorefrontResult `json:"storefront,omitempty"`
+	// Zoo is the /v1/zoo curated citation claims bridge outcome, present ONLY when
+	// a cms.Paper or cms.Post with non-empty zoo_models transitions to Published.
+	// Absent for Draft, In Review, Approved, and marketing DocTypes.
+	Zoo *ZooBridgeResult `json:"zoo,omitempty"`
 }
 
 // Transition moves a content item to a new lifecycle state and, when that state
@@ -445,39 +486,17 @@ func Transition(ctx context.Context, org, doctype, name, to, scheduleAt string) 
 	if !ok {
 		return TransitionResult{}, errUnknownDocType
 	}
-	if !IsStatus(to) {
+	targetTo, distributing, ok := normalizeTransitionTarget(id, to)
+	if !ok {
 		return TransitionResult{}, fmt.Errorf("%w: %q", errUnknownStatus, to)
 	}
 
-	// On the ONE edge that distributes, the item's publish lease covers this WHOLE
-	// function — read, edge-check, status write and fan-out — not just the fan-out.
-	//
-	// The status write below carries the entire document, external_ids included, and
-	// it cannot carry less: UpdateData replaces the document, so a field left out of
-	// the map is deleted rather than preserved. The snapshot it writes is read at the
-	// top of this function, BEFORE any fan-out. Two concurrent transitions to
-	// published therefore interleave as: both read an empty skip-set, A publishes and
-	// records its external_ids, B's stale snapshot writes that skip-set back to empty,
-	// and B's fan-out — itself correctly leased, correctly re-reading — finds nothing
-	// to skip and posts the item a second time. The lease inside Publish cannot see
-	// this, because the erasure happens outside it. Measured at ~7% of runs before
-	// this widened, which is a gate that reddens at random rather than a bug anyone
-	// could reproduce on demand.
-	//
-	// Holding it here makes the loser's read happen after the winner's record: it sees
-	// status=published (a legal no-op edge, CanTransition returns true for from==to),
-	// re-stamps the same status, and its fan-out skips every channel already on record.
-	// One post, both callers succeed.
-	if entersDistribution(to) {
-		lease, ok, err := framework.AcquireLease(ctx, org, publishLeaseKey(doctype, name), publishLeaseTTL, publishLeaseWait)
+	if distributing {
+		lease, ok, err := framework.AcquireLease(ctx, org, publishLeaseKey(id.String(), name), publishLeaseTTL, publishLeaseWait)
 		if err != nil {
 			return TransitionResult{}, err
 		}
 		if !ok {
-			// A live publisher held the item for the whole wait window. Refusing is the
-			// honest answer and the safe one: this call cannot write the document without
-			// erasing ids that publisher is still recording, so it writes nothing and says
-			// so. 409, retryable — the caller re-transitions and takes the no-op path.
 			return TransitionResult{}, errPublishBusy
 		}
 		defer func() { _ = lease.Release(ctx) }()
@@ -489,15 +508,27 @@ func Transition(ctx context.Context, org, doctype, name, to, scheduleAt string) 
 	}
 	from := statusOf(&doc)
 	if from == "" {
-		from = StatusDraft
+		if id == DocTypePaper || id == DocTypePost {
+			from = PaperStatusDraft
+		} else {
+			from = StatusDraft
+		}
 	}
-	if !CanTransition(from, to) {
-		return TransitionResult{}, fmt.Errorf("%w %q → %q", errIllegalTransition, from, to)
+	if !canDocTransition(id, from, targetTo) {
+		return TransitionResult{}, fmt.Errorf("%w %q → %q", errIllegalTransition, from, targetTo)
+	}
+
+	// Fail-closed pre-publish Brand, Privacy & HIP-0311 Scientific Honesty audit
+	// gate: blocks any transition to Published when an error-severity finding exists.
+	if distributing {
+		if auditRes := AuditDocument(id, doc); !auditRes.Passed {
+			return TransitionResult{}, formatAuditError(auditRes)
+		}
 	}
 
 	data := cloneData(doc.Data)
-	data[StatusField] = to
-	stampTimestamps(data, to, scheduleAt)
+	data[StatusField] = targetTo
+	stampTimestamps(data, targetTo, scheduleAt)
 	// TRUSTED write: Transition is the server op that stamps the server-managed
 	// published_at (and preserves external_ids), so it wraps the context to pass the
 	// enforceServerOwned gate. The enforceLifecycle gate still runs — the trusted marker
@@ -506,24 +537,60 @@ func Transition(ctx context.Context, org, doctype, name, to, scheduleAt string) 
 		return TransitionResult{}, err
 	}
 
-	res := TransitionResult{DocType: doctype, Name: name, From: from, To: to}
-	if entersDistribution(to) {
+	res := TransitionResult{DocType: doctype, Name: name, From: from, To: targetTo}
+	if distributing {
 		// publishHeld, not Publish: this call already holds the item's publish lease
 		// (above), and the lease is not reentrant.
 		pr, perr := publishHeld(ctx, org, PublishInput{DocType: doctype, Name: name, ScheduleAt: scheduleAt})
 		if perr != nil {
 			// Never fatal — the status IS updated; distribution can be retried.
 			s.Log.Warn("distribution on transition failed (status updated)",
-				"doctype", doctype, "name", name, "to", to, "err", perr)
+				"doctype", doctype, "name", name, "to", targetTo, "err", perr)
 			pr = PublishResult{Status: distributionState(perr)}
 		}
 		res.Distribution = &pr
+		if pr.Zoo != nil {
+			res.Zoo = pr.Zoo
+		} else if id == DocTypePaper || id == DocTypePost {
+			// If publishHeld errored before reaching the Zoo bridge, still dispatch
+			// claims for explicitly Published Paper/Post documents with zoo_models.
+			if updated, gerr := framework.Get(ctx, org, id, name); gerr == nil {
+				res.Zoo = DispatchZooClaims(ctx, org, id, updated)
+			}
+		}
 		// Catalog fan-out: a published product Asset becomes the storefront product
 		// image (Listing headerImage), keyed by design == slug. Best-effort and skipped
 		// for non-catalog items (StorefrontPublish returns nil) — never fatal.
 		res.Storefront = StorefrontPublish(ctx, org, doctype, name)
 	}
 	return res, nil
+}
+
+func normalizeTransitionTarget(id framework.ID, to string) (normalized string, distributing bool, ok bool) {
+	switch id {
+	case DocTypePaper:
+		n, valid := NormalizePaperStatus(to)
+		return n, n == PaperStatusPublished, valid
+	case DocTypePost:
+		n, valid := NormalizePostStatus(to)
+		return n, n == PaperStatusPublished, valid
+	default:
+		if !IsStatus(to) {
+			return "", false, false
+		}
+		return to, entersDistribution(to), true
+	}
+}
+
+func canDocTransition(id framework.ID, from, to string) bool {
+	switch id {
+	case DocTypePaper:
+		return CanPaperTransition(from, to)
+	case DocTypePost:
+		return CanPostTransition(from, to)
+	default:
+		return CanTransition(from, to)
+	}
 }
 
 // ---- helpers ----
@@ -569,7 +636,7 @@ func boardItemFrom(dt framework.ID, d framework.Document) boardItem {
 // every content type.
 func stampTimestamps(data map[string]any, to, scheduleAt string) {
 	switch to {
-	case StatusPublished:
+	case StatusPublished, PaperStatusPublished:
 		data["published_at"] = time.Now().UTC().Format(time.RFC3339)
 	case StatusQueued:
 		if scheduleAt != "" {
@@ -642,6 +709,8 @@ func opErr(err error) error {
 		return zip.Errorf(http.StatusServiceUnavailable, "content subsystem unavailable")
 	case errors.Is(err, errModuleNotInstalled):
 		return zip.Errorf(http.StatusConflict, "install the marketing module first: POST /v1/framework/modules/marketing/install")
+	case errors.Is(err, errCMSModuleNotInstalled):
+		return zip.Errorf(http.StatusConflict, "install the cms module first: POST /v1/framework/modules/cms/install")
 	case errors.Is(err, errUnknownDocType):
 		return zip.ErrNotFound("unknown content type")
 	case errors.Is(err, errUnknownStatus):
@@ -652,6 +721,8 @@ func opErr(err error) error {
 		return zip.ErrBadRequest(err.Error())
 	case errors.Is(err, errIllegalTransition):
 		return zip.Errorf(http.StatusConflict, "%v", err)
+	case errors.Is(err, errAuditFailed):
+		return zip.Errorf(http.StatusUnprocessableEntity, "%v", err)
 	case errors.Is(err, errPublishBusy):
 		// Same 409 the illegal edge answers with, for the same reason: the request
 		// conflicts with the item's current state. Nothing was written and nothing was

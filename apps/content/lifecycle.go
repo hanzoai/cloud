@@ -129,6 +129,109 @@ type stateGraph struct {
 	// boundary — this is the whole rule, not a hint for the UI. A state never
 	// lists itself; a move that changes nothing is always legal.
 	Transitions map[string][]string `json:"transitions"`
+	// Paper is the four-stage editorial lifecycle for native LaTeX cms.Paper
+	// manuscripts (Draft → In Review → Approved → Published), returned alongside
+	// the marketing graph so consoles render both boards from one contract.
+	Paper *paperStateGraph `json:"paper,omitempty"`
+}
+
+// paperStateGraph is the editorial state machine for cms.Paper documents.
+type paperStateGraph struct {
+	// States is every Paper lifecycle state in canonical order: Draft, In Review,
+	// Approved, Published.
+	States []string `json:"states"`
+	// Initial is the state every new Paper starts in — "Draft".
+	Initial string `json:"initial"`
+	// Live is the ONE state that makes a Paper publicly readable and eligible for
+	// /v1/zoo research claim dispatch — "Published".
+	Live string `json:"live"`
+	// Transitions maps each Paper state to its legal successor states.
+	Transitions map[string][]string `json:"transitions"`
+}
+
+// Paper editorial lifecycle constants matching cms.Paper's Select field options:
+// Draft → In Review → Approved → Published (with send-back to Draft).
+const (
+	PaperStatusDraft     = "Draft"
+	PaperStatusInReview  = "In Review"
+	PaperStatusApproved  = "Approved"
+	PaperStatusPublished = "Published"
+)
+
+var paperStatuses = []string{
+	PaperStatusDraft, PaperStatusInReview, PaperStatusApproved, PaperStatusPublished,
+}
+
+var paperTransitions = map[string]map[string]bool{
+	PaperStatusDraft:     {PaperStatusInReview: true},
+	PaperStatusInReview:  {PaperStatusApproved: true, PaperStatusDraft: true},
+	PaperStatusApproved:  {PaperStatusPublished: true, PaperStatusDraft: true},
+	PaperStatusPublished: {PaperStatusDraft: true},
+}
+
+// IsPaperStatus reports whether s is a defined Paper editorial state.
+func IsPaperStatus(s string) bool {
+	_, ok := paperTransitions[s]
+	return ok
+}
+
+// NormalizePaperStatus maps either canonical Title Case ("In Review") or snake_case
+// ("in_review") into cms.Paper's canonical Select value.
+func NormalizePaperStatus(s string) (string, bool) {
+	switch s {
+	case PaperStatusDraft, StatusDraft:
+		return PaperStatusDraft, true
+	case PaperStatusInReview, StatusInReview:
+		return PaperStatusInReview, true
+	case PaperStatusApproved, StatusApproved:
+		return PaperStatusApproved, true
+	case PaperStatusPublished, StatusPublished:
+		return PaperStatusPublished, true
+	default:
+		return "", false
+	}
+}
+
+// CanPaperTransition reports whether from→to is a legal cms.Paper edge.
+func CanPaperTransition(from, to string) bool {
+	if from == to {
+		return IsPaperStatus(from)
+	}
+	return paperTransitions[from][to]
+}
+
+// PaperTransitions returns the legal successor states of a Paper state.
+func PaperTransitions(from string) []string {
+	edges := paperTransitions[from]
+	out := make([]string, 0, len(edges))
+	for _, s := range paperStatuses {
+		if edges[s] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// NormalizePostStatus maps either Title Case ("Published") or lowercase ("published")
+// into cms.Post's canonical two-state Select value (Draft | Published).
+func NormalizePostStatus(s string) (string, bool) {
+	switch s {
+	case PaperStatusDraft, StatusDraft:
+		return PaperStatusDraft, true
+	case PaperStatusPublished, StatusPublished:
+		return PaperStatusPublished, true
+	default:
+		return "", false
+	}
+}
+
+// CanPostTransition reports whether from→to is a legal cms.Post edge.
+func CanPostTransition(from, to string) bool {
+	if _, ok := NormalizePostStatus(from); !ok {
+		return false
+	}
+	_, ok := NormalizePostStatus(to)
+	return ok
 }
 
 func lifecycleGraph() stateGraph {
@@ -136,5 +239,20 @@ func lifecycleGraph() stateGraph {
 	for _, s := range statuses {
 		tx[s] = Transitions(s)
 	}
-	return stateGraph{States: statuses, Initial: StatusDraft, Live: StatusPublished, Transitions: tx}
+	ptx := make(map[string][]string, len(paperStatuses))
+	for _, s := range paperStatuses {
+		ptx[s] = PaperTransitions(s)
+	}
+	return stateGraph{
+		States:      statuses,
+		Initial:     StatusDraft,
+		Live:        StatusPublished,
+		Transitions: tx,
+		Paper: &paperStateGraph{
+			States:      paperStatuses,
+			Initial:     PaperStatusDraft,
+			Live:        PaperStatusPublished,
+			Transitions: ptx,
+		},
+	}
 }

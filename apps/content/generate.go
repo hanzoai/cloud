@@ -166,7 +166,7 @@ func Generate(ctx context.Context, org string, in GenerateInput) (GenerateResult
 	if s == nil {
 		return GenerateResult{}, errNotMounted
 	}
-	id, ok := publishable(in.DocType)
+	id, ok := marketingDocType(in.DocType)
 	if !ok {
 		return GenerateResult{}, fmt.Errorf("%w: %q", errUnknownDocType, in.DocType)
 	}
@@ -192,16 +192,33 @@ func Generate(ctx context.Context, org string, in GenerateInput) (GenerateResult
 	return GenerateResult{DocType: saved.DocType.String(), Name: saved.Name, Status: StatusDraft}, nil
 }
 
-// publishable resolves a wire address to the marketing DocType it names. It is
-// the ONE place a client-supplied doctype becomes an identity, so nothing further
-// in this lane handles a doctype it has not already recognised.
-func publishable(addr string) (framework.ID, bool) {
+// marketingDocType resolves a wire address to one of the marketing DocTypes
+// (Campaign, SocialPost, Asset) supported by AI/studio generation.
+func marketingDocType(addr string) (framework.ID, bool) {
 	for _, id := range publishableDocTypes {
 		if id.String() == addr {
 			return id, true
 		}
 	}
 	return framework.ID{}, false
+}
+
+// publishable resolves a wire address to a content DocType handled by the
+// editorial board, lifecycle transition, and publish endpoints: marketing
+// DocTypes (Campaign, SocialPost, Asset) plus native CMS Paper and Post
+// (accepted as either "cms.Paper"/"Paper" and "cms.Post"/"Post").
+func publishable(addr string) (framework.ID, bool) {
+	if id, ok := marketingDocType(addr); ok {
+		return id, true
+	}
+	switch strings.TrimSpace(addr) {
+	case DocTypePaper.String(), DocTypePaper.Name:
+		return DocTypePaper, true
+	case DocTypePost.String(), DocTypePost.Name:
+		return DocTypePost, true
+	default:
+		return framework.ID{}, false
+	}
 }
 
 // ---- copy generation: prompt engineering + per-DocType shaping ----

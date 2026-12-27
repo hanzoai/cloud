@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/apps/framework"
+	"hanzo.ai/cloud/sdk"
 )
 
 const (
@@ -165,6 +166,10 @@ type PublishResult struct {
 	// flattened into one verdict. A channel the org has not connected appears here
 	// as failed with "channel not connected".
 	Results []ChannelResult `json:"results,omitempty"`
+	// Zoo is the /v1/zoo curated citation claims dispatch outcome when publishing
+	// an explicitly Published cms.Paper or cms.Post with non-empty zoo_models.
+	// Absent for Draft/In Review/Approved items and marketing DocTypes.
+	Zoo *ZooBridgeResult `json:"zoo,omitempty"`
 }
 
 // Publish distributes a CMS content item to its channels and records the returned post
@@ -176,7 +181,8 @@ func Publish(ctx context.Context, org string, in PublishInput) (PublishResult, e
 	if s == nil {
 		return PublishResult{}, errNotMounted
 	}
-	if _, ok := distributable(in.DocType); !ok {
+	id, ok := distributable(in.DocType)
+	if !ok {
 		return PublishResult{}, errUnknownDocType
 	}
 
@@ -191,7 +197,7 @@ func Publish(ctx context.Context, org string, in PublishInput) (PublishResult, e
 	// NOT guaranteed same-process — only a shared-store lease makes them contend. Whoever
 	// holds it publishes; a contender re-reads the now-recorded skip-set after it releases
 	// and posts only what is left (nothing, in the common case) — exactly once per channel.
-	lease, ok, err := framework.AcquireLease(ctx, org, publishLeaseKey(in.DocType, in.Name), publishLeaseTTL, publishLeaseWait)
+	lease, ok, err := framework.AcquireLease(ctx, org, publishLeaseKey(id.String(), in.Name), publishLeaseTTL, publishLeaseWait)
 	if err != nil {
 		return PublishResult{}, err
 	}
@@ -239,6 +245,15 @@ func publishHeld(ctx context.Context, org string, in PublishInput) (PublishResul
 	// authoritative — no other publisher can be mid-fan-out — so a re-read by a contender
 	// after this call releases sees the ids this call recorded and skips them.
 	existing := existingExternalIDs(doc.Data)
+
+	// Native CMS Paper/Post publishing: route first-party research channels
+	// (cms.hanzo.ai, papers.hanzo.ai, blog.hanzo.ai, zenlm.io, zoo) plus the
+	// /v1/zoo claims bridge, and forward any remaining social channels to the
+	// social Distributor.
+	if id == DocTypePaper || id == DocTypePost {
+		return publishResearchItem(ctx, s, org, id, in, doc, existing)
+	}
+
 	req := distributeRequestFromDoc(doc.Data)
 	req.ScheduleAt = strings.TrimSpace(in.ScheduleAt)
 	req.Distributed = boolSet(existing)
@@ -270,6 +285,181 @@ func publishHeld(ctx context.Context, org string, in PublishInput) (PublishResul
 		ExternalIDs: merged,
 		Results:     res.Channels,
 	}, nil
+}
+
+// publishResearchItem publishes a cms.Paper or cms.Post across first-party
+// research channels (cms.hanzo.ai, papers.hanzo.ai, blog.hanzo.ai, zenlm.io, zoo)
+// and any additional social channels, dispatching /v1/zoo citation claims ONLY
+// when the document is explicitly Published.
+func publishResearchItem(
+	ctx context.Context,
+	s *cloud.Service[state],
+	org string,
+	id framework.ID,
+	in PublishInput,
+	doc framework.Document,
+	existing map[string]string,
+) (PublishResult, error) {
+	req := distributeRequestFromDoc(doc.Data)
+	req.ScheduleAt = strings.TrimSpace(in.ScheduleAt)
+	req.Distributed = boolSet(existing)
+	req.Key = "content/" + id.String() + "/" + in.Name
+
+	requested := req.Channels
+	if len(requested) == 0 {
+		if id == DocTypePaper {
+			requested = []string{"papers.hanzo.ai"}
+		} else {
+			requested = []string{"blog.hanzo.ai"}
+		}
+		if strings.TrimSpace(dataString(doc.Data, "zoo_models")) != "" {
+			requested = append(requested, "zoo")
+		}
+	}
+
+	var researchTargets []Channel
+	var socialTokens []string
+	seenResearch := make(map[string]bool)
+	for _, tok := range requested {
+		if ch, ok := lookupResearchChannel(tok); ok {
+			if !seenResearch[ch.ID] {
+				seenResearch[ch.ID] = true
+				researchTargets = append(researchTargets, ch)
+			}
+			continue
+		}
+		socialTokens = append(socialTokens, tok)
+	}
+
+	slug := strings.TrimSpace(dataString(doc.Data, "slug"))
+	if slug == "" {
+		slug = in.Name
+	}
+
+	fresh := make(map[string]string)
+	var results []ChannelResult
+	var zooRes *ZooBridgeResult
+	zooDispatched := false
+
+	for _, ch := range researchTargets {
+		if ch.ID == "zoo" {
+			zooDispatched = true
+			if !isDocPublished(id, doc) {
+				results = append(results, ChannelResult{
+					Channel:  ch.ID,
+					Provider: ch.Provider,
+					Status:   "failed",
+					Error:    "document must be Published before dispatching /v1/zoo claims",
+				})
+				continue
+			}
+			zooRes = DispatchZooClaims(ctx, org, id, doc)
+			if zooRes == nil {
+				results = append(results, ChannelResult{
+					Channel:  ch.ID,
+					Provider: ch.Provider,
+					Status:   "failed",
+					Error:    "no zoo_models linked on document",
+				})
+				continue
+			}
+			extID := "paper-" + slug
+			if id == DocTypePost {
+				extID = "post-" + slug
+			}
+			switch zooRes.Status {
+			case "dispatched", "partial":
+				fresh[ch.ID] = extID
+				results = append(results, ChannelResult{Channel: ch.ID, Provider: ch.Provider, Status: "distributed", ExternalID: extID})
+			case "not_configured":
+				results = append(results, ChannelResult{Channel: ch.ID, Provider: ch.Provider, Status: "submitted", ExternalID: extID})
+				fresh[ch.ID] = extID
+			default:
+				results = append(results, ChannelResult{Channel: ch.ID, Provider: ch.Provider, Status: "failed", Error: strings.Join(zooRes.Errors, "; ")})
+			}
+			continue
+		}
+
+		// Pull-based first-party web surfaces (cms.hanzo.ai, papers.hanzo.ai,
+		// blog.hanzo.ai, zenlm.io): site reads live Published documents directly.
+		if !isDocPublished(id, doc) {
+			results = append(results, ChannelResult{
+				Channel:  ch.ID,
+				Provider: ch.Provider,
+				Status:   "failed",
+				Error:    "document must be Published to appear on " + ch.ID,
+			})
+			continue
+		}
+		if prevID, already := existing[ch.ID]; already {
+			results = append(results, ChannelResult{Channel: ch.ID, Provider: ch.Provider, Status: "distributed", ExternalID: prevID})
+			continue
+		}
+		pubURL := researchChannelURL(ch.ID, id, slug)
+		fresh[ch.ID] = pubURL
+		results = append(results, ChannelResult{Channel: ch.ID, Provider: ch.Provider, Status: "distributed", ExternalID: pubURL})
+	}
+
+	// If zoo wasn't explicitly listed in channels but the Published item links
+	// zoo_models, still invoke the Zoo bridge once.
+	if !zooDispatched && isDocPublished(id, doc) && strings.TrimSpace(dataString(doc.Data, "zoo_models")) != "" {
+		zooRes = DispatchZooClaims(ctx, org, id, doc)
+	}
+
+	scheduled := false
+	if len(socialTokens) > 0 {
+		sreq := req
+		sreq.Channels = socialTokens
+		sres, serr := s.State.dist.Publish(ctx, org, sreq)
+		if serr != nil {
+			if len(researchTargets) == 0 {
+				return PublishResult{}, serr
+			}
+			for _, tok := range socialTokens {
+				results = append(results, ChannelResult{Channel: tok, Status: "failed", Error: shortErr(serr)})
+			}
+		} else {
+			scheduled = sres.Scheduled
+			for k, v := range sres.ExternalIDs {
+				fresh[k] = v
+			}
+			results = append(results, sres.Channels...)
+		}
+	}
+
+	merged := mergeExternalIDs(existing, fresh)
+	if len(merged) > len(existing) {
+		data := cloneData(doc.Data)
+		data["external_ids"] = merged
+		if err := framework.UpdateData(withTrustedWrite(ctx), org, id, in.Name, data); err != nil {
+			s.Log.Warn("record external ids failed (research publish completed)",
+				"doctype", id.String(), "name", in.Name, "err", err)
+		}
+	}
+
+	return PublishResult{
+		Status:      overallStatus(DistributeResult{Scheduled: scheduled, ExternalIDs: fresh, Channels: results}, merged),
+		Channels:    requested,
+		ExternalIDs: merged,
+		Results:     results,
+		Zoo:         zooRes,
+	}, nil
+}
+
+func researchChannelURL(channelID string, id framework.ID, slug string) string {
+	switch channelID {
+	case "papers.hanzo.ai":
+		return "https://papers.hanzo.ai/papers/" + slug
+	case "blog.hanzo.ai":
+		return "https://blog.hanzo.ai/" + slug
+	case "zenlm.io":
+		if id == DocTypePaper {
+			return "https://zenlm.io/papers/" + slug
+		}
+		return "https://zenlm.io/blog/" + slug
+	default:
+		return "https://cms.hanzo.ai/" + id.String() + "/" + slug
+	}
 }
 
 // publishLeaseKey is the per-item lease key: an org holds ONE publish lease per

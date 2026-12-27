@@ -354,6 +354,35 @@ func resolveTargets(connected []socialIntegration, want []string) (targets []soc
 	return targets, unknown
 }
 
+// ResearchChannels returns the canonical first-party Hanzo research and editorial
+// publishing channels available to every org: pull-based web surfaces plus the
+// /v1/zoo curated citation claims bridge.
+func ResearchChannels() []Channel {
+	return []Channel{
+		{ID: "cms.hanzo.ai", Provider: "cms", Name: "Hanzo CMS"},
+		{ID: "papers.hanzo.ai", Provider: "papers", Name: "Hanzo Papers"},
+		{ID: "blog.hanzo.ai", Provider: "blog", Name: "Hanzo Blog"},
+		{ID: "zenlm.io", Provider: "zenlm", Name: "Zen LM"},
+		{ID: "zoo", Provider: "zoo", Name: "Zoo Research Claims (/v1/zoo)"},
+	}
+}
+
+// researchChannelIndex maps canonical research channel IDs and short provider
+// aliases to their canonical channel record.
+var researchChannelIndex = func() map[string]Channel {
+	m := make(map[string]Channel)
+	for _, ch := range ResearchChannels() {
+		m[ch.ID] = ch
+		m[ch.Provider] = ch
+	}
+	return m
+}()
+
+func lookupResearchChannel(token string) (Channel, bool) {
+	ch, ok := researchChannelIndex[strings.ToLower(strings.TrimSpace(token))]
+	return ch, ok
+}
+
 // shortErr renders a per-channel failure reason for a ChannelResult — one trimmed
 // line, never a stack.
 func shortErr(err error) string {

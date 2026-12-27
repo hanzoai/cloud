@@ -28,14 +28,27 @@ var (
 	DocTypeAsset      = framework.ID{Module: Module, Name: "Asset"}
 )
 
-// publishableDocTypes are the marketing DocTypes governed by the lifecycle: the hook
-// enforces status edges on each (hooks.go) and the board aggregates over them
-// (content.go). The ONE list both read.
+// CMS DocType addresses referenced by content orchestration (board, lifecycle,
+// import, publish, and the /v1/zoo research claims bridge) without importing
+// apps/cms across plugin boundaries.
+const cmsModule = "cms"
+
+var (
+	DocTypePaper   = framework.ID{Module: cmsModule, Name: "Paper"}
+	DocTypePost    = framework.ID{Module: cmsModule, Name: "Post"}
+	DocTypeArticle = framework.ID{Module: cmsModule, Name: "Article"}
+	DocTypeAuthor  = framework.ID{Module: cmsModule, Name: "Author"}
+	DocTypeMedia   = framework.ID{Module: cmsModule, Name: "Media"}
+)
+
+// publishableDocTypes are the marketing DocTypes governed by the marketing lifecycle:
+// the hook enforces status edges on each (hooks.go) and Generate drafts them.
 var publishableDocTypes = []framework.ID{DocTypeCampaign, DocTypeSocialPost, DocTypeAsset}
 
 // cmsDistributableDocTypes are the CMS editorial DocTypes that integrate with
-// /v1/content/publish for idempotent channel distribution via native /v1/post.
-var cmsDistributableDocTypes = []framework.ID{cms.DocTypePage, cms.DocTypePost, cms.DocTypeArticle}
+// /v1/content/publish for idempotent channel distribution via native /v1/post
+// and first-party research surfaces.
+var cmsDistributableDocTypes = []framework.ID{cms.DocTypePage, cms.DocTypePost, cms.DocTypeArticle, cms.DocTypePaper}
 
 // distributable resolves any content DocType (marketing.* or cms.*) that
 // /v1/content/publish may fan out to native channels.
@@ -50,6 +63,10 @@ func distributable(addr string) (framework.ID, bool) {
 	}
 	return framework.ID{}, false
 }
+
+// boardDocTypes are the DocTypes aggregated on /v1/content/board: marketing content
+// plus native LaTeX cms.Paper manuscripts when the org has the cms module installed.
+var boardDocTypes = []framework.ID{DocTypeCampaign, DocTypeSocialPost, DocTypeAsset, DocTypePaper}
 
 // init registers the marketing content model with the framework engine. The lifecycle
 // hooks are wired here too (hooks.go) so both the fixtures and their behavior are

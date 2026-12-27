@@ -32,6 +32,10 @@ func registerHooks() {
 	for _, dt := range cmsDistributableDocTypes {
 		framework.RegisterHook(dt, framework.ActionBeforeSave, enforceCMSExternalIDs)
 	}
+	// Native LaTeX cms.Paper manuscripts follow the four-stage editorial lifecycle
+	// (Draft → In Review → Approved → Published), enforced at the storage boundary
+	// even on raw PUT /v1/framework/cms.Paper/:slug writes.
+	framework.RegisterHook(DocTypePaper, framework.ActionBeforeSave, enforcePaperLifecycle)
 	// Campaign carries the ONE explicit commerce join key (`product`); the integrity gate
 	// verifies it resolves to a real catalog product. It is Campaign-only on purpose:
 	// Asset.`design` is a studio design slug that only BY CONVENTION equals a product slug
@@ -215,6 +219,33 @@ func enforceCatalogRefs(ctx context.Context, ev *framework.Event) error {
 	}
 	if !ok {
 		return fmt.Errorf("%s.product %q does not resolve to a product in this org's catalog", ev.DocType, handle)
+	}
+	return nil
+}
+
+// enforcePaperLifecycle rejects illegal cms.Paper editorial transitions at the
+// storage boundary: new Papers must start in Draft, and status updates must walk
+// Draft → In Review → Approved → Published (or send back to Draft).
+func enforcePaperLifecycle(_ context.Context, ev *framework.Event) error {
+	to := statusOf(ev.Doc)
+	if to == "" {
+		return nil
+	}
+	if !IsPaperStatus(to) {
+		return fmt.Errorf("unknown %s status %q", ev.DocType, to)
+	}
+	if ev.Prev == nil {
+		if to != PaperStatusDraft {
+			return fmt.Errorf("a new %s must start in %q, not %q", ev.DocType, PaperStatusDraft, to)
+		}
+		return nil
+	}
+	from := statusOf(ev.Prev)
+	if from == "" {
+		from = PaperStatusDraft
+	}
+	if !CanPaperTransition(from, to) {
+		return fmt.Errorf("illegal %s transition %q → %q", ev.DocType, from, to)
 	}
 	return nil
 }

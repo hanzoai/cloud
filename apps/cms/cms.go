@@ -26,6 +26,7 @@ var (
 	DocTypePost       = framework.ID{Module: Module, Name: "Post"}
 	DocTypeArticle    = framework.ID{Module: Module, Name: "Article"}
 	DocTypeNavigation = framework.ID{Module: Module, Name: "Navigation"}
+	DocTypePaper      = framework.ID{Module: Module, Name: "Paper"}
 
 	dtAuthor     = DocTypeAuthor
 	dtMedia      = DocTypeMedia
@@ -33,6 +34,7 @@ var (
 	dtPost       = DocTypePost
 	dtArticle    = DocTypeArticle
 	dtNavigation = DocTypeNavigation
+	dtPaper      = DocTypePaper
 )
 
 func init() { framework.RegisterModule(Module, DocTypes()) }
@@ -42,7 +44,7 @@ func init() { framework.RegisterModule(Module, DocTypes()) }
 // Link targets are resolved at document write, not at define, so a DocType may
 // reference another that is defined later in the set.
 func DocTypes() []framework.DocType {
-	return []framework.DocType{author(), media(), page(), post(), article(), navigation()}
+	return []framework.DocType{author(), media(), page(), post(), article(), navigation(), paper()}
 }
 
 // ---- content DocTypes ----
@@ -93,14 +95,20 @@ func page() framework.DocType {
 	}
 }
 
-// post is a blog/changelog entry: the base content plus a category and an explicit
-// publish timestamp.
+// post is a blog/changelog entry: the base content plus a category, publish
+// timestamp, optional /v1/zoo model links, git provenance, and channel metadata.
 func post() framework.DocType {
 	return framework.DocType{
 		Name: dtPost.Name, Module: dtPost.Module, Autoname: "field:slug", TitleField: "title",
 		Fields: append(baseContentFields(),
 			category(),
-			framework.DocField{Fieldname: "published_at", Fieldtype: framework.FieldDatetime, Label: "Published At"}),
+			framework.DocField{Fieldname: "published_at", Fieldtype: framework.FieldDatetime, Label: "Published At"},
+			framework.DocField{Fieldname: "zoo_models", Fieldtype: framework.FieldData, Label: "Zoo Models"},
+			framework.DocField{Fieldname: "paper_slugs", Fieldtype: framework.FieldData, Label: "Paper Slugs"},
+			framework.DocField{Fieldname: "source_repo", Fieldtype: framework.FieldData, Label: "Source Repo"},
+			framework.DocField{Fieldname: "source_path", Fieldtype: framework.FieldData, Label: "Source Path"},
+			framework.DocField{Fieldname: "source_sha", Fieldtype: framework.FieldData, Label: "Source SHA"},
+		),
 		Perms: contentPerms(),
 	}
 }
