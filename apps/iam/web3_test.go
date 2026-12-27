@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	wc "github.com/luxwallet/connect/go/walletconnect"
+	wc "lux.network/connect/go/walletconnect"
 	"github.com/mr-tron/base58"
 	luxcrypto "lux.network/crypto/evm"
 	luxlog "lux.network/log"

@@ -44,7 +44,6 @@ require (
 	github.com/hanzozt/sdk-golang v1.6.5
 	github.com/kevinburke/rest v0.0.0-20240617045629-3ed0ad3487f0
 	github.com/klauspost/compress v1.20.0
-	github.com/luxwallet/connect/go v0.1.6
 	github.com/mdp/qrterminal/v3 v3.2.1
 	github.com/mr-tron/base58 v1.3.0
 	github.com/nats-io/nats-server/v2 v2.14.4
@@ -95,7 +94,7 @@ require (
 	hanzo.ai/form v0.1.7-0.20261227042214-88ebdd267368
 	hanzo.ai/framework v0.1.15
 	hanzo.ai/ha v1.3.2-0.20261227084348-d58af0d03da3
-	hanzo.ai/iam v1.34.255-0.20261227155850-1f579d9f8627
+	hanzo.ai/iam v1.34.255-0.20261227220741-84a59a8e220f
 	hanzo.ai/kafka v1.3.8
 	hanzo.ai/kms v0.159.13
 	hanzo.ai/money v0.2.6
@@ -667,6 +666,7 @@ require (
 	lux.network/cache v1.3.7 // indirect
 	lux.network/compress v0.1.5 // indirect
 	lux.network/concurrent v0.1.3 // indirect
+	lux.network/connect/go v0.1.5 // indirect
 	lux.network/consensus v1.36.100 // indirect
 	lux.network/constants v1.6.8-0.20261227085412-0f8c6a71673e // indirect
 	lux.network/container v0.2.8 // indirect

@@ -2749,6 +2749,8 @@ hanzo.ai/iam v1.34.255-0.20261227085316-9d12bebd8c9b h1:m6Tie1B0NOUf63wxfDBeJ3/0
 hanzo.ai/iam v1.34.255-0.20261227085316-9d12bebd8c9b/go.mod h1:CkzV9Q/hQOi4W4UfKi0arkyF0PY9nfzfeirJmd8hvLs=
 hanzo.ai/iam v1.34.255-0.20261227155850-1f579d9f8627 h1:PcTYEnTcP88PrW6dKvgJM4mHWmqQxIiJkQeowrnsH6k=
 hanzo.ai/iam v1.34.255-0.20261227155850-1f579d9f8627/go.mod h1:0FxpEsZN44a6gucSNm+/SQpWNa21BcxX9VYfwYu6+ug=
+hanzo.ai/iam v1.34.255-0.20261227220741-84a59a8e220f h1:52XfYd+/zz0QCBa6ZyRIMKwJn6K1aywSvAWUE26Ym4g=
+hanzo.ai/iam v1.34.255-0.20261227220741-84a59a8e220f/go.mod h1:5CHurkqAnLZ1OJBFxVK85yswmVM72gvHkwVRrC5WJBc=
 hanzo.ai/kafka v1.3.8 h1:gyF41AA5C50PwYnpw/O1yM7ce0d2WB2bs8BreQo7JXw=
 hanzo.ai/kafka v1.3.8/go.mod h1:dtPr80S0gqP0S1nueVl8F5v69rMUGNvbXqLavZEblhE=
 hanzo.ai/kms v0.159.13 h1:sqU1BjGEIeCXwdeL1oyNjgt1ynfcNe7WYfVNA4t8KbA=
@@ -2844,6 +2846,8 @@ lux.network/compress v0.1.5 h1:kabKzofzinIrKn/evr5ORyZWJiGaHoQFwMMH7QGp1lY=
 lux.network/compress v0.1.5/go.mod h1:9MiWNheKGJSD2i470nV1aUvmwK+gZf12luJcq/N0Sxw=
 lux.network/concurrent v0.1.3 h1:j8C+RFyAFd+tpNM4RCBJO55kUsKzs/HYacOL9RF7Y7A=
 lux.network/concurrent v0.1.3/go.mod h1:IWn/ipV0Fxrtr5zSV2jkhqH/fGD1gXICd2C1r7MnLs4=
+lux.network/connect/go v0.1.5 h1:ISmBKCO1DJ6DryjGaXtxsZSvITBfUs2Eszd9GxJRiYk=
+lux.network/connect/go v0.1.5/go.mod h1:GbXJ5aJtzihYBSPlYlwV0mRICdHpeYbjTSSr0pf2nmE=
 lux.network/consensus v1.36.100 h1:5ipvpLkTsXLtgyk/sHWHLF8AZeNHZC2PklTuAh1DpeE=
 lux.network/consensus v1.36.100/go.mod h1:WBInHwqMprDYQG4LCY6G74tRAunSVT7vqdTPF12f+VM=
 lux.network/constants v1.6.8-0.20261227085412-0f8c6a71673e h1:KfsaTRvRzw9h+Tc5HAJMFa69JC/8J8pODxkbv+uyarM=

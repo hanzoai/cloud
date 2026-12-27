@@ -42,7 +42,7 @@ import (
 	"testing"
 	"time"
 
-	wc "github.com/luxwallet/connect/go/walletconnect"
+	wc "lux.network/connect/go/walletconnect"
 	luxcrypto "lux.network/crypto/evm"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
