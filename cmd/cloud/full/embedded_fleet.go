@@ -9,18 +9,15 @@ import (
 	"hanzo.ai/authz/serve"
 	"hanzo.ai/cloud/apps/account"
 	"hanzo.ai/cloud/apps/ad"
-	"hanzo.ai/cloud/apps/admission"
 	"hanzo.ai/cloud/apps/affiliate"
 	"hanzo.ai/cloud/apps/analytics"
 	"hanzo.ai/cloud/apps/auditlog"
 	"hanzo.ai/cloud/apps/author"
 	"hanzo.ai/cloud/apps/blueprint"
-	"hanzo.ai/cloud/apps/books"
 	"hanzo.ai/cloud/apps/bot"
 	"hanzo.ai/cloud/apps/campaign"
 	"hanzo.ai/cloud/apps/captable"
 	"hanzo.ai/cloud/apps/ci"
-	"hanzo.ai/cloud/apps/cloudflare"
 	"hanzo.ai/cloud/apps/code"
 	"hanzo.ai/cloud/apps/company"
 	"hanzo.ai/cloud/apps/compute"
@@ -30,7 +27,6 @@ import (
 	"hanzo.ai/cloud/apps/deploy"
 	"hanzo.ai/cloud/apps/edge"
 	"hanzo.ai/cloud/apps/engine"
-	"hanzo.ai/cloud/apps/esign"
 	"hanzo.ai/cloud/apps/exec"
 	"hanzo.ai/cloud/apps/explorer"
 	"hanzo.ai/cloud/apps/form"
@@ -50,7 +46,6 @@ import (
 	"hanzo.ai/cloud/apps/meet"
 	"hanzo.ai/cloud/apps/ml"
 	"hanzo.ai/cloud/apps/network"
-	"hanzo.ai/cloud/apps/patent"
 	"hanzo.ai/cloud/apps/patrol"
 	"hanzo.ai/cloud/apps/platform"
 	"hanzo.ai/cloud/apps/plugin"
@@ -346,14 +341,6 @@ var fleetPlugins = []cloud.Plugin{
 		Shutdown: cloud.CtxShutdown(network.Shutdown),
 	},
 	{
-		Name:     "patent",
-		Price:    cloud.Free,
-		Use:      patent.Use,
-		Shutdown: cloud.CtxShutdown(patent.Shutdown),
-		// apps/patent registers /v1/patent/health in Mount.
-		OwnsHealth: true,
-	},
-	{
 		Name:  "form",
 		Price: cloud.Free,
 		Use:   form.Use,
@@ -401,11 +388,6 @@ var fleetPlugins = []cloud.Plugin{
 		Use:      edge.Use,
 		Shutdown: edge.Shutdown,
 		Prefixes: manifest.PrefixesFor("edge"),
-	},
-	{
-		Name:  "cloudflare",
-		Price: cloud.Metered,
-		Use:   cloudflare.Use,
 	},
 	{
 		Name:     "team",
@@ -462,24 +444,11 @@ var fleetPlugins = []cloud.Plugin{
 		Prefixes: manifest.PrefixesFor("affiliate"),
 	},
 	{
-		Name:       "esign",
-		Price:      cloud.Free,
-		Use:        esign.Use,
-		Shutdown:   esign.Shutdown,
-		OwnsHealth: true,
-	},
-	{
 		Name:     "search",
 		Price:    cloud.Free,
 		Use:      search.Use,
 		Shutdown: search.Shutdown,
 		Prefixes: manifest.PrefixesFor("search"),
-	},
-	{
-		Name:     "finance",
-		Price:    cloud.Free,
-		Use:      books.Use,
-		Shutdown: cloud.CtxShutdown(books.Shutdown),
 	},
 	{
 		Name: "treasury",
@@ -496,16 +465,6 @@ var fleetPlugins = []cloud.Plugin{
 		Price:      cloud.Free,
 		OwnsHealth: true, // Mount serves a real /v1/analytics/health probe.
 		Use:        analytics.Use,
-	},
-	{
-		Name: "admission",
-		// Declared: undeclared falls back to /v1/admission, which this app does not
-		// serve — the scope then guards a path with no routes and zip refuses to
-		// compose (see plugin/account/main.go).
-		Prefixes: manifest.PrefixesFor("admission"),
-		Price:    cloud.Free,
-		Use:      admission.Use,
-		Shutdown: cloud.CtxShutdown(admission.Shutdown),
 	},
 	{
 		Name:  "engine",

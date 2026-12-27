@@ -24,7 +24,6 @@ import (
 	// has never heard of. That is what both packages did until now, and erp's own
 	// doc named this line as the fix.
 	_ "hanzo.ai/cloud/apps/cms"
-	_ "hanzo.ai/cloud/apps/erp"
 
 	// knowledge's init registers the kb module (kb.page/memory/source/connector/
 	// link) the same way — without it, installing kb answers "unknown module" in

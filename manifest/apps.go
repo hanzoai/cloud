@@ -455,7 +455,6 @@ var Apps = []App{
 	{Name: "network", Prefixes: []string{"/v1/admin/network", "/v1/network"}, Embedded: true, Lazy: true},
 	// Who conceived what, and when the machine was asked to write it: the server
 	// orders and stamps every record, so the sequence is evidence, not a draft.
-	{Name: "patent", Prefixes: []string{"/v1/patent"}, Embedded: true, Lazy: true},
 	// Forms (github.com/hanzoai/form): defined once, answered at a public address,
 	// every response routed to the event plane, the CRM, mail and webhooks. The
 	// platform's settings of forms answer at the operator's depth beside it.
@@ -490,7 +489,6 @@ var Apps = []App{
 	// embedded TLS/hostname ingress routing (/v1/ingress), and live gateway
 	// policy (/v1/gateway); DNS stays on /v1/dns.
 	{Name: "edge", Prefixes: []string{"/v1/edge", "/v1/ingress", "/v1/gateway"}, Embedded: true},
-	{Name: "cloudflare", Prefixes: []string{"/v1/cloudflare"}, Embedded: true, Lazy: true},
 	// The collaborator lanes — the Y.js WebSocket and the markup snapshot RPC — are
 	// branches of /v1/team now. They answered at a bare /collaborator, app-level
 	// because the Team front derives both from COLLABORATOR_URL rather than from the
@@ -560,7 +558,6 @@ var Apps = []App{
 	{Name: "author", Prefixes: []string{"/v1/admin/author", "/v1/author"}, Embedded: true, Lazy: true},
 	{Name: "audit", Pkg: "auditlog", Prefixes: []string{"/v1/audit"}, Embedded: true, Lazy: true},
 	{Name: "affiliate", Prefixes: []string{"/v1/admin/affiliate", "/v1/affiliate"}, Embedded: true, Lazy: true},
-	{Name: "esign", Prefixes: []string{"/v1/esign"}, Embedded: true, Lazy: true},
 	// search is the QUERY surface — hybrid keyword+semantic over the org's own
 	// corpora at POST /v1/search — and, since product dissolved into the two
 	// capabilities that owned its roots, the Meilisearch inventory at
@@ -576,7 +573,6 @@ var Apps = []App{
 	// over train's store, kept in its bucket under its org key and installed in its
 	// published set, and a store has one owner.
 	{Name: "train", Prefixes: []string{"/v1/train", "/v1/capabilities"}, Embedded: true},
-	{Name: "finance", Pkg: "books", Prefixes: []string{"/v1/finance"}, Embedded: true},
 	{Name: "treasury", Prefixes: []string{"/v1/admin/treasury", "/v1/treasury"}, Embedded: true, Lazy: true},
 	// Eager for kms's reason: admin holds the deployment's one audit trail, and
 	// every audited write in every process appends to it over the plane, so it is
@@ -586,7 +582,6 @@ var Apps = []App{
 	// which the address ratchet refused: a route belongs under its owner's name.
 	// Its own app makes the address and the binary that serves it agree.
 	{Name: "analytics", Prefixes: []string{"/v1/analytics"}, Embedded: true, Lazy: true},
-	{Name: "admission", Prefixes: []string{"/v1/admission"}, Stage: Alpha, Embedded: true, Lazy: true},
 	// THE DURABLE ENGINE, and the address is the engine's own word: a run here is a
 	// WORKFLOW made of ACTIVITIES. It answered at /v1/tasks, which said the same
 	// thing twice — a task is the work item on the board at /v1/task — so one word

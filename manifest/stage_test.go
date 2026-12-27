@@ -30,9 +30,7 @@ func TestStageVocabulary(t *testing.T) {
 // spelled as names: a count that stays 44 while two rows swap stages is a green
 // test over a changed product. The list is the fact; its length is a consequence.
 var staged = map[string]string{
-	// Not customer surface: the launch-control gate for Hanzo's own hosted services
-	// and the private Sekai alpha runtime. research, graph, and train are all ga.
-	"admission": Alpha,
+	// No staged OSS rows after admission moved to the commercial tier.
 }
 
 func TestStagedRowsAreTheOnesDeclared(t *testing.T) {
@@ -63,9 +61,6 @@ func TestStagedRowsAreTheOnesDeclared(t *testing.T) {
 // StageOf reads the row, and a name that was never routed here is ga — the same
 // answer the zero value gives, so a caller needs no second branch for it.
 func TestStageOfReadsTheRow(t *testing.T) {
-	if got := StageOf("admission"); got != Alpha {
-		t.Errorf("StageOf(admission) = %q, want %q", got, Alpha)
-	}
 	if got := StageOf("research"); got != "" {
 		t.Errorf("StageOf(research) = %q, want ga", got)
 	}
