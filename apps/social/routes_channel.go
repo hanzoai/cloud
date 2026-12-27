@@ -31,7 +31,7 @@ func mountChannelRoutes(app cloud.Router, s *cloud.Service[state]) {
 
 // channelItem is one connected social or publishing channel owned by the caller's org.
 type channelItem struct {
-	// ID is the unique channel identifier used across /v1/channel, /v1/post, CLI, MCP, and post.hanzo.ai.
+	// ID is the unique channel identifier used across /v1/channel, /v1/post, CLI, and MCP.
 	ID string `json:"id"`
 	// Provider is the social or publishing network identifier (for example x, linkedin, facebook, instagram, bluesky, discord, youtube, tiktok, threads, mastodon).
 	Provider string `json:"provider"`
@@ -45,7 +45,7 @@ type channelItem struct {
 	Picture string `json:"picture,omitempty"`
 	// Status is the connection lifecycle state: connected, disconnected, or error.
 	Status string `json:"status"`
-	// ExternalID is the upstream platform or relay identifier bound to the sealed credential.
+	// ExternalID is the upstream platform identifier bound to the sealed credential.
 	ExternalID string `json:"externalId,omitempty"`
 	// GroupID is the identifier of the employee or brand group this channel belongs to.
 	GroupID string `json:"groupId,omitempty"`
@@ -374,8 +374,7 @@ func (o channelOps) update(ctx context.Context, in *channelUpdateIn) (*channelIt
 	return &item, nil
 }
 
-// setGroup assigns a channel to an employee or brand group (or clears the group when empty),
-// keeping /v1/channel and post.hanzo.ai sidebar groups synchronized.
+// setGroup assigns a channel to an employee or brand group (or clears the group when empty).
 func (o channelOps) setGroup(ctx context.Context, in *channelSetGroupIn) (*channelItem, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {

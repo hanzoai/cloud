@@ -51,7 +51,7 @@ func testService(t *testing.T, pub Publisher) *cloud.Service[state] {
 	t.Helper()
 	store := testStore(t)
 	b := cloud.NewBase(cloud.Deps{}, "social")
-	return &cloud.Service[state]{Base: b, State: state{store: store, pub: pub}}
+	return &cloud.Service[state]{Base: b, State: state{store: store, pub: pub, flight: newPublishFlight()}}
 }
 
 // seed creates one connected account + one post for org in a single step.
@@ -364,24 +364,24 @@ func TestProviderCapabilitiesForOrgSealedApp(t *testing.T) {
 	}
 }
 
-// TestSchedulerInterval proves the cadence parser: default, disable words, valid, and a
-// fail-safe on garbage.
-func TestSchedulerInterval(t *testing.T) {
+// TestSchedulerEnabled proves the enable/disable switch: default enabled,
+// disable words off, valid durations enabled, and fail-safe off on garbage.
+func TestSchedulerEnabled(t *testing.T) {
 	log := luxlog.NewNoOpLogger()
 	cases := []struct {
 		val  string
-		want time.Duration
+		want bool
 	}{
-		{"", defaultSchedulerInterval},
-		{"0", 0},
-		{"off", 0},
-		{"false", 0},
-		{"45s", 45 * time.Second},
-		{"garbage", 0},
+		{"", true},
+		{"0", false},
+		{"off", false},
+		{"false", false},
+		{"45s", true},
+		{"garbage", false},
 	}
 	for _, c := range cases {
 		t.Setenv(schedulerIntervalEnv, c.val)
-		if got := schedulerInterval(log); got != c.want {
+		if got := schedulerEnabled(log); got != c.want {
 			t.Fatalf("%q: want %v, got %v", c.val, c.want, got)
 		}
 	}

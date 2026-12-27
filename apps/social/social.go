@@ -40,66 +40,20 @@ var accountStatuses = map[string]bool{
 
 // Post lifecycle states, one set for every surface that makes a post:
 //
-//	draft → scheduled → (publishing) → submitted → published
+//	draft → scheduled → (publishing) → published
 //	                                 ↘ failed (retryable) | rejected (edit to retry)
 //
 // A caller sets only draft and scheduled (postStatuses). submitted, published, failed
 // and rejected are the provider's answer, recorded by the publish path. 'publishing'
-// is the transient claim (store.ClaimForPublish); mirrored is a post made elsewhere.
+// is the transient claim (store.ClaimForPublish).
 const (
 	statusDraft     = "draft"
 	statusScheduled = "scheduled"
 	statusPublished = "published"
 	statusFailed    = "failed"
-	statusMirrored  = "mirrored"
 	statusSubmitted = "submitted"
 	statusRejected  = "rejected"
 )
-
-// postizSecretPath is the org-relative KMS path under which the Postiz secrets
-// live. The names (POSTIZ_INGEST_TOKEN, POSTIZ_API_KEY) are documented here;
-// their values never appear in code, tests, logs or commits.
-const postizSecretPath = "orgs/admin/social/postiz"
-
-// postizIngestSecretName names the ingest webhook token sealed in KMS under
-// postizSecretPath.
-const postizIngestSecretName = "POSTIZ_INGEST_TOKEN"
-
-// postizAPIKeySecretName names the Postiz public API key sealed in KMS under
-// postizSecretPath, used by the poller.
-const postizAPIKeySecretName = "POSTIZ_API_KEY"
-
-// postizTestPostID and postizTestIntegrationID are the Postiz Send-Test sample
-// ids that must be ignored on ingest (no mirrored upsert, test event recorded).
-const (
-	postizTestPostID        = "cm6tcts4f0005qcwit25cis26"
-	postizTestIntegrationID = "cm6s4uyou0001i2r47pxix6z1"
-)
-
-// postizIntegrationMap lists known Postiz integration ids for org hanzo (runbook §3).
-// Presence (not the network name) is what orgFromIntegration keys on.
-var postizIntegrationMap = map[string]string{
-	"cmw8ytjjf0003luan9en61245": "x",
-	"cmw8ytjjv0005luanxef9i7q0": "x",
-	"cmw8ytjk60009luanc5s2ncyp": "linkedin",
-	"cmw8ytjk00007luan2mam7a5d": "linkedin",
-	"cmw8ytjl1000nluan3sjg8bhw": "bluesky",
-	"cmw8ytjkl000fluanp0zo8gxl": "threads",
-	"cmw8ytjl5000pluan53boc860": "mastodon",
-	"cmw8ytjky000lluanpzmp5hyh": "facebook",
-	"cmw9eo72v0001hsut5pscmrt8": "facebook",
-	"cmw8ytjku000jluanm1re4eph": "reddit",
-	"cmw8ytjl8000rluan5cu8elts": "discord",
-	"cmw8ytjlc000tluanduyrxac6": "telegram",
-	"cmw8ytjke000dluaniajpg0fm": "instagram",
-	"cmw8ytjkp000hluanfjsd77qg": "tiktok",
-	"cmw8ytjka000bluan3waw3bdc": "youtube",
-	"cmw8ytjlf000vluano2mgjytn": "slack",
-	"cmw8ytjlj000xluanb1ty9711": "devto",
-	"cmw8ytjlm000zluanh14b7720": "hashnode",
-	"cmw8ytjlr0011luan830ldxx3": "medium",
-	"cmwbimw2g0001c36t8103qol2": "x",
-}
 
 // postStatuses is the CALLER-settable post lifecycle: a caller drafts a post or
 // schedules it. Every later state — submitted, published, failed, rejected — is the
@@ -109,24 +63,23 @@ var postStatuses = map[string]bool{
 	statusDraft: true, statusScheduled: true,
 }
 
-// state is social's own data: the per-org store and the publish edge. Shared deps
-// (logger, brand) live in the embedded cloud.Base, reached as s.Log / s.Brand.
+// state is social's own data: the per-org store, the publish edge, and the
+// per-(org,postID) in-process single-flight guard. Shared deps (logger, brand)
+// live in the embedded cloud.Base, reached as s.Log / s.Brand.
 type state struct {
-	store *Store
-	pub   Publisher
+	store  *Store
+	pub    Publisher
+	flight *publishFlight
 }
 
 // mounted is the active service so Shutdown can release the store.
 var mounted *cloud.Service[state]
 
-// stopScheduler stops the background due-post scheduler. Set by Mount, called by
-// Shutdown; the no-op default keeps Shutdown safe before/without a Mount.
+// stopScheduler stops the event/timer-driven scheduler. Set by Use, called by
+// Shutdown; the no-op default keeps Shutdown safe before/without a Use.
 var stopScheduler = func() {}
 
-// stopPostizPoller stops the postiz poller loop. Set by Mount, called by Shutdown;
-var stopPostizPoller = func() {}
-
-// Mount wires the social surface onto app per HIP-0106. It keeps a package global
+// Use wires the social surface onto app per HIP-0106. It keeps a package global
 // (mounted) for Shutdown, so it constructs the Service value directly — the same
 // "complex flavour" clients/crm uses.
 func Use(app cloud.Router, deps cloud.Deps) error {
@@ -141,12 +94,14 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return fmt.Errorf("social.Use:  open store: %w", err)
 	}
 	b := cloud.NewBase(deps, "social")
-	s := &cloud.Service[state]{Base: b, State: state{store: store, pub: newPublisher(deps)}}
+	s := &cloud.Service[state]{
+		Base:  b,
+		State: state{store: store, pub: newPublisher(deps), flight: newPublishFlight()},
+	}
 	// Reset any post a process that is gone left mid-publish (→ failed, retryable)
 	// BEFORE the scheduler starts, so a stuck claim never wedges a scheduled post.
 	// On stateless serving replicas (CLOUD_SKIP_BOOT_MIGRATE=1), startScheduler runs
-	// recoverStale asynchronously at the top of its goroutine before its first due
-	// sweep so cold boot never blocks on a write transaction.
+	// recoverStale asynchronously once at startup before arming timers.
 	if !locus.BootMigrateDisabled() {
 		if err := recoverStale(s); err != nil {
 			_ = store.Close()
@@ -155,7 +110,6 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 	mounted = s
 	stopScheduler = startScheduler(s)
-	stopPostizPoller = startPostizPoller(s)
 
 	exposeTarget()
 	exposePlane()
@@ -166,10 +120,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 }
 
 // routes registers the social surface: the account + post CRUD, the publish
-// action, the org's app credentials, and the two read-only roll-ups. All of them
-// are typed ops — see
-// typed.go — so each is one registry entry carrying its REST route, its OpenAPI
-// operation, its MCP tool, its CLI command and its generated SDK method.
+// action, the org's app credentials, the two read-only roll-ups, and the
+// canonical /v1/channel and /v1/post surfaces. All of them are typed ops — see
+// typed.go, routes_channel.go, and routes_post.go — so each is one registry
+// entry carrying its REST route, OpenAPI operation, MCP tool, CLI command and
+// generated SDK method.
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	g := app.Group("/v1/social")
 	// Bridge FIRST. A typed op receives only a context, so the validated org
@@ -203,11 +158,6 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Put("/posts/:id", o.updatePost)
 	g.Delete("/posts/:id", o.deletePost)
 	g.Post("/posts/:id/publish", o.publish)
-
-	// POST /v1/social/ingest/postiz/:ingestToken — the path token IS the auth (KMS secret
-	// POSTIZ_INGEST_TOKEN at path social/postiz). Registered outside Bridge auth:
-	// no bearer, no org from the caller — the token is the credential.
-	app.Raw(http.MethodPost, "/v1/social/ingest/postiz/:ingestToken", ingestPostizRoute)
 
 	mountChannelRoutes(app, s)
 	mountPostRoutes(app, s)
@@ -302,20 +252,8 @@ func mapErr(err error, notFoundMsg string) error {
 	}
 }
 
-// mapMirrorErr maps a mirrored-post control error to an honest HTTP status: a mirrored
-// post is read-only, so publishing or scheduling it is a 409.
-func mapMirrorErr(err error) error {
-	switch err {
-	case errConflict:
-		return zip.ErrConflict("origin=postiz is read-only")
-	default:
-		return mapErr(err, "post not found")
-	}
-}
-
 // mapPublishErr maps a publishPost control error to an honest HTTP status: not-found →
-// 404, provider-not-configured → 503 (with the missing-credentials detail), a mirrored
-// post → 409 (origin=postiz is read-only), else 500.
+// 404, provider-not-configured → 503 (with the missing-credentials detail), else 500.
 // Each is a returned zip error, which is what the untyped handler returned too — so
 // typing moved no refusal: zip renders the same RFC 9457 problem members it already
 // did (zip problem.go).
@@ -325,28 +263,9 @@ func mapPublishErr(err error) error {
 		return zip.ErrNotFound("post not found")
 	case errors.Is(err, errProviderNotConfigured):
 		return zip.Errorf(http.StatusServiceUnavailable, "%v", err)
-	case err == errConflict:
-		return zip.ErrConflict("origin=postiz is read-only")
 	default:
 		return zip.Errorf(http.StatusInternalServerError, "%v", err)
 	}
-}
-
-// ingestPostizRoute adapts ingestPostiz to a zip handler: it reads the bearer-free
-// path token, decodes the body, and delegates. It runs outside Bridge auth because
-// the token IS the credential — no org, no bearer, nothing to validate upstream.
-func ingestPostizRoute(c *zip.Ctx) error {
-	if mounted == nil || mounted.State.store == nil {
-		return zip.Errorf(http.StatusServiceUnavailable, "social not mounted")
-	}
-	token := c.Param("ingestToken")
-	body := c.Body()
-	code, out, err := ingestPostiz(c.Context(), mounted, token, body)
-	if err != nil {
-		return err
-	}
-	c.Status(code)
-	return c.JSON(code, out)
 }
 
 // Shutdown stops the scheduler and closes the social store, in that order (drain the
@@ -354,8 +273,6 @@ func ingestPostizRoute(c *zip.Ctx) error {
 func Shutdown() error {
 	stopScheduler()
 	stopScheduler = func() {}
-	stopPostizPoller()
-	stopPostizPoller = func() {}
 	if mounted == nil || mounted.State.store == nil {
 		return nil
 	}

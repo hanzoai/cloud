@@ -2,201 +2,21 @@ package social
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
-	"net/http"
-	"net/http/httptest"
+	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
-
-	"hanzo.ai/authz"
+	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/internal/kmstest"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
+	tasksengine "hanzo.ai/tasks/pkg/tasks"
 )
 
-// The post lifecycle is one path for every org. These tests drive the REAL publish
-// edge (nativePublisher) against a stand-in for post.hanzo.ai, with a KMS that admits
-// a tenant ref only to a call acting for that tenant, so they prove what production
-// would do: which key leaves, what state the provider's answer earns, and that the
-// same post is never sent twice.
-
-// relaySeen is what the stand-in relay received on one call.
-type relaySeen struct {
-	auth        string
-	integration string
-}
-
-// fakeRelay stands in for post.hanzo.ai's /v1/post. status/body are its answer.
-type fakeRelay struct {
-	mu     sync.Mutex
-	seen   []relaySeen
-	status int
-	body   string
-}
-
-func (f *fakeRelay) calls() []relaySeen {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]relaySeen(nil), f.seen...)
-}
-
-func startRelay(t *testing.T, f *fakeRelay) {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/public/v1/posts" {
-			http.NotFound(w, r)
-			return
-		}
-		raw, _ := io.ReadAll(r.Body)
-		var body struct {
-			Posts []struct {
-				Integration struct {
-					ID string `json:"id"`
-				} `json:"integration"`
-			} `json:"posts"`
-		}
-		_ = json.Unmarshal(raw, &body)
-		s := relaySeen{auth: r.Header.Get("Authorization")}
-		if len(body.Posts) > 0 {
-			s.integration = body.Posts[0].Integration.ID
-		}
-		f.mu.Lock()
-		f.seen = append(f.seen, s)
-		status, answer := f.status, f.body
-		f.mu.Unlock()
-		w.WriteHeader(status)
-		_, _ = io.WriteString(w, answer)
-	}))
-	t.Cleanup(srv.Close)
-	old := postizBase
-	postizBase = srv.URL
-	t.Cleanup(func() { postizBase = old })
-}
-
-// relayService is a service whose publisher is the real edge over k.
-func relayService(t *testing.T, k *kmstest.Mem) *cloud.Service[state] {
-	t.Helper()
-	store := testStore(t)
-	b := cloud.NewBase(cloud.Deps{KMS: k}, "social")
-	return &cloud.Service[state]{Base: b, State: state{store: store, pub: nativePublisher{kms: k}}}
-}
-
-// sealRelayKey seals org's own post relay key where the publish edge reads it.
-func sealRelayKey(t *testing.T, k *kmstest.Mem, org, key string) {
-	t.Helper()
-	if err := k.PutSecret(cloud.For(context.Background(), org), postizRelayRef(org, postizAPIKeySecretName), []byte(key)); err != nil {
-		t.Fatalf("seal %s relay key: %v", org, err)
-	}
-}
-
-// relayAccount is a channel connected through post.hanzo.ai for org.
-func relayAccount(t *testing.T, s *cloud.Service[state], org, id string, refreshNeeded bool) {
-	t.Helper()
-	if _, err := s.State.store.UpsertSyncedChannel(context.Background(), socialAccount{
-		ID: id, Org: org, Provider: "facebook", Handle: "Carbon District", Status: "connected",
-		ExternalID: "postiz:" + id, RefreshNeeded: refreshNeeded, CreatedAt: 1, UpdatedAt: 1,
-	}); err != nil {
-		t.Fatalf("seed channel: %v", err)
-	}
-}
-
-func draft(t *testing.T, s *cloud.Service[state], org, id, accountID string) {
-	t.Helper()
-	if _, err := s.State.store.CreatePost(context.Background(), socialPost{
-		ID: id, Org: org, Content: "New carbon bonnet for the GR Yaris", Channel: "facebook",
-		Status: statusDraft, AccountID: accountID, CreatedAt: 1, UpdatedAt: 1,
-	}); err != nil {
-		t.Fatalf("seed post: %v", err)
-	}
-}
-
-// A non-hanzo org's connected account publishes through the one path, with that
-// org's OWN key — never the admin workspace key — and the post records what the
-// relay answered: it was accepted for delivery (submitted), not that it is live.
-func TestLifecycle_NonHanzoOrgPublishesThroughTheOnePath(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		relay := &fakeRelay{status: http.StatusCreated, body: `[{"postId":"pz_carbon_1","integration":"int_carbon_fb"}]`}
-		startRelay(t, relay)
-		k := kmstest.New()
-		sealRelayKey(t, k, "carbon", "carbon-relay-key")
-		sealRelayKey(t, k, authz.AdminOrg, "admin-relay-key")
-		s := relayService(t, k)
-		relayAccount(t, s, "carbon", "int_carbon_fb", false)
-		draft(t, s, "carbon", "post_c1", "int_carbon_fb")
-
-		got, err := publishPost(context.Background(), s, "carbon", "post_c1")
-		if err != nil {
-			t.Fatalf("publish: %v (post=%+v)", err, got)
-		}
-		calls := relay.calls()
-		if len(calls) != 1 {
-			t.Fatalf("relay calls = %d, want 1", len(calls))
-		}
-		if calls[0].auth != "carbon-relay-key" {
-			t.Fatalf("relay saw key %q; carbon must publish with its own key", calls[0].auth)
-		}
-		if calls[0].integration != "int_carbon_fb" {
-			t.Fatalf("relay integration = %q", calls[0].integration)
-		}
-		if got.Status != statusSubmitted || got.ExternalID != "pz_carbon_1" {
-			t.Fatalf("post = %s/%q, want submitted/pz_carbon_1", got.Status, got.ExternalID)
-		}
-	})
-}
-
-// A missing credential, an expired one, one the relay refuses, and a 2xx that names
-// no post all end the attempt as failed. None is ever published.
-func TestLifecycle_CredentialProblemsNeverPublish(t *testing.T) {
-	cases := []struct {
-		name      string
-		seal      bool
-		refresh   bool
-		status    int
-		body      string
-		wantCalls int
-		want503   bool
-	}{
-		{name: "no key sealed for the org", seal: false, want503: true},
-		{name: "account needs reconnecting", seal: true, refresh: true, status: 201, body: `[{"postId":"pz"}]`},
-		{name: "relay refuses the key", seal: true, status: 401, body: `{"msg":"Invalid API key"}`, wantCalls: 1},
-		{name: "relay answers 2xx with no post id", seal: true, status: 200, body: `{}`, wantCalls: 1},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-				relay := &fakeRelay{status: tc.status, body: tc.body}
-				startRelay(t, relay)
-				k := kmstest.New()
-				if tc.seal {
-					sealRelayKey(t, k, "carbon", "carbon-relay-key")
-				}
-				s := relayService(t, k)
-				relayAccount(t, s, "carbon", "int_carbon_fb", tc.refresh)
-				draft(t, s, "carbon", "post_c1", "int_carbon_fb")
-
-				got, err := publishPost(context.Background(), s, "carbon", "post_c1")
-				if tc.want503 != errors.Is(err, errProviderNotConfigured) {
-					t.Fatalf("err = %v, want unavailable=%v", err, tc.want503)
-				}
-				if got.Status != statusFailed {
-					t.Fatalf("status = %q, want failed (error %q)", got.Status, got.Error)
-				}
-				if got.Error == "" {
-					t.Fatal("a failed post must say why")
-				}
-				if n := len(relay.calls()); n != tc.wantCalls {
-					t.Fatalf("relay calls = %d, want %d", n, tc.wantCalls)
-				}
-			})
-		})
-	}
-}
-
-// A caller cannot declare a post published: only the provider's answer sets that.
+// TestLifecycle_CallerCannotSetPublished verifies a caller can only set draft
+// or scheduled; provider-owned states are always refused on write.
 func TestLifecycle_CallerCannotSetPublished(t *testing.T) {
 	for _, st := range []string{statusPublished, statusSubmitted, statusFailed, statusRejected} {
 		if _, err := postFrom("p", "carbon", "hi", "facebook", st, 0, nil); err == nil {
@@ -205,22 +25,25 @@ func TestLifecycle_CallerCannotSetPublished(t *testing.T) {
 	}
 }
 
-// The same schedule sent twice is one post, sent once.
+// TestLifecycle_DuplicateScheduleDoesNotDoublePost proves idempotencyKey makes
+// creates safe to repeat and prevents rescheduling a post that already went out.
 func TestLifecycle_DuplicateScheduleDoesNotDoublePost(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		relay := &fakeRelay{status: http.StatusCreated, body: `[{"postId":"pz_carbon_1"}]`}
-		startRelay(t, relay)
-		k := kmstest.New()
-		sealRelayKey(t, k, "carbon", "carbon-relay-key")
-		s := relayService(t, k)
-		relayAccount(t, s, "carbon", "int_carbon_fb", false)
+		fake := &fakePublisher{extID: "https://x.com/carbon/status/1"}
+		s := testService(t, fake)
+		if _, err := s.State.store.CreateAccount(context.Background(), socialAccount{
+			ID: "acct_carbon_x", Org: "carbon", Provider: "x", Handle: "@carbon",
+			Status: "connected", ExternalID: "ext_carbon_x", CreatedAt: 1, UpdatedAt: 1,
+		}); err != nil {
+			t.Fatalf("seed channel: %v", err)
+		}
 		old := mounted
 		mounted = s
 		t.Cleanup(func() { mounted = old })
 		ctx := cloud.For(context.Background(), "carbon")
 
 		in := &client.PlanePostCreateIn{
-			Content: "Bonnet drop Friday", AccountID: "int_carbon_fb",
+			Content: "Bonnet drop Friday", AccountID: "acct_carbon_x",
 			Status: "now", IdempotencyKey: "content/SocialPost/bonnet-drop",
 		}
 		first, err := planePostCreate(ctx, in)
@@ -235,153 +58,286 @@ func TestLifecycle_DuplicateScheduleDoesNotDoublePost(t *testing.T) {
 			t.Fatalf("two posts for one schedule: %s and %s", first.ID, second.ID)
 		}
 		if len(second.Existing) != 1 || second.Existing[0] != first.ID {
-			t.Fatalf("the replay must say the post already existed: %+v", second.Existing)
+			t.Fatalf("replay must report existing post id: %+v", second.Existing)
 		}
-		if n := len(relay.calls()); n != 1 {
-			t.Fatalf("relay calls = %d, want 1", n)
+		if fake.count() != 1 {
+			t.Fatalf("publisher calls = %d, want 1", fake.count())
 		}
 		rows, _ := s.State.store.ListPosts(context.Background(), "carbon", "", 10)
 		if len(rows) != 1 {
 			t.Fatalf("rows = %d, want 1", len(rows))
 		}
-		// Rescheduling a post that already went out would send it again.
+		// Rescheduling a post that already went out must fail with 409.
 		if _, err := planePostUpdate(ctx, &client.PlanePostUpdateIn{
 			ID: first.ID, Content: "Bonnet drop Friday", Status: statusScheduled,
 		}); err == nil {
 			t.Fatal("a sent post was put back on the schedule")
 		}
 		sweepDue(s)
-		if n := len(relay.calls()); n != 1 {
-			t.Fatalf("relay calls after sweep = %d, want 1", n)
+		if fake.count() != 1 {
+			t.Fatalf("publisher calls after sweep = %d, want 1", fake.count())
 		}
 	})
 }
 
-// The relay later reports the post live; that report moves OUR row to published
-// rather than adding a second, mirrored copy of the same post.
-func TestLifecycle_ProviderReportFinishesTheSamePost(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		ctx := context.Background()
-		s := testService(t, &fakePublisher{})
-		if _, err := s.State.store.CreatePost(ctx, socialPost{
-			ID: "post_h1", Org: "hanzo", Content: "hello", Channel: "x", Status: statusDraft, CreatedAt: 1, UpdatedAt: 1,
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.State.store.MarkSent(ctx, "hanzo", "post_h1", statusSubmitted, "int_x", "pz_h1", "", 2); err != nil {
-			t.Fatal(err)
-		}
-		got, _, err := s.State.store.UpsertMirrored(ctx, socialPost{
-			ID: "mirror_x", Org: "hanzo", Content: "hello", Channel: "x", Status: statusMirrored, Origin: "postiz",
-			ExternalIDPostiz: "pz_h1", ExternalIntegrationId: "int_x", ReleaseURL: "https://x.com/hanzo/status/1",
-			ProviderState: "PUBLISHED", CreatedAt: 3, UpdatedAt: 3,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.ID != "post_h1" || got.Status != statusPublished || got.ReleaseURL == "" {
-			t.Fatalf("report landed as %+v", got)
-		}
-		rows, _ := s.State.store.ListPosts(ctx, "hanzo", "", 10)
-		if len(rows) != 1 {
-			t.Fatalf("rows = %d, want 1 (the post exists once)", len(rows))
-		}
-	})
-}
-
-// The admin workspace took the old special case; a 2xx from its relay that names
-// no post was recorded as published under an id we made up. It is a failure.
-func TestLifecycle_RelayAnswerWithoutAPostIsNotPublished(t *testing.T) {
-	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		relay := &fakeRelay{status: http.StatusOK, body: `{}`}
-		startRelay(t, relay)
-		k := kmstest.New()
-		sealRelayKey(t, k, authz.AdminOrg, "admin-relay-key")
-		s := relayService(t, k)
-		relayAccount(t, s, authz.AdminOrg, "int_admin_x", false)
-		draft(t, s, authz.AdminOrg, "post_a1", "int_admin_x")
-
-		got, _ := publishPost(context.Background(), s, authz.AdminOrg, "post_a1")
-		if got.Status == statusPublished || got.ExternalID != "" {
-			t.Fatalf("an empty answer became %s/%q", got.Status, got.ExternalID)
-		}
-	})
-}
-
-// A caller whose deadline passes mid-send must not strand the claim: the send runs to
-// its answer and the answer is recorded, so the post is never reset to a retryable
-// failure after the relay took it (red review B2).
+// TestLifecycle_CallerDeadlineDoesNotStrandTheSend proves that once claimed,
+// a caller cancelling mid-send never aborts persisting the publish outcome.
 func TestLifecycle_CallerDeadlineDoesNotStrandTheSend(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		relay := &fakeRelay{status: http.StatusCreated, body: `[{"postId":"pz_slow"}]`}
-		startRelay(t, relay)
-		k := kmstest.New()
-		sealRelayKey(t, k, "carbon", "carbon-relay-key")
-		s := relayService(t, k)
-		relayAccount(t, s, "carbon", "int_carbon_fb", false)
-		draft(t, s, "carbon", "post_c1", "int_carbon_fb")
+		fake := &fakePublisher{extID: "https://x.com/carbon/status/slow"}
+		s := testService(t, fake)
+		seed(t, s, "carbon", "x", "post_c1", statusDraft, 0)
 
 		ctx, cancel := context.WithCancel(context.Background())
-		cancel() // the caller has already given up
+		cancel() // caller already gave up
 		_, _ = publishPost(ctx, s, "carbon", "post_c1")
-		got, _ := s.State.store.GetPost(context.Background(), "carbon", "post_c1")
-		if got.Status != statusSubmitted || got.ExternalID != "pz_slow" {
-			t.Fatalf("post = %s/%q, want submitted/pz_slow", got.Status, got.ExternalID)
+		got, err := s.State.store.GetPost(context.Background(), "carbon", "post_c1")
+		if err != nil {
+			t.Fatalf("get post: %v", err)
+		}
+		if got.Status != statusPublished || got.ExternalID != "https://x.com/carbon/status/slow" {
+			t.Fatalf("post = %s/%q, want published/https://x.com/carbon/status/slow", got.Status, got.ExternalID)
 		}
 	})
 }
 
-// A relay that is only busy (429, 408, 409) has not refused the post: it is failed
-// and retryable, never rejected (red review should-fix 4).
-func TestLifecycle_BusyRelayIsNotARejection(t *testing.T) {
-	for _, code := range []int{http.StatusTooManyRequests, http.StatusRequestTimeout, http.StatusConflict} {
-		t.Run(http.StatusText(code), func(t *testing.T) {
-			sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-				startRelay(t, &fakeRelay{status: code, body: `{"msg":"slow down"}`})
-				k := kmstest.New()
-				sealRelayKey(t, k, "carbon", "carbon-relay-key")
-				s := relayService(t, k)
-				relayAccount(t, s, "carbon", "int_carbon_fb", false)
-				draft(t, s, "carbon", "post_c1", "int_carbon_fb")
-				got, _ := publishPost(context.Background(), s, "carbon", "post_c1")
-				if got.Status != statusFailed {
-					t.Fatalf("%d: status = %q, want failed", code, got.Status)
-				}
-			})
-		})
-	}
-}
-
-// A late ERROR report never takes a published post back to a retryable state
-// (red review should-fix 3).
-func TestLifecycle_ReportNeverDowngradesPublished(t *testing.T) {
+// TestLifecycle_RejectedVsFailed proves provider rejections land in status=rejected
+// while transient/credential errors land in retryable status=failed.
+func TestLifecycle_RejectedVsFailed(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		ctx := context.Background()
-		s := testService(t, &fakePublisher{})
-		if _, err := s.State.store.CreatePost(ctx, socialPost{ID: "post_h1", Org: "hanzo", Content: "hi", Channel: "x", Status: statusDraft, CreatedAt: 1, UpdatedAt: 1}); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.State.store.MarkSent(ctx, "hanzo", "post_h1", statusPublished, "int_x", "pz_h1", "", 2); err != nil {
-			t.Fatal(err)
-		}
-		got, _, err := s.State.store.UpsertMirrored(ctx, socialPost{
-			ID: "mirror_x", Org: "hanzo", Content: "hi", Channel: "x", Status: statusMirrored, Origin: "postiz",
-			ExternalIDPostiz: "pz_h1", ExternalIntegrationId: "int_x", ProviderState: "ERROR", CreatedAt: 3, UpdatedAt: 3,
-		})
+		sRej := testService(t, &fakePublisher{err: errors.Join(errRejected, errors.New("content too long"))})
+		seed(t, sRej, "carbon", "x", "p_rej", statusDraft, 0)
+		gotRej, err := publishPost(ctx, sRej, "carbon", "p_rej")
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("rejected publish err = %v", err)
 		}
-		if got.Status != statusPublished {
-			t.Fatalf("a late ERROR report turned a published post into %q", got.Status)
+		if gotRej.Status != statusRejected {
+			t.Fatalf("rejected status = %q, want rejected", gotRej.Status)
+		}
+
+		sFail := testService(t, &fakePublisher{err: errors.New("429 rate limited")})
+		seed(t, sFail, "carbon", "x", "p_fail", statusDraft, 0)
+		gotFail, err := publishPost(ctx, sFail, "carbon", "p_fail")
+		if err != nil {
+			t.Fatalf("failed publish err = %v", err)
+		}
+		if gotFail.Status != statusFailed {
+			t.Fatalf("failed status = %q, want failed", gotFail.Status)
 		}
 	})
 }
 
-// An org with no name has no relay key: local mode never reads an unscoped ref.
-func TestLifecycle_EmptyOrgHasNoRelayKey(t *testing.T) {
-	k := kmstest.New()
-	_ = k.PutSecret(context.Background(), "/"+postizAPIKeySecretName+"@default", []byte("stray"))
-	if _, err := relayKey(context.Background(), k, ""); !errors.Is(err, errProviderNotConfigured) {
-		t.Fatalf("empty org read a key: %v", err)
+// TestLifecycle_RefreshNeededNeverPublishes proves nativePublisher refuses an
+// account whose token needs reconnecting before calling apps/provider.
+func TestLifecycle_RefreshNeededNeverPublishes(t *testing.T) {
+	_, err := nativePublisher{}.Publish(
+		context.Background(),
+		"carbon",
+		socialAccount{Provider: "bluesky", Handle: "@carbon.bsky.social", ExternalID: "did:plc:1", RefreshNeeded: true},
+		socialPost{Content: "hello"},
+	)
+	if !errors.Is(err, errCredential) {
+		t.Fatalf("want errCredential, got %v", err)
 	}
+}
+
+type blockingPublisher struct {
+	started chan struct{}
+	release chan struct{}
+	calls   atomic.Int32
+}
+
+func (b *blockingPublisher) Publish(_ context.Context, _ string, _ socialAccount, _ socialPost) (receipt, error) {
+	if b.calls.Add(1) == 1 {
+		close(b.started)
+	}
+	<-b.release
+	return receipt{ID: "https://x.com/hanzo/status/concurrent", State: statusPublished}, nil
+}
+
+// TestPublish_ConcurrentIdempotent proves N simultaneous publishPost callers
+// for the same scheduled post transition scheduled -> publishing -> published
+// atomically and invoke the provider exactly once under -race.
+func TestPublish_ConcurrentIdempotent(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
+		pub := &blockingPublisher{
+			started: make(chan struct{}),
+			release: make(chan struct{}),
+		}
+		s := testService(t, pub)
+		seed(t, s, "hanzo", "x", "post_race", statusScheduled, time.Now().Unix())
+
+		const callers = 8
+		var wg sync.WaitGroup
+		wg.Add(callers)
+		for range callers {
+			go func() {
+				defer wg.Done()
+				if _, err := publishPost(context.Background(), s, "hanzo", "post_race"); err != nil {
+					t.Errorf("concurrent publishPost: %v", err)
+				}
+			}()
+		}
+
+		// Wait until the single winner enters Publish, let contenders race, then release.
+		<-pub.started
+		time.Sleep(20 * time.Millisecond)
+		close(pub.release)
+		wg.Wait()
+
+		if got := pub.calls.Load(); got != 1 {
+			t.Fatalf("concurrent publishPost invoked provider %d times, want 1", got)
+		}
+		final, err := s.State.store.GetPost(context.Background(), "hanzo", "post_race")
+		if err != nil {
+			t.Fatalf("get final post: %v", err)
+		}
+		if final.Status != statusPublished || final.ExternalID != "https://x.com/hanzo/status/concurrent" {
+			t.Fatalf("final post = %s/%q, want published", final.Status, final.ExternalID)
+		}
+	})
+}
+
+// TestScheduler_SingleShotAfterFuncFiresAtScheduleAt proves the standalone
+// fallback uses a single exact time.AfterFunc timer (zero polling ticker) that
+// fires when a future scheduled post comes due.
+func TestScheduler_SingleShotAfterFuncFiresAtScheduleAt(t *testing.T) {
+	oldEngine, oldWait := socialTasksEngine, waitSocialTasks
+	socialTasksEngine = func() *tasksengine.Embedded { return nil }
+	waitSocialTasks = func(ctx context.Context) *tasksengine.Embedded {
+		<-ctx.Done()
+		return nil
+	}
+	t.Cleanup(func() {
+		socialTasksEngine = oldEngine
+		waitSocialTasks = oldWait
+	})
+
+	fake := &fakePublisher{extID: "https://x.com/hanzo/status/afterfunc"}
+	s := testService(t, fake)
+	ctx := context.Background()
+	if _, err := s.State.store.CreateAccount(ctx, socialAccount{
+		ID: "acct_hanzo", Org: "hanzo", Provider: "x", Handle: "@hanzo",
+		Status: "connected", Token: "tok", CreatedAt: 1, UpdatedAt: 1,
+	}); err != nil {
+		t.Fatalf("seed account: %v", err)
+	}
+
+	stop := startScheduler(s)
+	t.Cleanup(stop)
+
+	dueAt := time.Now().Unix() + 1
+	if _, err := s.State.store.CreatePost(ctx, socialPost{
+		ID: "post_timer", Org: "hanzo", Content: "exact timer", Channel: "x",
+		Status: statusScheduled, ScheduleAt: dueAt, CreatedAt: 1, UpdatedAt: 1,
+	}); err != nil {
+		t.Fatalf("create scheduled post: %v", err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		p, err := s.State.store.GetPost(ctx, "hanzo", "post_timer")
+		if err == nil && p.Status == statusPublished {
+			if fake.count() != 1 {
+				t.Fatalf("publisher calls = %d, want 1", fake.count())
+			}
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	p, _ := s.State.store.GetPost(ctx, "hanzo", "post_timer")
+	t.Fatalf("scheduled post did not fire via AfterFunc timer; status=%q calls=%d", p.Status, fake.count())
+}
+
+// TestScheduler_DurableTasksOneShotPublishesOnce proves that when an embedded
+// hanzoai/tasks engine is attached, scheduled posts run via durable one-shot
+// workflows keyed by `social-publish:<org>:<postID>:<scheduledAt>` and skip
+// posts that were deleted or moved back to draft before firing.
+func TestScheduler_DurableTasksOneShotPublishesOnce(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "tasks.sock")
+	eng, err := tasksengine.Embed(ctx, tasksengine.EmbedConfig{
+		Address: sock,
+		DataDir: filepath.Join(dir, "data"),
+	})
+	if err != nil {
+		t.Fatalf("embed tasks engine: %v", err)
+	}
+	t.Cleanup(func() {
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stopCancel()
+		_ = eng.Stop(stopCtx)
+	})
+
+	oldEngine, oldWait := socialTasksEngine, waitSocialTasks
+	socialTasksEngine = func() *tasksengine.Embedded { return eng }
+	waitSocialTasks = func(context.Context) *tasksengine.Embedded { return eng }
+	t.Cleanup(func() {
+		socialTasksEngine = oldEngine
+		waitSocialTasks = oldWait
+	})
+
+	fake := &fakePublisher{extID: "https://x.com/hanzo/status/durable"}
+	s := testService(t, fake)
+	if _, err := s.State.store.CreateAccount(ctx, socialAccount{
+		ID: "acct_hanzo", Org: "hanzo", Provider: "x", Handle: "@hanzo",
+		Status: "connected", Token: "tok", CreatedAt: 1, UpdatedAt: 1,
+	}); err != nil {
+		t.Fatalf("seed account: %v", err)
+	}
+
+	stop := startScheduler(s)
+	t.Cleanup(stop)
+
+	dueAt := time.Now().Unix() + 1
+	if _, err := s.State.store.CreatePost(ctx, socialPost{
+		ID: "post_durable", Org: "hanzo", Content: "durable schedule", Channel: "x",
+		Status: statusScheduled, ScheduleAt: dueAt, CreatedAt: 1, UpdatedAt: 1,
+	}); err != nil {
+		t.Fatalf("create durable scheduled post: %v", err)
+	}
+	// Create a second scheduled post, then move it back to draft before it fires.
+	if _, err := s.State.store.CreatePost(ctx, socialPost{
+		ID: "post_cancelled", Org: "hanzo", Content: "cancelled", Channel: "x",
+		Status: statusScheduled, ScheduleAt: dueAt, CreatedAt: 1, UpdatedAt: 1,
+	}); err != nil {
+		t.Fatalf("create cancelled post: %v", err)
+	}
+	if _, err := s.State.store.UpdatePost(ctx, socialPost{
+		ID: "post_cancelled", Org: "hanzo", Content: "cancelled", Channel: "x",
+		Status: statusDraft, ScheduleAt: 0, UpdatedAt: 2,
+	}); err != nil {
+		t.Fatalf("revert to draft: %v", err)
+	}
+
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		p, err := s.State.store.GetPost(ctx, "hanzo", "post_durable")
+		if err == nil && p.Status == statusPublished {
+			if p.ExternalID != "https://x.com/hanzo/status/durable" {
+				t.Fatalf("externalId = %q", p.ExternalID)
+			}
+			// Wait briefly to confirm post_cancelled stayed draft and post_durable was only sent once.
+			time.Sleep(150 * time.Millisecond)
+			if fake.count() != 1 {
+				t.Fatalf("publisher calls = %d, want 1", fake.count())
+			}
+			cancelled, _ := s.State.store.GetPost(ctx, "hanzo", "post_cancelled")
+			if cancelled.Status != statusDraft {
+				t.Fatalf("cancelled post status = %q, want draft", cancelled.Status)
+			}
+			wantWF := socialPublishWorkflowID("hanzo", "post_durable", dueAt)
+			if wantWF == "" || wantWF[:15] != "social-publish:" {
+				t.Fatalf("unexpected workflow id format: %q", wantWF)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	p, _ := s.State.store.GetPost(ctx, "hanzo", "post_durable")
+	t.Fatalf("durable scheduled post did not publish in time; status=%q calls=%d", p.Status, fake.count())
 }

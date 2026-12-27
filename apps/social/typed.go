@@ -444,6 +444,8 @@ func (o ops) createPost(ctx context.Context, in *socialPostBody) (*socialPost, e
 	if saved.Status == statusScheduled && saved.ScheduleAt <= now {
 		if updated, perr := publishPost(ctx, o.s, org, saved.ID); perr == nil || errors.Is(perr, errProviderNotConfigured) {
 			saved = updated
+		} else {
+			o.s.State.store.notifyScheduled(saved.Org, saved.ID, saved.ScheduleAt)
 		}
 	}
 	return &saved, nil

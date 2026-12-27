@@ -151,11 +151,6 @@ var allowedTokenPrimitives = map[string]string{
 		"where there were three; each receiver now hands over the headers it reads and nothing else " +
 		"about the wire. It verifies THEIR signature and mints nothing: a delivery names a repository, " +
 		"an issue or a ref, and no Hanzo surface accepts anything this file produces.",
-	"apps/social/ingest_postiz.go": "Postiz replication webhook verification — the path token " +
-		"Postiz posts to /v1/social/ingest/postiz/:token, compared in constant time (hmac.Equal) with " +
-		"the KMS secret social/postiz POSTIZ_INGEST_TOKEN. It verifies THEIR shared secret and mints " +
-		"nothing: what a delivery buys is a mirrored post in the org its integration names, and no " +
-		"Hanzo surface accepts anything this file produces.",
 	"apps/provider/slack_verify.go": "Slack request verification — the v0 signing scheme over " +
 		"timestamp+body, Slack's contract.",
 	"apps/provider/whatsapp_events.go": "WhatsApp webhook verification — Meta's " +

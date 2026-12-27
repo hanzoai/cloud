@@ -8252,7 +8252,6 @@ type PlanePost struct {
 	ExternalID            string   `json:"externalId,omitempty"`
 	Error                 string   `json:"error,omitempty"`
 	Origin                string   `json:"origin,omitempty"`
-	ExternalIDPostiz      string   `json:"externalIdPostiz,omitempty"`
 	ExternalIntegrationId string   `json:"externalIntegrationId,omitempty"`
 	ExternalGroup         string   `json:"externalGroup,omitempty"`
 	ReleaseURL            string   `json:"releaseUrl,omitempty"`

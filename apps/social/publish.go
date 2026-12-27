@@ -1,39 +1,24 @@
 package social
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"strings"
+	"sync"
 	"time"
 
-	"hanzo.ai/cloud/apps/kms"
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/internal/appcred"
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/secret"
 	"hanzo.ai/cloud/sdk/text"
-
-	"hanzo.ai/cloud/sdk"
 )
 
 // publish.go is the distribution edge of the social fold: the ONE path that pushes a
-// post OUT to its channel's connected accounts, plus the provider client that push runs
-// through. It mirrors clients/content's publish/Distributor split — the machine here is
-// stable; the provider integration is a swappable edge selected once at Mount.
-//
-// GROUND TRUTH (why the default is fail-closed). The live social stack
-// (github.com/hanzoai/social) publishes through per-provider OAuth apps whose global
-// client id/secret come from deployment env (providerCreds below, the live orchestrator's
-// exact var names). NO Hanzo deployment carries any of those credentials today (the
-// social-secrets Secret has none), and no account access tokens exist — so the live
-// orchestrator cannot publish either. There is no publishing capability to preserve, only
-// one to enable. Accordingly the default Publisher is honest fail-closed: a publish reports
-// exactly which credentials are missing and NEVER fakes success. The machine is complete
-// and tested; it lights up the instant a real Publisher is wired at newPublisher.
+// post OUT to its channel's connected accounts through native apps/provider connectors,
+// plus the provider client that push runs through. The machine here is stable; the
+// provider integration is a swappable edge selected once at Use.
 
 // maxError bounds a recorded failure reason so a verbose upstream body can't bloat a row.
 const maxError = 500
@@ -77,10 +62,9 @@ type Publisher interface {
 }
 
 // receipt is a provider's answer to one send. State is the provider's own word:
-// published (the network answered with the live post) or submitted (the relay
-// accepted it for delivery and will report the outcome). ID is the provider's id
-// for the post — the live URL or the relay's post id. Never made up: an answer that
-// names no post is an error, not a receipt.
+// published (the network answered with the live post) or submitted (the provider
+// accepted it for async delivery). ID is the provider's id or live URL for the post.
+// Never made up: an answer that names no post is an error, not a receipt.
 type receipt struct {
 	ID    string
 	State string
@@ -89,7 +73,7 @@ type receipt struct {
 // Errors a send ends on. Each is recorded on the post; none is ever published.
 var (
 	// errCredential is a credential the provider will not take: the account needs
-	// reconnecting, or the relay refused the org's key. Reconnect, then publish.
+	// reconnecting. Reconnect, then publish.
 	errCredential = errors.New("social: credential expired or refused; reconnect the account")
 	// errRejected is the provider refusing THIS post (its content or settings).
 	// Sending it again unchanged gets the same answer, so the post is rejected.
@@ -104,23 +88,19 @@ func (notConfiguredPublisher) Publish(_ context.Context, _ string, acct socialAc
 	return receipt{}, providerNotConfiguredErr(acct.Provider)
 }
 
-// newPublisher posts through the provider that holds the account's credential.
+// newPublisher posts through the native apps/provider connector that holds the account's credential.
 func newPublisher(deps cloud.Deps) Publisher {
 	return nativePublisher{kms: deps.KMS}
 }
 
-// nativePublisher is the publish edge, the same for every org. An account connected
-// through post.hanzo.ai (ExternalID "postiz:<integration>") goes through the relay
-// with the org's OWN relay key; any other connected account goes through the provider
-// app, naming the account so the token sealed for it is the one used.
+// nativePublisher is the publish edge, the same for every org. Every connected account
+// publishes through the native apps/provider connector, naming the account so the token
+// sealed in Hanzo KMS for it is the one used.
 type nativePublisher struct{ kms secret.Store }
 
 func (p nativePublisher) Publish(ctx context.Context, org string, acct socialAccount, post socialPost) (receipt, error) {
 	if acct.RefreshNeeded || acct.Status == "error" {
 		return receipt{}, fmt.Errorf("%w: %s", errCredential, acct.Handle)
-	}
-	if strings.HasPrefix(acct.ExternalID, "postiz:") {
-		return p.publishViaRelay(ctx, org, acct, post)
 	}
 	if miss := missingCreds(acct.Provider); len(miss) > 0 && !orgConfigured(ctx, p.kms, org, acct.Provider) {
 		return receipt{}, providerNotConfiguredErr(acct.Provider)
@@ -144,119 +124,6 @@ func (p nativePublisher) Publish(ctx context.Context, org string, acct socialAcc
 		return receipt{}, errors.New("provider returned no post id")
 	}
 	return receipt{ID: out.URL, State: statusPublished}, nil
-}
-
-// relayKey reads org's own post relay key from KMS, acting for org: a tenant ref is
-// served only to a call acting for that tenant, so one org can never send through
-// another's workspace. It is the one key every relay call uses — publish, connect,
-// group sync, analytics — whatever the org is called. No key is the deployment not
-// being set up for this org (503).
-func relayKey(ctx context.Context, k secret.Store, org string) (string, error) {
-	if k == nil {
-		return "", fmt.Errorf("%w: the credential store is unavailable", errProviderNotConfigured)
-	}
-	if strings.Trim(kms.OrgPath(org), "/") == "" {
-		return "", fmt.Errorf("%w: an org with no name has no relay key", errProviderNotConfigured)
-	}
-	ref := postizRelayRef(org, postizAPIKeySecretName)
-	key, err := k.GetSecret(cloud.For(ctx, org), ref)
-	if err != nil || len(strings.TrimSpace(string(key))) == 0 {
-		return "", fmt.Errorf("%w: no post relay key is sealed for this org (KMS %s)", errProviderNotConfigured, ref)
-	}
-	return strings.TrimSpace(string(key)), nil
-}
-
-// publishViaRelay sends a post through post.hanzo.ai for a channel whose OAuth token
-// is held there (ExternalID "postiz:<integrationId>"). The relay's answer is an
-// acceptance, not a live post: a post id earns "submitted", and the relay's later
-// report (poller or webhook) moves the same row to published or failed.
-func (p nativePublisher) publishViaRelay(ctx context.Context, org string, acct socialAccount, post socialPost) (receipt, error) {
-	key, err := relayKey(ctx, p.kms, org)
-	if err != nil {
-		return receipt{}, err
-	}
-	integrationID := strings.TrimPrefix(acct.ExternalID, "postiz:")
-	settings := map[string]any{"__type": acct.Provider}
-	switch acct.Provider {
-	case "x":
-		settings["who_can_reply_post"] = "everyone"
-	case "instagram":
-		settings["post_type"] = "post"
-	}
-	images := make([]map[string]string, 0, len(post.Media))
-	for i, m := range post.Media {
-		images = append(images, map[string]string{"id": fmt.Sprintf("img_%d", i), "path": m})
-	}
-	payload, err := json.Marshal(map[string]any{
-		"type":           "now",
-		"date":           time.Now().UTC().Format(time.RFC3339),
-		"shortLink":      false,
-		"tags":           []any{},
-		"creationMethod": "API",
-		"posts": []any{map[string]any{
-			"integration": map[string]string{"id": integrationID},
-			"value": []any{map[string]any{
-				"content": post.Content,
-				"image":   images,
-			}},
-			"settings": settings,
-		}},
-	})
-	if err != nil {
-		return receipt{}, err
-	}
-	cl := &http.Client{Timeout: 30 * time.Second}
-	req, rerr := http.NewRequestWithContext(ctx, http.MethodPost, postizURL("/posts", nil), bytes.NewReader(payload))
-	if rerr != nil {
-		return receipt{}, rerr
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", key)
-	resp, derr := cl.Do(req)
-	if derr != nil {
-		return receipt{}, derr
-	}
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	_ = resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return receipt{}, fmt.Errorf("%w (post relay %d: %s)", errCredential, resp.StatusCode, text.Trim(string(raw), 240))
-	case resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity:
-		// The relay refused this post's content or settings. Any other 4xx (rate
-		// limit, timeout, conflict) is the relay being busy, not a verdict on the post.
-		return receipt{}, fmt.Errorf("%w (post relay %d: %s)", errRejected, resp.StatusCode, text.Trim(string(raw), 240))
-	case resp.StatusCode < 200 || resp.StatusCode >= 300:
-		return receipt{}, fmt.Errorf("post relay (%d): %s", resp.StatusCode, text.Trim(string(raw), 240))
-	}
-	if id := relayPostID(raw); id != "" {
-		return receipt{ID: id, State: statusSubmitted}, nil
-	}
-	// A 2xx that names no post: the relay may or may not have queued it. Say so
-	// and stop — never record a post id we did not get.
-	return receipt{}, fmt.Errorf("post relay answered %d without a post id; check post.hanzo.ai before publishing again", resp.StatusCode)
-}
-
-// relayPostID reads the post id out of a relay answer: an array of posts or one post.
-func relayPostID(raw []byte) string {
-	type row struct {
-		PostID string `json:"postId"`
-		ID     string `json:"id"`
-	}
-	pick := func(r row) string {
-		if r.PostID != "" {
-			return r.PostID
-		}
-		return r.ID
-	}
-	var arr []row
-	if json.Unmarshal(raw, &arr) == nil && len(arr) > 0 {
-		return strings.TrimSpace(pick(arr[0]))
-	}
-	var one row
-	if json.Unmarshal(raw, &one) == nil {
-		return strings.TrimSpace(pick(one))
-	}
-	return ""
 }
 
 // missingCreds returns the environment variables still unset for a network. A
@@ -337,12 +204,57 @@ func providerCapabilitiesFor(ctx context.Context, k secret.Store, org string) []
 	return caps
 }
 
+// publishFlight deduplicates concurrent in-process publish attempts for the same
+// (org, postID) before they even contend on the SQLite/Postgres claim row lock.
+// Combined with Store.ClaimForPublish (atomic conditional UPDATE across replicas),
+// a post is guaranteed to publish at most once.
+type publishFlight struct {
+	mu     sync.Mutex
+	active map[string]struct{}
+}
+
+func newPublishFlight() *publishFlight {
+	return &publishFlight{active: make(map[string]struct{})}
+}
+
+func (f *publishFlight) tryAcquire(org, id string) bool {
+	if f == nil {
+		return true
+	}
+	key := org + "\x00" + id
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, busy := f.active[key]; busy {
+		return false
+	}
+	f.active[key] = struct{}{}
+	return true
+}
+
+func (f *publishFlight) release(org, id string) {
+	if f == nil {
+		return
+	}
+	key := org + "\x00" + id
+	f.mu.Lock()
+	delete(f.active, key)
+	f.mu.Unlock()
+}
+
+// emitPublished emits social.post.published on the event plane. Injectable for tests.
+var emitPublished = func(ctx context.Context, _ *cloud.Service[state], org, id string) {
+	cloud.EmitLifecycle(context.WithoutCancel(ctx), cloud.LifecycleEvent{
+		Kind:   cloud.LifecycleKind("social.post.published"),
+		Org:    org,
+		Detail: id,
+	})
+}
+
 // publishPost is the ONE publish path: the HTTP publish handler, the on-create fanout,
-// and the scheduler all call it. It claims the post (at-most-once across the handler and
-// a scheduler tick), fans it out to the channel's connected accounts, and records the
-// honest outcome on the post: the provider's answer (published or submitted, with its
-// post id), or failed/rejected with the reason. org MUST be
-// the validated tenant — every store call is org-scoped.
+// and the durable scheduler all call it. It claims the post atomically (single-flight +
+// SQL compare-and-swap scheduled/draft/failed → publishing → published/failed), fans it
+// out to the channel's connected accounts, and records the honest outcome on the post.
+// org MUST be the validated tenant — every store call is org-scoped.
 //
 // Returned error is ONLY a control signal for the HTTP layer: errNotFound (404),
 // errProviderNotConfigured (503, the deployment can't publish this provider), or an infra
@@ -356,18 +268,22 @@ func publishPost(ctx context.Context, s *cloud.Service[state], org, id string) (
 	// post the provider already took. publishTimeout still bounds the attempt.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
 	defer cancel()
+
+	if !s.State.flight.tryAcquire(org, id) {
+		post, err := s.State.store.GetPost(ctx, org, id)
+		if err != nil {
+			return socialPost{}, err
+		}
+		return post, nil // already being published by a concurrent caller — idempotent
+	}
+	defer s.State.flight.release(org, id)
+
 	post, claimed, err := s.State.store.ClaimForPublish(ctx, org, id, time.Now().Unix())
 	if err != nil {
 		return socialPost{}, err // errNotFound or an infra error
 	}
 	if !claimed {
-		// Mirrored posts are read-only: origin=postiz can never be published or
-		// scheduled. A non-claimable post that exists is a mirrored post.
-		p, gerr := s.State.store.GetPost(ctx, org, id)
-		if gerr == nil && (p.Origin == "postiz" || p.Status == statusMirrored) {
-			return post, errConflict
-		}
-		return post, nil // already published, or being published by another caller — idempotent
+		return post, nil // already published, or being published by another replica — idempotent
 	}
 
 	var accts []socialAccount
@@ -435,7 +351,11 @@ func publishPost(ctx context.Context, s *cloud.Service[state], org, id string) (
 		if err := s.State.store.MarkSent(ctx, org, id, bestRcpt.State, best.ID, bestRcpt.ID, note, time.Now().Unix()); err != nil {
 			return socialPost{}, err
 		}
-		return s.State.store.GetPost(ctx, org, id)
+		saved, err := s.State.store.GetPost(ctx, org, id)
+		if err == nil && saved.Status == statusPublished {
+			emitPublished(ctx, s, org, id)
+		}
+		return saved, err
 	}
 
 	// Every connected account failed. Record the reason; surface not-configured as a 503.

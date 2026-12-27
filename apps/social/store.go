@@ -62,10 +62,10 @@ type Store struct {
 	d           dialect.Dialect
 	fields      *tenure.Fields // opens a token a file held before KMS; nil on a process with no data-plane master
 	esc         *escrow.Escrow // keeps the tokens
-	onScheduled atomic.Pointer[func()]
+	onScheduled atomic.Pointer[func(org, id string, scheduleAt int64)]
 }
 
-func (s *Store) setOnScheduled(fn func()) {
+func (s *Store) setOnScheduled(fn func(org, id string, scheduleAt int64)) {
 	if fn == nil {
 		s.onScheduled.Store(nil)
 		return
@@ -73,9 +73,9 @@ func (s *Store) setOnScheduled(fn func()) {
 	s.onScheduled.Store(&fn)
 }
 
-func (s *Store) notifyScheduled() {
+func (s *Store) notifyScheduled(org, id string, scheduleAt int64) {
 	if p := s.onScheduled.Load(); p != nil && *p != nil {
-		(*p)()
+		(*p)(org, id, scheduleAt)
 	}
 }
 
@@ -158,7 +158,6 @@ CREATE TABLE IF NOT EXISTS social_posts (
   error        TEXT NOT NULL DEFAULT '',
   media        TEXT NOT NULL DEFAULT '[]',
   origin       TEXT NOT NULL DEFAULT 'native',
-  external_id_postiz TEXT NOT NULL DEFAULT '',
   external_integration_id TEXT NOT NULL DEFAULT '',
   external_group TEXT NOT NULL DEFAULT '',
   release_url  TEXT NOT NULL DEFAULT '',
@@ -169,15 +168,6 @@ CREATE INDEX IF NOT EXISTS ix_social_posts_org_updated       ON social_posts(org
 CREATE INDEX IF NOT EXISTS ix_social_posts_org_status        ON social_posts(org, status);
 CREATE INDEX IF NOT EXISTS ix_social_posts_org_schedule      ON social_posts(org, schedule_at);
 CREATE INDEX IF NOT EXISTS ix_social_posts_status_schedule   ON social_posts(status, schedule_at);
-CREATE TABLE IF NOT EXISTS social_events (
-  id          TEXT PRIMARY KEY,
-  org         TEXT NOT NULL,
-  name        TEXT NOT NULL,
-  payload     TEXT NOT NULL DEFAULT '{}',
-  created_at  BIGINT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ix_social_events_org_name ON social_events(org, name);
-CREATE UNIQUE INDEX IF NOT EXISTS ix_social_events_dedup ON social_events(org, name, payload);
 `
 	if _, err := tx.ExecContext(ctx, ddl); err != nil {
 		return fmt.Errorf("social migrate: %w", err)
@@ -200,7 +190,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS ix_social_events_dedup ON social_events(org, n
 		{"social_posts", "error", "TEXT NOT NULL DEFAULT ''"},
 		{"social_posts", "media", "TEXT NOT NULL DEFAULT '[]'"},
 		{"social_posts", "origin", "TEXT NOT NULL DEFAULT 'native'"},
-		{"social_posts", "external_id_postiz", "TEXT NOT NULL DEFAULT ''"},
 		{"social_posts", "external_integration_id", "TEXT NOT NULL DEFAULT ''"},
 		{"social_posts", "external_group", "TEXT NOT NULL DEFAULT ''"},
 		{"social_posts", "release_url", "TEXT NOT NULL DEFAULT ''"},
@@ -215,9 +204,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS ix_social_events_dedup ON social_events(org, n
 	}
 	if _, err := tx.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS ix_social_posts_idem ON social_posts(org, idem_key) WHERE idem_key <> ''`); err != nil {
 		return fmt.Errorf("social migrate: idempotency key: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS ix_social_posts_postiz ON social_posts(org, origin, external_id_postiz, external_integration_id) WHERE origin='postiz' AND external_id_postiz <> ''`); err != nil {
-		return fmt.Errorf("social migrate: postiz ref: %w", err)
 	}
 	return nil
 }
@@ -292,10 +278,10 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // ---- accounts ----
 
-// socialAccount is an org-scoped connected social account (a Postiz-style "integration"
-// on the live social stack). Provider is the network (x/facebook/instagram/…);
-// Status is the connection lifecycle (connected/disconnected/error) — both
-// validated at the write layer against the fixed vocabularies in social.go.
+// socialAccount is an org-scoped connected social account / publishing channel.
+// Provider is the network (x/facebook/instagram/…); Status is the connection
+// lifecycle (connected/disconnected/error) — both validated at the write layer
+// against the fixed vocabularies in social.go.
 type socialAccount struct {
 	// ID is the account's identifier, minted on connect and the id every later
 	// call addresses it by.
@@ -318,12 +304,10 @@ type socialAccount struct {
 	// Status is the connection lifecycle: connected, disconnected or error. Only
 	// a connected account is a publish target.
 	Status string `json:"status"`
-	// Token is the account's provider access token (written by the connect/OAuth
-	// flow, which has NOT landed yet), carried by a create and by nothing a store reads:
-	// it is NEVER serialized to an API response (`json:"-"`), so it cannot leak to the
-	// browser. At rest it is a KMS value, and the row holds only its path; the publisher
-	// asks [Store.Token] for it. (The live Postiz stack stores this token in PLAINTEXT in
-	// Postgres.)
+	// Token is the account's provider access token, carried by a create and by nothing
+	// a store reads: it is NEVER serialized to an API response (`json:"-"`), so it
+	// cannot leak to the browser. At rest it is a KMS value, and the row holds only
+	// its path; the publisher asks [Store.Token] for it.
 	Token string `json:"-"`
 	// tokenRef is the path the row holds in place of the token.
 	tokenRef string
@@ -568,41 +552,6 @@ func (s *Store) consumePendingGroup(ctx context.Context, org, provider string) s
 	return strings.TrimSpace(g)
 }
 
-// UpsertSyncedChannel mirrors a channel discovered from post.hanzo.ai into
-// social_accounts using its exact channel id so API, CLI, MCP, and Web UI
-// share identical channel IDs and employee/brand groups.
-func (s *Store) UpsertSyncedChannel(ctx context.Context, a socialAccount) (socialAccount, error) {
-	if a.GroupName != "" && a.GroupID == "" {
-		a.GroupID = groupIDFor(a.Org, a.GroupName)
-	}
-	if err := dialect.Text(a.ID, a.Org, a.Provider, a.Handle, a.Status, a.ExternalID, a.Name, a.Picture, a.Profile, a.GroupID, a.GroupName); err != nil {
-		return socialAccount{}, err
-	}
-	row := s.db.QueryRowContext(ctx,
-		`INSERT INTO social_accounts (`+accountCols+`) VALUES ($1,$2,$3,$4,$5,'',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-		 ON CONFLICT (id) DO UPDATE SET
-		   provider=excluded.provider,
-		   handle=excluded.handle,
-		   status=excluded.status,
-		   external_id=excluded.external_id,
-		   name=excluded.name,
-		   picture=excluded.picture,
-		   profile=excluded.profile,
-		   group_id=CASE WHEN excluded.group_name <> '' THEN excluded.group_id ELSE social_accounts.group_id END,
-		   group_name=CASE WHEN excluded.group_name <> '' THEN excluded.group_name ELSE social_accounts.group_name END,
-		   refresh_needed=excluded.refresh_needed,
-		   disabled=excluded.disabled,
-		   updated_at=excluded.updated_at
-		 RETURNING `+accountCols,
-		a.ID, a.Org, a.Provider, a.Handle, a.Status, a.CreatedAt, a.UpdatedAt, a.ExternalID,
-		a.Name, a.Picture, a.Profile, a.GroupID, a.GroupName, boolInt(a.RefreshNeeded), boolInt(a.Disabled))
-	out, err := s.scanAccount(row)
-	if err != nil {
-		return socialAccount{}, fmt.Errorf("upsert synced channel: %w", err)
-	}
-	return out, nil
-}
-
 // ListChannelsFiltered lists an org's channels filtered optionally by provider
 // and/or group (matching either group_id or case-insensitive group_name).
 func (s *Store) ListChannelsFiltered(ctx context.Context, org, provider, group string, limit int) ([]socialAccount, error) {
@@ -804,21 +753,14 @@ type socialPost struct {
 	// when no attempt has failed; cleared by a later success. A post published to
 	// several accounts that only some took is published, and this names the rest.
 	Error string `json:"error,omitempty"`
-	// Origin is who owns the post: "native" (a Hanzo user created it) or
-	// "postiz" (mirrored from Postiz via ingest/poller). Mirrored posts are
-	// read-only — clients may not create, update, publish or schedule them.
+	// Origin records the post's creation source ("native").
 	Origin string `json:"origin,omitempty"`
-	// ExternalIDPostiz is the Postiz post id, set only for origin=postiz rows.
-	ExternalIDPostiz string `json:"externalIdPostiz,omitempty"`
-	// ExternalIntegrationId is the Postiz integration id that published it.
+	// ExternalIntegrationId is the upstream connector account id that published it, when set.
 	ExternalIntegrationId string `json:"externalIntegrationId,omitempty"`
-	// ExternalGroup is the Postiz group the post belongs to (optional).
+	// ExternalGroup is the employee or brand group the post belongs to (optional).
 	ExternalGroup string `json:"externalGroup,omitempty"`
-	// ReleaseURL is the live URL Postiz returned for the published post.
+	// ReleaseURL is the public permalink of the published post when returned by the network.
 	ReleaseURL string `json:"releaseUrl,omitempty"`
-	// ProviderState is the relay's own word for a reported post (QUEUE, PUBLISHED,
-	// ERROR), carried from a report to the row it finishes. Never stored or sent.
-	ProviderState string `json:"-"`
 	// IdemKey is the caller's idempotency key for the create that made this post,
 	// unique per org: a repeat of that create returns this post and sends nothing.
 	// Empty for a post made without one. Never sent.
@@ -830,14 +772,14 @@ type socialPost struct {
 	UpdatedAt int64 `json:"updatedAt"`
 }
 
-const postCols = `id,org,content,channel,status,schedule_at,account_id,external_id,error,media,origin,external_id_postiz,external_integration_id,external_group,release_url,created_at,updated_at`
+const postCols = `id,org,content,channel,status,schedule_at,account_id,external_id,error,media,origin,external_integration_id,external_group,release_url,created_at,updated_at`
 
 func scanPost(sc interface{ Scan(...any) error }) (socialPost, error) {
 	var p socialPost
 	var media string
 	err := sc.Scan(&p.ID, &p.Org, &p.Content, &p.Channel, &p.Status, &p.ScheduleAt,
 		&p.AccountID, &p.ExternalID, &p.Error, &media,
-		&p.Origin, &p.ExternalIDPostiz, &p.ExternalIntegrationId, &p.ExternalGroup, &p.ReleaseURL,
+		&p.Origin, &p.ExternalIntegrationId, &p.ExternalGroup, &p.ReleaseURL,
 		&p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return p, err
@@ -878,7 +820,7 @@ func encodeMedia(m []string) string {
 // before a statement is written for it. Media is JSON, which escapes what it holds.
 func postText(p socialPost) error {
 	return dialect.Text(p.ID, p.Org, p.Content, p.Channel, p.Status, p.AccountID, p.ExternalID, p.Error,
-		p.Origin, p.ExternalIDPostiz, p.ExternalIntegrationId, p.ExternalGroup, p.ReleaseURL)
+		p.Origin, p.ExternalIntegrationId, p.ExternalGroup, p.ReleaseURL)
 }
 
 // CreatePostOnce is CreatePost made safe to repeat: a post carrying an IdemKey the
@@ -928,18 +870,18 @@ func (s *Store) CreatePost(ctx context.Context, p socialPost) (socialPost, error
 		return socialPost{}, err
 	}
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO social_posts (`+postCols+`,idem_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+		`INSERT INTO social_posts (`+postCols+`,idem_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
 		p.ID, p.Org, p.Content, p.Channel, p.Status, p.ScheduleAt,
 		p.AccountID, p.ExternalID, p.Error, encodeMedia(p.Media),
-		p.Origin, p.ExternalIDPostiz, p.ExternalIntegrationId, p.ExternalGroup, p.ReleaseURL,
+		p.Origin, p.ExternalIntegrationId, p.ExternalGroup, p.ReleaseURL,
 		p.CreatedAt, p.UpdatedAt, p.IdemKey); err != nil {
 		return socialPost{}, fmt.Errorf("insert post: %w", err)
 	}
 	if p.Media == nil {
 		p.Media = []string{}
 	}
-	if p.Status == statusScheduled {
-		s.notifyScheduled()
+	if p.Status == statusScheduled && p.ScheduleAt > time.Now().Unix() {
+		s.notifyScheduled(p.Org, p.ID, p.ScheduleAt)
 	}
 	return p, nil
 }
@@ -1006,7 +948,7 @@ func (s *Store) UpdatePost(ctx context.Context, p socialPost) (socialPost, error
 	}
 	saved, err := s.GetPost(ctx, p.Org, p.ID)
 	if err == nil && saved.Status == statusScheduled {
-		s.notifyScheduled()
+		s.notifyScheduled(saved.Org, saved.ID, saved.ScheduleAt)
 	}
 	return saved, err
 }
@@ -1046,7 +988,7 @@ func (s *Store) ListPostsFiltered(ctx context.Context, org, status, channel, acc
 func (s *Store) ChannelPostCounts(ctx context.Context, org, channelID, provider string) (posts, published, scheduled, failed int, err error) {
 	row := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*),
-		        COALESCE(SUM(CASE WHEN status IN ('published','mirrored') THEN 1 ELSE 0 END),0),
+		        COALESCE(SUM(CASE WHEN status='published' THEN 1 ELSE 0 END),0),
 		        COALESCE(SUM(CASE WHEN status='scheduled' THEN 1 ELSE 0 END),0),
 		        COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END),0)
 		 FROM social_posts
@@ -1056,99 +998,6 @@ func (s *Store) ChannelPostCounts(ctx context.Context, org, channelID, provider 
 		return 0, 0, 0, 0, fmt.Errorf("channel post counts: %w", err)
 	}
 	return posts, published, scheduled, failed, nil
-}
-
-// UpsertMirrored creates or replaces a mirrored post keyed by (org, origin,
-// external_id_postiz, external_integration_id). Returns the stored row and
-// whether it was inserted (true) or updated (false).
-func (s *Store) UpsertMirrored(ctx context.Context, p socialPost) (socialPost, bool, error) {
-	if p.Origin != "postiz" || p.Status != statusMirrored {
-		return socialPost{}, false, fmt.Errorf("social: upsert mirrored requires origin=postiz and status=mirrored, got origin=%q status=%q", p.Origin, p.Status)
-	}
-	if p.ExternalIDPostiz == "" || p.ExternalIntegrationId == "" {
-		return socialPost{}, false, fmt.Errorf("social: upsert mirrored requires external ids")
-	}
-	if err := postText(p); err != nil {
-		return socialPost{}, false, err
-	}
-	// A report about a post WE sent through the relay finishes that post (the UPDATE is
-	// guarded by the status read, so a retry that claimed it meanwhile is not overwritten): the relay's
-	// post id is the external id our row recorded. The post exists once.
-	if own, ok, err := s.finishSent(ctx, p); err != nil || ok {
-		return own, false, err
-	}
-	// Try insert first. If the unique postiz index blocks it, fall through to an
-	// in-place update of the existing row.
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO social_posts (`+postCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-		p.ID, p.Org, p.Content, p.Channel, p.Status, p.ScheduleAt,
-		p.AccountID, p.ExternalID, p.Error, encodeMedia(p.Media),
-		p.Origin, p.ExternalIDPostiz, p.ExternalIntegrationId, p.ExternalGroup, p.ReleaseURL,
-		p.CreatedAt, p.UpdatedAt)
-	if err == nil {
-		if n, _ := res.RowsAffected(); n > 0 {
-			if p.Media == nil {
-				p.Media = []string{}
-			}
-			return p, true, nil
-		}
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`UPDATE social_posts SET
-			content=$1,channel=$2,status=$3,schedule_at=$4,account_id=$5,external_id=$6,error=$7,
-			media=$8,external_group=$9,release_url=$10,updated_at=$11
-		 WHERE org=$12 AND origin='postiz' AND external_id_postiz=$13 AND external_integration_id=$14`,
-		p.Content, p.Channel, p.Status, p.ScheduleAt,
-		p.AccountID, p.ExternalID, p.Error, encodeMedia(p.Media),
-		p.ExternalGroup, p.ReleaseURL, p.UpdatedAt,
-		p.Org, p.ExternalIDPostiz, p.ExternalIntegrationId); err != nil {
-		return socialPost{}, false, fmt.Errorf("upsert mirrored update: %w", err)
-	}
-	if p.Media == nil {
-		p.Media = []string{}
-	}
-	return p, false, nil
-}
-
-// finishSent applies a relay report to the org's own post that the relay accepted
-// under the same post id. The relay's state decides: PUBLISHED → published (with the
-// live URL), ERROR → failed with the relay's word, anything else leaves it submitted.
-// ok is false when no post of ours carries that id.
-func (s *Store) finishSent(ctx context.Context, rep socialPost) (socialPost, bool, error) {
-	row := s.db.QueryRowContext(ctx,
-		`SELECT `+postCols+` FROM social_posts WHERE org=$1 AND origin='native' AND external_id=$2 AND status IN ('submitted','published','failed')`,
-		rep.Org, rep.ExternalIDPostiz)
-	own, err := scanPost(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return socialPost{}, false, nil
-	}
-	if err != nil {
-		return socialPost{}, false, fmt.Errorf("find sent post: %w", err)
-	}
-	status, reason := own.Status, own.Error
-	switch strings.ToUpper(strings.TrimSpace(rep.ProviderState)) {
-	case "PUBLISHED":
-		status, reason = statusPublished, ""
-	case "ERROR":
-		// Published is final: a late or stale ERROR never makes a live post retryable.
-		if own.Status != statusPublished {
-			status, reason = statusFailed, "post relay reported an error delivering this post"
-		}
-	}
-	release := own.ReleaseURL
-	if rep.ReleaseURL != "" {
-		release = rep.ReleaseURL
-	}
-	if err := dialect.Text(release, reason); err != nil {
-		return socialPost{}, false, err
-	}
-	if _, err := s.db.ExecContext(ctx,
-		`UPDATE social_posts SET status=$1,error=$2,release_url=$3,updated_at=$4 WHERE org=$5 AND id=$6 AND status=$7`,
-		status, reason, release, rep.UpdatedAt, own.Org, own.ID, own.Status); err != nil {
-		return socialPost{}, false, fmt.Errorf("finish sent post: %w", err)
-	}
-	own, err = s.GetPost(ctx, own.Org, own.ID)
-	return own, true, err
 }
 
 func (s *Store) DeletePost(ctx context.Context, org, id string) (bool, error) {
@@ -1185,10 +1034,6 @@ func (s *Store) ClaimForPublish(ctx context.Context, org, id string, now int64) 
 	p, err := s.GetPost(ctx, org, id) // errNotFound distinguishes absent from not-claimable
 	if err != nil {
 		return socialPost{}, false, err
-	}
-	// Mirrored posts are read-only and are never claimable.
-	if p.Origin == "postiz" || p.Status == statusMirrored {
-		return p, false, nil
 	}
 	return p, claimed > 0, nil
 }
@@ -1230,11 +1075,12 @@ func (s *Store) MarkFailed(ctx context.Context, org, id, status, reason string, 
 	return nil
 }
 
-// OrgPost is the minimal (org,id) identity the scheduler's due sweep returns — enough
-// to dispatch each due post back into the strictly org-scoped publish path.
+// OrgPost is the minimal (org,id,scheduleAt) identity the scheduler uses to
+// dispatch each scheduled post back into the strictly org-scoped publish path.
 type OrgPost struct {
-	Org string
-	ID  string
+	Org        string
+	ID         string
+	ScheduleAt int64
 }
 
 // DueScheduled returns up to `limit` posts whose schedule time has arrived
@@ -1247,7 +1093,7 @@ type OrgPost struct {
 // on-create fanout.
 func (s *Store) DueScheduled(ctx context.Context, now int64, limit int) ([]OrgPost, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT org,id FROM social_posts WHERE status='scheduled' AND schedule_at<=$1 ORDER BY schedule_at LIMIT $2`,
+		`SELECT org,id,schedule_at FROM social_posts WHERE status='scheduled' AND schedule_at<=$1 ORDER BY schedule_at LIMIT $2`,
 		now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("due scheduled: %w", err)
@@ -1256,8 +1102,30 @@ func (s *Store) DueScheduled(ctx context.Context, now int64, limit int) ([]OrgPo
 	out := make([]OrgPost, 0, 16)
 	for rows.Next() {
 		var o OrgPost
-		if err := rows.Scan(&o.Org, &o.ID); err != nil {
+		if err := rows.Scan(&o.Org, &o.ID, &o.ScheduleAt); err != nil {
 			return nil, fmt.Errorf("scan due: %w", err)
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// ListAllScheduled returns up to `limit` scheduled posts across orgs (both due
+// and future-scheduled), oldest-scheduled first, for one-shot startup re-arming
+// onto durable hanzoai/tasks workflows.
+func (s *Store) ListAllScheduled(ctx context.Context, limit int) ([]OrgPost, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT org,id,schedule_at FROM social_posts WHERE status='scheduled' ORDER BY schedule_at LIMIT $1`,
+		limit)
+	if err != nil {
+		return nil, fmt.Errorf("list all scheduled: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]OrgPost, 0, 16)
+	for rows.Next() {
+		var o OrgPost
+		if err := rows.Scan(&o.Org, &o.ID, &o.ScheduleAt); err != nil {
+			return nil, fmt.Errorf("scan scheduled: %w", err)
 		}
 		out = append(out, o)
 	}
@@ -1321,30 +1189,4 @@ func (s *Store) Counts(ctx context.Context, org string) (posts, scheduled, publi
 		return 0, 0, 0, 0, fmt.Errorf("count accounts: %w", err)
 	}
 	return posts, scheduled, published, accounts, nil
-}
-
-// RecordEvent stores one event keyed by (org, name, sha256(raw body)). The
-// dedup unique index makes replay a no-op: inserting the same delivery twice
-// writes one row. Returns true when the event was newly recorded, false when
-// it was already present.
-func (s *Store) RecordEvent(ctx context.Context, org, name string, raw []byte, now int64) (recorded bool, err error) {
-	sum := sha256.Sum256(raw)
-	id := hex.EncodeToString(sum[:])
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO social_events (id, org, name, payload, created_at)
-		 VALUES ($1,$2,$3,$4,$5)
-		 ON CONFLICT (org, name, payload) DO NOTHING`,
-		id, org, name, string(raw), now)
-	if err != nil {
-		return false, fmt.Errorf("record event: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
-}
-
-// EventDedupKey returns the dedup id for a raw body — the sha256 hex digest,
-// used so the same delivery never lands twice.
-func EventDedupKey(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
 }

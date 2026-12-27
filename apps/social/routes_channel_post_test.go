@@ -70,20 +70,22 @@ func TestUnifiedChannelAndPostLifecycle(t *testing.T) {
 		t.Fatalf("groups = %d (%s)", code, grpBody)
 	}
 
-	// Filter channels by group.
-	code, listBody := req(t, app, http.MethodGet, "/v1/channel?group=Antje%20Worring", "hanzo", nil)
-	if code != http.StatusOK {
-		t.Fatalf("list filtered = %d (%s)", code, listBody)
-	}
-	var listedCh struct {
-		Data []struct {
-			ID     string `json:"id"`
-			Handle string `json:"handle"`
-		} `json:"data"`
-	}
-	_ = json.Unmarshal(listBody, &listedCh)
-	if len(listedCh.Data) != 2 {
-		t.Fatalf("filtered channel count = %d, want 2 (%s)", len(listedCh.Data), listBody)
+	// Filter channels by group via both /v1/channel and canonical /v1/post/channels.
+	for _, chPath := range []string{"/v1/channel?group=Antje%20Worring", "/v1/post/channels?group=Antje%20Worring"} {
+		code, listBody := req(t, app, http.MethodGet, chPath, "hanzo", nil)
+		if code != http.StatusOK {
+			t.Fatalf("GET %s = %d (%s)", chPath, code, listBody)
+		}
+		var listedCh struct {
+			Data []struct {
+				ID     string `json:"id"`
+				Handle string `json:"handle"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(listBody, &listedCh)
+		if len(listedCh.Data) != 2 {
+			t.Fatalf("GET %s count = %d, want 2 (%s)", chPath, len(listedCh.Data), listBody)
+		}
 	}
 
 	// Schedule a post across the whole "Antje Worring" group -> creates 2 fanout posts!
@@ -107,6 +109,24 @@ func TestUnifiedChannelAndPostLifecycle(t *testing.T) {
 	_ = json.Unmarshal(createBody, &created)
 	if created.Status != "scheduled" || len(created.Posts) != 2 {
 		t.Fatalf("expected 2 scheduled fanout posts, got: %s", createBody)
+	}
+
+	// PATCH /v1/post/:id partially updates content while preserving scheduleAt and status.
+	code, patchBody := req(t, app, http.MethodPatch, "/v1/post/"+created.ID, "hanzo", map[string]any{
+		"content": "Patched Hanzo Cloud social API",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("PATCH /v1/post/:id = %d (%s)", code, patchBody)
+	}
+	var patched struct {
+		ID         string `json:"id"`
+		Content    string `json:"content"`
+		Status     string `json:"status"`
+		ScheduleAt int64  `json:"scheduleAt"`
+	}
+	_ = json.Unmarshal(patchBody, &patched)
+	if patched.Content != "Patched Hanzo Cloud social API" || patched.Status != "scheduled" || patched.ScheduleAt != future {
+		t.Fatalf("PATCH did not preserve omitted fields: %s", patchBody)
 	}
 
 	// Filter posts by group.

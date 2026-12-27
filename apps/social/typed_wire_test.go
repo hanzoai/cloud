@@ -121,12 +121,7 @@ func newAccount(t *testing.T, app *zip.App, org, handle string) string {
 // The map stays here rather than being deleted because the GATE below quantifies
 // over it: a route added untyped tomorrow must either become an op or land here
 // with a reason, and an entry naming a route social no longer serves goes red.
-var untypedByDesign = map[string]string{
-	// Path-token webhook: the :token IS the credential. A typed op would put the
-	// token in an In field (caller-supplied schema) and force Bridge auth, which
-	// Postiz cannot send. Raw fiber route keeps auth as constant-time KMS compare.
-	"POST /v1/social/ingest/postiz/{ingestToken}": "path-token webhook; token is the credential, no bearer",
-}
+var untypedByDesign = map[string]string{}
 
 // socialOps reads BOTH projections of the live router at their one shared address
 // form: what the document says is served, and which of those carry a typed registry
@@ -190,9 +185,9 @@ func TestEveryRouteIsTypedOrNamed(t *testing.T) {
 		}
 		// The count is pinned so the prose cannot drift from the binary: the /v1/social
 		// surface (15), the unified /v1/channel surface (9), and the unified /v1/post
-		// surface (7), plus one bearer-free path-token ingest webhook.
-		if len(typed) != 31 || len(untypedByDesign) != 1 {
-			t.Errorf("social is %d typed / %d named-untyped; want 31 typed + one path-token ingest",
+		// surface (9: list, create, channels, get, put, patch, delete, publish, analytics).
+		if len(typed) != 33 || len(untypedByDesign) != 0 {
+			t.Errorf("social is %d typed / %d named-untyped; want 33 typed + 0 untyped",
 				len(typed), len(untypedByDesign))
 		}
 

@@ -1,15 +1,10 @@
 package social
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -120,7 +115,6 @@ func toPlanePost(p socialPost) client.PlanePost {
 		ExternalID:            p.ExternalID,
 		Error:                 p.Error,
 		Origin:                p.Origin,
-		ExternalIDPostiz:      p.ExternalIDPostiz,
 		ExternalIntegrationId: p.ExternalIntegrationId,
 		ExternalGroup:         p.ExternalGroup,
 		ReleaseURL:            p.ReleaseURL,
@@ -267,73 +261,10 @@ func planeChannelsConnect(ctx context.Context, in *client.PlaneChannelConnectIn)
 		}
 	}
 
-	// Secondary path for an org whose OAuth app lives on post.hanzo.ai: any org that
-	// sealed its own relay key.
-	if in.Credential == nil && unconfigured(cerr) {
-		if authURL, ferr := connectViaPostUI(ctx, org, prov, groupName, strings.TrimSpace(in.Return)); ferr == nil && authURL != "" {
-			return &client.PlaneChannelConnectOut{
-				AuthorizeURL: authURL,
-				Provider:     prov,
-				Group:        groupName,
-			}, nil
-		}
-	}
-
 	if cerr != nil {
 		return nil, cerr
 	}
 	return nil, providerNotConfiguredErr(prov)
-}
-
-// unconfigured is whether the provider declined because it holds no app for the
-// network, or is not deployed here at all: the answers the post UI may stand in
-// for. A refusal is the caller's own, and a provider that failed to answer has
-// said nothing, so neither is offered a second door.
-func unconfigured(err error) bool {
-	if err == nil || errors.Is(err, cloud.ErrNoPeer) {
-		return true
-	}
-	var he *zip.HTTPError
-	return errors.As(err, &he) && he.Status == http.StatusServiceUnavailable
-}
-
-func connectViaPostUI(ctx context.Context, org, provider, group, redirectURL string) (string, error) {
-	key, err := relayKey(ctx, mounted.KMS, org)
-	if err != nil {
-		return "", err
-	}
-	q := url.Values{}
-	if group != "" {
-		q.Set("group", group)
-	}
-	if redirectURL != "" {
-		q.Set("redirectUrl", redirectURL)
-	}
-	cl := &http.Client{Timeout: 15 * time.Second}
-	for _, base := range []string{"/channel/connect/" + provider, "/social/" + provider} {
-		u := postizURL(base, q)
-		req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-		if rerr != nil {
-			continue
-		}
-		req.Header.Set("Authorization", strings.TrimSpace(string(key)))
-		resp, derr := cl.Do(req)
-		if derr != nil {
-			continue
-		}
-		raw, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			continue
-		}
-		var out struct {
-			URL string `json:"url"`
-		}
-		if json.Unmarshal(raw, &out) == nil && out.URL != "" {
-			return out.URL, nil
-		}
-	}
-	return "", errors.New("no oauth url returned")
 }
 
 func planeChannelGet(ctx context.Context, in *client.PlaneChannelRef) (*client.PlaneChannel, error) {
@@ -418,29 +349,8 @@ func planeChannelSetGroup(ctx context.Context, in *client.PlaneChannelSetGroupIn
 	if err != nil {
 		return nil, mapErr(err, "channel not found")
 	}
-	if strings.HasPrefix(saved.ExternalID, "postiz:") {
-		syncGroupToPostUI(ctx, org, strings.TrimPrefix(saved.ExternalID, "postiz:"), grp)
-	}
 	ch := toPlaneChannel(saved)
 	return &ch, nil
-}
-
-func syncGroupToPostUI(ctx context.Context, org, integrationID, groupName string) {
-	key, err := relayKey(ctx, mounted.KMS, org)
-	if err != nil {
-		return
-	}
-	payload, _ := json.Marshal(map[string]string{"name": groupName})
-	cl := &http.Client{Timeout: 10 * time.Second}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, postizURL("/integrations/"+url.PathEscape(integrationID)+"/group", nil), bytes.NewReader(payload))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", key)
-	if resp, err := cl.Do(req); err == nil {
-		_ = resp.Body.Close()
-	}
 }
 
 func planeChannelDelete(ctx context.Context, in *client.PlaneChannelRef) (*cloud.Unit, error) {
@@ -472,21 +382,6 @@ func planeChannelAnalytics(ctx context.Context, in *client.PlaneChannelAnalytics
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "%v", err)
 	}
-	days := 7
-	if d, perr := strconv.Atoi(strings.TrimSpace(in.Days)); perr == nil && d > 0 && d <= 90 {
-		days = d
-	}
-	metrics := []client.PlaneAnalyticsMetric{}
-	if strings.HasPrefix(acct.ExternalID, "postiz:") {
-		integrationID := strings.TrimPrefix(acct.ExternalID, "postiz:")
-		q := url.Values{"date": {strconv.Itoa(days)}}
-		if m := fetchPostUIAnalytics(ctx, org, []string{
-			postizURL("/channel/"+integrationID+"/analytics", q),
-			postizURL("/analytics/"+integrationID, q),
-		}); len(m) > 0 {
-			metrics = m
-		}
-	}
 	return &client.PlaneChannelAnalyticsOut{
 		ChannelID: acct.ID,
 		Provider:  acct.Provider,
@@ -496,59 +391,8 @@ func planeChannelAnalytics(ctx context.Context, in *client.PlaneChannelAnalytics
 		Published: published,
 		Scheduled: scheduled,
 		Failed:    failed,
-		Metrics:   metrics,
+		Metrics:   []client.PlaneAnalyticsMetric{},
 	}, nil
-}
-
-func fetchPostUIAnalytics(ctx context.Context, org string, urls []string) []client.PlaneAnalyticsMetric {
-	key, err := relayKey(ctx, mounted.KMS, org)
-	if err != nil {
-		return nil
-	}
-	cl := &http.Client{Timeout: 15 * time.Second}
-	for _, u := range urls {
-		req, rerr := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-		if rerr != nil {
-			continue
-		}
-		req.Header.Set("Authorization", strings.TrimSpace(string(key)))
-		resp, derr := cl.Do(req)
-		if derr != nil {
-			continue
-		}
-		raw, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			continue
-		}
-		var series []struct {
-			Label string `json:"label"`
-			Data  []struct {
-				Total json.Number `json:"total"`
-				Date  string      `json:"date"`
-			} `json:"data"`
-		}
-		if json.Unmarshal(raw, &series) != nil {
-			continue
-		}
-		out := make([]client.PlaneAnalyticsMetric, 0, len(series))
-		for _, s := range series {
-			var sum int64
-			ticks := make([]client.PlaneAnalyticsTick, 0, len(s.Data))
-			for _, pt := range s.Data {
-				n, _ := pt.Total.Int64()
-				sum += n
-				ticks = append(ticks, client.PlaneAnalyticsTick{Date: pt.Date, Total: n})
-			}
-			out = append(out, client.PlaneAnalyticsMetric{
-				Label: s.Label,
-				Total: sum,
-				Data:  ticks,
-			})
-		}
-		return out
-	}
-	return nil
 }
 
 func planePostsList(ctx context.Context, in *client.PlanePostFilter) (*client.PlanePosts, error) {
@@ -637,6 +481,8 @@ func planePostCreate(ctx context.Context, in *client.PlanePostCreateIn) (*client
 		if saved.Status == statusScheduled && saved.ScheduleAt <= now {
 			if updated, pubErr := publishPost(ctx, mounted, org, saved.ID); pubErr == nil || errors.Is(pubErr, errProviderNotConfigured) {
 				saved = updated
+			} else {
+				mounted.State.store.notifyScheduled(saved.Org, saved.ID, saved.ScheduleAt)
 			}
 		}
 		created = append(created, toPlanePost(saved))
@@ -808,20 +654,6 @@ func planePostAnalytics(ctx context.Context, in *client.PlanePostRef) (*client.P
 	if err != nil {
 		return nil, mapErr(err, "post not found")
 	}
-	metrics := []client.PlaneAnalyticsMetric{}
-	postUIID := p.ExternalIDPostiz
-	if postUIID == "" && strings.HasPrefix(p.ExternalID, "cm") {
-		postUIID = p.ExternalID
-	}
-	if postUIID != "" {
-		q := url.Values{"date": {"30"}}
-		if m := fetchPostUIAnalytics(ctx, org, []string{
-			postizURL("/post/"+postUIID+"/analytics", q),
-			postizURL("/analytics/post/"+postUIID, q),
-		}); len(m) > 0 {
-			metrics = m
-		}
-	}
 	return &client.PlanePostAnalyticsOut{
 		PostID:     p.ID,
 		Channel:    p.Channel,
@@ -829,6 +661,6 @@ func planePostAnalytics(ctx context.Context, in *client.PlanePostRef) (*client.P
 		Status:     p.Status,
 		ReleaseURL: p.ReleaseURL,
 		ExternalID: p.ExternalID,
-		Metrics:    metrics,
+		Metrics:    []client.PlaneAnalyticsMetric{},
 	}, nil
 }

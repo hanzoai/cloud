@@ -22,8 +22,10 @@ func mountPostRoutes(app cloud.Router, s *cloud.Service[state]) {
 	o := postOps{s: s}
 	g.Get("", o.list)
 	g.Post("", o.create, zip.WithStatus(http.StatusCreated))
+	g.Get("/channels", o.channels)
 	g.Get("/:id", o.get)
 	g.Put("/:id", o.update)
+	g.Patch("/:id", o.patch)
 	g.Delete("/:id", o.delete)
 	g.Post("/:id/publish", o.publish)
 	g.Get("/:id/analytics", o.analytics)
@@ -37,7 +39,7 @@ type postItem struct {
 	Content string `json:"content"`
 	// Channel is the target social network identifier (for example "x", "linkedin", "bluesky").
 	Channel string `json:"channel"`
-	// Status is the post lifecycle state: draft, scheduled, submitted, published, failed, rejected, or mirrored.
+	// Status is the post lifecycle state: draft, scheduled, submitted, published, failed, or rejected.
 	Status string `json:"status"`
 	// ScheduleAt is the scheduled publish time in unix seconds (0 when unscheduled or immediate).
 	ScheduleAt int64 `json:"scheduleAt"`
@@ -49,11 +51,9 @@ type postItem struct {
 	ExternalID string `json:"externalId,omitempty"`
 	// Error records the failure or partial-fanout reason from the last publish attempt, if any.
 	Error string `json:"error,omitempty"`
-	// Origin indicates whether the post was created natively ("native") or mirrored ("postiz").
+	// Origin indicates the post's creation source ("native").
 	Origin string `json:"origin,omitempty"`
-	// ExternalIDPostiz is the upstream calendar post ID when mirrored from post.hanzo.ai.
-	ExternalIDPostiz string `json:"externalIdPostiz,omitempty"`
-	// ExternalIntegrationId is the upstream channel integration ID when mirrored.
+	// ExternalIntegrationId is the upstream connector account ID when bound.
 	ExternalIntegrationId string `json:"externalIntegrationId,omitempty"`
 	// ExternalGroup is the employee, brand, or batch group associated with the post.
 	ExternalGroup string `json:"externalGroup,omitempty"`
@@ -67,7 +67,7 @@ type postItem struct {
 
 // postListFilter narrows the post listing by status, network channel, specific channel ID, group, or limit.
 type postListFilter struct {
-	// Status keeps only posts in one state (draft, scheduled, published, failed, or mirrored).
+	// Status keeps only posts in one state (draft, scheduled, published, or failed).
 	Status string `json:"status,omitempty"`
 	// Channel keeps only posts targeting one social network (for example "x" or "linkedin").
 	Channel string `json:"channel,omitempty"`
@@ -160,12 +160,30 @@ type postUpdateIn struct {
 	Channel string `json:"channel,omitempty" url:"-"`
 	// AccountID optionally pins the post to a specific connected channel ID.
 	AccountID string `json:"accountId,omitempty" url:"-"`
-	// Status is the post lifecycle state (draft, scheduled, published, or failed; defaults to draft).
+	// Status is the post lifecycle state (draft or scheduled; defaults to draft).
 	Status string `json:"status,omitempty" url:"-"`
 	// ScheduleAt is the scheduled unix timestamp in seconds.
 	ScheduleAt int64 `json:"scheduleAt,omitempty" url:"-"`
 	// Media replaces the attached media URL list.
 	Media []string `json:"media,omitempty" url:"-"`
+}
+
+// postPatchIn partially updates one post's content, target channel, schedule, status, or media.
+type postPatchIn struct {
+	// ID is the post identifier from the URL path.
+	ID string `json:"-" url:"id"`
+	// Content updates the post body text when provided.
+	Content *string `json:"content,omitempty" url:"-"`
+	// Channel updates the target social network identifier when provided.
+	Channel *string `json:"channel,omitempty" url:"-"`
+	// AccountID updates the pinned connected channel ID when provided.
+	AccountID *string `json:"accountId,omitempty" url:"-"`
+	// Status updates the post lifecycle state (draft or scheduled) when provided.
+	Status *string `json:"status,omitempty" url:"-"`
+	// ScheduleAt updates the scheduled unix timestamp in seconds when provided.
+	ScheduleAt *int64 `json:"scheduleAt,omitempty" url:"-"`
+	// Media replaces the attached media URL list when provided.
+	Media *[]string `json:"media,omitempty" url:"-"`
 }
 
 // postAnalyticsTick is one dated data point inside a post engagement metric series.
@@ -220,7 +238,6 @@ func fromPlanePost(p client.PlanePost) postItem {
 		ExternalID:            p.ExternalID,
 		Error:                 p.Error,
 		Origin:                p.Origin,
-		ExternalIDPostiz:      p.ExternalIDPostiz,
 		ExternalIntegrationId: p.ExternalIntegrationId,
 		ExternalGroup:         p.ExternalGroup,
 		ReleaseURL:            p.ReleaseURL,
@@ -303,6 +320,12 @@ func (o postOps) create(ctx context.Context, in *postCreateIn) (*postCreateOut, 
 	return out, nil
 }
 
+// channels returns the caller organization's connected social and CMS publishing channels,
+// optionally filtered by provider (`?provider=x`) or employee/brand group (`?group=Hanzo%20AI`).
+func (o postOps) channels(ctx context.Context, in *channelListFilter) (*channelList, error) {
+	return channelOps{s: o.s}.list(ctx, in)
+}
+
 // get returns one social post by id for the caller's organization.
 func (o postOps) get(ctx context.Context, in *postRef) (*postItem, error) {
 	org, err := principal.Acting(ctx)
@@ -332,6 +355,52 @@ func (o postOps) update(ctx context.Context, in *postUpdateIn) (*postItem, error
 		ScheduleAt: in.ScheduleAt,
 		Media:      in.Media,
 	})
+	if err != nil {
+		return nil, err
+	}
+	item := fromPlanePost(*res)
+	return &item, nil
+}
+
+// patch partially updates one social post's content, target channel, schedule, status, or media
+// while preserving omitted fields.
+func (o postOps) patch(ctx context.Context, in *postPatchIn) (*postItem, error) {
+	org, err := principal.Acting(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cur, err := planePostGet(cloud.For(ctx, org), &client.PlanePostRef{ID: in.ID})
+	if err != nil {
+		return nil, err
+	}
+	upd := &client.PlanePostUpdateIn{
+		ID:         in.ID,
+		Content:    cur.Content,
+		Channel:    cur.Channel,
+		AccountID:  cur.AccountID,
+		Status:     cur.Status,
+		ScheduleAt: cur.ScheduleAt,
+		Media:      cur.Media,
+	}
+	if in.Content != nil {
+		upd.Content = *in.Content
+	}
+	if in.Channel != nil {
+		upd.Channel = *in.Channel
+	}
+	if in.AccountID != nil {
+		upd.AccountID = *in.AccountID
+	}
+	if in.Status != nil {
+		upd.Status = *in.Status
+	}
+	if in.ScheduleAt != nil {
+		upd.ScheduleAt = *in.ScheduleAt
+	}
+	if in.Media != nil {
+		upd.Media = *in.Media
+	}
+	res, err := planePostUpdate(cloud.For(ctx, org), upd)
 	if err != nil {
 		return nil, err
 	}
