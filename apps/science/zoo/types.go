@@ -27,6 +27,23 @@ const (
 	FamilySatoriJinKaiEnso = "Satori / Jin / Kai / Enso / Sekai"
 )
 
+// Canonical model derivation relations in the Zoo lineage DAG.
+const (
+	RelationRoot      = "root"
+	RelationFinetune  = "finetune"
+	RelationAdapter   = "adapter"
+	RelationMerge     = "merge"
+	RelationQuantized = "quantized"
+	RelationPretrain  = "pretrain"
+)
+
+// Canonical upstream parent kinds in the Zoo lineage DAG.
+const (
+	ParentKindBaseModel         = "base_model"
+	ParentKindMergedParent      = "merged_parent"
+	ParentKindPretrainingCorpus = "pretraining_corpus"
+)
+
 // Canonical artifact kinds in the zoo.network Open Network Social Commons.
 const (
 	ArtifactKindWeight  = "weight"
@@ -164,6 +181,9 @@ type OverviewOut struct {
 	Federated             FederatedOverview  `json:"federated"`
 	MemoryBanks           MemoryBankOverview `json:"memory_banks"`
 	Chain                 ChainOverview      `json:"chain"`
+	FamiliesEndpoint      string             `json:"families_endpoint,omitempty"`
+	SpecimensEndpoint     string             `json:"specimens_endpoint,omitempty"`
+	Governance            *GovernanceLinks   `json:"governance,omitempty"`
 }
 
 // ── Models ───────────────────────────────────────────────────────────────────
@@ -478,11 +498,35 @@ type PoAIAnchor struct {
 	RecordedAt    string `json:"recorded_at,omitempty"`
 }
 
-// GovernanceLinks points to canonical ZIP governance and Zoo Network endpoints.
+// ZooGovernanceContract binds a live on-chain DAO Safe, NetworkParamsV1, and
+// voting portal to a specific chain ID.
+type ZooGovernanceContract struct {
+	ChainID       int64  `json:"chain_id"`
+	DAOSafe       string `json:"dao_safe,omitempty"`
+	NetworkParams string `json:"network_params,omitempty"`
+	VoteURL       string `json:"vote_url"`
+	ProposalsURL  string `json:"proposals_url,omitempty"`
+}
+
+// ZooVoteURLs lists canonical voting portals across Zoo, Hanzo, and Lux DAOs.
+type ZooVoteURLs struct {
+	Zoo   string `json:"zoo"`
+	Hanzo string `json:"hanzo"`
+	Lux   string `json:"lux"`
+}
+
+// GovernanceLinks points to canonical ZIP governance, live DAO contracts, and
+// Zoo Model Lineage endpoints.
 type GovernanceLinks struct {
-	ZIPsURL    string   `json:"zips_url"`
-	NetworkURL string   `json:"network_url"`
-	KeyZIPs    []string `json:"key_zips"`
+	ZIPsURL           string                 `json:"zips_url"`
+	NetworkURL        string                 `json:"network_url"`
+	KeyZIPs           []string               `json:"key_zips"`
+	VoteURLs          *ZooVoteURLs           `json:"vote_urls,omitempty"`
+	ZooDAO            *ZooGovernanceContract `json:"zoo_dao,omitempty"`
+	HanzoGovernor     *ZooGovernanceContract `json:"hanzo_governor,omitempty"`
+	LuxDAO            *ZooGovernanceContract `json:"lux_dao,omitempty"`
+	FamiliesEndpoint  string                 `json:"families_endpoint,omitempty"`
+	SpecimensEndpoint string                 `json:"specimens_endpoint,omitempty"`
 }
 
 // ChainOut is returned by GET /v1/zoo/chain.
@@ -601,6 +645,209 @@ type CommonsOut struct {
 	Data       []CommonsArtifact `json:"data"`
 	Total      int               `json:"total"`
 	ByKind     map[string]int    `json:"by_kind"`
+}
+
+// ── Model Lineage & Open Evolution Taxonomy ──────────────────────────────────
+
+// ZooBaseModelRef summarizes a root/base specimen belonging to a model family.
+type ZooBaseModelRef struct {
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
+	Architecture         string `json:"architecture,omitempty"`
+	Status               string `json:"status"`
+	License              string `json:"license,omitempty"`
+	ParameterCount       *int64 `json:"parameter_count"`
+	ActiveParameterCount *int64 `json:"active_parameter_count"`
+	ParameterLabel       string `json:"parameter_label,omitempty"`
+	SpecimenEndpoint     string `json:"specimen_endpoint"`
+}
+
+// ZooFamilyGovernance links a model family to its on-chain DAO governance and
+// specification proposals.
+type ZooFamilyGovernance struct {
+	DAOSafe           string                 `json:"dao_safe,omitempty"`
+	NetworkParams     string                 `json:"network_params,omitempty"`
+	VoteURL           string                 `json:"vote_url"`
+	ChainID           int64                  `json:"chain_id"`
+	ProposalsEndpoint string                 `json:"proposals_endpoint"`
+	Specs             []string               `json:"specs"`
+	ZooDAO            *ZooGovernanceContract `json:"zoo_dao,omitempty"`
+	HanzoGovernor     *ZooGovernanceContract `json:"hanzo_governor,omitempty"`
+}
+
+// ZooEvolutionSummary counts observed derivations by canonical relation and
+// verified evaluation/training runs within a model family.
+type ZooEvolutionSummary struct {
+	Finetune     int `json:"finetune"`
+	Adapter      int `json:"adapter"`
+	Merge        int `json:"merge"`
+	Quantized    int `json:"quantized"`
+	VerifiedRuns int `json:"verified_runs"`
+}
+
+// ZooSpecimenIDIn identifies one specimen for GET /v1/zoo/specimens/:id and
+// GET /v1/zoo/specimens/:id/ancestors.
+type ZooSpecimenIDIn struct {
+	// ID is the canonical specimen or checkpoint identifier (URL-unescaped, case-insensitive fallback).
+	ID string `json:"id" path:"id"`
+	// Org optionally selects the target organization.
+	Org string `json:"org"`
+	// IncludePrivate requests private lab checkpoints and internal base-model edges (403 unless authorized).
+	IncludePrivate bool `json:"include_private"`
+}
+
+// ZooSpecimenWeights carries strictly observed weight artifact metadata (never fabricated).
+type ZooSpecimenWeights struct {
+	ArtifactSHA256 string `json:"artifact_sha256,omitempty"`
+	ContentSHA256  string `json:"content_sha256,omitempty"`
+	Format         string `json:"format,omitempty"`
+	Precision      string `json:"precision,omitempty"`
+	SizeBytes      *int64 `json:"size_bytes,omitempty"`
+	URI            string `json:"uri,omitempty"`
+}
+
+// ZooSpecimenParent records one explicit upstream lineage edge from a parent
+// base model, merged parent, or pretraining corpus.
+type ZooSpecimenParent struct {
+	ParentID string `json:"parent_id"`
+	Kind     string `json:"kind"`
+	Relation string `json:"relation"`
+}
+
+// ZooLineagePolicy summarizes license compatibility, decontamination status, and
+// whether open downstream derivation is permitted.
+type ZooLineagePolicy struct {
+	LicenseCompatible     bool   `json:"license_compatible"`
+	DecontaminationStatus string `json:"decontamination_status"`
+	DerivationAllowed     bool   `json:"derivation_allowed"`
+}
+
+// ZooSpecimenGovernance binds a specimen to live verified DAO governance and
+// optional on-chain Proof-of-AI anchor receipt.
+type ZooSpecimenGovernance struct {
+	DAOSafe           string                 `json:"dao_safe,omitempty"`
+	NetworkParams     string                 `json:"network_params,omitempty"`
+	VoteURL           string                 `json:"vote_url"`
+	ChainID           int64                  `json:"chain_id"`
+	ProposalsEndpoint string                 `json:"proposals_endpoint"`
+	PoAIAnchor        string                 `json:"poai_anchor,omitempty"`
+	ZooDAO            *ZooGovernanceContract `json:"zoo_dao,omitempty"`
+	HanzoGovernor     *ZooGovernanceContract `json:"hanzo_governor,omitempty"`
+}
+
+// ZooSpecimenOut is returned by GET /v1/zoo/specimens/:id.
+type ZooSpecimenOut struct {
+	ID                   string                    `json:"id"`
+	Name                 string                    `json:"name"`
+	Family               string                    `json:"family"`
+	FamilyID             string                    `json:"family_id"`
+	Architecture         string                    `json:"architecture,omitempty"`
+	Status               string                    `json:"status"`
+	License              string                    `json:"license,omitempty"`
+	ParameterCount       *int64                    `json:"parameter_count"`
+	ActiveParameterCount *int64                    `json:"active_parameter_count"`
+	ParameterLabel       string                    `json:"parameter_label,omitempty"`
+	Weights              ZooSpecimenWeights        `json:"weights"`
+	DatasetTags          []string                  `json:"dataset_tags"`
+	Parents              []ZooSpecimenParent       `json:"parents"`
+	DerivationRelation   string                    `json:"derivation_relation"`
+	LineagePolicy        ZooLineagePolicy          `json:"lineage_policy"`
+	Governance           ZooSpecimenGovernance     `json:"governance"`
+	Benchmarks           map[string]BenchmarkScore `json:"benchmarks"`
+	RecentRuns           []RunRef                  `json:"recent_runs"`
+	SharedMemoryBanks    []MemoryBankRef           `json:"shared_memory_banks,omitempty"`
+	Visibility           string                    `json:"visibility"`
+}
+
+// ZooLineageEdge represents one directed derivation edge (from parent -> to child).
+type ZooLineageEdge struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Relation string `json:"relation"`
+	Kind     string `json:"kind"`
+}
+
+// ZooAncestorNode describes one upstream ancestor reached during BFS traversal.
+type ZooAncestorNode struct {
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Kind           string   `json:"kind"`
+	Relation       string   `json:"relation"`
+	Depth          int      `json:"depth"`
+	DirectParentOf []string `json:"direct_parent_of"`
+	License        string   `json:"license,omitempty"`
+	ParameterCount *int64   `json:"parameter_count"`
+	DatasetTags    []string `json:"dataset_tags"`
+	ArtifactSHA256 string   `json:"artifact_sha256,omitempty"`
+}
+
+// ZooLineageSummary aggregates transitive license and decontamination findings
+// across an ancestor walk.
+type ZooLineageSummary struct {
+	TransitiveLicenses    []string `json:"transitive_licenses"`
+	LicenseCompatible     bool     `json:"license_compatible"`
+	DecontaminationStatus string   `json:"decontamination_status"`
+	CycleDetected         bool     `json:"cycle_detected"`
+	TotalAncestors        int      `json:"total_ancestors"`
+}
+
+// ZooAncestorsOut is returned by GET /v1/zoo/specimens/:id/ancestors.
+type ZooAncestorsOut struct {
+	SpecimenID         string            `json:"specimen_id"`
+	Visibility         string            `json:"visibility"`
+	Ancestors          []ZooAncestorNode `json:"ancestors"`
+	Edges              []ZooLineageEdge  `json:"edges"`
+	RootBaseModels     []string          `json:"root_base_models"`
+	PretrainingCorpora []string          `json:"pretraining_corpora"`
+	MergedParents      []string          `json:"merged_parents"`
+	MaxDepth           int               `json:"max_depth"`
+	LineageSummary     ZooLineageSummary `json:"lineage_summary"`
+}
+
+// ZooDescendantsIn filters GET /v1/zoo/specimens/:id/descendants.
+type ZooDescendantsIn struct {
+	// ID is the root specimen identifier whose downstream branches are traversed.
+	ID string `json:"id" path:"id"`
+	// Relation optionally filters descendants by derivation relation: finetune, adapter, merge, or quantized.
+	Relation string `json:"relation"`
+	// Org optionally selects the target organization.
+	Org string `json:"org"`
+	// IncludePrivate requests private lab checkpoints and internal branches (403 unless authorized).
+	IncludePrivate bool `json:"include_private"`
+}
+
+// ZooDescendantNode describes one downstream derived specimen.
+type ZooDescendantNode struct {
+	ID             string             `json:"id"`
+	Name           string             `json:"name"`
+	Family         string             `json:"family"`
+	Relation       string             `json:"relation"`
+	Depth          int                `json:"depth"`
+	ParentID       string             `json:"parent_id"`
+	License        string             `json:"license,omitempty"`
+	ParameterCount *int64             `json:"parameter_count"`
+	Weights        ZooSpecimenWeights `json:"weights"`
+	DatasetTags    []string           `json:"dataset_tags"`
+}
+
+// ZooRelationCounts summarizes descendant counts across the four canonical
+// derivation relations.
+type ZooRelationCounts struct {
+	Finetune  int `json:"finetune"`
+	Adapter   int `json:"adapter"`
+	Merge     int `json:"merge"`
+	Quantized int `json:"quantized"`
+}
+
+// ZooDescendantsOut is returned by GET /v1/zoo/specimens/:id/descendants.
+type ZooDescendantsOut struct {
+	SpecimenID       string              `json:"specimen_id"`
+	RelationFilter   string              `json:"relation_filter,omitempty"`
+	Visibility       string              `json:"visibility"`
+	Descendants      []ZooDescendantNode `json:"descendants"`
+	Edges            []ZooLineageEdge    `json:"edges"`
+	CountsByRelation ZooRelationCounts   `json:"counts_by_relation"`
+	Total            int                 `json:"total"`
 }
 
 // ── Internal decoded research & catalog wire shapes ──────────────────────────

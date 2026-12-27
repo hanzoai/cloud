@@ -68,6 +68,31 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/runs", zip.Doc{
 		Description: "Provides a filterable, cursor-paginated explorer across all visible\ntraining, evolution, inference, systems, memory, federated, and benchmark runs.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/specimens/:id", zip.Doc{
+		Description: "Returns one model specimen or checkpoint by ID with parameter\ncounts (null when unknown), observed weights metadata, dataset tags, explicit\nparent lineage, lineage policy, DAO governance, benchmarks, and recent runs.",
+		Fields: map[string]string{
+			"ZooSpecimenIDIn.id":              "ID is the canonical specimen or checkpoint identifier (URL-unescaped, case-insensitive fallback).",
+			"ZooSpecimenIDIn.include_private": "IncludePrivate requests private lab checkpoints and internal base-model edges (403 unless authorized).",
+			"ZooSpecimenIDIn.org":             "Org optionally selects the target organization.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/specimens/:id/ancestors", zip.Doc{
+		Description: "Performs a cycle-safe upstream BFS walk over a\nspecimen's base models, merged parents, and pretraining corpora with\ntransitive license and decontamination summaries.",
+		Fields: map[string]string{
+			"ZooSpecimenIDIn.id":              "ID is the canonical specimen or checkpoint identifier (URL-unescaped, case-insensitive fallback).",
+			"ZooSpecimenIDIn.include_private": "IncludePrivate requests private lab checkpoints and internal base-model edges (403 unless authorized).",
+			"ZooSpecimenIDIn.org":             "Org optionally selects the target organization.",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/specimens/:id/descendants", zip.Doc{
+		Description: "Performs a cycle-safe downstream walk over derived\nspecimens (finetune, adapter, merge, quantized), supporting optional\n?relation= filtering (returns 422 on invalid relation).",
+		Fields: map[string]string{
+			"ZooDescendantsIn.id":              "ID is the root specimen identifier whose downstream branches are traversed.",
+			"ZooDescendantsIn.include_private": "IncludePrivate requests private lab checkpoints and internal branches (403 unless authorized).",
+			"ZooDescendantsIn.org":             "Org optionally selects the target organization.",
+			"ZooDescendantsIn.relation":        "Relation optionally filters descendants by derivation relation: finetune, adapter, merge, or quantized.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/science/zoo GET /v1/zoo/stream", zip.Doc{
 		Description: "Serves GET /v1/zoo/stream as a purely event-driven SSE feed.",
 	})

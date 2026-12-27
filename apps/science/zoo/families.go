@@ -123,18 +123,25 @@ type FamilyReadiness struct {
 
 // FamilySummary is one top-level AI species card returned by GET /v1/zoo/families.
 type FamilySummary struct {
-	ID           string             `json:"id"`
-	Species      string             `json:"species"`
-	Name         string             `json:"name"`
-	Tagline      string             `json:"tagline"`
-	Category     string             `json:"category"`
-	Order        int                `json:"order"`
-	Visibility   string             `json:"visibility"`
-	Description  string             `json:"description"`
-	Organization string             `json:"organization"`
-	HomepageURL  string             `json:"homepage_url,omitempty"`
-	Readiness    FamilyReadiness    `json:"readiness"`
-	Generations  []GenerationRecord `json:"generations"`
+	ID               string              `json:"id"`
+	Species          string              `json:"species"`
+	Name             string              `json:"name"`
+	Tagline          string              `json:"tagline"`
+	Category         string              `json:"category"`
+	Order            int                 `json:"order"`
+	Visibility       string              `json:"visibility"`
+	Description      string              `json:"description"`
+	Organization     string              `json:"organization"`
+	HomepageURL      string              `json:"homepage_url,omitempty"`
+	RootArchitecture string              `json:"root_architecture"`
+	BaseModels       []ZooBaseModelRef   `json:"base_models"`
+	SpecimenCount    int                 `json:"specimen_count"`
+	OpenWeight       bool                `json:"open_weight"`
+	DefaultLicense   string              `json:"default_license,omitempty"`
+	Governance       ZooFamilyGovernance `json:"governance"`
+	EvolutionSummary ZooEvolutionSummary `json:"evolution_summary"`
+	Readiness        FamilyReadiness     `json:"readiness"`
+	Generations      []GenerationRecord  `json:"generations"`
 }
 
 // GlobalSpeciesSummary aggregates KPIs across all visible AI species.
@@ -549,6 +556,7 @@ func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate bool)
 		o.s.Log.Warn("zoo: generation overrides read degraded", "org", org, "err", err)
 		overrides = map[string]GenerationOverride{}
 	}
+	graph := buildSpecimenGraph(o.loadCatalog(ctx), res, !allowPrivate)
 
 	raw := canonicalSpeciesCatalog()
 	out := make([]FamilySummary, 0, len(raw))
@@ -607,6 +615,7 @@ func (o ops) resolveFamilies(ctx context.Context, org string, allowPrivate bool)
 			Generations:  gens,
 		}
 		fs.Readiness.ActiveRuns = len(matchingRunsForFamily(fs, res, !allowPrivate))
+		graph.enrichFamilySummary(&fs, res)
 		out = append(out, fs)
 	}
 	return out, res, nil

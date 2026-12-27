@@ -114,6 +114,9 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g.Get("/families/:family/generations/:gen", o.getGeneration)
 	g.Put("/families/:family/generations/:gen", o.putGeneration)
 	g.Post("/families/:family/generations/:gen/updates", o.postGenerationUpdate)
+	g.Get("/specimens/:id", o.getSpecimen)
+	g.Get("/specimens/:id/ancestors", o.getSpecimenAncestors)
+	g.Get("/specimens/:id/descendants", o.getSpecimenDescendants)
 	g.Get("/updates", o.listUpdates)
 	g.Get("/models", o.listModels)
 	g.Get("/models/:id", o.getModel)
@@ -282,6 +285,7 @@ func (o ops) overview(ctx context.Context, in *ScopeIn) (*OverviewOut, error) {
 		}
 	}
 
+	gov := liveGovernanceLinks()
 	return &OverviewOut{
 		Visibility: visibilityLabel(allowPrivate),
 		Models: ModelFamilySummary{
@@ -310,8 +314,87 @@ func (o ops) overview(ctx context.Context, in *ScopeIn) (*OverviewOut, error) {
 			CommonsEndpoint: "/v1/zoo/commons",
 			MarketplaceURL:  zooNetworkURL,
 		},
-		Chain: chainSummary,
+		Chain:             chainSummary,
+		FamiliesEndpoint:  "/v1/zoo/families",
+		SpecimensEndpoint: "/v1/zoo/specimens/{id}",
+		Governance:        &gov,
 	}, nil
+}
+
+// getSpecimen returns one model specimen or checkpoint by ID with parameter
+// counts (null when unknown), observed weights metadata, dataset tags, explicit
+// parent lineage, lineage policy, DAO governance, benchmarks, and recent runs.
+func (o ops) getSpecimen(ctx context.Context, in *ZooSpecimenIDIn) (*ZooSpecimenOut, error) {
+	if in == nil || strings.TrimSpace(in.ID) == "" {
+		return nil, zip.ErrBadRequest("specimen id is required")
+	}
+	org, allowPrivate, err := authorizeScope(ctx, in.Org, in.IncludePrivate)
+	if err != nil {
+		return nil, err
+	}
+	res, err := o.loadResearch(ctx, org, allowPrivate)
+	if err != nil {
+		return nil, err
+	}
+	g := buildSpecimenGraph(o.loadCatalog(ctx), res, !allowPrivate)
+	node, ok := g.lookup(in.ID)
+	if !ok {
+		return nil, zip.ErrNotFound("specimen not found")
+	}
+	cp := node.out
+	return &cp, nil
+}
+
+// getSpecimenAncestors performs a cycle-safe upstream BFS walk over a
+// specimen's base models, merged parents, and pretraining corpora with
+// transitive license and decontamination summaries.
+func (o ops) getSpecimenAncestors(ctx context.Context, in *ZooSpecimenIDIn) (*ZooAncestorsOut, error) {
+	if in == nil || strings.TrimSpace(in.ID) == "" {
+		return nil, zip.ErrBadRequest("specimen id is required")
+	}
+	org, allowPrivate, err := authorizeScope(ctx, in.Org, in.IncludePrivate)
+	if err != nil {
+		return nil, err
+	}
+	res, err := o.loadResearch(ctx, org, allowPrivate)
+	if err != nil {
+		return nil, err
+	}
+	g := buildSpecimenGraph(o.loadCatalog(ctx), res, !allowPrivate)
+	node, ok := g.lookup(in.ID)
+	if !ok {
+		return nil, zip.ErrNotFound("specimen not found")
+	}
+	out := g.walkAncestors(node.out.ID)
+	return &out, nil
+}
+
+// getSpecimenDescendants performs a cycle-safe downstream walk over derived
+// specimens (finetune, adapter, merge, quantized), supporting optional
+// ?relation= filtering (returns 422 on invalid relation).
+func (o ops) getSpecimenDescendants(ctx context.Context, in *ZooDescendantsIn) (*ZooDescendantsOut, error) {
+	if in == nil || strings.TrimSpace(in.ID) == "" {
+		return nil, zip.ErrBadRequest("specimen id is required")
+	}
+	org, allowPrivate, err := authorizeScope(ctx, in.Org, in.IncludePrivate)
+	if err != nil {
+		return nil, err
+	}
+	relFilter := strings.ToLower(strings.TrimSpace(in.Relation))
+	if relFilter != "" && !isValidDescendantRelationFilter(relFilter) {
+		return nil, zip.Errorf(http.StatusUnprocessableEntity, "relation must be one of finetune, adapter, merge, or quantized")
+	}
+	res, err := o.loadResearch(ctx, org, allowPrivate)
+	if err != nil {
+		return nil, err
+	}
+	g := buildSpecimenGraph(o.loadCatalog(ctx), res, !allowPrivate)
+	node, ok := g.lookup(in.ID)
+	if !ok {
+		return nil, zip.ErrNotFound("specimen not found")
+	}
+	out := g.walkDescendants(node.out.ID, relFilter)
+	return &out, nil
 }
 
 // listModels returns every model in the Model Zoo with real benchmark scores,
@@ -542,18 +625,14 @@ func (o ops) chain(ctx context.Context, _ *noIn) (*ChainOut, error) {
 	res, _ := o.loadResearch(ctx, defaultPublicOrg(), false)
 
 	out := &ChainOut{
-		Status:      "live",
-		Cached:      snap.Cached,
-		ZooMainnet:  snap.ZooMainnet,
+		Status:       "live",
+		Cached:       snap.Cached,
+		ZooMainnet:   snap.ZooMainnet,
 		HanzoMainnet: snap.HanzoMainnet,
-		QChain:      snap.QChain,
-		Quasar:      snap.Quasar,
-		PoAIAnchors: buildPoAIAnchors(res),
-		Governance: GovernanceLinks{
-			ZIPsURL:    zipsGovernanceURL,
-			NetworkURL: zooNetworkURL,
-			KeyZIPs:    []string{"ZIP-0410", "ZIP-0423"},
-		},
+		QChain:       snap.QChain,
+		Quasar:       snap.Quasar,
+		PoAIAnchors:  buildPoAIAnchors(res),
+		Governance:   liveGovernanceLinks(),
 	}
 	if !snap.FetchedAt.IsZero() {
 		out.FetchedAt = snap.FetchedAt.UTC().Format(time.RFC3339)
