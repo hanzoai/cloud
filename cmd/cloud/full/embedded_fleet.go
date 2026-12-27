@@ -62,7 +62,6 @@ import (
 	"hanzo.ai/cloud/apps/marketplace"
 	"hanzo.ai/cloud/apps/meet"
 	"hanzo.ai/cloud/apps/ml"
-	"hanzo.ai/cloud/apps/mq"
 	"hanzo.ai/cloud/apps/network"
 	"hanzo.ai/cloud/apps/node"
 	"hanzo.ai/cloud/apps/patent"
@@ -165,13 +164,6 @@ var fleetPlugins = []cloud.Plugin{
 		Name:  "kv",
 		Price: cloud.Free,
 		Use:   kv.Use,
-	},
-	{
-		Name:       "mq",
-		Price:      cloud.Free,
-		Use:        mq.Use,
-		Shutdown:   mq.Shutdown,
-		OwnsHealth: true,
 	},
 	{
 		Name:       "metrics",

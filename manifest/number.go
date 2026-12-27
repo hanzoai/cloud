@@ -168,7 +168,6 @@ var noNumber = map[string]bool{
 	"kv":    true, // initialism
 	"lsp":   true, // initialism
 	"ml":    true, // initialism
-	"mq":    true, // initialism
 	"o11y":  true, // numeronym
 	"s3":    true, // carries a digit
 	"sbom":  true, // initialism

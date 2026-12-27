@@ -40,7 +40,7 @@ func TestChildEnvPreservesSQLAndKVWhenSessionNotReady(t *testing.T) {
 	affected := []string{
 		"sandbox", "provider", "platform", "network", "engine",
 		"studio", "search", "sync", "pubsub", "cd",
-		"mq", "eval", "compute",
+		"eval", "compute",
 	}
 	for _, name := range affected {
 		a, ok := Named(name)

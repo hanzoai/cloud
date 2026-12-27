@@ -125,7 +125,6 @@ var kvGlobalSpaces = []string{
 	"meet",
 	"metrics",
 	"ml",
-	"mq",
 	"network",
 	"node",
 	"notify",

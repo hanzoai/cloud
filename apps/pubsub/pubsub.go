@@ -12,6 +12,7 @@ import (
 
 	luxlog "lux.network/log"
 
+	"hanzo.ai/cloud/apps/pubsub/mq"
 	"hanzo.ai/cloud/internal/driver/pubsub"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/bus"
@@ -39,6 +40,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// the clustered broker natively inside each cloud pod.
 	if !shouldEmbed() {
 		if err := startWireAdapters(deps, log); err != nil {
+			stopAMQP()
+			stopKafka()
+			return err
+		}
+		if err := mq.Use(app, deps); err != nil {
 			stopAMQP()
 			stopKafka()
 			return err
@@ -117,6 +123,14 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		s.Shutdown()
 		return err
 	}
+	if err := mq.Use(app, deps); err != nil {
+		stopAMQP()
+		stopKafka()
+		pubsub.Serving(nil)
+		srv = nil
+		s.Shutdown()
+		return err
+	}
 
 	// The tenant endpoint rides the server just bound: registered only once the
 	// plane is UP, so a served route always has a real bus behind it.
@@ -157,9 +171,10 @@ func startWireAdapters(deps cloud.Deps, log luxlog.Logger) error {
 	return nil
 }
 
-// Shutdown stops the wire adapters, cached client connection, and embedded
-// server on graceful cloud shutdown. Idempotent.
-func Shutdown(_ context.Context) error {
+// Shutdown stops the wire adapters, folded MQ admin surface, cached client
+// connection, and embedded server on graceful cloud shutdown. Idempotent.
+func Shutdown(ctx context.Context) error {
+	_ = mq.Shutdown(ctx)
 	stopAMQP()
 	stopKafka()
 	bus.Disconnect()

@@ -78,9 +78,10 @@ const (
 )
 
 var Apps = []App{
-	// Eager: owns persistent embedded NATS + JetStream TCP listener (:4222) and
-	// optional folded Kafka (:9092) and AMQP (:5672) wire protocol adapters.
-	{Name: "pubsub", Prefixes: []string{"/v1/pubsub"}, Eager: true, Embedded: true},
+	// Eager: owns persistent embedded NATS + JetStream TCP listener (:4222),
+	// folded MQ admin surface (/v1/mq), and optional Kafka (:9092) / AMQP (:5672)
+	// wire protocol adapters.
+	{Name: "pubsub", Prefixes: []string{"/v1/pubsub", "/v1/mq"}, Eager: true, Embedded: true},
 	// The second endpoint on pubsub's plane, and its own capability. A bucket holds
 	// values and answers reads; nothing about it publishes or subscribes, so
 	// key-value is not messaging and does not answer under messaging's name. It
@@ -89,7 +90,6 @@ var Apps = []App{
 	// servers apart. NOT Eager: the endpoint is request-driven, it owns no listener
 	// and no loop, and the plane it dials is another row's to start.
 	{Name: "kv", Prefixes: []string{"/v1/kv"}, Embedded: true},
-	{Name: "mq", Prefixes: []string{"/v1/mq"}, Embedded: true, Lazy: true},
 	{Name: "skills", Prefixes: []string{"/.well-known/agent-skills/:skill/SKILL.md", "/.well-known/agent-skills/:product/index.json", "/.well-known/agent-skills/index.json"}, Embedded: true},
 	// Turn because allowance and ai read their ceilings here, over the plane, on
 	// every completion a turn makes.

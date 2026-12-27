@@ -5,4 +5,4 @@
 # backs and includes it. Written from the same manifest.Apps rows that write
 # plugin/<app>/main.go, so an app cannot have a main and no Makefile.
 APPS := mq
-include ../../mk/plugin.mk
+include ../../../mk/plugin.mk
