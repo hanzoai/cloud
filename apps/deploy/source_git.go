@@ -41,6 +41,7 @@ import (
 
 	"github.com/hanzoai/cd/gitops-engine/pkg/cache"
 	"github.com/hanzoai/cd/gitops-engine/pkg/engine"
+	"github.com/hanzoai/cd/gitops-engine/pkg/health"
 	enginesync "github.com/hanzoai/cd/gitops-engine/pkg/sync"
 	synccommon "github.com/hanzoai/cd/gitops-engine/pkg/sync/common"
 	"github.com/hanzoai/cd/gitops-engine/pkg/utils/kube"
@@ -372,13 +373,64 @@ type reconciler struct {
 	engine     engine.GitOpsEngine
 }
 
+// engineResourceFilter restricts the gitops-engine informer cache strictly to
+// the kinds granted to hanzocd-application-controller (matching hanzocd-cm
+// resource.inclusions). Without this filter, gitops-engine attempts to list
+// every cluster resource (including core Events, Secrets, and third-party CRDs)
+// and fails cache sync under least-privilege RBAC.
+type engineResourceFilter struct{}
+
+func (engineResourceFilter) GetResourceHealth(_ *unstructured.Unstructured) (*health.HealthStatus, error) {
+	return nil, nil
+}
+
+func (engineResourceFilter) IsExcludedResource(group, kind, _ string) bool {
+	switch group {
+	case "":
+		switch kind {
+		case "ConfigMap", "Endpoints", "LimitRange", "Namespace",
+			"PersistentVolume", "PersistentVolumeClaim", "Pod",
+			"ResourceQuota", "Service", "ServiceAccount":
+			return false
+		default:
+			return true
+		}
+	case "apps", "batch", "autoscaling", "policy", "networking.k8s.io",
+		"discovery.k8s.io", "rbac.authorization.k8s.io", "scheduling.k8s.io",
+		"storage.k8s.io", "node.k8s.io", "apiextensions.k8s.io",
+		"hanzo.ai", "apps.hanzo.ai", "kms.hanzo.ai":
+		return false
+	case "cert-manager.io":
+		switch kind {
+		case "Certificate", "Issuer", "ClusterIssuer":
+			return false
+		default:
+			return true
+		}
+	case "admissionregistration.k8s.io":
+		switch kind {
+		case "ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding":
+			return false
+		default:
+			return true
+		}
+	default:
+		return true
+	}
+}
+
 // newReconciler builds an engine-backed reconciler. `namespaces` is the platform
 // tier the engine watches (empty = all); `instance` tags this apply-set.
 func newReconciler(cfg *rest.Config, namespaces []string, instance string, log logr.Logger) *reconciler {
 	labelVal := trackingLabelValue(instance)
+	filter := engineResourceFilter{}
 	cc := cache.NewClusterCache(cfg,
 		cache.SetNamespaces(namespaces),
 		cache.SetLogr(log),
+		cache.SetSettings(cache.Settings{
+			ResourceHealthOverride: filter,
+			ResourcesFilter:        filter,
+		}),
 		cache.SetPopulateResourceInfoHandler(func(un *unstructured.Unstructured, _ bool) (any, bool) {
 			if ann := un.GetAnnotations()[engineTrackingLabel]; ann != "" {
 				return &engineResInfo{tracked: ann == instance}, true
