@@ -251,7 +251,8 @@ func openStore(db *sql.DB) (*Store, error) {
 	if err := db.QueryRowContext(ctx, `SELECT stamp FROM agents_schema_meta WHERE id = 1`).Scan(&got); err == nil && got == want {
 		return s, nil
 	}
-	if err := s.d.Migrate(ctx, db, func(tx *sql.Tx) error { return s.migrate(ctx, tx, want) }); err != nil {
+	if err := s.d.Migrate(ctx, db, func(tx *sql.Tx) error { return s.migrate(ctx, tx, want) },
+		dialect.Column{Table: "agent_targets", Name: "device_id"}); err != nil {
 		return nil, fmt.Errorf("agents: migrate: %w", err)
 	}
 	return s, nil

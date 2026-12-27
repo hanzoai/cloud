@@ -288,7 +288,7 @@ CREATE INDEX IF NOT EXISTS ix_sandbox_ended_at ON sandbox_ended(ended_at);
 			}
 		}
 		return nil
-	})
+	}, dialect.Column{Table: "sandbox", Name: "zt_secret"})
 }
 
 func (s *Store) Close() error { return s.db.Close() }

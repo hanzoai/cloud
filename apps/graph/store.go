@@ -150,7 +150,7 @@ func openStore(db *sql.DB) (*store, error) {
 		// existed would search as though it were empty, which is worse than an
 		// error because it answers.
 		return words.Create(ctx, tx)
-	}); err != nil {
+	}, dialect.Column{Table: "assertion", Name: "until"}); err != nil {
 		return nil, fmt.Errorf("graph: migrate: %w", err)
 	}
 	return &store{db: db, d: d, words: words, q: db}, nil

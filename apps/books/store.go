@@ -75,7 +75,7 @@ func openStore(master []byte, subsystem string) func(namespace.Namespace, *sql.D
 				return err
 			}
 			return s.seed(ctx, tx)
-		}); err != nil {
+		}, dialect.Column{Table: "voucher_ref", Name: "owner"}, dialect.Column{Table: "gl_entry", Name: "party"}); err != nil {
 			_ = db.Close()
 			return nil, err
 		}

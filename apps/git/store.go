@@ -78,7 +78,8 @@ func (s *Store) migrate() error {
 	d := dialect.Of(s.db)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error { return migrateIn(ctx, d, tx) }); err != nil {
+	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error { return migrateIn(ctx, d, tx) },
+		dialect.Column{Table: "journal", Name: "retry_at"}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	return nil

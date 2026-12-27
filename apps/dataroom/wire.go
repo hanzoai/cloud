@@ -185,6 +185,7 @@ type tenantStore struct {
 	name    string
 	dataDir string
 	migrate func(context.Context, *sql.Tx, dialect.Dialect) error
+	newest  []dialect.Column // the column migrate added last to each table it has grown
 
 	stop  context.Context
 	halt  context.CancelFunc
@@ -195,7 +196,7 @@ type tenantStore struct {
 	lru *list.List
 }
 
-func newTenantStore(name, dataDir string, migrateFn func(context.Context, *sql.Tx, dialect.Dialect) error) (*tenantStore, error) {
+func newTenantStore(name, dataDir string, migrateFn func(context.Context, *sql.Tx, dialect.Dialect) error, newest ...dialect.Column) (*tenantStore, error) {
 	if name == "" {
 		return nil, errors.New("dataroom: store name required")
 	}
@@ -207,6 +208,7 @@ func newTenantStore(name, dataDir string, migrateFn func(context.Context, *sql.T
 		name:    name,
 		dataDir: dataDir,
 		migrate: migrateFn,
+		newest:  newest,
 		stop:    stop,
 		halt:    halt,
 		m:       make(map[namespace.Namespace]*storeEntry),
@@ -326,7 +328,7 @@ func (s *tenantStore) openDB(ctx context.Context, ns namespace.Namespace) (*sql.
 		if s.migrate != nil {
 			if err := dialect.Of(db).Migrate(ctx, db, func(tx *sql.Tx) error {
 				return s.migrate(ctx, tx, dialect.Of(db))
-			}); err != nil {
+			}, s.newest...); err != nil {
 				_ = db.Close()
 				return nil, fmt.Errorf("dataroom[%s]: migrate: %w", s.name, err)
 			}

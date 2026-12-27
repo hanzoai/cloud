@@ -88,7 +88,7 @@ func (s *Store) migrate() error {
 		}
 		_, err = tx.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS ix_links_team ON links(org, share_scope, status)`)
 		return err
-	}); err != nil {
+	}, dialect.Column{Table: "links", Name: "share_scope"}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	return nil

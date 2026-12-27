@@ -330,7 +330,7 @@ CREATE TABLE IF NOT EXISTS ci_attestations (
 			}
 		}
 		return nil
-	}); err != nil {
+	}, dialect.Column{Table: "ci_run_events", Name: "superseded_by"}); err != nil {
 		return nil, fmt.Errorf("ci event store schema: %w", err)
 	}
 	return s, nil

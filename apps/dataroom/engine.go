@@ -44,7 +44,11 @@ type engine struct {
 }
 
 func newEngine(dataDir string) (*engine, error) {
-	base, err := newTenantStore("dataroom", dataDir, migrate)
+	base, err := newTenantStore("dataroom", dataDir, migrate,
+		dialect.Column{Table: "document", Name: "drive_modified_time"},
+		dialect.Column{Table: "dataroom", Name: "last_synced_at"},
+		dialect.Column{Table: "dataroom_document", Name: "folder_path"},
+		dialect.Column{Table: "link", Name: "enable_watermark"})
 	if err != nil {
 		return nil, err
 	}

@@ -152,7 +152,8 @@ func (s *Store) migrate() error {
 	d := dialect.Of(s.db)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error { return s.migrateIn(ctx, d, tx) }); err != nil {
+	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error { return s.migrateIn(ctx, d, tx) },
+		dialect.Column{Table: "treasury_usage", Name: "request_id"}); err != nil {
 		return err
 	}
 	if _, err := s.fields.Upgrade(context.Background(), s.db, "treasury_entries", entryKey, entrySealed); err != nil {

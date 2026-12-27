@@ -297,7 +297,9 @@ CREATE INDEX IF NOT EXISTS ix_provider_accounts_subject ON provider_accounts(sub
 			}
 		}
 		return nil
-	})
+	}, dialect.Column{Table: "sources", Name: "gpus_json"}, dialect.Column{Table: "sources", Name: "run_jobs"},
+		dialect.Column{Table: "source_providers", Name: "share_scope"},
+		dialect.Column{Table: "provider_accounts", Name: "share_scope"})
 	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("source: migrate: %w", err)
