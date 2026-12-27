@@ -307,25 +307,28 @@ func TestTheRegistryCredentialReachesTheSolve(t *testing.T) {
 	}
 }
 
-// An arm64 build half has one place to land on the AWS cluster: the arm64 node,
-// which the hanzo.ai/visor taint reserves for sandboxes. A build that does not
-// tolerate it sits Pending forever, the index is never joined, and the tag the
-// caller asked for never appears — every fan-out, silently.
+// An arm64 build half selects the KVM-qualified arm64 pool without requiring
+// any retired hanzo.ai/visor taint toleration.
 func TestAnArm64BuildCanLandOnTheSandboxNode(t *testing.T) {
 	k := fakeK8s()
 	job := k.buildJobSpec(estate, "pf-runner-t-arm64", "bld_t", "hanzoai", "runner", "push-hanzoai", "", []any{"buildctl-daemonless.sh"}, "arm64", nil)
+	sel, _, err := unstructured.NestedStringMap(job.Object, "spec", "template", "spec", "nodeSelector")
+	if err != nil {
+		t.Fatalf("nodeSelector: %v", err)
+	}
+	if sel[microVMNodeLabel] != "true" || sel["kubernetes.io/arch"] != "arm64" {
+		t.Fatalf("nodeSelector = %v, want %s=true and arch=arm64", sel, microVMNodeLabel)
+	}
 	ts, _, err := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "tolerations")
 	if err != nil {
 		t.Fatalf("tolerations: %v", err)
 	}
 	for _, x := range ts {
 		m := x.(map[string]any)
-		if m["key"] == "hanzo.ai/visor" && m["effect"] == "NoSchedule" &&
-			(m["operator"] == "Exists" || m["value"] == "true") {
-			return
+		if m["key"] == "hanzo.ai/visor" {
+			t.Fatalf("unexpected retired hanzo.ai/visor toleration: %v", ts)
 		}
 	}
-	t.Fatalf("tolerations %v do not admit the hanzo.ai/visor taint, so an arm64 half cannot schedule", ts)
 }
 
 func TestRegistryCacheEnvFlag(t *testing.T) {

@@ -625,13 +625,12 @@ func TestCreateBuildJobRefusesHostReach(t *testing.T) {
 }
 
 func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
-	t.Run("desiredSandboxRuntime defaults to vm, allows explicit visor for local DX, refuses retired", func(t *testing.T) {
+	t.Run("desiredSandboxRuntime allows only canonical vm and refuses visor/runsc/kata", func(t *testing.T) {
 		for _, tc := range []struct {
 			in, want string
 		}{
 			{"", vmRuntime},
 			{vmRuntime, vmRuntime},
-			{visorRuntime, visorRuntime},
 		} {
 			t.Setenv(runnerRuntimeEnv, tc.in)
 			t.Setenv(buildRuntimeEnv, tc.in)
@@ -644,7 +643,7 @@ func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
 				t.Fatalf("buildRuntimeEnv=%q: got (%q, %v), want (%q, nil)", tc.in, gotBuild, err, tc.want)
 			}
 		}
-		for _, retired := range []string{"hanzo-vm", "runsc", "gvisor", "kvm", "kata-clh", "kata-fc", "runc"} {
+		for _, retired := range []string{"visor", "hanzo-vm", "runsc", "gvisor", "kvm", "kata-clh", "kata-fc", "runc"} {
 			t.Setenv(runnerRuntimeEnv, retired)
 			t.Setenv(buildRuntimeEnv, retired)
 			if g, err := desiredSandboxRuntime(runnerRuntimeEnv); err == nil || g != "" {
@@ -656,14 +655,10 @@ func TestCanonicalHanzoVMRuntimePolicy(t *testing.T) {
 		}
 	})
 
-	t.Run("vm nodeSelector requires hanzo.ai/kvm=true and visor requires visor+kvm-isolated", func(t *testing.T) {
+	t.Run("vm nodeSelector requires hanzo.ai/kvm=true", func(t *testing.T) {
 		sel := microVMNodeSelectorFor(vmRuntime)
 		if sel[microVMNodeLabel] != "true" || len(sel) != 1 {
 			t.Fatalf("microVMNodeSelectorFor(vm) = %v, want %s=true", sel, microVMNodeLabel)
-		}
-		vsel := microVMNodeSelectorFor(visorRuntime)
-		if vsel[visorNodeLabel] != "true" || vsel[kvmIsolatedLabel] != "true" || len(vsel) != 2 {
-			t.Fatalf("microVMNodeSelectorFor(visor) = %v, want visor+kvm-isolated", vsel)
 		}
 	})
 

@@ -56,7 +56,7 @@ type Spec struct {
 	Class   string
 	Project string
 	Image   string
-	// Runtime defaults to canonical "vm" (handler hanzo-vm); explicit "visor" is
+	// Runtime must be canonical "vm" (handler hanzo-vm); visor, raw runsc, and Kata are retired.
 	// allowed for local DX. Raw runsc and Kata are retired.
 	Runtime string
 	TTLSec  int
@@ -360,7 +360,7 @@ func acquire(s *Service, ctx context.Context, org string, payer account.Account,
 
 	// Reject incompatible requests before billing. Leases default to canonical
 	// native "vm" (ZAP daemon or RuntimeClass vm -> handler hanzo-vm on
-	// hanzo.ai/kvm=true nodes); explicit "visor" is allowed for local DX.
+	// hanzo.ai/kvm=true nodes). Visor, raw runsc, and Kata are retired.
 	boundary, err := rt.resolveRuntime(ctx, Sandbox{Volume: volume, Network: network}, spec.Runtime)
 	if err != nil {
 		return Sandbox{}, zip.ErrBadRequest(err.Error())

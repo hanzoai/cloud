@@ -482,12 +482,11 @@ func (r *runtime) archOf(image string) []string {
 	return nil
 }
 
-// The node installer's inventory includes the node-owned runtime for diagnostics,
-// canonical native "vm" (handler hanzo-vm), and explicit local-DX opt-in "visor".
+// The node installer's inventory includes the node-owned runtime for diagnostics
+// and canonical native "vm" (handler hanzo-vm).
 var runtimes = map[string]struct{ kernel, shares bool }{
-	"runc":  {shares: true},
-	"visor": {kernel: true, shares: true},
-	"vm":    {kernel: true, shares: true},
+	"runc": {shares: true},
+	"vm":   {kernel: true, shares: true},
 }
 
 // bare identifies the node-owned kernel for inventory reporting only.
@@ -501,14 +500,7 @@ func bare() string {
 }
 
 func (r *runtime) runtimeFor(m Sandbox, want, _ string) (string, error) {
-	got, err := requestedClass(m.Volume, m.Network, want)
-	if err != nil {
-		return "", err
-	}
-	if got == visorClass && !r.pools[visorClass] && strings.TrimSpace(env.Or("SANDBOX_RUNTIME", "")) != visorClass {
-		return "", fmt.Errorf("runtime %q is not pooled on this cluster (use %s, or set SANDBOX_RUNTIME=visor for local DX)", visorClass, hanzoVMClass)
-	}
-	return got, nil
+	return requestedClass(m.Volume, m.Network, want)
 }
 
 // resolveRuntime selects the single canonical native hanzo-vm runtime for every

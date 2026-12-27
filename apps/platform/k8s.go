@@ -2093,27 +2093,19 @@ func podSpec(job map[string]any) map[string]any {
 }
 
 // ciPool is the node label that defines the CI pool. Every build pod requires it
-// with the value "true", so a build runs on the CI pool and nowhere else.
-const ciPool = "hanzo.ai/visor"
+// with the value "true", so a build runs on KVM-qualified nodes only.
+const ciPool = microVMNodeLabel
 
 // placeBuild sets where a build pod may run, and is the only code that does:
 // every Job the build door creates (buildJobSpec, artifactJobSpec) passes its pod
 // spec through here.
 //
-// The node selector REQUIRES the CI pool (hanzo.ai/visor=true). A toleration only
-// permits a tainted node and never excludes an untainted one, so the selector is
-// what keeps a build off the serving nodes.
+// The node selector REQUIRES the KVM pool (hanzo.ai/kvm=true).
 //
 // arch adds kubernetes.io/arch, so the builder runs on a node of the architecture
-// it builds for and its compiler is the machine's own. It is empty when the output
-// does not depend on the machine — the index solve, which executes nothing and
-// only joins two published images, and the artifact lane, which cross-compiles —
-// and the pod then takes whichever pool node has room.
+// it builds for and its compiler is the machine's own.
 //
-// The tolerations admit the pool's hanzo.ai/visor taint, which the sandbox nodes
-// also carry, and dedicated=ci-runner. hanzo-ci yields to the sandboxes by
-// priority, so a build borrows idle capacity on a shared node and never displaces
-// a sandbox.
+// The toleration admits dedicated=ci-runner.
 //
 // And never on a node under disk pressure (k8s.AvoidPressure): a build writes its
 // layers to the node's disk.
@@ -2122,14 +2114,13 @@ func placeBuild(pod map[string]any, arch string) {
 	pod["hostNetwork"] = false
 	pod["hostPID"] = false
 	pod["hostIPC"] = false
-	selector := map[string]any{ciPool: "true", microVMNodeLabel: "true"}
+	selector := map[string]any{microVMNodeLabel: "true"}
 	if arch != "" {
 		selector["kubernetes.io/arch"] = arch
 	}
 	pod["nodeSelector"] = selector
 	pod["tolerations"] = []any{
 		map[string]any{"key": "dedicated", "operator": "Equal", "value": "ci-runner", "effect": "NoSchedule"},
-		map[string]any{"key": ciPool, "operator": "Exists", "effect": "NoSchedule"},
 	}
 	k8s.AvoidPressure(pod)
 }

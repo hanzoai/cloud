@@ -18,10 +18,6 @@ func TestLeaseClassPolicy(t *testing.T) {
 				if got != c.class || err != nil {
 					t.Errorf("%+v %q returned %q %v", c, ask, got, err)
 				}
-			case visorClass:
-				if got != visorClass || err != nil {
-					t.Errorf("%+v %q returned %q %v", c, ask, got, err)
-				}
 			default:
 				if got != "" || err == nil {
 					t.Errorf("%+v accepted %q", c, ask)
@@ -41,7 +37,7 @@ func TestDefaultAlwaysUsesCanonicalHanzoVM(t *testing.T) {
 		if c, err := requestedClass("", "", ""); err != nil || c != hanzoVMClass {
 			t.Fatalf("%q: %q %v", value, c, err)
 		}
-		for _, retired := range []string{"hanzo-vm", "runsc", "kvm", "kata-clh", "kata-fc", "runc"} {
+		for _, retired := range []string{"visor", "hanzo-vm", "runsc", "kvm", "kata-clh", "kata-fc", "runc"} {
 			if c, err := requestedClass("", "", retired); err == nil || c != "" {
 				t.Fatalf("SANDBOX_RUNTIME=%q: retired %q accepted", value, retired)
 			}

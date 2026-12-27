@@ -55,7 +55,7 @@ func TestOnlyMatchingKataClassCanBeLeased(t *testing.T) {
 						if err != nil || got != expected {
 							t.Fatalf("org=%q fleet=%q request=%q: got %q, %v", org, fleet, want, got, err)
 						}
-					} else if isNativeVM(want) || want == visorClass {
+					} else if isNativeVM(want) {
 						if err != nil || got != want {
 							t.Fatalf("org=%q fleet=%q request=%q: got %q, %v", org, fleet, want, got, err)
 						}

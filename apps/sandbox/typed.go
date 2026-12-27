@@ -54,7 +54,7 @@ type sandboxIn struct {
 	// Image overrides the image the class would pick. Honoured only for a caller
 	// the policy admits, and the sandbox that comes back names the image it GOT.
 	Image string `json:"image,omitempty" url:"-"`
-	// Runtime defaults to canonical "vm" (handler hanzo-vm); explicit "visor" is allowed for local DX. Raw runsc and Kata are retired.
+	// Runtime must be canonical "vm" (handler hanzo-vm). Visor, raw runsc, and Kata are retired.
 	Runtime string `json:"runtime,omitempty" url:"-"`
 	// TTLSec is how long the lease runs before the reaper may take it, in
 	// seconds. Zero takes the class's own default.

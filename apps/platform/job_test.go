@@ -94,7 +94,7 @@ func sealed(_ context.Context, ref string) ([]byte, error) {
 // testNode is a Ready node with this much allocatable CPU and memory, 400Gi of
 // disk, and these labels beside its arch and the microVM runtime's.
 func testNode(name, arch, cpu, mem string, labels map[string]any, taints ...map[string]any) *unstructured.Unstructured {
-	l := map[string]any{"kubernetes.io/arch": arch, "kubernetes.io/hostname": name, microVMNodeLabel: "true", ciPool: "true"}
+	l := map[string]any{"kubernetes.io/arch": arch, "kubernetes.io/hostname": name, microVMNodeLabel: "true"}
 	maps.Copy(l, labels)
 	var ts []any
 	for _, t := range taints {
@@ -235,8 +235,8 @@ func TestARunnerRequiresHanzoVM(t *testing.T) {
 func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 	vmNodes := func() []runtime.Object {
 		return []runtime.Object{
-			testNode("dgx", "arm64", "20", "117.7Gi", map[string]any{microVMNodeLabel: "true", visorNodeLabel: "true", kvmIsolatedLabel: "true"}),
-			testNode("evo", "amd64", "29", "98Gi", map[string]any{microVMNodeLabel: "true", visorNodeLabel: "true", kvmIsolatedLabel: "true", gpuLabel: "amd"}),
+			testNode("dgx", "arm64", "20", "117.7Gi", map[string]any{microVMNodeLabel: "true"}),
+			testNode("evo", "amd64", "29", "98Gi", map[string]any{microVMNodeLabel: "true", gpuLabel: "amd"}),
 		}
 	}
 	for _, envKey := range []string{legacyRunnerRuntimeEnv, runnerRuntimeEnv} {
@@ -266,28 +266,6 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 			}
 		})
 
-		t.Run(envKey+"=visor allowed as explicit local DX opt-in", func(t *testing.T) {
-			t.Setenv(runnerRuntimeEnv, "")
-			t.Setenv(legacyRunnerRuntimeEnv, "")
-			t.Setenv(envKey, visorRuntime)
-			s := clusterService(t, []string{visorRuntime}, vmNodes()...)
-			name, err := launch(s, context.Background(), cloud.JobEvent{
-				Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 76,
-				Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token",
-			})
-			if err != nil {
-				t.Fatalf("launch: %v", err)
-			}
-			job, err := s.State.k8s.dyn.Resource(jobsGVR).Namespace("hanzo").Get(context.Background(), name, metav1.GetOptions{})
-			if err != nil {
-				t.Fatalf("get job: %v", err)
-			}
-			spec := job.Object["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
-			if spec["runtimeClassName"] != visorRuntime {
-				t.Fatalf("runtimeClassName = %v, want %s", spec["runtimeClassName"], visorRuntime)
-			}
-		})
-
 		t.Run(envKey+"=vm refused when RuntimeClass vm missing", func(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
 			t.Setenv(legacyRunnerRuntimeEnv, "")
@@ -301,7 +279,7 @@ func TestRunnerRuntimeHanzoVMAndFailClosed(t *testing.T) {
 			}
 		})
 
-		for _, bad := range []string{"runc", "runsc", "hanzo-vm", "kvm", "kata-clh", "kata-fc", "gvisor", "unknown"} {
+		for _, bad := range []string{"visor", "runc", "runsc", "hanzo-vm", "kvm", "kata-clh", "kata-fc", "gvisor", "unknown"} {
 			t.Run(envKey+"="+bad+" refused", func(t *testing.T) {
 				t.Setenv(runnerRuntimeEnv, "")
 				t.Setenv(legacyRunnerRuntimeEnv, "")

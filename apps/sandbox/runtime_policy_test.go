@@ -205,13 +205,7 @@ func TestHanzoVMCanonicalSelectionAndFailClosed(t *testing.T) {
 				if err != nil || gotExplicit != hanzoVMClass {
 					t.Fatalf("resolveRuntime(%s) = (%q, %v), want (%q, nil)", hanzoVMClass, gotExplicit, err, hanzoVMClass)
 				}
-				t.Setenv("SANDBOX_RUNTIME", visorClass)
-				gotVisor, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, visorClass)
-				if err != nil || gotVisor != visorClass {
-					t.Fatalf("resolveRuntime(%s) = (%q, %v), want (%q, nil)", visorClass, gotVisor, err, visorClass)
-				}
-				t.Setenv("SANDBOX_RUNTIME", "")
-				for _, bad := range []string{"hanzo-vm", "runsc", "kvm", "runc", "kata-clh", "kata-fc"} {
+				for _, bad := range []string{"visor", "hanzo-vm", "runsc", "kvm", "runc", "kata-clh", "kata-fc"} {
 					if res, err := cluster.rt.resolveRuntime(ctx, tc.sandbox, bad); err == nil || res != "" {
 						t.Fatalf("resolveRuntime(%s) = (%q, %v), want refusal", bad, res, err)
 					}
