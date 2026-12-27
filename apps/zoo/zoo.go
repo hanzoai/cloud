@@ -7,28 +7,40 @@ package zoo
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
 
-// Options lets tests or custom hosts inject upstream readers cleanly.
+// Options lets tests or custom hosts inject upstream readers or a SQL DB cleanly.
 type Options struct {
-	Research ResearchSource
-	Models   ModelSource
-	Chain    ChainSource
+	Research   ResearchSource
+	Models     ModelSource
+	Chain      ChainSource
+	DB         *sql.DB
+	DataDir    string
+	MemoryOnly bool
 }
 
 type state struct {
 	research ResearchSource
 	models   ModelSource
 	chain    ChainSource
+	store    *zooStore
+	hub      *eventHub
 }
+
+var (
+	mountedMu     sync.Mutex
+	mountedStates []*state
+)
 
 // Use mounts the embedded /v1/zoo/* plugin on app using default in-process
 // plane clients (apps/research, apps/ai) and the 15s-cached public chain reader.
@@ -39,10 +51,16 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // UseWithOptions mounts /v1/zoo/* with optional injected upstream sources.
 func UseWithOptions(app cloud.Router, deps cloud.Deps, opt Options) error {
 	b := cloud.NewBase(deps, "zoo")
+	zs, err := newZooStore(b, opt)
+	if err != nil {
+		return err
+	}
 	st := &state{
 		research: opt.Research,
 		models:   opt.Models,
 		chain:    opt.Chain,
+		store:    zs,
+		hub:      newEventHub(),
 	}
 	if st.research == nil {
 		st.research = planeResearchSource{}
@@ -53,14 +71,37 @@ func UseWithOptions(app cloud.Router, deps cloud.Deps, opt Options) error {
 	if st.chain == nil {
 		st.chain = newDefaultChainSource()
 	}
+	mountedMu.Lock()
+	mountedStates = append(mountedStates, st)
+	mountedMu.Unlock()
+
 	svc := &cloud.Service[*state]{Base: b, State: st}
 	routes(app, svc)
 	b.Log.Info("zoo embedded plugin mounted", "prefix", "/v1/zoo")
 	return nil
 }
 
-// Shutdown releases any resources held by the zoo plugin (stateless no-op).
-func Shutdown() error { return nil }
+// Shutdown releases resources held by mounted zoo plugin instances (open SQL
+// stores and active SSE streams). Idempotent.
+func Shutdown() error {
+	mountedMu.Lock()
+	list := mountedStates
+	mountedStates = nil
+	mountedMu.Unlock()
+
+	var firstErr error
+	for _, st := range list {
+		if st.hub != nil {
+			st.hub.close()
+		}
+		if st.store != nil {
+			if err := st.store.close(); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
+}
 
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 func routes(app cloud.Router, s *cloud.Service[*state]) {
@@ -68,6 +109,12 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g := app.Group("/v1/zoo")
 	g.Get("/health", o.health)
 	g.Get("/overview", o.overview)
+	g.Get("/families", o.listFamilies)
+	g.Get("/families/:family", o.getFamily)
+	g.Get("/families/:family/generations/:gen", o.getGeneration)
+	g.Put("/families/:family/generations/:gen", o.putGeneration)
+	g.Post("/families/:family/generations/:gen/updates", o.postGenerationUpdate)
+	g.Get("/updates", o.listUpdates)
 	g.Get("/models", o.listModels)
 	g.Get("/models/:id", o.getModel)
 	g.Get("/datasets", o.listDatasets)
@@ -78,6 +125,8 @@ func routes(app cloud.Router, s *cloud.Service[*state]) {
 	g.Get("/memory-banks/:id", o.getMemoryBank)
 	g.Get("/commons", o.listCommons)
 	g.Get("/commons/:id", o.getCommonsArtifact)
+	g.Raw(http.MethodGet, "/stream", o.stream)
+	g.Raw(http.MethodGet, "/dashboard", o.dashboard)
 }
 
 type ops struct{ s *cloud.Service[*state] }
@@ -188,7 +237,8 @@ func (o ops) overview(ctx context.Context, in *ScopeIn) (*OverviewOut, error) {
 		return nil, err
 	}
 	catalog := o.loadCatalog(ctx)
-	models := buildZooModels(catalog, res, publicOnly)
+	overrides, _ := o.s.State.store.listOverrides(ctx, org)
+	models := buildZooModelsWithOverrides(catalog, res, overrides, publicOnly)
 	datasets := buildZooDatasets(res)
 	confirmed, falsifications := countDiscoveries(res)
 	fed := buildFederated(res, visibilityLabel(allowPrivate))
@@ -281,7 +331,8 @@ func (o ops) listModels(ctx context.Context, in *ModelsIn) (*ModelsOut, error) {
 	if err != nil {
 		return nil, err
 	}
-	all := buildZooModels(o.loadCatalog(ctx), res, publicOnly)
+	overrides, _ := o.s.State.store.listOverrides(ctx, org)
+	all := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
 
 	famFilter := strings.ToLower(strings.TrimSpace(in.Family))
 	qFilter := strings.ToLower(strings.TrimSpace(in.Q))
@@ -327,7 +378,8 @@ func (o ops) getModel(ctx context.Context, in *ModelIDIn) (*ModelDetailOut, erro
 	if err != nil {
 		return nil, err
 	}
-	all := buildZooModels(o.loadCatalog(ctx), res, publicOnly)
+	overrides, _ := o.s.State.store.listOverrides(ctx, org)
+	all := buildZooModelsWithOverrides(o.loadCatalog(ctx), res, overrides, publicOnly)
 	for _, m := range all {
 		if m.ID == wantID || strings.EqualFold(m.ID, wantID) {
 			return &ModelDetailOut{

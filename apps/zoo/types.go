@@ -2,13 +2,29 @@ package zoo
 
 import "encoding/json"
 
-// Canonical model families exposed by /v1/zoo.
+// Canonical model families / species exposed by /v1/zoo.
 const (
-	FamilyZen7              = "Zen 7"
+	FamilyZen1              = "Zen 1"
+	FamilyZen2              = "Zen 2"
+	FamilyZen3              = "Zen 3"
+	FamilyZen4              = "Zen 4"
+	FamilyZen5              = "Zen 5"
 	FamilyZen6              = "Zen 6"
-	FamilySatoriJinKaiEnso  = "Satori / Jin / Kai / Enso / Sekai"
+	FamilyZen7              = "Zen 7"
+	FamilyZen8              = "Zen 8"
+	FamilyKai               = "Kai"
+	FamilyEnso              = "Enso"
+	FamilySekai             = "Sekai"
+	FamilyJin               = "Jin"
+	FamilySatori            = "Satori"
 	FamilyZoo               = "Zoo"
+	FamilySearch            = "Search"
+	FamilyGuard             = "Guard"
+	FamilyAgents            = "Agents"
 	FamilyFrontierBaselines = "Frontier Baselines"
+
+	// Backwards-compatible alias kept for legacy consumers.
+	FamilySatoriJinKaiEnso = "Satori / Jin / Kai / Enso / Sekai"
 )
 
 // Canonical artifact kinds in the zoo.network Open Network Social Commons.

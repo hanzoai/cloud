@@ -66,8 +66,59 @@ var (
 	secretTokenPattern    = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]{8,}|hk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{12,}|gho_[A-Za-z0-9]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._-]{16,})\b`)
 	pemBlockPattern       = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----`)
 	emailPattern          = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`)
-	privateLabNodePattern = regexp.MustCompile(`(?i)\b(?:dgx|spark-gb10|halo-node|gpu-lab-\d+|hanzo-runner-\d+)\b`)
+	privateLabNodePattern = regexp.MustCompile(`(?i)\b(?:dgx|spark-gb10|halo-node|gpu-lab-\d+|hanzo-runner-\d+|(?:dgx|evo|isis|ra)\.(?:local|lan|hanzo\.zt|internal)|(?:dgx|evo|isis|ra):/)\b`)
 )
+
+// authorizeWrite enforces authenticated write authorization for mutating /v1/zoo
+// endpoints (PUT generation state, POST status updates).
+// Requires either a platform SuperAdmin (owner == "admin") OR a validated
+// authenticated member of the target organization. Fails closed with 403.
+func authorizeWrite(ctx context.Context, requestedOrg string) (org string, actor string, err error) {
+	isSuper := principal.SuperFrom(ctx)
+	callerOrg, hasOrg := principal.OrgFrom(ctx)
+	callerOrg = strings.TrimSpace(callerOrg)
+	validated := principal.ValidatedFrom(ctx)
+
+	if !isSuper && (!validated || !hasOrg || callerOrg == "") {
+		return "", "", zip.ErrForbidden("write access requires an authenticated organization member or SuperAdmin caller")
+	}
+
+	reqOrg := strings.TrimSpace(requestedOrg)
+	if !isSuper && reqOrg != "" && !strings.EqualFold(reqOrg, callerOrg) {
+		return "", "", zip.ErrForbidden("cannot modify zoo data for another organization")
+	}
+
+	switch {
+	case reqOrg != "":
+		org = reqOrg
+	case hasOrg && callerOrg != "":
+		org = callerOrg
+	default:
+		org = defaultPublicOrg()
+	}
+
+	if sub, ok := principal.SubjectFrom(ctx); ok && strings.TrimSpace(sub) != "" {
+		actor = strings.TrimSpace(sub)
+	} else if u := strings.TrimSpace(zip.CallerOf(ctx).User); u != "" {
+		actor = u
+	} else if isSuper {
+		actor = "admin"
+	} else {
+		actor = org
+	}
+	return org, actor, nil
+}
+
+// isPrivateVisibility reports whether a record's visibility is restricted to
+// authenticated org/SuperAdmin callers.
+func isPrivateVisibility(vis string) bool {
+	switch strings.ToLower(strings.TrimSpace(vis)) {
+	case "private", "org", "internal":
+		return true
+	default:
+		return false
+	}
+}
 
 // sanitizePublicText removes private LAN IPs, internal hostnames, secrets,
 // PEM blocks, email addresses, and internal cluster node names from text
@@ -83,6 +134,9 @@ func sanitizePublicText(s string) string {
 	s = internalHostPattern.ReplaceAllString(s, "[redacted]")
 	s = privateLabNodePattern.ReplaceAllString(s, "[redacted]")
 	s = emailPattern.ReplaceAllString(s, "[redacted]")
+	if isRedactedBaseModel(s) {
+		s = baseModelPattern.ReplaceAllString(s, "$1[redacted]")
+	}
 	return s
 }
 

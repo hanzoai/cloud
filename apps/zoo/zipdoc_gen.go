@@ -19,6 +19,15 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/datasets", zip.Doc{
 		Description: "Indexes training & evaluation datasets referenced across visible\nresearch studies, benchmarks, runs, and artifacts.",
 	})
+	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/families", zip.Doc{
+		Description: "Returns all canonical AI species (Zen, Kai, Enso, Sekai, Jin,\nSatori, Zoo, Search, Guard, Agents) with generation counts, release readiness,\nformat coverage, and 12/12 hanzo-gate dual-format status.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/families/:family", zip.Doc{
+		Description: "Returns full detail for one canonical AI species, including every\ngeneration card, documentation, formats, 12/12 gate progress, live joined\nscience runs, and recent status updates.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/families/:family/generations/:gen", zip.Doc{
+		Description: "Returns a deep view of one generation inside an AI species,\nincluding full documentation, formats, gate receipts, benchmarks, blockers,\nlive runs, and status update timeline.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/federated", zip.Doc{
 		Description: "Returns open network federated training & DSO status (ZIP-0410 /\nZIP-0423), honestly distinguishing spec_and_reference from live_rounds.",
 		Fields: map[string]string{
@@ -58,5 +67,17 @@ func init() {
 	})
 	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/runs", zip.Doc{
 		Description: "Provides a filterable, cursor-paginated explorer across all visible\ntraining, evolution, inference, systems, memory, federated, and benchmark runs.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/stream", zip.Doc{
+		Description: "Serves GET /v1/zoo/stream as a purely event-driven SSE feed.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/zoo GET /v1/zoo/updates", zip.Doc{
+		Description: "Returns the filterable live status update activity stream across\nall AI species and generations, strictly filtered by visibility and sanitized\non public reads.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/zoo POST /v1/zoo/families/:family/generations/:gen/updates", zip.Doc{
+		Description: "Appends a timestamped status update to a generation,\nattributes the actor from the validated principal, persists to SQL, and\nimmediately pushes a live SSE status_update event.",
+	})
+	zip.Describe("hanzo.ai/cloud/apps/zoo PUT /v1/zoo/families/:family/generations/:gen", zip.Doc{
+		Description: "Persists authenticated updates to a generation's stage, docs,\nowner, formats, 12/12 gate progress, blockers, and next milestone, and\nimmediately broadcasts a live SSE generation_updated event.",
 	})
 }

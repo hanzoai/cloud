@@ -327,6 +327,7 @@ func mountTestApp(t *testing.T, opt Options) *zip.App {
 		ErrorHandler:          cloud.ErrorHandler,
 	})
 	app.Use(cloud.Bridge())
+	opt.MemoryOnly = true
 	if err := UseWithOptions(app, cloud.Deps{}, opt); err != nil {
 		t.Fatalf("UseWithOptions: %v", err)
 	}
@@ -844,8 +845,17 @@ func TestFederatedLiveRoundsDatasetsAndFilters(t *testing.T) {
 	}
 	var zen7 ModelsOut
 	_ = json.Unmarshal(rawZen7, &zen7)
-	if zen7.Total != 1 || zen7.Data[0].ID != "zen7-pro" {
-		t.Fatalf("unexpected Zen 7 filter result: %+v", zen7)
+	foundZen7Pro := false
+	for _, m := range zen7.Data {
+		if m.Family != FamilyZen7 {
+			t.Errorf("Zen 7 filter returned model %q with family %q", m.ID, m.Family)
+		}
+		if m.ID == "zen7-pro" {
+			foundZen7Pro = true
+		}
+	}
+	if zen7.Total < 1 || !foundZen7Pro {
+		t.Fatalf("unexpected Zen 7 filter result (missing zen7-pro): %+v", zen7)
 	}
 	for _, missing := range []string{"/v1/zoo/models/does-not-exist", "/v1/zoo/memory-banks/does-not-exist", "/v1/zoo/commons/does-not-exist"} {
 		st, _ := doGET(t, app, missing)

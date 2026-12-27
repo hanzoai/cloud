@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Hanzo × Zoo — Global AI Zoo Dashboard</title>
+<style>
+:root {
+  --bg: #09090b;
+  --surface: #111114;
+  --surface-2: #18181b;
+  --border: #27272a;
+  --border-hi: #3f3f46;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --subtle: #71717a;
+  --accent: #ffffff;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --info: #38bdf8;
+  --priv: #c084fc;
+  --err: #ef4444;
+  --radius: 10px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+a { color: var(--info); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.wrap { max-width: 1440px; margin: 0 auto; padding: 20px 24px 64px; }
+
+/* Header */
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.logo { width: 34px; height: 34px; border-radius: 8px; background: #fff; color: #09090b; font-weight: 800; display: grid; place-items: center; font-size: 16px; letter-spacing: -0.04em; }
+.brand h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
+.brand .sub { font-size: 12px; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--subtle); }
+.dot.live { background: var(--ok); box-shadow: 0 0 8px rgba(34,197,94,.7); }
+.dot.warn { background: var(--warn); }
+.dot.err { background: var(--err); }
+.inp { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 13px; color: var(--text); outline: none; }
+.inp:focus { border-color: var(--border-hi); }
+.btn { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 11px; font-size: 12.5px; font-weight: 500; cursor: pointer; transition: border-color .15s, background .15s; }
+.btn:hover { border-color: var(--border-hi); background: #222227; }
+.btn.primary { background: #fff; color: #09090b; border-color: #fff; font-weight: 600; }
+.btn.primary:hover { background: #e4e4e7; }
+.btn.active { border-color: var(--priv); color: var(--priv); }
+
+/* KPI Bar */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; margin-bottom: 22px; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+.kpi .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--subtle); }
+.kpi .val { font-size: 22px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.kpi .meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+/* Section headers */
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; margin: 24px 0 12px; }
+.sec-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.sec-head .hint { font-size: 12px; color: var(--muted); }
+
+/* Species Nav + Overview Grid */
+.species-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.tab { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; cursor: pointer; color: var(--muted); }
+.tab:hover { border-color: var(--border-hi); color: var(--text); }
+.tab.active { background: #fff; color: #09090b; border-color: #fff; font-weight: 600; }
+.species-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 10px; }
+.sp-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; cursor: pointer; transition: border-color .15s, transform .12s; }
+.sp-card:hover { border-color: var(--border-hi); transform: translateY(-1px); }
+.sp-card.selected { border-color: #fff; box-shadow: 0 0 0 1px #fff inset; }
+.sp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sp-name { font-weight: 650; font-size: 15px; }
+.sp-slug { font-family: var(--mono); font-size: 11px; color: var(--subtle); background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
+.sp-tag { font-size: 12px; color: var(--muted); margin: 5px 0 10px; min-height: 34px; }
+.sp-stats { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.sp-stats strong { color: var(--text); font-weight: 600; }
+
+/* Main Layout */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+@media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+
+/* Zen 1-8 Lineage Matrix & Generation Cards */
+.gen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.card:hover { border-color: var(--border-hi); }
+.card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.card-title { font-weight: 650; font-size: 14.5px; }
+.card-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.badge { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); text-transform: lowercase; }
+.badge.public { color: var(--ok); border-color: rgba(34,197,94,.35); background: rgba(34,197,94,.08); }
+.badge.gating, .badge.qat, .badge.staged, .badge.training { color: var(--warn); border-color: rgba(245,158,11,.35); background: rgba(245,158,11,.08); }
+.badge.research { color: var(--info); border-color: rgba(56,189,248,.35); background: rgba(56,189,248,.08); }
+.badge.private { color: var(--priv); border-color: rgba(192,132,252,.4); background: rgba(192,132,252,.1); }
+.badge.cert { color: var(--ok); border-color: rgba(34,197,94,.4); }
+.badge.sha { font-family: var(--mono); font-size: 10.5px; color: #d4d4d8; }
+.params { font-family: var(--mono); font-size: 11.5px; color: #d4d4d8; background: var(--surface-2); padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); }
+.fmts { display: flex; flex-wrap: wrap; gap: 5px; }
+.fmt { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 5px; background: #141418; border: 1px solid var(--border); color: var(--muted); }
+.gate-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bar-wrap { font-size: 11px; color: var(--muted); }
+.bar-head { display: flex; justify-content: space-between; margin-bottom: 3px; font-family: var(--mono); }
+.bar { height: 6px; border-radius: 99px; background: #27272a; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--ok); border-radius: 99px; transition: width .25s ease; }
+.bar > span.mid { background: var(--warn); }
+.blocker { font-size: 11.5px; color: #fca5a5; background: rgba(239,68,68,.08); border: 1px solid rgba(239,68,68,.25); border-radius: 6px; padding: 5px 8px; }
+.card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 12px; }
+
+/* Live Feed Panel */
+.feed { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; position: sticky; top: 16px; }
+.feed-list { display: flex; flex-direction: column; gap: 8px; max-height: 760px; overflow-y: auto; margin-top: 10px; }
+.upd { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; }
+.upd-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--subtle); }
+.upd-title { font-weight: 600; font-size: 13px; margin: 3px 0; }
+.upd-body { font-size: 12px; color: var(--muted); }
+
+/* Drawer */
+.drawer-bg { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; justify-content: flex-end; z-index: 40; }
+.drawer-bg.open { display: flex; }
+.drawer { width: min(680px, 96vw); height: 100%; background: #0d0d10; border-left: 1px solid var(--border); padding: 20px 22px 48px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.drawer h3 { margin: 0; font-size: 17px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tbl th, .tbl td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.tbl th { color: var(--subtle); font-weight: 500; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.form-grid .full { grid-column: 1 / -1; }
+label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.msg { font-size: 12px; padding: 6px 9px; border-radius: 6px; display: none; }
+.msg.ok { display: block; background: rgba(34,197,94,.12); color: var(--ok); border: 1px solid rgba(34,197,94,.3); }
+.msg.err { display: block; background: rgba(239,68,68,.12); color: #fca5a5; border: 1px solid rgba(239,68,68,.3); }
+pre.doc { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin: 0; color: #d4d4d8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">HZ</div>
+      <div>
+        <h1>Hanzo × Zoo — Global AI Zoo Dashboard</h1>
+        <div class="sub">Hanzo AI, Inc. · San Francisco, CA · All 10 AI Species · Live Event-Driven SSE</div>
+      </div>
+    </div>
+    <div class="controls">
+      <span class="pill" id="ssePill"><span class="dot" id="sseDot"></span><span id="sseLabel">Connecting SSE…</span></span>
+      <input class="inp" id="searchInp" type="search" placeholder="Search species, Zen 1–8, formats…" style="width:220px" />
+      <input class="inp" id="tokenInp" type="password" placeholder="Bearer token (private/writes)" style="width:205px" />
+      <button class="btn" id="privBtn" type="button">Public Only</button>
+      <button class="btn" id="reloadBtn" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <section class="kpis" id="kpiBar"></section>
+
+  <div class="sec-head">
+    <h2>All AI Species Overview</h2>
+    <span class="hint">10 canonical species · Click any species card or pill to drill down</span>
+  </div>
+  <div class="species-tabs" id="speciesTabs"></div>
+  <div class="species-grid" id="speciesGrid"></div>
+
+  <div class="layout" style="margin-top:22px">
+    <main>
+      <div id="zenSection">
+        <div class="sec-head">
+          <h2>Zen 1 → Zen 8 Core Lineage &amp; 12/12 Dual-Format Gate Matrix</h2>
+          <span class="hint">BF16-first masters · True Ternary = PTQ1_0 GGUF (1.75 bpw) only</span>
+        </div>
+        <div class="gen-grid" id="zenGrid"></div>
+      </div>
+
+      <div id="speciesSection">
+        <div class="sec-head">
+          <h2 id="speciesSectionTitle">Specialist &amp; Research AI Species</h2>
+          <span class="hint" id="speciesSectionHint">Click any card for documentation, formats, receipts, and live management</span>
+        </div>
+        <div class="gen-grid" id="otherGrid"></div>
+      </div>
+    </main>
+
+    <aside class="feed">
+      <div class="sp-head">
+        <strong style="font-size:14px">Live Status Updates</strong>
+        <span class="badge" id="updCount">0</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:4px">100% event-driven via <code>/v1/zoo/stream</code> (zero polling)</div>
+      <div class="feed-list" id="feedList"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="drawer-bg" id="drawerBg">
+  <div class="drawer" id="drawer"></div>
+</div>
+
+<script>
+(() => {
+  const S = {
+    families: [],
+    summary: {},
+    overview: null,
+    updates: [],
+    activeSpecies: 'all',
+    search: '',
+    includePrivate: false,
+    token: sessionStorage.getItem('zoo_bearer_token') || '',
+    sseAbort: null,
+    es: null,
+    openKey: null
+  };
+
+  const $ = id => document.getElementById(id);
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+  $('tokenInp').value = S.token;
+
+  function authHeaders() {
+    const h = { 'Accept': 'application/json' };
+    if (S.token) h['Authorization'] = 'Bearer ' + S.token;
+    return h;
+  }
+
+  function scopeQS() {
+    return S.includePrivate ? '?include_private=true' : '';
+  }
+
+  function setSSEStatus(state, label) {
+    $('sseDot').className = 'dot ' + state;
+    $('sseLabel').textContent = label;
+  }
+
+  async function apiGet(path) {
+    const res = await fetch(path, { headers: authHeaders(), credentials: 'same-origin' });
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error(res.status + ': ' + txt);
+    }
+    return res.json();
+  }
+
+  async function loadAll() {
+    try {
+      const [fams, upds, ov] = await Promise.all([
+        apiGet('/v1/zoo/families' + scopeQS()),
+        apiGet('/v1/zoo/updates' + scopeQS()),
+        apiGet('/v1/zoo/overview' + scopeQS()).catch(() => null)
+      ]);
+      S.families = fams.data || [];
+      S.summary = fams.summary || {};
+      S.updates = upds.data || [];
+      S.overview = ov;
+      renderAll();
+    } catch (err) {
+      if (S.includePrivate && String(err).includes('403')) {
+        S.includePrivate = false;
+        updatePrivBtn();
+        alert('Include Private requires an authorized organization or SuperAdmin Bearer token / session.');
+        loadAll();
+      } else {
+        setSSEStatus('err', 'Load error');
+      }
+    }
+  }
+
+  function disconnectStream() {
+    if (S.es) { S.es.close(); S.es = null; }
+    if (S.sseAbort) { S.sseAbort.abort(); S.sseAbort = null; }
+  }
+
+  function handleStreamEvent(evName, rawData) {
+    try {
+      const payload = JSON.parse(rawData);
+      if (evName === 'snapshot') {
+        if (Array.isArray(payload.families)) S.families = payload.families;
+        if (payload.summary) S.summary = payload.summary;
+        if (Array.isArray(payload.updates)) S.updates = payload.updates;
+        renderAll();
+      } else if (evName === 'generation_updated') {
+        applyGenUpdate(payload);
+        renderAll();
+        if (S.openKey === payload.family + '/' + payload.id) openDrawer(payload.family, payload.id);
+      } else if (evName === 'status_update') {
+        S.updates = [payload, ...S.updates.filter(u => u.id !== payload.id)].slice(0, 60);
+        renderFeed();
+        renderKPIs();
+        if (S.openKey === payload.family + '/' + payload.generation) openDrawer(payload.family, payload.generation);
+      }
+    } catch (_) {}
+  }
+
+  function applyGenUpdate(gen) {
+    for (const f of S.families) {
+      if (f.id !== gen.family) continue;
+      const idx = (f.generations || []).findIndex(g => g.id === gen.id);
+      if (idx >= 0) f.generations[idx] = gen;
+      else f.generations.push(gen);
+      f.readiness.certified_generations = f.generations.filter(g => g.gate && g.gate.certified).length;
+      f.readiness.public_generations = f.generations.filter(g => g.stage === 'public').length;
+      f.readiness.generations_total = f.generations.length;
+    }
+  }
+
+  function connectStream() {
+    disconnectStream();
+    const url = '/v1/zoo/stream' + scopeQS();
+    if (!S.token) {
+      const es = new EventSource(url);
+      S.es = es;
+      es.onopen = () => setSSEStatus('live', 'Live · SSE connected');
+      es.onerror = () => setSSEStatus('warn', 'SSE reconnecting…');
+      es.addEventListener('snapshot', e => handleStreamEvent('snapshot', e.data));
+      es.addEventListener('generation_updated', e => handleStreamEvent('generation_updated', e.data));
+      es.addEventListener('status_update', e => handleStreamEvent('status_update', e.data));
+      return;
+    }
+    // Authenticated fetch-based SSE stream (supports Authorization: Bearer header)
+    const ac = new AbortController();
+    S.sseAbort = ac;
+    setSSEStatus('warn', 'Connecting auth SSE…');
+    fetch(url, { headers: { ...authHeaders(), 'Accept': 'text/event-stream' }, signal: ac.signal })
+      .then(async res => {
+        if (!res.ok || !res.body) { setSSEStatus('err', 'SSE auth ' + res.status); return; }
+        setSSEStatus('live', 'Live · SSE connected');
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '', evName = 'message', dataLines = [];
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop();
+          for (const rawLine of lines) {
+            const line = rawLine.replace(/\r$/, '');
+            if (line === '') {
+              if (dataLines.length) handleStreamEvent(evName, dataLines.join('\n'));
+              evName = 'message'; dataLines = [];
+            } else if (line.startsWith('event:')) {
+              evName = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+        }
+      })
+      .catch(err => {
+        if (err && err.name !== 'AbortError') setSSEStatus('warn', 'SSE disconnected');
+      });
+  }
+
+  function renderKPIs() {
+    const ov = S.overview || {};
+    const zen = S.families.find(f => f.id === 'zen');
+    const zenCount = zen ? zen.generations.length : (S.summary.zen_generations_total || 0);
+    const totalGens = S.families.reduce((a, f) => a + (f.generations ? f.generations.length : 0), 0);
+    const pubWeights = S.families.reduce((a, f) => a + (f.readiness ? f.readiness.public_generations : 0), 0);
+    const cert12 = S.families.reduce((a, f) => a + (f.readiness ? f.readiness.certified_generations : 0), 0);
+    const chain = ov.chain || {};
+    const chainLabel = chain.status === 'live' ? ('Quorum ' + (chain.quasar_has_quorum ? 'OK' : 'Degraded')) : (chain.status || 'Standby');
+    const cards = [
+      { l: 'AI Species', v: S.families.length, m: 'Global canonical taxonomy' },
+      { l: 'Core Zen Lineage', v: 'Zen 1–' + (S.includePrivate ? '8' : '7'), m: zenCount + ' visible generations' },
+      { l: 'Public Releases', v: pubWeights + ' / ' + totalGens, m: 'Open-weight & live APIs' },
+      { l: '12/12 Certified', v: cert12, m: 'Dual-format hanzo-gate' },
+      { l: 'Active Runs', v: ov.runs_total != null ? ov.runs_total : (S.summary.active_runs || 0), m: (ov.studies_total || 0) + ' research studies' },
+      { l: 'Confirmed Gains', v: ov.confirmed_improvements != null ? ov.confirmed_improvements : 0, m: (ov.falsifications || 0) + ' verified falsifications' },
+      { l: 'Chain / Quasar', v: chainLabel, m: chain.zoo_height ? ('Zoo #' + chain.zoo_height) : 'Zoo L1 200200 · Hanzo 36963' }
+    ];
+    $('kpiBar').innerHTML = cards.map(c =>
+      `<div class="kpi"><div class="label">${esc(c.l)}</div><div class="val">${esc(c.v)}</div><div class="meta">${esc(c.m)}</div></div>`
+    ).join('');
+  }
+
+  function renderSpeciesNav() {
+    const tabs = [{ id: 'all', name: 'All Species (' + S.families.length + ')' }, ...S.families.map(f => ({ id: f.id, name: f.name }))];
+    $('speciesTabs').innerHTML = tabs.map(t =>
+      `<button class="tab ${S.activeSpecies === t.id ? 'active' : ''}" data-sp="${esc(t.id)}">${esc(t.name)}</button>`
+    ).join('');
+    $('speciesTabs').querySelectorAll('button').forEach(b => b.onclick = () => {
+      S.activeSpecies = b.dataset.sp;
+      renderAll();
+    });
+
+    $('speciesGrid').innerHTML = S.families.map(f => {
+      const r = f.readiness || {};
+      const sel = S.activeSpecies === f.id ? 'selected' : '';
+      return `<div class="sp-card ${sel}" data-sp="${esc(f.id)}">
+        <div class="sp-head"><span class="sp-name">${esc(f.name)}</span><span class="sp-slug">${esc(f.species)}</span></div>
+        <div class="sp-tag">${esc(f.tagline)}</div>
+        <div class="sp-stats">
+          <span><strong>${r.generations_total || 0}</strong> lines</span>
+          <span><strong>${r.public_generations || 0}</strong> public</span>
+          <span><strong>${r.certified_generations || 0}</strong> 12/12 cert</span>
+        </div>
+      </div>`;
+    }).join('');
+    $('speciesGrid').querySelectorAll('.sp-card').forEach(el => el.onclick = () => {
+      S.activeSpecies = S.activeSpecies === el.dataset.sp ? 'all' : el.dataset.sp;
+      renderAll();
+    });
+  }
+
+  function matchesSearch(g, famName) {
+    if (!S.search) return true;
+    const q = S.search.toLowerCase();
+    const hay = [g.id, g.name, g.title, g.family, famName, g.stage, g.params_summary, g.architecture, g.summary, ...(g.model_ids || []), ...(g.formats || []).map(f => f.format)].join(' ').toLowerCase();
+    return hay.includes(q);
+  }
+
+  function renderGenCard(g, famName) {
+    const gt = (g.gate && g.gate.gate_total) || 12;
+    const bf = (g.gate && g.gate.bf16_gates_passed) || 0;
+    const qg = (g.gate && g.gate.quant_gates_passed) || 0;
+    const bfPct = Math.min(100, Math.round((bf / gt) * 100));
+    const qgPct = Math.min(100, Math.round((qg / gt) * 100));
+    const fmts = (g.formats || []).map(f => `<span class="fmt">${esc(f.format)}</span>`).join('');
+    const blk = (g.blockers || []).length ? `<div class="blocker">Blocker: ${esc(g.blockers[0])}</div>` : '';
+    const hf = g.hf_url ? `<a href="${esc(g.hf_url)}" target="_blank" rel="noopener">HF Weights ↗</a>` : `<span style="color:var(--subtle)">${esc(famName)}</span>`;
+    return `<article class="card">
+      <div class="card-top">
+        <div>
+          <div class="card-title">${esc(g.name)} <span style="color:var(--subtle);font-weight:400;font-size:12px">(${esc(g.id)})</span></div>
+          <div class="card-sub">${esc(g.title)}</div>
+        </div>
+        <div class="badges">
+          <span class="badge ${esc(g.stage)}">${esc(g.stage)}</span>
+          ${g.gate && g.gate.certified ? '<span class="badge cert">12/12</span>' : ''}
+          ${g.sha256_verified ? '<span class="badge sha">SHA256</span>' : ''}
+        </div>
+      </div>
+      <div class="params">${esc(g.params_summary || g.architecture)}</div>
+      <div style="font-size:12.5px;color:var(--muted)">${esc(g.summary)}</div>
+      <div class="fmts">${fmts}</div>
+      <div class="gate-row">
+        <div class="bar-wrap"><div class="bar-head"><span>BF16 gate</span><span>${bf}/${gt}</span></div><div class="bar"><span class="${bf < gt ? 'mid' : ''}" style="width:${bfPct}%"></span></div></div>
+        <div class="bar-wrap"><div class="bar-head"><span>Quant gate</span><span>${qg}/${gt}</span></div><div class="bar"><span class="${qg < gt ? 'mid' : ''}" style="width:${qgPct}%"></span></div></div>
+      </div>
+      ${blk}
+      <div class="card-foot">
+        ${hf}
+        <button class="btn" data-open="${esc(g.family)}/${esc(g.id)}">Inspect &amp; Manage →</button>
+      </div>
+    </article>`;
+  }
+
+  function renderGrids() {
+    const zenFam = S.families.find(f => f.id === 'zen');
+    const showZen = S.activeSpecies === 'all' || S.activeSpecies === 'zen';
+    $('zenSection').style.display = showZen && zenFam ? '' : 'none';
+    if (showZen && zenFam) {
+      const zGens = (zenFam.generations || []).filter(g => matchesSearch(g, zenFam.name));
+      $('zenGrid').innerHTML = zGens.length
+        ? zGens.map(g => renderGenCard(g, zenFam.name)).join('')
+        : '<div style="color:var(--subtle)">No Zen generations match filter.</div>';
+    }
+
+    const otherFams = S.families.filter(f => {
+      if (S.activeSpecies === 'zen') return false;
+      if (S.activeSpecies === 'all') return f.id !== 'zen';
+      return f.id === S.activeSpecies;
+    });
+    $('speciesSection').style.display = otherFams.length ? '' : 'none';
+    if (otherFams.length === 1) {
+      $('speciesSectionTitle').textContent = otherFams[0].name + ' — ' + otherFams[0].tagline;
+    } else {
+      $('speciesSectionTitle').textContent = 'All Specialist & Research AI Species (Kai · Enso · Sekai · Jin · Satori · Zoo · Search · Guard · Agents)';
+    }
+    const cards = [];
+    for (const f of otherFams) {
+      for (const g of (f.generations || [])) {
+        if (matchesSearch(g, f.name)) cards.push(renderGenCard(g, f.name));
+      }
+    }
+    $('otherGrid').innerHTML = cards.length ? cards.join('') : '<div style="color:var(--subtle)">No models match filter.</div>';
+
+    document.querySelectorAll('[data-open]').forEach(btn => {
+      btn.onclick = () => {
+        const [fam, gen] = btn.dataset.open.split('/');
+        openDrawer(fam, gen);
+      };
+    });
+  }
+
+  function renderFeed() {
+    $('updCount').textContent = String(S.updates.length);
+    if (!S.updates.length) {
+      $('feedList').innerHTML = '<div style="color:var(--subtle);font-size:12px;padding:12px 2px">No status updates recorded yet. Open any generation card to post a live milestone, gate receipt, or release note.</div>';
+      return;
+    }
+    $('feedList').innerHTML = S.updates.map(u => `
+      <div class="upd">
+        <div class="upd-top">
+          <span><strong>${esc(u.family)}/${esc(u.generation)}</strong> · <span class="badge ${esc(u.kind)}">${esc(u.kind)}</span></span>
+          <span>${esc((u.created_at || '').slice(0, 19).replace('T', ' '))}</span>
+        </div>
+        <div class="upd-title">${esc(u.title)}</div>
+        ${u.body ? `<div class="upd-body">${esc(u.body)}</div>` : ''}
+        <div class="upd-top" style="margin-top:5px"><span>by ${esc(u.actor)}</span><span>${esc(u.visibility)}</span></div>
+      </div>`).join('');
+  }
+
+  function renderAll() {
+    renderKPIs();
+    renderSpeciesNav();
+    renderGrids();
+    renderFeed();
+  }
+
+  async function openDrawer(fam, gen) {
+    S.openKey = fam + '/' + gen;
+    $('drawerBg').classList.add('open');
+    $('drawer').innerHTML = '<div style="color:var(--muted)">Loading ' + esc(fam) + '/' + esc(gen) + '…</div>';
+    try {
+      const detail = await apiGet(`/v1/zoo/families/${encodeURIComponent(fam)}/generations/${encodeURIComponent(gen)}` + scopeQS());
+      const g = detail.generation;
+      const fmtRows = (g.formats || []).map(f => `<tr><td>${esc(f.name)}</td><td><code>${esc(f.format)}</code></td><td>${esc(f.size || '—')}</td><td><span class="badge ${esc(f.status)}">${esc(f.status)}</span></td></tr>`).join('');
+      const updRows = (detail.recent_updates || []).map(u => `<div class="upd"><div class="upd-top"><span><span class="badge">${esc(u.kind)}</span> ${esc(u.actor)}</span><span>${esc((u.created_at||'').slice(0,19))}</span></div><div class="upd-title">${esc(u.title)}</div><div class="upd-body">${esc(u.body)}</div></div>`).join('') || '<div style="color:var(--subtle);font-size:12px">No updates yet.</div>';
+      $('drawer').innerHTML = `
+        <div class="sp-head">
+          <div><h3>${esc(g.title)}</h3><div class="sub">${esc(g.family)} / ${esc(g.id)} · Owner: ${esc(g.owner)} · ${esc(g.workstream)}</div></div>
+          <button class="btn" id="closeDrawer">Close ✕</button>
+        </div>
+        <div class="badges">
+          <span class="badge ${esc(g.stage)}">${esc(g.stage)}</span>
+          <span class="badge">${esc(g.visibility)}</span>
+          <span class="badge ${g.gate.certified ? 'cert' : ''}">BF16 ${g.gate.bf16_gates_passed}/${g.gate.gate_total} · Quant ${g.gate.quant_gates_passed}/${g.gate.gate_total}</span>
+          ${g.sha256_verified ? '<span class="badge sha">SHA256 Verified</span>' : ''}
+        </div>
+        <pre class="doc">${esc(g.docs_markdown || g.summary)}</pre>
+        <div>
+          <strong style="font-size:13px">Formats &amp; Artifacts</strong>
+          <table class="tbl"><thead><tr><th>Variant</th><th>Format</th><th>Size</th><th>Status</th></tr></thead><tbody>${fmtRows}</tbody></table>
+        </div>
+        <div>
+          <strong style="font-size:13px">Post Live Status Update (Authenticated)</strong>
+          <form id="postUpdForm" class="form-grid" style="margin-top:8px">
+            <label class="fld">Kind<select class="inp" name="kind"><option>milestone</option><option>gate</option><option>training</option><option>release</option><option>blocker</option><option>note</option></select></label>
+            <label class="fld">Visibility<select class="inp" name="visibility"><option value="public">public</option><option value="private">private</option></select></label>
+            <label class="fld full">Title<input class="inp" name="title" required placeholder="e.g. BF16 12/12 hanzo-gate certified" /></label>
+            <label class="fld full">Details<textarea class="inp" name="body" rows="2" placeholder="Metrics, receipt summary, or notes"></textarea></label>
+            <div class="full" style="display:flex;gap:8px;align-items:center"><button class="btn primary" type="submit">Publish Update</button><span class="msg" id="updMsg"></span></div>
+          </form>
+        </div>
+        <div>
+          <strong style="font-size:13px">Update Generation State (Authenticated PUT)</strong>
+          <form id="putGenForm" class="form-grid" style="margin-top:8px">
+            <label class="fld">Stage<select class="inp" name="stage">${['research','training','qat','gating','staged','public','private'].map(s => `<option ${g.stage===s?'selected':''}>${s}</option>`).join('')}</select></label>
+            <label class="fld">Owner<input class="inp" name="owner" value="${esc(g.owner)}" /></label>
+            <label class="fld">BF16 Gates Passed<input class="inp" type="number" min="0" max="12" name="bf16" value="${g.gate.bf16_gates_passed}" /></label>
+            <label class="fld">Quant Gates Passed<input class="inp" type="number" min="0" max="12" name="quant" value="${g.gate.quant_gates_passed}" /></label>
+            <label class="fld full">Next Milestone<input class="inp" name="next_milestone" value="${esc(g.next_milestone || '')}" /></label>
+            <div class="full" style="display:flex;gap:8px;align-items:center"><button class="btn primary" type="submit">Save Generation</button><span class="msg" id="genMsg"></span></div>
+          </form>
+        </div>
+        <div>
+          <strong style="font-size:13px">Generation Timeline (${(detail.recent_updates||[]).length})</strong>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${updRows}</div>
+        </div>`;
+
+      $('closeDrawer').onclick = closeDrawer;
+      $('postUpdForm').onsubmit = async e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const msg = $('updMsg');
+        try {
+          const res = await fetch(`/v1/zoo/families/${encodeURIComponent(fam)}/generations/${encodeURIComponent(gen)}/updates`, {
+            method: 'POST',
+            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ kind: fd.get('kind'), visibility: fd.get('visibility'), title: fd.get('title'), body: fd.get('body') })
+          });
+          if (!res.ok) throw new Error(res.status + ' ' + await res.text());
+          msg.className = 'msg ok'; msg.textContent = 'Published & broadcast live.';
+          e.target.reset();
+        } catch (err) {
+          msg.className = 'msg err'; msg.textContent = String(err);
+        }
+      };
+      $('putGenForm').onsubmit = async e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const msg = $('genMsg');
+        try {
+          const res = await fetch(`/v1/zoo/families/${encodeURIComponent(fam)}/generations/${encodeURIComponent(gen)}`, {
+            method: 'PUT',
+            headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              stage: fd.get('stage'),
+              owner: fd.get('owner'),
+              bf16_gates_passed: Number(fd.get('bf16')),
+              quant_gates_passed: Number(fd.get('quant')),
+              next_milestone: fd.get('next_milestone')
+            })
+          });
+          if (!res.ok) throw new Error(res.status + ' ' + await res.text());
+          msg.className = 'msg ok'; msg.textContent = 'Saved & broadcast live.';
+        } catch (err) {
+          msg.className = 'msg err'; msg.textContent = String(err);
+        }
+      };
+    } catch (err) {
+      $('drawer').innerHTML = `<div class="sp-head"><h3>Error</h3><button class="btn" id="closeDrawer">Close</button></div><div class="msg err" style="display:block">${esc(err)}</div>`;
+      $('closeDrawer').onclick = closeDrawer;
+    }
+  }
+
+  function closeDrawer() {
+    S.openKey = null;
+    $('drawerBg').classList.remove('open');
+  }
+  $('drawerBg').onclick = e => { if (e.target === $('drawerBg')) closeDrawer(); };
+
+  function updatePrivBtn() {
+    $('privBtn').textContent = S.includePrivate ? 'Private Included' : 'Public Only';
+    $('privBtn').classList.toggle('active', S.includePrivate);
+  }
+  $('privBtn').onclick = () => {
+    S.includePrivate = !S.includePrivate;
+    updatePrivBtn();
+    loadAll();
+    connectStream();
+  };
+  $('tokenInp').onchange = e => {
+    S.token = e.target.value.trim();
+    if (S.token) sessionStorage.setItem('zoo_bearer_token', S.token);
+    else sessionStorage.removeItem('zoo_bearer_token');
+    if (S.includePrivate) { loadAll(); connectStream(); }
+  };
+  $('searchInp').oninput = e => { S.search = e.target.value.trim(); renderGrids(); };
+  $('reloadBtn').onclick = () => loadAll();
+
+  updatePrivBtn();
+  loadAll();
+  connectStream();
+})();
+</script>
+</body>
+</html>
