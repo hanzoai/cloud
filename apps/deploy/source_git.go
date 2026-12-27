@@ -32,7 +32,11 @@ import (
 	"strings"
 
 	"github.com/go-logr/logr"
+	"hanzo.ai/cloud/forge"
 	"hanzo.ai/cloud/k8s"
+	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/secret"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -681,6 +685,102 @@ type gitSource struct {
 	filter dirFilter
 }
 
+const (
+	canonicalFactoryHost = "https://factory.hanzo.ai"
+	factoryReadScope     = "read:repository"
+)
+
+// mintFactoryReadToken mints a short-lived native Hanzo IAM bearer token scoped
+// strictly to read:repository for the Factory audience. Replaced in unit tests.
+var mintFactoryReadToken = defaultMintFactoryReadToken
+
+func defaultMintFactoryReadToken(ctx context.Context) (string, error) {
+	issuer := strings.TrimRight(env.Or("CLOUD_IAM_ISSUER", env.Or("HANZO_IAM_ISSUER", brand.IssuerFor(brand.Default))), "/")
+	authority, err := forge.Discover(ctx, nil, canonicalFactoryHost, issuer)
+	if err != nil {
+		return "", fmt.Errorf("factory discover: %w", err)
+	}
+	tok, err := secret.WorkloadToken(ctx, factoryReadScope, authority.Audience)
+	if err != nil {
+		return "", fmt.Errorf("factory IAM token: %w", err)
+	}
+	if tok == nil || strings.TrimSpace(tok.AccessToken) == "" {
+		return "", fmt.Errorf("factory IAM token: empty access token")
+	}
+	return strings.TrimSpace(tok.AccessToken), nil
+}
+
+// factoryRepoPath returns the case-preserved "<owner>/<repo>" path when rawRepo
+// addresses Hanzo Factory (git.zt, git.hanzo.ai, factory.hanzo.ai, forge.hanzo.ai).
+// Non-Factory URLs and local paths return ("", false).
+func factoryRepoPath(rawRepo string) (string, bool) {
+	s := strings.TrimSpace(rawRepo)
+	if s == "" {
+		return "", false
+	}
+	var host, p string
+	switch {
+	case strings.Contains(s, "://"):
+		u, err := url.Parse(s)
+		if err != nil {
+			return "", false
+		}
+		if u.Scheme == "file" {
+			return "", false
+		}
+		host = strings.ToLower(u.Hostname())
+		p = u.Path
+	case strings.Contains(s, "@") && strings.Contains(s, ":"):
+		at := strings.IndexByte(s, '@')
+		colon := strings.IndexByte(s[at+1:], ':')
+		if colon <= 0 {
+			return "", false
+		}
+		host = strings.ToLower(s[at+1 : at+1+colon])
+		p = s[at+1+colon+1:]
+	default:
+		return "", false
+	}
+	switch host {
+	case "git.zt", "git.hanzo.ai", "factory.hanzo.ai", "forge.hanzo.ai":
+	default:
+		return "", false
+	}
+	p = strings.Trim(p, "/")
+	p = strings.TrimPrefix(p, "v1/git/")
+	p = strings.TrimSuffix(p, ".git")
+	p = strings.Trim(p, "/")
+	if p == "" || strings.Contains(p, "..") || !strings.Contains(p, "/") {
+		return "", false
+	}
+	return p, true
+}
+
+// resolveFactoryClone rewrites any Hanzo Factory repo URL to canonical HTTPS
+// and mints a short-lived native Hanzo IAM read:repository bearer token.
+// Non-Factory URLs and local paths are returned unchanged with no token.
+func resolveFactoryClone(ctx context.Context, rawRepo string) (string, string, error) {
+	repoPath, ok := factoryRepoPath(rawRepo)
+	if !ok {
+		return rawRepo, "", nil
+	}
+	tok, err := mintFactoryReadToken(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if strings.TrimSpace(tok) == "" {
+		return "", "", fmt.Errorf("factory IAM token: empty access token")
+	}
+	return canonicalFactoryHost + "/" + repoPath + ".git", tok, nil
+}
+
+func scrubToken(msg, token string) string {
+	if token == "" {
+		return msg
+	}
+	return strings.ReplaceAll(msg, token, "[REDACTED]")
+}
+
 // render shallow-clones and parses the source into (objects, revision). The
 // clone dir is removed before return.
 func (g gitSource) render(ctx context.Context) ([]*unstructured.Unstructured, string, error) {
@@ -690,10 +790,15 @@ func (g gitSource) render(ctx context.Context) ([]*unstructured.Unstructured, st
 	}
 	defer os.RemoveAll(dir)
 
-	clone := exec.CommandContext(ctx, "git", "clone", "--depth", "1", "--single-branch", "--branch", g.ref, g.repo, dir)
-	clone.Env = hardenedGitEnv()
+	repoURL, token, err := resolveFactoryClone(ctx, g.repo)
+	if err != nil {
+		return nil, "", err
+	}
+
+	clone := exec.CommandContext(ctx, "git", "clone", "--depth", "1", "--single-branch", "--branch", g.ref, repoURL, dir)
+	clone.Env = hardenedGitEnvWithToken(token)
 	if out, err := clone.CombinedOutput(); err != nil {
-		return nil, "", fmt.Errorf("git clone: %v: %s", err, strings.TrimSpace(string(out)))
+		return nil, "", fmt.Errorf("git clone: %v: %s", err, scrubToken(strings.TrimSpace(string(out)), token))
 	}
 
 	rev := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--short", "HEAD")
@@ -784,6 +889,27 @@ func parseManifest(p string, data []byte) ([]*unstructured.Unstructured, error) 
 		return nil, fmt.Errorf("parse %s: %w", p, err)
 	}
 	return items, nil
+}
+
+// hardenedGitEnvWithToken adds a short-lived native Hanzo IAM bearer header
+// via GIT_CONFIG_* env vars so credentials never appear on argv or URLs.
+func hardenedGitEnvWithToken(token string) []string {
+	env := hardenedGitEnv()
+	if token == "" {
+		return env
+	}
+	out := make([]string, 0, len(env)+3)
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "GIT_SSH_COMMAND=") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return append(out,
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=http.extraHeader",
+		"GIT_CONFIG_VALUE_0=Authorization: Bearer "+token,
+	)
 }
 
 // hardenedGitEnv is the minimal git environment: no interactive prompt, no
