@@ -43,12 +43,10 @@ const (
 
 // ceiling is how many apps may be listed. It is lowered when an app leaves the list
 // and never raised: a test fails if the list is longer, and if it is shorter.
-const ceiling = 4
+const ceiling = 2
 
-// Network is the list — strictly the 4 isolated child binaries remaining outside /cloud.
+// Network is the list — strictly the 2 isolated child binaries remaining outside /cloud.
 var Network = map[string]Reach{
-	"amqp":    {Owner: "zeekay", Via: ViaBus, To: []string{"nats (the bus)", "amqp listener :5672 (Wire port)"}},
-	"kafka":   {Owner: "zeekay", Via: ViaBus, To: []string{"nats (the bus)", "kafka listener :9092 (Wire port)"}},
 	"kms":     {Owner: "zeekay", Via: ViaHost, To: []string{"the IAM login endpoint (apps/kms/login.go)"}},
 	"sandbox": {Owner: "zeekay", Via: ViaHost, To: []string{"sandbox containers by tcp and websocket (apps/sandbox/web.go)"}},
 }

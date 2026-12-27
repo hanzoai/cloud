@@ -151,8 +151,9 @@ func init() {
 }
 
 // fleetPlugins are the remaining trusted OSS subsystems embedded in-process
-// inside /cloud (Kill-List #1). Only custody (kms), untrusted-exec (sandbox),
-// and Wire-port TCP brokers (kafka, amqp) remain external child binaries.
+// inside /cloud (Kill-List #1). Only custody (kms) and untrusted-exec (sandbox)
+// remain external child binaries; Kafka (:9092) and AMQP (:5672) wire adapters
+// live inside apps/pubsub.
 var fleetPlugins = []cloud.Plugin{
 	{
 		Name:     "pubsub",

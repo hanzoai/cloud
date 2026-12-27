@@ -21,7 +21,7 @@ import "testing"
 // plugin/<app>/main.go with the composition root; a change to one of those is now a
 // one-line diff in that app's own file, where it is reviewed in context.
 var frozen = []string{
-	"pubsub", "kv", "kafka", "amqp", "mq", "skills", "flag", "kms", "metrics",
+	"pubsub", "kv", "mq", "skills", "flag", "kms", "metrics",
 	"ingress", "account", "iam", "base", "o11y", "authz",
 	"commerce", "s3", "space", "provisioning",
 	"billing", "allowance", "platform", "project",

@@ -161,7 +161,6 @@ func isVowel(b byte) bool { return strings.IndexByte("aeiou", b) >= 0 }
 // at any call site. TestNoNumberNamesRealCapabilities keeps it from rotting.
 var noNumber = map[string]bool{
 	"ai":    true, // initialism
-	"amqp":  true, // initialism
 	"authz": true, // abbreviation of authorization
 	"dns":   true, // initialism ending in s
 	"iam":   true, // initialism

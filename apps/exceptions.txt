@@ -49,7 +49,6 @@ apps/ai money
 apps/ai tenant
 apps/allowance apps/flags
 apps/allowance tenant
-apps/amqp manifest
 apps/analytics datastore
 apps/ask apps/crawl
 apps/ask apps/websearch
@@ -221,7 +220,6 @@ apps/iam harness/planetest
 apps/iam manifest
 apps/index harness/sqltest
 apps/ingress harness/sqltest
-apps/kafka manifest
 apps/kms harness/authztest
 apps/kms internal/host
 apps/kms harness/sqltest

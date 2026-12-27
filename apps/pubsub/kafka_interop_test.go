@@ -1,4 +1,4 @@
-package kafka
+package pubsub
 
 import (
 	"testing"

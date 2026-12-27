@@ -78,7 +78,8 @@ const (
 )
 
 var Apps = []App{
-	// Eager: owns persistent embedded NATS + JetStream TCP listener (:4222).
+	// Eager: owns persistent embedded NATS + JetStream TCP listener (:4222) and
+	// optional folded Kafka (:9092) and AMQP (:5672) wire protocol adapters.
 	{Name: "pubsub", Prefixes: []string{"/v1/pubsub"}, Eager: true, Embedded: true},
 	// The second endpoint on pubsub's plane, and its own capability. A bucket holds
 	// values and answers reads; nothing about it publishes or subscribes, so
@@ -88,12 +89,6 @@ var Apps = []App{
 	// servers apart. NOT Eager: the endpoint is request-driven, it owns no listener
 	// and no loop, and the plane it dials is another row's to start.
 	{Name: "kv", Prefixes: []string{"/v1/kv"}, Embedded: true},
-	// Lazy behind its Wire port: the host owns :9092 and the first Kafka
-	// connection starts the adaptor (App.Wire).
-	{Name: "kafka", Prefixes: []string{"/v1/kafka"}, Wire: 9092},
-	// Lazy behind its Wire port, as kafka: the host owns :5672 and the first AMQP
-	// connection starts the gateway (App.Wire).
-	{Name: "amqp", Prefixes: []string{"/v1/amqp"}, Wire: 5672},
 	{Name: "mq", Prefixes: []string{"/v1/mq"}, Embedded: true, Lazy: true},
 	{Name: "skills", Prefixes: []string{"/.well-known/agent-skills/:skill/SKILL.md", "/.well-known/agent-skills/:product/index.json", "/.well-known/agent-skills/index.json"}, Embedded: true},
 	// Turn because allowance and ai read their ceilings here, over the plane, on

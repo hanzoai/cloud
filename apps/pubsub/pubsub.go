@@ -19,9 +19,8 @@ import (
 )
 
 // Mount order is the row position in manifest/apps.go: this infrastructure data
-// plane must bind BEFORE apps/kafka dials it. Its HTTP routes are its own
-// prefix (/v1/pubsub), so the position only fixes the pubsub-before-kafka
-// mount sequence.
+// plane binds NATS + JetStream (:4222) and optionally the folded Kafka (:9092)
+// and AMQP (:5672) wire protocol adapters.
 
 // srv holds the running embedded broker so shutdown can stop it. Set once by Mount.
 var srv *embeddedBroker
@@ -39,6 +38,11 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// cluster unless CLOUD_PUBSUB_EMBED=true / CLOUD_PUBSUB_CONFIG explicitly runs
 	// the clustered broker natively inside each cloud pod.
 	if !shouldEmbed() {
+		if err := startWireAdapters(deps, log); err != nil {
+			stopAMQP()
+			stopKafka()
+			return err
+		}
 		routes(app, &cloud.Service[state]{Base: cloud.NewBase(deps, "pubsub")})
 		log.Info("pubsub rides the shared cluster; no embedded server", "url", bus.Display(), "door", "/v1/pubsub")
 		return nil
@@ -105,6 +109,15 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	// import that put a NATS server in 27 binaries.
 	pubsub.Serving(s.NATS())
 
+	if err := startWireAdapters(deps, log); err != nil {
+		stopAMQP()
+		stopKafka()
+		pubsub.Serving(nil)
+		srv = nil
+		s.Shutdown()
+		return err
+	}
+
 	// The tenant endpoint rides the server just bound: registered only once the
 	// plane is UP, so a served route always has a real bus behind it.
 	routes(app, &cloud.Service[state]{Base: cloud.NewBase(deps, "pubsub")})
@@ -128,9 +141,27 @@ func claimable(host string, port int) error {
 	return ln.Close()
 }
 
-// Shutdown stops the cached client connection and the embedded server on
-// graceful cloud shutdown. Idempotent.
+// startWireAdapters starts the folded Kafka (:9092) and AMQP (:5672) wire
+// adapters when explicitly enabled or when their port env is set.
+func startWireAdapters(deps cloud.Deps, log luxlog.Logger) error {
+	if wireEnabled("CLOUD_KAFKA_ENABLED", "CLOUD_KAFKA_PORT") {
+		if err := startKafka(log); err != nil {
+			return err
+		}
+	}
+	if wireEnabled("CLOUD_AMQP_ENABLED", "CLOUD_AMQP_PORT") {
+		if err := startAMQP(deps, log); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Shutdown stops the wire adapters, cached client connection, and embedded
+// server on graceful cloud shutdown. Idempotent.
 func Shutdown(_ context.Context) error {
+	stopAMQP()
+	stopKafka()
 	bus.Disconnect()
 	if srv != nil {
 		// Withdraw the in-process route BEFORE stopping the server, or a dial

@@ -1,4 +1,4 @@
-package amqp
+package pubsub
 
 import (
 	"context"

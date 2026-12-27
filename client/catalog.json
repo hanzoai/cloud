@@ -478,7 +478,6 @@
    "read": true
   }
  ],
- "amqp": [],
  "analytics": [
   {
    "id": "analyticsFreshness",
@@ -4453,7 +4452,6 @@
    "doc": "Replaces the caller org's ACME intent and hot-applies what can be\nhot-applied. extraHosts are normalized and validated, then feed the ACME\nHostPolicy on the reload this op performs, alongside the per-route tls flags.\nacmeEmail and staging bind an ACME account for the lifetime of an edge process,\nso they only take effect when the edge (re)starts — the returned note says so."
   }
  ],
- "kafka": [],
  "kms": [
   {
    "id": "delete_kms_secrets_by_wildcard1",
