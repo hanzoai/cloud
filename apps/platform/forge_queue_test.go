@@ -313,6 +313,41 @@ func TestForgePendingQueueBoundedCap(t *testing.T) {
 	}
 }
 
+func TestForgePendingQueuePeerCannotOverwriteNewerJobs(t *testing.T) {
+	kv, leases := newValuedMem(), coord.NewLeases()
+	pod := func(id string) *cloud.Service[state] {
+		s := oneSlotCluster(t)
+		c := coord.OnBackend(kv, coord.Config{
+			Deployment: "test-queue", Self: coord.Member{ID: id}, Instance: id,
+			Declared: 2, Secret: coordtest.Secret,
+		})
+		c.SetStore(leases)
+		t.Cleanup(func() { c.Close(context.Background()) })
+		s.Coord = c
+		return s
+	}
+	leader, peer := pod("cloud-0"), pod("cloud-1")
+	first := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", ID: 501}
+	next := first
+	next.ID++
+	if err := leader.Coord.Lead(queueLease).Do(context.Background(), func(ctx context.Context) {
+		leader.State.pending.enqueue(leader, ctx, first)
+		if got := peer.State.pending.snapshot(peer, ctx, time.Now()); len(got) != 1 {
+			t.Fatalf("peer did not load the first job: %v", got)
+		}
+		leader.State.pending.enqueue(leader, ctx, next)
+		// Simulate the local eviction before the peer forwards the completion.
+		peer.State.pending.evict(peer, ctx, first.Repo, first.ID)
+		var recovered forgeQueue
+		got := recovered.snapshot(leader, ctx, time.Now())
+		if len(got) != 2 || got[1].job.Event.ID != next.ID {
+			t.Fatalf("peer changed the leader's snapshot: %v", got)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // 6. Pending Factory jobs persist in Coord KV (Values) so a new replica or
 // restarted leader recovers and launches them on drain().
 func TestForgePendingQueuePersistsInCoordKV(t *testing.T) {

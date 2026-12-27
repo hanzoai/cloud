@@ -159,6 +159,8 @@ coordinate (`safeSegment`).
 
 The queue leader retries deferred Hanzo Factory deliveries from the pending queue before
 reconciling GitHub. It retains the submitting org and removes claimed or completed jobs.
+Only the replica holding `platform:queue` writes the pending snapshot. Other replicas
+record completions and forward evictions to the leader.
 Listing every waiting job across Hanzo Factory still requires a SuperAdmin.
 
 ## A queued GitHub job is counted against the runners that will take it

@@ -126,7 +126,9 @@ func (q *forgeQueue) loadLocked(s *cloud.Service[state], ctx context.Context) {
 	q.loadedRound = round
 }
 
-// saveLocked persists q.items to shared Coord KV when available. Caller holds q.mu.
+// saveLocked persists the leader's snapshot. A completion can reach a replica
+// whose copy predates newer admissions. It may evict locally and notify the
+// leader, but only the leader may replace the shared queue. Caller holds q.mu.
 func (q *forgeQueue) saveLocked(s *cloud.Service[state], ctx context.Context) {
 	vals := pendingForgeValues(s)
 	if vals == nil {
@@ -136,7 +138,10 @@ func (q *forgeQueue) saveLocked(s *cloud.Service[state], ctx context.Context) {
 	if err != nil {
 		return
 	}
-	if err := vals.Set(ctx, pendingForgeKVKey, raw, pendingForgeTTL); err != nil && s != nil && s.Log != nil {
+	if s.Coord.Lead(queueLease).Hold(ctx) != nil {
+		return
+	}
+	if err := vals.Set(ctx, pendingForgeKVKey, raw, pendingForgeTTL); err != nil && s.Log != nil {
 		s.Log.Warn("forge queue: persist pending jobs", "err", err)
 	}
 }
