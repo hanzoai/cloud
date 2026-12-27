@@ -170,7 +170,6 @@ var noNumber = map[string]bool{
 	"ml":    true, // initialism
 	"o11y":  true, // numeronym
 	"s3":    true, // carries a digit
-	"sbom":  true, // initialism
 	"seo":   true, // initialism
 	"x402":  true, // names a protocol and a status code
 }

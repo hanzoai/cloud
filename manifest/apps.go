@@ -484,8 +484,7 @@ var Apps = []App{
 	// its market maker amounts to. Two questions, two stores of truth upstream, two
 	// names. Both are reads of a public ledger and neither owns any chain state.
 	{Name: "market", Prefixes: []string{"/v1/market"}, Embedded: true, Lazy: true},
-	{Name: "security", Prefixes: []string{"/v1/security"}, Embedded: true, Lazy: true},
-	{Name: "cyber", Prefixes: []string{"/v1/cyber"}, Embedded: true, Lazy: true},
+	{Name: "security", Prefixes: []string{"/v1/security", "/v1/cyber", "/v1/compliance", "/v1/trust", "/v1/sbom"}, Embedded: true, Lazy: true},
 	// Two planes over one store: the org surface at the app's name, and the
 	// per-user connector plane at the owner's noun. Both are named because an app
 	// serves only what its prefixes name.
@@ -505,7 +504,6 @@ var Apps = []App{
 	// policy (/v1/gateway); DNS stays on /v1/dns.
 	{Name: "edge", Prefixes: []string{"/v1/edge", "/v1/ingress", "/v1/gateway"}, Embedded: true},
 	{Name: "cloudflare", Prefixes: []string{"/v1/cloudflare"}, Embedded: true, Lazy: true},
-	{Name: "sbom", Prefixes: []string{"/v1/sbom"}, Embedded: true, Lazy: true},
 	// The collaborator lanes — the Y.js WebSocket and the markup snapshot RPC — are
 	// branches of /v1/team now. They answered at a bare /collaborator, app-level
 	// because the Team front derives both from COLLABORATOR_URL rather than from the
@@ -658,14 +656,6 @@ var Apps = []App{
 	{Name: "referral", Prefixes: []string{"/v1/admin/referral/bonuses", "/v1/admin/referral/sweep", "/v1/referral"}, Embedded: true},
 	{Name: "guide", Prefixes: []string{"/v1/guide"}, Embedded: true, Lazy: true},
 	{Name: "company", Prefixes: []string{"/v1/company"}, Embedded: true},
-	{Name: "compliance", Prefixes: []string{"/v1/compliance"}, Embedded: true, Lazy: true},
-	// A DIFFERENT NOUN from the row above, and the two must never be merged.
-	// compliance is the CUSTOMER's identity verification — KYC/KYB onboarding,
-	// accreditation records and the evidence trail behind them. trust is THIS
-	// organization's own control posture, published for a reviewer to read. One
-	// is about who your customer is; the other is about how you run. They share
-	// a vocabulary and nothing else, so they get two names and two prefixes.
-	{Name: "trust", Prefixes: []string{"/v1/trust"}, Embedded: true, Lazy: true},
 	{Name: "legal", Prefixes: []string{"/v1/legal"}, Embedded: true},
 	// W-9s and 1099s between the companies formed here. Beside legal, whose
 	// e-signature it asks for the W-9 certification, and after company, which forms

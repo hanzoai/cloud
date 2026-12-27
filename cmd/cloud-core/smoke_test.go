@@ -95,7 +95,7 @@ func TestCoreBinaryLinksOnlyCoreAndNothingPrivate(t *testing.T) {
 		"hanzo.ai/cloud/apps/notify":         true,
 		"hanzo.ai/cloud/apps/entitlement":    true,
 		"hanzo.ai/cloud/apps/registry":       true,
-		"hanzo.ai/cloud/apps/compliance":     true,
+		"hanzo.ai/cloud/apps/security/compliance":     true,
 		"hanzo.ai/cloud/apps/reward":         true,
 		"hanzo.ai/cloud/apps/triage":         true,
 		"hanzo.ai/cloud/apps/agents/compose": true,

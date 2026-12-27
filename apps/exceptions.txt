@@ -121,8 +121,8 @@ apps/company apps/provider
 apps/company harness/sqltest
 apps/company idv
 apps/company money
-apps/compliance harness/sqltest
-apps/compliance idv
+apps/security/compliance harness/sqltest
+apps/security/compliance idv
 apps/compute apps/agents
 apps/compute datastore
 apps/compute fleet
@@ -290,7 +290,7 @@ apps/platform apps/blueprint
 apps/platform apps/git
 apps/platform apps/git/objects
 apps/platform apps/iam
-apps/platform apps/sbom
+apps/platform apps/security/sbom
 apps/platform forge
 apps/platform harness/planetest
 apps/platform harness/sqltest
@@ -385,8 +385,8 @@ apps/sandbox internal/twopod
 apps/sandbox k8s
 apps/sandbox manifest
 apps/sandbox preview
-apps/sbom datastore
-apps/sbom openapi
+apps/security/sbom datastore
+apps/security/sbom openapi
 apps/search harness/planetest
 apps/security harness/sqltest
 apps/seo money
@@ -449,7 +449,7 @@ apps/treasury harness/sqltest
 apps/treasury money
 apps/triage apps/event
 apps/triage harness/sqltest
-apps/trust harness/sqltest
+apps/security/trust harness/sqltest
 apps/usage datastore
 apps/usage finance
 apps/validator apps/kms

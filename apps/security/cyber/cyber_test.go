@@ -167,7 +167,7 @@ func TestStrictCrossTenantIsolation(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("orgA create finding = %d (%s)", code, body)
 	}
-	var fndA findingView
+	var fndA cyberFindingView
 	_ = json.Unmarshal(body, &fndA)
 
 	code, body = do(t, app, http.MethodPost, "/v1/cyber/approvals", "hanzo", submitApprovalReq{
@@ -186,7 +186,7 @@ func TestStrictCrossTenantIsolation(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("orgA create rule = %d (%s)", code, body)
 	}
-	var rulA ruleView
+	var rulA cyberRuleView
 	_ = json.Unmarshal(body, &rulA)
 
 	code, body = do(t, app, http.MethodPost, "/v1/cyber/engagements/"+engA.ID+"/chat", "hanzo", map[string]any{
@@ -212,7 +212,7 @@ func TestStrictCrossTenantIsolation(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("orgB create finding = %d (%s)", code, body)
 	}
-	var fndB findingView
+	var fndB cyberFindingView
 	_ = json.Unmarshal(body, &fndB)
 
 	// Org B's engagement list must contain ONLY Org B's engagement.
@@ -320,7 +320,7 @@ func TestEndToEndVerbatimProofAndRiskGate(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create finding = %d (%s)", code, body)
 	}
-	var f findingView
+	var f cyberFindingView
 	_ = json.Unmarshal(body, &f)
 	if f.Verified {
 		t.Fatal("finding should start unverified before explicit verify call")

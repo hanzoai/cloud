@@ -20,7 +20,7 @@ import (
 	"context"
 	"fmt"
 
-	"hanzo.ai/cloud/apps/sbom"
+	"hanzo.ai/cloud/apps/security/sbom"
 	"hanzo.ai/cloud/sdk"
 )
 

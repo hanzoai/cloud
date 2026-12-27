@@ -7,6 +7,7 @@ import (
 	"hanzo.ai/cloud/apps/security"
 	_ "hanzo.ai/cloud/internal/driver"
 	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -21,6 +22,7 @@ func main() {
 	if err := cloud.Listen([]cloud.Plugin{{
 		Name:       "security",
 		Price:      cloud.Metered,
+		Prefixes:   manifest.PrefixesFor("security"),
 		Use:        security.Use,
 		Shutdown:   cloud.CtxShutdown(security.Shutdown),
 		OwnsHealth: true,

@@ -11,7 +11,6 @@ import (
 	"hanzo.ai/cloud/apps/auto"
 	"hanzo.ai/cloud/apps/billing"
 	"hanzo.ai/cloud/apps/commerce"
-	"hanzo.ai/cloud/apps/compliance"
 	"hanzo.ai/cloud/apps/crawl"
 	"hanzo.ai/cloud/apps/destination"
 	"hanzo.ai/cloud/apps/dns"
@@ -144,13 +143,6 @@ var plugins = []cloud.Plugin{
 		Name:  "registry",
 		Price: cloud.Free,
 		Use:   registry.Use,
-	},
-	{
-		Name:       "compliance",
-		Price:      cloud.Metered,
-		Use:        compliance.Use,
-		Shutdown:   cloud.CtxShutdown(compliance.Shutdown),
-		OwnsHealth: true,
 	},
 	{
 		Name:       "reward",

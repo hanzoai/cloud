@@ -9,7 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"hanzo.ai/cloud/apps/security/compliance"
+	"hanzo.ai/cloud/apps/security/cyber"
 	"hanzo.ai/cloud/apps/security/detect"
+	"hanzo.ai/cloud/apps/security/sbom"
+	"hanzo.ai/cloud/apps/security/trust"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/geo"
@@ -92,6 +96,20 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 	routes(app, s)
 
+	// Folded cyber, compliance, trust, and sbom surfaces share the /v1/security owner.
+	if err := cyber.Use(app, deps); err != nil {
+		return err
+	}
+	if err := compliance.Use(app, deps); err != nil {
+		return err
+	}
+	if err := trust.Use(app, deps); err != nil {
+		return err
+	}
+	if err := sbom.Use(app, deps); err != nil {
+		return err
+	}
+
 	s.Log.Info("security mounted", "brand", cloud.Brand(), "rules", detect.RuleCount(),
 		"dir", cloud.DataDir())
 	return nil
@@ -137,14 +155,20 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 // — also the only bound form cmd/zipdoc can lift prose from.
 type ops struct{ s *cloud.Service[state] }
 
-// Shutdown closes the findings store. Idempotent; safe if Mount never ran.
+// Shutdown closes the findings store and stops the folded cyber, compliance,
+// and trust surfaces. Idempotent; safe if Mount never ran.
 func Shutdown() error {
-	if mounted == nil || mounted.State.store == nil {
-		return nil
+	var err error
+	if mounted != nil && mounted.State.store != nil {
+		err = mounted.State.store.Close()
+		mounted = nil
 	}
-	err := mounted.State.store.Close()
-	mounted = nil
-	return err
+	return errors.Join(
+		err,
+		cyber.Shutdown(),
+		compliance.Shutdown(),
+		trust.Shutdown(context.Background()),
+	)
 }
 
 // ---- request/response shapes ----

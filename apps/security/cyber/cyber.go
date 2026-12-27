@@ -259,8 +259,8 @@ func nowMS() int64 { return time.Now().UnixMilli() }
 
 type noIn struct{}
 
-// healthView reports liveness for the Hanzo Cyber subsystem.
-type healthView struct {
+// cyberHealthView reports liveness for the Hanzo Cyber subsystem.
+type cyberHealthView struct {
 	// Status is "ok" when the cyber control store is open and accepting requests.
 	Status string `json:"status"`
 	// Flag is the principal feature flag gating alpha access.
@@ -531,8 +531,8 @@ type addGraphNodeReq struct {
 	ParentID string `json:"parentId"`
 }
 
-// findingFilter filters finding queries.
-type findingFilter struct {
+// cyberFindingFilter filters finding queries.
+type cyberFindingFilter struct {
 	// EngagementID narrows findings to one engagement.
 	EngagementID string `json:"engagementId"`
 	// Severity narrows findings to critical, high, medium, low, or info.
@@ -541,8 +541,8 @@ type findingFilter struct {
 	Status string `json:"status"`
 }
 
-// findingView is a recorded security finding with verbatim proof state.
-type findingView struct {
+// cyberFindingView is a recorded security finding with verbatim proof state.
+type cyberFindingView struct {
 	// ID uniquely identifies the finding.
 	ID string `json:"id"`
 	// EngagementID links the finding to its engagement.
@@ -581,10 +581,10 @@ type findingView struct {
 	UpdatedAt int64 `json:"updatedAt"`
 }
 
-// findingList returns filtered findings.
-type findingList struct {
+// cyberFindingList returns filtered findings.
+type cyberFindingList struct {
 	// Data holds the matching findings ordered newest first.
-	Data []findingView `json:"data"`
+	Data []cyberFindingView `json:"data"`
 }
 
 // createFindingReq records a new finding inside an engagement.
@@ -783,8 +783,8 @@ type decideApprovalReq struct {
 	Execute bool `json:"execute,omitempty"`
 }
 
-// ruleView is one scope or intercept governance rule.
-type ruleView struct {
+// cyberRuleView is one scope or intercept governance rule.
+type cyberRuleView struct {
 	// ID uniquely identifies the rule.
 	ID string `json:"id"`
 	// EngagementID scopes the rule to an engagement, or empty for org-wide.
@@ -803,10 +803,10 @@ type ruleView struct {
 	CreatedAt int64 `json:"createdAt"`
 }
 
-// ruleList returns intercept and scope rules.
-type ruleList struct {
+// cyberRuleList returns intercept and scope rules.
+type cyberRuleList struct {
 	// Data holds rules ordered newest first.
-	Data []ruleView `json:"data"`
+	Data []cyberRuleView `json:"data"`
 }
 
 // createRuleReq creates a scope or intercept rule.
@@ -940,8 +940,8 @@ func toNodeView(n GraphNode) graphNodeView {
 	}
 }
 
-func toFindingView(f Finding) findingView {
-	return findingView{
+func toFindingView(f Finding) cyberFindingView {
+	return cyberFindingView{
 		ID: f.ID, EngagementID: f.EngagementID, TaskID: f.TaskID, Title: f.Title,
 		Severity: f.Severity, Category: f.Category, CWE: f.CWE,
 		MitreTechnique: f.MitreTechnique, MitreTactic: f.MitreTactic,
@@ -979,8 +979,8 @@ func sanitizeRationale(s string) string {
 	return s
 }
 
-func toRuleView(r InterceptRule) ruleView {
-	return ruleView{
+func toRuleView(r InterceptRule) cyberRuleView {
+	return cyberRuleView{
 		ID: r.ID, EngagementID: r.EngagementID, Name: r.Name, MatchHost: r.MatchHost,
 		MatchPath: r.MatchPath, Action: r.Action, Enabled: r.Enabled, CreatedAt: r.CreatedAt,
 	}
@@ -1439,8 +1439,8 @@ func (o ops) planChat(ctx context.Context, eng Engagement, target, message strin
 // ---- Typed Handlers ----
 
 // health returns liveness status for the native Hanzo Cyber cloud subsystem.
-func (o ops) health(_ context.Context, _ *noIn) (*healthView, error) {
-	return &healthView{
+func (o ops) health(_ context.Context, _ *noIn) (*cyberHealthView, error) {
+	return &cyberHealthView{
 		Status:  "ok",
 		Flag:    BetaFlagKey,
 		Backend: "hanzo-cloud",
@@ -1962,7 +1962,7 @@ func (o ops) addGraphNode(ctx context.Context, in *addGraphNodeReq) (*graphNodeV
 }
 
 // listFindings returns org-scoped findings optionally filtered by engagementId, severity, and status.
-func (o ops) listFindings(ctx context.Context, in *findingFilter) (*findingList, error) {
+func (o ops) listFindings(ctx context.Context, in *cyberFindingFilter) (*cyberFindingList, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err
@@ -1981,15 +1981,15 @@ func (o ops) listFindings(ctx context.Context, in *findingFilter) (*findingList,
 	if err != nil {
 		return nil, zip.Errorf(500, "list findings: %v", err)
 	}
-	out := make([]findingView, 0, len(rows))
+	out := make([]cyberFindingView, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, toFindingView(r))
 	}
-	return &findingList{Data: out}, nil
+	return &cyberFindingList{Data: out}, nil
 }
 
 // createFinding records a security finding inside an authorized engagement.
-func (o ops) createFinding(ctx context.Context, in *createFindingReq) (*findingView, error) {
+func (o ops) createFinding(ctx context.Context, in *createFindingReq) (*cyberFindingView, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err
@@ -2033,7 +2033,7 @@ func (o ops) createFinding(ctx context.Context, in *createFindingReq) (*findingV
 }
 
 // updateFinding updates a finding's status, bound traffic, evidence quote, or remediation text.
-func (o ops) updateFinding(ctx context.Context, in *updateFindingReq) (*findingView, error) {
+func (o ops) updateFinding(ctx context.Context, in *updateFindingReq) (*cyberFindingView, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err
@@ -2076,7 +2076,7 @@ func (o ops) updateFinding(ctx context.Context, in *updateFindingReq) (*findingV
 }
 
 // verifyFinding performs deterministic verbatim substring verification of a finding's evidenceQuote against its bound captured HTTP traffic record.
-func (o ops) verifyFinding(ctx context.Context, in *verifyFindingReq) (*findingView, error) {
+func (o ops) verifyFinding(ctx context.Context, in *verifyFindingReq) (*cyberFindingView, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err
@@ -2304,7 +2304,7 @@ func (o ops) decideApproval(ctx context.Context, in *decideApprovalReq) (*approv
 }
 
 // listRules returns scope and intercept governance rules for the caller's org.
-func (o ops) listRules(ctx context.Context, in *engagementFilter) (*ruleList, error) {
+func (o ops) listRules(ctx context.Context, in *engagementFilter) (*cyberRuleList, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err
@@ -2319,15 +2319,15 @@ func (o ops) listRules(ctx context.Context, in *engagementFilter) (*ruleList, er
 	if err != nil {
 		return nil, zip.Errorf(500, "list rules: %v", err)
 	}
-	out := make([]ruleView, 0, len(rows))
+	out := make([]cyberRuleView, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, toRuleView(r))
 	}
-	return &ruleList{Data: out}, nil
+	return &cyberRuleList{Data: out}, nil
 }
 
 // createRule adds a scope or intercept governance rule for the caller's org.
-func (o ops) createRule(ctx context.Context, in *createRuleReq) (*ruleView, error) {
+func (o ops) createRule(ctx context.Context, in *createRuleReq) (*cyberRuleView, error) {
 	org, err := o.authorize(ctx)
 	if err != nil {
 		return nil, err

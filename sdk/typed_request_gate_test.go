@@ -477,7 +477,7 @@ var allowedRequestUses = map[string]string{
 		"carries the same row as data, and a client that speaks x402 reads only the header. Nothing is " +
 		"read off the request: the op is public and prices no caller. Off the HTTP path there is no " +
 		"response to write to, and the answer is the body alone.",
-	"apps/compliance/compliance.go": "the reviewer gates, emitAudit and noStore. A verification or " +
+	"apps/security/compliance/compliance.go": "the reviewer gates, emitAudit and noStore. A verification or " +
 		"accreditation DECISION is role-gated (SuperAdmin or org admin — X-User-IsAdmin / " +
 		"X-User-IsOrgAdmin) and ATTRIBUTED to the reviewer's user id (X-User-Id), none of which " +
 		"principal.OrgFrom carries; emitAudit is the same attribution for the tamper-evident trail " +
@@ -632,7 +632,7 @@ var allowedRequestUses = map[string]string{
 		"cannot carry them — which is exactly the proxy-that-forwards-identity case. The six ops that " +
 		"needed ONLY the tenant were a local orgFrom, a thirty-eighth copy of the wrapper this package " +
 		"exists to delete; they read principal.Acting now.",
-	"apps/sbom/sbom.go": "ingest's SuperAdmin gate. The SBOM store is GLOBAL by design (an SBOM belongs to " +
+	"apps/security/sbom/sbom.go": "ingest's SuperAdmin gate. The SBOM store is GLOBAL by design (an SBOM belongs to " +
 		"an image DIGEST, not a tenant), so there is no org predicate here at all — the one identity fact this " +
 		"surface reads is X-User-IsAdmin, which the build fleet / CI carries and principal.OrgFrom does not. " +
 		"Fails closed off the HTTP path: no request, no attested admin, no ingest.",

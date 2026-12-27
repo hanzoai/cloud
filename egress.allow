@@ -63,11 +63,9 @@ plugin/cloudflare link-nats link-pg link-tls
 plugin/code link-nats link-pg link-tls
 plugin/commerce link-nats link-pg link-smtp link-tls
 plugin/company link-nats link-pg link-tls link-ws
-plugin/compliance link-nats link-pg link-tls
 plugin/compute link-nats link-pg link-tls
 plugin/content link-nats link-pg link-tls
 plugin/crawl link-nats link-pg link-tls
-plugin/cyber link-nats link-pg link-tls
 plugin/dataroom link-nats link-pg link-tls
 plugin/dataset link-nats link-pg link-tls
 plugin/deploy link-nats link-pg link-tls
@@ -129,7 +127,6 @@ plugin/review link-nats link-pg link-tls
 plugin/reward link-nats link-pg link-tls
 plugin/s3 dial link-aws link-nats link-pg link-tls listen
 plugin/sandbox link-nats link-pg link-tls link-ws
-plugin/sbom link-nats link-pg link-tls
 plugin/science link-nats link-pg link-tls
 plugin/search link-nats link-pg link-tls
 plugin/security link-nats link-pg link-tls
@@ -152,7 +149,6 @@ plugin/translate link-nats link-pg link-tls
 plugin/transport link-nats link-pg link-tls
 plugin/treasury link-nats link-pg link-tls link-ws
 plugin/triage link-nats link-pg link-tls
-plugin/trust link-nats link-pg link-tls
 plugin/usage link-nats link-pg link-tls
 plugin/validator link-nats link-pg link-tls link-ws
 plugin/wallet link-nats link-pg link-tls

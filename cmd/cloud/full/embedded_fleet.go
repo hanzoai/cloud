@@ -27,7 +27,6 @@ import (
 	"hanzo.ai/cloud/apps/company"
 	"hanzo.ai/cloud/apps/compute"
 	"hanzo.ai/cloud/apps/content"
-	"hanzo.ai/cloud/apps/cyber"
 	"hanzo.ai/cloud/apps/dataroom"
 	"hanzo.ai/cloud/apps/dataset"
 	"hanzo.ai/cloud/apps/deploy"
@@ -65,7 +64,6 @@ import (
 	"hanzo.ai/cloud/apps/reference"
 	"hanzo.ai/cloud/apps/referral"
 	"hanzo.ai/cloud/apps/review"
-	"hanzo.ai/cloud/apps/sbom"
 	"hanzo.ai/cloud/apps/search"
 	"hanzo.ai/cloud/apps/security"
 	"hanzo.ai/cloud/apps/seo"
@@ -79,7 +77,6 @@ import (
 	"hanzo.ai/cloud/apps/template"
 	"hanzo.ai/cloud/apps/translate"
 	"hanzo.ai/cloud/apps/treasury"
-	"hanzo.ai/cloud/apps/trust"
 	"hanzo.ai/cloud/apps/validator"
 	"hanzo.ai/cloud/apps/wallet"
 	"hanzo.ai/cloud/apps/world"
@@ -397,16 +394,10 @@ var fleetPlugins = []cloud.Plugin{
 	{
 		Name:       "security",
 		Price:      cloud.Metered,
+		Prefixes:   manifest.PrefixesFor("security"),
 		Use:        security.Use,
 		Shutdown:   cloud.CtxShutdown(security.Shutdown),
 		OwnsHealth: true,
-	},
-	{
-		Name:       "cyber",
-		Use:        cyber.Use,
-		Shutdown:   cloud.CtxShutdown(cyber.Shutdown),
-		OwnsHealth: true,
-		Price:      cloud.Free,
 	},
 	{
 		Name: "provider",
@@ -430,12 +421,6 @@ var fleetPlugins = []cloud.Plugin{
 		Name:  "cloudflare",
 		Price: cloud.Metered,
 		Use:   cloudflare.Use,
-	},
-	{
-		Name:       "sbom",
-		Price:      cloud.Free,
-		Use:        sbom.Use,
-		OwnsHealth: true,
 	},
 	{
 		Name:     "team",
@@ -587,12 +572,6 @@ var fleetPlugins = []cloud.Plugin{
 		Price:    cloud.Metered,
 		Use:      company.Use,
 		Shutdown: company.Shutdown,
-	},
-	{
-		Name:     "trust",
-		Price:    cloud.Free,
-		Use:      trust.Use,
-		Shutdown: trust.Shutdown,
 	},
 	{
 		Name:       "legal",
