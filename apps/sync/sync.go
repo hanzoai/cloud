@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"sync/atomic"
 
 	"hanzo.ai/cloud/forge"
@@ -22,20 +23,16 @@ type state struct {
 	// restart. It is per-PROCESS state, not per-request: a client is an HTTP
 	// client and a token, and the thing worth not repeating is the KMS read.
 	forge *forge.Source
-	// wakeSched activates the periodic reconcile scheduler on demand when a
-	// tenant store is touched so an idle host runs zero periodic sweeps.
-	wakeSched chan struct{}
+	// refreshCtx bounds on-demand refresh=true reconciles and cancels on Shutdown.
+	refreshCtx    context.Context
+	refreshCancel context.CancelFunc
+	refreshWG     sync.WaitGroup
 }
 
 // mounted is the active service, read by the reconcile func (registered as the
 // cloud.SyncFunc, reached from webhook goroutines) and written once at Mount/
 // Shutdown — an atomic.Pointer so a detached run reads it race-free (nil ⇒ unmounted).
 var mounted atomic.Pointer[cloud.Service[state]]
-
-// schedStop stops the periodic reconcile scheduler (scheduler.go). Set once at Mount,
-// called once at Shutdown — both lifecycle-serialized, never concurrent. Idempotent
-// (startScheduler's closure self-guards), nil-safe.
-var schedStop func()
 
 // backfillStop stops the boot backfill of linked projects (project.go) and waits
 // for it. Set once at Mount, called once at Shutdown; nil-safe.
@@ -56,12 +53,6 @@ func storeFor(s *cloud.Service[state], org string) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.State.wakeSched != nil {
-		select {
-		case s.State.wakeSched <- struct{}{}:
-		default:
-		}
-	}
 	return s.State.stores.For(ns)
 }
 
@@ -75,10 +66,12 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		return fmt.Errorf("sync.Use:  empty DataDir")
 	}
 	b := cloud.NewBase(deps, "sync")
+	rctx, rcancel := context.WithCancel(context.Background())
 	s := &cloud.Service[state]{Base: b, State: state{
-		stores:    cloud.NewOrgStore(b, "sync", openStore),
-		forge:     &forge.Source{},
-		wakeSched: make(chan struct{}, 1),
+		stores:        cloud.NewOrgStore(b, "sync", openStore),
+		forge:         &forge.Source{},
+		refreshCtx:    rctx,
+		refreshCancel: rcancel,
 	}}
 	mounted.Store(s)
 
@@ -101,8 +94,6 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	exposeRun()
 	exposeImport()
 
-	schedStop = startScheduler(s) // freshness: periodic reconcile of every poll sync (env-gated)
-
 	// Every repository link is a project; the ones that are not yet are made so,
 	// off-thread, once the projects app is up (project.go).
 	bctx, cancel := context.WithCancel(context.Background())
@@ -120,25 +111,25 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	return nil
 }
 
-// Shutdown stops the reconcile scheduler (waiting for an in-flight sweep to drain) and
-// then closes every open per-org store — in THAT order, so a store is never closed out
-// from under a running reconcile. Idempotent.
-//
-// The git clients are withdrawn first, so a call arriving mid-shutdown gets the
-// fail-closed "not registered" rather than reaching a store that is about to
-// close under it.
+// Shutdown drains in-flight on-demand refreshes, manual reconciles, and boot
+// backfill, withdraws the git clients, and then closes every open per-org store
+// — in THAT order, so a running reconcile never races against a withdrawn
+// client or closed store. Idempotent.
 func Shutdown() error {
-	cloud.RegisterGitImporter(nil)
-	cloud.RegisterGitMirrorController(nil)
-	if schedStop != nil {
-		schedStop()
-		schedStop = nil
-	}
 	if backfillStop != nil {
 		backfillStop()
 		backfillStop = nil
 	}
 	s := mounted.Load()
+	if s != nil {
+		if s.State.refreshCancel != nil {
+			s.State.refreshCancel()
+		}
+		s.State.refreshWG.Wait()
+	}
+	cloud.RegisterGitImporter(nil)
+	cloud.RegisterGitMirrorController(nil)
+	resetRefreshState()
 	if s == nil {
 		return nil
 	}

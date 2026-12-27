@@ -86,14 +86,17 @@ A synced repository is a `/v1/sync` row; an App import alone is a one-time copy
 (a push resolves to sync rows, so an import with no row never advances). An org
 that wants a whole GitHub account declares ONE account sync —
 `POST /v1/sync {"source":{"provider":"github","locator":"https://github.com/<account>"},
-"direction":"pull","trigger":"poll","run":true}` (`apps/sync/account.go`, target
+"direction":"pull","trigger":"webhook","run":true}` (`apps/sync/account.go`, target
 `*`). Reconciling it moves no ref: it declares a repo sync per repository the
 installation grants on that account (`integrations_github_account`, asked of the
 provider process over the plane), inheriting
-direction/trigger/actor, and queues each import. A manual run and the poll sweep
-(`CLOUD_SYNC_RECONCILE_INTERVAL`, 60m in prod) read the whole grant; a push or a
-`repository` webhook (created/transferred/unarchived) declares the one repository
-it names at once. Which repositories are covered is the installation's grant on
+direction/trigger/actor, and queues each import. Sync is 100% event-driven
+(webhooks from Factory, GitHub, and GitLab across `git`, `collab`, and `ci` with
+zero internal polling loops or tickers), plus explicit manual `POST /v1/sync/:id/run`
+and optional on-demand `GET /v1/sync?refresh=true` / `GET /v1/sync/:id?refresh=true`
+(singleflight-coalesced with per-sync cooldown). A push, `installation`,
+`installation_repositories`, or `repository` webhook declares the repository it
+names at once. Which repositories are covered is the installation's grant on
 GitHub ("All repositories" = every one, created later included).
 
 The forge namespace: estate orgs from `forge.Owner`; every other org from the

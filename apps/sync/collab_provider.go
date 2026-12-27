@@ -308,9 +308,21 @@ func collabRepoMatches(sy Sync, ev Event) bool {
 		return true
 	}
 	if ev.Locator != "" {
-		if strings.EqualFold(strings.TrimSuffix(ev.Locator, ".git"), strings.TrimSuffix(sy.Source.Locator, ".git")) ||
-			strings.EqualFold(strings.TrimSuffix(ev.Locator, ".git"), strings.TrimSuffix(sy.Target.Locator, ".git")) {
+		evLoc := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(ev.Locator), "/"), ".git")
+		srcLoc := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(sy.Source.Locator), "/"), ".git")
+		tgtLoc := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(sy.Target.Locator), "/"), ".git")
+		if strings.EqualFold(evLoc, srcLoc) || strings.EqualFold(evLoc, tgtLoc) {
 			return true
+		}
+		if evRepo, _, err := parseCollabRepo(ev.Provider, evLoc); err == nil && evRepo.Owner != "" && evRepo.Repo != "" {
+			evSlug := evRepo.Slug()
+			if sr, _, err := parseCollabRepo(sy.Source.Provider, srcLoc); err == nil && strings.EqualFold(evSlug, sr.Slug()) {
+				return true
+			}
+			if tr, _, err := parseCollabRepo(sy.Target.Provider, tgtLoc); err == nil && strings.EqualFold(evSlug, tr.Slug()) {
+				return true
+			}
+			return false
 		}
 	}
 	want := fold(ev.Repo)

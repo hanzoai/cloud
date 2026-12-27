@@ -65,6 +65,8 @@ type forgeJob struct {
 		RunID int64 `json:"run_id"`
 		// Name is the job's name in its workflow.
 		Name string `json:"name"`
+		// HeadSHA is the commit SHA the job ran against.
+		HeadSHA string `json:"head_sha,omitempty"`
 		// Labels is what the job's runs-on asked for; the runner registers with exactly these.
 		Labels []string `json:"labels"`
 	} `json:"workflow_job"`
@@ -72,6 +74,10 @@ type forgeJob struct {
 	Repository struct {
 		// Name is the repository's name.
 		Name string `json:"name"`
+		// HTMLURL is the repository's web address on the forge.
+		HTMLURL string `json:"html_url,omitempty"`
+		// CloneURL is the repository's clone address on the forge.
+		CloneURL string `json:"clone_url,omitempty"`
 		// Owner is the namespace the repository lives under.
 		Owner struct {
 			// Login is the owner's login.
@@ -170,6 +176,8 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		return forgeIssueEvent(s, c, body)
 	case "issue_comment", "pull_request_comment":
 		return forgeCommentEvent(s, c, body)
+	case "status":
+		return forgeStatusEvent(s, c, body)
 	}
 	var ev forgeJob
 	if err := json.Unmarshal(body, &ev); err != nil {
@@ -184,6 +192,18 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	gateRun(s, owner, "writing a pull request's verdict", func(ctx context.Context) error {
 		return gateJob(ctx, s, owner, ev.Repository.Name, ev.Job.RunID)
 	})
+	if syncOrg, aerr := forge.AccountOrg(owner); aerr == nil {
+		loc := cmp.Or(
+			strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(ev.Repository.HTMLURL), "/"), ".git"),
+			strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(ev.Repository.CloneURL), "/"), ".git"),
+			"https://forge.hanzo.ai/"+owner+"/"+ev.Repository.Name,
+		)
+		sha := strings.TrimSpace(ev.Job.HeadSHA)
+		notifySyncEvents(s, syncOrg, "forge workflow_job ci/collab sync",
+			cloud.SyncEvent{Kind: "ci", Provider: "forge", Org: syncOrg, Locator: loc, Repo: ev.Repository.Name, After: sha},
+			cloud.SyncEvent{Kind: "collab", Provider: "forge", Org: syncOrg, Locator: loc, Repo: ev.Repository.Name, After: sha},
+		)
+	}
 	if ev.Action != "queued" {
 		if ev.Action == "in_progress" || ev.Action == "completed" {
 			doneEv := cloud.JobEvent{
@@ -332,4 +352,35 @@ func forgePush(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 		})
 	}
 	return c.JSON(http.StatusOK, map[string]any{"told": "git"})
+}
+
+// forgeStatusEvent propagates a verified Factory commit status webhook to
+// apps/sync (ci + collab) so GitHub and GitLab mirror the status immediately.
+func forgeStatusEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
+	var ev struct {
+		SHA        string           `json:"sha"`
+		State      string           `json:"state"`
+		Context    string           `json:"context"`
+		Repository forgeRepoPayload `json:"repository"`
+		Sender     *forgeActor      `json:"sender,omitempty"`
+	}
+	if err := json.Unmarshal(body, &ev); err != nil {
+		return zip.ErrBadRequest("invalid status payload")
+	}
+	owner := ev.Repository.owner()
+	if owner == "" || ev.Repository.Name == "" || strings.TrimSpace(ev.SHA) == "" {
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "missing status"})
+	}
+	org, err := forge.AccountOrg(owner)
+	if err != nil {
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "forge namespace maps to no org"})
+	}
+	loc := forgeCollabLocator(ev.Repository, owner, ev.Repository.Name)
+	sha := strings.TrimSpace(ev.SHA)
+	actor := ev.Sender.name()
+	notifySyncEvents(s, org, "forge status ci/collab sync",
+		cloud.SyncEvent{Kind: "ci", Provider: "forge", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha, Actor: actor},
+		cloud.SyncEvent{Kind: "collab", Provider: "forge", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha, Actor: actor},
+	)
+	return c.JSON(http.StatusOK, map[string]any{"synced": "status", "sha": sha})
 }

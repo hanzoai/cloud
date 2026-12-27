@@ -159,6 +159,11 @@ func handleGitHubIssueEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) er
 						return syncGitHubIssueToFactory(ctx, s, owner, repo, ev)
 					})
 				}
+				notifySyncEvents(s, org, "github pr comment collab sync", cloud.SyncEvent{
+					Kind: "collab", Provider: "github", Org: org,
+					Locator: "https://github.com/" + strings.Trim(strings.TrimSpace(ev.Repository.FullName), "/"),
+					Repo:    ev.Repository.Name, Actor: ev.Sender.Login,
+				})
 				if !self(ev.Sender) && !isBotActor(ev.Sender.Login) {
 					dedupe := firstNonEmpty(c.Header("X-GitHub-Delivery"),
 						fmt.Sprintf("issue_comment:%s#%d:%d:%s", ev.Repository.FullName, ev.Issue.Number, ev.Comment.ID, ev.Action))
@@ -210,6 +215,11 @@ func handleGitHubIssueEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) er
 			return syncGitHubIssueToFactory(ctx, s, owner, repo, ev)
 		})
 	}
+	notifySyncEvents(s, org, "github issue collab sync", cloud.SyncEvent{
+		Kind: "collab", Provider: "github", Org: org,
+		Locator: "https://github.com/" + strings.Trim(strings.TrimSpace(ev.Repository.FullName), "/"),
+		Repo:    ev.Repository.Name, Actor: ev.Sender.Login,
+	})
 	// Fire subscribed automation flows for human-authored issue/comment events;
 	// bot/App-authored writes never re-fire automations (loop guard).
 	if !self(ev.Sender) && !isBotActor(ev.Sender.Login) {

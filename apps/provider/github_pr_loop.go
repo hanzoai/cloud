@@ -681,6 +681,24 @@ func handleGitHubCheckEvent(s *cloud.Service[state], c *zip.Ctx, event string, b
 	if !ok {
 		return c.JSON(http.StatusOK, map[string]any{"ignored": "unknown installation"})
 	}
+	var syncSHA string
+	if ev.CheckRun != nil {
+		syncSHA = strings.TrimSpace(ev.CheckRun.HeadSHA)
+		if syncSHA == "" && len(ev.CheckRun.PullRequests) > 0 {
+			syncSHA = strings.TrimSpace(ev.CheckRun.PullRequests[0].Head.SHA)
+		}
+	} else if ev.CheckSuite != nil {
+		syncSHA = strings.TrimSpace(ev.CheckSuite.HeadSHA)
+		if syncSHA == "" && len(ev.CheckSuite.PullRequests) > 0 {
+			syncSHA = strings.TrimSpace(ev.CheckSuite.PullRequests[0].Head.SHA)
+		}
+	}
+	if loc := "https://github.com/" + strings.Trim(strings.TrimSpace(ev.Repository.FullName), "/"); syncSHA != "" || ev.Action == "completed" {
+		notifySyncEvents(s, org, "github "+event+" ci/collab sync",
+			cloud.SyncEvent{Kind: "ci", Provider: "github", Org: org, Locator: loc, Repo: ev.Repository.Name, After: syncSHA},
+			cloud.SyncEvent{Kind: "collab", Provider: "github", Org: org, Locator: loc, Repo: ev.Repository.Name, After: syncSHA},
+		)
+	}
 	if ev.Action != "completed" {
 		return c.JSON(http.StatusOK, map[string]any{"ignored": event + " " + ev.Action})
 	}

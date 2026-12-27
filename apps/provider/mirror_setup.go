@@ -30,8 +30,9 @@ type mirrorTargetSpec struct {
 	// Private overrides the top-level private visibility flag for this provider
 	// when explicitly supplied.
 	Private *bool `json:"private,omitempty"`
-	// SyncWebhook registers an event-driven GitLab push/tag webhook back to
-	// https://git.hanzo.ai/v1/sync when true.
+	// SyncWebhook registers an event-driven GitLab tridirectional webhook
+	// (push, tag_push, issues, merge_requests, note, and pipeline events) back
+	// to https://api.hanzo.ai/v1/provider/gitlab/webhook when true.
 	SyncWebhook bool `json:"sync_webhook,omitempty"`
 }
 

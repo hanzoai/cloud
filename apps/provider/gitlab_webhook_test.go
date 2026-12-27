@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
 
@@ -199,5 +200,151 @@ func TestGitLabWebhookKMSSecretAndTriggers(t *testing.T) {
 	}
 	if isPull, _ := fired[2].payload["is_pull"].(bool); !isPull {
 		t.Fatalf("merge_request note is_pull = %v, want true", fired[2].payload["is_pull"])
+	}
+}
+
+func TestGitLabWebhookEmitsTridirectionalSyncEvents(t *testing.T) {
+	t.Setenv(gitlabWebhookSecretEnv, "")
+	kc := newKMS(t)
+	app := newApp(t, kc)
+
+	ctx := context.Background()
+	if err := mounted.State.store.Upsert(ctx, Connection{Org: "acme", Provider: "gitlab", ExternalID: "acme-gl"}); err != nil {
+		t.Fatalf("upsert gitlab conn: %v", err)
+	}
+	if err := kmsPut(mounted, kmsPath("acme", "gitlab"), gitlabWebhookSecret, []byte("gl-sync-secret")); err != nil {
+		t.Fatalf("kmsPut secret: %v", err)
+	}
+	if err := kmsPut(mounted, kmsPath("acme", "gitlab"), accessSecret, []byte("glpat-org-access-token")); err != nil {
+		t.Fatalf("kmsPut access token: %v", err)
+	}
+
+	engine := useSyncEngine(t)
+
+	deliver := func(event, uuid string, body map[string]any) {
+		t.Helper()
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp := postGitLab(t, app, event, "gl-sync-secret", uuid, raw)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", event, resp.StatusCode)
+		}
+	}
+
+	proj := map[string]any{
+		"id":                  42,
+		"name":                "widgets",
+		"namespace":           "acme-gl",
+		"path_with_namespace": "acme-gl/widgets",
+		"web_url":             "https://gitlab.com/acme-gl/widgets",
+	}
+
+	// 1. Push Hook → git sync with .git clone URL + ref + after + KMS token.
+	deliver("Push Hook", "sync-push-1", map[string]any{
+		"object_kind": "push", "ref": "refs/heads/main", "before": "1111", "after": "2222",
+		"user_username": "alice", "project": proj,
+	})
+	// 2. Tag Push Hook → git sync with tag ref.
+	deliver("Tag Push Hook", "sync-tag-1", map[string]any{
+		"object_kind": "tag_push", "ref": "refs/tags/v1.0.0", "before": "0000", "after": "3333",
+		"user_username": "alice", "project": proj,
+	})
+	// 3. Branch delete push (all-zero after) → must NOT emit git sync.
+	deliver("Push Hook", "sync-del-1", map[string]any{
+		"object_kind": "push", "ref": "refs/heads/old", "before": "2222", "after": "0000000000000000000000000000000000000000",
+		"user_username": "alice", "project": proj,
+	})
+	// 4. Merge Request Hook → collab sync with head commit SHA.
+	deliver("Merge Request Hook", "sync-mr-1", map[string]any{
+		"object_kind": "merge_request", "user": map[string]any{"username": "alice"}, "project": proj,
+		"object_attributes": map[string]any{
+			"iid": 9, "action": "open", "title": "Feat", "state": "opened",
+			"last_commit": map[string]any{"id": "mrsha999"},
+		},
+	})
+	// 5. Issue Hook → collab sync.
+	deliver("Issue Hook", "sync-iss-1", map[string]any{
+		"object_kind": "issue", "user": map[string]any{"username": "bob"}, "project": proj,
+		"object_attributes": map[string]any{"iid": 12, "action": "open", "title": "Bug", "state": "opened"},
+	})
+	// 6. Note Hook → collab sync.
+	deliver("Note Hook", "sync-note-1", map[string]any{
+		"object_kind": "note", "user": map[string]any{"username": "bob"}, "project": proj,
+		"issue":             map[string]any{"iid": 12},
+		"object_attributes": map[string]any{"id": 501, "note": "Repro steps", "noteable_type": "Issue"},
+	})
+	// 7. Pipeline Hook → both ci and collab sync with pipeline SHA + ref.
+	deliver("Pipeline Hook", "sync-pipe-1", map[string]any{
+		"object_kind": "pipeline", "user": map[string]any{"username": "ci-bot"}, "project": proj,
+		"object_attributes": map[string]any{"id": 88, "status": "success", "ref": "main", "sha": "pipesha777"},
+	})
+	// 8. Job Hook (build) → both ci and collab sync with build SHA.
+	deliver("Job Hook", "sync-job-1", map[string]any{
+		"object_kind": "build", "sha": "jobsha888", "ref": "main",
+		"build_id": 99, "build_name": "unit", "build_status": "success",
+		"user": map[string]any{"username": "ci-bot"}, "project": proj,
+	})
+
+	syncWG.Wait()
+
+	engine.mu.Lock()
+	got := append([]cloud.SyncEvent(nil), engine.events...)
+	engine.mu.Unlock()
+
+	// Expect 2 git + 3 collab (MR, issue, note) + 4 ci/collab (pipeline + job) = 9 events.
+	if len(got) != 9 {
+		t.Fatalf("emitted %d sync events, want 9: %+v", len(got), got)
+	}
+
+	has := func(pred func(cloud.SyncEvent) bool) bool {
+		for _, e := range got {
+			if pred(e) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, ev := range got {
+		if ev.Org != "acme" || ev.Provider != "gitlab" || ev.Repo != "widgets" {
+			t.Fatalf("unexpected org/provider/repo in %+v", ev)
+		}
+		if ev.Token != "glpat-org-access-token" {
+			t.Fatalf("expected KMS gitlab access token attached, got %q in %+v", ev.Token, ev)
+		}
+	}
+	if !has(func(e cloud.SyncEvent) bool {
+		return e.Kind == "git" && e.Locator == "https://gitlab.com/acme-gl/widgets.git" && e.Ref == "refs/heads/main" && e.After == "2222"
+	}) {
+		t.Fatalf("missing push git event in %+v", got)
+	}
+	if !has(func(e cloud.SyncEvent) bool {
+		return e.Kind == "git" && e.Locator == "https://gitlab.com/acme-gl/widgets.git" && e.Ref == "refs/tags/v1.0.0" && e.After == "3333"
+	}) {
+		t.Fatalf("missing tag_push git event in %+v", got)
+	}
+	if has(func(e cloud.SyncEvent) bool { return e.Ref == "refs/heads/old" }) {
+		t.Fatalf("branch delete must not emit git sync event: %+v", got)
+	}
+	if !has(func(e cloud.SyncEvent) bool {
+		return e.Kind == "collab" && e.Locator == "https://gitlab.com/acme-gl/widgets" && e.After == "mrsha999"
+	}) {
+		t.Fatalf("missing MR collab event in %+v", got)
+	}
+	if !has(func(e cloud.SyncEvent) bool {
+		return e.Kind == "ci" && e.Locator == "https://gitlab.com/acme-gl/widgets" && e.After == "pipesha777"
+	}) || !has(func(e cloud.SyncEvent) bool {
+		return e.Kind == "collab" && e.Locator == "https://gitlab.com/acme-gl/widgets" && e.After == "pipesha777"
+	}) {
+		t.Fatalf("missing pipeline ci/collab events in %+v", got)
+	}
+	if !has(func(e cloud.SyncEvent) bool {
+		return e.Kind == "ci" && e.Locator == "https://gitlab.com/acme-gl/widgets" && e.After == "jobsha888"
+	}) || !has(func(e cloud.SyncEvent) bool {
+		return e.Kind == "collab" && e.Locator == "https://gitlab.com/acme-gl/widgets" && e.After == "jobsha888"
+	}) {
+		t.Fatalf("missing job ci/collab events in %+v", got)
 	}
 }

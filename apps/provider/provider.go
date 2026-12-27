@@ -1387,8 +1387,9 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/:provider/verify", o.verifyConn)
 }
 
-// Shutdown closes the store. Idempotent — safe when nothing is mounted.
+// Shutdown drains async webhook syncs and closes the store. Idempotent — safe when nothing is mounted.
 func Shutdown(_ context.Context) error {
+	syncWG.Wait()
 	if mounted == nil {
 		return nil
 	}

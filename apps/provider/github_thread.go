@@ -324,6 +324,11 @@ func handleGitHubPullEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) err
 			return syncGitHubPullToFactory(ctx, s, owner, repo, gp)
 		})
 	}
+	notifySyncEvents(s, org, "github pull_request collab sync", cloud.SyncEvent{
+		Kind: "collab", Provider: "github", Org: org,
+		Locator: "https://github.com/" + strings.Trim(strings.TrimSpace(ev.Repository.FullName), "/"),
+		Repo:    ev.Repository.Name, After: strings.TrimSpace(ev.Pull.Head.SHA), Actor: ev.Sender.Login,
+	})
 	// Fire subscribed automation flows for human-authored pull_request events;
 	// bot/App-authored writes never re-fire automations (loop guard).
 	if !self(ev.Sender) && !isBotActor(ev.Sender.Login) {
@@ -632,7 +637,7 @@ func handleGitHubReviewCommentEvent(s *cloud.Service[state], c *zip.Ctx, body []
 	if err := json.Unmarshal(body, &ev); err != nil {
 		return zip.ErrBadRequest("invalid review comment payload")
 	}
-	if ev.Action != "created" || ev.Comment.ID == 0 || ev.PullRequest.Number <= 0 || ev.Repository.FullName == "" {
+	if (ev.Action != "created" && ev.Action != "edited") || ev.Comment.ID == 0 || ev.PullRequest.Number <= 0 || ev.Repository.FullName == "" {
 		return c.JSON(http.StatusOK, map[string]any{"ignored": "review comment"})
 	}
 	if ev.Installation.ID == 0 {
@@ -645,6 +650,14 @@ func handleGitHubReviewCommentEvent(s *cloud.Service[state], c *zip.Ctx, body []
 	actor := ev.Comment.User
 	if actor.Login == "" {
 		actor = ev.Sender
+	}
+	notifySyncEvents(s, org, "github review_comment collab sync", cloud.SyncEvent{
+		Kind: "collab", Provider: "github", Org: org,
+		Locator: "https://github.com/" + strings.Trim(strings.TrimSpace(ev.Repository.FullName), "/"),
+		Repo:    ev.Repository.Name, After: strings.TrimSpace(ev.PullRequest.Head.SHA), Actor: actor.Login,
+	})
+	if ev.Action != "created" {
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "review comment"})
 	}
 	if actor.Type == "Bot" || self(actor) || isBotActor(actor.Login) {
 		return c.JSON(http.StatusOK, map[string]any{"ignored": "bot commenter"})

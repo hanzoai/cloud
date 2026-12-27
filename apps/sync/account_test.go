@@ -77,7 +77,7 @@ func TestDeclareWritesOneSyncPerRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	acct := Sync{ID: "sync_acct", Org: "webby-ai", Kind: "git", Direction: dirPull, Trigger: trigPoll, Actor: "hanzo-sync",
+	acct := Sync{ID: "sync_acct", Org: "webby-ai", Kind: "git", Direction: dirPull, Trigger: trigWebhook, Actor: "hanzo-sync",
 		Source: Endpoint{Provider: provGitHub, Locator: "https://github.com/webby-ai"},
 		Target: Endpoint{Provider: provNative, Locator: accountTarget}}
 	sources := []string{
@@ -96,7 +96,7 @@ func TestDeclareWritesOneSyncPerRepository(t *testing.T) {
 	byTarget := map[string]Sync{}
 	for _, c := range made {
 		byTarget[c.Target.Locator] = c
-		if c.Direction != dirPull || c.Trigger != trigPoll || c.Actor != "hanzo-sync" || c.Org != "webby-ai" {
+		if c.Direction != dirPull || c.Trigger != trigWebhook || c.Actor != "hanzo-sync" || c.Org != "webby-ai" {
 			t.Errorf("%s did not inherit the account sync's policy: %+v", c.Target.Locator, c)
 		}
 		if c.account() != "" {

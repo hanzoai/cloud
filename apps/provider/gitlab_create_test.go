@@ -182,6 +182,10 @@ func (m *gitlabWriteMock) serveHTTP(w http.ResponseWriter, r *http.Request) {
 				URL                   string `json:"url"`
 				PushEvents            bool   `json:"push_events"`
 				TagPushEvents         bool   `json:"tag_push_events"`
+				IssuesEvents          bool   `json:"issues_events"`
+				MergeRequestsEvents   bool   `json:"merge_requests_events"`
+				NoteEvents            bool   `json:"note_events"`
+				PipelineEvents        bool   `json:"pipeline_events"`
 				EnableSSLVerification bool   `json:"enable_ssl_verification"`
 				Token                 string `json:"token"`
 			}
@@ -194,6 +198,10 @@ func (m *gitlabWriteMock) serveHTTP(w http.ResponseWriter, r *http.Request) {
 				URL:                   in.URL,
 				PushEvents:            in.PushEvents,
 				TagPushEvents:         in.TagPushEvents,
+				IssuesEvents:          in.IssuesEvents,
+				MergeRequestsEvents:   in.MergeRequestsEvents,
+				NoteEvents:            in.NoteEvents,
+				PipelineEvents:        in.PipelineEvents,
 				EnableSSLVerification: in.EnableSSLVerification,
 			}
 			m.hooks[projID] = append(m.hooks[projID], h)
@@ -213,6 +221,10 @@ func (m *gitlabWriteMock) serveHTTP(w http.ResponseWriter, r *http.Request) {
 				URL                   string `json:"url"`
 				PushEvents            bool   `json:"push_events"`
 				TagPushEvents         bool   `json:"tag_push_events"`
+				IssuesEvents          bool   `json:"issues_events"`
+				MergeRequestsEvents   bool   `json:"merge_requests_events"`
+				NoteEvents            bool   `json:"note_events"`
+				PipelineEvents        bool   `json:"pipeline_events"`
 				EnableSSLVerification bool   `json:"enable_ssl_verification"`
 				Token                 string `json:"token"`
 			}
@@ -224,6 +236,10 @@ func (m *gitlabWriteMock) serveHTTP(w http.ResponseWriter, r *http.Request) {
 					m.hooks[projID][i].URL = in.URL
 					m.hooks[projID][i].PushEvents = in.PushEvents
 					m.hooks[projID][i].TagPushEvents = in.TagPushEvents
+					m.hooks[projID][i].IssuesEvents = in.IssuesEvents
+					m.hooks[projID][i].MergeRequestsEvents = in.MergeRequestsEvents
+					m.hooks[projID][i].NoteEvents = in.NoteEvents
+					m.hooks[projID][i].PipelineEvents = in.PipelineEvents
 					m.hooks[projID][i].EnableSSLVerification = in.EnableSSLVerification
 					m.hookTokens[projID] = append(m.hookTokens[projID], in.Token)
 					updated := m.hooks[projID][i]
@@ -390,7 +406,9 @@ func TestGitLabCreateProjectGroupAndSyncWebhookIdempotency(t *testing.T) {
 		t.Fatalf("expected 1 webhook created, postHooks=%d hooks=%+v", m.postHooks, m.hooks[out.ID])
 	}
 	h := m.hooks[out.ID][0]
-	if h.URL != gitlabSyncWebhookURL || !h.PushEvents || !h.TagPushEvents || !h.EnableSSLVerification {
+	if h.URL != gitlabSyncWebhookURL || !h.PushEvents || !h.TagPushEvents ||
+		!h.IssuesEvents || !h.MergeRequestsEvents || !h.NoteEvents || !h.PipelineEvents ||
+		!h.EnableSSLVerification {
 		t.Fatalf("unexpected webhook config: %+v", h)
 	}
 	if len(m.hookTokens[out.ID]) != 1 || m.hookTokens[out.ID][0] != "super-sync-secret" {
@@ -413,9 +431,10 @@ func TestGitLabCreateProjectGroupAndSyncWebhookIdempotency(t *testing.T) {
 		t.Fatalf("webhook should be idempotent: out2=%+v postHooks=%d putHooks=%d", out2, m.postHooks, m.putHooks)
 	}
 
-	// If existing hook lacks tag_push_events, ensureGitLabSyncWebhook updates it via PUT.
+	// If existing hook lacks pipeline_events or tag_push_events, ensureGitLabSyncWebhook updates it via PUT.
 	m.mu.Lock()
 	m.hooks[out.ID][0].TagPushEvents = false
+	m.hooks[out.ID][0].PipelineEvents = false
 	m.mu.Unlock()
 	res3 := req(t, app, http.MethodPost, "/v1/provider/gitlab/projects", "acme", map[string]any{
 		"name":         "cloud",
@@ -425,7 +444,7 @@ func TestGitLabCreateProjectGroupAndSyncWebhookIdempotency(t *testing.T) {
 	if res3.Code != http.StatusCreated {
 		t.Fatalf("webhook repair want 201, got %d (%s)", res3.Code, res3.Body)
 	}
-	if m.putHooks != 1 || !m.hooks[out.ID][0].TagPushEvents {
+	if m.putHooks != 1 || !m.hooks[out.ID][0].TagPushEvents || !m.hooks[out.ID][0].PipelineEvents {
 		t.Fatalf("expected PUT repair of webhook: putHooks=%d hook=%+v", m.putHooks, m.hooks[out.ID][0])
 	}
 

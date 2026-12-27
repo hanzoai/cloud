@@ -41,16 +41,16 @@ func dirPulls(d string) bool { return d == dirBoth || d == dirPull }
 // dirPushes reports whether a direction drives the OUTBOUND mirror (target → source).
 func dirPushes(d string) bool { return d == dirBoth || d == dirPush }
 
-// Triggers.
+// Triggers. Sync is 100% event-driven (webhook) plus optional manual /run
+// and on-demand ?refresh=true — zero periodic polling.
 const (
 	trigWebhook = "webhook"
-	trigPoll    = "poll"
 	trigManual  = "manual"
 )
 
 func validTrigger(t string) bool {
 	switch t {
-	case trigWebhook, trigPoll, trigManual:
+	case trigWebhook, trigManual:
 		return true
 	}
 	return false
@@ -233,6 +233,37 @@ func propagate(ctx context.Context, st *store, sy Sync, ev Event) {
 			}
 		}
 		return
+	}
+	if sy.Kind == "git" && !onForge(ev.Provider) && onForge(sy.Target.Provider) && sy.account() == "" && ev.Ref != "" && ev.After != "" {
+		// An inbound git push from GitHub or GitLab just landed on the canonical
+		// forge: fan out immediately to sibling outbound git syncs sharing this
+		// exact (account, repo) forge copy (tridirectional GitHub ⇆ Factory ⇆ GitLab).
+		account := fold(accountOf(sy.Source.Locator))
+		native := fold(sy.Target.Locator)
+		forgeLoc := "https://forge.hanzo.ai/" + account + "/" + native + ".git"
+		if account == "" {
+			forgeLoc = sy.Target.Locator
+		}
+		if siblings, err := st.ResolveByTarget(ctx, sy.Org, sy.Kind); err == nil {
+			for _, downstream := range siblings {
+				if downstream.ID == sy.ID || downstream.account() != "" {
+					continue
+				}
+				if fold(downstream.Target.Locator) != native {
+					continue
+				}
+				if dAcc := fold(accountOf(downstream.Source.Locator)); account != "" && dAcc != "" && dAcc != account {
+					continue
+				}
+				runOne(ctx, st, downstream, Event{
+					Provider: provForge, Org: sy.Org, Locator: forgeLoc,
+					Repo: sy.Target.Locator, Ref: ev.Ref, After: ev.After,
+					Actor: ev.Actor, Hop: ev.Hop + 1,
+				})
+			}
+		} else if s := mounted.Load(); s != nil {
+			s.Log.Warn("sync: git tridirectional fanout lookup", "sync", sy.ID, "err", err)
+		}
 	}
 	if sy.Target.Locator == "" {
 		return

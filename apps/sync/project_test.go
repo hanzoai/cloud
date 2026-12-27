@@ -135,7 +135,7 @@ func TestALinkedRepositoryIsListedAsAProject(t *testing.T) {
 func TestAnAccountLinksEachRepositoryAsAProject(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		_, pr := world(t)
-		acct := Sync{ID: "sync_acct", Org: "webby-ai", Kind: "git", Direction: dirPull, Trigger: trigPoll,
+		acct := Sync{ID: "sync_acct", Org: "webby-ai", Kind: "git", Direction: dirPull, Trigger: trigWebhook,
 			Source: Endpoint{Provider: provGitHub, Locator: "https://github.com/webby-ai"},
 			Target: Endpoint{Provider: provNative, Locator: accountTarget}}
 		for _, repo := range []string{"intel-hub", "site"} {
@@ -190,7 +190,7 @@ func TestBackfillMakesEveryLinkAProject(t *testing.T) {
 		for _, l := range []Sync{
 			{ID: "sync_a", Org: "acme", Kind: "git", Direction: dirPull, Trigger: trigWebhook, CreatedAt: now, UpdatedAt: now,
 				Source: Endpoint{Provider: provGitHub, Locator: widgetsURL}, Target: Endpoint{Provider: provNative, Locator: "widgets"}},
-			{ID: "sync_acct", Org: "acme", Kind: "git", Direction: dirPull, Trigger: trigPoll, CreatedAt: now, UpdatedAt: now,
+			{ID: "sync_acct", Org: "acme", Kind: "git", Direction: dirPull, Trigger: trigWebhook, CreatedAt: now, UpdatedAt: now,
 				Source: Endpoint{Provider: provGitHub, Locator: "https://github.com/acme-gh"}, Target: Endpoint{Provider: provNative, Locator: accountTarget}},
 		} {
 			if err := st.Upsert(context.Background(), l); err != nil {

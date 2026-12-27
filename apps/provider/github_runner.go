@@ -38,12 +38,14 @@ import (
 type githubJob struct {
 	Action string `json:"action"`
 	Job    struct {
-		ID     int64    `json:"id"`
-		Labels []string `json:"labels"`
+		ID      int64    `json:"id"`
+		HeadSHA string   `json:"head_sha"`
+		Labels  []string `json:"labels"`
 	} `json:"workflow_job"`
 	Repository struct {
-		Name  string `json:"name"`
-		Owner struct {
+		Name     string `json:"name"`
+		FullName string `json:"full_name"`
+		Owner    struct {
 			Login string `json:"login"`
 		} `json:"owner"`
 	} `json:"repository"`
@@ -186,6 +188,22 @@ func handleGitHubJobEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) erro
 		return zip.ErrBadRequest("invalid workflow_job payload")
 	}
 	if ev.Action != "queued" {
+		if (ev.Action == "in_progress" || ev.Action == "completed") && ev.Installation.ID != 0 {
+			if org, ok := OrgForExternalID("github", strconv.FormatInt(ev.Installation.ID, 10)); ok {
+				full := strings.Trim(strings.TrimSpace(ev.Repository.FullName), "/")
+				if full == "" && ev.Repository.Owner.Login != "" && ev.Repository.Name != "" {
+					full = ev.Repository.Owner.Login + "/" + ev.Repository.Name
+				}
+				if full != "" {
+					loc := "https://github.com/" + full
+					sha := strings.TrimSpace(ev.Job.HeadSHA)
+					notifySyncEvents(s, org, "github workflow_job ci/collab sync",
+						cloud.SyncEvent{Kind: "ci", Provider: "github", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha},
+						cloud.SyncEvent{Kind: "collab", Provider: "github", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha},
+					)
+				}
+			}
+		}
 		return c.JSON(http.StatusOK, map[string]any{"ignored": ev.Action})
 	}
 	if ev.Installation.ID == 0 {

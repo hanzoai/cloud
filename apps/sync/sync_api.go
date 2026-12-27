@@ -7,7 +7,10 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/text"
@@ -59,7 +62,7 @@ type syncReq struct {
 	Target endpointReq `json:"target"`
 	// Direction is both (the default), pull, push or off.
 	Direction string `json:"direction"`
-	// Trigger is what starts a reconcile: webhook (the default), poll or manual.
+	// Trigger is what starts a reconcile: webhook (the default) or manual.
 	Trigger string `json:"trigger"`
 	// Actor is the identity the sync writes as, used as the loop guard so its own
 	// writes do not re-trigger it. Defaults to the deployment's GIT_SYNC_ACTOR.
@@ -79,6 +82,22 @@ type syncOps struct{ s *cloud.Service[state] }
 type syncRef struct {
 	// ID is the sync to act on, from the path.
 	ID string `json:"id"`
+}
+
+// syncListIn configures listing the org's syncs.
+type syncListIn struct {
+	// Refresh triggers an on-demand, non-blocking, idempotent reconcile for
+	// matching active syncs (coalesced per sync with a short cooldown).
+	Refresh bool `json:"refresh,omitempty" query:"refresh"`
+}
+
+// syncGetIn addresses one sync to read, with optional on-demand refresh.
+type syncGetIn struct {
+	// ID is the sync to read, from the path.
+	ID string `json:"id"`
+	// Refresh triggers an on-demand, non-blocking, idempotent reconcile for
+	// this sync when active (coalesced with a short cooldown).
+	Refresh bool `json:"refresh,omitempty" query:"refresh"`
 }
 
 // syncList is every sync link the caller's org has.
@@ -139,8 +158,8 @@ type syncView struct {
 	// Direction is which way work flows: "both", "pull" (target ← source), "push"
 	// (source → target), or "off" — which keeps the link declared and moves nothing.
 	Direction string `json:"direction"`
-	// Trigger is what starts a reconcile: "webhook" (the provider tells us),
-	// "poll" (we ask on a schedule), or "manual" (only an explicit call).
+	// Trigger is what starts a reconcile: "webhook" (the provider tells us) or
+	// "manual" (only an explicit /run or on-demand refresh=true call).
 	Trigger string `json:"trigger"`
 	// Actor is the identity a reconcile writes AS. It is the loop guard: a change
 	// this identity made is one we already have, so it is not synced back.
@@ -243,7 +262,7 @@ func (o syncOps) create(ctx context.Context, in *syncReq) (*syncView, error) {
 		trigger = trigWebhook
 	}
 	if !validTrigger(trigger) {
-		return nil, zip.ErrBadRequest("trigger must be webhook|poll|manual")
+		return nil, zip.ErrBadRequest("trigger must be webhook|manual")
 	}
 	var src, tgt Endpoint
 	if isCollabKind(kind) {
@@ -309,7 +328,7 @@ type patchSyncIn struct {
 	ID string `json:"id"`
 	// Direction is both, pull, push or off. Omitted, the stored direction stands.
 	Direction *string `json:"direction"`
-	// Trigger is webhook, poll or manual. Omitted, the stored trigger stands.
+	// Trigger is webhook or manual. Omitted, the stored trigger stands.
 	Trigger *string `json:"trigger"`
 	// Actor is the loop-guard identity the sync writes as. Omitted, the stored actor
 	// stands.
@@ -375,7 +394,7 @@ func (o syncOps) patch(ctx context.Context, in *patchSyncIn) (*syncView, error) 
 	if body.Trigger != nil {
 		tg := strings.ToLower(strings.TrimSpace(*body.Trigger))
 		if !validTrigger(tg) {
-			return nil, zip.ErrBadRequest("trigger must be webhook|poll|manual")
+			return nil, zip.ErrBadRequest("trigger must be webhook|manual")
 		}
 		cur.Trigger = tg
 	}
@@ -404,8 +423,9 @@ func (o syncOps) patch(ctx context.Context, in *patchSyncIn) (*syncView, error) 
 // direction and trigger policy, the time it last reconciled, and for a repo link its
 // native copy on the forge — the address to clone it from, its default branch and
 // whether it is in step. Scoped to the caller's own org — another tenant's links are
-// structurally unreachable.
-func (o syncOps) list(ctx context.Context, _ *cloud.Unit) (*syncList, error) {
+// structurally unreachable. When refresh=true is passed, an on-demand, non-blocking,
+// coalesced reconcile is triggered for each active sync without polling.
+func (o syncOps) list(ctx context.Context, in *syncListIn) (*syncList, error) {
 	org, err := orgOf(ctx)
 	if err != nil {
 		return nil, err
@@ -417,6 +437,9 @@ func (o syncOps) list(ctx context.Context, _ *cloud.Unit) (*syncList, error) {
 	rows, err := store.List(ctx, org)
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "%v", err)
+	}
+	if in != nil && in.Refresh {
+		refreshSyncs(o.s, store, rows)
 	}
 	held := natives(ctx, o.s, org, store, rows)
 	out := make([]syncView, 0, len(rows))
@@ -430,9 +453,11 @@ func (o syncOps) list(ctx context.Context, _ *cloud.Unit) (*syncList, error) {
 
 // Get returns one sync by id. It is org-scoped: an id belonging to another tenant is
 // the same 404 an unknown id gives, so a probe learns nothing about what exists.
+// When refresh=true is passed, an on-demand, non-blocking, coalesced reconcile is
+// triggered for this sync when active.
 //
 // Example: {"id": "sync_1"}
-func (o syncOps) get(ctx context.Context, in *syncRef) (*syncView, error) {
+func (o syncOps) get(ctx context.Context, in *syncGetIn) (*syncView, error) {
 	org, err := orgOf(ctx)
 	if err != nil {
 		return nil, err
@@ -444,6 +469,9 @@ func (o syncOps) get(ctx context.Context, in *syncRef) (*syncView, error) {
 	v, err := store.Get(ctx, org, strings.TrimSpace(in.ID))
 	if err != nil {
 		return nil, zip.ErrNotFound("sync not found")
+	}
+	if in.Refresh {
+		refreshSyncs(o.s, store, []Sync{v})
 	}
 	view := syncToView(v)
 	view.Native = natives(ctx, o.s, org, store, []Sync{v})[v.ID]
@@ -583,9 +611,82 @@ func reconcileOutboundMirror(ctx context.Context, s *cloud.Service[state], sy Sy
 	}
 }
 
+// reconcileTimeout bounds one sync's reconcile (a slow / wedged upstream fetch
+// never bleeds past this). A delta sync is seconds; an initial import of a large
+// repo is the outlier this covers.
+const reconcileTimeout = 15 * time.Minute
+
 // reconcileSem bounds concurrent background reconciles across all orgs so an import
 // storm can't exhaust goroutines/FDs or hammer a provider's rate limit.
 var reconcileSem = make(chan struct{}, 4)
+
+// On-demand refresh=true coalescing state: singleflight prevents duplicate
+// concurrent reconciles for the same sync, and refreshCooldown prevents rapid
+// repeated reads from hammering upstream rate limits. Zero background tickers.
+var (
+	refreshCooldown = 30 * time.Second
+	refreshGroup    singleflight.Group
+	refreshMu       sync.Mutex
+	refreshLast     = map[string]time.Time{}
+)
+
+func resetRefreshState() {
+	refreshMu.Lock()
+	refreshLast = map[string]time.Time{}
+	refreshMu.Unlock()
+}
+
+// refreshSyncs kicks off non-blocking, singleflight-coalesced, cooldown-gated
+// reconciles for each active sync in rows under the shared reconcileSem cap.
+func refreshSyncs(s *cloud.Service[state], st *store, rows []Sync) {
+	if s == nil || len(rows) == 0 {
+		return
+	}
+	now := time.Now()
+	for _, sy := range rows {
+		if sy.Direction == dirOff {
+			continue
+		}
+		key := sy.Org + "/" + sy.ID
+		refreshMu.Lock()
+		if last, ok := refreshLast[key]; ok && now.Sub(last) < refreshCooldown {
+			refreshMu.Unlock()
+			continue
+		}
+		refreshLast[key] = now
+		refreshMu.Unlock()
+
+		sy := sy
+		s.State.refreshWG.Add(1)
+		ch := refreshGroup.DoChan(key, func() (any, error) {
+			defer func() { _ = recover() }()
+			baseCtx := s.State.refreshCtx
+			if baseCtx == nil {
+				baseCtx = context.Background()
+			}
+			select {
+			case reconcileSem <- struct{}{}:
+			case <-baseCtx.Done():
+				return nil, nil
+			case <-time.After(30 * time.Second):
+				s.Log.Warn("sync: on-demand refresh queue full", "sync", sy.ID)
+				return nil, nil
+			}
+			defer func() { <-reconcileSem }()
+			rctx, cancel := context.WithTimeout(baseCtx, reconcileTimeout)
+			defer cancel()
+			runOne(rctx, st, sy, Event{Provider: sy.Source.Provider, Org: sy.Org, Manual: true})
+			refreshMu.Lock()
+			refreshLast[key] = time.Now()
+			refreshMu.Unlock()
+			return nil, nil
+		})
+		go func() {
+			defer s.State.refreshWG.Done()
+			<-ch
+		}()
+	}
+}
 
 // spawnReconcile runs one sync's reconcile detached (cancel-immune) under a global
 // slot + timeout + panic-recover, so the HTTP response returns immediately and a
@@ -596,16 +697,24 @@ func spawnReconcile(store *store, sy Sync) {
 	if s == nil {
 		return
 	}
+	s.State.refreshWG.Add(1)
 	go func() {
+		defer s.State.refreshWG.Done()
 		defer func() { _ = recover() }()
+		baseCtx := s.State.refreshCtx
+		if baseCtx == nil {
+			baseCtx = context.Background()
+		}
 		select {
 		case reconcileSem <- struct{}{}:
+		case <-baseCtx.Done():
+			return
 		case <-time.After(30 * time.Second):
 			s.Log.Warn("sync: reconcile queue full", "sync", sy.ID)
 			return
 		}
 		defer func() { <-reconcileSem }()
-		ctx, cancel := context.WithTimeout(context.Background(), reconcileTimeout)
+		ctx, cancel := context.WithTimeout(baseCtx, reconcileTimeout)
 		defer cancel()
 		runOne(ctx, store, sy, Event{Provider: sy.Source.Provider, Org: sy.Org, Manual: true})
 	}()

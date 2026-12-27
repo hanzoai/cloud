@@ -118,8 +118,11 @@ func githubWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		return handleGitHubReviewCommentEvent(s, c, body)
 	case "check_suite", "check_run":
 		// Settled CI check events drive the bounded PR Self-Management loop
-		// (github_pr_loop.go).
+		// (github_pr_loop.go) and notify apps/sync for tridirectional CI sync.
 		return handleGitHubCheckEvent(s, c, event, body)
+	case "status":
+		// Commit status updates propagate immediately to Factory and GitLab.
+		return handleGitHubStatusEvent(s, c, body)
 	case "installation":
 		return handleGitHubInstallationEvent(s, c, body)
 	case "installation_repositories":
@@ -224,6 +227,43 @@ func githubWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		})
 	}
 	return c.JSON(http.StatusOK, map[string]any{"ran": res.Ran, "skipped": res.Skipped})
+}
+
+// handleGitHubStatusEvent notifies apps/sync (ci + collab) when GitHub posts a
+// commit status so Factory and GitLab mirror the status immediately with zero polling.
+func handleGitHubStatusEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
+	var ev struct {
+		SHA        string `json:"sha"`
+		State      string `json:"state"`
+		Context    string `json:"context"`
+		Repository struct {
+			Name     string `json:"name"`
+			FullName string `json:"full_name"`
+		} `json:"repository"`
+		Installation struct {
+			ID int64 `json:"id"`
+		} `json:"installation"`
+		Sender struct {
+			Login string `json:"login"`
+		} `json:"sender"`
+	}
+	if err := json.Unmarshal(body, &ev); err != nil {
+		return zip.ErrBadRequest("invalid status payload")
+	}
+	if ev.Installation.ID == 0 || ev.Repository.FullName == "" || strings.TrimSpace(ev.SHA) == "" {
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "status"})
+	}
+	org, ok := OrgForExternalID("github", strconv.FormatInt(ev.Installation.ID, 10))
+	if !ok {
+		return c.JSON(http.StatusOK, map[string]any{"ignored": "unknown installation"})
+	}
+	loc := "https://github.com/" + strings.Trim(strings.TrimSpace(ev.Repository.FullName), "/")
+	sha := strings.TrimSpace(ev.SHA)
+	notifySyncEvents(s, org, "github status ci/collab sync",
+		cloud.SyncEvent{Kind: "ci", Provider: "github", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha, Actor: ev.Sender.Login},
+		cloud.SyncEvent{Kind: "collab", Provider: "github", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha, Actor: ev.Sender.Login},
+	)
+	return c.JSON(http.StatusOK, map[string]any{"synced": "status", "sha": sha})
 }
 
 // isBotActor is cloud.IsBotActor — the ONE bot predicate every push transport

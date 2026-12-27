@@ -226,11 +226,10 @@ func syncPrivacyAllowed(owner string, srcPrivate, dstPrivate, toGitHub bool) err
 
 var syncWG sync.WaitGroup
 
-// syncRun runs f asynchronously for any verified estate namespace (orgs or
-// estateAccounts), preserving closed-table tenant isolation.
-func syncRun(s *cloud.Service[state], owner, what string, f func(context.Context) error) {
-	org, err := forge.AccountOrg(owner)
-	if err != nil {
+// syncRunOrg runs f asynchronously for a verified org, tracked by syncWG so
+// graceful shutdown and tests can drain deterministically.
+func syncRunOrg(s *cloud.Service[state], org, what string, f func(context.Context) error) {
+	if strings.TrimSpace(org) == "" {
 		return
 	}
 	syncWG.Add(1)
@@ -239,9 +238,40 @@ func syncRun(s *cloud.Service[state], owner, what string, f func(context.Context
 		ctx, cancel := context.WithTimeout(cloud.For(context.Background(), org), gateBudget)
 		defer cancel()
 		if err := f(ctx); err != nil && s != nil && s.Log != nil {
-			s.Log.Warn("forge sync: "+what+" failed", "owner", owner, "err", err)
+			s.Log.Warn("forge sync: "+what+" failed", "org", org, "err", err)
 		}
 	}()
+}
+
+// notifySyncEvents hands verified webhook events to cloud.Sync off the delivery
+// goroutine so sync work never blocks provider webhook timeouts. Missing sync
+// registration (unmounted in isolated unit tests) is silently ignored.
+func notifySyncEvents(s *cloud.Service[state], org, what string, events ...cloud.SyncEvent) {
+	if strings.TrimSpace(org) == "" || len(events) == 0 {
+		return
+	}
+	syncRunOrg(s, org, what, func(ctx context.Context) error {
+		for _, ev := range events {
+			if ev.Org == "" {
+				ev.Org = org
+			}
+			_, err := cloud.Sync(ctx, ev)
+			if err != nil && !errors.Is(err, cloud.ErrSyncUnavailable) && !errors.Is(err, cloud.ErrNoPeer) {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// syncRun runs f asynchronously for any verified estate namespace (orgs or
+// estateAccounts), preserving closed-table tenant isolation.
+func syncRun(s *cloud.Service[state], owner, what string, f func(context.Context) error) {
+	org, err := forge.AccountOrg(owner)
+	if err != nil {
+		return
+	}
+	syncRunOrg(s, org, what, f)
 }
 
 func syncLock(s *cloud.Service[state], key string) func() {
@@ -712,9 +742,11 @@ func findFactoryIssueForGitHub(ctx context.Context, st *Store, fc *forge.Client,
 // ── Factory → GitHub: Webhook Payloads & Handlers ────────────────────────────
 
 type forgeRepoPayload struct {
-	Name    string `json:"name"`
-	Private bool   `json:"private"`
-	Owner   struct {
+	Name     string `json:"name"`
+	Private  bool   `json:"private"`
+	HTMLURL  string `json:"html_url"`
+	CloneURL string `json:"clone_url"`
+	Owner    struct {
 		Login    string `json:"login"`
 		Username string `json:"username"`
 	} `json:"owner"`
@@ -722,6 +754,16 @@ type forgeRepoPayload struct {
 
 func (r forgeRepoPayload) owner() string {
 	return cmp.Or(r.Owner.Login, r.Owner.Username)
+}
+
+func forgeCollabLocator(r forgeRepoPayload, owner, repo string) string {
+	if u := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(r.HTMLURL), "/"), ".git"); u != "" {
+		return u
+	}
+	if u := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(r.CloneURL), "/"), ".git"); u != "" {
+		return u
+	}
+	return "https://forge.hanzo.ai/" + owner + "/" + repo
 }
 
 type forgePullWebhook struct {
@@ -844,6 +886,11 @@ func forgePullEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	if actor == "" && ev.PullRequest.User != nil {
 		actor = strings.TrimSpace(cmp.Or(ev.PullRequest.User.Login, ev.PullRequest.User.Username))
 	}
+	notifySyncEvents(s, org, "forge pull_request collab sync", cloud.SyncEvent{
+		Kind: "collab", Provider: "forge", Org: org,
+		Locator: forgeCollabLocator(ev.Repository, owner, ev.Repository.Name),
+		Repo:    ev.Repository.Name, After: strings.TrimSpace(ev.PullRequest.Head.SHA), Actor: actor,
+	})
 	if !isBotActor(actor) {
 		dedupe := forgeDeliveryKey(c, fmt.Sprintf("pr:%s/%s#%d:%s", owner, ev.Repository.Name, ev.PullRequest.Number, ev.Action))
 		fireTrigger(c.Context(), org, "forge", triggerName("pull_request", ev.Action), dedupe, 0, map[string]any{
@@ -873,6 +920,11 @@ func forgeIssueEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 		return syncFactoryIssueToGitHub(ctx, s, owner, ev.Repository.Name, ev)
 	})
 	actor := cmp.Or(ev.Sender.name(), ev.Issue.User.name())
+	notifySyncEvents(s, org, "forge issues collab sync", cloud.SyncEvent{
+		Kind: "collab", Provider: "forge", Org: org,
+		Locator: forgeCollabLocator(ev.Repository, owner, ev.Repository.Name),
+		Repo:    ev.Repository.Name, Actor: actor,
+	})
 	if !isBotActor(actor) {
 		dedupe := forgeDeliveryKey(c, fmt.Sprintf("issue:%s/%s#%d:%s", owner, ev.Repository.Name, ev.Issue.Number, ev.Action))
 		fireTrigger(c.Context(), org, "forge", triggerName("issues", ev.Action), dedupe, 0, map[string]any{
@@ -917,6 +969,11 @@ func forgeCommentEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 		return syncFactoryCommentToGitHub(ctx, s, owner, ev.Repository.Name, ev)
 	})
 	actor := cmp.Or(ev.Sender.name(), ev.Comment.User.name())
+	notifySyncEvents(s, org, "forge comment collab sync", cloud.SyncEvent{
+		Kind: "collab", Provider: "forge", Org: org,
+		Locator: forgeCollabLocator(ev.Repository, owner, ev.Repository.Name),
+		Repo:    ev.Repository.Name, Actor: actor,
+	})
 	if !isBotActor(actor) {
 		dedupe := forgeDeliveryKey(c, fmt.Sprintf("%s:%s/%s#%d:%d:%s", evName, owner, ev.Repository.Name, ev.Issue.Number, ev.Comment.ID, ev.Action))
 		fireTrigger(c.Context(), org, "forge", triggerName(evName, ev.Action), dedupe, 0, map[string]any{

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
+	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -28,7 +29,7 @@ import (
 const (
 	gitSyncSecretEnv     = "GIT_SYNC_SECRET"
 	syncSecretEnv        = "SYNC_SECRET"
-	gitlabSyncWebhookURL = "https://git.hanzo.ai/v1/sync"
+	gitlabSyncWebhookURL = "https://api.hanzo.ai/v1/provider/gitlab/webhook"
 )
 
 // gitlabCreateProjectReq describes the GitLab project to create.
@@ -49,9 +50,10 @@ type gitlabCreateProjectReq struct {
 	LinkRepo string `json:"link_repo,omitempty"`
 	// LinkRepoCamel is an optional camelCase alias for link_repo.
 	LinkRepoCamel string `json:"linkRepo,omitempty"`
-	// SyncWebhook registers an idempotent GitLab push/tag webhook pointing to
-	// https://git.hanzo.ai/v1/sync when true. Also enabled automatically when
-	// link_repo is set and GIT_SYNC_SECRET (or SYNC_SECRET) is configured.
+	// SyncWebhook registers an idempotent GitLab tridirectional webhook (push,
+	// tag_push, issues, merge_requests, note, and pipeline events) pointing to
+	// https://api.hanzo.ai/v1/provider/gitlab/webhook when true. Also enabled
+	// automatically when link_repo is set and a webhook/sync secret is configured.
 	SyncWebhook bool `json:"sync_webhook,omitempty"`
 }
 
@@ -99,6 +101,10 @@ type gitlabHookPayload struct {
 	URL                   string `json:"url"`
 	PushEvents            bool   `json:"push_events"`
 	TagPushEvents         bool   `json:"tag_push_events"`
+	IssuesEvents          bool   `json:"issues_events"`
+	MergeRequestsEvents   bool   `json:"merge_requests_events"`
+	NoteEvents            bool   `json:"note_events"`
+	PipelineEvents        bool   `json:"pipeline_events"`
 	EnableSSLVerification bool   `json:"enable_ssl_verification"`
 }
 
@@ -113,8 +119,9 @@ type gitlabHookPayload struct {
 // idempotently with existing:true. When link_repo is set, the project's HTTPS
 // clone URL is registered as an outbound mirror target on that Hanzo Git
 // repository; when sync_webhook is true (or link_repo is set with a configured
-// sync secret), a GitLab push/tag webhook to https://git.hanzo.ai/v1/sync is
-// ensured idempotently.
+// webhook/sync secret), a GitLab webhook for push, tag_push, issues,
+// merge_requests, note, and pipeline events to
+// https://api.hanzo.ai/v1/provider/gitlab/webhook is ensured idempotently.
 //
 // Example: {"name":"my-app","description":"Starter app","private":false,"group":"hanzoai","link_repo":"my-app","sync_webhook":true}
 // Response: {"id":12345,"full_name":"hanzoai/my-app","html_url":"https://gitlab.com/hanzoai/my-app","clone_url":"https://gitlab.com/hanzoai/my-app.git","default_branch":"main","private":false,"existing":false,"linked":true,"webhook_configured":true}
@@ -285,7 +292,7 @@ func (o ops) gitlabCreateProject(ctx context.Context, in *gitlabCreateProjectReq
 		}
 	}
 
-	syncSecret := resolveSyncSecret()
+	syncSecret := resolveGitLabSyncSecret(s, org)
 	wantWebhook := in.SyncWebhook || (linkRepo != "" && syncSecret != "")
 	if wantWebhook && got.ID > 0 {
 		if werr := ensureGitLabSyncWebhook(ctx, tok, got.ID, gitlabSyncWebhookURL, syncSecret); werr != nil {
@@ -299,10 +306,22 @@ func (o ops) gitlabCreateProject(ctx context.Context, in *gitlabCreateProjectReq
 	return out, nil
 }
 
-// resolveSyncSecret returns the configured Factory git sync webhook token,
-// checking GIT_SYNC_SECRET first and falling back to SYNC_SECRET.
-func resolveSyncSecret() string {
-	return cmp.Or(strings.TrimSpace(env.Or(gitSyncSecretEnv, "")), strings.TrimSpace(env.Or(syncSecretEnv, "")))
+// resolveGitLabSyncSecret returns the configured GitLab webhook secret,
+// checking the org's KMS gitlab/webhook_secret first, then GITLAB_WEBHOOK_SECRET,
+// GIT_SYNC_SECRET, and SYNC_SECRET.
+func resolveGitLabSyncSecret(s *cloud.Service[state], org string) string {
+	if s != nil && org != "" && s.State.kms != nil {
+		if sec, err := kmsGet(s, kmsPath(org, "gitlab"), gitlabWebhookSecret); err == nil {
+			if v := strings.TrimSpace(string(sec)); v != "" {
+				return v
+			}
+		}
+	}
+	return cmp.Or(
+		strings.TrimSpace(env.Or(gitlabWebhookSecretEnv, "")),
+		strings.TrimSpace(env.Or(gitSyncSecretEnv, "")),
+		strings.TrimSpace(env.Or(syncSecretEnv, "")),
+	)
 }
 
 // validGitLabGroup validates a GitLab group or subgroup path ("hanzoai" or
@@ -347,7 +366,8 @@ func parseFactoryRepo(raw string) (owner, repo string, ok bool) {
 }
 
 // ensureGitLabSyncWebhook idempotently ensures a GitLab project webhook pointing
-// to hookURL for push and tag-push events with SSL verification enabled.
+// to hookURL for push, tag_push, issues, merge_requests, note, and pipeline
+// events with SSL verification enabled.
 func ensureGitLabSyncWebhook(ctx context.Context, tok string, projectID int64, hookURL, secret string) error {
 	base := strings.TrimRight(gitlabBase, "/")
 	hooksBase := base + "/api/v4/projects/" + strconv.FormatInt(projectID, 10) + "/hooks"
@@ -368,7 +388,7 @@ func ensureGitLabSyncWebhook(ctx context.Context, tok string, projectID int64, h
 		if strings.TrimRight(strings.TrimSpace(h.URL), "/") != wantURL {
 			continue
 		}
-		if h.PushEvents && h.TagPushEvents && h.EnableSSLVerification {
+		if h.PushEvents && h.TagPushEvents && h.IssuesEvents && h.MergeRequestsEvents && h.NoteEvents && h.PipelineEvents && h.EnableSSLVerification {
 			return nil
 		}
 		payload, merr := marshalGitLabHook(hookURL, secret)
@@ -404,6 +424,10 @@ func marshalGitLabHook(hookURL, secret string) ([]byte, error) {
 		"url":                     hookURL,
 		"push_events":             true,
 		"tag_push_events":         true,
+		"issues_events":           true,
+		"merge_requests_events":   true,
+		"note_events":             true,
+		"pipeline_events":         true,
 		"enable_ssl_verification": true,
 	}
 	if secret != "" {
