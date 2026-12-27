@@ -285,5 +285,5 @@ func computeBase() string {
 	if v := env.Or("VISOR_URL", ""); v != "" {
 		return strings.TrimRight(v, "/")
 	}
-	return "http://compute.hanzo.svc:19000"
+	return "http://visor.zt:19000"
 }

@@ -35,14 +35,15 @@ import (
 
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/text"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"zap-proto.io/zip"
 )
 
-// default in-cluster upstreams. Overridable by INDEXER_URL / GRAPH_URL for other
-// environments and for tests (an httptest.Server URL).
+// default Hanzo Zero Trust fabric upstreams. Overridable by INDEXER_URL /
+// GRAPH_URL for local DX (loopback) and for tests (an httptest.Server URL).
 const (
-	defaultIndexerBase = "http://indexer.lux.svc"
-	defaultGraphBase   = "http://graph.lux.svc"
+	defaultIndexerBase = "http://explorer-indexer.zt"
+	defaultGraphBase   = "http://explorer-graph.zt"
 )
 
 // graphQLPath is the GraphQL endpoint under the graph base — graphd mounts it under
@@ -76,7 +77,10 @@ func newClient() *client {
 	return &client{
 		indexer: indexerBase(),
 		graph:   graphBase(),
-		cc:      &http.Client{Timeout: 30 * time.Second},
+		cc: &http.Client{
+			Timeout:   30 * time.Second,
+			Transport: cloudzt.HTTPTransport(nil),
+		},
 	}
 }
 

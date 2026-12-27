@@ -83,7 +83,7 @@ import (
 // defaultZapEndpoint is the collector's ZAP-native OTLP receiver (zapreceiver),
 // used as the wire fallback when a legacy OTLP endpoint (intent to ship
 // remotely) is set but no explicit ZAP endpoint is.
-const defaultZapEndpoint = "otel-collector.hanzo.svc:4319"
+const defaultZapEndpoint = "o11y-ingest.zt:4319"
 
 // PlaneSpanSocket is the name of the plane ingest's span socket in the run directory.
 // Processes of this pod send there, where the kernel names the peer and the sink keeps

@@ -18,6 +18,7 @@ import (
 	"golang.org/x/oauth2"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 const (
@@ -35,9 +36,9 @@ const (
 	iamHost    = "https://hanzo.ai"
 	tokenRoute = "/v1/iam/oauth/token"
 
-	// kmsVar is where the values live. The default is the in-cluster KMS.
+	// kmsVar is where the values live. The default is the Hanzo Zero Trust fabric KMS.
 	kmsVar  = "KMS_URL"
-	kmsHost = "http://kms.hanzo.svc:8010"
+	kmsHost = "http://kms.zt:8010"
 
 	// envVar selects the environment a value is resolved in: one name in two
 	// environments is two secrets, and reading the wrong one is a 404 rather
@@ -67,7 +68,10 @@ var ErrScope = errors.New("secret: iam token: the application is not granted sco
 // exchange is the shared client for both upstreams. Boot runs before a service
 // listens, so a hung IAM or KMS must fail the boot rather than hold it open
 // forever with nothing to time it out.
-var exchange = &http.Client{Timeout: 15 * time.Second}
+var exchange = &http.Client{
+	Timeout:   15 * time.Second,
+	Transport: cloudzt.HTTPTransport(nil),
+}
 
 // Boot resolves each key beneath path and returns them by name.
 //

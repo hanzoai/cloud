@@ -34,6 +34,7 @@ import (
 	"time"
 
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/cloud/sdk/env"
 
 	luxlog "lux.network/log"
@@ -70,7 +71,7 @@ var fleetTargets = []prober.Target{
 	// commerce is served by THIS binary at its own health route, like kms and iam
 	// below. Its old standalone address refused every probe and stood as a
 	// standing outage while /v1/commerce/health answered {"service":"commerce"}.
-	{Name: "commerce", URL: "http://cloud.hanzo.svc:8000/v1/commerce/health"},
+	{Name: "commerce", URL: "http://cloud-http.zt:8000/v1/commerce/health"},
 
 	// iam is served by THIS binary now. The standalone iam Deployment is scaled
 	// to zero (charts/app/values/hanzo/iam.yaml: "RETIRED — identity is cloud's
@@ -86,7 +87,7 @@ var fleetTargets = []prober.Target{
 	// the contract. Measured 200 through the edge that fronts this address, and
 	// it returns a real document (issuer https://hanzo.ai) rather than the SPA
 	// catch-all an unrouted path would give.
-	{Name: "iam", URL: "http://cloud.hanzo.svc:8000/v1/iam/.well-known/openid-configuration"},
+	{Name: "iam", URL: "http://cloud-http.zt:8000/v1/iam/.well-known/openid-configuration"},
 
 	// kms is served by THIS binary. The standalone kms Deployment is scaled to
 	// zero and its Service has no endpoints, so the old kms.hanzo.svc address
@@ -96,7 +97,7 @@ var fleetTargets = []prober.Target{
 	// (apps/kms/mount.go), so this stays a signal distinct from the cloud entry
 	// below rather than a duplicate of it: the API can be up while KMS is
 	// fail-closed, and a customer feels that as KMS being down.
-	{Name: "kms", URL: "http://cloud.hanzo.svc:8000/v1/kms/health"},
+	{Name: "kms", URL: "http://cloud-http.zt:8000/v1/kms/health"},
 
 	// audit is the deployment's one trail, held by the admin process, which every
 	// audited request in every other process waits on for up to 5 s before it is
@@ -104,14 +105,14 @@ var fleetTargets = []prober.Target{
 	// recorded, so a trail that cannot take a record fails this probe too. KMS above
 	// fails closed on the same trail; this is the signal that names the trail itself
 	// (2026-10-30: three stalls of 2-3 min, every audited request refused, KMS shut).
-	{Name: "audit", URL: "http://cloud.hanzo.svc:8000/v1/admin/audit/health"},
+	{Name: "audit", URL: "http://cloud-http.zt:8000/v1/admin/audit/health"},
 
 	// pricing, billing and models are folded into this binary: each keeps its name
 	// and takes cloud's address, at the route a customer calls. pricing and billing
 	// answer their own health route; models is the catalog itself, which every
 	// client reads first and which is served from cache, so like iam's discovery
 	// document it cannot drift away from the contract because it IS the contract.
-	{Name: "pricing", URL: "http://cloud.hanzo.svc:8000/v1/pricing/health"},
+	{Name: "pricing", URL: "http://cloud-http.zt:8000/v1/pricing/health"},
 
 	// chat lives at hanzo.ai/chat, where hanzo.chat sends everyone. Nothing in
 	// the cluster serves it by a service name: the retired LibreChat Deployment
@@ -120,25 +121,25 @@ var fleetTargets = []prober.Target{
 	// hanzo-chat-redirect). A target is a URL with no host override, so the probe
 	// reaches the chat the way a customer does, through the edge, at its route.
 	{Name: "chat", URL: "https://hanzo.ai/chat"},
-	{Name: "search", URL: "http://cloud.hanzo.svc:8000/v1/search/health"},
-	{Name: "models", URL: "http://cloud.hanzo.svc:8000/v1/models"},
+	{Name: "search", URL: "http://cloud-http.zt:8000/v1/search/health"},
+	{Name: "models", URL: "http://cloud-http.zt:8000/v1/models"},
 	// s3 runs `s3 server` (master+volume+filer+s3) whose cluster health route is
 	// :9333/cluster/status (200); :9000/_health is treated as an S3 bucket lookup
 	// and answers 403.
-	{Name: "s3", URL: "http://s3.hanzo.svc:9333/cluster/status"},
-	{Name: "datastore", URL: "http://datastore.hanzo.svc:8123/ping"},
-	{Name: "billing", URL: "http://cloud.hanzo.svc:8000/v1/billing/health"},
-	{Name: "cloud", URL: "http://cloud.hanzo.svc:8000/v1/health"},
-	{Name: "visor", URL: "http://visor.hanzo.svc:19000/v1/health"},
-	{Name: "base", URL: "http://cloud.hanzo.svc:8000/v1/base/health"},
+	{Name: "s3", URL: "http://s3.zt:9333/cluster/status"},
+	{Name: "datastore", URL: "http://datastore-http.zt:8123/ping"},
+	{Name: "billing", URL: "http://cloud-http.zt:8000/v1/billing/health"},
+	{Name: "cloud", URL: "http://cloud-http.zt:8000/v1/health"},
+	{Name: "visor", URL: "http://visor.zt:19000/v1/health"},
+	{Name: "base", URL: "http://cloud-http.zt:8000/v1/base/health"},
 	// console.hanzo.ai was retired in favor of platform.hanzo.ai (universe#344).
 	{Name: "platform", URL: "https://platform.hanzo.ai/v1/health"},
-	{Name: "studio", URL: "http://cloud.hanzo.svc:8000/v1/studio/health"},
+	{Name: "studio", URL: "http://cloud-http.zt:8000/v1/studio/health"},
 
 	// The edge. Nothing else being reachable matters if this is not, and it was
 	// absent from the scrape config this list came from — a gap inherited, not
-	// chosen. The live Service in the hanzo namespace is hanzo-ingress on :8787.
-	{Name: "ingress", URL: "http://hanzo-ingress.hanzo.svc:8787/ping"},
+	// chosen. Reached over Hanzo Zero Trust fabric on :8787.
+	{Name: "ingress", URL: "http://edge.zt:8787/ping"},
 }
 
 // WHAT IS NOT HERE, AND WHY.
@@ -189,8 +190,8 @@ var fleetTargets = []prober.Target{
 // A linear scan over a couple of dozen entries costs less than the map that
 // would have to be kept in step with the list beside it.
 const (
-	datastorePlaintextProbeURL = "http://datastore.hanzo.svc:8123/ping"
-	datastoreMTLSProbeURL      = "https://datastore.hanzo.svc:8443/ping"
+	datastorePlaintextProbeURL = "http://datastore-http.zt:8123/ping"
+	datastoreMTLSProbeURL      = "https://datastore.zt:8443/ping"
 )
 
 func datastoreZAPDSN() string {
@@ -264,15 +265,16 @@ func probeHTTPTransport() http.RoundTripper {
 	}
 	probeTransportMu.Unlock()
 
+	defTr := cloudzt.HTTPTransport(nil)
 	var (
-		tr     http.RoundTripper = http.DefaultTransport
+		tr     http.RoundTripper = defTr
 		newZAP *dsdriver.ZAPClient
 	)
 	if zapDSN != "" {
 		if zc, err := dsdriver.OpenZAP(zapDSN); err == nil {
 			newZAP = zc
 			tr = &datastoreProbeTransport{
-				def: http.DefaultTransport,
+				def: defTr,
 				zap: zc,
 			}
 		}
@@ -283,8 +285,8 @@ func probeHTTPTransport() http.RoundTripper {
 				dsTr := http.DefaultTransport.(*http.Transport).Clone()
 				dsTr.TLSClientConfig = tlsCfg
 				tr = &datastoreProbeTransport{
-					def: http.DefaultTransport,
-					ds:  dsTr,
+					def: defTr,
+					ds:  cloudzt.HTTPTransport(dsTr),
 				}
 			}
 		}

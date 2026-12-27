@@ -104,7 +104,7 @@ func TestKMSAddressPointsAtTheBinaryThatServesIt(t *testing.T) {
 	if strings.Contains(got, "kms.hanzo.svc") {
 		t.Fatalf("kms address = %q, but that Deployment is scaled to zero", got)
 	}
-	if !strings.HasPrefix(got, "http://cloud.hanzo.svc:8000/v1/kms") {
+	if !strings.HasPrefix(got, "http://cloud-http.zt:8000/v1/kms") {
 		t.Fatalf("kms address = %q, want cloud's embedded KMS probe", got)
 	}
 }
@@ -123,7 +123,7 @@ func TestIAMAddressPointsAtTheBinaryThatServesIt(t *testing.T) {
 	if strings.Contains(got, "iam.hanzo.svc") {
 		t.Fatalf("iam address = %q, but that Deployment is scaled to zero", got)
 	}
-	if !strings.HasPrefix(got, "http://cloud.hanzo.svc:8000/v1/iam") {
+	if !strings.HasPrefix(got, "http://cloud-http.zt:8000/v1/iam") {
 		t.Fatalf("iam address = %q, want cloud's embedded IAM", got)
 	}
 	// The discovery document specifically: it is the first thing every client
@@ -140,7 +140,7 @@ func TestIAMAddressPointsAtTheBinaryThatServesIt(t *testing.T) {
 // billing and models stood as standing outages on the public status page while
 // api.hanzo.ai answered for every one of them.
 func TestFoldedServicesAreProbedWhereCloudServesThem(t *testing.T) {
-	const cloudAddr = "http://cloud.hanzo.svc:8000"
+	const cloudAddr = "http://cloud-http.zt:8000"
 	// The app whose manifest prefixes the route must sit under. models is the
 	// catalog the ai app serves under /v1.
 	folded := map[string]string{

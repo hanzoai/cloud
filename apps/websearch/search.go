@@ -39,6 +39,7 @@ import (
 
 	"golang.org/x/net/html"
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 const (
@@ -61,7 +62,10 @@ const (
 // searchClient is dedicated to engine fetches: a tight timeout so one slow engine
 // cannot stall the request, and the default redirect-following transport (engines
 // 30x to their result pages). Separate from the crawl httpClient (45s).
-var searchClient = &http.Client{Timeout: 12 * time.Second}
+var searchClient = &http.Client{
+	Timeout:   12 * time.Second,
+	Transport: cloudzt.HTTPTransport(nil),
+}
 
 // webResult is one web result in the SearXNG JSON contract the LibreChat
 // searxng client decodes: {url,title,content,img_src?}. `engine` is additive

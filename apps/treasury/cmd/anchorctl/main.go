@@ -17,6 +17,7 @@ import (
 
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 	ethereum "lux.network/geth"
 	"lux.network/geth/common"
 	"lux.network/geth/core/types"
@@ -330,8 +331,8 @@ func callOwner(ctx context.Context, cl *ethclient.Client, contract common.Addres
 // IAM's client_credentials grant asking the minimal scope (iam.ClientCredentials):
 // a KMS write needs the identity, never the forge scopes the application declares.
 func kmsPut(ctx context.Context, path, name, value string) error {
-	kms := strings.TrimRight(env.Or("KMS_ADDR", "http://kms.hanzo.svc"), "/")
-	issuer := strings.TrimRight(env.Or("IAM_ADDR", "http://iam.hanzo.svc"), "/")
+	kms := strings.TrimRight(env.Or("KMS_ADDR", "http://kms.zt"), "/")
+	issuer := strings.TrimRight(env.Or("IAM_ADDR", "http://iam.zt"), "/")
 	org := env.Or("KMS_ORG", "hanzo")
 
 	tok, err := iam.ClientCredentials(ctx, env.Or("KMS_CLIENT_ID", ""), env.Or("KMS_CLIENT_SECRET", ""), issuer+"/v1/iam/oauth/token", "").Token()
@@ -345,7 +346,7 @@ func kmsPut(ctx context.Context, path, name, value string) error {
 	pReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, kms+"/v1/kms/orgs/"+url.PathEscape(org)+"/secrets", bytes.NewReader(payload))
 	pReq.Header.Set("Authorization", "Bearer "+tok.AccessToken)
 	pReq.Header.Set("Content-Type", "application/json")
-	pResp, err := http.DefaultClient.Do(pReq)
+	pResp, err := cloudzt.HTTPClient(30 * time.Second).Do(pReq)
 	if err != nil {
 		return fmt.Errorf("kms put: %w", err)
 	}

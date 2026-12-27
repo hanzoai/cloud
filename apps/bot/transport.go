@@ -31,17 +31,17 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/sdk/egress"
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 const (
-	// urlEnv is the runtime base — the in-cluster service the control plane calls
-	// server-side AND the target the /v1/bot/runtime/* ops face relays to. ONE
-	// knob: a second would let the two disagree about which runtime is "the"
-	// runtime.
+	// urlEnv is the runtime base — the Hanzo Zero Trust fabric service the control
+	// plane calls server-side AND the target the /v1/bot/runtime/* ops face relays
+	// to. ONE knob: a second would let the two disagree about which runtime is
+	// "the" runtime.
 	urlEnv     = "BOT_GATEWAY_URL"
-	defaultURL = "http://bot-gateway.hanzo.svc"
+	defaultURL = "http://bot-gateway.zt"
 
 	// plaintextEnv is the operator's explicit opt-out from the cleartext refusal,
 	// for a deployment whose runtime hop is secured by mesh mTLS.
@@ -230,7 +230,10 @@ func absent(err error) bool {
 // client has NO timeout of its own: a unary Do bounds itself with callTimeout and
 // a Stream is bounded by its caller's ctx, so a deadline here would cut a
 // legitimate long stream.
-var client = egress.Client(30 * time.Second)
+var client = &http.Client{
+	Timeout:   30 * time.Second,
+	Transport: cloudzt.HTTPTransport(nil),
+}
 
 // status maps the runtime's answer onto the transport-agnostic outcome: success,
 // ErrNotFound, ErrNotServed, ErrRefused (carrying the status and the runtime's
@@ -308,10 +311,10 @@ func executorURL(base string) string {
 // bytes go somewhere else would be a guard on the wrong hop.
 func requireSecure(base string) error {
 	u := executorURL(base)
-	if strings.HasPrefix(u, "https://") || getenv(plaintextEnv) == "1" {
+	if strings.HasPrefix(u, "https://") || cloudzt.IsHost(u) || getenv(plaintextEnv) == "1" {
 		return nil
 	}
-	return fmt.Errorf("runtime: refusing to send a credential over cleartext %q (set the destination to https, or %s=1 if the hop is mesh-mTLS secured)",
+	return fmt.Errorf("runtime: refusing to send a credential over cleartext %q (set the destination to https, a .zt fabric address, or %s=1 if the hop is mesh-mTLS secured)",
 		u, plaintextEnv)
 }
 

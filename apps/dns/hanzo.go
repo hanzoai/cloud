@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk/env"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 // The Hanzo DNS control plane (hanzoai/dns, plugin/hanzodns) — the plane this
@@ -24,10 +25,8 @@ import (
 // both answering this contract. A plane speaking a different wire shape is not a
 // second backing for this surface at all; it is a different surface.
 
-// endpoint is the in-cluster DNS control-plane API — the operator's DNSConnector
-// default (the API listens on :8443). Used when HANZO_DNS_URL is unset so a standard
-// cluster deployment forwards without extra config.
-const endpoint = "http://coredns-hanzodns.dns-system.svc:8443"
+// endpoint is the Hanzo Zero Trust fabric address for the DNS control-plane API.
+const endpoint = "http://dns.zt:8443"
 
 // maxBody bounds the upstream response read: zone/record listings are small JSON, so
 // this caps a hostile or runaway upstream body.
@@ -50,7 +49,8 @@ func newHanzoPlane() *hanzoPlane {
 	return &hanzoPlane{
 		base: strings.TrimRight(env.Or("HANZO_DNS_URL", endpoint), "/"),
 		http: &http.Client{
-			Timeout: callTimeout,
+			Timeout:   callTimeout,
+			Transport: cloudzt.HTTPTransport(nil),
 			// Do NOT follow upstream 3xx. Relay the redirect verbatim (status +
 			// Location) so responses pass through as claimed and a redirect can never
 			// silently re-target the request onto another host or path under this
