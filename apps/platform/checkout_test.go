@@ -22,6 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/watch"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	clienttesting "k8s.io/client-go/testing"
 	"zap-proto.io/zip"
@@ -34,6 +35,16 @@ const testToken = "ghs_checkout_test_token"
 type revoker struct {
 	mu      sync.Mutex
 	bearers []string
+	seen    chan struct{}
+}
+
+func (r *revoker) wait(t *testing.T) {
+	t.Helper()
+	select {
+	case <-r.seen:
+	case <-time.After(5 * time.Second):
+		t.Fatal("checkout was not revoked")
+	}
 }
 
 func (r *revoker) revoked() []string {
@@ -45,7 +56,7 @@ func (r *revoker) revoked() []string {
 // serveRevoker stands GitHub's token revocation up at GITHUB_API_URL.
 func serveRevoker(t *testing.T) *revoker {
 	t.Helper()
-	r := &revoker{}
+	r := &revoker{seen: make(chan struct{}, 1)}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodDelete || req.URL.Path != "/installation/token" {
 			http.NotFound(w, req)
@@ -54,6 +65,10 @@ func serveRevoker(t *testing.T) *revoker {
 		r.mu.Lock()
 		r.bearers = append(r.bearers, strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer "))
 		r.mu.Unlock()
+		select {
+		case r.seen <- struct{}{}:
+		default:
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	t.Cleanup(srv.Close)
@@ -67,7 +82,7 @@ func privateHarness(t *testing.T) (*deployHarness, *revoker) {
 	t.Helper()
 	r := serveRevoker(t)
 	h := newDeployHarness(t)
-	h.k.checkoutWait, h.k.checkoutPoll = 50*time.Millisecond, 10*time.Millisecond
+	h.k.checkoutWait = 50 * time.Millisecond
 	public := h.peer.visible
 	h.peer.visible = func(who zip.Caller, owner, repo string) (*client.GitHubRepo, bool) {
 		if strings.EqualFold(owner+"/"+repo, "acme-gh/secret") && who.Org == "acme" {
@@ -155,10 +170,7 @@ func TestAPrivateRepoBuildIsHandedItsOwnReadToken(t *testing.T) {
 				}
 
 				// Revoked once the Job is done, or at the wait's end, whichever is first.
-				deadline := time.Now().Add(5 * time.Second)
-				for len(rev.revoked()) == 0 && time.Now().Before(deadline) {
-					time.Sleep(10 * time.Millisecond)
-				}
+				rev.wait(t)
 				if b := rev.revoked(); len(b) != 1 || b[0] != testToken {
 					t.Fatalf("admin=%v: want the token revoked once, got %v", admin, b)
 				}
@@ -183,10 +195,7 @@ func TestTheBuildersAddressForAPrivateRowIsHandedItsToken(t *testing.T) {
 		if secretOf(t, h.k, checkoutSecretName(out.Build.Job)) == nil {
 			t.Fatal("the build was handed no Secret")
 		}
-		deadline := time.Now().Add(5 * time.Second)
-		for len(rev.revoked()) == 0 && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-		}
+		rev.wait(t)
 		if b := rev.revoked(); len(b) != 1 {
 			t.Fatalf("want the token revoked once, got %v", b)
 		}
@@ -298,7 +307,7 @@ func TestEstateRunnerBuildMintsPerBuildCheckoutForPrivateRepo(t *testing.T) {
 			return &client.GitHubGrant{Token: testToken, Owner: owner, Repo: repo}, nil
 		})
 		k := fakeK8s()
-		k.checkoutWait, k.checkoutPoll = 100*time.Millisecond, 10*time.Millisecond
+		k.checkoutWait = 100 * time.Millisecond
 		app, _ := runnerAppOn(t, k)
 
 		// Single-platform delegated build (zrok's exact shape: hanzoai/zrok -> ghcr.io/hanzo-inc/zrok).
@@ -330,15 +339,110 @@ func TestEstateRunnerBuildMintsPerBuildCheckoutForPrivateRepo(t *testing.T) {
 		if sec := secretOf(t, k, wantSecret); sec == nil {
 			t.Fatalf("checkout Secret %s not created", wantSecret)
 		}
-		// Wait for revocation when job finishes (or checkoutWait elapses).
-		deadline := time.Now().Add(5 * time.Second)
-		for len(rev.revoked()) == 0 && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-		}
+		rev.wait(t)
 		if b := rev.revoked(); len(b) != 1 || b[0] != testToken {
 			t.Fatalf("want token revoked once, got %v", b)
 		}
 	})
+}
+
+func checkoutJob(name string) *unstructured.Unstructured {
+	j := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "batch/v1", "kind": "Job"}}
+	j.SetNamespace("hanzo")
+	j.SetName(name)
+	j.SetResourceVersion("10")
+	return j
+}
+
+func TestCheckoutRevokesAfterBothJobEvents(t *testing.T) {
+	rev := serveRevoker(t)
+	a, b := checkoutJob("build-amd64"), checkoutJob("build-arm64")
+	k := fakeK8s(a, b)
+	k.checkoutWait = 10 * time.Second
+	dyn := k.dyn.(*dynamicfake.FakeDynamicClient)
+	type subscription struct {
+		action clienttesting.WatchAction
+		stream *watch.RaceFreeFakeWatcher
+	}
+	started := make(chan subscription, 2)
+	dyn.PrependWatchReactor("jobs", func(action clienttesting.Action) (bool, watch.Interface, error) {
+		stream := watch.NewRaceFreeFake()
+		started <- subscription{action.(clienttesting.WatchAction), stream}
+		return true, stream, nil
+	})
+	next := func(name string) *watch.RaceFreeFakeWatcher {
+		t.Helper()
+		select {
+		case sub := <-started:
+			filter := sub.action.GetWatchRestrictions()
+			if sub.action.GetNamespace() != k.buildNS || filter.Fields.String() != "metadata.name="+name || filter.ResourceVersion != "10" {
+				t.Fatalf("unexpected watch for %s: %+v", name, sub.action)
+			}
+			return sub.stream
+		case <-time.After(3 * time.Second):
+			t.Fatalf("watch for %s never started", name)
+			return nil
+		}
+	}
+	go k.revokeWhenDoneAll([]string{a.GetName(), b.GetName()}, &gitCheckout{token: testToken}, nil)
+	left := next(a.GetName())
+	a.SetResourceVersion("11")
+	a.Object["status"] = map[string]any{"succeeded": int64(1)}
+	left.Modify(a)
+	right := next(b.GetName())
+	if len(rev.revoked()) != 0 {
+		t.Fatal("revoked while the second build was still running")
+	}
+	b.SetResourceVersion("12")
+	right.Delete(b)
+	rev.wait(t)
+	if got := rev.revoked(); len(got) != 1 || got[0] != testToken {
+		t.Fatalf("expected a single revocation, got %d", len(got))
+	}
+	gets := 0
+	for _, a := range dyn.Actions() {
+		if a.Matches("get", "jobs") {
+			gets++
+		}
+	}
+	if gets != 2 {
+		t.Fatalf("got %d Job reads, want one per build", gets)
+	}
+}
+
+func TestCheckoutNativeCompletionAndCancellation(t *testing.T) {
+	name := sandboxBuildPrefix + "checkout"
+	rec := &sandboxBuildRecord{finished: make(chan struct{})}
+	k := &k8sClient{sandbox: &sandboxBuilder{byJob: map[string]*sandboxBuildRecord{name: rec}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := k.awaitCheckoutJob(ctx, name); err != context.Canceled {
+		t.Fatalf("cancelled checkout returned %v", err)
+	}
+	close(rec.finished)
+	if err := k.awaitCheckoutJob(context.Background(), name); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckoutRevokesOnDeadlineAndWatchDenial(t *testing.T) {
+	for _, denied := range []bool{false, true} {
+		t.Run(map[bool]string{false: "deadline", true: "forbidden"}[denied], func(t *testing.T) {
+			rev := serveRevoker(t)
+			j := checkoutJob("active")
+			k := fakeK8s(j)
+			k.checkoutWait = 50 * time.Millisecond
+			if denied {
+				k.checkoutWait = checkoutLife
+				dyn := k.dyn.(*dynamicfake.FakeDynamicClient)
+				dyn.PrependWatchReactor("jobs", func(clienttesting.Action) (bool, watch.Interface, error) {
+					return true, nil, apierrors.NewForbidden(jobsGVR.GroupResource(), j.GetName(), nil)
+				})
+			}
+			go k.revokeWhenDone(j.GetName(), &gitCheckout{token: testToken}, nil)
+			rev.wait(t)
+		})
+	}
 }
 
 func TestEstateFanOutCheckoutAttachesToBothHalves(t *testing.T) {

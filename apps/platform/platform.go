@@ -20,14 +20,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/brand"
-	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/fqdn"
+	"hanzo.ai/cloud/sdk/lock"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/namespace"
 	"zap-proto.io/zip"
@@ -68,22 +67,22 @@ type EnvVarJSON struct {
 // domain) live in the embedded cloud.Base, reached as s.Log / s.KMS / s.Bill /
 // s.Brand / s.Env / s.Domain — never re-plumbed here.
 type state struct {
-	store       *Store
-	audit       *audit.Recorder
-	projects    ProjectStore // IAM-backed project lifecycle (projects.go); apps live under its names
-	k8s         *k8sClient
-	kmsIdentity tenantKMSIdentity  // per-tenant KMS machine-identity provisioner (secrets.go); nil ⇒ sync stays fail-closed pending
-	cancel      context.CancelFunc // stops the build reconciler on Shutdown
-	sitesHost   string             // the apps apex: an app answers at <name>.<sitesHost>
-	appLock     lock.Keyed         // per-app serialization, across replicas, of apply-CR→finalize-live (applylive.go, RED LOW-1)
-	deployGate  inflightGate       // per-org in-flight synchronous-deploy cap (deploy.go, RED LOW L1)
-	resolver    fqdn.Resolver      // custom-domain ownership verification (domains.go); nil ⇒ system resolver
-	tip         tipFunc            // a branch's head commit (tip.go); nil ⇒ the build keeps the branch name
-	demand      demand             // the orgs with a runner waiting for room (capacity.go)
-	rivals      demand             // the providers other than the forge with a runner waiting for room, by name (capacity.go)
-	pending     forgeQueue         // deferred Factory jobs awaiting capacity (forge_queue.go)
-	reconcileWake chan struct{} // event-driven wake for runBuildReconciler (reconcile.go)
-	queueWake     chan struct{} // event-driven wake for runQueue (queue.go)
+	store         *Store
+	audit         *audit.Recorder
+	projects      ProjectStore // IAM-backed project lifecycle (projects.go); apps live under its names
+	k8s           *k8sClient
+	kmsIdentity   tenantKMSIdentity  // per-tenant KMS machine-identity provisioner (secrets.go); nil ⇒ sync stays fail-closed pending
+	cancel        context.CancelFunc // stops the build reconciler on Shutdown
+	sitesHost     string             // the apps apex: an app answers at <name>.<sitesHost>
+	appLock       lock.Keyed         // per-app serialization, across replicas, of apply-CR→finalize-live (applylive.go, RED LOW-1)
+	deployGate    inflightGate       // per-org in-flight synchronous-deploy cap (deploy.go, RED LOW L1)
+	resolver      fqdn.Resolver      // custom-domain ownership verification (domains.go); nil ⇒ system resolver
+	tip           tipFunc            // a branch's head commit (tip.go); nil ⇒ the build keeps the branch name
+	demand        demand             // the orgs with a runner waiting for room (capacity.go)
+	rivals        demand             // the providers other than the forge with a runner waiting for room, by name (capacity.go)
+	pending       forgeQueue         // deferred Factory jobs awaiting capacity (forge_queue.go)
+	reconcileWake chan struct{}      // event-driven wake for runBuildReconciler (reconcile.go)
+	queueWake     chan struct{}      // event-driven wake for runQueue (queue.go)
 	// credential reads an org's sealed runner credential (broker.go); nil ⇒ KMS
 	credential func(ctx context.Context, ref string) ([]byte, error)
 }
@@ -202,7 +201,7 @@ func use(app cloud.Router, deps cloud.Deps, mountCapabilities bool) error {
 	cloud.RegisterPushBuilder(func(ctx context.Context, ev cloud.GitPushEvent) (int, error) {
 		n, err := buildFromPush(mounted, ctx, ev)
 		if n > 0 && mounted != nil {
-			coord.Wake(mounted.State.reconcileWake)
+			wakeBuilds(mounted)
 		}
 		return n, err
 	})

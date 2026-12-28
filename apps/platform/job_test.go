@@ -762,7 +762,8 @@ func TestALaunchIsSizedByItsWorkload(t *testing.T) {
 		{[]string{"linux-arm64"}, nil, "1500m", "3Gi", "6", "3Gi"},
 		{[]string{"heavy-linux-amd64"}, nil, "1500m", "16Gi", "6", "16Gi"},
 		{[]string{"xl-linux-amd64"}, nil, "1500m", "16Gi", "6", "16Gi"},
-		{[]string{"ubuntu-latest"}, []run{{800, 1000, 300 * mi}}, "1", "3Gi", "6", "3Gi"},
+		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}}, "1", "3Gi", "6", "3Gi"},
+		{[]string{"ubuntu-latest"}, nil, "1500m", "3Gi", "6", "3Gi"},
 		{[]string{"linux-amd64"}, []run{{800, 1000, 300 * mi}, {800, 1000, 350 * mi}, {800, 1000, 320 * mi}}, "1", "1Gi", "6", "1Gi"},
 		{[]string{"linux-amd64"}, []run{{800, 1000, 4 * gi}}, "1", "5Gi", "6", "5Gi"},
 	} {
@@ -1261,7 +1262,7 @@ func TestTheForgeHalfCountsTheRunnerItAdds(t *testing.T) {
 
 // The forge's half binds only while another provider contends for the quota.
 // On the measured LAN with hanzo-ci-quota as universe declares it (5 pods, 16
-// cores and 44Gi of requests, 18 cores and 66Gi of limits), a regular runner
+// cores and 44Gi of requests, 18 cores and 66Gi of limits), a heavy runner
 // asks 8Gi and up to 6 cores: 14Gi of requests and 7 cores of limits with the
 // microVM's overhead. The forge alone runs two of them, one per architecture,
 // past half of both figures, and the quota itself refuses a third (21 of 18
@@ -1294,7 +1295,7 @@ func TestTheForgeAloneTakesTheQuota(t *testing.T) {
 			ctx := context.Background()
 			for i, arch := range []string{"amd64", "arm64"} {
 				for _, provider := range []string{"forge", "github"} {
-					if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: workload(provider, "hanzoai/cloud", []string{"linux-" + arch}), arch: arch,
+					if err := s.State.store.recordRun(ctx, record{org: "hanzo", workload: workload(provider, "hanzoai/cloud", []string{"heavy-linux-" + arch}), arch: arch,
 						pod: provider + arch, cpu: 1000, cpuPeak: 2000, mem: 2119 * mi, samples: 40}, recent(i)); err != nil {
 						t.Fatal(err)
 					}
@@ -1304,16 +1305,16 @@ func TestTheForgeAloneTakesTheQuota(t *testing.T) {
 			case "waits":
 				s.State.rivals.wait("github", "", time.Now())
 			case "holds":
-				if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/cloud", ID: 9, Labels: []string{"linux-amd64"}, Token: "jit"}); err != nil {
+				if _, err := launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/cloud", ID: 9, Labels: []string{"heavy-linux-amd64"}, Token: "jit"}); err != nil {
 					t.Fatalf("the GitHub runner: %v", err)
 				}
 			}
 			ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/cloud", URL: "https://git.hanzo.ai", Token: "reg"}
-			ev.ID, ev.Labels = 1, []string{"linux-amd64"}
+			ev.ID, ev.Labels = 1, []string{"heavy-linux-amd64"}
 			if _, err := launch(s, ctx, ev); err != nil {
 				t.Fatalf("the forge's first runner: %v", err)
 			}
-			ev.ID, ev.Labels = 2, []string{"linux-arm64"}
+			ev.ID, ev.Labels = 2, []string{"heavy-linux-arm64"}
 			_, err := launch(s, ctx, ev)
 			if c.want != "" {
 				if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), c.want) {
@@ -1486,8 +1487,8 @@ func TestTheMeasuredLANAdmitsRunnersByTheirWholeMicroVM(t *testing.T) {
 	}
 }
 
-// A runner's limit is not shrunk below its floor to fit what the quota's limits
-// have left: the launch is refused, as the queue loop's count of room says.
+// The queue can offer room for two learned standard runners while a larger
+// job still has to wait. Never shrink the larger job to the remaining quota.
 // Shrunk, a 3Gi microVM ran a job its history says needs 24Gi.
 func TestARunnerLimitIsNotSqueezedUnderTheQuota(t *testing.T) {
 	q := liveQuota()
@@ -1499,8 +1500,8 @@ func TestARunnerLimitIsNotSqueezedUnderTheQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if room, why := v.room(runnerPolicy(ctx)); room != 0 || why != "van: disk pressure; quota hanzo-ci-quota limits.memory: 8224Mi asked, 3Gi free" {
-		t.Fatalf("room %d with 3Gi of the quota's limits left, why %q; want 0, naming the quota's memory limits", room, why)
+	if room, why := v.room(runnerPolicy(ctx)); room != 2 || why != "" {
+		t.Fatalf("room %d with 3Gi of the quota's limits left, why %q; want two 1Gi guests plus overhead", room, why)
 	}
 	_, err = launch(s, ctx, cloud.JobEvent{Org: "hanzo", Provider: "github", Repo: "hanzoai/docs", ID: 8, Labels: []string{"linux-amd64"}, Token: "jit"})
 	if !errors.Is(err, errTooManyRunners) || !strings.Contains(err.Error(), "no quota left for limits.memory") {

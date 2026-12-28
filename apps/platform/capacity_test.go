@@ -537,7 +537,7 @@ func TestViewRoomUsesPlacementWhenBaselineDoesNotFit(t *testing.T) {
 	for reason, mutate := range map[string]func(*node){
 		"below CPU floor": func(n *node) { n.otherCPU, n.held.cpu = 6751, 6751 },
 		"busy runner":     func(n *node) { n.held.cpu += 500 },
-		"memory":          func(n *node) { n.used.mem = 45 * gi },
+		"memory":          func(n *node) { n.used.mem = 49 * gi },
 		"disk pressure":   func(n *node) { n.down = "DiskPressure" },
 	} {
 		v.nodes[0] = with(n, mutate)

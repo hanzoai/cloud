@@ -117,7 +117,7 @@ func TestANativeHanzoVMMicroVMIsCountedAtItsMemoryMax(t *testing.T) {
 	}
 	// dgx: 94.15Gi of room; the sandbox at memory.max holds 70Gi (64Gi + 6Gi), so
 	// one 16Gi runner (22Gi with its overhead) fits and a second does not.
-	ev := cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cloud", URL: "https://git.hanzo.ai", Token: "reg", Labels: []string{"linux-arm64"}}
+	ev := cloud.JobEvent{Provider: "forge", Org: "hanzo", Repo: "hanzoai/cloud", URL: "https://git.hanzo.ai", Token: "reg", Labels: []string{"heavy-linux-arm64"}}
 	admitted := 0
 	for id := int64(1); id <= 4; id++ {
 		ev.ID = id
@@ -125,7 +125,7 @@ func TestANativeHanzoVMMicroVMIsCountedAtItsMemoryMax(t *testing.T) {
 			admitted++
 		}
 	}
-	if admitted > 1 {
+	if admitted != 1 {
 		t.Fatalf("dgx admitted %d 16Gi runners beside a 64Gi hanzo-vm microVM: %dGi of microVM memory.max on 117.69Gi", admitted, 70+22*admitted)
 	}
 }

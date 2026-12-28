@@ -695,6 +695,7 @@ func build(s *cloud.Service[state], ctx context.Context, l lane, org string, sup
 	if err := s.State.store.InsertBuild(ctx, b); err != nil {
 		s.Log.Warn("runner build record insert failed (build already launched)", "job", jobName, "err", err)
 	}
+	wakeBuilds(s)
 	s.Log.Info("runner build launched", "job", jobName, "image", req.Image, "tags", tags, "ref", ref, "rev", rev, "repo", remote.Clean(req.Repo), "platforms", platforms)
 
 	return &runnerBuildResp{
@@ -769,6 +770,7 @@ func runnerArtifactBuild(s *cloud.Service[state], ctx context.Context, l lane, r
 	if err := s.State.store.InsertBuild(ctx, b); err != nil {
 		s.Log.Warn("runner artifact build record insert failed (build already launched)", "job", jobName, "err", err)
 	}
+	wakeBuilds(s)
 	s.Log.Info("runner artifact build launched", "job", jobName, "index", index, "ref", ref, "rev", rev, "repo", remote.Clean(repoURL), "binaries", len(req.Binaries))
 
 	return &runnerBuildResp{

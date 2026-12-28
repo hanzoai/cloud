@@ -37,6 +37,10 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/client-go/tools/cache"
+	watchtools "k8s.io/client-go/tools/watch"
 	"zap-proto.io/zip"
 )
 
@@ -203,26 +207,19 @@ func (k *k8sClient) revokeWhenDone(jobName string, g *gitCheckout, logf func(msg
 // arch halves, so revoking only after every half finishes keeps the second half
 // from losing its clone credential when the first half finishes early.
 func (k *k8sClient) revokeWhenDoneAll(jobNames []string, g *gitCheckout, logf func(msg string, kv ...any)) {
-	wait, poll := cmpDur(k.checkoutWait, checkoutLife), cmpDur(k.checkoutPoll, jobPollInterval)
+	wait := checkoutLife
+	if k.checkoutWait > 0 {
+		wait = min(wait, k.checkoutWait)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
-	t := time.NewTicker(poll)
-	defer t.Stop()
-	for {
-		allDone := true
-		for _, jobName := range jobNames {
-			done, _, err := k.jobResult(ctx, jobName)
-			if !done && !apierrors.IsNotFound(err) {
-				allDone = false
-				break
+	for _, name := range jobNames {
+		if err := k.awaitCheckoutJob(ctx, name); err != nil {
+			// A lost watch ends access early. Revocation has its own timeout.
+			if ctx.Err() == nil && logf != nil {
+				logf("checkout watch failed, revoking build access", "job", name, "repo", g.String(), "err", err)
 			}
-		}
-		if allDone || ctx.Err() != nil {
 			break
-		}
-		select {
-		case <-ctx.Done():
-		case <-t.C:
 		}
 	}
 	if err := revokeCheckout(context.Background(), g); err != nil && logf != nil {
@@ -253,9 +250,63 @@ func revokeCheckout(ctx context.Context, g *gitCheckout) error {
 	return nil
 }
 
-func cmpDur(d, def time.Duration) time.Duration {
-	if d > 0 {
-		return d
+// awaitCheckoutJob follows just one owner of a shared checkout. Each successive
+// Job is read once, so a half that finished earlier requires no watch. The
+// resource version closes the gap between that read and the first event.
+func (k *k8sClient) awaitCheckoutJob(ctx context.Context, name string) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	return def
+	if k.sandbox != nil && isSandboxBuild(name) {
+		k.sandbox.mu.RLock()
+		rec := k.sandbox.byJob[name]
+		k.sandbox.mu.RUnlock()
+		if rec == nil || rec.finished == nil {
+			return errors.New("sandbox build is no longer tracked")
+		}
+		select {
+		case <-rec.finished:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if err := k.ready(); err != nil {
+		return err
+	}
+	jobs := k.dyn.Resource(jobsGVR).Namespace(k.buildNS)
+	job, err := jobs.Get(ctx, name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil || jobFinished(job) {
+		return err
+	}
+	stream, err := watchtools.NewRetryWatcherWithContext(ctx, job.GetResourceVersion(), &cache.ListWatch{
+		WatchFuncWithContext: func(ctx context.Context, opts metav1.ListOptions) (watch.Interface, error) {
+			opts.FieldSelector = fields.OneTermEqualSelector("metadata.name", name).String()
+			return jobs.Watch(ctx, opts)
+		},
+	})
+	if err != nil {
+		return err
+	}
+	defer stream.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case event, ok := <-stream.ResultChan():
+			if !ok || event.Type == watch.Error {
+				return errors.New("build Job watch ended without a terminal event")
+			}
+			current, ok := event.Object.(*unstructured.Unstructured)
+			if !ok || current.GetName() != name || current.GetNamespace() != k.buildNS {
+				continue
+			}
+			if event.Type == watch.Deleted || current.GetUID() != job.GetUID() || jobFinished(current) {
+				return nil
+			}
+		}
+	}
 }

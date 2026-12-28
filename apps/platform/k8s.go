@@ -197,9 +197,8 @@ type k8sClient struct {
 	// not vary between environments.
 	rbacReadyTimeout time.Duration
 	rbacPollInitial  time.Duration
-	// How long a checkout token's revoker waits for its build Job, and how often
-	// it looks (revokeWhenDone). Zero ⇒ checkoutLife / jobPollInterval.
-	checkoutWait, checkoutPoll time.Duration
+	// Optional shorter deadline for checkout revocation. Zero uses checkoutLife.
+	checkoutWait time.Duration
 	// self is the pod this process runs as, whose image mints a build's token
 	// (factory_identity.go ownImage).
 	self self
@@ -1793,8 +1792,7 @@ func (k *k8sClient) buildJobSpec(l lane, jobName, buildID, org, app, pushSecret,
 			// so this TTL is disk time, not just record-keeping. At an hour, with a
 			// build every few minutes, six finished pods sat on tens of gigabytes
 			// each and the next build was evicted off a node they had filled. Ten
-			// minutes is long past the terminal-state read (waitForJob polls every
-			// 5s) and long enough to pull logs from a failure.
+			// minutes leaves time to collect logs after the terminal Job event.
 			"ttlSecondsAfterFinished": int64(600),
 			"template": map[string]any{
 				"metadata": map[string]any{
@@ -2452,35 +2450,6 @@ func suffix(s string) string {
 // defaultArch is where a build that names no platform runs — unchanged behaviour
 // for every caller that does not use the field.
 const defaultArch = "amd64"
-
-// jobPollInterval is how often waitForJob re-reads a Job's terminal state.
-const jobPollInterval = 5 * time.Second
-
-// waitForJob blocks until a Job reaches a terminal state (succeeded → nil, failed →
-// error) or deadline elapses, reading the SAME jobResult the build reconciler uses —
-// one definition of "a Job is done". It re-reads immediately on entry, so an
-// already-terminal Job returns without waiting a tick. ctx cancellation aborts.
-func (k *k8sClient) waitForJob(ctx context.Context, jobName string, deadline time.Duration) error {
-	t := time.NewTicker(jobPollInterval)
-	defer t.Stop()
-	end := time.Now().Add(deadline)
-	for {
-		if done, ok, err := k.jobResult(ctx, jobName); err == nil && done {
-			if ok {
-				return nil
-			}
-			return fmt.Errorf("job %s failed", jobName)
-		}
-		if !time.Now().Before(end) {
-			return fmt.Errorf("job %s did not complete within %s", jobName, deadline)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-t.C:
-		}
-	}
-}
 
 // reclaimSpentRunner deletes the runner Job named for a forge job when that Job
 // has FINISHED, and answers whether it did.

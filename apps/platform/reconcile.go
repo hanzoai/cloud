@@ -1,19 +1,5 @@
-// reconcile.go — the git build→deploy handoff (formerly deploy.go's "phase 2").
-//
-// deployGit launches an in-cluster BuildKit Job and lands the deployment
-// "building"; it does NOT block the HTTP request waiting for the build. This
-// reconciler is the ONE owner of what happens next: it periodically scans every
-// deployment still "building", checks its Job, and on success applies the
-// operator Service CR with the built image — the SAME applyService the
-// image-source path uses — flipping build→succeeded, deployment→deploying,
-// app→live. The operator then reconciles the rollout.
-//
-// Why a reconciler and not a per-deploy goroutine: state lives in the store, not
-// in memory, so a cloud restart mid-build RESUMES cleanly (the next tick re-reads
-// "building" rows). It is idempotent (applyService is create-or-update; a row is
-// advanced off "building" once handled) and org-scoped (every write targets
-// tenant-<row.Org>, derived from the row, never a request value).
-
+// A build event or leadership change resumes the git build → deploy handoff
+// from durable rows. All writes use the tenant recorded on the row.
 package platform
 
 import (
@@ -24,13 +10,10 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/coord"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 
 const (
-	// buildReconcileInterval is how often in-flight builds are checked.
-	buildReconcileInterval = 10 * time.Second
 	// buildDeadline bounds a single build+push. A deployment "building" longer
 	// than this (Job stuck, node lost, TTL-cleaned) is failed honestly rather
 	// than left pending forever.
@@ -57,15 +40,7 @@ const (
 	buildDeadline = 45 * time.Minute
 )
 
-// runBuildReconciler runs reconcileOnce under leadership whenever a build/deploy
-// wakes the loop or on the fallback safety interval until ctx is cancelled.
-func runBuildReconciler(s *cloud.Service[state], ctx context.Context) {
-	coord.RunAsLeader(ctx, s.Coord, "platform:builds", s.State.reconcileWake, buildReconcileInterval, func(ctx context.Context) {
-		reconcileOnce(s, ctx)
-	})
-}
-
-// reconcileOnce is one tick: start what may start, record what ended, give back
+// reconcileOnce handles a change to the build queue: start what may start, record what ended, give back
 // what nothing will end, and sleep idle builders.
 func reconcileOnce(s *cloud.Service[state], ctx context.Context) {
 	if err := s.State.k8s.dispatch(ctx); err != nil {
@@ -86,7 +61,7 @@ func reconcileOnce(s *cloud.Service[state], ctx context.Context) {
 
 // reconcileLive moves a deployment from "deploying" to "live" once the Service its app
 // is serving it through is seen Running and healthy. A cluster that is unreachable, a CR
-// not yet Running or a pod not yet ready leaves the row as it is for the next tick.
+// not yet Running or a pod not yet ready leaves the row as it is for the next event.
 func reconcileLive(s *cloud.Service[state], ctx context.Context) {
 	if s.State.k8s.ready() != nil {
 		return
@@ -131,7 +106,7 @@ func healthyLive(phase, health string) bool { return phase == "Running" && healt
 //
 // It only ever writes a TERMINAL status from the Job's own terminal state. A
 // cluster that is briefly unreachable, or a Job still running, leaves the row
-// exactly as it is and re-drives next tick — the same rule the deployment path
+// exactly as it is and re-drives next event — the same rule the deployment path
 // follows, because a build must never be called failed for a control-plane blip.
 // A Job that has been TTL-cleaned away is the one case where absence is an
 // answer: the row cannot be resolved from the cluster any more, so past the
@@ -149,34 +124,42 @@ func reconcileDirectBuilds(s *cloud.Service[state], ctx context.Context) {
 		if b.DeploymentID != "" {
 			continue // the deployment path owns this one
 		}
-		done, succeeded, job, jErr := directBuildResult(s, ctx, b)
+		reconcileDirectBuild(s, ctx, b)
+	}
+}
+
+func reconcileDirectBuild(s *cloud.Service[state], ctx context.Context, b Build) {
+	target := buildTarget{org: b.Org, build: b.ID}
+	target.set(ctx, time.Time{})
+	done, succeeded, job, jErr := directBuildResult(s, ctx, b)
+	switch {
+	case jErr != nil:
+		// Includes a TTL-deleted Job (NotFound). Only the deadline decides,
+		// never a transient read. A build with no Job because it is being asked again
+		// is launched again (retry.go).
+		deadline := time.Unix(b.CreatedAt+1, 0).Add(stuckAfter(b))
+		target.set(ctx, deadline)
 		switch {
-		case jErr != nil:
-			// Includes a TTL-deleted Job (NotFound). Only the deadline decides,
-			// never a transient read. A build with no Job because it is being asked again
-			// is launched again (retry.go).
-			switch {
-			case time.Now().Unix()-b.CreatedAt > int64(stuckAfter(b).Seconds()):
-				giveUp(s, ctx, b)
-			case apierrors.IsNotFound(jErr) && b.Attempt > 0 && b.Request != "":
-				askAgain(s, ctx, b)
-			}
-		case !done:
-			// Waiting its turn, or running. A build that has run past the deadline is
-			// stuck, not slow; one still waiting has not started and is neither.
-			if overdue, queued := buildOverdue(s, ctx, b, stuckAfter(b)); overdue {
-				giveUp(s, ctx, b)
-			} else if !queued {
-				markBuilding(s, ctx, b)
-			}
-		case succeeded:
-			digest := s.State.k8s.jobDigest(ctx, job)
-			finishDirectBuild(s, ctx, b, "succeeded", "", digest)
-		default:
-			reason := s.State.k8s.jobReason(ctx, job)
-			if !retryFetch(s, ctx, b, reason) {
-				finishDirectBuild(s, ctx, b, "failed", reason, "")
-			}
+		case !time.Now().Before(deadline):
+			giveUp(s, ctx, b)
+		case apierrors.IsNotFound(jErr) && b.Attempt > 0 && b.Request != "":
+			askAgain(s, ctx, b)
+		}
+	case !done:
+		// Waiting its turn, or running. A build that has run past the deadline is
+		// stuck, not slow; one still waiting has not started and is neither.
+		if overdue, queued := buildOverdue(s, ctx, b, stuckAfter(b)); overdue {
+			giveUp(s, ctx, b)
+		} else if !queued {
+			markBuilding(s, ctx, b)
+		}
+	case succeeded:
+		digest := s.State.k8s.jobDigest(ctx, job)
+		finishDirectBuild(s, ctx, b, "succeeded", "", digest)
+	default:
+		reason := s.State.k8s.jobReason(ctx, job)
+		if !retryFetch(s, ctx, b, reason) {
+			finishDirectBuild(s, ctx, b, "failed", reason, "")
 		}
 	}
 }
@@ -251,16 +234,20 @@ func directBuildResult(s *cloud.Service[state], ctx context.Context, b Build) (d
 // build that waited forty minutes for a place is not stuck at its first minute running. A read
 // that fails decides nothing, and a build whose Jobs are gone is timed from its record.
 func buildOverdue(s *cloud.Service[state], ctx context.Context, b Build, limit time.Duration) (overdue, queued bool) {
+	target := buildTarget{org: b.Org, build: b.ID, app: b.ApplicationID, deployment: b.DeploymentID}
 	waiting, started, err := s.State.k8s.buildStarted(ctx, b.ID)
 	switch {
 	case err != nil:
 		return false, false
 	case waiting:
+		target.set(ctx, time.Time{})
 		return false, true
 	case started.IsZero():
 		started = time.Unix(b.CreatedAt, 0)
 	}
-	return time.Since(started) > limit, false
+	deadline := started.Add(limit)
+	target.set(ctx, deadline)
+	return !time.Now().Before(deadline), false
 }
 
 // markBuilding records that a build has left the line: its row says queued until then.
@@ -276,7 +263,7 @@ func markBuilding(s *cloud.Service[state], ctx context.Context, b Build) {
 
 // giveUp records a build failed at its deadline, after giving back the build slot
 // of every Job it launched that nothing else will end (releaseOverdue). A release
-// that fails leaves the row unfinished, so the next tick tries both again: a row
+// that fails leaves the row unfinished, so the next event tries both again: a row
 // marked failed is never revisited, and a Job left behind would keep its slot.
 func giveUp(s *cloud.Service[state], ctx context.Context, b Build) {
 	n, err := s.State.k8s.releaseOverdue(ctx, b)
@@ -316,7 +303,7 @@ func stuckReason(s *cloud.Service[state], ctx context.Context, b Build) string {
 }
 
 // finishDirectBuild writes one terminal status. Its only job is to make the row
-// tell the truth, so a write that fails is logged and retried next tick rather
+// tell the truth, so a write that fails is logged and retried next event rather
 // than silently dropped — a build whose outcome cannot be recorded is exactly the
 // state this function exists to end.
 func finishDirectBuild(s *cloud.Service[state], ctx context.Context, b Build, status, reason, digest string) {
@@ -380,7 +367,7 @@ func reconcileBuilds(s *cloud.Service[state], ctx context.Context) {
 // success (once the tenant's operator RBAC is ready) applies the Service CR. Every
 // TRANSIENT condition — cluster briefly unreachable, Job not yet finished, or the
 // tenant's RoleBinding still provisioning (errTenantProvisioning) — leaves the
-// deployment "building" and re-drives on the next tick; only a genuine build failure
+// deployment "building" and re-drives on the next event; only a genuine build failure
 // or the elapsed deadline records an honest terminal error. Crucially, a slow tenant
 // onboarding is NOT failed permanently (there is no client to retry a git build) and
 // is NOT waited on in-line (which would head-of-line-block other orgs' go-lives).
@@ -388,7 +375,10 @@ func reconcileBuild(s *cloud.Service[state], ctx context.Context, d Deployment) 
 	if d.Source != "git" || d.BuildID == "" {
 		return // only git builds pass through "building"
 	}
-	lost := time.Now().Unix()-d.CreatedAt > int64(buildDeadline.Seconds())
+	target := buildTarget{org: d.Org, build: d.BuildID, app: d.ApplicationID, deployment: d.ID}
+	deadline := time.Unix(d.CreatedAt+1, 0).Add(buildDeadline)
+	target.set(ctx, deadline)
+	lost := !time.Now().Before(deadline)
 
 	b, err := s.State.store.GetBuild(ctx, d.Org, d.BuildID)
 	if err != nil || b.JobName == "" {
@@ -401,7 +391,7 @@ func reconcileBuild(s *cloud.Service[state], ctx context.Context, d Deployment) 
 	done, succeeded, jErr := s.State.k8s.jobResult(ctx, b.JobName)
 	if jErr != nil {
 		// Job not found (TTL-cleaned) or transient apiserver error. Only give up
-		// once the deadline has passed; otherwise wait for the next tick.
+		// once the deadline has passed; otherwise wait for the next event.
 		if lost {
 			failBuild(s, ctx, d, b, "build job not found past deadline: "+jErr.Error())
 		}
@@ -422,6 +412,7 @@ func reconcileBuild(s *cloud.Service[state], ctx context.Context, d Deployment) 
 		return
 	}
 	if !succeeded {
+		target.set(ctx, time.Time{})
 		failBuild(s, ctx, d, b, "build job failed")
 		return
 	}
@@ -442,7 +433,7 @@ func reconcileBuild(s *cloud.Service[state], ctx context.Context, d Deployment) 
 	// up to ~45s so a single client deploy succeeds), the reconciler does ONE
 	// non-blocking readiness probe (creating the namespace if absent, which is what
 	// triggers the operator to project cloud-api's RoleBinding). If RBAC has not yet
-	// landed, leave the deployment "building" and re-drive next tick — a slow/wedged
+	// landed, leave the deployment "building" and re-drive next event — a slow/wedged
 	// tenant onboarding then never HEAD-OF-LINE-BLOCKS other orgs' go-lives and never
 	// permanently fails the git build. Give up only once the build deadline elapses.
 	ns := tenantNamespace(d.Org)
@@ -451,13 +442,13 @@ func reconcileBuild(s *cloud.Service[state], ctx context.Context, d Deployment) 
 		if overdue {
 			failBuild(s, ctx, d, b, "prepare tenant namespace past deadline: "+provErr.Error())
 		}
-		return // transient cluster error — retry next tick
+		return // transient cluster error — retry next event
 	}
 	if !ready {
 		if overdue {
 			failBuild(s, ctx, d, b, "tenant RBAC still provisioning past deadline")
 		}
-		return // stay "building"; the operator's RoleBinding lands before the next tick
+		return // stay "building"; the operator's RoleBinding lands before the next event
 	}
 
 	// Build succeeded — write the operator Service CR and advance the app to live
@@ -470,6 +461,9 @@ func reconcileBuild(s *cloud.Service[state], ctx context.Context, d Deployment) 
 	now := time.Now().Unix()
 	_, tag := splitImageRef(d.Image)
 	advanced, superseded, err := applyLive(s, ctx, d.Org, app.ProjectID, app, d, tag, d.Image, now)
+	if !errors.Is(err, errTenantProvisioning) {
+		target.set(ctx, time.Time{})
+	}
 	if superseded {
 		// A newer version is already live: this build's image is fine but its
 		// (older) CR must NOT be written — record it terminally and stop.
@@ -480,7 +474,7 @@ func reconcileBuild(s *cloud.Service[state], ctx context.Context, d Deployment) 
 		// Defense in depth: the pre-check above confirmed RBAC was ready, but if the
 		// apply still surfaced a provisioning error (a readiness flap between probe and
 		// write), treat it as TRANSIENT — leave the deployment "building" and re-drive
-		// next tick, never a permanent fail — unless the deadline has already elapsed.
+		// next event, never a permanent fail — unless the deadline has already elapsed.
 		if errors.Is(err, errTenantProvisioning) && !overdue {
 			return
 		}

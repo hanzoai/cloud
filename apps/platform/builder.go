@@ -291,7 +291,7 @@ func (k *k8sClient) sleepBuilder(ctx context.Context, name string) error {
 	if !ok {
 		return errors.New("list its pods")
 	}
-	if slices.ContainsFunc(pods, func(p unstructured.Unstructured) bool { return lately(&p) }) {
+	if slices.ContainsFunc(pods, func(p unstructured.Unstructured) bool { return lately(ctx, name, &p) }) {
 		return nil
 	}
 	if used, err := k.builderUsed(ctx, name); err != nil || used {
@@ -307,7 +307,14 @@ func (k *k8sClient) sleepBuilder(ctx context.Context, name string) error {
 }
 
 // lately is an object made within builderIdle.
-func lately(o metav1.Object) bool { return time.Since(o.GetCreationTimestamp().Time) < builderIdle }
+func lately(ctx context.Context, name string, o metav1.Object) bool {
+	until := o.GetCreationTimestamp().Add(builderIdle)
+	if !time.Now().Before(until) {
+		return false
+	}
+	buildTarget{builder: name}.set(ctx, until)
+	return true
+}
 
 // builderUsed reports whether builder has a client Job running or made within
 // builderIdle.
@@ -316,7 +323,7 @@ func (k *k8sClient) builderUsed(ctx context.Context, name string) (bool, error) 
 	if err != nil {
 		return false, fmt.Errorf("list its clients: %w", err)
 	}
-	return slices.ContainsFunc(jobs.Items, func(j unstructured.Unstructured) bool { return !jobFinished(&j) || lately(&j) }), nil
+	return slices.ContainsFunc(jobs.Items, func(j unstructured.Unstructured) bool { return !jobFinished(&j) || lately(ctx, name, &j) }), nil
 }
 
 // builderPods is a builder's pods that are not being deleted.

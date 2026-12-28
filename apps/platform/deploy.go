@@ -215,6 +215,7 @@ func deployTagCore(s *cloud.Service[state], ctx context.Context, org, project st
 		s.Log.Info("deploy superseded by a newer concurrent deploy (app already at a newer version)",
 			"org", org, "app", a.Slug, "version", version)
 	}
+	wakeBuilds(s)
 	return d, http.StatusAccepted, nil
 }
 
@@ -297,6 +298,7 @@ func startGitBuildForTier(s *cloud.Service[state], ctx context.Context, l lane, 
 		s.Log.Warn("finalize app failed (continuing)", "app", a.Slug, "err", err)
 	}
 	emitDeployLifecycle(ctx, cloud.LifecycleBuildStarted, org, a, d, "building "+a.Slug+" ("+image+")")
+	wakeBuilds(s)
 	return d, jobName, http.StatusAccepted, nil
 }
 

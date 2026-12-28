@@ -139,7 +139,7 @@ func TestAnOutgrownPeakAgesOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	containers, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
-	if lim, _, _ := unstructured.NestedString(containers[0].(map[string]any), "resources", "limits", "memory"); lim != "16Gi" {
-		t.Fatalf("memory limit %s, want the baseline 16Gi", lim)
+	if lim, _, _ := unstructured.NestedString(containers[0].(map[string]any), "resources", "limits", "memory"); lim != "3Gi" {
+		t.Fatalf("memory limit %s, want the standard cold budget 3Gi", lim)
 	}
 }

@@ -7,6 +7,35 @@ import (
 	"time"
 )
 
+func TestAcquireWakesTheNextLeader(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	kv, st := newMem(), newCAS()
+	a := pod(t, kv, "first", true, st)
+	b := pod(t, kv, "next", true, st)
+	const lease = "queue:acquire"
+	if err := a.Lead(lease).Do(ctx, func(context.Context) {}); err != nil {
+		t.Fatal(err)
+	}
+	next := b.Lead(lease)
+	wake := make(chan struct{}, 1)
+	stop := next.OnAcquire(wake)
+	defer stop()
+	<-wake // startup
+	if err := next.Do(ctx, func(context.Context) { t.Fatal("two owners") }); err != ErrNotHeld {
+		t.Fatalf("standby: %v", err)
+	}
+	a.Close(ctx)
+	select {
+	case <-wake:
+		if err := next.Hold(ctx); err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("handover needed an external event")
+	}
+}
+
 func TestRunAsLeader_EventDrivenSingleLeader(t *testing.T) {
 	kv := newMem()
 	st := newCAS()

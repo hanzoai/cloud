@@ -227,7 +227,8 @@ func (l *Leader) claim(ctx context.Context) {
 	}
 	if cur.owner == l.c.owner {
 		l.mu.Lock()
-		if cur.round != l.round {
+		recovered := cur.round != l.round
+		if recovered {
 			// A round this process never saw confirmed: its takeover landed and the
 			// reply was lost. It is this process's now, after a full term.
 			l.round, l.notBefore = cur.round, read.Add(l.c.p.Term)
@@ -251,7 +252,7 @@ func (l *Leader) claim(ctx context.Context) {
 		if l.round == cur.round {
 			held := l.held(time.Now())
 			l.confirmed = start
-			if !held && l.held(time.Now()) {
+			if recovered || (!held && l.held(time.Now())) {
 				l.notifyAcquired()
 			}
 		}
